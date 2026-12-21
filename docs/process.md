@@ -8,7 +8,7 @@ The guard `tools/agent-guard` checks each tool call of Claude Code against the s
 
 - `cargo fmt --all --check` prints nothing. `cargo clippy --workspace --all-targets` gives no warning. The tests of each crate that you changed pass, and `cargo test -p ryn-repo-rules` passes.
 - A change of what a user sees or does changes its page of the manual (`site/content/help/`, `docs/website/site.md`, "The manual") and its documents by the end of the task, not in each commit of the task. If the change makes a screenshot of the manual wrong, run `tools/site help` of those screens.
-- This repository is public, or becomes public: treat each commit as public. Never commit a secret (keep throwaway secrets for a guest in the untracked `.env`), private data of a person, a file of other people without a licence that allows a copy, an e-book file except the ones that a test of `tools/repo-rules` lists, a private note of an e-reader, or a detail of the build servers or of the private network. The private files are in the private repository (`docs/build-and-test.md`, "The private files").
+- This repository is public: treat each commit as public. Never commit a secret (keep throwaway secrets for a guest in the untracked `.env`), private data of a person, a file of other people without a licence that allows a copy, an e-book file except the ones that a test of `tools/repo-rules` lists, a private note of an e-reader, or a detail of the build servers or of the private network. The private files are in the private repository (`docs/build-and-test.md`, "The private files").
 
 ## Plans
 
