@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Year in review · summary in a low window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- YearReviewSummary.dc.html in a window of 720 px. The card is 160 px lower than the window, 640 px at most and
+     480 px at least, so that "Save as image…" and the line of keys stay inside the window. A card whose words need
+     more room grows, and the part under the toolbar scrolls. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.yr{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--well);-webkit-font-smoothing:antialiased;width:100%;min-height:max(720px,100vh);position:relative;display:flex;flex-direction:column;align-items:center}
+.yr-tb{height:52px;width:100%;flex:none;display:flex;align-items:center;padding:0 16px 0 20px;position:relative}
+.yr-tb .lights{height:auto;padding-left:0}
+.yr-tb .ttl{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;white-space:nowrap}
+.stage{position:relative;display:flex;align-items:center;gap:40px;margin-top:8px}
+.yc{width:420px;height:560px;border-radius:20px;box-shadow:var(--sh-sheet);padding:22px 32px 30px;display:flex;flex-direction:column;gap:14px;overflow:hidden;position:relative}
+.yc.ya{background:var(--accent);color:var(--on-accent)}
+.yc.yp{background:var(--panel);color:var(--ink)}
+.segs{display:flex;gap:4px;flex:none}
+.segs i{flex:1 1 0;height:3px;border-radius:2px;background:currentColor;opacity:.25;display:block}
+.segs i.on{opacity:1}
+.kick{font-size:12.5px;line-height:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:12px}
+.yc.yp .kick{color:var(--accent-ink);opacity:1}
+.hd{font-family:Literata,Georgia,serif;font-weight:500;font-size:34px;line-height:40px;letter-spacing:-.015em;margin:0}
+.huge{font-size:84px;line-height:84px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.yc.yp .huge{color:var(--accent-ink)}
+.ln{font-size:15px;line-height:22px;opacity:.85}
+.yc.yp .ln{color:var(--ink-2);opacity:1}
+.fill{flex:1 1 auto}
+.covs{display:flex;gap:12px;align-items:flex-end}
+.covs .cover{width:96px;flex:none}
+.covs .cover.lg{width:150px}
+.sgrid{display:flex;flex-wrap:wrap;justify-content:center;align-self:center}
+.cover.blank.mini{padding:8px;display:block}
+.cover.blank.mini .bt{font-family:Literata,Georgia,serif;font-weight:500;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.yc .cover{box-shadow:0 1px 2px rgba(13,16,23,.18),0 12px 28px -10px rgba(13,16,23,.45)}
+.cap{display:flex;flex-direction:column;gap:2px}
+.cap b{font-weight:600;font-size:15px;line-height:21px}
+.cap span{font-size:12.5px;line-height:17px;opacity:.8}
+.yc.yp .cap span{color:var(--ink-2);opacity:1}
+.pg{font-size:12px;line-height:16px;opacity:.7;font-variant-numeric:tabular-nums}
+.hint{margin-top:18px;font-size:12px;line-height:16px;color:var(--ink-2)}
+.turn{position:static;margin:0}
+.gbar{display:flex;flex-direction:column;gap:10px}
+.gbar .r{display:flex;flex-direction:column;gap:4px}
+.gbar .r span{display:flex;justify-content:space-between;font-size:13px}
+.gbar .t{height:8px;border-radius:4px;background:var(--well)}
+.gbar .t i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.days{display:grid;grid-template-columns:repeat(15,1fr);gap:6px}
+.days i{aspect-ratio:1;border-radius:50%;background:currentColor;display:block}
+.days i.o{opacity:.22}
+.mini{display:flex;align-items:flex-end;gap:5px;height:110px}
+.mini i{flex:1 1 0;border-radius:3px 3px 0 0;background:var(--accent);opacity:.3;display:block}
+.mini i.on{opacity:1}
+.mini-ax{display:flex;gap:5px;margin-top:4px}
+.mini-ax span{flex:1 1 0;text-align:center;font-size:11px;line-height:14px;color:var(--ink-2)}
+.qt{font-family:Literata,Georgia,serif;font-style:italic;font-size:19px;line-height:30px;margin:0}
+.wds{display:flex;flex-wrap:wrap;gap:8px}
+.wds span{font-family:Literata,Georgia,serif;font-size:18px;line-height:24px;padding:6px 12px;border-radius:18px;border:1px solid currentColor}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.sum div{display:flex;flex-direction:column}
+.sum b{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;color:var(--accent-ink)}
+.sum span{font-size:12px;line-height:16px;color:var(--ink-2)}
+.brand{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--ink-2)}
+.brand .lg{width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+</style>
+</helmet>
+<div class="yr light">
+  <div class="yr-tb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Your 2026 in books</span><span class="grow"></span><button class="btn btn-plain btn-ic" aria-label="Close" title="Close · Esc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+  <div class="stage">
+    <button class="turn" aria-label="Previous card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <article class="yc yp" aria-label="Card 12 of 12"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+<span class="kick">2026 in books</span><p class="hd">Your year, in one card</p><div class="sum"><div><b>214 h</b><span>for an average reader</span></div><div><b>38</b><span>books finished</span></div><div><b>12,904</b><span>pages</span></div><div><b>23 days</b><span>longest streak</span></div><div><b>Kazuo Ishiguro</b><span>top author</span></div><div><b>Historical fiction</b><span>top genre</span></div></div><span class="fill"></span><div class="sgrid" style="width: 350px; gap: 4.375px;"><div class="cover" style="width: 35px;"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div><div class="cover blank mini" style="width: 35px;"></div><div class="cover" style="width: 35px;"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></div><div class="cover" style="width: 35px;"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></div><div class="cover blank mini" style="width: 35px;"></div><div class="cover" style="width: 35px;"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></div><div class="cover" style="width: 35px;"><img src="/_blob/ad9e50c620ef9c68d15cca9b55e53f9c" alt=""></div><div class="cover" style="width: 35px;"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt=""></div><div class="cover blank mini" style="width: 35px;"></div><div class="cover" style="width: 35px;"><img src="/_blob/0000f742168d09e111a122597f799205" alt=""></div><div class="cover" style="width: 35px;"><img src="/_blob/a85168fdd9dcfd63cdc01e1ed7807c93" alt=""></div><div class="cover" style="width: 35px;"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div></div><div class="brand"><span class="lg"><svg viewBox="16 4 32 53" width="7" height="12" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>Readwyn</div>
+      <span class="pg">12 of 12</span></article>
+    <button class="turn" aria-label="Next card" disabled style="opacity: .42; cursor: default;"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+  </div>
+  <div class="acts" style="display: flex; gap: 8px; margin-top: 18px;"><button class="btn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg>Copy image</button><button class="btn btn-primary"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.3L8 10.5l3.2-3.2"/><path d="M2.5 11v2.5h11V11"/></svg>Save as image…</button></div>
+  <span class="hint">← → or Space to move · Esc to close</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

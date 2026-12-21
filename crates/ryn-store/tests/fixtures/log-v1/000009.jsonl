@@ -1,0 +1,2 @@
+{"rec":{"seq":800,"ts":1790000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"device_registered","key":"kobo:6f1d2c3a-8b4e-4f5a-9c7d-0e1f2a3b4c5d","model":"Kobo Libra Colour","volume":"KOBOeReader","first_seen":1790000000000}},"sum":"6129e5ea"}
+{"rec":{"seq":801,"ts":1790000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"device_path_set","book":42,"device":"kobo:6f1d2c3a-8b4e-4f5a-9c7d-0e1f2a3b4c5d","path":"Books/A - B.kepub.epub"}},"sum":"08888689"}

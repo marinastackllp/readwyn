@@ -1,0 +1,236 @@
+//! Library health, the duplicates, the upkeep of a library, and the details and covers from
+//! the sources through `readwyn-cli` (the module doc of `crates/ryn-cli/src/health.rs`).
+
+mod common;
+
+use common::{Home, moby, path};
+use ryn_fixtures::books::BookSpec;
+use serde_json::{Value, json};
+
+/// A home with a book whose title has the wrong case: a finding of the check `case`.
+fn wrong_case(home: &Home) -> u64 {
+    home.add(&BookSpec::new("the remains of the day", "Kazuo Ishiguro"))
+}
+
+/// A home with Moby-Dick twice: a group of duplicates.
+fn twice(home: &Home) -> (u64, u64) {
+    let first = home.add(&moby());
+    let mut other = moby();
+    other
+        .chapters
+        .push(vec!["Another chapter of this edition.".into()]);
+    let file = home.dir.path().join("other-moby.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&other)).unwrap();
+    let added = home
+        .run(&["book", "add", path(&file), "--if-matched", "new"])
+        .json();
+    (first, added["added"][0].as_u64().unwrap())
+}
+
+fn ids(list: &Value) -> Vec<u64> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_u64().unwrap())
+        .collect()
+}
+
+#[test]
+fn a_finding_has_an_id_and_its_fix_is_previewed_then_applied() {
+    let home = Home::new();
+    let book = wrong_case(&home);
+    let health = home.run(&["health"]).json();
+    let case = health["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["check"] == "case")
+        .unwrap()
+        .clone();
+    assert_eq!(case["count"], 1);
+    assert_eq!(case["fix"], "fix-case");
+
+    let findings = home.run(&["health", "findings", "case"]).json();
+    let id = format!("case:{book}");
+    assert_eq!(findings["findings"][0]["id"], id.as_str());
+    assert_eq!(findings["findings"][0]["book"]["id"], book);
+
+    let preview = home.run(&["health", "fix", &id]).json();
+    assert_eq!(preview["applied"], false);
+    assert_eq!(preview["changes"][0]["after"], "The Remains of the Day");
+    let title = home.run(&["book", "show", &book.to_string()]).json()["title"].clone();
+    assert_eq!(title, "the remains of the day");
+
+    let applied = home.run(&["health", "fix", "case", "--apply"]).json();
+    assert_eq!(applied["applied"], true);
+    let title = home.run(&["book", "show", &book.to_string()]).json()["title"].clone();
+    assert_eq!(title, "The Remains of the Day");
+}
+
+#[test]
+fn a_finding_is_ignored_and_shown_again() {
+    let home = Home::new();
+    let book = wrong_case(&home);
+    let id = format!("case:{book}");
+    let ignored = home.run(&["health", "ignore", &id]).json();
+    assert_eq!(
+        ignored,
+        json!({ "findings": [id.clone()], "ignored": true })
+    );
+    let findings = home.run(&["health", "findings", "case"]).json();
+    assert_eq!(findings["findings"], json!([]));
+    assert_eq!(findings["ignored_findings"][0]["id"], id.as_str());
+    home.run(&["health", "ignore", &id, "--undo"]).json();
+    let findings = home.run(&["health", "findings", "case"]).json();
+    assert_eq!(findings["findings"][0]["id"], id.as_str());
+}
+
+#[test]
+fn a_wrong_check_or_finding_is_a_usage_error() {
+    let home = Home::new();
+    let book = wrong_case(&home);
+    for args in [
+        &["health", "findings", "colour"][..],
+        &["health", "ignore", "case"],
+        &["health", "ignore", "case:abc"],
+        &["health", "fix", "missing-details"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 2, "{args:?}: {}", run.stderr);
+    }
+    let message = home.run(&["health", "findings", "colour"]).error()["error"]["message"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(message.contains("series-gap"), "{message}");
+    let _ = book;
+}
+
+#[test]
+fn a_group_of_duplicates_is_merged_into_its_first_book() {
+    let home = Home::new();
+    let (first, second) = twice(&home);
+    let groups = home.run(&["duplicates"]).json();
+    assert_eq!(groups["groups"].as_array().unwrap().len(), 1);
+    let group = &groups["groups"][0];
+    let books = ids(&group["books"]);
+    assert!(books.contains(&first) && books.contains(&second), "{group}");
+    assert_eq!(group["id"], books[0]);
+
+    let plan = home
+        .run(&["duplicates", "merge", &second.to_string()])
+        .json();
+    assert_eq!(plan["applied"], false);
+    assert_eq!(plan["keep"], books[0]);
+    assert!(plan["plan"]["formats"].is_array());
+    assert_eq!(home.run(&["books"]).json()["total"], 2);
+
+    let merged = home
+        .run(&["duplicates", "merge", &second.to_string(), "--apply"])
+        .json();
+    assert_eq!(merged["applied"], true);
+    assert_eq!(merged["removed"], json!([books[1]]));
+    assert_eq!(home.run(&["books"]).json()["total"], 1);
+    assert_eq!(home.run(&["duplicates"]).json()["groups"], json!([]));
+}
+
+#[test]
+fn book_merge_keeps_the_first_book_and_removes_the_others() {
+    let home = Home::new();
+    let (first, second) = twice(&home);
+    let plan = home
+        .run(&["book", "merge", &second.to_string(), &first.to_string()])
+        .json();
+    assert_eq!(plan["keep"], second);
+    assert_eq!(plan["applied"], false);
+    home.run(&[
+        "book",
+        "merge",
+        &second.to_string(),
+        &first.to_string(),
+        "--apply",
+        "--file",
+        &format!("epub={second}"),
+    ])
+    .json();
+    let books = home.run(&["books"]).json();
+    assert_eq!(ids(&books["books"]), vec![second]);
+    // A merge needs another book.
+    assert_eq!(
+        home.run(&["book", "merge", &second.to_string(), &second.to_string()])
+            .code,
+        2
+    );
+}
+
+#[test]
+fn books_that_are_no_duplicates_never_match_until_unignored() {
+    let home = Home::new();
+    let (first, second) = twice(&home);
+    let (a, b) = (first.to_string(), second.to_string());
+    let set = home.run(&["duplicates", "ignore", &a, &b]).json();
+    assert_eq!(set["not_duplicates"], true);
+    assert_eq!(home.run(&["duplicates"]).json()["groups"], json!([]));
+    home.run(&["duplicates", "unignore", &a, &b]).json();
+    assert_eq!(
+        home.run(&["duplicates"]).json()["groups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(home.run(&["duplicates", "ignore", &a]).code, 2);
+    assert_eq!(home.run(&["duplicates", "merge", "999"]).code, 3);
+}
+
+#[test]
+fn the_library_is_checked_compacted_and_ordered() {
+    let home = Home::new();
+    home.add(&moby());
+    let checked = home.run(&["library", "check"]).json();
+    assert!(checked["files_read"].is_u64(), "{checked}");
+    let compacted = home.run(&["library", "compact"]).json();
+    assert_eq!(compacted["state"], "done", "{compacted}");
+    let first = home.run(&["libraries"]).json()[0]["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    home.run(&["library", "create", "Work"]).json();
+    let ordered = home.run(&["library", "order", "Work", &first]).json();
+    assert_eq!(ordered[0]["name"], "Work");
+    assert_eq!(ordered[1]["name"], first.as_str());
+    assert_eq!(home.run(&["library", "order", "Nothing"]).code, 3);
+}
+
+/// Without a metadata source, a fetch of details or covers ends with each book kept: the
+/// job runs, and its review has nothing to apply.
+#[test]
+fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
+    let home = Home::new();
+    let book = home.add(&moby()).to_string();
+    let job = home.run(&["details", "fetch", &book]).json();
+    assert_eq!(job["state"], "done", "{job}");
+    let id = job["id"].to_string();
+    let found = home.run(&["details", "found", &id]).json();
+    assert_eq!(found["changes"], json!([]));
+    assert_eq!(found["kept"][0]["book"].to_string(), book);
+    let applied = home.run(&["details", "apply", &id]).json();
+    assert_eq!(applied["books_changed"], 0);
+    assert_eq!(
+        home.run(&["details", "apply", &id, "--field", "colour"])
+            .code,
+        2
+    );
+
+    let job = home.run(&["covers", "find", &book]).json();
+    assert_eq!(job["state"], "done", "{job}");
+    let id = job["id"].to_string();
+    let found = home.run(&["covers", "found", &id]).json();
+    assert_eq!(found["changes"], json!([]));
+    let applied = home.run(&["covers", "apply", &id]).json();
+    assert_eq!(applied["covers_replaced"], 0);
+
+    let started = home.run(&["details", "fetch", &book, "--no-wait"]).json();
+    assert!(started["id"].is_u64());
+    assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
+}

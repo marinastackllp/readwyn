@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Fills .tools/ with the external tools of the conversion tests
+# (docs/conversion/ebook.md sections 3.4 and 8):
+#
+#   .tools/epubcheck-5.4.0/epubcheck.jar   w3c/epubcheck 5.4.0 (needs java)
+#   .tools/kindling-cli                    ciscoriordan/kindling 0.45.6, macOS arm64
+#   .tools/leotaku-mobi                    tools/leotaku-mobi, built with go
+#
+# calibre's ebook-convert is expected at /opt/homebrew/bin/ebook-convert.
+# Each download is checked against its SHA-256. A tool that is present is kept.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+dir="$root/.tools"
+mkdir -p "$dir/dl"
+
+fetch() { # url file sha256
+  local url="$1" file="$2" sum="$3"
+  if [[ ! -f "$file" ]]; then
+    echo "fetching $url" >&2
+    curl -sSL --fail -o "$file.partial" "$url"
+    mv "$file.partial" "$file"
+  fi
+  local got
+  got="$(shasum -a 256 "$file" | cut -d' ' -f1)"
+  if [[ "$got" != "$sum" ]]; then
+    echo "checksum mismatch for $file: $got" >&2
+    exit 1
+  fi
+}
+
+if [[ ! -f "$dir/epubcheck-5.4.0/epubcheck.jar" ]]; then
+  fetch https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip \
+    "$dir/dl/epubcheck-5.4.0.zip" 33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c
+  (cd "$dir" && unzip -q -o dl/epubcheck-5.4.0.zip)
+fi
+
+if [[ ! -x "$dir/kindling-cli" ]]; then
+  fetch https://github.com/ciscoriordan/kindling/releases/download/v0.45.6/kindling-cli-mac-apple-silicon \
+    "$dir/dl/kindling-cli-mac-apple-silicon" 3de02c4ed420e3ebb42f2a88a8c911dbcf179e41fbedaa77e901dddef8d362a8
+  cp "$dir/dl/kindling-cli-mac-apple-silicon" "$dir/kindling-cli"
+  chmod +x "$dir/kindling-cli"
+fi
+
+if [[ ! -x "$dir/leotaku-mobi" || "$root/tools/leotaku-mobi/main.go" -nt "$dir/leotaku-mobi" ]]; then
+  (cd "$root/tools/leotaku-mobi" && go build -o "$dir/leotaku-mobi" .)
+fi
+
+java -jar "$dir/epubcheck-5.4.0/epubcheck.jar" --version | head -1
+"$dir/kindling-cli" --version
+echo "leotaku-mobi: $dir/leotaku-mobi"

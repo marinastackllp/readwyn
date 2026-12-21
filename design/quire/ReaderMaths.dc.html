@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · maths</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The maths of the reader (docs/engine/maths.md, "The drawing"). The reader font draws every
+   formula. Each measure is in em of the text around the formula. */
+.ma{--rule:max(1px,.055em);font-style:normal;white-space:nowrap}
+/* A letter (an identifier of one letter) is italic. A number, a function name, and an
+   operator are upright. */
+.ma i{font-style:italic;padding-right:.04em}
+/* A binary operator has a medium space (4/18 em) at each side; a relation a thick
+   space (5/18 em). A function name has a thin space (3/18 em) before its argument. */
+.ma .ma-op{margin:0 .22em}
+.ma .ma-rel{margin:0 .28em}
+.ma .ma-fn{margin-right:.17em}
+/* Scripts: 71 % of the size of the base. A superscript is raised 0.36 em of the base,
+   a subscript lowered 0.2 em of the base. A script takes no line height. */
+.ma sup,.ma sub{font-size:.71em;line-height:0;position:relative;vertical-align:baseline}
+.ma sup{top:-.5em}
+.ma sub{top:.3em}
+.ma sup.ma-tight,.ma sub.ma-tight{margin-left:.03em}
+/* A fraction: the bar is the rule thickness (at least 1 px) and as wide as the wider
+   part plus .12 em at each side. A gap of .12 em of the parts is above and below the
+   bar. The bar is on the maths axis, at the height of a minus sign. In a line of text,
+   the numerator and the denominator are 80 % of the text: larger than a script, for
+   reading on a screen. */
+.ma-fr{display:inline-flex;flex-direction:column;align-items:stretch;vertical-align:.62em;text-align:center;margin:0 .08em;line-height:1.05}
+.ma-fr > span{display:block;padding:0 .12em}
+.ma-fr > .ma-num{border-bottom:var(--rule) solid currentColor;padding-bottom:.1em}
+.ma-fr > .ma-den{padding-top:.1em}
+.ma-fr.ma-in{font-size:.8em;vertical-align:.6em;--rule:max(1px,.07em)}
+/* A radical: the sign grows with its content, and its bar is the rule thickness, .1 em
+   above the content. An index is 50 % of the base and sits in the notch of the sign. */
+.ma-rt{display:inline-flex;align-items:stretch;vertical-align:-.18em;margin:0 .06em}
+.ma-rt svg{width:.62em;flex:0 0 auto;overflow:visible;margin-right:-.02em}
+.ma-rt svg path{fill:none;stroke:currentColor;stroke-width:var(--rule);stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.ma-rt .ma-rad{border-top:var(--rule) solid currentColor;padding:.1em .08em 0 .06em;line-height:1.1}
+.ma-rt .ma-ix{font-size:.5em;align-self:flex-start;margin:-.05em -.95em 0 0;position:relative;z-index:1;line-height:1}
+.ma-rt.ma-ixd .ma-rad{margin-left:0}
+/* A display formula: a block of its own, centred in the text column, with .5 line
+   above and below it. It does not take the indent of a paragraph. */
+.ma-mb{display:block;text-align:center;margin:15px 0;text-indent:0;line-height:1.2}
+/* A large operator in a display formula: 2 times the text, with its limits centred
+   below and above it at 71 %. An integral is 2.3 times the text, slanted, with its
+   limits at the side. */
+.ma-lo{display:inline-flex;flex-direction:column;align-items:center;vertical-align:1.3em;margin:0 .14em 0 0;line-height:1}
+.ma-lo .ma-big{font-size:2em;line-height:.9;margin-bottom:.1em}
+.ma-lo small{font-size:.71em;line-height:1.15}
+.ma-int{display:inline-flex;align-items:center;vertical-align:-.3em;margin-right:.1em}
+.ma-int .ma-big{font-size:2.3em;line-height:1;font-style:italic;margin-right:-.05em}
+.ma-int .ma-lims{display:inline-flex;flex-direction:column;justify-content:space-between;align-self:stretch;font-size:.71em;line-height:1;padding:.05em 0 .1em}
+.ma-int .ma-lims span:first-child{margin-left:.35em}
+/* A matrix: its cells centred in columns with 1 em between them and .2 em between the
+   rows. The fences grow to the height of the matrix. */
+.ma-mx{display:inline-flex;align-items:stretch;vertical-align:-.95em}
+.ma-mx svg{width:.42em;flex:0 0 auto;overflow:visible}
+.ma-mx svg path{fill:currentColor;stroke:none}
+.ma-mx .ma-cells{display:grid;grid-template-columns:auto auto;column-gap:1em;row-gap:.2em;padding:.12em .22em;text-align:center;line-height:1.2}
+.prose .ma-mb + p{text-indent:0}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>A Short Course in Calculus</a>
+    <div class="ttl"><span class="sm muted">Chapter 3 · Areas and Sums</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread">
+    <button class="turn" style="left: -56px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -56px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" aria-label="Page 41">
+      <div class="run">A Short Course in Calculus</div>
+      <div class="prose">
+        <p class="carry">The curve <span class="ma" role="math" aria-label="y equals x cubed minus x"><i>y</i><span class="ma-rel">=</span><i>x</i><sup>3</sup><span class="ma-op">−</span><i>x</i></span> crosses the axis three times. Halfway between <i>x</i> and 1 lies <span class="ma" role="math" aria-label="the fraction x plus 1, over 2, end fraction"><span class="ma-fr ma-in"><span class="ma-num"><i>x</i><span class="ma-op">+</span>1</span><span class="ma-den">2</span></span></span>, and a small angle has <span class="ma" role="math" aria-label="sine of x approximately equal to x"><span class="ma-fn">sin</span><i>x</i><span class="ma-rel">≈</span><i>x</i></span>. Each root of a quadratic is</p>
+        <div class="ma-mb ma" role="math" aria-label="x equals the fraction minus b plus or minus the square root of b squared minus 4 a c, end root, over 2 a, end fraction">
+          <i>x</i><span class="ma-rel">=</span>
+          <span class="ma-fr"><span class="ma-num">−<i>b</i><span class="ma-op">±</span><span class="ma-rt"><svg viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 13.5 L2.8 12 L5.6 23.2 L9.8 0.4"/></svg><span class="ma-rad"><i>b</i><sup>2</sup><span class="ma-op">−</span>4<i>a</i><i>c</i></span></span></span><span class="ma-den">2<i>a</i></span></span>
+        </div>
+        <p class="carry">The square root <span class="ma" role="math" aria-label="square root of 2"><span class="ma-rt"><svg viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 13.5 L2.8 12 L5.6 23.2 L9.8 0.4"/></svg><span class="ma-rad">2</span></span></span> is near 1.414, and the cube root <span class="ma" role="math" aria-label="cube root of 27"><span class="ma-rt ma-ixd"><span class="ma-ix">3</span><svg viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 13.5 L2.8 12 L5.6 23.2 L9.8 0.4"/></svg><span class="ma-rad">27</span></span></span> is 3. In a sequence <span class="ma" role="math" aria-label="x sub 1, x sub 2, dot dot dot"><i>x</i><sub>1</sub>, <i>x</i><sub>2</sub>, …</span> each term <span class="ma" role="math" aria-label="x with subscript i plus 1, end subscript"><i>x</i><sub><i>i</i>+1</sub></span> adds <span class="ma" role="math" aria-label="one half"><span class="ma-fr ma-in"><span class="ma-num">1</span><span class="ma-den">2</span></span></span> of the gap to <span class="ma" role="math" aria-label="x sub i"><i>x</i><sub><i>i</i></sub></span>. The squares add up to</p>
+        <div class="ma-mb ma" role="math" aria-label="sum from i equals 1 to n of i squared equals the fraction n open paren n plus 1 close paren open paren 2 n plus 1 close paren, over 6, end fraction">
+          <span class="ma-lo"><small><i>n</i></small><span class="ma-big">∑</span><small><i>i</i>=1</small></span>
+          <i>i</i><sup>2</sup><span class="ma-rel">=</span>
+          <span class="ma-fr"><span class="ma-num"><i>n</i>(<i>n</i><span class="ma-op">+</span>1)(2<i>n</i><span class="ma-op">+</span>1)</span><span class="ma-den">6</span></span>
+        </div>
+        <p class="carry">For <span class="ma" role="math" aria-label="n equals 10"><i>n</i><span class="ma-rel">=</span>10</span> the sum is 385, and the formula gives <span class="ma" role="math" aria-label="the fraction 10 times 11 times 21, over 6, end fraction"><span class="ma-fr ma-in"><span class="ma-num">10<span class="ma-op">·</span>11<span class="ma-op">·</span>21</span><span class="ma-den">6</span></span></span>, the same number.</p>
+      </div>
+      <div class="folio">41</div>
+    </section>
+    <section class="page" aria-label="Page 42">
+      <div class="run">Chapter 3 · Areas and Sums</div>
+      <div class="prose">
+        <p class="carry">A turn of the plane through an angle <i>θ</i> moves each point by the matrix</p>
+        <div class="ma-mb ma" role="math" aria-label="capital R equals the 2 by 2 matrix; row 1: cosine of theta, minus sine of theta; row 2: sine of theta, cosine of theta; end matrix">
+          <i>R</i><span class="ma-rel">=</span>
+          <span class="ma-mx"><svg viewBox="0 0 10 64" preserveAspectRatio="none" aria-hidden="true"><path d="M9.6 0.6 C2.2 14 2.2 50 9.6 63.4 L8.6 63.9 C-0.6 50 -0.6 14 8.6 0.1 Z"/></svg><span class="ma-cells"><span><span class="ma-fn">cos</span><i>θ</i></span><span>−<span class="ma-fn">sin</span><i>θ</i></span><span><span class="ma-fn">sin</span><i>θ</i></span><span><span class="ma-fn">cos</span><i>θ</i></span></span><svg viewBox="0 0 10 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0.4 0.6 C7.8 14 7.8 50 0.4 63.4 L1.4 63.9 C10.6 50 10.6 14 1.4 0.1 Z"/></svg></span>
+        </div>
+        <p class="carry">Its determinant is <span class="ma" role="math" aria-label="cosine squared of theta plus sine squared of theta equals 1"><span class="ma-fn">cos<sup class="ma-tight">2</sup></span><i>θ</i><span class="ma-op">+</span><span class="ma-fn">sin<sup class="ma-tight">2</sup></span><i>θ</i><span class="ma-rel">=</span>1</span>, so a turn keeps every area. The bell curve has a famous area under it:</p>
+        <div class="ma-mb ma" role="math" aria-label="integral from minus infinity to infinity of e to the power minus x squared, end power, d x equals square root of pi">
+          <span class="ma-int"><span class="ma-big">∫</span><span class="ma-lims"><span>∞</span><span>−∞</span></span></span>
+          <i>e</i><sup>−<i>x</i><sup style="font-size: .8em; top: -.45em;">2</sup></sup><span style="margin-left: .17em;"><i>d</i><i>x</i></span><span class="ma-rel">=</span>
+          <span class="ma-rt"><svg viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 13.5 L2.8 12 L5.6 23.2 L9.8 0.4"/></svg><span class="ma-rad"><i>π</i></span></span>
+        </div>
+        <p class="carry">In the same way, the area under <span class="ma" role="math" aria-label="y equals x to the n"><i>y</i><span class="ma-rel">=</span><i>x</i><sup><i>n</i></sup></span> from 0 to 1 is <span class="ma" role="math" aria-label="the fraction 1, over n plus 1, end fraction"><span class="ma-fr ma-in"><span class="ma-num">1</span><span class="ma-den"><i>n</i><span class="ma-op">+</span>1</span></span></span>, and the area under <span class="ma" role="math" aria-label="y equals the square root of x plus 1, end root"><i>y</i><span class="ma-rel">=</span><span class="ma-rt"><svg viewBox="0 0 10 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0.5 13.5 L2.8 12 L5.6 23.2 L9.8 0.4"/></svg><span class="ma-rad"><i>x</i><span class="ma-op">+</span>1</span></span></span> takes one more step.</p>
+        <p>With these four tools, a fraction, a root, a sum, and an integral, we can measure the area under each curve of the next chapter, one thin strip at a time.</p>
+      </div>
+      <div class="folio">42</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="31" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 8%;"></span><span class="tick" style="left: 19%;"></span><span class="tick" style="left: 30%;"></span><span class="tick" style="left: 44%;"></span><span class="tick" style="left: 58%;"></span><span class="tick" style="left: 71%;"></span><span class="tick" style="left: 86%;"></span>
+      <i style="width: 31%;"></i><span class="thumb" style="left: 31%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 42 of 136<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">31%</span><span class="grow"></span><span>6 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

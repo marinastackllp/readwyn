@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Geist-Bold,Literata-Regular,Literata-Medium,Literata-SemiBold,Literata-Italic" />}}{% endblock fonts %}
+{#- The landing page: why Readwyn is the place for your books, told as one story. The details of
+    each feature are on /features/ (features.html). The layout and the motion are in
+    site/static/css/story.css and site/static/js/story.js. -#}
+{% block head %}{{<head title={section.title} description={section.description} url={current_url} />}}{% endblock head %}
+{% block head_script %}{% set story = true %}{% include "story-motion.html" %}{% endblock head_script %}
+{% block styles %}{{ load_data(path="static/css/quire.css", format="plain") | safe }}
+{{ load_data(path="static/css/story.css", format="plain") | safe }}{% endblock styles %}
+{% block body_class %} class="story-page"{% endblock body_class %}
+{% block skip %}<a class="skip" href="#story">Skip to the story</a>{% endblock skip %}
+{% block page %}
+{% set here = "home" %}{% include "story-nav.html" %}
+<main>
+
+<section class="story" id="story" aria-labelledby="title" data-story>
+<div class="story-hero hero-copy">
+<p class="eyebrow rise" style="--i: 0">Ebook library <span aria-hidden="true">·</span> Reader <span aria-hidden="true">·</span> E-reader sync</p>
+<h1 id="title" class="display"><span class="line"><span class="rise" style="--i: 1">Every book</span> <span class="rise" style="--i: 2">you own,</span></span> <span class="line"><span class="rise" style="--i: 3">in one</span> <em class="rise" style="--i: 4">beautiful app.</em></span></h1>
+<p class="hero-lede rise" style="--i: 5">Your library, your reader, and your e-reader, together. No account. Your books stay on your computer.</p>
+<div class="hero-actions rise" style="--i: 6">
+<a class="cta cta-primary" href="/download/">Download Readwyn</a>
+<a class="cta" href="#how">See how it works <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10m0 0L3 8m4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+</div>
+<p class="hero-plat rise" style="--i: 7">For Mac, Windows, and Linux</p>
+</div>
+<div class="story-track" id="how" data-track>
+<div class="story-stage">
+<div class="story-dark" aria-hidden="true"></div>
+{{<flow_story />}}
+
+<div class="story-index" data-index>
+<article class="step" aria-labelledby="s1-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">01</span> Add</p>
+<h2 id="s1-h" class="display-2"><span class="ln">Drop them in.</span><span class="ln"><em>All 1,206.</em></span></h2>
+<div class="step-body">
+<p>EPUB, MOBI, AZW3, PDF, and comics. Readwyn files each one as it lands.</p>
+<a class="step-more" href="/features/#formats">Every format</a>
+</div>
+</div>
+</article>
+<article class="step" aria-labelledby="s2-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">02</span> Find</p>
+<h2 id="s2-h" class="display-2"><span class="ln">Type four letters.</span><span class="ln"><em>There it is.</em></span></h2>
+<div class="step-body">
+<p>Titles, authors, and series, as you type.</p>
+<a class="step-more" href="/features/#library">Browse and filter</a>
+</div>
+</div>
+</article>
+<article class="step" aria-labelledby="s3-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">03</span> Read</p>
+<h2 id="s3-h" class="display-2"><span class="ln">Pages,</span><span class="ln"><em>not a web page.</em></span></h2>
+<div class="step-body">
+<p>Two pages side by side, with running heads, page numbers, and real hyphenation.</p>
+<a class="step-more" href="/features/#reader">The reader</a>
+</div>
+</div>
+</article>
+<article class="step" aria-labelledby="s4-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">04</span> Mark</p>
+<h2 id="s4-h" class="display-2"><span class="ln">Underline it</span><span class="ln"><em>like paper.</em></span></h2>
+<div class="step-body">
+<p>Four colours and notes, in one Notebook, with your e-reader’s highlights beside them.</p>
+<a class="step-more" href="/features/#highlights">Highlights and notes</a>
+</div>
+</div>
+</article>
+<article class="step step-dark" aria-labelledby="s5-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">05</span> Listen</p>
+<h2 id="s5-h" class="display-2"><span class="ln">Close your eyes.</span><span class="ln"><em>It keeps reading.</em></span></h2>
+<div class="step-body">
+<p>A natural voice that runs on your computer. It marks each word and turns the page.</p>
+{#- Listen: the voice natural-heart of ryn-tts reads site/static/listen/middlemarch-xx.opus
+    (or .m4a), made with crates/ryn-tts/examples/narrate.rs. site/data/narration.toml gives the
+    time of each sentence. live.js marks the word of the voice as word_at of the app marks it:
+    the share of the letters of each word in its sentence. -#}
+{%- set nar = load_data(path="data/narration.toml") -%}<button class="listen-btn" type="button" data-listen hidden data-opus="{{ get_url(path="listen/middlemarch-xx.opus") }}" data-m4a="{{ get_url(path="listen/middlemarch-xx.m4a") }}" data-times="{{ nar.sentence | json_encode() }}"><span class="lb-ic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg></span><span data-lbl>Listen to this page</span></button>
+<a class="step-more" href="/features/#listen">Listen and accessibility</a>
+</div>
+</div>
+</article>
+<article class="step" aria-labelledby="s6-h">
+<div class="step-text">
+<p class="step-k"><span class="tn">06</span> Sync</p>
+<h2 id="s6-h" class="display-2"><span class="ln">Your Kobo,</span><span class="ln"><em>finally in on it.</em></span></h2>
+<div class="step-body">
+<p>Books go over. Highlights and progress come back. You approve each change.</p>
+<a class="step-more" href="/features/#kobo">Sync with your e-reader</a>
+</div>
+</div>
+</article>
+</div>
+
+<div class="stage-cap" data-cap><span class="cap-k" aria-hidden="true" data-capk></span><span class="cap-h" aria-hidden="true" data-caph></span><span class="cap-x" data-capx></span></div>
+<ol class="story-rail" aria-hidden="true"><li>01</li><li>02</li><li>03</li><li>04</li><li>05</li><li>06</li></ol>
+</div>
+</div>
+</section>
+
+<section class="walk-sec" aria-labelledby="walk-h" data-walk>
+<div class="walk-stick">
+{{<library_still cls="walk-v" label="A book room of the 3D library: a wall of shelves full of books under a high window, a plant, and a reading desk" />}}
+<div class="walk-shade" aria-hidden="true"></div>
+<ol class="walk-caps" aria-hidden="true">
+<li data-at="0.02,0.31">10,000 books.<br><em>Nine rooms.</em></li>
+<li data-at="0.34,0.66">Shelved by genre,<br><em>then by author.</em></li>
+<li data-at="0.7,1.1">Every spine is<br><em>a book you own.</em></li>
+</ol>
+<div class="walk-text">
+<p class="eyebrow">3D library</p>
+<h2 id="walk-h">Walk through your <em>library.</em></h2>
+<p>Your own books, on the shelves. On macOS and Linux.</p>
+<a class="step-more" href="/features/#library3d">The 3D library</a>
+</div>
+<p class="walk-note">Rendered by Readwyn’s own 3D library.</p>
+</div>
+</section>
+
+<section class="bento-wrap" aria-labelledby="more-h">
+<header class="sec-head rv">
+<p class="eyebrow">And everything around it</p>
+<h2 id="more-h" class="display-2">Made for <em>every reader.</em></h2>
+</header>
+<div class="bento">
+<a class="bx bx-wide rv" data-par href="/features/#stats" style="--i: 0">
+<span class="bx-k">Reading stats</span>
+<span class="bx-h">See how you read.</span>
+<span class="bx-p">Time, books, streaks, and speed.</span>
+<span class="bx-img bx-live">{{<live_stats w={900} h={560} lp="4" />}}</span>
+</a>
+<a class="bx rv" data-par href="/privacy/" style="--i: 1">
+<span class="bx-k">Private</span>
+<span class="bx-h">No account. No tracking.</span>
+<span class="bx-p">Your libraries stay on your computer.</span>
+<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="10" y="21" width="28" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 21v-5a8 8 0 0 1 16 0v5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>
+</a>
+<a class="bx rv" data-par href="/features/#comics" style="--i: 2">
+<span class="bx-k">Comics and manga</span>
+<span class="bx-h">Same library, every panel.</span>
+<span class="bx-p">CBZ, CB7, and CBT. Manga reads right to left.</span>
+<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="6" y="8" width="36" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 24h18M24 8v32M24 20h18" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>
+</a>
+<a class="bx rv" data-par href="/features/#lookup" style="--i: 3">
+<span class="bx-k">Look up</span>
+<span class="bx-h">Every word, offline.</span>
+<span class="bx-p">Press and hold a word for its meaning.</span>
+<span class="bx-glyph serif" aria-hidden="true">Aa</span>
+</a>
+<a class="bx rv" data-par href="/features/#devices" style="--i: 4">
+<span class="bx-k">Everywhere</span>
+<span class="bx-h">Every computer you own.</span>
+<span class="bx-p">Mac, Windows, Linux, and your NAS.</span>
+<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="5" y="10" width="28" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 36h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="31" y="18" width="13" height="22" rx="2.5" fill="var(--bx-bg)" stroke="currentColor" stroke-width="2.4"/></svg></span>
+</a>
+</div>
+</section>
+
+<section class="marquee" aria-label="Formats and devices">
+<div class="mq-track">
+<ul class="mq-list"><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CB7</li><li>CBT</li><li>Kobo</li><li>Kindle</li><li>Tolino</li><li>Goodreads</li><li>KOReader</li><li>Thorium</li></ul>
+<ul class="mq-list" aria-hidden="true"><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CB7</li><li>CBT</li><li>Kobo</li><li>Kindle</li><li>Tolino</li><li>Goodreads</li><li>KOReader</li><li>Thorium</li></ul>
+</div>
+</section>
+
+<section class="switch rv" aria-labelledby="switch-h">
+<p class="eyebrow">Switching</p>
+<h2 id="switch-h">Coming from calibre?</h2>
+<p>Bring your library over in one step. Your calibre folder stays as it was.</p>
+<a class="step-more" href="/features/#calibre">How the import works</a>
+</section>
+
+<section class="finale" aria-labelledby="finale-h">
+{%- set data = load_data(path="data/live-books.toml") -%}
+<div class="fin-cloud qz" data-par aria-hidden="true">
+{%- set b = data.books[0] -%}<div class="fc" style="--x: -44; --y: -30; --r: -12; --z: 1.0; --i: 0">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[1] -%}<div class="fc" style="--x: 42; --y: -34; --r: 9; --z: 0.9; --i: 1">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[2] -%}<div class="fc" style="--x: -48; --y: 18; --r: 7; --z: 0.85; --i: 2">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[3] -%}<div class="fc" style="--x: 46; --y: 22; --r: -8; --z: 1.05; --i: 3">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[4] -%}<div class="fc" style="--x: -30; --y: -46; --r: 4; --z: 0.7; --i: 4">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[5] -%}<div class="fc" style="--x: 30; --y: 46; --r: -5; --z: 0.75; --i: 5">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[7] -%}<div class="fc" style="--x: -20; --y: 40; --r: -14; --z: 0.8; --i: 6">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[8] -%}<div class="fc" style="--x: 20; --y: -48; --r: 12; --z: 0.7; --i: 7">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[9] -%}<div class="fc" style="--x: -56; --y: -6; --r: -4; --z: 0.65; --i: 8">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[10] -%}<div class="fc" style="--x: 56; --y: -4; --r: 5; --z: 0.7; --i: 9">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[11] -%}<div class="fc" style="--x: -36; --y: 52; --r: 10; --z: 0.6; --i: 10">{{<cv_cover b={b} />}}</div>
+{%- set b = data.books[13] -%}<div class="fc" style="--x: 38; --y: -14; --r: -10; --z: 0.6; --i: 11">{{<cv_cover b={b} />}}</div>
+</div>
+<h2 id="finale-h" class="display rv">Bring your books <em>home.</em></h2>
+<div class="hero-actions rv" style="--i: 1">
+<a class="cta cta-primary" href="/download/">Download Readwyn</a>
+<a class="cta" href="/features/">Explore every feature</a>
+</div>
+<p class="hero-plat rv" style="--i: 2">For Mac, Windows, and Linux</p>
+</section>
+
+</main>
+{% include "story-foot.html" %}
+{#- The scripts are files, loaded with defer, not in the page: in the page they make the HTML
+    larger, and the simulated slow 4G network of Lighthouse gives the first paint only after
+    the whole HTML (docs/website/site.md, "Performance"). #}
+<script src="{{ get_url(path="js/live.js", cachebust=true) }}" defer></script>
+<script src="{{ get_url(path="js/story.js", cachebust=true) }}" defer></script>
+{% endblock page %}

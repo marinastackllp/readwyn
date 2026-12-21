@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a reader app · the sign-in</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" style="min-height: 640px;" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Other devices</span></div>
+      <nav class="ptabs" aria-hidden="true"><span class="pt">Appearance</span><span class="pt">Language</span><span class="pt">Reading</span><span class="pt">Libraries</span><span class="pt">3D library</span><span class="pt">E-readers</span><span class="pt">Reading services</span><span class="pt on">Other devices</span></nav>
+    </div>
+    <div class="scrim" style="position: absolute; top: 0; border-radius: 12px; padding-top: 40px;">
+      <div class="sheet" style="width: 520px;" role="dialog" aria-modal="true" aria-label="Kindle Scribe KOReader">
+        <div class="sh-h"><div class="tx"><span class="sh-t">Kindle Scribe KOReader</span><span class="sm muted">In the reader app, add an OPDS catalogue and type:</span></div></div>
+        <div class="sh-b" style="gap: 18px;">
+          <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px 16px; align-items: center;">
+            <span class="sm muted">Address</span>
+            <div style="display: flex; align-items: center; gap: 8px;"><b class="tnum" style="font-size: 15px; font-weight: 600;">http://192.168.1.20:7314/opds</b><button class="btn btn-sm btn-plain">Copy</button></div>
+            <span class="sm muted">User name</span>
+            <div style="display: flex; align-items: center; gap: 8px;"><b class="tnum" style="font-size: 15px; font-weight: 600;">kindle-scribe-koreader</b><button class="btn btn-sm btn-plain">Copy</button></div>
+            <span class="sm muted" style="align-self: start; padding-top: 4px;">Password</span>
+            <div style="display: flex; flex-direction: column; gap: 2px;"><div style="display: flex; align-items: center; gap: 8px;"><b class="tnum" style="font-size: 15px; font-weight: 600;">k7mq-2xfp-9rtw-hb3n</b><button class="btn btn-sm btn-plain">Copy</button></div><span class="sm muted">Shows only now. If you lose it, remove the reader app and add it again.</span></div>
+          </div>
+        </div>
+        <div class="sh-f"><span class="grow"></span><a class="btn btn-primary" href="SettingsReaderApps.dc.html">Done</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":1280,"height":800}}}}'>
+class Component extends DCLogic {{
+  renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>

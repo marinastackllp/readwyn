@@ -1,0 +1,106 @@
+[package]
+name = "ryn-kindle-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-kindle = { path = "../../crates/ryn-kindle" }
+ryn-formats = { path = "../../crates/ryn-formats" }
+# The private files: the book of the target krds_book_state.
+ryn-test-rules = { path = "../../tools/test-rules" }
+
+[[bin]]
+name = "clippings_annotations"
+path = "fuzz_targets/clippings_annotations.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "clippings_by_book"
+path = "fuzz_targets/clippings_by_book.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "clippings_parse"
+path = "fuzz_targets/clippings_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "krds_book_state"
+path = "fuzz_targets/krds_book_state.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "krds_byte_offset"
+path = "fuzz_targets/krds_byte_offset.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "krds_parse"
+path = "fuzz_targets/krds_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "krds_parse_record0"
+path = "fuzz_targets/krds_parse_record0.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "krds_read_header"
+path = "fuzz_targets/krds_read_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mbp_read"
+path = "fuzz_targets/mbp_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mbp_set_last_read"
+path = "fuzz_targets/mbp_set_last_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vocab_collections_read"
+path = "fuzz_targets/vocab_collections_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vocab_path_item"
+path = "fuzz_targets/vocab_path_item.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vocab_read_words"
+path = "fuzz_targets/vocab_read_words.rs"
+test = false
+doc = false
+bench = false

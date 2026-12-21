@@ -1,0 +1,592 @@
+use super::*;
+
+/// A journey of `steps` (JSON objects), with `extra` keys of the journey.
+fn journey(steps: &str, extra: &str) -> Result<Journey> {
+    Journey::parse(&format!(
+        r#"{{"id": "j", "about": "A test.", "steps": [{steps}]{extra}}}"#
+    ))
+}
+
+const OPEN: &str = r#"{"name": "start", "start": {}}"#;
+const PAGE: &str = r##"{"role": "button", "name": {"id": "reader-page-line", "args": {"page": "#", "total": "#"}}"##;
+
+#[test]
+fn each_journey_file_reads() {
+    let files = crate::journey_files().unwrap();
+    assert!(!files.is_empty());
+    for path in files {
+        let journey = Journey::read(&path).unwrap();
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap();
+        assert_eq!(
+            journey.id,
+            stem,
+            "the id of {} is its file name",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn the_verbs_and_the_names_read() {
+    let j = journey(
+        &format!(
+            r##"{{"name": "add", "cli": {{"args": ["book", "add", "x"], "expect": [{{"pointer": "/added/0", "equals": 1}}]}}}},
+            {OPEN},
+            {{"name": "read", "press": {{"role": "button", "name": {{"id": "book-action-read-spoken", "args": {{"title": "T"}}}}}}}},
+            {{"name": "page", "see": {PAGE}, "save": "page", "keep": {{"page": "number"}}}}}},
+            {{"name": "turn", "key": {{"keys": "right", "times": 2}}, "limit": 20}},
+            {{"name": "same", "see": {{"role": "button", "name": {{"saved": "page"}}}}}},
+            {{"name": "title", "click": {{"role": "button", "name": {{"text": "T", "part": true}}, "nth": 2}}}},
+            {{"name": "no title", "gone": {{"role": "button", "name": {{"text": "T", "part": true}}}}}},
+            {{"name": "field", "focus": {{"role": "textfield", "name": {{"text": "Search"}}, "value": {{"text": "m", "part": true}}}}}},
+            {{"name": "words", "type": {{"text": "moby"}}}},
+            {{"name": "choose", "select": {{"keys": "shift-left", "times": 4, "text": {{"text": "moby"}}}}}},
+            {{"name": "jobs", "wait": {{"cli": {{"args": ["jobs"], "expect": [{{"pointer": "/jobs", "equals": []}}]}}}}}},
+            {{"name": "quit", "quit": {{}}, "checks": [{{"files": {{}}}}, {{"file": {{"path": "settings.json", "expect": [{{"pointer": "/x", "equals_saved": "number"}}]}}}}]}}"##
+        ),
+        "",
+    )
+    .unwrap();
+    assert_eq!(j.language, "en");
+    assert_eq!(j.steps.len(), 13);
+    assert!(matches!(j.steps[0].verb, Verb::Cli(_)));
+    let Verb::Press(target) = &j.steps[2].verb else {
+        panic!("a press")
+    };
+    assert_eq!(target.role, "button");
+    assert!(
+        matches!(&target.name, Name::Message(m) if m.args["title"] == ArgValue::Text("T".into()))
+    );
+    assert!(matches!(&j.steps[4].verb, Verb::Key(k) if k.times == 2));
+    assert_eq!(
+        j.steps[4].deadline(Duration::from_secs(10)),
+        Duration::from_secs(20)
+    );
+    assert!(matches!(&j.steps[5].verb, Verb::See(t) if matches!(&t.name, Name::Saved(_))));
+    assert!(matches!(&j.steps[6].verb, Verb::Click(t) if t.nth == Some(2)));
+    assert!(matches!(&j.steps[10].verb, Verb::Select(s) if s.times == 4));
+    assert_eq!(j.steps[12].checks.len(), 2);
+}
+
+#[test]
+fn a_step_has_one_verb_and_a_name() {
+    let two = journey(r#"{"name": "x", "start": {}, "quit": {}}"#, "");
+    assert!(two.unwrap_err().contains("one verb"));
+    let none = journey(r#"{"name": "x"}"#, "");
+    assert!(none.is_err());
+    let unknown = journey(r#"{"name": "x", "jump": {}}"#, "");
+    assert!(unknown.is_err());
+    let nameless = journey(r#"{"start": {}}"#, "");
+    assert!(nameless.unwrap_err().contains("name"));
+    let misspelt = journey(
+        &format!(r#"{OPEN}, {{"name": "p", "press": {{"rol": "button"}}}}"#),
+        "",
+    );
+    assert!(misspelt.is_err());
+}
+
+#[test]
+fn an_empty_target_or_name_is_an_error() {
+    for target in [
+        r#"{}"#,
+        r#"{"role": "button"}"#,
+        r#"{"name": {"text": "T"}}"#,
+        r#"{"role": "", "name": {"text": "T"}}"#,
+        r#"{"role": "button", "name": {"text": ""}}"#,
+        r#"{"role": "button", "name": {"any": []}}"#,
+        r#"{"role": "button", "name": {"text": "T"}, "nth": 0}"#,
+        r#"{"role": "button", "name": {"text": "T"}, "keep": {"page": "p"}}"#,
+    ] {
+        let see = journey(&format!(r#"{OPEN}, {{"name": "s", "see": {target}}}"#), "");
+        assert!(see.is_err(), "{target}");
+    }
+    let both = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "p", "see": {{"role": "button", "name": {{"id": "a", "text": "b"}}}}}}"#
+        ),
+        "",
+    );
+    assert!(both.is_err());
+}
+
+#[test]
+fn gone_needs_an_earlier_step_that_sees_the_control() {
+    let alone = journey(&format!(r#"{OPEN}, {{"name": "g", "gone": {PAGE}}}}}"#), "");
+    assert!(alone.unwrap_err().contains("gone needs an earlier step"));
+    let seen = journey(
+        &format!(r#"{OPEN}, {{"name": "s", "see": {PAGE}}}}}, {{"name": "g", "gone": {PAGE}}}}}"#),
+        "",
+    );
+    assert!(seen.is_ok(), "{seen:?}");
+}
+
+#[test]
+fn the_rules_of_the_order_hold() {
+    let saved_late = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "a", "see": {{"role": "button", "name": {{"saved": "page"}}}}}}"#
+        ),
+        "",
+    );
+    assert!(saved_late.unwrap_err().contains("before a step saves it"));
+    let closed = journey(r#"{"name": "a", "key": {"keys": "right"}}"#, "");
+    assert!(closed.unwrap_err().contains("closed"));
+    let twice = journey(
+        &format!(r#"{OPEN}, {{"name": "again", "start": {{}}}}"#),
+        "",
+    );
+    assert!(twice.unwrap_err().contains("while it runs"));
+    let open_check = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "k", "key": {{"keys": "right"}}, "checks": [{{"files": {{}}}}]}}"#
+        ),
+        "",
+    );
+    assert!(open_check.unwrap_err().contains("while the app runs"));
+    let same_name = journey(&format!(r#"{OPEN}, {{"name": "start", "quit": {{}}}}"#), "");
+    assert!(same_name.unwrap_err().contains("two steps"));
+    let two_tests = journey(
+        r#"{"name": "c", "cli": {"args": ["books"], "expect": [{"pointer": "/a", "equals": 1, "above": 0}]}}"#,
+        "",
+    );
+    assert!(two_tests.unwrap_err().contains("one test"));
+    let saved_check = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "q", "quit": {{}}, "checks": [{{"cli": {{"args": ["x"], "expect": [{{"pointer": "/a", "equals_saved": "size"}}]}}}}]}}"#
+        ),
+        "",
+    );
+    assert!(saved_check.unwrap_err().contains("before a step saves it"));
+    let long = journey(
+        &format!(r#"{OPEN}, {{"name": "k", "key": {{"keys": "a"}}, "limit": 900}}"#),
+        "",
+    );
+    assert!(long.unwrap_err().contains("a limit is 1 to 300"));
+    let outside = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "q", "quit": {{}}, "checks": [{{"file": {{"path": "../x.json", "expect": []}}}}]}}"#
+        ),
+        "",
+    );
+    assert!(outside.unwrap_err().contains("in the app folder"));
+}
+
+#[test]
+fn books_have_a_title_or_name_their_original() {
+    let books = |list: &str| journey(OPEN, &format!(r#", "books": [{list}]"#));
+    assert!(books(r#"{"file": "a.epub", "title": "A", "author": "B"}"#).is_ok());
+    assert!(
+        books(r#"{"file": "a.cbz", "format": "cbz", "title": "A", "author": "B", "chapters": 4}"#)
+            .is_ok()
+    );
+    assert!(books(r#"{"file": "x.epub", "format": "broken"}"#).is_ok());
+    assert!(
+        books(r#"{"file": "a.epub", "title": "A", "author": "B"}, {"file": "b.epub", "copy_of": "a.epub"}"#)
+            .is_ok()
+    );
+    assert!(
+        books(r#"{"file": "a.epub", "title": "A"}"#)
+            .unwrap_err()
+            .contains("a title and an author")
+    );
+    assert!(
+        books(r#"{"file": "b.epub", "copy_of": "a.epub"}"#)
+            .unwrap_err()
+            .contains("no book before it")
+    );
+    let copy_of_copy = books(
+        r#"{"file": "a.epub", "title": "A", "author": "B"}, {"file": "b.epub", "copy_of": "a.epub"}, {"file": "c.epub", "copy_of": "b.epub"}"#,
+    );
+    assert!(copy_of_copy.unwrap_err().contains("name its original"));
+    assert!(books(r#"{"file": "a.epub", "format": "djvu", "title": "A", "author": "B"}"#).is_err());
+}
+
+#[test]
+fn a_fault_names_a_step_and_a_built_kind() {
+    let k = journey(
+        &format!(r#"{OPEN}, {{"name": "k", "key": {{"keys": "right"}}}}"#),
+        r#", "faults": {"K": {"after": "start", "kind": "K"}, "W": {"during": "k", "kind": "K", "when": {"write": {}}}}"#,
+    )
+    .unwrap();
+    assert_eq!(k.faults["K"].kind, FaultKind::K);
+    assert_eq!(k.faults["W"].when, Some(Trigger::Write { path: None }));
+    let nowhere = journey(OPEN, r#", "faults": {"K": {"after": "end", "kind": "K"}}"#);
+    assert!(nowhere.unwrap_err().contains("names no step"));
+    for kind in ["D", "N"] {
+        let built = journey(
+            OPEN,
+            &format!(r#", "faults": {{"{kind}": {{"after": "start", "kind": "{kind}"}}}}"#),
+        );
+        assert!(built.is_ok(), "{kind}: {built:?}");
+    }
+    let e = journey(
+        OPEN,
+        r#", "faults": {"E": {"after": "start", "kind": "E"}}"#,
+    );
+    assert!(
+        e.unwrap_err()
+            .contains("the fault E needs a device section")
+    );
+    let both = journey(
+        OPEN,
+        r#", "faults": {"K": {"after": "start", "during": "start", "kind": "K"}}"#,
+    );
+    assert!(both.unwrap_err().contains("not both"));
+    let no_condition = journey(
+        &format!(r#"{OPEN}, {{"name": "k", "key": {{"keys": "right"}}}}"#),
+        r#", "faults": {"K": {"during": "k", "kind": "K"}}"#,
+    );
+    assert!(no_condition.unwrap_err().contains("during needs when"));
+    let waits = journey(
+        &format!(r#"{OPEN}, {{"name": "s", "see": {PAGE}}}}}"#),
+        r#", "faults": {"K": {"during": "s", "kind": "K", "when": {"write": {}}}}"#,
+    );
+    assert!(waits.unwrap_err().contains("only waits"));
+    let closed = journey(
+        &format!(r#"{OPEN}, {{"name": "q", "quit": {{}}}}"#),
+        r#", "faults": {"K": {"after": "q", "kind": "K"}}"#,
+    );
+    assert!(closed.unwrap_err().contains("does not run after"));
+    let restart = journey(
+        OPEN,
+        r#", "faults": {"K": {"after": "start", "kind": "K", "recover": [{"name": "again", "start": {}}]}}"#,
+    );
+    assert!(restart.unwrap_err().contains("starts the app itself"));
+}
+
+#[test]
+fn the_parts_of_the_next_pieces_read_and_say_what_is_not_built() {
+    let device = journey(
+        &format!(r#"{OPEN}, {{"name": "c", "connect": {{}}}}"#),
+        r#", "device": {"image": "kobo-libra-colour"}"#,
+    );
+    assert!(device.is_ok(), "{device:?}");
+    let no_device = journey(&format!(r#"{OPEN}, {{"name": "c", "connect": {{}}}}"#), "");
+    assert!(no_device.unwrap_err().contains("no device"));
+    let unknown = journey(OPEN, r#", "device": {"image": "kobo-libra-2"}"#);
+    assert!(unknown.unwrap_err().contains("no e-reader image"));
+    let sql = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "q", "quit": {{}}, "checks": [{{"device_sql": {{"sql": "select 1", "expect": [[1]]}}}}]}}"#
+        ),
+        r#", "device": {"image": "kobo-libra-colour"}"#,
+    );
+    assert!(sql.is_ok(), "{sql:?}");
+    let server = journey(
+        r#"{"name": "pair", "cli": {"args": ["pair", "{server}"]}}"#,
+        r#", "server": {"books": [{"file": "a.epub", "title": "A", "author": "B"}]}"#,
+    );
+    assert!(server.is_ok(), "{server:?}");
+    let no_server = journey(
+        r#"{"name": "pair", "cli": {"args": ["pair", "{server}"]}}"#,
+        "",
+    );
+    assert!(no_server.unwrap_err().contains("needs a server section"));
+    let home = journey(OPEN, r#", "home": {"values": ["title"]}"#);
+    assert!(home.is_ok(), "{home:?}");
+    let on_home = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "open", "press": {{"role": "button", "name": {{"saved": "title", "part": true}}}}}}"#
+        ),
+        r#", "home": {"values": ["title"]}"#,
+    );
+    assert!(on_home.is_ok(), "{on_home:?}");
+    let no_value = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "open", "press": {{"role": "button", "name": {{"saved": "title"}}}}}}"#
+        ),
+        r#", "home": {"values": []}"#,
+    );
+    assert!(no_value.unwrap_err().contains("before a step saves it"));
+}
+
+const SERVER: &str = r#", "server": {"code": "reading"}"#;
+
+#[test]
+fn the_placeholders_of_the_other_computer_need_its_section() {
+    let typed = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "address", "type": {{"text": "{{server}}"}}}},
+            {{"name": "code", "type": {{"text": "{{server-code}}", "clears": true}}}}"#
+        ),
+        SERVER,
+    )
+    .unwrap();
+    assert!(matches!(
+        &typed.steps[2].verb,
+        Verb::Type { clears: true, .. }
+    ));
+    let no_server = journey(
+        &format!(r#"{OPEN}, {{"name": "address", "type": {{"text": "{{server}}"}}}}"#),
+        "",
+    );
+    assert!(no_server.unwrap_err().contains("needs a server section"));
+    let no_code = journey(
+        r#"{"name": "pair", "cli": {"args": ["pair", "{server-code}"]}}"#,
+        r#", "server": {"allow": "admin"}"#,
+    );
+    assert!(
+        no_code
+            .unwrap_err()
+            .contains("{server-code} needs the code")
+    );
+}
+
+#[test]
+fn a_cut_of_the_network_needs_the_other_computer_and_ends_once() {
+    let cut = r#"{"name": "cut", "cut_network": {}}"#;
+    let restore = r#"{"name": "restore", "restore_network": {}}"#;
+    let quit = r#"{"name": "quit", "quit": {}}"#;
+    // The cut holds over a quit and a start, and a step can restore it while the app is
+    // closed.
+    let held = journey(
+        &format!(r#"{OPEN}, {cut}, {quit}, {{"name": "again", "start": {{}}}}, {restore}"#),
+        SERVER,
+    );
+    assert!(held.is_ok(), "{held:?}");
+    assert!(
+        journey(&format!("{OPEN}, {cut}"), "")
+            .unwrap_err()
+            .contains("need a server section")
+    );
+    assert!(
+        journey(&format!("{OPEN}, {restore}"), SERVER)
+            .unwrap_err()
+            .contains("needs a cut before it")
+    );
+    assert!(
+        journey(
+            &format!(r#"{OPEN}, {cut}, {{"name": "cut again", "cut_network": {{}}}}"#),
+            SERVER
+        )
+        .unwrap_err()
+        .contains("cut already")
+    );
+    let with_n = journey(
+        &format!("{OPEN}, {cut}, {restore}"),
+        r#", "server": {}, "faults": {"N": {"kind": "N", "after": "start"}}"#,
+    );
+    assert!(with_n.unwrap_err().contains("no fault N"));
+}
+
+const KOBO: &str = r#", "device": {"image": "kobo-libra-colour"}"#;
+
+/// The steps of a send: the app starts, the e-reader connects, a press sends, and the
+/// e-reader goes out.
+fn send_steps() -> String {
+    format!(
+        r#"{OPEN}, {{"name": "connect", "connect": {{}}}}, {{"name": "send", "press": {{"role": "menuitem", "name": {{"id": "book-send"}}}}}}, {{"name": "eject", "eject": {{}}}}, {{"name": "after", "key": {{"keys": "right"}}}}"#
+    )
+}
+
+#[test]
+fn a_fault_can_come_at_a_write_on_the_connected_e_reader() {
+    let faults = |fault: &str| format!(r#"{KOBO}, "faults": {{"K": {fault}}}"#);
+    let j = journey(
+        &send_steps(),
+        &faults(r#"{"kind": "K", "during": "send", "when": {"device_write": {"path": ".kobo"}}}"#),
+    )
+    .unwrap();
+    assert_eq!(
+        j.faults["K"].when,
+        Some(Trigger::DeviceWrite {
+            path: Some(".kobo".into())
+        })
+    );
+    assert!(
+        journey(
+            &send_steps(),
+            &faults(r#"{"kind": "K", "during": "send", "when": {"device_write": {}}}"#)
+        )
+        .is_ok()
+    );
+    let error = |fault: &str| journey(&send_steps(), &faults(fault)).unwrap_err();
+    // During the connect, the e-reader is not connected yet; after the eject, no more.
+    let e = error(r#"{"kind": "K", "during": "connect", "when": {"device_write": {}}}"#);
+    assert!(e.contains("not connected during \"connect\""), "{e}");
+    let e = error(r#"{"kind": "K", "during": "after", "when": {"device_write": {}}}"#);
+    assert!(e.contains("not connected during \"after\""), "{e}");
+    let e = error(r#"{"kind": "K", "during": "send", "when": {"device_write": {"path": "../x"}}}"#);
+    assert!(e.contains("a folder of the e-reader"), "{e}");
+    let e =
+        error(r#"{"kind": "K", "during": "send", "when": {"device_write": {"path": "/Books"}}}"#);
+    assert!(e.contains("a folder of the e-reader"), "{e}");
+    let e =
+        error(r#"{"kind": "K", "during": "send", "when": {"device_write": {"folder": "Books"}}}"#);
+    assert!(e.contains("unknown field"), "{e}");
+    let e = journey(
+        &format!(r#"{OPEN}, {{"name": "k", "key": {{"keys": "right"}}}}"#),
+        r#", "faults": {"K": {"kind": "K", "during": "k", "when": {"device_write": {}}}}"#,
+    )
+    .unwrap_err();
+    assert!(e.contains("device_write needs a device section"), "{e}");
+}
+
+#[test]
+fn a_fault_e_comes_while_the_e_reader_is_connected() {
+    let faults = |fault: &str| format!(r#"{KOBO}, "faults": {{"E": {fault}}}"#);
+    let j = journey(
+        &send_steps(),
+        &faults(r#"{"kind": "E", "during": "send", "when": {"device_write": {"path": "Books"}}}"#),
+    )
+    .unwrap();
+    assert_eq!(j.faults["E"].kind, FaultKind::E);
+    assert!(journey(&send_steps(), &faults(r#"{"kind": "E", "after": "send"}"#)).is_ok());
+    assert!(
+        journey(
+            &send_steps(),
+            &faults(r#"{"kind": "E", "during": "send", "when": {"write": {}}}"#)
+        )
+        .is_ok(),
+        "E can come at a write of the library too"
+    );
+    let error = |fault: &str| journey(&send_steps(), &faults(fault)).unwrap_err();
+    // Before the connect, and after the eject.
+    for step in ["start", "after"] {
+        let e = error(&format!(r#"{{"kind": "E", "after": "{step}"}}"#));
+        assert!(e.contains("the e-reader is not connected after"), "{e}");
+    }
+    let e = error(r#"{"kind": "E", "during": "connect", "when": {"write": {}}}"#);
+    assert!(e.contains("not connected during \"connect\""), "{e}");
+    // The message of E is a message of `locales/`.
+    let e = error(r#"{"kind": "E", "after": "send", "message": "no-such-message"}"#);
+    assert!(e.contains("no-such-message"), "{e}");
+    assert!(
+        journey(
+            &send_steps(),
+            &faults(r#"{"kind": "E", "after": "send", "message": "fault-device-gone"}"#)
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn the_placeholder_device_names_a_file_of_the_connected_e_reader() {
+    let open = |file: &str| {
+        format!(
+            r#"{OPEN}, {{"name": "connect", "connect": {{}}}}, {{"name": "add", "press": {{"role": "button", "name": {{"id": "library-add-books"}}}}}}, {{"name": "choose", "open_file": {{"file": "{file}"}}}}"#
+        )
+    };
+    let j = journey(&open("{device}/Keyes, Daniel/F.kepub.epub"), KOBO).unwrap();
+    assert!(matches!(&j.steps[3].verb, Verb::OpenFile { file } if file.starts_with("{device}/")));
+    assert!(journey(&open("a.epub"), KOBO).is_ok());
+    let e = journey(
+        &open("{device}/a.epub").replace(r#"{"name": "connect", "connect": {}}, "#, ""),
+        "",
+    )
+    .unwrap_err();
+    assert!(e.contains("{device} needs a device section"), "{e}");
+    for file in ["/etc/passwd", "../a.epub", "{device}/../a.epub"] {
+        let e = journey(&open(file), KOBO).unwrap_err();
+        assert!(
+            e.contains("open_file names a file of the Downloads folder"),
+            "{file}: {e}"
+        );
+    }
+    // Before the connect, the e-reader has no mount.
+    let before = format!(
+        r#"{OPEN}, {{"name": "list", "cli": {{"args": ["book", "add", "{{device}}/a.epub"]}}}}, {{"name": "connect", "connect": {{}}}}"#
+    );
+    let e = journey(&before, KOBO).unwrap_err();
+    assert!(e.contains("{device} needs the e-reader connected"), "{e}");
+}
+
+#[test]
+fn a_fault_can_come_in_the_flush_of_the_queue() {
+    let j = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "cut", "cut_network": {{}}}}, {{"name": "restore", "restore_network": {{}}}}"#
+        ),
+        r#", "server": {}, "faults": {"K": {"kind": "K", "during": "restore", "when": {"write": {"path": "Offline"}}}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        j.faults["K"].when,
+        Some(Trigger::Write {
+            path: Some("Offline".into())
+        })
+    );
+    let outside = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "cut", "cut_network": {{}}}}, {{"name": "restore", "restore_network": {{}}}}"#
+        ),
+        r#", "server": {}, "faults": {"K": {"kind": "K", "during": "restore", "when": {"write": {"path": "../x"}}}}"#,
+    );
+    assert!(outside.unwrap_err().contains("a folder in the app folder"));
+}
+
+#[test]
+fn the_checks_of_the_other_computer_and_of_the_queue_read() {
+    let quit = r#"{"name": "quit", "quit": {}, "checks": [{"server": {"args": ["highlights", "1"], "expect": [{"pointer": "/ok/1", "present": false}]}}, {"queue_empty": {}}]}"#;
+    let j = journey(&format!("{OPEN}, {quit}"), r#", "server": {}"#).unwrap();
+    assert!(matches!(&j.steps[1].checks[0], Check::Server(call) if call.args[0] == "highlights"));
+    assert_eq!(j.steps[1].checks[1], Check::QueueEmpty {});
+    assert!(
+        journey(&format!("{OPEN}, {quit}"), "")
+            .unwrap_err()
+            .contains("a server check needs a server section")
+    );
+    let empty = r#"{"name": "quit", "quit": {}, "checks": [{"server": {"args": []}}]}"#;
+    assert!(
+        journey(&format!("{OPEN}, {empty}"), r#", "server": {}"#)
+            .unwrap_err()
+            .contains("names a command")
+    );
+}
+
+#[test]
+fn a_wait_reads_the_other_computer_or_the_queue() {
+    let steps = format!(
+        r#"{OPEN}, {{"name": "sent", "wait": {{"queue_empty": {{}}}}, "limit": 90}},
+        {{"name": "arrived", "wait": {{"server": {{"args": ["highlights", "1"], "expect": [{{"pointer": "/ok/0", "present": true}}]}}}}}}"#
+    );
+    let j = journey(&steps, r#", "server": {}"#).unwrap();
+    assert_eq!(j.steps[1].verb, Verb::Wait(WaitFor::QueueEmpty {}));
+    assert!(
+        matches!(&j.steps[2].verb, Verb::Wait(WaitFor::Server(call)) if call.args[0] == "highlights")
+    );
+    assert!(
+        journey(&steps, "")
+            .unwrap_err()
+            .contains("a server check needs a server section")
+    );
+}
+
+/// A keys name names the keys of a shortcut: without keys it is an error of the file.
+#[test]
+fn a_keys_name_has_keys() {
+    let empty = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "p", "press": {{"role": "button", "name": {{"keys": ""}}}}}}"#
+        ),
+        "",
+    );
+    assert!(empty.unwrap_err().contains("keys"));
+    let keys = journey(
+        &format!(
+            r#"{OPEN}, {{"name": "p", "press": {{"role": "button", "name": {{"keys": "⌘F"}}}}}}"#
+        ),
+        "",
+    );
+    assert!(keys.is_ok(), "{keys:?}");
+}
+
+/// `calibre` names one folder of the Downloads folder, which no book has as its name.
+#[test]
+fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
+    let ok = journey(OPEN, r#", "calibre": "Calibre Library""#).unwrap();
+    assert_eq!(ok.calibre.as_deref(), Some("Calibre Library"));
+    for wrong in ["", ".", "..", "a/b", "/home/u/Calibre Library", r"a\\b"] {
+        let error = journey(OPEN, &format!(r#", "calibre": "{wrong}""#)).unwrap_err();
+        assert!(
+            error.contains("calibre names a folder of the Downloads folder"),
+            "{wrong:?}: {error}"
+        );
+    }
+    let book = r#", "books": [{"file": "lib", "title": "A", "author": "B"}], "calibre": "lib""#;
+    let error = journey(OPEN, book).unwrap_err();
+    assert!(
+        error.contains("calibre and a book have the name"),
+        "{error}"
+    );
+}

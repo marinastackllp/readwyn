@@ -1,0 +1,794 @@
+{
+  "id": "libraries-many",
+  "about": "Make a new library, select many books, add them to a shelf, remove them and undo it, switch the library, delete a library, quit, and find each library with its books again.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 2,
+      "paragraphs": 4
+    },
+    {
+      "file": "harbour-lights.epub",
+      "title": "Harbour Lights",
+      "author": "Tomas Reyes",
+      "chapters": 2,
+      "paragraphs": 4
+    },
+    {
+      "file": "the-salt-road.epub",
+      "title": "The Salt Road",
+      "author": "Ines Varga",
+      "chapters": 2,
+      "paragraphs": 4
+    },
+    {
+      "file": "winter-orchard.epub",
+      "title": "Winter Orchard",
+      "author": "Ada Lindqvist",
+      "chapters": 2,
+      "paragraphs": 4
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the books",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub",
+          "{downloads}/harbour-lights.epub",
+          "{downloads}/the-salt-road.epub",
+          "{downloads}/winter-orchard.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/3",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "go to the search",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "window-search-spoken"
+        }
+      }
+    },
+    {
+      "name": "search harbour",
+      "type": {
+        "text": "Harbour"
+      }
+    },
+    {
+      "name": "close the results",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "go to the books",
+      "focus": {
+        "role": "button",
+        "name": {
+          "text": "Harbour Lights",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "select the books that show",
+      "key": {
+        "keys": "primary-a"
+      }
+    },
+    {
+      "name": "see the selection",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "many-selected",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the shelves",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-bar-shelf"
+        }
+      }
+    },
+    {
+      "name": "go to the new shelf",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "window-shelf-name-placeholder"
+        }
+      }
+    },
+    {
+      "name": "name the shelf",
+      "type": {
+        "text": "Sea"
+      }
+    },
+    {
+      "name": "add to the shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-shelf-add"
+        }
+      }
+    },
+    {
+      "name": "see the books on the shelf",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "many-shelf-added",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            },
+            "shelf": "Sea"
+          }
+        }
+      }
+    },
+    {
+      "name": "close the shelves",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the shelves closed",
+      "gone": {
+        "role": "textfield",
+        "name": {
+          "id": "window-shelf-name-placeholder"
+        }
+      }
+    },
+    {
+      "name": "see the selection again",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "many-selected",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "remove",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-bar-remove"
+        }
+      }
+    },
+    {
+      "name": "see the question",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "many-remove-title",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            },
+            "library": {
+              "id": "core-first-library"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "remove the books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-remove-button",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the books removed",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "window-toast-held-spoken",
+          "args": {
+            "text": {
+              "id": "many-removed",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-toast-undo"
+        }
+      }
+    },
+    {
+      "name": "see the books back",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Harbour Lights",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open the library switcher",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken",
+          "args": {
+            "name": {
+              "id": "core-first-library"
+            },
+            "line": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "create a library",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "window-create-library"
+        }
+      }
+    },
+    {
+      "name": "see the name field",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-libraries-new-name-spoken"
+        }
+      }
+    },
+    {
+      "name": "name the library",
+      "type": {
+        "text": "Sea stories"
+      }
+    },
+    {
+      "name": "create",
+      "key": {
+        "keys": "return"
+      }
+    },
+    {
+      "name": "see the new library",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-open-spoken",
+          "args": {
+            "name": "Sea stories"
+          }
+        }
+      }
+    },
+    {
+      "name": "create another library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-create-library"
+        }
+      }
+    },
+    {
+      "name": "see the second name field",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-libraries-new-name-spoken"
+        }
+      }
+    },
+    {
+      "name": "name the second library",
+      "type": {
+        "text": "Spare"
+      }
+    },
+    {
+      "name": "create the second library",
+      "key": {
+        "keys": "return"
+      }
+    },
+    {
+      "name": "see the second library",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-open-spoken",
+          "args": {
+            "name": "Spare"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the new library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-open-spoken",
+          "args": {
+            "name": "Sea stories"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the new library open",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken",
+          "args": {
+            "name": "Sea stories",
+            "line": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "add books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose a book",
+      "open_file": {
+        "file": "the-salt-road.epub"
+      }
+    },
+    {
+      "name": "see the book in the new library",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "The Salt Road",
+          "part": true
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go back to settings",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-settings"
+        }
+      }
+    },
+    {
+      "name": "see the second library again",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-delete-spoken",
+          "args": {
+            "name": "Spare"
+          }
+        }
+      }
+    },
+    {
+      "name": "delete the second library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-delete-spoken",
+          "args": {
+            "name": "Spare"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the delete question",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "settings-state-delete-library-title",
+          "args": {
+            "name": "Spare"
+          }
+        }
+      }
+    },
+    {
+      "name": "delete the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-state-delete-library"
+        }
+      }
+    },
+    {
+      "name": "see the library deleted",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "settings-libraries-open-spoken",
+          "args": {
+            "name": "Spare"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the library switcher again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken",
+          "args": {
+            "name": "Sea stories",
+            "line": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "switch to my library",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "core-first-library",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see my library",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken",
+          "args": {
+            "name": {
+              "id": "core-first-library"
+            },
+            "line": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "libraries"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/name",
+                "equals": "My library"
+              },
+              {
+                "pointer": "/0/books",
+                "equals": 4
+              },
+              {
+                "pointer": "/1/name",
+                "equals": "Sea stories"
+              },
+              {
+                "pointer": "/1/books",
+                "equals": 1
+              },
+              {
+                "pointer": "/2",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--shelf",
+              "Sea"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 2
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--library",
+              "Sea stories"
+            ],
+            "expect": [
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Salt Road"
+              },
+              {
+                "pointer": "/total",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "see my library again",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken",
+          "args": {
+            "name": {
+              "id": "core-first-library"
+            },
+            "line": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the books again",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Harbour Lights",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "libraries"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/books",
+                "equals": 4
+              },
+              {
+                "pointer": "/1/books",
+                "equals": 1
+              },
+              {
+                "pointer": "/2",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "during": "delete the library",
+      "when": {
+        "write": {}
+      },
+      "recover": [
+        {
+          "name": "see the first library after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "window-switcher-spoken",
+              "args": {
+                "name": {
+                  "id": "core-first-library"
+                },
+                "line": "*"
+              }
+            }
+          }
+        },
+        {
+          "name": "open the library switcher after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-switcher-spoken",
+              "args": {
+                "name": {
+                  "id": "core-first-library"
+                },
+                "line": "*"
+              }
+            }
+          }
+        },
+        {
+          "name": "switch to the new library after the fault",
+          "press": {
+            "role": "menuitem",
+            "name": {
+              "text": "Sea stories",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "see the new library after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "window-switcher-spoken",
+              "args": {
+                "name": "Sea stories",
+                "line": "*"
+              }
+            }
+          }
+        },
+        {
+          "name": "see the book after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "text": "The Salt Road",
+              "part": true
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "libraries"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/name",
+                "equals": "My library"
+              },
+              {
+                "pointer": "/0/books",
+                "equals": 4
+              },
+              {
+                "pointer": "/1/name",
+                "equals": "Sea stories"
+              },
+              {
+                "pointer": "/1/books",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--shelf",
+              "Sea"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 2
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

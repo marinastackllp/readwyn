@@ -1,0 +1,231 @@
+use super::*;
+use ryn_api::ServerStatus;
+
+#[test]
+fn a_sandboxed_server_gives_the_app_its_urls_through_the_status() {
+    let urls = ["file:///tmp/a.epub".to_owned()];
+    assert_eq!(start_arguments(&urls, false), urls);
+    assert!(start_arguments(&urls, true).is_empty());
+}
+
+#[test]
+fn the_menu_has_the_status_and_the_actions_of_the_design() {
+    let status = ServerStatus {
+        enabled: true,
+        running: true,
+        connected_macs: 2,
+        requests: 1,
+        ..ServerStatus::default()
+    };
+    assert_eq!(
+        menu_entries(&status),
+        [
+            MenuEntry::Status("Readwyn server is running".into()),
+            MenuEntry::Line("2 devices connected · 1 asks to connect".into()),
+            MenuEntry::Separator,
+            MenuEntry::Action("Open Readwyn", MenuAction::OpenApp),
+            MenuEntry::Action("Pair a device…", MenuAction::PairDevice),
+            MenuEntry::Action("Connected devices…", MenuAction::ConnectedDevices),
+            MenuEntry::Separator,
+            MenuEntry::Action("Turn off Readwyn server", MenuAction::TurnOff),
+            MenuEntry::Action("Don’t show this icon", MenuAction::HideIcon),
+        ]
+    );
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        right_click_entries(),
+        [MenuEntry::Action(
+            "Don’t show this icon",
+            MenuAction::HideIcon
+        )]
+    );
+}
+
+#[test]
+fn the_buttons_of_a_notification_answer_the_request() {
+    assert_eq!(answer_of("allow"), Answer::Allow);
+    assert_eq!(answer_of("deny"), Answer::Deny);
+    // A click on the notification itself.
+    assert_eq!(answer_of("default"), Answer::Open);
+    assert_eq!(
+        answer_of("com.apple.UNNotificationDefaultActionIdentifier"),
+        Answer::Open
+    );
+}
+
+fn pair_request(id: &str, address: &str, at: i64) -> PairRequest {
+    PairRequest {
+        id: id.into(),
+        name: "Sid’s MacBook Air".into(),
+        address: address.into(),
+        number: "418203".into(),
+        at: ryn_api::Timestamp(at),
+    }
+}
+
+fn access_request(id: &str, level: Level, at: i64) -> AccessRequest {
+    AccessRequest {
+        id: id.into(),
+        name: "Living room iMac".into(),
+        current: Level::Guest,
+        level,
+        at: ryn_api::Timestamp(at),
+    }
+}
+
+#[test]
+fn a_request_that_replaces_another_has_another_key() {
+    let first = pair_request("mac-x", "192.168.1.31", 1_000);
+    let other = pair_request("mac-x", "192.168.1.66", 1_000);
+    assert_ne!(pair_key(&first), pair_key(&other));
+    assert_ne!(
+        pair_key(&first),
+        pair_key(&pair_request("mac-x", "192.168.1.31", 1_001))
+    );
+    assert_ne!(
+        access_key(&access_request("b", Level::Reading, 2_000)),
+        access_key(&access_request("b", Level::Admin, 2_000))
+    );
+    assert!(pair_key(&first).starts_with("pair:"));
+    assert!(access_key(&access_request("b", Level::Admin, 2_000)).starts_with("access:"));
+}
+
+#[test]
+fn a_notification_answers_only_the_request_that_it_showed() {
+    let mut macs = ConnectedMacs {
+        requests: vec![
+            pair_request("a", "192.168.1.31", 1),
+            pair_request("b", "192.168.1.32", 2),
+        ],
+        macs: Vec::new(),
+        access_requests: vec![access_request("b", Level::Reading, 3)],
+        codes_closed: false,
+    };
+    let shown_pair = pair_key(&macs.requests[1]);
+    let shown_access = access_key(&macs.access_requests[0]);
+    assert_eq!(
+        shown_request(&macs, RequestKind::Pair, "b", Some(&shown_pair)),
+        Target::Pair(ryn_api::Timestamp(2))
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Access, "b", Some(&shown_access)),
+        Target::Access(Level::Reading, ryn_api::Timestamp(3))
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Access, "b", Some(&shown_pair)),
+        Target::Changed
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Pair, "a", Some(&shown_pair)),
+        Target::Changed
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Pair, "b", None),
+        Target::Changed
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Access, "a", Some(&shown_access)),
+        Target::Gone
+    );
+    assert_eq!(
+        shown_request(&macs, RequestKind::Pair, "c", Some(&shown_pair)),
+        Target::Gone
+    );
+
+    macs.access_requests = vec![access_request("b", Level::Admin, 3)];
+    assert_eq!(
+        shown_request(&macs, RequestKind::Access, "b", Some(&shown_access)),
+        Target::Changed
+    );
+    macs.requests[1] = pair_request("b", "192.168.1.32", 4);
+    assert_eq!(
+        shown_request(&macs, RequestKind::Pair, "b", Some(&shown_pair)),
+        Target::Changed
+    );
+}
+
+fn posted(postings: &[Posting]) -> Vec<(RequestKind, String, String)> {
+    postings
+        .iter()
+        .map(|p| (p.kind, p.id.clone(), p.key.clone()))
+        .collect()
+}
+
+#[test]
+fn the_notified_requests_are_keyed_by_the_kind_and_the_id() {
+    let macs = ConnectedMacs {
+        requests: vec![pair_request("b", "192.168.1.32", 2)],
+        macs: Vec::new(),
+        access_requests: vec![access_request("b", Level::Reading, 3)],
+        codes_closed: false,
+    };
+    let (postings, notified) = to_post(&macs, &Notified::new());
+    assert_eq!(
+        posted(&postings),
+        [
+            (RequestKind::Pair, "b".into(), pair_key(&macs.requests[0])),
+            (
+                RequestKind::Access,
+                "b".into(),
+                access_key(&macs.access_requests[0])
+            ),
+        ]
+    );
+    assert_eq!(postings[0].title, "Sid’s MacBook Air asks to connect.");
+    assert_eq!(notified.len(), 2);
+    let (postings, again) = to_post(&macs, &notified);
+    assert!(postings.is_empty());
+    assert_eq!(again, notified);
+
+    let mut notified = notified;
+    for at in 10..110 {
+        let macs = ConnectedMacs {
+            requests: vec![pair_request("b", "192.168.1.32", at)],
+            macs: Vec::new(),
+            access_requests: Vec::new(),
+            codes_closed: false,
+        };
+        let (postings, next) = to_post(&macs, &notified);
+        assert_eq!(
+            posted(&postings),
+            [(RequestKind::Pair, "b".into(), pair_key(&macs.requests[0]))]
+        );
+        notified = next;
+        assert_eq!(notified.len(), 1);
+        assert_eq!(
+            notified.get(&(RequestKind::Pair, "b".to_owned())),
+            Some(&pair_key(&macs.requests[0]))
+        );
+    }
+
+    let (postings, notified) = to_post(&ConnectedMacs::default(), &notified);
+    assert!(postings.is_empty());
+    assert!(notified.is_empty());
+}
+
+#[test]
+fn a_request_posts_the_notification_of_the_design() {
+    assert_eq!(
+        pair_notification("Sid’s MacBook Air", "418203"),
+        (
+            "Sid’s MacBook Air asks to connect.".to_owned(),
+            "Pairing number 418 203. Allow only if Sid’s MacBook Air shows the same number. It gets the Read level. You can change it in Settings."
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        access_notification("Living room iMac", Level::Reading),
+        (
+            "Living room iMac asks for Read access.".to_owned(),
+            "Allow gives it the Read level. You can change it in Settings.".to_owned()
+        )
+    );
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        hidden_notification(),
+        (
+            "The menu bar icon is hidden",
+            "To show it again, open Settings › Other devices."
+        )
+    );
+}

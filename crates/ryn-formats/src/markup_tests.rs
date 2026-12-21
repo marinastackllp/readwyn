@@ -1,0 +1,107 @@
+use super::*;
+
+#[test]
+fn tokenizes_tags_attributes_and_text() {
+    let tokens: Vec<_> = Tokenizer::new("<a href=\"x&amp;y\" b='2' c=3 d>t&lt;</a><br/>").collect();
+    assert_eq!(
+        tokens,
+        vec![
+            Token::Start {
+                name: "a",
+                attrs: vec![
+                    ("href", "x&y".to_owned()),
+                    ("b", "2".to_owned()),
+                    ("c", "3".to_owned()),
+                    ("d", String::new()),
+                ],
+                self_closing: false,
+            },
+            Token::Text("t<".to_owned()),
+            Token::End { name: "a" },
+            Token::Start {
+                name: "br",
+                attrs: vec![],
+                self_closing: true,
+            },
+        ]
+    );
+}
+
+#[test]
+fn parses_a_tree_with_local_names() {
+    let doc = parse_document(
+        "<?xml version='1.0'?><package><metadata xmlns:dc='x'>\
+             <dc:title>A &amp; B</dc:title><meta name=\"x\" content='y'/>\
+             <dc:creator opf:role=\"aut\">C</dc:creator></metadata></package>",
+    );
+    let title = doc.find("title").expect("a title");
+    assert_eq!(title.text(), "A & B");
+    let meta = doc.find("meta").expect("a meta");
+    assert_eq!(meta.attr("name"), Some("x"));
+    assert_eq!(meta.attr("content"), Some("y"));
+    assert_eq!(doc.find("creator").unwrap().attr("role"), Some("aut"));
+    let metadata = doc.find("metadata").unwrap();
+    assert_eq!(metadata.descendants().len(), 3);
+}
+
+#[test]
+fn each_token_knows_its_source_range() {
+    let src = "<p class=\"a\">Fish &amp; chips<!-- c --></p><br/>tail";
+    let mut tokenizer = Tokenizer::new(src);
+    let mut ranges = Vec::new();
+    while tokenizer.next().is_some() {
+        ranges.push(&src[tokenizer.token_range()]);
+    }
+    assert_eq!(
+        ranges,
+        [
+            "<p class=\"a\">",
+            "Fish &amp; chips",
+            "</p>",
+            "<br/>",
+            "tail"
+        ]
+    );
+}
+
+#[test]
+fn closes_unmatched_elements_leniently() {
+    let doc = parse_document("<a><b>one<c>two</b>three</a><d>four");
+    assert_eq!(doc.find("a").unwrap().text(), "onetwothree");
+    assert_eq!(doc.find("d").unwrap().text(), "four");
+    let doc = parse_document("<a>x</z>y</a>");
+    assert_eq!(doc.find("a").unwrap().text(), "xy");
+}
+
+#[test]
+fn deep_nesting_does_not_overflow_the_stack() {
+    let src = "<a>".repeat(100_000) + "deep";
+    let doc = parse_document(&src);
+    assert_eq!(doc.text(), "deep");
+}
+
+#[test]
+fn a_tag_keeps_at_most_the_attribute_limit() {
+    let src = format!("<a {}/>after", "b ".repeat(MAX_TAG_ATTRIBUTES + 10));
+    let mut tokens = Tokenizer::new(&src);
+    match tokens.next() {
+        Some(Token::Start {
+            attrs,
+            self_closing,
+            ..
+        }) => {
+            assert_eq!(attrs.len(), MAX_TAG_ATTRIBUTES);
+            assert!(self_closing);
+        }
+        other => panic!("not a start tag: {other:?}"),
+    }
+    assert_eq!(tokens.next(), Some(Token::Text("after".to_owned())));
+}
+
+#[test]
+fn a_document_keeps_at_most_the_node_limit() {
+    let src = "<a/>".repeat(MAX_NODES + 10) + "<b/>";
+    let doc = parse_document(&src);
+    assert_eq!(doc.children.len(), MAX_NODES);
+    assert!(doc.find("b").is_none());
+}

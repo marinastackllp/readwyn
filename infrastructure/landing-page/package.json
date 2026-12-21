@@ -1,0 +1,17 @@
+{
+  "name": "landing-page",
+  "private": true,
+  "description": "The Cloudflare resources of readwyn.com (docs/website/site.md, \"Hosting\").",
+  "main": "index.ts",
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@pulumi/cloudflare": "6.23.2",
+    "@pulumi/pulumi": "3.273.0"
+  }
+}

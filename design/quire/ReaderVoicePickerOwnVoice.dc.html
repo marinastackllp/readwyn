@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · the voices of the language, for a book with a voice of its own</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The player bar floats over the foot of the pages: it covers the page number, not the text. */
+.plr-at{position:absolute;left:0;right:0;bottom:70px;display:flex;justify-content:center;align-items:flex-end;padding:0 72px;z-index:4}
+/* The offer to listen sits under the text, over the footer, as `ReaderListenOffer.dc.html` places it. */
+.plr-at.under{top:auto;bottom:44px;min-height:78px;align-items:flex-start}
+.plr{display:flex;align-items:center;gap:4px;padding:6px 14px 6px 8px;border-radius:14px;background:var(--panel);box-shadow:var(--sh-pop);position:relative}
+.plr .pp{width:36px;height:36px;border-radius:50%;padding:0}
+.plr .left{font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:4px}
+.offer{padding:8px 8px 8px 10px;gap:12px;max-width:760px}
+.offer .tx{flex:1;display:flex;flex-direction:column;min-width:0;padding-right:8px}
+.offer .oi{width:32px;height:32px;border-radius:50%;background:var(--accent-wash);color:var(--accent-ink);display:grid;place-items:center;flex:none;align-self:center}
+/* The voice picker: it fits the window, and its body scrolls. */
+.pk{width:520px;max-height:100%}
+.pk .sh-b{gap:22px;overflow-y:auto;min-height:0;flex:1}
+.gh{display:flex;align-items:flex-start;gap:12px;margin-bottom:8px}
+.gh .gt{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.gh .end{flex:none;margin-right:9px;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:28px;min-width:84px}
+/* The download of a group: under its note, so the note keeps its width. */
+.gh .pl{display:flex;align-items:center;gap:8px;margin-top:4px}
+.row.vr{padding:6px 10px;gap:10px;min-height:46px;box-sizing:border-box}
+.vr .ck{width:16px;flex:none;display:grid;place-items:center;color:var(--accent-ink)}
+/* The sample: a round play button before the name. */
+.vr .sp{width:28px;height:28px;flex:none;display:grid;place-items:center;padding:0 0 0 2px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--icon);cursor:pointer}
+.vr .sp:hover{background:var(--hover)}
+.vr .vn{display:flex;align-items:baseline;gap:8px}
+.vr .pl{display:flex;align-items:center;gap:8px}
+.vr .st{flex:none;display:flex;align-items:center;gap:6px}
+.vr[aria-disabled="true"] .vn > span:first-child{color:var(--ink-2)}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-pressed="true" title="Stop listening"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>Listen</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread">
+    <button class="turn" style="left: -56px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -56px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" aria-label="Page 195">
+      <div class="run">Middlemarch</div>
+      <div class="prose">
+        <p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above, and the red drapery which was being hung for Christmas spreading itself everywhere like a disease of the retina.</p>
+        <p>Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business. Nor can I suppose that when Mrs. Casaubon is discovered in a fit of weeping six weeks after her wedding, the situation will be regarded as tragic.</p>
+      </div>
+    </section>
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark> <mark class="mk-b">As it is, the quickest of us walk about well wadded with stupidity.</mark><svg class="nm" role="img" aria-label="Has a note" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg></p>
+        <p><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I have already used.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="plr-at">
+    <div class="plr" role="toolbar" aria-label="Listening">
+      <button class="btn btn-plain btn-ic" aria-label="Previous sentence" title="Previous sentence"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5v9" fill="none"/><path d="M12.5 3.8v8.4c0 .4-.4.6-.7.4L6.2 8.4c-.3-.2-.3-.6 0-.8l5.6-4.2c.3-.2.7 0 .7.4z" stroke="none"/></svg></button>
+      <button class="btn btn-primary btn-ic pp" aria-label="Pause" title="Pause · Space"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button>
+      <button class="btn btn-plain btn-ic" aria-label="Next sentence" title="Next sentence"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3.5v9" fill="none"/><path d="M3.5 3.8v8.4c0 .4.4.6.7.4l5.6-4.2c.3-.2.3-.6 0-.8L4.2 3.4c-.3-.2-.7 0-.7.4z" stroke="none"/></svg></button>
+      <span class="vsep"></span>
+      <a class="chip tnum spd" href="ReaderListeningSpeed.dc.html" aria-label="Speed: 1×" title="Speed">1×<svg class="chev" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+      <span style="position: relative; display: inline-flex;">
+        <a class="chip" href="ReaderListening.dc.html" aria-label="Voice: Emma, Natural">Emma · Natural<svg class="chev" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+      </span>
+      <span class="vsep"></span>
+      <span class="left">14 min left in chapter</span>
+    </div>
+  </div>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="22" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 6%;"></span><span class="tick" style="left: 14%;"></span><span class="tick" style="left: 27%;"></span><span class="tick" style="left: 39%;"></span><span class="tick" style="left: 52%;"></span><span class="tick" style="left: 64%;"></span><span class="tick" style="left: 77%;"></span><span class="tick" style="left: 90%;"></span>
+      <i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 195 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>12 pages left in chapter</span></div>
+  </div>
+  <div class="scrim" role="presentation" style="height: 800px; box-sizing: border-box; bottom: auto;">
+    <div class="sheet pk" role="dialog" aria-modal="true" aria-label="English voices">
+      <div class="sh-h"><div class="tx"><span class="sh-t">English voices</span><span class="sm muted">English books use the voice with the check. “Middlemarch” has its own voice, Emma: change it in the voice menu of the player.</span></div></div>
+      <div class="sh-b">
+          <div role="radiogroup" aria-label="Natural voices">
+            <div class="gh"><div class="gt"><span class="h3">Natural</span><span class="sm muted tnum">100 MB · also adds Spanish, French, Portuguese and Italian</span></div><span class="end"><span class="sm" style="color: var(--positive); font-weight: 500;">Ready</span><button class="btn btn-sm btn-plain btn-ic rm" aria-label="Remove the Natural voices" title="Remove the Natural voices…"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg></button></span></div>
+            <div class="lst">
+              <div class="row vr" role="radio" aria-checked="true"><span class="ck"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><button class="sp" aria-label="Play a sample of Heart" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span style="font-weight: 500;">Heart</span><span class="sm muted">American</span></span></div><span class="st"></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Bella" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Bella</span><span class="sm muted">American</span></span></div><span class="st"></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Michael" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Michael</span><span class="sm muted">American</span></span></div><span class="st"></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Emma" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Emma</span><span class="sm muted">British</span></span></div><span class="st"></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of George" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>George</span><span class="sm muted">British</span></span></div><span class="st"></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Fable" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Fable</span><span class="sm muted">British</span></span><span class="sm muted">Slower on this Mac: can pause while it prepares</span></div><span class="st"></span></div>
+            </div>
+          </div>
+          <div role="radiogroup" aria-label="Standard voices">
+            <div class="gh"><div class="gt"><span class="h3">Standard</span><span class="sm muted tnum">64 MB for each voice</span></div></div>
+            <div class="lst">
+              <div class="row vr" role="radio" aria-checked="false" aria-disabled="true"><span class="ck"></span><button class="sp" aria-label="Play a sample of Joe" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Joe</span><span class="sm muted">American</span></span></div><span class="st"><span class="sm muted tnum">64 MB</span><button class="btn btn-sm" style="min-width: 84px;">Download</button></span></div>
+              <div class="row vr" role="radio" aria-checked="false" aria-disabled="true"><span class="ck"></span><button class="sp" aria-label="Play a sample of Kathleen" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Kathleen</span><span class="sm muted">American</span></span><span class="sm muted tnum pl"><span class="bar" style="width: 72px;"><i style="width: 31%;"></i></span>20 of 64 MB · about 1 min left</span></div><span class="st"><button class="btn btn-sm" style="min-width: 84px;">Stop</button></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Cori" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Cori</span><span class="sm muted">British</span></span></div><span class="st"><button class="btn btn-sm btn-plain btn-ic rm" aria-label="Remove Cori" title="Remove Cori…"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg></button></span></div>
+              <div class="row vr" role="radio" aria-checked="false"><span class="ck"></span><button class="sp" aria-label="Play a sample of Jenny (Dioco)" title="Play a sample"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><div class="tx"><span class="vn"><span>Jenny (Dioco)</span><span class="sm muted">British</span></span></div><span class="st"><span class="sm tnum">Remove 64 MB?</span><button class="btn btn-sm btn-plain">Cancel</button><button class="btn btn-sm" style="color: var(--negative);">Remove</button></span></div>
+            </div>
+          </div>
+      </div>
+      <div class="sh-f"><span class="grow"></span><a class="btn btn-primary" href="ReaderListening.dc.html">Done</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

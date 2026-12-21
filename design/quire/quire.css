@@ -1,0 +1,480 @@
+/* Quire: shared styles for the Readwyn screens. Tokens first, then the frame, controls, surfaces and the reader. */
+*{box-sizing:border-box}
+body{margin:0}
+
+.light{--win:#ffffff;--side:#f5f6f8;--well:#f5f6f8;--panel:#ffffff;--hover:rgba(13,16,23,.05);--press:rgba(13,16,23,.09);--line:#e7e9ed;--ctrl:#ffffff;--ctrl-line:#838a96;--accent-line:#2f5bff;--ink:#0d1017;--ink-2:#5b6270;--icon:#6b7280;--accent:#2f5bff;--accent-hi:#2449e0;--accent-lo:#1f3fc7;--on-accent:#ffffff;--accent-ink:#2448d8;--accent-wash:#ebf0ff;--positive:#0f7a45;--positive-wash:#e2f4e9;--negative:#c42a26;--negative-wash:#fde8e7;--warn:#8a5a00;--warn-line:#efd8a3;--warn-wash:#fff4dc;--star:#c27a00;--cover-blank:#eceef2;--seg:#eff1f4;--scrim:rgba(13,16,23,.32);--sel:rgba(47,91,255,.31);--find:rgba(22,24,29,.16);--reader-page:#ffffff;--reader-ground:#eceef2;--spine:rgba(13,16,23,.055);--sh-page:0 1px 2px rgba(13,16,23,.06),0 14px 34px -14px rgba(13,16,23,.22);--reader-ink:#16181d;--reader-ink-2:#5b6270;--mark-yellow:#f6d34a99;--mark-pink:#f59ac099;--mark-blue:#8cbcf599;--mark-green:#9bd88a99;--sh-ctrl:0 1px 2px rgba(13,16,23,.07);--sh-cover:0 1px 2px rgba(13,16,23,.10),0 8px 20px -8px rgba(13,16,23,.30);--sh-pop:0 18px 40px -12px rgba(13,16,23,.28),0 0 0 1px rgba(13,16,23,.08);--sh-sheet:0 30px 70px -20px rgba(13,16,23,.45),0 0 0 1px rgba(13,16,23,.08)}
+.dark{--win:#0f141d;--side:#0b0f16;--well:#151b26;--panel:#1a212d;--hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.1);--line:#222a38;--ctrl:#1b2230;--ctrl-line:#67728a;--accent-line:#3b5fff;--ink:#eef2f8;--ink-2:#9ca7ba;--icon:#9ca7ba;--accent:#3b5fff;--accent-hi:#4f70ff;--accent-lo:#2f4fe0;--on-accent:#ffffff;--accent-ink:#93a9ff;--accent-wash:#1a2550;--positive:#4ade80;--positive-wash:#11291d;--negative:#fb7185;--negative-wash:#3a1520;--warn:#fcd34d;--warn-line:#5a4614;--warn-wash:#33280c;--star:#fcd34d;--cover-blank:#1c2433;--seg:#151b26;--scrim:rgba(0,0,0,.55);--sel:rgba(59,95,255,.42);--find:rgba(223,229,238,.2);--reader-page:#141a26;--reader-ground:#080b11;--spine:rgba(0,0,0,.32);--sh-page:0 0 0 1px rgba(255,255,255,.05),0 18px 44px -16px rgba(0,0,0,.85);--reader-ink:#dfe5ee;--reader-ink-2:#939eb2;--mark-yellow:#9a7d1aa8;--mark-pink:#9a3d63a8;--mark-blue:#2f5f9aa8;--mark-green:#3f7a35a8;--sh-ctrl:0 1px 2px rgba(0,0,0,.4);--sh-cover:0 1px 2px rgba(0,0,0,.5),0 10px 24px -8px rgba(0,0,0,.7);--sh-pop:0 18px 40px -12px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.09);--sh-sheet:0 30px 70px -20px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.09)}
+
+/* The window */
+.win{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--win);-webkit-font-smoothing:antialiased;display:flex;flex-wrap:wrap;min-height:max(800px,100vh);width:100%;position:relative}
+.side{width:236px;flex:1 0 236px;max-width:236px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:0 12px 12px}
+.lights{display:flex;gap:8px;height:52px;align-items:center;padding-left:8px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i+i{background:#febc2e}
+.lights i+i+i{background:#28c840}
+.libsw{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px 7px 7px;border-radius:10px;border:1px solid var(--ctrl-line);background:var(--ctrl);box-shadow:var(--sh-ctrl);font:inherit;color:var(--ink);text-align:left;cursor:pointer;text-decoration:none}
+.libsw:hover,.libsw.open{border-color:var(--ink-2)}
+.libsw .lg{width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.libsw .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.libsw b{font-weight:600;font-size:13.5px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libsw small{font-size:12px;line-height:16px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libsw .ud{color:var(--icon);flex:none}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:18px}
+.ni{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;cursor:pointer}
+.ni svg{color:var(--icon);flex:none}
+.ni:hover{background:var(--hover)}
+.ni.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.ni.on svg{color:var(--accent-ink)}
+.ni .ct{margin-left:auto;font-size:12px;color:var(--ink-2);font-weight:500;font-variant-numeric:tabular-nums}
+.ni.on .ct{color:var(--accent-ink)}
+.ni .req{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.ni.off{opacity:.42;cursor:default}
+.dev{margin-top:auto;border-radius:12px;background:var(--win);border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px;margin-bottom:6px}
+.dev-h{display:flex;align-items:center;gap:10px}
+.dev-h b{font-weight:600;display:block;font-size:13px;line-height:18px}
+.dev-h small{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--ink-2)}
+/* The eject button at the end of the head of a connected e-reader (LibraryOnDevice). */
+.dev-h > div{flex:1;min-width:0}
+.dev-h .ej{color:var(--icon);margin-right:-4px;flex:none}
+/* A translation whose line has a word wider than the room beside the eject button (Tamil "இணைக்கப்பட்டது") puts the button on the row of the name, and the line takes the width under both: `.dev-h .nm` holds the name and the button. */
+.dev-h .nm{display:flex;align-items:center;gap:10px}
+.dev-h .nm b{flex:1;min-width:0}
+.dev-h .nm .ej{margin-top:-5px;margin-bottom:-5px}
+/* The access level of this Mac when it uses another Mac's libraries. It sits where the device card sits. */
+.role{margin-top:auto;margin-bottom:6px;border-radius:12px;overflow:hidden;border:1px solid var(--warn-line);background:var(--win)}
+/* A word of the heading that is wider than the room beside the badge (a translation) moves the badge to a line of its own, at the right. */
+.role-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:9px 12px;background:var(--warn-wash);color:var(--warn);font-size:13px;line-height:18px;font-weight:600}
+.role-h .lv{flex:none;margin-left:auto;font-size:11px;line-height:18px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:0 7px;border-radius:9px;border:1px solid currentColor}
+.role-b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px}
+.role .can{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:17px}
+.role .can svg{flex:none;margin-top:1px}
+/* One card at the foot of the sidebar holds every running state, one section each, in this order:
+   a pairing request, an import, changes waiting to send, the device. The device is always last. */
+.dev.stack{padding:0;gap:0;overflow:hidden}
+.dev .sec{padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.dev .sec + .sec{border-top:1px solid var(--line)}
+/* A title of a section wraps and never cuts. In the app, a word wider than the room beside
+   the icon gets smaller ("இறக்குமதிசெய்கிறது", FitText::shrinks_long_words). */
+.dev .sec-t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;line-height:18px}
+.dev .sec-t svg{color:var(--icon);flex:none}
+.dev .sec-t .st{margin-left:auto;font-weight:500;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.dev .sec .acts{display:flex;gap:6px}
+.dev .sec .acts .btn{flex:1}
+.live{width:7px;height:7px;border-radius:50%;background:var(--positive);display:inline-block;flex:none}
+.idle{width:7px;height:7px;border-radius:50%;background:var(--ctrl-line);display:inline-block;flex:none}
+.main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;position:relative}
+.tb{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 24px 0 28px}
+.tb.line{border-bottom:1px solid var(--line)}
+.body{padding:12px 28px 48px;display:flex;flex-direction:column;gap:24px}
+
+/* Type */
+.h1{margin:0;font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em}
+.h2{margin:0;font-size:15px;line-height:22px;font-weight:600}
+.h3{margin:0;font-size:13.5px;line-height:20px;font-weight:600}
+.serif{font-family:Literata,Georgia,serif}
+.btitle{font-family:Literata,Georgia,serif;font-weight:500;letter-spacing:-.015em}
+.grow{flex:1 1 auto}
+.muted{color:var(--ink-2)}
+.sm{font-size:12.5px;line-height:17px}
+.xs{font-size:11.5px;line-height:16px}
+.tnum{font-variant-numeric:tabular-nums}
+.pos{color:var(--positive)}
+.neg{color:var(--negative)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+s.old{color:var(--ink-2);text-decoration-color:var(--ink-2)}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 13px;border-radius:8px;font:inherit;font-weight:500;cursor:pointer;white-space:nowrap;text-decoration:none;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink);box-shadow:var(--sh-ctrl)}
+.btn:hover{border-color:var(--ink-2)}
+.btn svg{flex:none}
+.btn .chev{color:var(--icon)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+.btn-primary .chev{color:inherit}
+.btn-plain{border-color:transparent;background:transparent;box-shadow:none}
+.btn-plain:hover{background:var(--hover);border-color:transparent}
+.btn-link{border-color:transparent;background:transparent;box-shadow:none;color:var(--accent-ink);padding:0 6px}
+.btn-link:hover{background:var(--hover);border-color:transparent}
+.btn-danger{color:var(--negative)}
+.btn-lg{height:40px;padding:0 18px;font-size:14px;border-radius:10px}
+.btn-sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:7px}
+/* A button whose width its place gives (width:100% or a width) shows its whole label: a label that is wider than the button (a translation) wraps at its spaces, and the button grows. The lines start at the left of the label, and the button centres the label. A label of one line keeps the height of the button. A button that takes its width from its label keeps one line. */
+.btn[style*="width"]{height:auto;min-height:32px;padding-top:4px;padding-bottom:4px;white-space:normal;text-align:center}
+.btn-sm[style*="width"]{min-height:28px;padding-top:2px;padding-bottom:2px}
+.btn-lg[style*="width"]{min-height:40px;padding-top:8px;padding-bottom:8px}
+.btn-ic{width:32px;padding:0}
+.btn-sm.btn-ic{width:28px}
+.btn-lg.btn-ic{width:40px}
+.btn[disabled],.btn.dis{opacity:.42;cursor:default}
+/* A split button: the action, then a square button with a chevron that opens its menu, 1px apart. */
+.split{display:inline-flex;flex:none;gap:1px;position:relative}
+.split>.btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.split>.btn+.btn{border-top-left-radius:0;border-bottom-left-radius:0}
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11px;line-height:18px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Fields */
+.field{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px 0 10px;border-radius:8px;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink-2);font:inherit;box-shadow:var(--sh-ctrl);cursor:text;text-align:left}
+.field:hover{border-color:var(--ink-2)}
+.field.focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash);color:var(--ink)}
+.kbd{margin-left:auto;font-size:11px;line-height:18px;color:var(--ink-2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-weight:500}
+.fld{display:flex;flex-direction:column;min-width:0}
+.lbl{font-size:12.5px;line-height:17px;font-weight:500;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.lbl .cd{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.inp{display:flex;align-items:center;gap:8px;min-height:32px;padding:5px 10px;border-radius:8px;border:1px solid var(--ctrl-line);background:var(--ctrl);font:inherit;color:var(--ink);width:100%;text-align:left}
+.inp.area{align-items:flex-start;min-height:96px;line-height:21px}
+.inp.ph{color:var(--ink-2)}
+.inp.sel{cursor:pointer}
+.inp.sel .chev{margin-left:auto;color:var(--icon);flex:none}
+.inp.focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
+.inp.chg{background:var(--accent-wash);border-color:var(--accent)}
+.was{font-size:12px;line-height:16px;color:var(--ink-2);margin-top:6px;display:flex;align-items:center;gap:6px}
+.was a{color:var(--accent-ink);font-weight:500;text-decoration:none;cursor:pointer}
+.lbl .was{margin:0 0 0 auto;min-width:0;font-weight:400;white-space:nowrap}
+.lbl .was s{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tok{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px 0 8px;border-radius:6px;background:var(--well);border:1px solid var(--line);font-size:12.5px}
+.tok i{width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:var(--icon);font-style:normal}
+
+/* Choosing */
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--seg);gap:2px;box-shadow:inset 0 0 0 1px var(--line);flex-wrap:wrap}
+.seg button,.seg a{height:28px;padding:0 11px;border-radius:7px;border:0;background:transparent;font:inherit;font-weight:500;color:var(--ink-2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+.seg button:hover,.seg a:hover{color:var(--ink)}
+.seg .n{font-size:12px;font-variant-numeric:tabular-nums}
+.seg .on{background:var(--ctrl);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(13,16,23,.12),0 0 0 1px var(--ctrl-line)}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--line)}
+.tab{display:inline-flex;align-items:center;gap:6px;padding:10px 0 9px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-weight:500;color:var(--ink-2);cursor:pointer;text-decoration:none}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+.tab .n{font-size:12.5px;color:var(--ink-2);font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--ctrl-line);background:var(--ctrl);font:inherit;font-size:12.5px;font-weight:500;color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none}
+.chip:hover{border-color:var(--ink-2)}
+.chip.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.chip.add{border-style:dashed;color:var(--ink-2)}
+.chip i{width:9px;height:9px;border-radius:50%;display:block}
+.chip .x{margin-right:-4px;color:inherit;opacity:.7}
+.sw{width:36px;height:22px;border-radius:11px;background:var(--accent);border:0;padding:0;position:relative;cursor:pointer;flex:none}
+.sw span{position:absolute;top:2px;left:16px;width:18px;height:18px;border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.off{background:var(--ctrl-line)}
+.sw.off span{left:2px}
+.sw.inactive{opacity:.42;cursor:default}
+.cb{width:16px;height:16px;border-radius:4px;background:var(--accent);display:grid;place-items:center;color:var(--on-accent);flex:none;border:0;padding:0;cursor:pointer}
+.cb.off{background:var(--ctrl);box-shadow:inset 0 0 0 1px var(--ctrl-line)}
+.cb.mix::after{content:"";width:8px;height:2px;border-radius:1px;background:var(--on-accent)}
+.opt{display:flex;align-items:flex-start;gap:10px;padding:7px 0;cursor:pointer}
+.opt .cb,.opt .rd{margin-top:2px}
+.opt .tx{display:flex;flex-direction:column;min-width:0}
+.rd{width:16px;height:16px;border-radius:50%;background:var(--ctrl);box-shadow:inset 0 0 0 1px var(--ctrl-line);flex:none;display:grid;place-items:center}
+.rd.on{background:var(--accent);box-shadow:none}
+.rd.on::after{content:"";width:6px;height:6px;border-radius:50%;background:#ffffff}
+.slider{position:relative;height:4px;border-radius:2px;background:var(--ctrl-line);flex:1}
+.slider i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent)}
+.slider b{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ffffff;box-shadow:0 1px 3px rgba(13,16,23,.35),0 0 0 1px var(--ctrl-line)}
+
+/* Books */
+.cover{aspect-ratio:2/3;border-radius:4px;overflow:hidden;background:var(--cover-blank);box-shadow:var(--sh-cover);position:relative;transition:transform .15s ease,box-shadow .15s ease}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover.blank{padding:14px;display:flex;flex-direction:column;justify-content:space-between}
+.cover.blank .bt{font-family:Literata,Georgia,serif;font-weight:500;font-size:17px;line-height:21px;color:var(--ink)}
+.cover.blank .ba{font-size:11px;line-height:14px;color:var(--ink-2)}
+.th{width:30px;aspect-ratio:2/3;border-radius:2px;overflow:hidden;box-shadow:var(--sh-cover);flex:none;background:var(--cover-blank)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));column-gap:24px;row-gap:28px}
+.tile{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);min-width:0;position:relative}
+.tile:hover .cover{transform:translateY(-3px);box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--ctrl-line),var(--sh-cover)}
+.tile .bar{margin-top:10px}
+.tile .bar.read i{width:100%;background:var(--positive)}
+.tile .bar.dnf i{background:var(--negative)}
+.tile .bar.next{position:relative;overflow:visible}
+.tile .bar.next i{position:absolute;left:0;top:-2px;width:8px;height:8px;border-radius:50%}
+.tile .bar.none{background:transparent}
+.tile b{font-weight:500;font-size:13px;line-height:17px;margin-top:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile span.au{font-size:12px;line-height:16px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The line of a series tile wraps after its dot onto a second line, so that a longer
+   translation keeps the count of the read books ("6-இல் 5 · படித்தவை: 2"). */
+.tile.stack span.au{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tile.new .cover{box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--accent),var(--sh-cover)}
+.tile.away{opacity:.4}
+.tile .ofl{display:inline-flex;vertical-align:-2px;margin-right:4px;color:var(--accent-ink)}
+/* A book on the connected e-reader: a disc at the bottom right of the cover. A book that is
+   not on it: the send button over the foot of the cover, under the pointer (LibraryOnDevice). */
+.cover .ondev{position:absolute;right:6px;bottom:6px;width:22px;height:22px;border-radius:50%;background:var(--panel);box-shadow:var(--sh-ctrl);display:grid;place-items:center;color:var(--positive)}
+.cover .send{position:absolute;left:8px;right:8px;bottom:8px;width:auto}
+.star{color:var(--star);letter-spacing:1px}
+.star .e{color:var(--ctrl-line)}
+
+/* Surfaces */
+.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--win)}
+.row{display:flex;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .tx{flex:1;display:flex;flex-direction:column;min-width:0}
+.well{border-radius:12px;background:var(--well)}
+/* A skeleton: the place of content that has not loaded after 300 ms (docs/ui/components.md, "Skeletons"). */
+.skel{display:block;border-radius:6px;background:var(--line)}
+.notice{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--well);border:1px solid var(--line)}
+.notice svg{flex:none;margin-top:1px;color:var(--icon)}
+.notice.warn{background:var(--warn-wash);border-color:transparent}
+.notice.warn svg{color:var(--warn)}
+.notice.info{background:var(--accent-wash);border-color:transparent}
+.notice.info svg{color:var(--accent-ink)}
+.notice .tx{flex:1;display:flex;flex-direction:column;min-width:0}
+.pop{background:var(--panel);border-radius:12px;box-shadow:var(--sh-pop)}
+.menu{background:var(--panel);border-radius:10px;box-shadow:var(--sh-pop);padding:5px;min-width:220px;display:flex;flex-direction:column}
+/* A menu of the "…" family, the edit sheet, the selection bar, and "Add books" shows each item whole: an item that is longer than the width of the board (a translation) makes the menu wider (`.menu.grows`). */
+.menu.grows{min-width:max-content}
+/* The second line of an item makes the menu wider up to 340px (a translation keeps one line), and a longer line wraps at the width of the menu. */
+.menu.grows .mi .sub{display:block;max-width:340px}
+.mi{display:flex;align-items:center;gap:10px;min-height:28px;padding:4px 10px;border-radius:6px;color:var(--ink);border:0;background:none;font:inherit;width:100%;text-align:left;cursor:pointer;text-decoration:none}
+.mi > svg{color:var(--icon);flex:none}
+.mi:hover,.mi.hl{background:var(--accent);color:var(--on-accent)}
+.mi:hover > svg,.mi.hl > svg{color:var(--on-accent)}
+.mi .k{margin-left:auto;font-size:12px;opacity:.65;padding-left:16px}
+.mi .ck{margin-left:auto;color:var(--accent-ink)}
+.mi.hl .ck{color:var(--on-accent)}
+.mi .tx{display:flex;flex-direction:column;min-width:0}
+.mi .sub{font-size:12px;line-height:16px;opacity:.75}
+.mi.danger{color:var(--negative)}
+.mi.danger svg{color:var(--negative)}
+.mi.dis{opacity:.42;cursor:default}
+.msep{height:1px;background:var(--line);margin:4px 8px}
+.mh{font-size:11.5px;line-height:16px;font-weight:600;color:var(--ink-2);padding:6px 10px 4px}
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;padding:52px 24px 24px;z-index:5}
+.scrim.mid{align-items:center;padding:24px}
+.sheet{width:640px;max-width:100%;background:var(--panel);border-radius:14px;box-shadow:var(--sh-sheet);display:flex;flex-direction:column;overflow:hidden}
+.sh-h{display:flex;align-items:flex-start;gap:12px;padding:20px 24px 16px;border-bottom:1px solid var(--line)}
+.sh-h .tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.sh-t{font-size:17px;line-height:24px;font-weight:600}
+.sh-b{padding:20px 24px;display:flex;flex-direction:column;gap:16px}
+.sh-f{display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--line);background:var(--well)}
+.alert{width:300px;background:var(--panel);border-radius:14px;box-shadow:var(--sh-sheet);padding:22px 20px 16px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+.alert .acts{display:flex;flex-direction:column;gap:8px;align-self:stretch;margin-top:10px}
+.alert .acts .btn{width:100%}
+.toast-at{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;pointer-events:none;z-index:4}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;background:var(--panel);border-radius:12px;box-shadow:var(--sh-pop);max-width:640px}
+.toast.err{color:var(--negative)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;line-height:16px;font-weight:500;color:var(--ink-2);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.tbl tr.on td{background:var(--accent-wash)}
+.tbl tr:hover td{background:var(--hover)}
+/* The column of the connected e-reader, after the title (LibraryListOnDevice). */
+.tbl .dv{width:96px}
+.tbl td.dv > svg{color:var(--positive);display:block}
+
+/* The Settings window and other windows on the desktop */
+.desk{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:#dde1e7;-webkit-font-smoothing:antialiased;min-height:max(800px,100vh);width:100%;display:flex;justify-content:center;align-items:flex-start;padding:48px 24px;position:relative}
+.desk.dk{background:#05070b}
+.mwin{width:880px;max-width:100%;background:var(--win);border-radius:12px;box-shadow:0 40px 90px -30px rgba(13,16,23,.5),0 0 0 1px rgba(13,16,23,.1);overflow:hidden;position:relative}
+.mwin .tbar{background:var(--side);border-bottom:1px solid var(--line);padding:0 16px 10px}
+.mwin .tbar .top{position:relative;height:40px;display:flex;align-items:center}
+.mwin .tbar .lights{height:40px;padding-left:4px}
+.mwin .tbar .ttl{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;white-space:nowrap}
+.ptabs{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
+.pt{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:80px;padding:7px 10px 6px;border-radius:9px;border:0;background:transparent;font:inherit;font-size:12px;line-height:16px;font-weight:500;color:var(--ink-2);cursor:pointer;text-decoration:none}
+.pt svg{color:var(--icon)}
+.pt:hover{background:var(--hover);color:var(--ink)}
+.pt.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.pt.on svg{color:var(--accent-ink)}
+.pt .req{position:absolute;top:7px;left:calc(50% + 10px);width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.form{padding:24px 40px 28px;display:flex;flex-direction:column}
+.fr{display:grid;grid-template-columns:160px minmax(0,1fr);gap:24px;align-items:start;padding:16px 0}
+.fr + .fr{border-top:1px solid var(--line)}
+.fl{text-align:right;font-weight:500;padding-top:6px}
+.fl small{display:block;font-weight:400;font-size:12px;line-height:16px;color:var(--ink-2);margin-top:2px}
+.th-opt{display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;font:inherit;color:var(--ink);cursor:pointer;text-align:left;width:132px}
+.th-opt .pv{height:86px;border-radius:10px;overflow:hidden;display:flex;position:relative;box-shadow:0 0 0 1px var(--ctrl-line)}
+.th-opt.on .pv{box-shadow:0 0 0 2px var(--win),0 0 0 4px var(--accent)}
+.th-opt .ck{position:absolute;right:6px;bottom:6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+.acc{width:26px;height:26px;border-radius:50%;border:0;padding:0;cursor:pointer;display:grid;place-items:center;background:transparent}
+.acc i{width:20px;height:20px;border-radius:50%;display:block}
+.acc.on{box-shadow:0 0 0 2px var(--ink)}
+.lst{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lst .row{padding:10px 14px;gap:12px}
+
+/* Highlights and words */
+.chap{font-size:12.5px;line-height:17px;font-weight:600;color:var(--ink-2);padding:22px 0 6px}
+.hlx{display:flex;flex-direction:column;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
+.hlx .meta{display:flex;align-items:center;gap:8px;min-height:28px}
+.hlx .meta i{width:9px;height:9px;border-radius:50%;display:block;flex:none}
+.hlx.hv{background:var(--hover);margin:0 -16px;padding:16px;border-radius:10px;border-top-color:transparent}
+.quote{margin:0;font-family:Literata,Georgia,serif;font-size:17px;line-height:29px;color:var(--reader-ink);max-width:660px}
+.quote mark{color:inherit;border-radius:2px;padding:2px 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.note{display:flex;gap:10px;align-items:flex-start;max-width:660px;padding:10px 12px;border-radius:10px;background:var(--well);font-size:13.5px;line-height:20px}
+.note svg{color:var(--icon);flex:none;margin-top:2px}
+.ctx{max-width:660px;padding:16px 18px;border-radius:12px;border:1px solid var(--line);display:flex;flex-direction:column;gap:12px;font-family:Literata,Georgia,serif;font-size:15.5px;line-height:26px;color:var(--ink-2)}
+.ctx mark{color:var(--reader-ink);border-radius:2px;padding:1px 0}
+.ctx .fnt{font-family:Geist,sans-serif;font-size:12.5px;line-height:18px;border-top:1px solid var(--line);padding-top:10px}
+
+/* The reader */
+.rd-win{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--reader-ground);-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;min-height:max(800px,100vh);width:100%;position:relative}
+/* The page colour Sepia: Light on warm paper. */
+.rd-win.sepia{--reader-ground:#e7dcc5;--reader-page:#f6efe0;--reader-ink:#3a3025;--reader-ink-2:#6f604e;--spine:rgba(70,50,20,.08);--ink:#3a3025;--ink-2:#6f604e;--icon:#7a6a55;--line:#e2d6bd;--ctrl:#fbf6ea;--ctrl-line:#d3c5a9;--panel:#fbf6ea;--well:#efe6d2;--seg:#ece2cc;--hover:rgba(70,50,20,.07);--sh-page:0 1px 2px rgba(70,50,20,.08),0 14px 34px -14px rgba(70,50,20,.28)}
+.rtb{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 16px 0 20px;position:relative}
+.rtb .lights{height:auto;padding-left:0;margin-right:16px}
+.rtb .ttl{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;background:var(--well);border:1px solid var(--line);font-size:12px;font-weight:500;color:var(--ink-2)}
+.turn{position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:50%;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink-2);display:grid;place-items:center;cursor:pointer;padding:0;z-index:1}
+.turn:hover{color:var(--ink);border-color:var(--ink-2)}
+/* The spread is one sheet of paper on the reader ground, with a soft fold at the spine. */
+.spread{flex:1 1 auto;display:flex;justify-content:center;gap:0 104px;margin:0 72px 4px;padding:34px 52px 20px;position:relative;background:linear-gradient(90deg,transparent calc(50% - 64px),var(--spine) 50%,transparent calc(50% + 64px)),var(--reader-page);border-radius:14px;box-shadow:var(--sh-page)}
+.spread.one{background:var(--reader-page)}
+.page{flex:1 1 380px;max-width:470px;min-width:0;display:flex;flex-direction:column;gap:16px;position:relative}
+.run{font-size:11.5px;line-height:16px;color:var(--reader-ink-2);text-align:center;letter-spacing:.02em}
+.prose{font-family:Literata,Georgia,serif;font-size:19px;line-height:31px;color:var(--reader-ink);hyphens:auto;text-align:justify;flex:1 1 auto}
+.prose p{margin:0;text-indent:1.4em}
+.prose p.carry{text-indent:0}
+.prose h2{font-family:Literata,Georgia,serif;font-weight:500;font-size:24px;line-height:32px;text-align:center;margin:12px 0 18px;text-indent:0}
+.prose mark{color:inherit;border-radius:2px;padding:1px 0;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.mk-y{background:var(--mark-yellow)}
+.mk-p{background:var(--mark-pink)}
+.mk-b{background:var(--mark-blue)}
+.mk-g{background:var(--mark-green)}
+.mk-sel{background:var(--sel)}
+.mk-find{background:var(--find)}
+.mk-cur{box-shadow:inset 0 -2px 0 var(--accent)}
+.mk-look{background:var(--accent-wash);box-shadow:inset 0 -2px 0 var(--accent)}
+.nm{display:inline-block;vertical-align:super;width:12px;height:12px;margin-left:2px;color:var(--reader-ink-2)}
+.fn{font-size:12px;vertical-align:super;line-height:0;color:var(--accent-ink);font-family:Geist,sans-serif;font-weight:600;padding:0 1px}
+.folio{font-size:11.5px;color:var(--reader-ink-2);text-align:center;font-variant-numeric:tabular-nums}
+.rfoot{flex:none;padding:6px 40px 16px;display:flex;flex-direction:column;gap:8px}
+/* Full screen (ReaderFullScreen): no bars, the sheet has 24 px of ground above and under it. A bar that the pointer reveals at its edge lies over the page. A comic (.edge) keeps the whole screen. */
+.rd-win.full{padding:24px 0 20px}.rd-win.full.edge{padding:0}
+.rd-win.full > .rtb,.rd-win.full > .rfoot{position:absolute;left:0;right:0;z-index:4;background:var(--reader-ground)}
+.rd-win.full > .rtb{top:0;box-shadow:0 1px 0 var(--line),0 16px 32px -20px rgba(0,0,0,.5)}
+.rd-win.full > .rfoot{bottom:0;box-shadow:0 -1px 0 var(--line),0 -16px 32px -20px rgba(0,0,0,.5)}
+/* macOS full screen: the menu bar (30 px) and the title strip (32 px) of the system slide in over the ground of the top bar; the controls show under them, and the traffic lights move into the strip. */
+.rd-win.full > .rtb.sys-under{height:114px;padding-top:62px}
+.rtb.sys-under .lights i{visibility:hidden}
+.sys-cover{position:absolute;left:0;right:0;top:0;z-index:5}
+.sys-cover .menubar{height:30px;background:#000;color:#fff;display:flex;align-items:center;gap:20px;padding:0 20px;font:500 13px/1 Geist,system-ui,sans-serif}
+.sys-cover .menubar b{font-weight:700}
+.sys-cover .strip{height:32px;background:#1e1e1e;display:flex;align-items:center;padding-left:12px}
+.sys-cover .strip .lights{height:auto;padding-left:0}
+.track{height:4px;border-radius:2px;background:var(--line);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent)}
+.track .thumb{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.track .tick{position:absolute;top:-2px;width:1px;height:8px;background:var(--ctrl-line)}
+.track .was{position:absolute;top:-4px;width:2px;height:12px;margin:0 0 0 -1px;background:var(--reader-ink);border-radius:1px}
+.rfoot .ln{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.hp{position:absolute;display:flex;align-items:center;gap:4px;padding:5px;background:var(--panel);border-radius:12px;box-shadow:var(--sh-pop);z-index:3;text-indent:0;line-height:20px;font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;text-align:left;color:var(--ink)}
+.dot{width:28px;height:28px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;background:transparent;cursor:pointer;flex:none}
+.dot span{width:15px;height:15px;border-radius:50%;display:block}
+.dot.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.vsep{width:1px;height:18px;background:var(--line);margin:0 4px;flex:none}
+.side-panel{position:absolute;top:52px;bottom:0;width:320px;background:var(--panel);box-shadow:var(--sh-pop);display:flex;flex-direction:column;z-index:3}
+
+/* Linux: the window controls that the app draws (client-side decorations): minimize,
+   maximize, and close, at the right end of the top bar of each window. The sidebar keeps
+   its 52 px strip at the top, without the macOS lights: the window moves by it. */
+.wctl{display:flex;align-items:center;gap:8px;flex:none;margin-left:8px}
+.wctl button{width:24px;height:24px;border-radius:50%;border:0;padding:0;background:var(--seg);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.wctl button:hover{background:var(--press)}
+.mwin .tbar .wctl{position:absolute;right:0;top:8px;margin:0}
+
+/* Windows: the caption buttons of Windows 11 that the app draws: minimize, maximize, and
+   close, 46 x 32 px with 10 px glyphs, in the top-right corner of each window at the end of
+   its top bar. Windows gives the drag of the empty parts of the bar, the double click, Aero
+   Snap, and the Snap Layouts over Maximize. Close is red under the pointer. */
+.wcap{display:flex;flex:none;align-self:flex-start;margin-left:8px}
+.tb .wcap{margin-right:-24px}
+.rtb .wcap{margin-right:-16px}
+.wcap button{width:46px;height:32px;border:0;border-radius:0;padding:0;background:transparent;color:var(--ink);display:grid;place-items:center;cursor:default}
+.wcap button:hover{background:var(--press)}
+.wcap button.close:hover{background:#c42b1c;color:#ffffff}
+.mwin .tbar .wcap{position:absolute;right:-16px;top:0;margin:0}
+
+/* Accessibility (boards FocusRing, SettingsAccessibility, FirstRunAccessibility, Introduction, *Larger,
+   ReaderGoToPage, ReaderHighContrast, LibraryShapes, Library3dKeyboard). */
+/* The keyboard focus ring: 2 px of accent-line, 2 px outside the edge of the control, so its corners have
+   the radius of the control plus 4 px. A control with a radius of 0 keeps square corners. A menu item with
+   the focus does not take the ring: it takes the highlight of .mi.hl. */
+.focus-ring{outline:2px solid var(--accent-line,var(--accent));outline-offset:2px}
+/* A row that fills a list or a table which clips it: the ring sits just inside the edge of the row. */
+.focus-ring.in{outline-offset:-2px}
+/* The mark of a control in a picture of the introduction (Introduction, IntroductionSlides): a soft highlight of the
+   accent (sel), 5 px wide and right against the edge of the control. It is not the focus ring, so the picture does
+   not look like a live control. */
+.pic-mark{outline:5px solid var(--sel);outline-offset:0}
+/* "Larger text": the app lays out the content of the window at 1/1.25 of its size and draws it 1.25 times
+   larger. A board draws a 1280 x 800 window as a 1024 x 640 frame with zoom 1.25. */
+.larger{zoom:1.25;width:1024px;height:640px;overflow:hidden;position:relative;flex:none}
+.larger > .win,.larger > .desk,.larger > .rd-win{min-height:640px;height:640px}
+/* A switch row: the name and one line of explanation at the left, the switch at the right. */
+.swr{display:flex;align-items:flex-start;gap:16px;padding:12px 16px}
+.swr + .swr{border-top:1px solid var(--line)}
+.swr .tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.swr .tx > span:first-child{font-weight:500}
+.swr .sw{margin-top:1px}
+/* The note under a choice that starts at a setting of the system. */
+.sysn{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--ink-2);margin-top:4px}
+.sysn svg{flex:none;color:var(--icon)}
+/* "Shapes, not only colours": the reading status shows a shape next to its colour, and a word in the list. */
+.stm{display:inline-flex;flex:none;width:12px;height:12px}
+.stm.reading{color:var(--accent-line,var(--accent))}
+.stm.read{color:var(--positive)}
+.stm.dnf{color:var(--negative)}
+.stm.next,.stm.toread{color:var(--ink-2)}
+.sbar{display:flex;align-items:center;gap:6px;margin-top:10px;height:12px}
+.sbar .bar{flex:1;margin-top:0}
+.sbar .pc{font-size:11.5px;line-height:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+/* An error says "Error" and shows its icon, not only the red colour. */
+.toast.err .eh{display:inline-flex;align-items:center;gap:6px;font-weight:600;flex:none}
+.toast.err .msg{color:var(--ink)}
+/* Key caps of a hint line. */
+.kc{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:5px;border:1px solid var(--ctrl-line);border-bottom-width:2px;background:var(--ctrl);font-size:11.5px;font-weight:600;line-height:1;color:var(--ink)}
+/* The page colour High contrast: pure black on pure white in Light, pure white on pure black in Dark. It
+   colours the whole reader, as Light, Sepia, and Dark do. */
+.rd-win.hc.light{--reader-ground:#ffffff;--reader-page:#ffffff;--reader-ink:#000000;--reader-ink-2:#000000;--spine:transparent;--sh-page:0 0 0 1px #000000;--win:#ffffff;--panel:#ffffff;--well:#f0f0f0;--ctrl:#ffffff;--ctrl-line:#000000;--line:#595959;--ink:#000000;--ink-2:#1f1f1f;--icon:#000000;--seg:#ffffff;--hover:rgba(0,0,0,.1);--sh-pop:0 0 0 1px #000000,0 18px 40px -12px rgba(0,0,0,.3)}
+.rd-win.hc.dark{--reader-ground:#000000;--reader-page:#000000;--reader-ink:#ffffff;--reader-ink-2:#ffffff;--spine:transparent;--sh-page:0 0 0 1px #ffffff;--win:#000000;--panel:#000000;--well:#141414;--ctrl:#000000;--ctrl-line:#ffffff;--line:#a6a6a6;--ink:#ffffff;--ink-2:#e6e6e6;--icon:#ffffff;--seg:#000000;--hover:rgba(255,255,255,.16);--sh-pop:0 0 0 1px #ffffff,0 18px 40px -12px rgba(0,0,0,.8)}
+.larger > .win{flex-wrap:nowrap;overflow:hidden}
+.larger > .win > .side{max-height:640px}
+.larger > .win > .main{max-height:640px;overflow:hidden}
+/* Stronger contrast (docs/ui/accessibility.md): the lines, the edges of the controls, the icons, ink-2, and the scrim of tokens.json "contrast".
+   ink-2 is almost as dark as ink (lighter in Dark), and the scrim behind a sheet is lighter. */
+.light.strong{--line:#8a919d;--ctrl-line:#5b6270;--icon:#4b515d;--ink-2:#2a2f3a;--scrim:rgba(13,16,23,.2)}
+.dark.strong{--line:#6b7689;--ctrl-line:#9ca7ba;--icon:#c2cad8;--ink-2:#dce2ec;--scrim:rgba(0,0,0,.4)}
+/* The other sizes of "Larger text" (docs/ui/accessibility.md, "Larger text"): a board draws a 1280 x 800 window
+   laid out at 853 x 533 (150 %), 731 x 457 (175 %), and 640 x 400 (200 %). */
+.larger.z150{zoom:1.5;width:853px;height:533px}
+.larger.z175{zoom:1.75;width:731px;height:457px}
+.larger.z200{zoom:2;width:640px;height:400px}
+.larger.z150 > .win,.larger.z150 > .desk,.larger.z150 > .rd-win{min-height:533px;height:533px}
+.larger.z175 > .win,.larger.z175 > .desk,.larger.z175 > .rd-win{min-height:457px;height:457px}
+.larger.z200 > .win,.larger.z200 > .desk,.larger.z200 > .rd-win{min-height:400px;height:400px}
+.larger.z150 > .win > .side,.larger.z150 > .win > .main{max-height:533px}
+.larger.z175 > .win > .side,.larger.z175 > .win > .main{max-height:457px}
+.larger.z200 > .win > .side,.larger.z200 > .win > .main{max-height:400px}
+/* The rail: the sidebar of a window whose layout is narrower than 800 px (175 % and 200 %). It keeps the
+   window controls, "Show sidebar", an icon for each place, and Settings. "Show sidebar" opens the whole
+   sidebar over the window (.side.over). */
+.side.rail{width:56px;flex:0 0 56px;max-width:56px;padding:0 8px 10px;align-items:center}
+.side.rail .lights{height:44px;align-self:flex-start}
+.side.rail .ni{width:40px;height:36px;padding:0;justify-content:center;flex:none;position:relative}
+.side.rail .ni .req{position:absolute;top:6px;right:6px;margin:0}
+.side.rail .nav{margin-top:6px;align-items:center}
+.side.rail .foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:2px}
+.side.rail .sep{width:28px;height:1px;background:var(--line);margin:6px 0;flex:none}
+.side.rail .dot{position:absolute;bottom:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--positive);box-shadow:0 0 0 2px var(--side)}
+.side.over{position:absolute;left:0;top:0;bottom:0;z-index:5;box-shadow:var(--sh-pop);max-height:none}
+.scrim.side-scrim{position:absolute;inset:0;background:rgba(13,16,23,.28);z-index:4}
+/* The choice of a few values (Larger text): a segmented control that is a radio group. */
+.seg.choice{display:inline-flex;margin-top:8px}
+.seg.choice button{min-width:0}
+/* The form of Settings in one column, for a window narrower than 700 px: the name of a group over its rows. */
+.form.one{padding:16px 20px 24px}
+.form.one .fr{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 0}
+.form.one .fl{text-align:left;padding-top:0}
+.mwin .ptabs.tight{gap:0}
+.mwin .ptabs.tight .pt{min-width:0;padding:7px 6px 6px}
+/* The window controls of the system keep their size under the zoom: 12 px lights, 8 px apart, at 8 px. */
+.larger .lights{gap:6.4px;padding-left:6.4px}.larger .lights i{width:9.6px;height:9.6px}
+.larger.z150 .lights{gap:5.33px;padding-left:5.33px}.larger.z150 .lights i{width:8px;height:8px}
+.larger.z175 .lights{gap:4.57px;padding-left:4.57px}.larger.z175 .lights i{width:6.86px;height:6.86px}
+.larger.z200 .lights{gap:4px;padding-left:4px}.larger.z200 .lights i{width:6px;height:6px}
+/* In the top bar of the reader the lights stay 20 px of the screen from the edge, and the back button follows them by
+   the gap of the layout (`crate::window::bar_lead`). */
+.larger .rtb{padding-left:16px}.larger.z150 .rtb{padding-left:13.33px}.larger.z175 .rtb{padding-left:11.43px}.larger.z200 .rtb{padding-left:10px}
+.larger .rtb .lights{padding-left:0}
+/* The row of Larger text: the name and the explanation, and under them the choice of Off and the four sizes. */
+.swr.size{flex-direction:column;gap:0}
+.swr.size .tx{flex:none}

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library · Filter by genre and tag</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.fp{position:absolute;right:24px;top:98px;width:360px;z-index:4;display:flex;flex-direction:column;max-height:620px}
+.fsec{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.fsec:first-child{border-top:0}
+.fsec .h{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--ink-2);padding-bottom:4px}
+.fo{display:flex;align-items:center;gap:10px;height:30px;padding:0 6px;margin:0 -6px;border-radius:6px;cursor:pointer}
+.fo:hover{background:var(--hover)}
+.fo .n{margin-left:auto;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.fo .tx{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fo .ed{margin-left:auto;margin-right:-6px;width:24px;height:24px;min-height:24px}
+.fo .ed+.n{margin-left:0;min-width:24px;text-align:right}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <h1 class="h1">Library</h1>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+      <span class="split"><a class="btn btn-primary" href="LibraryDrop.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</a><a class="btn btn-primary btn-ic" href="LibraryAddMenu.dc.html" aria-label="More ways to add books" title="More ways to add books" aria-haspopup="menu"><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a></span>
+    </div>
+
+    <div class="body" style="gap: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="seg" role="tablist" aria-label="Status">
+          <button class="on" role="tab" aria-selected="true">All <span class="n">7</span></button>
+          <button role="tab">Reading <span class="n">1</span></button>
+          <button role="tab">To read <span class="n">3</span></button>
+          <button role="tab">Read <span class="n">3</span></button>
+        </div>
+        <span class="grow"></span>
+        <button class="btn" style="border-color: var(--accent); background: var(--accent-wash); color: var(--accent-ink);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filter<span class="badge">2</span></button>
+        <a class="btn" href="LibraryList.dc.html">Sort: Recent<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+        <div class="seg" role="group" aria-label="View">
+          <a class="on" href="Library.dc.html" aria-label="Grid" title="Grid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></a>
+          <a href="LibraryList.dc.html" aria-label="List" title="List"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></a>
+          <a href="Library3d.dc.html" aria-label="Enter the 3D library" title="Enter the 3D library: walk among your shelves · ⇧⌘L"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5V7a5 5 0 0 1 10 0v6.5"/><path d="M1.5 13.5h13"/><path d="M6 13.5V9.5h4v4"/></svg></a>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span class="sm muted">Showing 7 of 412 books:</span>
+        <button class="chip on">Genre: Literary fiction<svg class="x" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-label="Remove"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        <button class="chip on">Tag: 19th century<svg class="x" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-label="Remove"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+        <a class="btn btn-sm btn-link" href="Library.dc.html">Clear all</a>
+      </div>
+
+      <div class="grid">
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"><span class="ondev" role="img" aria-label="On Kobo Clara 2E" title="On Kobo Clara 2E"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg></span></div><div class="bar"><i style="width: 22%;"></i></div><b>Middlemarch</b><span class="au">George Eliot</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover blank"><span class="bt">The Mill on the Floss</span><span class="ba">George Eliot</span></div><div class="bar none"></div><b>The Mill on the Floss</b><span class="au">George Eliot</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover blank"><span class="bt">Silas Marner</span><span class="ba">George Eliot</span></div><div class="bar none"></div><b>Silas Marner</b><span class="au">George Eliot</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover blank"><span class="bt">Adam Bede</span><span class="ba">George Eliot</span></div><div class="bar none"></div><b>Adam Bede</b><span class="au">George Eliot</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt="Persuasion cover"></div><div class="bar none"></div><b>Persuasion</b><span class="au">Jane Austen</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ad9e50c620ef9c68d15cca9b55e53f9c" alt="Jane Eyre cover"></div><div class="bar none"></div><b>Jane Eyre</b><span class="au">Charlotte Brontë</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt="Frankenstein cover"></div><div class="bar none"></div><b>Frankenstein</b><span class="au">Mary Shelley</span></a>
+      </div>
+    </div>
+
+    <div class="menu fp" role="dialog" aria-label="Filter">
+      <div style="padding: 10px 14px 8px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line);"><b style="font-weight: 600;">Filter</b><span class="sm muted">2 on</span><span class="grow"></span><a class="btn btn-sm btn-link" href="Library.dc.html">Clear all</a></div>
+      <div style="overflow: hidden; display: flex; flex-direction: column;">
+        <div class="fsec">
+          <div class="h"><span>Shelf</span><a class="btn btn-sm btn-link" href="LibrarySmartShelfEmpty.dc.html" style="margin-right: -6px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg> New smart shelf</a></div>
+          <label class="fo"><span class="cb off"></span><span class="tx">Book club 2026</span><a class="btn btn-sm btn-plain btn-ic ed" href="LibraryShelfEdit.dc.html" aria-label="Edit Book club 2026"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z"/></svg></a><span class="n">6</span></label>
+          <label class="fo"><span class="cb off"></span><span class="tx">Victorian</span><a class="btn btn-sm btn-plain btn-ic ed" href="LibraryShelfEdit.dc.html" aria-label="Edit Victorian"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z"/></svg></a><span class="n">18</span></label>
+          <button class="btn btn-sm btn-link" style="align-self: flex-start; margin-left: -6px;">Show all 9 shelves</button>
+        </div>
+        <div class="fsec">
+          <div class="h"><span>Genre</span></div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;"><button class="chip on">Literary fiction 58</button><button class="chip">Fantasy 44</button><button class="chip">Mystery &amp; thriller 37</button><button class="chip">Romance 29</button><button class="chip">Science fiction 26</button><button class="chip">History 21</button><button class="btn btn-sm btn-link">All 14</button></div>
+        </div>
+        <div class="fsec">
+          <div class="h"><span>Tag</span></div>
+          <div class="field focus" style="height: 28px; margin-bottom: 4px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg><span class="sm">Find a tag</span></div>
+          <label class="fo"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>19th century<span class="n">31</span></label>
+          <label class="fo"><span class="cb off"></span>Gift from Mum<span class="n">7</span></label>
+          <label class="fo"><span class="cb off"></span>Reread<span class="n">12</span></label>
+          <span class="sm muted" style="padding-top: 2px;">3 of 41 tags · type to find more</span>
+        </div>
+        <div class="fsec">
+          <div class="h"><span>Author</span></div>
+          <div class="field" style="height: 28px; margin-bottom: 4px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg><span class="sm">Find an author</span></div>
+          <label class="fo"><span class="cb off"></span>Jane Austen<span class="n">6</span></label>
+          <label class="fo"><span class="cb off"></span>George Eliot<span class="n">4</span></label>
+          <label class="fo"><span class="cb off"></span>Kazuo Ishiguro<span class="n">2</span></label>
+        </div>
+        <div class="fsec">
+          <div class="h"><span>Series</span><span style="font-weight: 400;">None chosen</span></div>
+          <button class="inp sel sm" style="min-height: 28px;">Any series<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+        </div>
+        <div class="fsec">
+          <div class="h"><span>Language</span></div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;"><button class="chip">English 371</button><button class="chip">தமிழ் 12</button><button class="chip">Français 9</button><button class="chip">Deutsch 4</button></div>
+        </div>
+        <div class="fsec">
+          <label class="fo" style="height: auto; padding: 4px 6px;"><span class="sw off" role="switch" aria-checked="false"><span></span></span><span style="display: flex; flex-direction: column;"><span>Only books on Kobo Clara 2E</span><span class="sm muted">34 books</span></span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

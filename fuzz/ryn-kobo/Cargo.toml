@@ -1,0 +1,79 @@
+[package]
+name = "ryn-kobo-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-kobo = { path = "../../crates/ryn-kobo" }
+ryn-device = { path = "../../crates/ryn-device" }
+ryn-api = { path = "../../crates/ryn-api" }
+ryn-formats = { path = "../../crates/ryn-formats" }
+zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[[bin]]
+name = "kepub_capture"
+path = "fuzz_targets/kepub_capture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kepub_chapter_entry"
+path = "fuzz_targets/kepub_chapter_entry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kepub_convert"
+path = "fuzz_targets/kepub_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kepub_convert_chapter"
+path = "fuzz_targets/kepub_convert_chapter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kepub_locate"
+path = "fuzz_targets/kepub_locate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "position_language_code"
+path = "fuzz_targets/position_language_code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "position_placer"
+path = "fuzz_targets/position_placer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "position_read_collections"
+path = "fuzz_targets/position_read_collections.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "position_read_words"
+path = "fuzz_targets/position_read_words.rs"
+test = false
+doc = false
+bench = false

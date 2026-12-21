@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stats · All time</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.st-nav{display:flex;align-items:center;gap:8px}
+.st-nav .rg{display:flex;flex-direction:column;margin-left:6px}
+.pane{border:1px solid var(--line);border-radius:12px;background:var(--win);padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.pane-h{display:flex;align-items:baseline;gap:10px}
+.k{font-size:12.5px;line-height:17px;font-weight:500;color:var(--ink-2)}
+.big{font-size:26px;line-height:32px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.figs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.fig{border:1px solid var(--line);border-radius:12px;background:var(--win);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.chart{position:relative;display:flex;align-items:flex-end;gap:4px;height:140px;border-bottom:1px solid var(--line)}
+.chart i{flex:1 1 0;background:var(--accent);border-radius:3px 3px 0 0;display:block;min-width:0}
+.chart i.z{background:transparent}
+.chart .gl{position:absolute;left:0;right:0;border-top:1px dashed var(--line)}
+.chart .gl span{position:absolute;right:0;top:-17px;font-size:11.5px;line-height:16px;color:var(--ink-2)}
+.axis{display:flex;gap:4px;margin-top:-6px}
+.axis span{flex:1 1 0;text-align:center;font-size:11.5px;line-height:16px;color:var(--ink-2);white-space:nowrap;min-width:0}
+.chart.sm{height:96px;gap:3px}
+.axis.sm{gap:3px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fin{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));column-gap:20px;row-gap:22px}
+.fin .tile b{font-size:12.5px;line-height:16px;margin-top:8px}
+.fin .tile .dt{font-size:12px;line-height:16px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tr{display:flex;align-items:center;gap:10px;min-height:36px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink);padding:0 8px;margin:0 -8px;border-radius:6px}
+.tr:first-of-type{border-top:0}
+.tr:hover{background:var(--hover)}
+.tr .n{width:14px;flex:none;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tr .tn{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.tr .v{font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tr .v b{font-weight:600;color:var(--ink)}
+.sec-h{display:flex;align-items:center;gap:10px}
+.yrs{display:flex;gap:8px;flex-wrap:wrap}
+.empty{display:flex;align-items:center;justify-content:center;height:140px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni on" aria-current="page" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+  <div class="main">
+    <div class="tb line"><h1 class="h1">Stats</h1><div class="seg" role="tablist" aria-label="Range" style="margin-left: 8px;"><button role="tab">Week</button><button role="tab">Month</button><button role="tab">Year</button><button class="on" role="tab" aria-selected="true">All time</button></div><span class="grow"></span><div class="seg" role="tablist" aria-label="Libraries"><button class="on" role="tab" aria-selected="true">Home library</button><button role="tab">All libraries</button></div></div>
+    <div class="body" style="padding-top: 20px; gap: 20px;">
+<div class="st-nav"><button class="btn btn-ic dis" aria-label="Previous" title="Previous" disabled><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><button class="btn btn-ic dis" aria-label="Next" title="Next" disabled><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button><span class="rg"><span class="h2">All time</span><span class="sm muted">Since March 2022</span></span><span class="grow"></span></div>
+<section class="pane" aria-label="Time read"><div class="pane-h"><span class="big">1,194 h</span><span class="k">read</span><span class="grow"></span><span class="sm muted">Monthly average 21 h 19 min</span></div><div class="chart" role="img" aria-label="Time read">
+<i style="height: 36px;"></i>
+<i style="height: 101px;"></i>
+<i style="height: 67px;"></i>
+<i style="height: 131px;"></i>
+<i style="height: 98px;"></i>
+<i style="height: 64px;"></i>
+<i style="height: 128px;"></i>
+<i style="height: 95px;"></i>
+<i style="height: 61px;"></i>
+<i style="height: 125px;"></i>
+<i style="height: 92px;"></i>
+<i style="height: 58px;"></i>
+<i style="height: 122px;"></i>
+<i style="height: 89px;"></i>
+<i style="height: 55px;"></i>
+<i style="height: 119px;"></i>
+<i style="height: 86px;"></i>
+<i style="height: 52px;"></i>
+<i style="height: 116px;"></i>
+<i style="height: 83px;"></i>
+<i style="height: 49px;"></i>
+<i style="height: 113px;"></i>
+<i style="height: 79px;"></i>
+<i style="height: 46px;"></i>
+<i style="height: 110px;"></i>
+<i style="height: 76px;"></i>
+<i style="height: 43px;"></i>
+<i style="height: 107px;"></i>
+<i style="height: 73px;"></i>
+<i style="height: 40px;"></i>
+<i style="height: 104px;"></i>
+<i style="height: 70px;"></i>
+<i style="height: 37px;"></i>
+<i style="height: 101px;"></i>
+<i style="height: 67px;"></i>
+<i style="height: 132px;"></i>
+<i style="height: 98px;"></i>
+<i style="height: 64px;"></i>
+<i style="height: 129px;"></i>
+<i style="height: 95px;"></i>
+<i style="height: 61px;"></i>
+<i style="height: 126px;"></i>
+<i style="height: 92px;"></i>
+<i style="height: 58px;"></i>
+<i style="height: 123px;"></i>
+<i style="height: 89px;"></i>
+<i style="height: 55px;"></i>
+<i style="height: 120px;"></i>
+<i style="height: 86px;"></i>
+<i style="height: 52px;"></i>
+<i style="height: 117px;"></i>
+<i style="height: 83px;"></i>
+<i style="height: 49px;"></i>
+<i style="height: 114px;"></i>
+<i style="height: 80px;"></i>
+<i style="height: 46px;"></i>
+</div>
+<div class="axis"><span>Mar 2022</span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span>2023</span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span>2024</span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span>2025</span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span>2026</span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="sm muted">1,130 h from the Readwyn reader by month, and 64 h from the Kobo without a date. The bars show the time with a date.</span></section>
+<div class="figs"><div class="fig"><span class="k">Books finished</span><span class="big">241</span><span class="sm muted">Since 2022</span></div><div class="fig"><span class="k">Pages of finished books</span><span class="big">84,120</span><span class="sm muted">22 million words in 198 of 241 books</span></div><div class="fig"><span class="k">Streak</span><span class="big">7 days</span><span class="sm muted">Longest 23 days · 3&#8288;–25&nbsp;Aug&nbsp;2026</span></div><div class="fig"><span class="k">Reading speed</span><span class="big">286</span><span class="sm muted">words per minute</span></div><div class="fig"><span class="k">Average rating</span><span class="big"><span class="star">★</span> 3.9</span><span class="sm muted">226 books rated</span></div></div>
+<section class="pane" aria-label="Books finished"><div class="sec-h"><span class="h3">Books finished</span><span class="sm muted"></span><span class="grow"></span><a class="btn btn-sm" href="Library.dc.html">All finished books</a></div><div class="fin"><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt=""></div><b>Station Eleven</b><span class="dt">20 Oct 2026</span><span class="star sm">★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></div><b>Persuasion</b><span class="dt">17 Oct 2026</span><span class="star sm">★★★★½</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></div><b>Klara and the Sun</b><span class="dt">11 Oct 2026</span><span class="star sm">★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></div><b>Piranesi</b><span class="dt">3 Oct 2026</span><span class="star sm">★★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></div><b>Project Hail Mary</b><span class="dt">14 Sep 2026</span><span class="star sm">★★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ad9e50c620ef9c68d15cca9b55e53f9c" alt=""></div><b>Jane Eyre</b><span class="dt">30 Aug 2026</span><span class="star sm">★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt=""></div><b>Frankenstein</b><span class="dt">2 Aug 2026</span><span class="star sm">★★★½</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/262a5a6e78911767da324e1b53fe6016" alt=""></div><b>The Remains of the Day</b><span class="dt">21 Jul 2026</span><span class="star sm">★★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/0000f742168d09e111a122597f799205" alt=""></div><b>Tomorrow, and Tomorrow, and Tomorrow</b><span class="dt">3 Jul 2026</span><span class="star sm">★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div><b>Middlemarch</b><span class="dt">12 Jun 2026</span><span class="star sm">★★★★★</span></a><a class="tile" href="Book.dc.html"><div class="cover blank"><span class="bt">Walden</span><span class="ba">Henry David Thoreau</span></div><b>Walden</b><span class="dt">28 May 2026</span><span class="star sm">★★★</span></a></div></section>
+<div class="two"><section class="pane" aria-label="By hour of the day"><div class="sec-h"><span class="h3">By hour of the day</span><span class="grow"></span><span class="sm muted">Most at 10 pm</span></div><div class="chart sm" role="img" aria-label="Time read">
+<i style="height: 3px; opacity: .35;"></i>
+<i style="height: 3px; opacity: .35;"></i>
+<i class="z"></i>
+<i class="z"></i>
+<i class="z"></i>
+<i class="z"></i>
+<i style="height: 5px; opacity: .35;"></i>
+<i style="height: 14px; opacity: .35;"></i>
+<i style="height: 17px; opacity: .35;"></i>
+<i style="height: 5px; opacity: .35;"></i>
+<i style="height: 3px; opacity: .35;"></i>
+<i style="height: 8px; opacity: .35;"></i>
+<i style="height: 20px; opacity: .35;"></i>
+<i style="height: 11px; opacity: .35;"></i>
+<i style="height: 5px; opacity: .35;"></i>
+<i style="height: 3px; opacity: .35;"></i>
+<i style="height: 6px; opacity: .35;"></i>
+<i style="height: 17px; opacity: .35;"></i>
+<i style="height: 24px; opacity: .35;"></i>
+<i style="height: 30px; opacity: .35;"></i>
+<i style="height: 47px; opacity: .35;"></i>
+<i style="height: 69px; opacity: .35;"></i>
+<i style="height: 88px;"></i>
+<i style="height: 36px; opacity: .35;"></i>
+</div>
+<div class="axis sm"><span>12 am</span><span></span><span></span><span></span><span></span><span></span><span>6 am</span><span></span><span></span><span></span><span></span><span></span><span>12 pm</span><span></span><span></span><span></span><span></span><span></span><span>6 pm</span><span></span><span></span><span></span><span></span><span></span></div></section><section class="pane" aria-label="By day of the week"><div class="sec-h"><span class="h3">By day of the week</span><span class="grow"></span><span class="sm muted">Most on Saturdays</span></div><div class="chart sm" role="img" aria-label="Time read">
+<i style="height: 73px; opacity: .35;"></i>
+<i style="height: 57px; opacity: .35;"></i>
+<i style="height: 66px; opacity: .35;"></i>
+<i style="height: 60px; opacity: .35;"></i>
+<i style="height: 81px; opacity: .35;"></i>
+<i style="height: 88px;"></i>
+<i style="height: 82px; opacity: .35;"></i>
+</div>
+<div class="axis sm"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></section></div>
+<div class="sec-h"><span class="h2">Top authors, genres, and series</span><span class="grow"></span><div class="seg" role="tablist" aria-label="Order"><button class="on" role="tab" aria-selected="true">By time read</button><button role="tab">By books finished</button></div></div><div class="three"><section class="pane" aria-label="Top authors"><span class="h3">Top authors</span><div><a class="tr" href="LibraryFilter.dc.html"><span class="n">1</span><span class="tn">Kazuo Ishiguro</span><span class="v"><b>61 h</b> · 9 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">2</span><span class="tn">Jane Austen</span><span class="v"><b>54 h</b> · 7 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">3</span><span class="tn">George Eliot</span><span class="v"><b>41 h</b> · 4 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">4</span><span class="tn">Charlotte Brontë</span><span class="v"><b>28 h</b> · 3 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">5</span><span class="tn">Andy Weir</span><span class="v"><b>22 h</b> · 3 books</span></a></div></section><section class="pane" aria-label="Top genres"><span class="h3">Top genres</span><div><a class="tr" href="LibraryFilter.dc.html"><span class="n">1</span><span class="tn">Literary fiction</span><span class="v"><b>262 h</b> · 71 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">2</span><span class="tn">Classics</span><span class="v"><b>190 h</b> · 48 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">3</span><span class="tn">Science fiction</span><span class="v"><b>96 h</b> · 33 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">4</span><span class="tn">Fantasy</span><span class="v"><b>80 h</b> · 29 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">5</span><span class="tn">Romance</span><span class="v"><b>41 h</b> · 17 books</span></a></div></section><section class="pane" aria-label="Top series"><span class="h3">Top series</span><div><a class="tr" href="LibraryFilter.dc.html"><span class="n">1</span><span class="tn">Murderbot Diaries</span><span class="v"><b>22 h</b> · 7 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">2</span><span class="tn">Barsetshire</span><span class="v"><b>19 h</b> · 6 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">3</span><span class="tn">The Expanse</span><span class="v"><b>18 h</b> · 4 books</span></a><a class="tr" href="LibraryFilter.dc.html"><span class="n">4</span><span class="tn">Discworld</span><span class="v"><b>14 h</b> · 8 books</span></a></div></section></div>
+<section class="pane" aria-label="Year in review"><div class="sec-h"><span class="h3">Year in review</span><span class="sm muted">Your year in books, card by card</span></div><div class="yrs"><a class="btn" href="YearReview.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="11" height="7.5" rx="1"/><path d="M1.8 6h12.4V4.2H1.8zM8 4.2v9.3"/><path d="M8 4.2C6.5 1.8 4.2 2 4.4 3.4 4.6 4.4 8 4.2 8 4.2zM8 4.2c1.5-2.4 3.8-2.2 3.6-.8C11.4 4.4 8 4.2 8 4.2z"/></svg>2025 in books</a><a class="btn" href="YearReview.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="11" height="7.5" rx="1"/><path d="M1.8 6h12.4V4.2H1.8zM8 4.2v9.3"/><path d="M8 4.2C6.5 1.8 4.2 2 4.4 3.4 4.6 4.4 8 4.2 8 4.2zM8 4.2c1.5-2.4 3.8-2.2 3.6-.8C11.4 4.4 8 4.2 8 4.2z"/></svg>2024 in books</a><a class="btn" href="YearReview.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="11" height="7.5" rx="1"/><path d="M1.8 6h12.4V4.2H1.8zM8 4.2v9.3"/><path d="M8 4.2C6.5 1.8 4.2 2 4.4 3.4 4.6 4.4 8 4.2 8 4.2zM8 4.2c1.5-2.4 3.8-2.2 3.6-.8C11.4 4.4 8 4.2 8 4.2z"/></svg>2023 in books</a><a class="btn" href="YearReview.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="11" height="7.5" rx="1"/><path d="M1.8 6h12.4V4.2H1.8zM8 4.2v9.3"/><path d="M8 4.2C6.5 1.8 4.2 2 4.4 3.4 4.6 4.4 8 4.2 8 4.2zM8 4.2c1.5-2.4 3.8-2.2 3.6-.8C11.4 4.4 8 4.2 8 4.2z"/></svg>2022 in books</a></div></section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

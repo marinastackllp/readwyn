@@ -1,0 +1,85 @@
+[package]
+name = "ryn-server-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-protocol = { path = "../../crates/ryn-protocol" }
+ryn-server = { path = "../../crates/ryn-server" }
+roxmltree = "0.20"
+ryn-api = { path = "../../crates/ryn-api" }
+ryn-core = { path = "../../crates/ryn-core" }
+ryn-dict = { path = "../../crates/ryn-dict" }
+ryn-fixtures = { path = "../../crates/ryn-fixtures" }
+ryn-http = { path = "../../crates/ryn-http" }
+ryn-parse = { path = "../../crates/ryn-parse" }
+ryn-speech = { path = "../../crates/ryn-speech" }
+ryn-store = { path = "../../crates/ryn-store" }
+
+[[bin]]
+name = "opds_catalogue_answer"
+path = "fuzz_targets/opds_catalogue_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_description_html"
+path = "fuzz_targets/opds_description_html.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_feed_xml"
+path = "fuzz_targets/opds_feed_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_percent_decode"
+path = "fuzz_targets/opds_percent_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_read_request"
+path = "fuzz_targets/opds_read_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_reader_apps_load"
+path = "fuzz_targets/opds_reader_apps_load.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opds_user_name"
+path = "fuzz_targets/opds_user_name.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_read_frame"
+path = "fuzz_targets/wire_read_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_read_handshake_frame"
+path = "fuzz_targets/wire_read_handshake_frame.rs"
+test = false
+doc = false
+bench = false

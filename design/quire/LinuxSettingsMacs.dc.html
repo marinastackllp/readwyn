@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux · Settings, Other devices</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.mac{width:28px;height:28px;border-radius:7px;background:var(--well);color:var(--ink-2);display:grid;place-items:center;flex:none}
+.pnum{margin-top:6px;font-size:20px;line-height:26px;font-weight:600;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><span class="ttl">Other devices</span><div class="wctl"><button aria-label="Minimize" title="Minimize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 11.5h8"/></svg></button><button aria-label="Maximize" title="Maximize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg></button><button aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div></div>
+      <nav class="ptabs" aria-label="Settings sections">
+        <a class="pt" href="Settings.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Appearance</a><a class="pt" href="SettingsLanguage.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.6 1.6 2.4 3.5 2.4 5.8S9.6 12.2 8 13.8M8 2.2C6.4 3.8 5.6 5.7 5.6 8s.8 4.2 2.4 5.8"/></svg>Language</a>
+        <a class="pt" href="SettingsReading.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h4a2 2 0 0 1 2 1.5v8.5a1.8 1.8 0 0 0-1.6-1H2zM14 3.5h-4a2 2 0 0 0-2 1.5v8.5a1.8 1.8 0 0 1 1.6-1H14z"/></svg>Reading</a>
+        <a class="pt" href="SettingsAccessibility.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="4.9" r=".9" fill="currentColor" stroke="none"/><path d="M4.9 6.6L8 7.3l3.1-.7M8 7.3v2.2M8 9.5l-1.6 2.6M8 9.5l1.6 2.6"/></svg>Accessibility</a>
+        <a class="pt" href="SettingsLibraries.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Libraries</a>
+        <a class="pt" href="Settings3d.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.8L8 2.5l6 3.3"/><path d="M3.6 6.8v5.4M6.5 6.8v5.4M9.5 6.8v5.4M12.4 6.8v5.4"/><path d="M2 13.5h12"/></svg>3D library</a>
+        <a class="pt" href="SettingsDevices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg>E-readers</a>
+        <a class="pt" href="SettingsReadingServices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Reading services</a>
+        <a class="pt on" href="SettingsMacs.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Other devices<span class="req" title="A device asks to connect" aria-label="1 request"></span></a>
+      </nav>
+    </div>
+
+    <div class="form">
+      <div class="fr">
+        <span class="fl">Readwyn server</span>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; align-items: center; gap: 12px;"><a class="sw" href="SettingsMacsOff.dc.html" role="switch" aria-checked="true" aria-label="Readwyn server"><span></span></a><b style="font-weight: 600;">On</b><span class="sm muted" style="display: inline-flex; align-items: center; gap: 6px;"><span class="live"></span>Running · 2 devices connected · 1 asks to connect</span></div>
+          <span class="sm muted">Other devices can open the libraries of this computer. It keeps running when you quit Readwyn, and starts at login.</span>
+          <span class="sm tnum">This computer: <b style="font-weight: 600;">sid-desktop</b> · 192.168.1.20:7313</span>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px;"><span class="sm muted">Network</span><button class="inp sel" style="width: 260px;">Wi-Fi · 192.168.1.20<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="sm muted">Port for devices</span><div class="inp tnum" style="width: 80px;">7313</div></div>
+          <div class="notice warn" style="padding: 8px 12px;"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5l6 11H2z"/><path d="M8 6.8v3M8 11.8v.2"/></svg><span class="sm">Anything on your Wi-Fi can reach this computer. Only paired devices can open the libraries.</span></div>
+          <span class="opt"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><span>Show the Readwyn icon in the system tray</span><span class="sm muted">While the server is on. It shows who is connected and lets you pair a device.</span></span></span>
+        </div>
+      </div>
+
+      <div class="fr">
+        <span class="fl">Show libraries from</span>
+        <div role="radiogroup" style="display: flex; flex-direction: column;">
+          <span class="opt" role="radio" aria-checked="true"><span class="rd on"></span><span class="tx"><span>This computer</span></span></span>
+          <a class="opt" href="PairEnter.dc.html" role="radio" aria-checked="false" style="text-decoration: none; color: inherit;"><span class="rd"></span><span class="tx"><span>Another device</span><span class="sm muted">Read from a device that keeps your libraries. The libraries here stay as they are.</span></span></a>
+        </div>
+      </div>
+
+      <div class="fr">
+        <span class="fl">Paired devices</span>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="lst">
+            <div class="row" style="background: var(--accent-wash);"><span class="mac" style="background: var(--win); color: var(--accent-ink);"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10v6.5H3zM1.5 12.5h13"/></svg></span><div class="tx"><span><b style="font-weight: 600;">Sid’s MacBook Air</b> asks to connect</span><span class="sm muted">Just now</span><span class="pnum" aria-label="Pairing number 731 054">731 054</span><span class="sm">Allow only if Sid’s MacBook Air shows the same number.</span></div><button class="btn btn-sm">Read<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><button class="btn btn-sm">Deny</button><button class="btn btn-sm btn-primary">Allow</button></div>
+            <div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="10" height="5" rx="1"/><path d="M5 11.5h6"/></svg></span><div class="tx"><span>Studio Mac mini</span><span class="sm muted" style="display: inline-flex; align-items: center; gap: 6px;"><span class="live"></span>Connected</span></div><button class="btn btn-sm">Admin<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><button class="btn btn-sm btn-plain btn-danger">Remove…</button></div>
+            <div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg></span><div class="tx"><span>Living room iMac</span><span class="sm muted" style="display: inline-flex; align-items: center; gap: 6px;"><span class="live"></span>Connected</span></div><button class="btn btn-sm">Guest<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><a class="btn btn-sm btn-plain btn-danger" href="Alerts.dc.html">Remove…</a></div>
+            <div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10v6.5H3zM1.5 12.5h13"/></svg></span><div class="tx"><span>Old MacBook Pro</span><span class="sm muted">Last connected 3 weeks ago</span></div><button class="btn btn-sm">Read<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><button class="btn btn-sm btn-plain btn-danger">Remove…</button></div>
+          </div>
+          <div><a class="btn btn-sm" href="PairCode.dc.html"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Pair a device…</a></div>
+        </div>
+      </div>
+
+      <div class="fr">
+        <span class="fl">Reader apps</span>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 12px;"><a class="sw" href="SettingsReaderAppsOff.dc.html" role="switch" aria-checked="true" aria-label="Share with reader apps (OPDS)"><span></span></a><span>Share with reader apps (OPDS)</span></div>
+          <span class="sm muted">Reader apps such as KOReader, Thorium or Moon+ Reader can browse the libraries of this computer and download books. They change nothing.</span>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px;"><span class="sm muted">Address</span><b class="tnum" style="font-weight: 600;">http://192.168.1.20:7314/opds</b><button class="btn btn-sm btn-plain">Copy</button><span class="grow"></span><span class="sm muted">Catalogue port</span><div class="inp tnum" style="width: 80px;">7314</div></div>
+          <div class="notice warn" style="padding: 8px 12px;"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5l6 11H2z"/><path d="M8 6.8v3M8 11.8v.2"/></svg><span class="sm">Anything on your Wi-Fi can reach the catalogue, and the reader apps send their password in clear. Share only on a network you trust.</span></div>
+          <div class="lst"><div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg></span><div class="tx"><span>Kindle Scribe KOReader</span><span class="sm muted">Last connected today</span></div><span class="opt" role="checkbox" aria-checked="true" style="padding: 0; align-items: center; gap: 8px;"><span class="cb" style="margin-top: 0;"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="sm">Currently reading</span></span><a class="btn btn-sm btn-plain btn-danger" href="OpdsRemove.dc.html">Remove…</a></div><div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg></span><div class="tx"><span>Sid’s iPad · Panels</span><span class="sm muted">Last connected yesterday</span></div><span class="opt" role="checkbox" aria-checked="false" style="padding: 0; align-items: center; gap: 8px;"><span class="cb off" style="margin-top: 0;"></span><span class="sm">Currently reading</span></span><a class="btn btn-sm btn-plain btn-danger" href="OpdsRemove.dc.html">Remove…</a></div><div class="row"><span class="mac"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg></span><div class="tx"><span>Boox Note Air</span><span class="sm muted">Never connected</span></div><span class="opt" role="checkbox" aria-checked="false" style="padding: 0; align-items: center; gap: 8px;"><span class="cb off" style="margin-top: 0;"></span><span class="sm">Currently reading</span></span><a class="btn btn-sm btn-plain btn-danger" href="OpdsRemove.dc.html">Remove…</a></div></div>
+          <div><a class="btn btn-sm" href="OpdsAdd.dc.html"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add a reader app…</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

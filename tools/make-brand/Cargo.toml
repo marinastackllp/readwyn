@@ -1,0 +1,28 @@
+[package]
+name = "ryn-make-brand"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ryn-make-brand"
+path = "src/main.rs"
+
+[dependencies]
+# The root of the repository of the run, not of the build.
+ryn-test-rules.workspace = true
+# The names of the published accent icons: the SHA-256 of their data, in hex (`publish`).
+ryn-hash.workspace = true
+# The shaping and the outlines of the wordmark and of the text of the sample covers.
+rustybuzz.workspace = true
+# The rendering of the SVG artwork into the PNG icons and into the JPEG covers of the
+# sample books.
+resvg.workspace = true
+image = { workspace = true, features = ["ico", "jpeg", "png"] }
+serde_json.workspace = true
+# The folder of the .iconset for iconutil, removed after the run.
+tempfile.workspace = true
+
+[lints]
+workspace = true

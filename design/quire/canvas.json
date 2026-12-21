@@ -1,0 +1,4742 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-10-16T12:00:00Z"
+ },
+ "title": "Readwyn redesign",
+ "launch": {
+  "view": "canvas",
+  "page": "system"
+ },
+ "pages": [
+  {
+   "id": "system",
+   "name": "Design system"
+  },
+  {
+   "id": "library",
+   "name": "Library"
+  },
+  {
+   "id": "library3d",
+   "name": "3D library"
+  },
+  {
+   "id": "book",
+   "name": "Book"
+  },
+  {
+   "id": "reader",
+   "name": "Reader"
+  },
+  {
+   "id": "notebook",
+   "name": "Notebook"
+  },
+  {
+   "id": "sync",
+   "name": "Sync"
+  },
+  {
+   "id": "settings",
+   "name": "Settings and other devices"
+  },
+  {
+   "id": "stats",
+   "name": "Stats and year in review"
+  },
+  {
+   "id": "linux",
+   "name": "Linux"
+  },
+  {
+   "id": "librarytools",
+   "name": "Library tools"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 2160,
+   "title": "Quire · Foundations",
+   "page": "system",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Components.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1640,
+   "title": "Quire · Components",
+   "page": "system",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Library.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · grid",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryList.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · list, sort menu",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryFilter.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySearch.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · search ⌘K",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySwitcher.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · switch library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryDark.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryAddMenu.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the menu of Add books",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryBookMenu.dc.html": {
+   "x": 9520,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the menu of a book, from a right click",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "Welcome.dc.html": {
+   "x": 0,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "First run",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "Import.dc.html": {
+   "x": 1360,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from calibre",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportProgress.dc.html": {
+   "x": 2720,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Import running",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDone.dc.html": {
+   "x": 2720,
+   "y": 4200,
+   "w": 1280,
+   "h": 800,
+   "title": "Import done: the notice stays until it is closed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "QuitWhileImporting.dc.html": {
+   "x": 6800,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Quit while an import runs: the app asks first",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportIntoLibrary.dc.html": {
+   "x": 5440,
+   "y": 3280,
+   "w": 1280,
+   "h": 1200,
+   "title": "Import into a library with books: the new books first",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryDrop.dc.html": {
+   "x": 4080,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Drop to add",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryRemoveUndo.dc.html": {
+   "x": 6880,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Remove book with Undo: the book left the grid, and a held toast offers Undo",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryToastStack.dc.html": {
+   "x": 4160,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the toast stack: a held toast with Undo over a newer toast",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryAddProgress.dc.html": {
+   "x": 5520,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Add books running: the count and the meter",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryAdded.dc.html": {
+   "x": 5440,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Books added",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryOffline.dc.html": {
+   "x": 6800,
+   "y": 1180,
+   "w": 1280,
+   "h": 850,
+   "title": "Other device out of reach",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryStrips.dc.html": {
+   "x": 8160,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reading-status strips",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookLoading.dc.html": {
+   "x": 8160,
+   "y": 9160,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · loading: the title, the authors, and the cover of the row at once",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookLoadingSkeleton.dc.html": {
+   "x": 9520,
+   "y": 9160,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · loading after 300 ms: the skeleton",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "Book.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Overview",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookHighlights.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1260,
+   "title": "Book · Highlights",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookReview.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review (new)",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookDetails.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1460,
+   "title": "Book · Details",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookDetailsGenreFromTags.dc.html": {
+   "x": 4080,
+   "y": 3960,
+   "w": 1280,
+   "h": 1460,
+   "title": "Book · Details · a genre from the tags",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookMenu.dc.html": {
+   "x": 0,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · more actions",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookAudiobook.dc.html": {
+   "x": 0,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · … menu, Create audiobook",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookAudiobookVoice.dc.html": {
+   "x": 0,
+   "y": 6420,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Create audiobook, the voice",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookAudiobookVoiceKept.dc.html": {
+   "x": 1360,
+   "y": 7320,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Create audiobook, the voice, after a stopped run",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookAudiobookCreating.dc.html": {
+   "x": 1360,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Creating audiobook",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookAudiobookReady.dc.html": {
+   "x": 2720,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Audiobook ready",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditDetails.dc.html": {
+   "x": 1360,
+   "y": 1520,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "EditDetailsMore.dc.html": {
+   "x": 9520,
+   "y": 1520,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · More details open",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "EditDetailsVoice.dc.html": {
+   "x": 4080,
+   "y": 5520,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · the Voice menu",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditDetailsVoiceAudiobook.dc.html": {
+   "x": 2720,
+   "y": 7320,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · the Voice menu of a book with an audiobook",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditDetailsFetched.dc.html": {
+   "x": 2720,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Edit details · after Fetch details",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookGuest.dc.html": {
+   "x": 4080,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · on a Guest Mac",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "Alerts.dc.html": {
+   "x": 0,
+   "y": 2540,
+   "w": 1400,
+   "h": 400,
+   "title": "Confirmations",
+   "is_interactive": true,
+   "page": "book",
+   "expand": "fill"
+  },
+  "Reader.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a highlight clicked",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderSelect.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · selection",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderMenu.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · right-click a highlight",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderLookup.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · look up a phrase",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderNote.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · note",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderFind.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · find in the book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderContents.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · contents",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderPrivate.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · private reading",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderLight.dc.html": {
+   "x": 5440,
+   "y": 920,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · one page, light, footnote",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "Notebook.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "Notebook · highlights",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "notebook"
+  },
+  "NotebookContext.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Notebook · in context",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "notebook"
+  },
+  "NotebookWords.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 870,
+   "title": "Notebook · My Words",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "notebook"
+  },
+  "Sync.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · choose a direction",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncReview.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Device → Readwyn",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncReviewTo.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Review · Readwyn → Device",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncDone.dc.html": {
+   "x": 0,
+   "y": 1460,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · one direction applied",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncNoDevice.dc.html": {
+   "x": 1360,
+   "y": 1460,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · no device",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncAccess.dc.html": {
+   "x": 2720,
+   "y": 1460,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · App Store build, first connect",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "Settings.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Appearance",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsReading.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1162,
+   "title": "Settings · Reading",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibraries.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCreate.dc.html": {
+   "x": 10880,
+   "y": 0,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries, create a library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsReadingServices.dc.html": {
+   "x": 5440,
+   "y": 9376,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Reading services",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsDevices.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 960,
+   "title": "Settings · E-readers",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacs.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 1496,
+   "title": "Settings · Other devices",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsInApp.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1496,
+   "title": "Other devices · server in the app only",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsOff.dc.html": {
+   "x": 0,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · server off",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsPaused.dc.html": {
+   "x": 5440,
+   "y": 2880,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · sharing paused",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsStarting.dc.html": {
+   "x": 5440,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · server starting",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "PairCode.dc.html": {
+   "x": 1360,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Pair a device · the code",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "PairEnter.dc.html": {
+   "x": 12240,
+   "y": 1180,
+   "w": 1280,
+   "h": 1240,
+   "title": "Pair · on the other device, with the server of this Mac",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "MenuBar.dc.html": {
+   "x": 4080,
+   "y": 1180,
+   "w": 1280,
+   "h": 520,
+   "title": "Menu bar icon and pairing request",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "About.dc.html": {
+   "x": 5440,
+   "y": 2200,
+   "w": 1280,
+   "h": 600,
+   "title": "About Readwyn",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "BookStatus.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · status menu, with No status",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookStatusFinished.dc.html": {
+   "x": 9520,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · a finished book: Read again, and Reading starts a new read at 0%",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookMenuRemote.dc.html": {
+   "x": 5440,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · … menu on another device’s library (Read)",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NotebookEdit.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1090,
+   "title": "Notebook · edit a note, undo a delete, not in this copy",
+   "page": "notebook",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "NotebookExported.dc.html": {
+   "x": 0,
+   "y": 1120,
+   "w": 1280,
+   "h": 1000,
+   "page": "notebook",
+   "title": "Notebook · Highlights, exported"
+  },
+  "ReaderNotePopover.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · highlight with a note",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderBars.dc.html": {
+   "x": 1360,
+   "y": 1840,
+   "w": 1360,
+   "h": 480,
+   "title": "Reader · top bar by window width",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListenOffer.dc.html": {
+   "x": 0,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Listen, the offer of a voice",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListenOfferDownloading.dc.html": {
+   "x": 1360,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Listen, the voice downloads",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListening.dc.html": {
+   "x": 2720,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the player bar",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListeningVoice.dc.html": {
+   "x": 4080,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the voice menu",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListeningVoiceAudiobook.dc.html": {
+   "x": 2720,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the voice menu of a book with an audiobook",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListeningSpeed.dc.html": {
+   "x": 5440,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the speed menu",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibrarySwitcherRemote.dc.html": {
+   "x": 0,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Library switcher · another device’s libraries",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibraryPairRequest.dc.html": {
+   "x": 1360,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Sidebar · a device asks to connect",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibraryStatusStack.dc.html": {
+   "x": 2720,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Sidebar · import, sending and device at once",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ImportSandbox.dc.html": {
+   "x": 4080,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Import · Mac App Store build",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SyncDeviceOnly.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1570,
+   "title": "Sync · books only on the device",
+   "page": "sync",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsRemoteRead.dc.html": {
+   "x": 0,
+   "y": 2200,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Read level (another device’s libraries)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsRemoteGuest.dc.html": {
+   "x": 1360,
+   "y": 2200,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Guest level (another device’s libraries)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsWordNet.dc.html": {
+   "x": 2720,
+   "y": 2200,
+   "w": 1280,
+   "h": 680,
+   "title": "Settings › Reading · Open English WordNet states",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsSpeak.dc.html": {
+   "x": 0,
+   "y": 5592,
+   "w": 1280,
+   "h": 1506,
+   "title": "Settings › Reading · Listen, the voices of each language",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsSpeakPicker.dc.html": {
+   "x": 1360,
+   "y": 5592,
+   "w": 1280,
+   "h": 976,
+   "title": "Settings › Reading › Listen · the voices of a language",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsSpeakPickerDownloading.dc.html": {
+   "x": 2720,
+   "y": 5592,
+   "w": 1280,
+   "h": 976,
+   "title": "Settings › Reading › Listen · the voices of a language, the Natural voices download",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Library3d.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · the first visit, the controls",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dWalk.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · walking, the pointer locked",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dSearch.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · search “/”",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dTier.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · the library moved to a larger space",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dOpening.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · opening",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dBook.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · a book taken out",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dBookDark.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · a book taken out, dark (dusk)",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dBookGuest.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · a book on a Guest device",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dBookGuestDark.dc.html": {
+   "x": 4080,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · a book on a Guest device, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dDirectory.dc.html": {
+   "x": 0,
+   "y": 1840,
+   "w": 1280,
+   "h": 900,
+   "title": "3D library · the directories of a grand hall with two floors",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dOff.dc.html": {
+   "x": 1360,
+   "y": 1840,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Enter the 3D library is off with no books",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "EditDetailsSection.dc.html": {
+   "x": 2720,
+   "y": 1840,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · section in the 3D library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Settings3d.dc.html": {
+   "x": 4080,
+   "y": 1840,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings · 3D library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "SettingsReaderApps.dc.html": {
+   "x": 0,
+   "y": 3120,
+   "w": 1280,
+   "h": 1512,
+   "title": "Other devices · reader apps (OPDS)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReaderAppsOff.dc.html": {
+   "x": 1360,
+   "y": 3120,
+   "w": 1280,
+   "h": 1286,
+   "title": "Other devices · reader apps off",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReaderAppsThisMac.dc.html": {
+   "x": 2720,
+   "y": 3120,
+   "w": 1280,
+   "h": 1316,
+   "title": "Other devices · reader apps, this Mac only (no reader apps yet)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsReaderAppsServerOff.dc.html": {
+   "x": 4080,
+   "y": 3120,
+   "w": 1280,
+   "h": 1018,
+   "title": "Other devices · reader apps, server off",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OpdsAdd.dc.html": {
+   "x": 0,
+   "y": 4672,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OpdsAdded.dc.html": {
+   "x": 1360,
+   "y": 4672,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app · address, user name, password",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "OpdsRemove.dc.html": {
+   "x": 2720,
+   "y": 4672,
+   "w": 1280,
+   "h": 800,
+   "title": "Remove a reader app",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibrarySelect.dc.html": {
+   "x": 0,
+   "y": 3280,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · selection, selection bar, Status of many books",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibrarySelectList.dc.html": {
+   "x": 1360,
+   "y": 3280,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · list selection, Add to shelf",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibrarySelectRemove.dc.html": {
+   "x": 2720,
+   "y": 3280,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · remove the selected books",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibraryYearCard.dc.html": {
+   "x": 4080,
+   "y": 3280,
+   "w": 1280,
+   "h": 860,
+   "title": "Library · the card “Your 2026 in books”",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibraryYearRow.dc.html": {
+   "x": 4080,
+   "y": 4220,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the row “Your 2026 in books” in the sidebar",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LibraryYearRowStates.dc.html": {
+   "x": 5440,
+   "y": 4560,
+   "w": 944,
+   "h": 88,
+   "title": "Library · the row “Your 2026 in books” with 3, 2, 1, and no finished books",
+   "page": "library",
+   "is_interactive": true
+  },
+  "EditDetailsMany.dc.html": {
+   "x": 0,
+   "y": 3060,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · 12 books, Mixed values, add a tag",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditDetailsManySeries.dc.html": {
+   "x": 1360,
+   "y": 3060,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · 12 books, Number in order, Remove a genre",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Stats.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1520,
+   "title": "Stats · Month",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsWeek.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1420,
+   "title": "Stats · Week",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsYear.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1790,
+   "title": "Stats · Year",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsAll.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1820,
+   "title": "Stats · All time, with Kobo time without a date",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsEmpty.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Stats · a week without reading",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReview.dc.html": {
+   "x": 0,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 1 hours and books",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewFirstLast.dc.html": {
+   "x": 1360,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 2 first and last book",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewAuthor.dc.html": {
+   "x": 2720,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 3 top author",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewGenre.dc.html": {
+   "x": 4080,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 4 top genre",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewLongest.dc.html": {
+   "x": 5440,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 5 longest book",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewFastest.dc.html": {
+   "x": 6800,
+   "y": 1940,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 6 fastest finish",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewRated.dc.html": {
+   "x": 0,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 7 highest rated",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewHighlights.dc.html": {
+   "x": 1360,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 8 most highlighted",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewStreak.dc.html": {
+   "x": 2720,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 9 longest streak",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewWhen.dc.html": {
+   "x": 4080,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 10 busiest month and favourite hour",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewWords.dc.html": {
+   "x": 5440,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 11 words saved",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewSummary.dc.html": {
+   "x": 6800,
+   "y": 2860,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · 12 summary, Copy image and Save as image",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsWeekPast.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1060,
+   "title": "Stats · a past week, Today, time from the Kobo",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "StatsAllKobo.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 1440,
+   "title": "Stats · All time, with only Kobo time without a date",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewSummaryLow.dc.html": {
+   "x": 0,
+   "y": 3780,
+   "w": 1280,
+   "h": 720,
+   "title": "Year in review · 12 summary in a low window, 12 covers",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "YearReviewPaused.dc.html": {
+   "x": 5440,
+   "y": 3780,
+   "w": 1280,
+   "h": 800,
+   "title": "Year in review · paused, music muted",
+   "page": "stats",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReader.dc.html": {
+   "x": 0,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · two pages",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderOne.dc.html": {
+   "x": 1360,
+   "y": 2760,
+   "w": 900,
+   "h": 800,
+   "title": "Comic · one page, light",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderSpread.dc.html": {
+   "x": 2340,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a double-page spread",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderManga.dc.html": {
+   "x": 3700,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · manga, right to left",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderFitWidth.dc.html": {
+   "x": 0,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · fit width",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderZoom.dc.html": {
+   "x": 1360,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · zoomed to 150%",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderCorrupt.dc.html": {
+   "x": 2720,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a page that can’t be shown",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicBook.dc.html": {
+   "x": 0,
+   "y": 4060,
+   "w": 1280,
+   "h": 820,
+   "title": "Book · a comic",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicBookDetails.dc.html": {
+   "x": 1360,
+   "y": 4060,
+   "w": 1280,
+   "h": 1340,
+   "title": "Book · a comic, details",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicLibraryFilter.dc.html": {
+   "x": 0,
+   "y": 4260,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter by format",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicImportError.dc.html": {
+   "x": 1360,
+   "y": 4260,
+   "w": 1280,
+   "h": 800,
+   "title": "Books added · an archive without pages",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LinuxLibrary.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · library, window controls, a new version"
+  },
+  "LinuxReaderLookup.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · look up with no dictionary ready"
+  },
+  "LinuxSettings.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · Settings, Appearance, About Readwyn"
+  },
+  "LinuxSettingsReading.dc.html": {
+   "x": 0,
+   "y": 920,
+   "w": 1280,
+   "h": 1162,
+   "page": "linux",
+   "title": "Linux · Settings, Reading: Open English WordNet only"
+  },
+  "LinuxSettingsSpeak.dc.html": {
+   "x": 0,
+   "y": 4000,
+   "w": 1280,
+   "h": 1418,
+   "title": "Linux · Settings, Reading: Listen",
+   "page": "linux",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "LinuxSettingsMacs.dc.html": {
+   "x": 1360,
+   "y": 920,
+   "w": 1280,
+   "h": 1020,
+   "page": "linux",
+   "title": "Linux · Settings, Other devices"
+  },
+  "LinuxAbout.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 600,
+   "page": "linux",
+   "title": "Linux · About Readwyn"
+  },
+  "LinuxTray.dc.html": {
+   "x": 2720,
+   "y": 1640,
+   "w": 1280,
+   "h": 520,
+   "page": "linux",
+   "title": "Linux · system tray icon and pairing request"
+  },
+  "PairHeadless.dc.html": {
+   "x": 0,
+   "y": 2160,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Pair · with a server without a display (ryn-server)"
+  },
+  "LinuxLookupDownload.dc.html": {
+   "x": 1360,
+   "y": 2160,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · look up while Open English WordNet downloads"
+  },
+  "LinuxReaderFonts.dc.html": {
+   "x": 5440,
+   "y": 3360,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · reader, fonts that the computer lacks"
+  },
+  "LinuxLookupNoEntry.dc.html": {
+   "x": 4080,
+   "y": 1440,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · look up a word that Open English WordNet does not have"
+  },
+  "LinuxNotebookWords.dc.html": {
+   "x": 4080,
+   "y": 2360,
+   "w": 1280,
+   "h": 870,
+   "page": "linux",
+   "title": "Linux · Notebook, My Words without a dictionary"
+  },
+  "LinuxNotebookWordsOpen.dc.html": {
+   "x": 5440,
+   "y": 2360,
+   "w": 1280,
+   "h": 900,
+   "page": "linux",
+   "title": "Linux · Notebook, My Words with an open entry of Open English WordNet"
+  },
+  "LinuxUpdateServer.dc.html": {
+   "x": 2720,
+   "y": 2160,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · library, a new version of the server"
+  },
+  "LinuxYearReviewSummary.dc.html": {
+   "x": 1360,
+   "y": 7556,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · Year in review, the summary with 25 covers"
+  },
+  "LinuxLibrary3d.dc.html": {
+   "x": 0,
+   "y": 3080,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · 3D library, window controls"
+  },
+  "LinuxLibrary3dFailed.dc.html": {
+   "x": 4080,
+   "y": 3360,
+   "w": 1280,
+   "h": 800,
+   "page": "linux",
+   "title": "Linux · 3D library, could not open"
+  },
+  "LinuxSettings3d.dc.html": {
+   "x": 1360,
+   "y": 3080,
+   "w": 1280,
+   "h": 900,
+   "page": "linux",
+   "title": "Linux · Settings, 3D library"
+  },
+  "SyncKindle.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync · Kindle",
+   "page": "sync"
+  },
+  "SyncKoboUnknownDatabase.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync · Kobo with an unknown database",
+   "page": "sync"
+  },
+  "SyncAndroidTolino.dc.html": {
+   "x": 9520,
+   "y": 0,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync · An Android Tolino",
+   "page": "sync"
+  },
+  "SyncKindleMtp.dc.html": {
+   "x": 12240,
+   "y": 0,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync · Kindle over MTP",
+   "page": "sync"
+  },
+  "SyncMtpHeld.dc.html": {
+   "x": 10880,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · A Kindle that another program uses",
+   "page": "sync"
+  },
+  "SyncMtpBusy.dc.html": {
+   "x": 10880,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · A Kindle that is busy",
+   "page": "sync"
+  },
+  "SyncDisconnectService.dc.html": {
+   "x": 8160,
+   "y": 1460,
+   "w": 800,
+   "h": 400,
+   "title": "Sync · Disconnect a reading service",
+   "is_interactive": true,
+   "page": "sync",
+   "expand": "fill"
+  },
+  "HealthDuplicates.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · duplicates",
+   "page": "librarytools"
+  },
+  "HealthMerge.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · combine copies",
+   "page": "librarytools"
+  },
+  "HealthChecks.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · checks",
+   "page": "librarytools"
+  },
+  "HealthFixCase.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · Fix case",
+   "page": "librarytools"
+  },
+  "HealthOneName.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · Use one name",
+   "page": "librarytools"
+  },
+  "ImportDuplicates.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Add books · duplicates review",
+   "page": "librarytools"
+  },
+  "CoversSelection.dc.html": {
+   "x": 0,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Selection · Find better covers",
+   "page": "librarytools"
+  },
+  "CoversFindBetterRunning.dc.html": {
+   "x": 1360,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Find better covers · running",
+   "page": "librarytools"
+  },
+  "CoversFindBetterDone.dc.html": {
+   "x": 2720,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Find better covers · found",
+   "page": "librarytools"
+  },
+  "CoversFindBetter.dc.html": {
+   "x": 4080,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Find better covers · review",
+   "page": "librarytools"
+  },
+  "CoversFetch.dc.html": {
+   "x": 5440,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Edit details · Fetch a cover",
+   "page": "librarytools"
+  },
+  "CoversFetchSmaller.dc.html": {
+   "x": 6800,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Edit details · a smaller cover",
+   "page": "librarytools"
+  },
+  "CoversSelectionBlocked.dc.html": {
+   "x": 8160,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Selection · Find better covers, off while another library runs a search",
+   "page": "librarytools"
+  },
+  "EpubMergeBar.dc.html": {
+   "x": 0,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Selection · Merge into one book",
+   "page": "librarytools"
+  },
+  "EpubMerge.dc.html": {
+   "x": 1360,
+   "y": 2440,
+   "w": 1280,
+   "h": 880,
+   "title": "Merge into one book",
+   "page": "librarytools"
+  },
+  "EpubSplitMenu.dc.html": {
+   "x": 2720,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Book menu · Split into books",
+   "page": "librarytools"
+  },
+  "EpubSplit.dc.html": {
+   "x": 4080,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Split into books",
+   "page": "librarytools"
+  },
+  "EpubSplitNone.dc.html": {
+   "x": 9520,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Split into books · no entry has entries under it: none is checked",
+   "page": "librarytools"
+  },
+  "EpubMergeStart.dc.html": {
+   "x": 8160,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Merge with other books · the first book selected, with the hint",
+   "page": "librarytools"
+  },
+  "LibrarySelectFetch.dc.html": {
+   "x": 5440,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Selection · Fetch missing details",
+   "page": "librarytools"
+  },
+  "LibraryDetailsRunning.dc.html": {
+   "x": 6800,
+   "y": 2440,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Fetching missing details of a selection",
+   "page": "librarytools"
+  },
+  "SyncKindleCollections.dc.html": {
+   "x": 0,
+   "y": 3740,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync review · shelves to a Kindle",
+   "page": "librarytools"
+  },
+  "SyncKindleCollectionsDone.dc.html": {
+   "x": 1360,
+   "y": 3740,
+   "w": 1280,
+   "h": 1800,
+   "title": "Sync · collections written",
+   "page": "librarytools"
+  },
+  "HealthSmallCoverSettled.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · small cover settled",
+   "page": "librarytools"
+  },
+  "HealthChecksReading.dc.html": {
+   "x": 9520,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "Clean up · checks while the files are read",
+   "page": "librarytools"
+  },
+  "HealthChecksNotRead.dc.html": {
+   "x": 9600,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · checks while files are not read, level Read",
+   "page": "librarytools"
+  },
+  "HealthPartlyConverted.dc.html": {
+   "x": 10960,
+   "y": 1220,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · Converted in part",
+   "page": "librarytools"
+  },
+  "HealthChecksLarger150.dc.html": {
+   "x": 10880,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · checks · Larger text 150 %, the list stacks",
+   "page": "librarytools"
+  },
+  "HealthChecksIgnored.dc.html": {
+   "x": 12240,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "Clean up · checks · Show 2 ignored, open",
+   "page": "librarytools"
+  },
+  "HealthNotDuplicatesUndo.dc.html": {
+   "x": 13600,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · duplicates · Not duplicates, the toast with Undo",
+   "page": "librarytools"
+  },
+  "HealthEditDetails.dc.html": {
+   "x": 0,
+   "y": 6140,
+   "w": 1280,
+   "h": 880,
+   "title": "Clean up · Edit details over the panel",
+   "page": "librarytools"
+  },
+  "HealthMissingFetch.dc.html": {
+   "x": 1360,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · Fetch missing details",
+   "page": "librarytools"
+  },
+  "HealthMissingRunning.dc.html": {
+   "x": 2720,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Fetch missing details · running",
+   "page": "librarytools"
+  },
+  "HealthMissingFound.dc.html": {
+   "x": 4080,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Fetch missing details · found",
+   "page": "librarytools"
+  },
+  "HealthMissingNone.dc.html": {
+   "x": 9520,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Fetch missing details · nothing found",
+   "page": "librarytools"
+  },
+  "HealthMissingReview.dc.html": {
+   "x": 5440,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Fetch missing details · review",
+   "page": "librarytools"
+  },
+  "HealthSmallCoverFetch.dc.html": {
+   "x": 6800,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Clean up · Small cover · Find better covers",
+   "page": "librarytools"
+  },
+  "HealthSmallCoverRunning.dc.html": {
+   "x": 8160,
+   "y": 6140,
+   "w": 1280,
+   "h": 800,
+   "title": "Small cover · finding better covers",
+   "page": "librarytools"
+  },
+  "PairWaiting.dc.html": {
+   "x": 6800,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Pair · waiting for Allow, with the pairing number",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "PairCodeLocked.dc.html": {
+   "x": 8160,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Pair a device · too many wrong codes",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "PairWrongServer.dc.html": {
+   "x": 9520,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · another key at the address of a paired device",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "PairForgetServer.dc.html": {
+   "x": 10880,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · forget a paired device with another key",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "LibraryRemoteNoSpace.dc.html": {
+   "x": 5440,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · an upload refused: the other device is almost out of space",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryOfflineRefused.dc.html": {
+   "x": 0,
+   "y": 14260,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · offline changes that the other device did not take",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "StartFailed.dc.html": {
+   "x": 0,
+   "y": 15140,
+   "w": 1400,
+   "h": 400,
+   "title": "Readwyn could not start",
+   "is_interactive": true,
+   "page": "library",
+   "expand": "fill"
+  },
+  "LibraryPairRequestAlone.dc.html": {
+   "x": 6800,
+   "y": 2360,
+   "w": 1280,
+   "h": 800,
+   "title": "Sidebar · a device asks to connect, no other section",
+   "page": "library",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsRemoteAdmin.dc.html": {
+   "x": 4080,
+   "y": 2200,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Admin level (another device’s libraries)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SettingsRemoteFlushStopped.dc.html": {
+   "x": 6800,
+   "y": 2200,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · changes kept offline not sent (a fault of this Mac)",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "EditDetailsSpine.dc.html": {
+   "x": 2720,
+   "y": 3060,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · spine in the 3D library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "EditDetailsSpineDark.dc.html": {
+   "x": 4080,
+   "y": 3060,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · spine in the 3D library, dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "ReaderBookmarks.dc.html": {
+   "x": 0,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · bookmarks",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderFontsAdded.dc.html": {
+   "x": 2720,
+   "y": 920,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a font of the reader, and a file that failed",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderSepia.dc.html": {
+   "x": 1360,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · sepia page theme",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderScroll.dc.html": {
+   "x": 2720,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · scroll mode",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderSpacing.dc.html": {
+   "x": 4080,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · letter and word spacing",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderFonts.dc.html": {
+   "x": 5440,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · more fonts",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedFileNoAdd.dc.html": {
+   "x": 8160,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a book file with no library to add it to",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedFileSelect.dc.html": {
+   "x": 9520,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a selection in a book file",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedFileBookmarks.dc.html": {
+   "x": 10880,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the bookmarks of a book file",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderOpenedFile.dc.html": {
+   "x": 12240,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a comic file opened from Finder",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "LibraryFileNotOpened.dc.html": {
+   "x": 12240,
+   "y": 1180,
+   "w": 1280,
+   "h": 800,
+   "title": "A file that does not open",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ReaderOpenedFile.dc.html": {
+   "x": 6800,
+   "y": 4600,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a book file opened from Finder",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "LibrarySortAuthor.dc.html": {
+   "x": 0,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · sort by author",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryFilterGenre.dc.html": {
+   "x": 1360,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter by genre and tag",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySeries.dc.html": {
+   "x": 2720,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · one series",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelf.dc.html": {
+   "x": 4080,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "FinderQuickLook.dc.html": {
+   "x": 5440,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Finder · Quick Look of a book file",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "FinderQuickLookComic.dc.html": {
+   "x": 8160,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Finder · Quick Look of a comic",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "FinderQuickLookNoCover.dc.html": {
+   "x": 9520,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Finder · Quick Look of a book without a cover",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ReaderTextSimple.dc.html": {
+   "x": 0,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · text, simple",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedFileLibraries.dc.html": {
+   "x": 1360,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · add a file to one of several libraries",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderScrollContents.dc.html": {
+   "x": 4080,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · scroll mode, contents open",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedOtherLibrary.dc.html": {
+   "x": 2720,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a file that is in another library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderOpenedDevicePlace.dc.html": {
+   "x": 5440,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · opened at the place of a Kindle",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderBookmarkSpread.dc.html": {
+   "x": 0,
+   "y": 6440,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader � a marked page in a spread",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderBookmarksEmpty.dc.html": {
+   "x": 1360,
+   "y": 6440,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader � no bookmarks yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderBookmarksRemove.dc.html": {
+   "x": 2720,
+   "y": 6440,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader � remove a bookmark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderPrivateBookmarks.dc.html": {
+   "x": 4080,
+   "y": 6440,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader � bookmarks in private reading",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderScrollBookmark.dc.html": {
+   "x": 5440,
+   "y": 6440,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader � scroll mode, a marked place",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "LibraryGroupSeries.dc.html": {
+   "x": 6800,
+   "y": 5180,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · group series",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryGroupSeriesDrawn.dc.html": {
+   "x": 0,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · series with a drawn cover",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryGroupSeriesList.dc.html": {
+   "x": 1360,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · group series in the list",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySeriesStart.dc.html": {
+   "x": 2720,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · a series not started",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySeriesDone.dc.html": {
+   "x": 4080,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · a series finished",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryFilterSmartShelf.dc.html": {
+   "x": 5440,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter with smart shelves",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryFilterSmartShelfGuest.dc.html": {
+   "x": 6800,
+   "y": 6100,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter with smart shelves, a Guest",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryFilterNoShelves.dc.html": {
+   "x": 0,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · filter without shelves",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfEmpty.dc.html": {
+   "x": 1360,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf, no rule",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfIncomplete.dc.html": {
+   "x": 2720,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf, a rule not complete",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfNoMatch.dc.html": {
+   "x": 4080,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf, no match",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfNameTaken.dc.html": {
+   "x": 5440,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf, a name that a shelf has",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfRules.dc.html": {
+   "x": 6800,
+   "y": 7020,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · new smart shelf, the kinds of rule",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfEdit.dc.html": {
+   "x": 0,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · edit a smart shelf",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfNewerRule.dc.html": {
+   "x": 1360,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · edit a smart shelf with a rule of a newer app",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibrarySmartShelfDelete.dc.html": {
+   "x": 2720,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · delete a smart shelf",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryShelfEdit.dc.html": {
+   "x": 5440,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · edit a shelf by hand",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryShelfNameTaken.dc.html": {
+   "x": 6800,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · rename a shelf: the name is taken",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryShelfDelete.dc.html": {
+   "x": 8160,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · delete a shelf by hand",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ComicReaderBookmarks.dc.html": {
+   "x": 0,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · bookmarks",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderBookmarksEmpty.dc.html": {
+   "x": 1360,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · no bookmarks yet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderBookmarksRemove.dc.html": {
+   "x": 2720,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · remove a bookmark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderPrivateBookmarks.dc.html": {
+   "x": 4080,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · bookmarks in private reading",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderBookmarkManga.dc.html": {
+   "x": 5440,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a bookmark in a spread that reads from right to left",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderOpenedFileBookmarks.dc.html": {
+   "x": 6800,
+   "y": 7360,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a comic file has no bookmarks",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderListeningAway.dc.html": {
+   "x": 6800,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the page away from the voice",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderVoicePicker.dc.html": {
+   "x": 8160,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the voices of the language of the book",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderVoicePickerOwnVoice.dc.html": {
+   "x": 4080,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the voices of the language, for a book with a voice of its own",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderNarration.dc.html": {
+   "x": 9520,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening to the narration of the book",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderNarrationVoice.dc.html": {
+   "x": 10880,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening to the narration of the book, the voice menu",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Library3dDownload.dc.html": {
+   "x": 0,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · download the materials",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dDownloading.dc.html": {
+   "x": 1360,
+   "y": 2760,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · the materials download",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Settings3dDownloading.dc.html": {
+   "x": 2720,
+   "y": 2760,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings · 3D library, the materials download",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Settings3dNoMaterials.dc.html": {
+   "x": 4080,
+   "y": 2760,
+   "w": 1280,
+   "h": 900,
+   "title": "Settings · 3D library, no materials",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "FocusRing.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 2060,
+   "title": "Quire · Focus ring",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "system"
+  },
+  "SettingsAccessibility.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Settings · Accessibility",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLarger.dc.html": {
+   "x": 9520,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Larger text 125 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "LinuxSettingsLarger.dc.html": {
+   "x": 9520,
+   "y": 2200,
+   "w": 1280,
+   "h": 800,
+   "title": "Linux · Settings · Larger text 125 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "FirstRunAccessibility.dc.html": {
+   "x": 0,
+   "y": 8840,
+   "w": 2640,
+   "h": 800,
+   "title": "First run · Make Readwyn easy for you, Larger text Off and 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "FirstRunAccessibilityStrong.dc.html": {
+   "x": 6800,
+   "y": 9740,
+   "w": 2640,
+   "h": 800,
+   "title": "First run · Make Readwyn easy for you, Stronger contrast on, Light and Dark",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "Introduction.dc.html": {
+   "x": 2720,
+   "y": 8840,
+   "w": 2640,
+   "h": 800,
+   "title": "Introduction · slides 1 and 6",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryShapes.dc.html": {
+   "x": 5440,
+   "y": 8840,
+   "w": 2640,
+   "h": 800,
+   "title": "Library · Shapes, not only colours, grid and list",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryLarger.dc.html": {
+   "x": 8160,
+   "y": 8840,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Larger text 125 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookLarger.dc.html": {
+   "x": 0,
+   "y": 7320,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Larger text 125 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "ReaderLarger.dc.html": {
+   "x": 0,
+   "y": 9180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Larger text 125 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderCounting.dc.html": {
+   "x": 1360,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · counting the pages: p. 196 of …",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderGoToPage.dc.html": {
+   "x": 1360,
+   "y": 9180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Go to page",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderHighContrast.dc.html": {
+   "x": 2720,
+   "y": 9180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · High contrast page",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderMaths.dc.html": {
+   "x": 4080,
+   "y": 9180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · maths",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "Library3dKeyboard.dc.html": {
+   "x": 0,
+   "y": 3660,
+   "w": 2640,
+   "h": 800,
+   "title": "3D library · walk with the keyboard, normal and Stronger contrast",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "Library3dFailed.dc.html": {
+   "x": 2720,
+   "y": 3660,
+   "w": 1280,
+   "h": 800,
+   "title": "3D library · could not open",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library3d"
+  },
+  "IntroductionSlides.dc.html": {
+   "x": 0,
+   "y": 9740,
+   "w": 5360,
+   "h": 800,
+   "title": "Introduction · slides 2 to 5",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryClosedUnexpectedly.dc.html": {
+   "x": 4080,
+   "y": 7940,
+   "w": 1280,
+   "h": 800,
+   "title": "Readwyn closed unexpectedly",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ReaderLinkFocus.dc.html": {
+   "x": 5440,
+   "y": 10080,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · one page, light, link with the focus",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderLightFocus.dc.html": {
+   "x": 6420,
+   "y": 10080,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · footnote from the keyboard",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderWebLink.dc.html": {
+   "x": 7400,
+   "y": 10080,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · a web link with the focus, its address in the footer",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "BookAccessibility.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1760,
+   "title": "Book · Accessibility",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookAccessibilityNone.dc.html": {
+   "x": 8160,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Accessibility, no information",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "LibraryLarger150.dc.html": {
+   "x": 0,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Larger text 150 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryLarger175.dc.html": {
+   "x": 1360,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · Larger text 175 %, the rail",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "LibraryLarger200.dc.html": {
+   "x": 2720,
+   "y": 10620,
+   "w": 2640,
+   "h": 800,
+   "title": "Library · Larger text 200 %, and the sidebar over the window",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "BookLarger150.dc.html": {
+   "x": 0,
+   "y": 8200,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Larger text 150 %, the page stacks",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookLarger175.dc.html": {
+   "x": 1360,
+   "y": 8200,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Larger text 175 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookLarger200.dc.html": {
+   "x": 2720,
+   "y": 8200,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "ReaderLarger150.dc.html": {
+   "x": 0,
+   "y": 10060,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Larger text 150 %, one page",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderLarger175.dc.html": {
+   "x": 1360,
+   "y": 10060,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Larger text 175 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ReaderLarger200.dc.html": {
+   "x": 2720,
+   "y": 10060,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Larger text 200 %, the largest default size",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "SettingsLarger150.dc.html": {
+   "x": 0,
+   "y": 7136,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Accessibility, Larger text 150 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLarger175.dc.html": {
+   "x": 1360,
+   "y": 7136,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Accessibility, Larger text 175 %, one column",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLarger200.dc.html": {
+   "x": 2720,
+   "y": 7136,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Accessibility, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "LibraryListLarger200.dc.html": {
+   "x": 5440,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · List, Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "WindowsLibrary.dc.html": {
+   "x": 0,
+   "y": 5496,
+   "w": 1280,
+   "h": 800,
+   "title": "Windows · library, caption buttons",
+   "page": "linux"
+  },
+  "WindowsLibrary3d.dc.html": {
+   "x": 1360,
+   "y": 5496,
+   "w": 1280,
+   "h": 800,
+   "title": "Windows · 3D library, caption buttons",
+   "page": "linux"
+  },
+  "WindowsSettings.dc.html": {
+   "x": 2720,
+   "y": 5496,
+   "w": 1280,
+   "h": 800,
+   "title": "Windows · Settings, Appearance, About Readwyn",
+   "page": "linux"
+  },
+  "WindowsSettingsMacs.dc.html": {
+   "x": 0,
+   "y": 6416,
+   "w": 1280,
+   "h": 1020,
+   "title": "Windows · Settings, Other devices",
+   "page": "linux"
+  },
+  "WindowsAbout.dc.html": {
+   "x": 1360,
+   "y": 6416,
+   "w": 1280,
+   "h": 600,
+   "title": "Windows · About Readwyn",
+   "page": "linux"
+  },
+  "WindowsTray.dc.html": {
+   "x": 2720,
+   "y": 6416,
+   "w": 1280,
+   "h": 520,
+   "title": "Windows · notification area icon and pairing request",
+   "page": "linux"
+  },
+  "LinuxKeyboardShortcuts.dc.html": {
+   "x": 1360,
+   "y": 4000,
+   "w": 1280,
+   "h": 720,
+   "page": "linux",
+   "title": "Linux · Keyboard shortcuts (F1, Ctrl+?, Settings › Appearance)"
+  },
+  "WindowsKeyboardShortcuts.dc.html": {
+   "x": 0,
+   "y": 7556,
+   "w": 1280,
+   "h": 720,
+   "page": "linux",
+   "title": "Windows · Keyboard shortcuts"
+  },
+  "WindowsReader.dc.html": {
+   "x": 0,
+   "y": 11000,
+   "w": 1280,
+   "h": 800,
+   "title": "Windows · reader, caption buttons",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "LinuxSettingsAccessibility.dc.html": {
+   "x": 2720,
+   "y": 3080,
+   "w": 1280,
+   "h": 880,
+   "page": "linux",
+   "title": "Linux · Settings, Accessibility: the keys of Larger text"
+  },
+  "ReaderPageTurnLessMotion.dc.html": {
+   "x": 5440,
+   "y": 9180,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · Page turn while Less motion is on",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "SettingsReadingLessMotion.dc.html": {
+   "x": 4080,
+   "y": 7136,
+   "w": 1280,
+   "h": 1190,
+   "title": "Settings · Reading, page turn while Less motion is on",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SyncUpToDate.dc.html": {
+   "x": 0,
+   "y": 2340,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · up to date, books not in this library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncAdding.dc.html": {
+   "x": 1360,
+   "y": 2340,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · the device adds books",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncReviewToast.dc.html": {
+   "x": 2720,
+   "y": 2340,
+   "w": 1280,
+   "h": 880,
+   "title": "Sync review · a message over the sheet",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SettingsDevicesConnected.dc.html": {
+   "x": 8160,
+   "y": 2200,
+   "w": 1280,
+   "h": 960,
+   "title": "Settings · E-readers, a device connected before its first sync",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "IntroductionLarger200.dc.html": {
+   "x": 5440,
+   "y": 9740,
+   "w": 1280,
+   "h": 800,
+   "title": "Introduction · a slide at Larger text 200 %",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "SettingsLanguage.dc.html": {
+   "x": 0,
+   "y": 8056,
+   "w": 1280,
+   "h": 1240,
+   "title": "Settings · Language",
+   "page": "settings"
+  },
+  "SettingsLanguageRestart.dc.html": {
+   "x": 1360,
+   "y": 8056,
+   "w": 1280,
+   "h": 1240,
+   "title": "Settings · Language, a new language and Restart now",
+   "page": "settings"
+  },
+  "SettingsLanguageFonts.dc.html": {
+   "x": 2720,
+   "y": 8056,
+   "w": 1280,
+   "h": 1240,
+   "title": "Settings · Language, the states of a font: downloaded, downloading, failed",
+   "page": "settings"
+  },
+  "SettingsLanguageRemove.dc.html": {
+   "x": 4080,
+   "y": 8056,
+   "w": 1280,
+   "h": 1240,
+   "title": "Settings · Language, remove the font of the language of the app",
+   "page": "settings"
+  },
+  "LinuxSettingsLanguage.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 1320,
+   "title": "Linux · Settings, Language, scripts with no font",
+   "page": "linux"
+  },
+  "LinuxSettingsLanguageDownloading.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 1320,
+   "title": "Linux · Settings, Language, the font of the chosen language downloads",
+   "page": "linux"
+  },
+  "LinuxSettingsLanguageRestart.dc.html": {
+   "x": 6800,
+   "y": 0,
+   "w": 1280,
+   "h": 1320,
+   "title": "Linux · Settings, Language, the font is downloaded and Restart now",
+   "page": "linux"
+  },
+  "WindowsSettingsLanguage.dc.html": {
+   "x": 4080,
+   "y": 5496,
+   "w": 1280,
+   "h": 1240,
+   "title": "Windows · Settings, Language",
+   "page": "linux"
+  },
+  "LibraryLanguageOffer.dc.html": {
+   "x": 0,
+   "y": 11540,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the offer of a language, Tamil",
+   "page": "library"
+  },
+  "LibraryLanguageOfferDownloading.dc.html": {
+   "x": 1360,
+   "y": 11540,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the offer of a language, the font downloads",
+   "page": "library"
+  },
+  "LibraryLanguageOfferReady.dc.html": {
+   "x": 2720,
+   "y": 11540,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the offer of a language, the font is ready",
+   "page": "library"
+  },
+  "LibraryLanguageOfferFailed.dc.html": {
+   "x": 4080,
+   "y": 11540,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · the offer of a language, the download stopped",
+   "page": "library"
+  },
+  "WelcomeLanguageOffer.dc.html": {
+   "x": 5440,
+   "y": 11540,
+   "w": 1280,
+   "h": 800,
+   "title": "First run · the offer of a language, Tamil",
+   "page": "library"
+  },
+  "ReaderScriptOffer.dc.html": {
+   "x": 12240,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a book in a script with no font, the offer of the font",
+   "page": "reader"
+  },
+  "BookLongDescription.dc.html": {
+   "x": 1360,
+   "y": 6420,
+   "w": 1280,
+   "h": 820,
+   "title": "Book · Overview, a long description",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookAudiobookStopped.dc.html": {
+   "x": 2720,
+   "y": 6420,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Audiobook stopped",
+   "page": "book",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderListeningPreparing.dc.html": {
+   "x": 13600,
+   "y": 8280,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · listening, the voice prepares",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "BookNoAuthor.dc.html": {
+   "x": 5440,
+   "y": 6420,
+   "w": 1280,
+   "h": 820,
+   "title": "Book · Overview, a book without an author",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "EditDetailsFetchNote.dc.html": {
+   "x": 4080,
+   "y": 6420,
+   "w": 1280,
+   "h": 880,
+   "title": "Edit details · Change cover with a title that is not saved",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "SyncCounting.dc.html": {
+   "x": 4080,
+   "y": 1460,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · a device just connected, its options load",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "BookMenuShelf.dc.html": {
+   "x": 0,
+   "y": 9160,
+   "w": 1280,
+   "h": 840,
+   "title": "Book · More actions, Add to shelf",
+   "page": "book"
+  },
+  "BookMenuRating.dc.html": {
+   "x": 1360,
+   "y": 9160,
+   "w": 1280,
+   "h": 840,
+   "title": "Book · More actions, Your rating",
+   "page": "book"
+  },
+  "BookStatusReread.dc.html": {
+   "x": 2720,
+   "y": 9160,
+   "w": 1280,
+   "h": 840,
+   "title": "Book · status menu of a finished book",
+   "page": "book"
+  },
+  "BookReread.dc.html": {
+   "x": 4080,
+   "y": 9160,
+   "w": 1280,
+   "h": 880,
+   "title": "Book · a new read of a finished book",
+   "page": "book"
+  },
+  "BookRatingRefused.dc.html": {
+   "x": 0,
+   "y": 10500,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · a rating that the library did not store",
+   "page": "book"
+  },
+  "BookHighlightsColour.dc.html": {
+   "x": 5440,
+   "y": 9160,
+   "w": 1280,
+   "h": 1260,
+   "title": "Book · Highlights, the colour of a highlight",
+   "page": "book"
+  },
+  "BookHighlightsExport.dc.html": {
+   "x": 6800,
+   "y": 9160,
+   "w": 1280,
+   "h": 1260,
+   "title": "Book · Highlights, Export",
+   "page": "book"
+  },
+  "IntroductionStartReading.dc.html": {
+   "x": 0,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Introduction · slide 6 with books",
+   "page": "library"
+  },
+  "LibraryBookMenuKey.dc.html": {
+   "x": 1360,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · More actions of a book in the grid",
+   "page": "library"
+  },
+  "LibraryListBookMenu.dc.html": {
+   "x": 2720,
+   "y": 13380,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · More actions of a book in the list",
+   "page": "library"
+  },
+  "NotebookWordsEmpty.dc.html": {
+   "x": 0,
+   "y": 1250,
+   "w": 1280,
+   "h": 800,
+   "title": "Notebook · My Words, no words yet",
+   "page": "notebook"
+  },
+  "ReaderFootnoteEnd.dc.html": {
+   "x": 0,
+   "y": 11960,
+   "w": 900,
+   "h": 800,
+   "title": "Reader · Go to the note: the notes at the end of the chapter",
+   "page": "reader"
+  },
+  "ReaderHighlights.dc.html": {
+   "x": 980,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · highlights of the book",
+   "page": "reader"
+  },
+  "ReaderHighlightsEmpty.dc.html": {
+   "x": 2340,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · no highlights yet",
+   "page": "reader"
+  },
+  "StatsBookMenu.dc.html": {
+   "x": 0,
+   "y": 3820,
+   "w": 1280,
+   "h": 1520,
+   "title": "Stats · More actions of a finished book, Status",
+   "page": "stats"
+  },
+  "LibraryDeviceMenu.dc.html": {
+   "x": 0,
+   "y": 4880,
+   "w": 1280,
+   "h": 800,
+   "title": "Device card · its menu: Sync, Eject device",
+   "page": "sync"
+  },
+  "BookSentEject.dc.html": {
+   "x": 1360,
+   "y": 4880,
+   "w": 1280,
+   "h": 820,
+   "title": "Book · sent to the device, Eject in the toast",
+   "page": "sync"
+  },
+  "SyncRename.dc.html": {
+   "x": 2720,
+   "y": 4880,
+   "w": 1280,
+   "h": 800,
+   "title": "Sync · rename the device",
+   "page": "sync"
+  },
+  "SettingsLibrariesServiceKey.dc.html": {
+   "x": 0,
+   "y": 9376,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Reading services · no developer key",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsServiceKey.dc.html": {
+   "x": 1360,
+   "y": 9376,
+   "w": 1280,
+   "h": 940,
+   "title": "Goodreads developer key",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsServiceKeyRefused.dc.html": {
+   "x": 2720,
+   "y": 9376,
+   "w": 1280,
+   "h": 940,
+   "title": "Goodreads developer key · refused",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsRemoteServerOn.dc.html": {
+   "x": 0,
+   "y": 10396,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Another device’s libraries, the server of this Mac on",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SyncServiceNoKey.dc.html": {
+   "x": 5440,
+   "y": 1460,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · Goodreads without a developer key",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "LibraryOnDevice.dc.html": {
+   "x": 0,
+   "y": 12460,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · books on the connected e-reader, eject, send on hover",
+   "page": "library"
+  },
+  "LibraryListOnDevice.dc.html": {
+   "x": 1360,
+   "y": 12460,
+   "w": 1280,
+   "h": 800,
+   "title": "Library · list with the column of the connected e-reader",
+   "page": "library"
+  },
+  "SyncServiceReview.dc.html": {
+   "x": 0,
+   "y": 2920,
+   "w": 1280,
+   "h": 1400,
+   "title": "Review · Readwyn → Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceReviewFrom.dc.html": {
+   "x": 1360,
+   "y": 2920,
+   "w": 1280,
+   "h": 1040,
+   "title": "Review · Goodreads → Readwyn",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceReviewFetching.dc.html": {
+   "x": 2720,
+   "y": 2920,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Reading the Goodreads shelves",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceReviewNone.dc.html": {
+   "x": 4080,
+   "y": 2920,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Nothing to sync with Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceReviewNoneLeftOut.dc.html": {
+   "x": 4080,
+   "y": 3880,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Nothing to sync, a book left out",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceSyncing.dc.html": {
+   "x": 5440,
+   "y": 2920,
+   "w": 1280,
+   "h": 840,
+   "title": "Sync · Syncing with Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceDone.dc.html": {
+   "x": 6800,
+   "y": 2920,
+   "w": 1280,
+   "h": 1200,
+   "title": "Sync · The summary of a sync with Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SettingsLibrariesDelete.dc.html": {
+   "x": 4080,
+   "y": 9376,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · delete a library",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCommandLine.dc.html": {
+   "x": 1360,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · Command line",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCommandLineStore.dc.html": {
+   "x": 2720,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · Command line (App Store)",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCommandLineFolders.dc.html": {
+   "x": 4080,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · Command line · folders",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCommandLineDamaged.dc.html": {
+   "x": 5440,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · Command line · folder access that does not parse",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsLibrariesCommandLineReset.dc.html": {
+   "x": 6800,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · Command line · reset the folder access",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsDamaged.dc.html": {
+   "x": 0,
+   "y": 12856,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · settings of the server that do not parse",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsResetSettings.dc.html": {
+   "x": 1360,
+   "y": 12856,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · reset the settings of the server",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsKeyDamaged.dc.html": {
+   "x": 2720,
+   "y": 12856,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · a stored key that does not parse",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsMacsResetKey.dc.html": {
+   "x": 4080,
+   "y": 12856,
+   "w": 1280,
+   "h": 800,
+   "title": "Other devices · reset the key of the server",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsDevicesBackups.dc.html": {
+   "x": 0,
+   "y": 11416,
+   "w": 1280,
+   "h": 1320,
+   "title": "Settings · E-readers · the backups of each e-reader",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsDevicesRestore.dc.html": {
+   "x": 1360,
+   "y": 11416,
+   "w": 1280,
+   "h": 1320,
+   "title": "Settings · E-readers · Restore a backup",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsDevicesRestoreNoLibrary.dc.html": {
+   "x": 2720,
+   "y": 11416,
+   "w": 1280,
+   "h": 1320,
+   "title": "Settings · E-readers · Restore a backup, no library open",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "SettingsDevicesRestored.dc.html": {
+   "x": 4080,
+   "y": 11416,
+   "w": 1280,
+   "h": 1360,
+   "title": "Settings · E-readers · a backup restored",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "BookMenuSendProgress.dc.html": {
+   "x": 6800,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · more actions, send progress",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookMenuSendProgressOff.dc.html": {
+   "x": 8160,
+   "y": 1520,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · more actions, send progress not available",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookRemoveFromDevice.dc.html": {
+   "x": 4160,
+   "y": 7320,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Remove from device",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookSendAgain.dc.html": {
+   "x": 5520,
+   "y": 7320,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Send to device again",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookSendProgress.dc.html": {
+   "x": 1480,
+   "y": 2540,
+   "w": 800,
+   "h": 400,
+   "title": "Send progress to Goodreads",
+   "is_interactive": true,
+   "page": "book",
+   "expand": "fill"
+  },
+  "SyncServiceReviewNoneProgress.dc.html": {
+   "x": 5440,
+   "y": 3880,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Nothing to sync, progress not sent",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "BookReviewShare.dc.html": {
+   "x": 1360,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · Share, portrait",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookReviewShareWide.dc.html": {
+   "x": 2720,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · Share, wide",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "BookReviewHover.dc.html": {
+   "x": 4080,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · the pointer over the stars",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
+  "ImportGoodreads.dc.html": {
+   "x": 0,
+   "y": 16000,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from Goodreads: how to get the export",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportGoodreadsNotExport.dc.html": {
+   "x": 1360,
+   "y": 16000,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from Goodreads: the file is not an export",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportGoodreadsReview.dc.html": {
+   "x": 2720,
+   "y": 16000,
+   "w": 1280,
+   "h": 1200,
+   "title": "Import from Goodreads: review the changes",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportGoodreadsNothing.dc.html": {
+   "x": 4080,
+   "y": 16000,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from Goodreads: nothing to import",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportGoodreadsDone.dc.html": {
+   "x": 5440,
+   "y": 16000,
+   "w": 1280,
+   "h": 1200,
+   "title": "Import from Goodreads: done",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ReaderFullScreen.dc.html": {
+   "x": 0,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · full screen: no bars, the pages fill the screen",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderFullScreenTop.dc.html": {
+   "x": 1360,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · full screen: the top bar at the top edge",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderFullScreenBottom.dc.html": {
+   "x": 2720,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · full screen: the footer at the bottom edge",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ComicReaderFullScreen.dc.html": {
+   "x": 4080,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · full screen: no bars, the pages fill the screen",
+   "page": "reader",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "ReaderError.dc.html": {
+   "x": 6800,
+   "y": 5520,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a step that stopped",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "ComicReaderError.dc.html": {
+   "x": 4080,
+   "y": 3680,
+   "w": 1280,
+   "h": 800,
+   "title": "Comic · a step that stopped",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
+  "SettingsLibrariesUnread.dc.html": {
+   "x": 8160,
+   "y": 10396,
+   "w": 1280,
+   "h": 940,
+   "title": "Settings · Libraries · a library that does not read",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
+  "ReaderContentsNarrow.dc.html": {
+   "x": 5440,
+   "y": 12840,
+   "w": 974,
+   "h": 800,
+   "title": "Reader · contents in a narrow window",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "IntroductionLarger200.dc.html",
+  "ReaderPageTurnLessMotion.dc.html",
+  "Components.dc.html",
+  "Library.dc.html",
+  "LibraryList.dc.html",
+  "LibraryFilter.dc.html",
+  "LibrarySearch.dc.html",
+  "LibrarySwitcher.dc.html",
+  "LibraryDark.dc.html",
+  "LibraryAddMenu.dc.html",
+  "LibraryBookMenu.dc.html",
+  "Welcome.dc.html",
+  "Import.dc.html",
+  "ImportProgress.dc.html",
+  "QuitWhileImporting.dc.html",
+  "ImportDone.dc.html",
+  "ImportIntoLibrary.dc.html",
+  "LibraryDrop.dc.html",
+  "LibraryAdded.dc.html",
+  "LibraryToastStack.dc.html",
+  "LibraryAddProgress.dc.html",
+  "LibraryRemoveUndo.dc.html",
+  "LibraryFileNotOpened.dc.html",
+  "LibraryClosedUnexpectedly.dc.html",
+  "LibraryOffline.dc.html",
+  "LibraryStrips.dc.html",
+  "LibrarySwitcherRemote.dc.html",
+  "LibraryPairRequest.dc.html",
+  "LibraryPairRequestAlone.dc.html",
+  "LibraryStatusStack.dc.html",
+  "ImportSandbox.dc.html",
+  "ImportGoodreads.dc.html",
+  "ImportGoodreadsNotExport.dc.html",
+  "ImportGoodreadsReview.dc.html",
+  "ImportGoodreadsNothing.dc.html",
+  "ImportGoodreadsDone.dc.html",
+  "LibraryRemoteNoSpace.dc.html",
+  "LibraryOfflineRefused.dc.html",
+  "StartFailed.dc.html",
+  "Book.dc.html",
+  "BookLoading.dc.html",
+  "BookLoadingSkeleton.dc.html",
+  "BookLongDescription.dc.html",
+  "BookNoAuthor.dc.html",
+  "BookHighlights.dc.html",
+  "BookReview.dc.html",
+  "BookReviewHover.dc.html",
+  "BookReviewShare.dc.html",
+  "BookReviewShareWide.dc.html",
+  "BookDetails.dc.html",
+  "BookDetailsGenreFromTags.dc.html",
+  "BookAccessibility.dc.html",
+  "BookAccessibilityNone.dc.html",
+  "BookStatus.dc.html",
+  "BookStatusFinished.dc.html",
+  "BookMenu.dc.html",
+  "BookAudiobook.dc.html",
+  "BookAudiobookVoice.dc.html",
+  "BookAudiobookVoiceKept.dc.html",
+  "BookAudiobookCreating.dc.html",
+  "BookAudiobookReady.dc.html",
+  "BookAudiobookStopped.dc.html",
+  "EditDetails.dc.html",
+  "EditDetailsMore.dc.html",
+  "EditDetailsFetchNote.dc.html",
+  "EditDetailsVoice.dc.html",
+  "EditDetailsVoiceAudiobook.dc.html",
+  "EditDetailsFetched.dc.html",
+  "EditDetailsSpine.dc.html",
+  "EditDetailsSpineDark.dc.html",
+  "BookGuest.dc.html",
+  "BookMenuRemote.dc.html",
+  "BookMenuSendProgress.dc.html",
+  "BookMenuSendProgressOff.dc.html",
+  "BookSendProgress.dc.html",
+  "BookRemoveFromDevice.dc.html",
+  "BookSendAgain.dc.html",
+  "Alerts.dc.html",
+  "Reader.dc.html",
+  "ReaderSelect.dc.html",
+  "ReaderMenu.dc.html",
+  "ReaderLookup.dc.html",
+  "ReaderNote.dc.html",
+  "ReaderFind.dc.html",
+  "ReaderContents.dc.html",
+  "ReaderContentsNarrow.dc.html",
+  "ReaderTextSimple.dc.html",
+  "ReaderPrivate.dc.html",
+  "ReaderLight.dc.html",
+  "ReaderNotePopover.dc.html",
+  "ReaderBars.dc.html",
+  "ReaderListenOffer.dc.html",
+  "ReaderListenOfferDownloading.dc.html",
+  "ReaderListening.dc.html",
+  "ReaderListeningVoice.dc.html",
+  "ReaderListeningVoiceAudiobook.dc.html",
+  "ReaderListeningSpeed.dc.html",
+  "ReaderListeningAway.dc.html",
+  "ReaderListeningPreparing.dc.html",
+  "ReaderVoicePicker.dc.html",
+  "ReaderVoicePickerOwnVoice.dc.html",
+  "ReaderNarration.dc.html",
+  "ReaderNarrationVoice.dc.html",
+  "Notebook.dc.html",
+  "NotebookContext.dc.html",
+  "NotebookWords.dc.html",
+  "NotebookEdit.dc.html",
+  "NotebookExported.dc.html",
+  "Sync.dc.html",
+  "SyncServiceNoKey.dc.html",
+  "SyncServiceReview.dc.html",
+  "SyncServiceReviewFrom.dc.html",
+  "SyncServiceReviewFetching.dc.html",
+  "SyncServiceReviewNone.dc.html",
+  "SyncServiceReviewNoneLeftOut.dc.html",
+  "SyncServiceReviewNoneProgress.dc.html",
+  "SyncServiceSyncing.dc.html",
+  "SyncServiceDone.dc.html",
+  "SyncReview.dc.html",
+  "SyncReviewTo.dc.html",
+  "SyncDeviceOnly.dc.html",
+  "SyncDone.dc.html",
+  "SyncNoDevice.dc.html",
+  "SyncAccess.dc.html",
+  "SyncUpToDate.dc.html",
+  "SyncAdding.dc.html",
+  "SyncReviewToast.dc.html",
+  "SyncCounting.dc.html",
+  "Settings.dc.html",
+  "SettingsReading.dc.html",
+  "SettingsLibraries.dc.html",
+  "SettingsLibrariesCreate.dc.html",
+  "SettingsReadingServices.dc.html",
+  "SettingsLibrariesServiceKey.dc.html",
+  "SettingsServiceKey.dc.html",
+  "SettingsServiceKeyRefused.dc.html",
+  "SettingsRemoteServerOn.dc.html",
+  "SettingsLibrariesDelete.dc.html",
+  "SettingsLibrariesCommandLine.dc.html",
+  "SettingsLibrariesCommandLineStore.dc.html",
+  "SettingsDevices.dc.html",
+  "SettingsDevicesConnected.dc.html",
+  "SettingsDevicesBackups.dc.html",
+  "SettingsDevicesRestore.dc.html",
+  "SettingsDevicesRestoreNoLibrary.dc.html",
+  "SettingsDevicesRestored.dc.html",
+  "SettingsMacs.dc.html",
+  "SettingsMacsInApp.dc.html",
+  "SettingsMacsOff.dc.html",
+  "SettingsMacsStarting.dc.html",
+  "SettingsMacsPaused.dc.html",
+  "PairCode.dc.html",
+  "PairEnter.dc.html",
+  "MenuBar.dc.html",
+  "About.dc.html",
+  "PairWaiting.dc.html",
+  "PairCodeLocked.dc.html",
+  "PairWrongServer.dc.html",
+  "PairForgetServer.dc.html",
+  "SettingsRemoteRead.dc.html",
+  "SettingsRemoteGuest.dc.html",
+  "SettingsRemoteAdmin.dc.html",
+  "SettingsRemoteFlushStopped.dc.html",
+  "SettingsWordNet.dc.html",
+  "SettingsSpeak.dc.html",
+  "SettingsSpeakPicker.dc.html",
+  "SettingsSpeakPickerDownloading.dc.html",
+  "Library3d.dc.html",
+  "Library3dWalk.dc.html",
+  "Library3dSearch.dc.html",
+  "Library3dTier.dc.html",
+  "Library3dOpening.dc.html",
+  "Library3dBook.dc.html",
+  "Library3dBookDark.dc.html",
+  "Library3dBookGuest.dc.html",
+  "Library3dBookGuestDark.dc.html",
+  "Library3dDirectory.dc.html",
+  "Library3dOff.dc.html",
+  "EditDetailsSection.dc.html",
+  "Settings3d.dc.html",
+  "Library3dDownload.dc.html",
+  "Library3dDownloading.dc.html",
+  "Settings3dDownloading.dc.html",
+  "Settings3dNoMaterials.dc.html",
+  "SettingsReaderApps.dc.html",
+  "SettingsReaderAppsOff.dc.html",
+  "SettingsReaderAppsThisMac.dc.html",
+  "SettingsReaderAppsServerOff.dc.html",
+  "OpdsAdd.dc.html",
+  "OpdsAdded.dc.html",
+  "OpdsRemove.dc.html",
+  "LibrarySelect.dc.html",
+  "LibrarySelectList.dc.html",
+  "LibrarySelectRemove.dc.html",
+  "LibraryYearCard.dc.html",
+  "LibraryYearRow.dc.html",
+  "LibraryYearRowStates.dc.html",
+  "EditDetailsMany.dc.html",
+  "EditDetailsManySeries.dc.html",
+  "Stats.dc.html",
+  "StatsWeek.dc.html",
+  "StatsYear.dc.html",
+  "StatsAll.dc.html",
+  "StatsEmpty.dc.html",
+  "YearReview.dc.html",
+  "YearReviewFirstLast.dc.html",
+  "YearReviewAuthor.dc.html",
+  "YearReviewGenre.dc.html",
+  "YearReviewLongest.dc.html",
+  "YearReviewFastest.dc.html",
+  "YearReviewRated.dc.html",
+  "YearReviewHighlights.dc.html",
+  "YearReviewStreak.dc.html",
+  "YearReviewWhen.dc.html",
+  "YearReviewWords.dc.html",
+  "YearReviewSummary.dc.html",
+  "StatsWeekPast.dc.html",
+  "StatsAllKobo.dc.html",
+  "YearReviewSummaryLow.dc.html",
+  "YearReviewPaused.dc.html",
+  "ComicReader.dc.html",
+  "ComicReaderOne.dc.html",
+  "ComicReaderSpread.dc.html",
+  "ComicReaderManga.dc.html",
+  "ComicReaderFitWidth.dc.html",
+  "ComicReaderZoom.dc.html",
+  "ComicReaderCorrupt.dc.html",
+  "ComicBook.dc.html",
+  "ComicBookDetails.dc.html",
+  "ComicLibraryFilter.dc.html",
+  "ComicImportError.dc.html",
+  "LinuxLibrary.dc.html",
+  "LinuxReaderLookup.dc.html",
+  "LinuxSettings.dc.html",
+  "LinuxSettingsReading.dc.html",
+  "LinuxSettingsSpeak.dc.html",
+  "LinuxSettingsMacs.dc.html",
+  "LinuxAbout.dc.html",
+  "LinuxTray.dc.html",
+  "PairHeadless.dc.html",
+  "LinuxLookupDownload.dc.html",
+  "LinuxReaderFonts.dc.html",
+  "LinuxLookupNoEntry.dc.html",
+  "LinuxNotebookWords.dc.html",
+  "LinuxNotebookWordsOpen.dc.html",
+  "LinuxUpdateServer.dc.html",
+  "LinuxLibrary3d.dc.html",
+  "LinuxLibrary3dFailed.dc.html",
+  "LinuxSettings3d.dc.html",
+  "LinuxSettingsAccessibility.dc.html",
+  "LinuxKeyboardShortcuts.dc.html",
+  "LinuxYearReviewSummary.dc.html",
+  "WindowsLibrary.dc.html",
+  "WindowsLibrary3d.dc.html",
+  "WindowsSettings.dc.html",
+  "WindowsSettingsMacs.dc.html",
+  "WindowsAbout.dc.html",
+  "WindowsTray.dc.html",
+  "WindowsKeyboardShortcuts.dc.html",
+  "WindowsReader.dc.html",
+  "SyncKindle.dc.html",
+  "SyncKoboUnknownDatabase.dc.html",
+  "SyncAndroidTolino.dc.html",
+  "SyncKindleMtp.dc.html",
+  "SyncMtpHeld.dc.html",
+  "SyncMtpBusy.dc.html",
+  "SyncDisconnectService.dc.html",
+  "HealthDuplicates.dc.html",
+  "HealthMerge.dc.html",
+  "HealthChecks.dc.html",
+  "HealthFixCase.dc.html",
+  "HealthOneName.dc.html",
+  "ImportDuplicates.dc.html",
+  "HealthSmallCoverSettled.dc.html",
+  "HealthChecksReading.dc.html",
+  "HealthChecksNotRead.dc.html",
+  "HealthChecksLarger150.dc.html",
+  "HealthChecksIgnored.dc.html",
+  "HealthNotDuplicatesUndo.dc.html",
+  "HealthEditDetails.dc.html",
+  "HealthMissingFetch.dc.html",
+  "HealthMissingRunning.dc.html",
+  "HealthMissingFound.dc.html",
+  "HealthMissingNone.dc.html",
+  "HealthMissingReview.dc.html",
+  "HealthSmallCoverFetch.dc.html",
+  "HealthSmallCoverRunning.dc.html",
+  "CoversSelection.dc.html",
+  "CoversSelectionBlocked.dc.html",
+  "CoversFindBetterRunning.dc.html",
+  "CoversFindBetterDone.dc.html",
+  "CoversFindBetter.dc.html",
+  "CoversFetch.dc.html",
+  "CoversFetchSmaller.dc.html",
+  "EpubMergeBar.dc.html",
+  "EpubMerge.dc.html",
+  "EpubSplitMenu.dc.html",
+  "EpubSplit.dc.html",
+  "EpubSplitNone.dc.html",
+  "LibrarySelectFetch.dc.html",
+  "LibraryDetailsRunning.dc.html",
+  "EpubMergeStart.dc.html",
+  "SyncKindleCollections.dc.html",
+  "SyncKindleCollectionsDone.dc.html",
+  "LibraryLarger150.dc.html",
+  "LibraryLarger175.dc.html",
+  "LibraryLarger200.dc.html",
+  "BookLarger150.dc.html",
+  "BookLarger175.dc.html",
+  "BookLarger200.dc.html",
+  "ReaderLarger150.dc.html",
+  "ReaderLarger175.dc.html",
+  "ReaderLarger200.dc.html",
+  "LinuxSettingsLarger.dc.html",
+  "SettingsLarger150.dc.html",
+  "SettingsLarger175.dc.html",
+  "SettingsLarger200.dc.html",
+  "SettingsReadingLessMotion.dc.html",
+  "LibraryListLarger200.dc.html",
+  "ReaderFullScreen.dc.html",
+  "ReaderFullScreenTop.dc.html",
+  "ReaderFullScreenBottom.dc.html",
+  "ReaderError.dc.html",
+  "ComicReaderError.dc.html",
+  "ComicReaderFullScreen.dc.html"
+ ],
+ "notes": {
+  "foundations": {
+   "x": 0,
+   "y": -300,
+   "text": "Quire — Readwyn design system",
+   "kind": "title1",
+   "maxW": 2960,
+   "page": "system"
+  },
+  "library": {
+   "x": 0,
+   "y": -300,
+   "text": "Library — browse, find, add, first run, other devices",
+   "kind": "title1",
+   "maxW": 8080,
+   "page": "library"
+  },
+  "book": {
+   "x": 0,
+   "y": -300,
+   "text": "Book — four tabs, actions, editing, confirmations",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "book"
+  },
+  "reader": {
+   "x": 0,
+   "y": -300,
+   "text": "Reader — every popover, panel and mode",
+   "kind": "title1",
+   "maxW": 6720,
+   "page": "reader"
+  },
+  "notebook": {
+   "x": 0,
+   "y": -300,
+   "text": "Notebook — highlights and My Words",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "notebook"
+  },
+  "sync": {
+   "x": 0,
+   "y": -300,
+   "text": "Sync — you choose the direction and the order",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "sync"
+  },
+  "settings": {
+   "x": 0,
+   "y": -300,
+   "text": "Settings, other devices, and the app around the window",
+   "kind": "title1",
+   "maxW": 6720,
+   "page": "settings"
+  },
+  "library3d": {
+   "x": 0,
+   "y": -300,
+   "text": "3D library — walk through your books, take one out, find it",
+   "kind": "title1",
+   "maxW": 6720,
+   "page": "library3d"
+  },
+  "stats": {
+   "x": 0,
+   "y": -300,
+   "text": "Stats and year in review",
+   "kind": "title1",
+   "maxW": 6720,
+   "page": "stats"
+  },
+  "linux": {
+   "x": 0,
+   "y": -300,
+   "text": "Linux — the same screens, with the window controls of the app",
+   "kind": "title1",
+   "page": "linux",
+   "maxW": 4000
+  },
+  "linux-words": {
+   "x": 4080,
+   "y": 0,
+   "w": 420,
+   "maxH": 520,
+   "text": "On Linux every screen is the macOS board with these changes: the window controls at the right end of the top bar (minimize, maximize, close; About and the sheets have close only), no lights in the sidebar strip, shortcuts with Ctrl in place of ⌘ (\"Ctrl+K\", \"Ctrl+Shift+L\", Back is \"Alt+←\"), \"this computer\" in place of \"this Mac\", \"Match the system\" in place of \"Match the Mac\", the system tray in place of the menu bar.",
+   "page": "linux",
+   "color": "blue"
+  },
+  "linux-updates": {
+   "x": 4080,
+   "y": 2160,
+   "w": 420,
+   "maxH": 520,
+   "text": "The card of a new version stands above the other status cards of the sidebar. It shows one notice at a time: a new app first, then, after \"Later\", a new version of the Linux server that the app shows. \"Download\" opens readwyn.com/download (the app) or readwyn.com/download/server.",
+   "page": "linux",
+   "color": "blue"
+  },
+  "linux-3d": {
+   "x": 2720,
+   "y": 3080,
+   "w": 420,
+   "maxH": 520,
+   "page": "linux",
+   "color": "blue",
+   "text": "In the 3D library the bar starts at the left edge (no lights), and the window controls (minimize, maximize, close) stand in a panel of their own at the top right, 20 px from the edge, in the style of the bar. While the pointer is locked, Esc frees it first, as for the bar. The free part of the bar (the name of the room and its count) moves the window. Settings › 3D library says \"touchpad\" and \"animations off in the settings of the desktop\" in place of the words of macOS."
+  },
+  "lt-library-health": {
+   "x": 0,
+   "y": -300,
+   "text": "Clean up",
+   "kind": "title1",
+   "maxW": 8080,
+   "page": "librarytools"
+  },
+  "lt-covers": {
+   "x": 0,
+   "y": 920,
+   "text": "Covers",
+   "kind": "title1",
+   "maxW": 8080,
+   "page": "librarytools"
+  },
+  "lt-epub-merge-and-split": {
+   "x": 0,
+   "y": 2140,
+   "text": "EPUB merge and split",
+   "kind": "title1",
+   "maxW": 5360,
+   "page": "librarytools"
+  },
+  "lt-kindle-collections": {
+   "x": 0,
+   "y": 3440,
+   "text": "Kindle collections",
+   "kind": "title1",
+   "maxW": 2640,
+   "page": "librarytools"
+  },
+  "lt-health-fixes": {
+   "x": 0,
+   "y": 5840,
+   "text": "Clean up · fixes in place and bulk fetches",
+   "kind": "title1",
+   "maxW": 9440,
+   "page": "librarytools"
+  },
+  "windows-words": {
+   "x": 4080,
+   "y": 5496,
+   "w": 420,
+   "maxH": 520,
+   "text": "On Windows every screen is the Linux board with these changes: the caption buttons of Windows 11 at the right end of the top bar (minimize, maximize, close; 46 x 32 px, Close red under the pointer; Settings and About have Close only), the notification area in place of the system tray, \"for Windows\" in the tagline, and no card of a new version (the Microsoft Store updates the app). The toast of a request is a Windows toast with Allow and Deny.",
+   "page": "linux",
+   "color": "blue"
+  }
+ },
+ "designSystems": []
+}

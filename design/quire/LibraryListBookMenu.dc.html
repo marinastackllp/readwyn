@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library · More actions of a book in the list</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.tbl td{font-size:13px}
+.tbl .bk{display:flex;align-items:center;gap:12px;min-width:0}
+.tbl .bk b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.tbl .bk small{display:block;font-size:12px;color:var(--ink-2)}
+.tbl th.on{color:var(--ink);font-weight:600}
+.st{display:inline-flex;align-items:center;gap:6px}
+.st i{width:7px;height:7px;border-radius:50%;display:block}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <h1 class="h1">Library</h1>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+      <a class="btn btn-primary" href="LibraryDrop.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</a>
+    </div>
+
+    <div class="body" style="gap: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="seg" role="tablist" aria-label="Status">
+          <button class="on" role="tab" aria-selected="true">All <span class="n">412</span></button>
+          <button role="tab">Reading <span class="n">3</span></button>
+          <button role="tab">Next up <span class="n">4</span></button>
+          <button role="tab">To read <span class="n">124</span></button>
+          <button role="tab">Read <span class="n">241</span></button>
+          <button role="tab">Did not finish <span class="n">9</span></button>
+        </div>
+        <span class="grow"></span>
+        <a class="btn" href="LibraryFilter.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filter</a>
+        <a class="btn" href="LibraryList.dc.html">Sort: Recent<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+        <div class="seg" role="group" aria-label="View">
+          <a href="Library.dc.html" aria-label="Grid" title="Grid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></a>
+          <a class="on" href="LibraryList.dc.html" aria-label="List" title="List"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></a>
+          <a href="Library3d.dc.html" aria-label="Enter the library" title="Enter the library · ⇧⌘L"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5V7a5 5 0 0 1 10 0v6.5"/><path d="M1.5 13.5h13"/><path d="M6 13.5V9.5h4v4"/></svg></a>
+        </div>
+      </div>
+
+      <div style="position: relative;">
+      <table class="tbl">
+        <thead><tr><th>Title</th><th>Status</th><th>Progress</th><th>Rating</th><th class="on">Last read ↓</th><th>Added</th></tr></thead>
+        <tbody>
+          <tr class="focus-ring in" aria-haspopup="menu" aria-expanded="true"><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0;"><b>Middlemarch</b><small>George Eliot</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 22%;"></i></div><span class="tnum muted">22%</span></div></td><td class="star">★★★★<span class="e">★</span></td><td class="tnum muted">Today</td><td class="tnum muted">12 Mar 2019</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/0000f742168d09e111a122597f799205" alt=""></span><span style="min-width: 0;"><b>Tomorrow, and Tomorrow, and Tomorrow</b><small>Gabrielle Zevin</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 62%;"></i></div><span class="tnum muted">62%</span></div></td><td class="muted">–</td><td class="tnum muted">Yesterday</td><td class="tnum muted">4 Sep 2026</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/a85168fdd9dcfd63cdc01e1ed7807c93" alt=""></span><span style="min-width: 0;"><b>பொன்னியின் செல்வன்</b><small>Kalki Krishnamurthy</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 41%;"></i></div><span class="tnum muted">41%</span></div></td><td class="muted">–</td><td class="tnum muted">9 Oct</td><td class="tnum muted">1 Jun 2025</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><span style="min-width: 0;"><b>Piranesi</b><small>Susanna Clarke</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td><td class="star">★★★★★</td><td class="tnum muted">28 Sep</td><td class="tnum muted">2 Feb 2021</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></span><span style="min-width: 0;"><b>Klara and the Sun</b><small>Kazuo Ishiguro</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td><td class="star">★★★★<span class="e">★</span></td><td class="tnum muted">14 Aug</td><td class="tnum muted">3 Mar 2021</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></span><span style="min-width: 0;"><b>Persuasion</b><small>Jane Austen</small></span></a></td><td><span class="st"><i style="background: var(--ctrl-line);"></i>Next up</span></td><td class="tnum muted">–</td><td class="muted">–</td><td class="tnum muted">–</td><td class="tnum muted">12 Mar 2019</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th" style="display: grid; place-items: center; font-family: Literata, Georgia, serif; font-size: 9px;">W</span><span style="min-width: 0;"><b>Walden</b><small>Henry David Thoreau</small></span></a></td><td><span class="st"><i style="background: var(--ctrl-line);"></i>To read</span></td><td class="tnum muted">–</td><td class="muted">–</td><td class="tnum muted">–</td><td class="tnum muted">12 Mar 2019</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt=""></span><span style="min-width: 0;"><b>Frankenstein</b><small>Mary Shelley</small></span></a></td><td><span class="st"><i style="background: var(--negative);"></i>Did not finish</span></td><td class="tnum muted">35%</td><td class="muted">–</td><td class="tnum muted">3 Jan</td><td class="tnum muted">12 Mar 2019</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></span><span style="min-width: 0;"><b>Project Hail Mary</b><small>Andy Weir</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td><td class="star">★★★★★</td><td class="tnum muted">2 Dec 2025</td><td class="tnum muted">6 May 2021</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt=""></span><span style="min-width: 0;"><b>Station Eleven</b><small>Emily St. John Mandel</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td><td class="star">★★★★<span class="e">★</span></td><td class="tnum muted">19 Jul 2025</td><td class="tnum muted">8 Aug 2020</td></tr>
+        </tbody>
+      </table>
+      <div class="menu grows" style="position: absolute; left: 236px; top: 40px; width: 280px; z-index: 5;" role="menu" aria-label="More actions for Middlemarch">
+        <span class="mh">Middlemarch</span>
+        <a class="mi hl" href="ReaderPrivate.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 2.5l11 11"/></svg>Read privately<span class="k">⌥⌘R</span></a>
+        <a class="mi" href="ReaderListening.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg><span class="tx"><span>Listen</span><span class="sub">Heart · Natural</span></span></a>
+        <div class="msep"></div>
+        <button data-sub="status" class="mi" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span style="width: 16px; flex: none; display: grid; place-items: center;" aria-hidden="true"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent);"></span></span>Status: Reading<span class="k" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg></span></button>
+        <button data-sub="shelves" class="mi" role="menuitem" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Add to shelf<span class="k" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg></span></button>
+        <button data-sub="rating" class="mi" role="menuitem" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6z"/></svg>Your rating: 4 of 5<span class="k" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display: block;"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg></span></button>
+        <a class="mi" href="BookDetails.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5A5.5 5.5 0 0 1 13 10.3L8 8z" fill="currentColor"/></svg><span class="tx"><span>Set progress…</span><span class="sub">22% read · on the Details tab</span></span></a>
+        <a class="mi" href="BookHighlights.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg><span class="tx"><span>Highlights</span><span class="sub">14 highlights · on the Highlights tab</span></span></a>
+        <div class="msep"></div>
+        <a class="mi" href="EditDetails.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z"/></svg>Edit details…<span class="k">⌘E</span></a>
+        <a class="mi" href="EditDetailsFetched.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span class="tx"><span>Fetch metadata</span><span class="sub">From Open Library and Google Books</span></span></a>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6"/></svg>Count words</button>
+        <div class="msep"></div>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="5.5" height="12" rx="1"/><path d="M1.5 8h5M4.5 5.5L7 8l-2.5 2.5"/></svg><span class="tx"><span>Send to device again</span><span class="sub">Kobo Clara 2E</span></span></button>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="5.5" height="12" rx="1"/><path d="M6.5 8h-5M4 5.5L1.5 8 4 10.5"/></svg><span class="tx"><span>Remove from device</span><span class="sub">Kobo Clara 2E · stays in the library</span></span></button>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.4 1.5h5.6a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>Show in Finder</button>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5h4.5V7"/><path d="M13.5 2.5L7.5 8.5"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg><span class="tx"><span>Open in Books</span><span class="sub">The default app for EPUB files</span></span></button>
+        <div class="msep"></div>
+        <a class="mi danger" href="Alerts.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg>Remove from library…</a>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<template data-sub="status"><div class="menu" style="position: absolute; left: 0; top: 0; width: 250px; z-index: 6;" role="menu" aria-label="Status"><span class="mh">Status</span><button class="mi" role="menuitemradio" aria-checked="false"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ctrl-line); flex: none; margin: 0 4px;"></span>To read</button><button class="mi" role="menuitemradio" aria-checked="false"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ctrl-line); flex: none; margin: 0 4px;"></span>Next up</button><button class="mi" role="menuitemradio" aria-checked="true"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; margin: 0 4px;"></span>Reading<svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button><button class="mi" role="menuitemradio" aria-checked="false"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--positive); flex: none; margin: 0 4px;"></span><span class="tx"><span>Read</span><span class="sub">Finished today, 17 Oct · progress to 100%</span></span></button><button class="mi" role="menuitemradio" aria-checked="false"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--negative); flex: none; margin: 0 4px;"></span>Did not finish</button><div class="msep"></div><button class="mi" role="menuitemradio" aria-checked="false"><span style="width: 16px; flex: none;"></span><span class="tx"><span>No status</span><span class="sub">The book leaves every status tab. Progress stays.</span></span></button></div></template>
+<template data-sub="shelves"><div class="menu" style="position: absolute; width: 240px; z-index: 6;" role="menu" aria-label="Shelves of Middlemarch">
+              <span class="mh">Shelves</span>
+              <button class="mi" role="menuitemcheckbox" aria-checked="true">Victorian<span class="cb" style="margin-left: auto;" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span></button>
+              <button class="mi" role="menuitemcheckbox" aria-checked="true">Book club 2026<span class="cb" style="margin-left: auto;" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span></button>
+              <button class="mi" role="menuitemcheckbox" aria-checked="true">Favourites<span class="cb" style="margin-left: auto;" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span></button>
+              <button class="mi" role="menuitemcheckbox" aria-checked="false">Long reads<span class="cb off" style="margin-left: auto;" aria-hidden="true"></span></button>
+              <div class="msep"></div>
+              <div style="display: flex; align-items: center; gap: 6px; padding: 6px;"><span class="grow muted" style="font-size: 13px; line-height: 18px;">New shelf</span><button class="btn btn-sm">Add</button></div>
+            </div></template>
+<template data-sub="rating"><div class="menu" style="position: absolute; width: 220px; z-index: 6;" role="menu" aria-label="Your rating of Middlemarch">
+              <span class="mh">Your rating</span>
+              <button class="mi" role="menuitemradio" aria-checked="false"><span class="star" style="width: 72px; flex: none; font-size: 13px; color: inherit;" aria-hidden="true">★★★★★</span>5 stars</button>
+              <button class="mi" role="menuitemradio" aria-checked="true"><span class="star" style="width: 72px; flex: none; font-size: 13px;" aria-hidden="true">★★★★<span class="e">★</span></span>4 stars<svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+              <button class="mi" role="menuitemradio" aria-checked="false"><span class="star" style="width: 72px; flex: none; font-size: 13px;" aria-hidden="true">★★★<span class="e">★★</span></span>3 stars</button>
+              <button class="mi" role="menuitemradio" aria-checked="false"><span class="star" style="width: 72px; flex: none; font-size: 13px;" aria-hidden="true">★★<span class="e">★★★</span></span>2 stars</button>
+              <button class="mi" role="menuitemradio" aria-checked="false"><span class="star" style="width: 72px; flex: none; font-size: 13px;" aria-hidden="true">★<span class="e">★★★★</span></span>1 star</button>
+              <div class="msep"></div>
+              <button class="mi" role="menuitem"><span style="width: 72px; flex: none;"></span>Clear rating</button>
+            </div></template>
+<style>
+/* While the pointer moves toward an open submenu (the safe triangle), the items that it
+   crosses do not take the highlight. */
+.menu.aim .mi:hover:not(.hl){background:none;color:var(--ink)}
+.menu.aim .mi.danger:hover:not(.hl){color:var(--negative)}
+.menu.aim .mi:hover:not(.hl) > svg{color:var(--icon)}
+</style>
+<script>
+// A submenu opens when the pointer rests 150 ms on its item, on a press of its item, and on
+// Right. While the pointer moves inside the safe triangle (the place where it left the item,
+// and the two corners of the near edge of the submenu), a rest on another item does not
+// switch the submenu; a stop of 300 ms inside the triangle counts as a rest on the item
+// under the pointer. A scroll is no move. A press on the item of the open submenu keeps it
+// open. Escape, Left, a press outside the menus, and a rest on another item close it
+// (docs/ui/components.md, "ui::menu").
+(() => {
+  const REST = 150, AIM = 300, GAP = 4;
+  const menu = document.querySelector('.mi[data-sub]').closest('.menu');
+  let sub = document.querySelector('[data-sub-open]');
+  let open = sub ? sub.dataset.subOpen : null;
+  let apex = null, last = null, timer = 0;
+  const parent = key => menu.querySelector(`.mi[data-sub="${key}"]`);
+  const side = (p, a, b) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  function inTriangle(p) {
+    if (!apex || !sub) return false;
+    const r = sub.getBoundingClientRect();
+    const x = r.left >= apex.x ? r.left : r.right;
+    const b = {x, y: r.top}, c = {x, y: r.bottom};
+    const d1 = side(p, apex, b), d2 = side(p, b, c), d3 = side(p, c, apex);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  }
+  function show(key, focus) {
+    menu.classList.remove('aim');
+    if (key === open) { if (focus && sub) sub.querySelector('.mi')?.focus(); return; }
+    if (sub) sub.remove();
+    if (open) { parent(open).classList.remove('hl'); parent(open).setAttribute('aria-expanded', 'false'); }
+    sub = null; open = key; apex = null;
+    if (!key) return;
+    const item = parent(key);
+    item.classList.add('hl');
+    item.setAttribute('aria-expanded', 'true');
+    sub = document.querySelector(`template[data-sub="${key}"]`).content.firstElementChild.cloneNode(true);
+    menu.after(sub);
+    const w = sub.offsetWidth, r = menu.getBoundingClientRect();
+    const right = r.right + GAP + w + 8 <= document.documentElement.clientWidth;
+    sub.style.left = (right ? menu.offsetLeft + menu.offsetWidth + GAP : menu.offsetLeft - GAP - w) + 'px';
+    sub.style.top = (menu.offsetTop + item.offsetTop - 5) + 'px';
+    if (focus) sub.querySelector('.mi')?.focus();
+  }
+  document.addEventListener('pointermove', e => {
+    const p = {x: e.clientX, y: e.clientY};
+    if (last && last.x === p.x && last.y === p.y) return;
+    last = p;
+    clearTimeout(timer);
+    if (sub && sub.contains(e.target)) { apex = null; menu.classList.remove('aim'); return; }
+    if (!menu.contains(e.target)) return;
+    menu.querySelectorAll('.mi.hl:not([data-sub])').forEach(i => i.classList.remove('hl'));
+    const key = e.target.closest('.mi[data-sub]')?.dataset.sub ?? null;
+    if (open && key === open) { apex = p; menu.classList.remove('aim'); return; }
+    const aiming = inTriangle(p);
+    if (!aiming) apex = null;
+    menu.classList.toggle('aim', aiming);
+    if (!open && !key) return;
+    timer = setTimeout(() => show(key, false), aiming ? AIM : REST);
+  });
+  document.addEventListener('click', e => {
+    const item = e.target.closest('.mi[data-sub]');
+    if (item && menu.contains(item)) { clearTimeout(timer); show(item.dataset.sub, true); return; }
+    if (!menu.contains(e.target) && !(sub && sub.contains(e.target))) show(null);
+  });
+  document.addEventListener('keydown', e => {
+    const item = e.target.closest?.('.mi[data-sub]');
+    if (e.key === 'ArrowRight' && item && menu.contains(item)) show(item.dataset.sub, true);
+    else if ((e.key === 'Escape' || e.key === 'ArrowLeft') && sub && sub.contains(e.target)) {
+      const back = parent(open); show(null); back.focus();
+    }
+  });
+})();
+</script>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+/node_modules/
+/bin/
+# The link to the stack file of the private repository (the comment of infrastructure/pulumi).
+/Pulumi.prod.yaml

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Year in review · fastest finish</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.yr{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--well);-webkit-font-smoothing:antialiased;width:100%;min-height:max(800px,100vh);position:relative;display:flex;flex-direction:column;align-items:center}
+.yr-tb{height:52px;width:100%;flex:none;display:flex;align-items:center;padding:0 16px 0 20px;position:relative}
+.yr-tb .lights{height:auto;padding-left:0}
+.yr-tb .ttl{position:absolute;left:50%;transform:translateX(-50%);font-weight:600;white-space:nowrap}
+.stage{position:relative;display:flex;align-items:center;gap:40px;margin-top:8px}
+.yc{width:420px;height:640px;border-radius:20px;box-shadow:var(--sh-sheet);padding:22px 32px 30px;display:flex;flex-direction:column;gap:14px;overflow:hidden;position:relative}
+.yc.ya{background:var(--accent);color:var(--on-accent)}
+.yc.yp{background:var(--panel);color:var(--ink)}
+.segs{display:flex;gap:4px;flex:none}
+.segs i{flex:1 1 0;height:3px;border-radius:2px;background:currentColor;opacity:.25;display:block}
+.segs i.on{opacity:1}
+.segs i.now{opacity:1;background:none;position:relative}
+.segs i.now::before{content:"";position:absolute;inset:0;border-radius:2px;background:currentColor;opacity:.25}
+.segs i.now b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:currentColor}
+.ctl{position:absolute;top:45px;right:26px;display:flex;gap:4px}
+.ctl button{width:28px;height:28px;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+.ctl button:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+.yc .kick{padding-right:64px}
+.kick{font-size:12.5px;line-height:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:12px}
+.yc.yp .kick{color:var(--accent-ink);opacity:1}
+.hd{font-family:Literata,Georgia,serif;font-weight:500;font-size:34px;line-height:40px;letter-spacing:-.015em;margin:0}
+.huge{font-size:84px;line-height:84px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.yc.yp .huge{color:var(--accent-ink)}
+.ln{font-size:15px;line-height:22px;opacity:.85}
+.yc.yp .ln{color:var(--ink-2);opacity:1}
+.fill{flex:1 1 auto}
+.covs{display:flex;gap:12px;align-items:flex-end}
+.covs .cover{width:96px;flex:none}
+.covs .cover.lg{width:150px}
+.yc .cover{box-shadow:0 1px 2px rgba(13,16,23,.18),0 12px 28px -10px rgba(13,16,23,.45)}
+.cap{display:flex;flex-direction:column;gap:2px}
+.cap b{font-weight:600;font-size:15px;line-height:21px}
+.cap span{font-size:12.5px;line-height:17px;opacity:.8}
+.yc.yp .cap span{color:var(--ink-2);opacity:1}
+.pg{font-size:12px;line-height:16px;opacity:.7;font-variant-numeric:tabular-nums}
+.hint{margin-top:18px;font-size:12px;line-height:16px;color:var(--ink-2)}
+.turn{position:static;margin:0}
+.gbar{display:flex;flex-direction:column;gap:10px}
+.gbar .r{display:flex;flex-direction:column;gap:4px}
+.gbar .r span{display:flex;justify-content:space-between;font-size:13px}
+.gbar .t{height:8px;border-radius:4px;background:var(--well)}
+.gbar .t i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.days{display:grid;grid-template-columns:repeat(15,1fr);gap:6px}
+.days i{aspect-ratio:1;border-radius:50%;background:currentColor;display:block}
+.days i.o{opacity:.22}
+.mini{display:flex;align-items:flex-end;gap:5px;height:110px}
+.mini i{flex:1 1 0;border-radius:3px 3px 0 0;background:var(--accent);opacity:.3;display:block}
+.mini i.on{opacity:1}
+.mini-ax{display:flex;gap:5px;margin-top:4px}
+.mini-ax span{flex:1 1 0;text-align:center;font-size:11px;line-height:14px;color:var(--ink-2)}
+.qt{font-family:Literata,Georgia,serif;font-style:italic;font-size:19px;line-height:30px;margin:0}
+.wds{display:flex;flex-wrap:wrap;gap:8px}
+.wds span{font-family:Literata,Georgia,serif;font-size:18px;line-height:24px;padding:6px 12px;border-radius:18px;border:1px solid currentColor}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.sum div{display:flex;flex-direction:column}
+.sum b{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;color:var(--accent-ink)}
+.sum span{font-size:12px;line-height:16px;color:var(--ink-2)}
+.brand{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--ink-2)}
+.brand .lg{width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+</style>
+</helmet>
+<div class="yr light">
+  <div class="yr-tb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Your 2026 in books</span><span class="grow"></span><button class="btn btn-plain btn-ic" aria-label="Close" title="Close · Esc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+  <div class="stage">
+    <button class="turn" aria-label="Previous card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <article class="yc yp" aria-label="Card 6 of 12"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"><b style="width:50%"></b></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="ctl"><button aria-label="Pause" title="Pause · P"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button><button aria-label="Mute the music" title="Mute the music · M"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/></svg></button></div>
+<span class="kick">Your fastest finish</span><span class="huge">4</span><p class="hd">days for Project Hail Mary</p><span class="ln">476 pages, from 11 to 14 September</span><span class="fill"></span><div class="covs"><div class="cover lg"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></div></div>
+      <span class="pg">6 of 12</span></article>
+    <button class="turn" aria-label="Next card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+  </div>
+  <span class="hint">← → or Space to move · Esc to close</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

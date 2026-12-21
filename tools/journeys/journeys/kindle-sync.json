@@ -1,0 +1,1188 @@
+{
+  "id": "kindle-sync",
+  "about": "Connect a classic Kindle, add its guide, bring its note into the library, put the guide in a collection, send a MOBI and an EPUB, eject, and find the note, the collection, and the books.",
+  "books": [
+    {
+      "file": "the-glass-ferry.mobi",
+      "format": "mobi",
+      "title": "The Glass Ferry",
+      "author": "Tom Reyes",
+      "chapters": 3,
+      "paragraphs": 6
+    },
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 4,
+      "paragraphs": 8
+    }
+  ],
+  "device": {
+    "image": "kindle-classic"
+  },
+  "steps": [
+    {
+      "name": "add the MOBI",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-glass-ferry.mobi"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "add the EPUB",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub",
+          "--if-matched",
+          "new"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "connect the Kindle",
+      "connect": {}
+    },
+    {
+      "name": "see the Kindle in the sidebar",
+      "see": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "window-device-open-sync"
+            },
+            {
+              "id": "window-device-review"
+            }
+          ]
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "2",
+            "shown": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "add a book of the Kindle",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the guide on the Kindle",
+      "open_file": {
+        "file": "{device}/documents/Kindle_Users_Guide.azw"
+      }
+    },
+    {
+      "name": "see 3 books",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "open the sync",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-sync"
+        }
+      }
+    },
+    {
+      "name": "review the changes of the Kindle",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-review-changes",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the review",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "sync-review-review-the-sync"
+        }
+      }
+    },
+    {
+      "name": "see the note of the guide",
+      "see": {
+        "role": "checkbox",
+        "name": {
+          "id": "sync-review-change-spoken",
+          "args": {
+            "label": {
+              "id": "sync-review-change-new-spoken",
+              "args": {
+                "field": {
+                  "id": "sync-item-note"
+                }
+              }
+            },
+            "content": {
+              "id": "sync-review-quote-spoken-ended",
+              "args": {
+                "text": "Notes appear as superscripted numbers within the text. To view a note, use the 5-way controller to move the cursor over the notation number.",
+                "note": {
+                  "id": "sync-quote-note",
+                  "args": {
+                    "note": "This is where you type a note. All of your notes are also added to your \"My Clippings\" file, so that you can read them later or copy them to your computer to edit or share with friends."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "apply the changes of the Kindle",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-state-apply-changes",
+          "args": {
+            "count": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the changes of the Kindle applied",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "sync-applied-from",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "2"
+              }
+            },
+            "device": "Kindle"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "go to the library for the shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the guide",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Kindle User's Guide, 2nd Ed.",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "add the guide to a shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-add-to-shelf"
+        }
+      }
+    },
+    {
+      "name": "name the shelf",
+      "type": {
+        "text": "Kindle help"
+      }
+    },
+    {
+      "name": "make the shelf",
+      "key": {
+        "keys": "enter"
+      }
+    },
+    {
+      "name": "see the shelf of the guide",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Kindle help"
+        }
+      }
+    },
+    {
+      "name": "open the sync for the collection",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-sync"
+        }
+      }
+    },
+    {
+      "name": "review the changes for the Kindle",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-review-changes",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the review for the Kindle",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "sync-review-review-the-sync"
+        }
+      }
+    },
+    {
+      "name": "see the collection",
+      "see": {
+        "role": "checkbox",
+        "name": {
+          "id": "sync-review-change-spoken",
+          "args": {
+            "label": {
+              "id": "sync-review-change-new-spoken",
+              "args": {
+                "field": {
+                  "id": "sync-item-shelf"
+                }
+              }
+            },
+            "content": {
+              "id": "sync-review-shelf-spoken",
+              "args": {
+                "name": "Kindle help",
+                "tail": "*"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "apply the changes for the Kindle",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-state-apply-changes",
+          "args": {
+            "count": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the changes for the Kindle applied",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "sync-applied-to",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "1"
+              }
+            },
+            "device": "Kindle"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "go to the library for the MOBI",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the MOBI",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Glass Ferry",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions of the MOBI",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "send the MOBI",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-send"
+        }
+      }
+    },
+    {
+      "name": "see the MOBI on the Kindle",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-send-copied"
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "go to the library for the EPUB",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the EPUB",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions of the EPUB",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "send the EPUB",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-send"
+        }
+      }
+    },
+    {
+      "name": "see the EPUB on the Kindle",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-send-copied"
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "eject the Kindle",
+      "eject": {}
+    },
+    {
+      "name": "see no device",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "window-no-device"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/book/title",
+                "equals": "Kindle User's Guide, 2nd Ed."
+              },
+              {
+                "pointer": "/0/highlights/0/kind",
+                "equals": "note"
+              },
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Notes appear as superscripted numbers within the text. To view a note, use the 5-way controller to move the cursor over the notation number."
+              },
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals": "This is where you type a note. All of your notes are also added to your \"My Clippings\" file, so that you can read them later or copy them to your computer to edit or share with friends."
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Chapter 3: Acquiring Content"
+              },
+              {
+                "pointer": "/0/highlights/1",
+                "present": false
+              },
+              {
+                "pointer": "/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/title",
+                "equals": "Kindle User's Guide, 2nd Ed."
+              },
+              {
+                "pointer": "/shelves",
+                "equals": [
+                  "Kindle help"
+                ]
+              },
+              {
+                "pointer": "/progress",
+                "equals": 6.0
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT key, json_extract(value, '$.items') FROM json_each(file_text('system/collections.json'))",
+            "expect": [
+              [
+                "Kindle help@en-US",
+                "[\"#B0058H34CG^EBOK\"]"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path IN ('documents/The Glass Ferry - Tom Reyes.mobi', 'documents/The Quiet Harbour - Mara Ellison.mobi', 'documents/Kindle_Users_Guide.azw') ORDER BY path",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.azw",
+                459902,
+                "ok"
+              ],
+              [
+                "documents/The Glass Ferry - Tom Reyes.mobi",
+                3240,
+                "ok"
+              ],
+              [
+                "documents/The Quiet Harbour - Mara Ellison.mobi",
+                5318,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "DONT_HALT_ON_REPAIR"
+              ],
+              [
+                "documents/._cujaataa"
+              ],
+              [
+                "documents/._jeymooknnn"
+              ],
+              [
+                "documents/._perumaallmuruknnn"
+              ],
+              [
+                "documents/._vengktteecnnn, cu_"
+              ],
+              [
+                "documents/Kindle_Users_Guide.azw"
+              ],
+              [
+                "documents/Kindle_Users_Guide.mbp"
+              ],
+              [
+                "documents/The Glass Ferry - Tom Reyes.mobi"
+              ],
+              [
+                "documents/The Quiet Harbour - Mara Ellison.mobi"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "metadata.calibre"
+              ],
+              [
+                "system/Search Indexes/Index.db"
+              ],
+              [
+                "system/Search Indexes/Index.lg"
+              ],
+              [
+                "system/Search Indexes/y0343e13089465162f5b12ad82602f9a6"
+              ],
+              [
+                "system/Search Indexes/y20978a30f56cf57b47fc8126e7a14979"
+              ],
+              [
+                "system/Search Indexes/ya728276acfed0a08b7c72743bf973953"
+              ],
+              [
+                "system/Search Indexes/ybd930945e5680f46c6e5126e2190c9c7"
+              ],
+              [
+                "system/Search Indexes/ye220b0245819e9b72eea5412d5cb9fd6"
+              ],
+              [
+                "system/collections.json"
+              ],
+              [
+                "system/com.amazon.ebook.booklet.reader/reader.pref"
+              ],
+              [
+                "system/userannotlog"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size FROM files WHERE path LIKE '%.mbp' ORDER BY path",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.mbp",
+                1130
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp",
+                284
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp",
+                256
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp",
+                284
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp",
+                292
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "E": {
+      "kind": "E",
+      "during": "send the MOBI",
+      "when": {
+        "device_write": {
+          "path": "documents"
+        }
+      },
+      "recover": [
+        {
+          "name": "see the Kindle after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "any": [
+                {
+                  "id": "window-device-open-sync"
+                },
+                {
+                  "id": "window-device-review"
+                }
+              ]
+            }
+          },
+          "limit": 30
+        },
+        {
+          "name": "go to the library after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-place-library-spoken",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        },
+        {
+          "name": "open the MOBI after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Glass Ferry",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "open more actions after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "book-more-actions"
+            }
+          }
+        },
+        {
+          "name": "send the MOBI again",
+          "press": {
+            "role": "menuitem",
+            "name": {
+              "any": [
+                {
+                  "id": "book-send"
+                },
+                {
+                  "id": "book-send-again"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "see the MOBI on the Kindle after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "book-send-copied"
+            }
+          },
+          "limit": 60
+        }
+      ],
+      "checks": [
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path LIKE '%Glass Ferry%' OR path LIKE '%Quiet Harbour%' ORDER BY path",
+            "expect": [
+              [
+                "documents/The Glass Ferry - Tom Reyes.mobi",
+                3240,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/book/title",
+                "equals": "Kindle User's Guide, 2nd Ed."
+              },
+              {
+                "pointer": "/0/highlights/0/kind",
+                "equals": "note"
+              },
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Notes appear as superscripted numbers within the text. To view a note, use the 5-way controller to move the cursor over the notation number."
+              },
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals": "This is where you type a note. All of your notes are also added to your \"My Clippings\" file, so that you can read them later or copy them to your computer to edit or share with friends."
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Chapter 3: Acquiring Content"
+              },
+              {
+                "pointer": "/0/highlights/1",
+                "present": false
+              },
+              {
+                "pointer": "/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT key, json_extract(value, '$.items') FROM json_each(file_text('system/collections.json'))",
+            "expect": [
+              [
+                "Kindle help@en-US",
+                "[\"#B0058H34CG^EBOK\"]"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path = 'documents/Kindle_Users_Guide.azw'",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.azw",
+                459902,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size FROM files WHERE path LIKE '%.mbp' ORDER BY path",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.mbp",
+                1130
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp",
+                284
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp",
+                256
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp",
+                284
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp",
+                292
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        }
+      ]
+    },
+    "K": {
+      "kind": "K",
+      "during": "apply the changes for the Kindle",
+      "when": {
+        "device_write": {
+          "path": "system"
+        }
+      },
+      "recover": [
+        {
+          "name": "see the Kindle after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "any": [
+                {
+                  "id": "window-device-open-sync"
+                },
+                {
+                  "id": "window-device-review"
+                }
+              ]
+            }
+          },
+          "limit": 30
+        },
+        {
+          "name": "open the sync after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-place-sync"
+            }
+          }
+        },
+        {
+          "name": "review the changes for the Kindle after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "sync-review-changes",
+              "args": {
+                "changes": {
+                  "id": "sync-changes",
+                  "args": {
+                    "count": "1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "see the review after the fault",
+          "see": {
+            "role": "dialog",
+            "name": {
+              "id": "sync-review-review-the-sync"
+            }
+          }
+        },
+        {
+          "name": "see the collection after the fault",
+          "see": {
+            "role": "checkbox",
+            "name": {
+              "id": "sync-review-change-spoken",
+              "args": {
+                "label": {
+                  "id": "sync-review-change-new-spoken",
+                  "args": {
+                    "field": {
+                      "id": "sync-item-shelf"
+                    }
+                  }
+                },
+                "content": {
+                  "id": "sync-review-shelf-spoken",
+                  "args": {
+                    "name": "Kindle help",
+                    "tail": "*"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "apply the changes for the Kindle after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "sync-state-apply-changes",
+              "args": {
+                "count": "1"
+              }
+            }
+          }
+        },
+        {
+          "name": "see the changes for the Kindle applied after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "sync-applied-to",
+              "args": {
+                "changes": {
+                  "id": "sync-changes",
+                  "args": {
+                    "count": "1"
+                  }
+                },
+                "device": "Kindle"
+              },
+              "part": true
+            }
+          },
+          "limit": 60
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/book/title",
+                "equals": "Kindle User's Guide, 2nd Ed."
+              },
+              {
+                "pointer": "/0/highlights/0/kind",
+                "equals": "note"
+              },
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Notes appear as superscripted numbers within the text. To view a note, use the 5-way controller to move the cursor over the notation number."
+              },
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals": "This is where you type a note. All of your notes are also added to your \"My Clippings\" file, so that you can read them later or copy them to your computer to edit or share with friends."
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_title",
+                "equals": "Chapter 3: Acquiring Content"
+              },
+              {
+                "pointer": "/0/highlights/1",
+                "present": false
+              },
+              {
+                "pointer": "/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT key, json_extract(value, '$.items') FROM json_each(file_text('system/collections.json'))",
+            "expect": [
+              [
+                "Kindle help@en-US",
+                "[\"#B0058H34CG^EBOK\"]"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path = 'documents/Kindle_Users_Guide.azw'",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.azw",
+                459902,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size FROM files WHERE path LIKE '%.mbp' ORDER BY path",
+            "expect": [
+              [
+                "documents/Kindle_Users_Guide.mbp",
+                1130
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp",
+                284
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp",
+                256
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp",
+                284
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp",
+                292
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        }
+      ]
+    }
+  }
+}

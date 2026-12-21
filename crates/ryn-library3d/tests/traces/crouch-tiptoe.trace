@@ -1,0 +1,41 @@
+# Crouches in front of the bay and looks down at the low shelves, stands up, rises on
+# tiptoe, walks under a shelf 6 cm above the head while the eye comes down, rises on
+# tiptoe under it (6 cm less), crouches, jumps out of the crouch into the shelf, walks
+# back, and walks out of a tiptoe into the bay.
+world test-room
+start -2.55 0 -4.2 0
+0.00 down C
+0.05 up C
+1.00 look 0 80
+1.90 look 0 -80
+2.00 down C
+2.05 up C
+3.00 down V
+3.05 up V
+4.00 down D
+5.00 up D
+6.00 down V
+6.05 up V
+7.50 down C
+7.55 up C
+8.50 down Space
+8.60 up Space
+9.50 down A
+10.50 up A
+11.00 down C
+11.05 up C
+12.00 down V
+12.05 up V
+13.00 down W
+13.50 up W
+14.50 end
+# expect eye-at 1.9 1.0
+# expect eye-at 2.95 1.65
+# expect eye-at 3.95 1.78
+# The tiptoe under the shelf: 1.86 m − 0.15 m.
+# expect eye-at 7.45 1.71
+# expect eye-at 8.45 1.0
+# expect eye-at 11.95 1.0
+# expect eye-at 12.95 1.78
+# expect eye-max 1.78
+# expect y= 0

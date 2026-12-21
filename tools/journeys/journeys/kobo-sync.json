@@ -1,0 +1,1275 @@
+{
+  "id": "kobo-sync",
+  "about": "Connect a Kobo, add a book of the Kobo, send 2 books, review a highlight from the Kobo, apply both ways, eject, and find the highlights and the books on both sides.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 4,
+      "paragraphs": 8
+    },
+    {
+      "file": "salt-and-cedar.epub",
+      "title": "Salt and Cedar",
+      "author": "Ines Varga",
+      "chapters": 3,
+      "paragraphs": 6
+    }
+  ],
+  "device": {
+    "image": "kobo-libra-colour"
+  },
+  "steps": [
+    {
+      "name": "add the first book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "add the second book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/salt-and-cedar.epub",
+          "--if-matched",
+          "new"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "connect the Kobo",
+      "connect": {}
+    },
+    {
+      "name": "see the Kobo in the sidebar",
+      "see": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "window-device-open-sync"
+            },
+            {
+              "id": "window-device-review"
+            }
+          ]
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "2",
+            "shown": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "add a book of the Kobo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose White Nights on the Kobo",
+      "open_file": {
+        "file": "{device}/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub"
+      }
+    },
+    {
+      "name": "see 3 books",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "review the changes of the Kobo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-device-review"
+        }
+      }
+    },
+    {
+      "name": "see the review",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "sync-review-review-the-sync"
+        }
+      }
+    },
+    {
+      "name": "see the highlight of White Nights",
+      "see": {
+        "role": "checkbox",
+        "name": {
+          "id": "sync-review-change-spoken",
+          "args": {
+            "label": {
+              "id": "sync-review-change-new-spoken",
+              "args": {
+                "field": {
+                  "id": "sync-item-highlight"
+                }
+              }
+            },
+            "content": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
+          }
+        }
+      }
+    },
+    {
+      "name": "apply the changes of the Kobo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-state-apply-changes",
+          "args": {
+            "count": "7"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the changes of the Kobo applied",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "sync-applied-from",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "7"
+              }
+            },
+            "device": "Kobo Libra Colour"
+          }
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "see the status and progress from the Kobo",
+      "cli": {
+        "args": [
+          "book",
+          "show",
+          "3"
+        ],
+        "expect": [
+          {
+            "pointer": "/title",
+            "equals": "White Nights"
+          },
+          {
+            "pointer": "/status",
+            "equals": "read"
+          },
+          {
+            "pointer": "/progress",
+            "equals": 100.0
+          },
+          {
+            "pointer": "/last_read",
+            "equals": "2025-12-14T04:47:39.685Z"
+          },
+          {
+            "pointer": "/reads/0/finished",
+            "equals": "2025-12-14T04:47:39.685Z"
+          },
+          {
+            "pointer": "/time_read_seconds",
+            "equals": 19260
+          },
+          {
+            "pointer": "/highlights",
+            "equals": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "go to the library to read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open White Nights",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "White Nights",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read White Nights again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-again-spoken",
+          "args": {
+            "title": "White Nights"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "turn to page 2",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-next-page"
+        }
+      }
+    },
+    {
+      "name": "see page 2",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "2",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "turn to page 3",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-next-page"
+        }
+      }
+    },
+    {
+      "name": "see page 3",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "3",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "select words",
+      "select": {
+        "keys": "shift-right",
+        "times": 24,
+        "text": {
+          "text": "Fyodor Dostoyevsky WHITE"
+        }
+      }
+    },
+    {
+      "name": "open the menu of the selection",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "highlight",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "reader-menu-highlight"
+        }
+      }
+    },
+    {
+      "name": "see the highlight",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "close the highlight",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the highlight closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "go back to the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-back-book-spoken",
+          "args": {
+            "title": "White Nights"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the sync",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-sync"
+        }
+      }
+    },
+    {
+      "name": "review the changes for the Kobo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-review-changes",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the review for the Kobo",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "sync-review-review-the-sync"
+        }
+      }
+    },
+    {
+      "name": "see the changes for the Kobo",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "sync-review-tab-spoken",
+          "args": {
+            "direction": {
+              "id": "sync-rules-app-device"
+            },
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the new highlight",
+      "see": {
+        "role": "checkbox",
+        "name": {
+          "id": "sync-review-change-spoken",
+          "args": {
+            "label": {
+              "id": "sync-review-change-new-spoken",
+              "args": {
+                "field": {
+                  "id": "sync-item-highlight"
+                }
+              }
+            },
+            "content": "Fyodor Dostoyevsky WHITE"
+          }
+        }
+      }
+    },
+    {
+      "name": "apply the changes for the Kobo",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "sync-state-apply-changes",
+          "args": {
+            "count": "2"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the changes for the Kobo applied",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "sync-applied-to",
+          "args": {
+            "changes": {
+              "id": "sync-changes",
+              "args": {
+                "count": "2"
+              }
+            },
+            "device": "Kobo Libra Colour"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "go to the library for the first book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the first book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions of the first book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "send the first book",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-send"
+        }
+      }
+    },
+    {
+      "name": "see the first book on the Kobo",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-send-copied"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the library for the second book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the second book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Salt and Cedar",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions of the second book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "send the second book",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-send"
+        }
+      }
+    },
+    {
+      "name": "see the second book on the Kobo",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-send-copied"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "eject the Kobo",
+      "eject": {}
+    },
+    {
+      "name": "see no device",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "window-no-device"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/book/title",
+                "equals": "White Nights"
+              },
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Fyodor Dostoyevsky WHITE"
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_index",
+                "equals": 2
+              },
+              {
+                "pointer": "/0/highlights/1/text",
+                "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/2/text",
+                "equals": "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!"
+              },
+              {
+                "pointer": "/0/highlights/2/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/3/text",
+                "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
+              },
+              {
+                "pointer": "/0/highlights/3/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/text",
+                "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/5",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--search",
+              "whole minute of bliss"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
+              },
+              {
+                "pointer": "/0/highlights/1",
+                "present": false
+              },
+              {
+                "pointer": "/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT VolumeID, Text, StartContainerPath, StartOffset, EndContainerPath, EndOffset, ContentID, Type FROM Bookmark WHERE VolumeID LIKE '%White Nights%' ORDER BY Text",
+            "expect": [
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "Fyodor Dostoyevsky WHITE",
+                "span#kobo\\.1\\.1",
+                0,
+                "span#kobo\\.2\\.1",
+                5,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/title.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul.",
+                "span#kobo\\.16\\.1",
+                0,
+                "span#kobo\\.16\\.1",
+                129,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!\n",
+                "span#kobo\\.23\\.3",
+                0,
+                "span#kobo\\.24\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?\n",
+                "span#kobo\\.24\\.1",
+                0,
+                "span#kobo\\.25\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!",
+                "span#kobo\\.54\\.1",
+                0,
+                "span#kobo\\.55\\.2",
+                37,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT count(*) FROM Bookmark",
+            "expect": [
+              [
+                100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path LIKE 'Books/%' ORDER BY path",
+            "expect": [
+              [
+                "Books/Ines Varga - Salt and Cedar.kepub.epub",
+                5432,
+                "ok"
+              ],
+              [
+                "Books/Mara Ellison - The Quiet Harbour.kepub.epub",
+                7440,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "E": {
+      "kind": "E",
+      "during": "send the first book",
+      "when": {
+        "device_write": {
+          "path": "Books"
+        }
+      },
+      "recover": [
+        {
+          "name": "see the Kobo after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "any": [
+                {
+                  "id": "window-device-open-sync"
+                },
+                {
+                  "id": "window-device-review"
+                }
+              ]
+            }
+          },
+          "limit": 30
+        },
+        {
+          "name": "go to the library after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-place-library-spoken",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        },
+        {
+          "name": "open the first book after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Quiet Harbour",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "open more actions after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "book-more-actions"
+            }
+          }
+        },
+        {
+          "name": "send the first book again",
+          "press": {
+            "role": "menuitem",
+            "name": {
+              "any": [
+                {
+                  "id": "book-send"
+                },
+                {
+                  "id": "book-send-again"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "see the first book on the Kobo after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "book-send-copied"
+            }
+          },
+          "limit": 60
+        }
+      ],
+      "checks": [
+        {
+          "device_sql": {
+            "sql": "SELECT path, size, whole_book(path) FROM files WHERE path LIKE 'Books/%' ORDER BY path",
+            "expect": [
+              [
+                "Books/Mara Ellison - The Quiet Harbour.kepub.epub",
+                7440,
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Fyodor Dostoyevsky WHITE"
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_index",
+                "equals": 2
+              },
+              {
+                "pointer": "/0/highlights/1/text",
+                "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/2/text",
+                "equals": "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!"
+              },
+              {
+                "pointer": "/0/highlights/2/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/3/text",
+                "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
+              },
+              {
+                "pointer": "/0/highlights/3/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/text",
+                "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/5",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT VolumeID, Text, StartContainerPath, StartOffset, EndContainerPath, EndOffset, ContentID, Type FROM Bookmark WHERE VolumeID LIKE '%White Nights%' ORDER BY Text",
+            "expect": [
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "Fyodor Dostoyevsky WHITE",
+                "span#kobo\\.1\\.1",
+                0,
+                "span#kobo\\.2\\.1",
+                5,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/title.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul.",
+                "span#kobo\\.16\\.1",
+                0,
+                "span#kobo\\.16\\.1",
+                129,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!\n",
+                "span#kobo\\.23\\.3",
+                0,
+                "span#kobo\\.24\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?\n",
+                "span#kobo\\.24\\.1",
+                0,
+                "span#kobo\\.25\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!",
+                "span#kobo\\.54\\.1",
+                0,
+                "span#kobo\\.55\\.2",
+                37,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT count(*) FROM Bookmark",
+            "expect": [
+              [
+                100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        }
+      ]
+    },
+    "K": {
+      "kind": "K",
+      "during": "apply the changes for the Kobo",
+      "when": {
+        "device_write": {
+          "path": ".kobo"
+        }
+      },
+      "recover": [
+        {
+          "name": "see the Kobo after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "any": [
+                {
+                  "id": "window-device-open-sync"
+                },
+                {
+                  "id": "window-device-review"
+                }
+              ]
+            }
+          },
+          "limit": 30
+        },
+        {
+          "name": "open the sync after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-place-sync"
+            }
+          }
+        },
+        {
+          "name": "review the changes for the Kobo after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "sync-review-changes",
+              "args": {
+                "changes": {
+                  "id": "sync-changes",
+                  "args": {
+                    "count": "3"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "see the review after the fault",
+          "see": {
+            "role": "dialog",
+            "name": {
+              "id": "sync-review-review-the-sync"
+            }
+          }
+        },
+        {
+          "name": "see the new highlight after the fault",
+          "see": {
+            "role": "checkbox",
+            "name": {
+              "id": "sync-review-change-spoken",
+              "args": {
+                "label": {
+                  "id": "sync-review-change-new-spoken",
+                  "args": {
+                    "field": {
+                      "id": "sync-item-highlight"
+                    }
+                  }
+                },
+                "content": "Fyodor Dostoyevsky WHITE"
+              }
+            }
+          }
+        },
+        {
+          "name": "apply the changes for the Kobo after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "sync-state-apply-changes",
+              "args": {
+                "count": "2"
+              }
+            }
+          }
+        },
+        {
+          "name": "see the changes for the Kobo applied after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "sync-applied-to",
+              "args": {
+                "changes": {
+                  "id": "sync-changes",
+                  "args": {
+                    "count": "2"
+                  }
+                },
+                "device": "Kobo Libra Colour"
+              },
+              "part": true
+            }
+          },
+          "limit": 60
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--book",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals": "Fyodor Dostoyevsky WHITE"
+              },
+              {
+                "pointer": "/0/highlights/0/chapter_index",
+                "equals": 2
+              },
+              {
+                "pointer": "/0/highlights/1/text",
+                "equals": "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul."
+              },
+              {
+                "pointer": "/0/highlights/1/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/2/text",
+                "equals": "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!"
+              },
+              {
+                "pointer": "/0/highlights/2/chapter_index",
+                "equals": 9
+              },
+              {
+                "pointer": "/0/highlights/3/text",
+                "equals": "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?"
+              },
+              {
+                "pointer": "/0/highlights/3/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/4/text",
+                "equals": "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!"
+              },
+              {
+                "pointer": "/0/highlights/4/chapter_index",
+                "equals": 11
+              },
+              {
+                "pointer": "/0/highlights/5",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT VolumeID, Text, StartContainerPath, StartOffset, EndContainerPath, EndOffset, ContentID, Type FROM Bookmark WHERE VolumeID LIKE '%White Nights%' ORDER BY Text",
+            "expect": [
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "Fyodor Dostoyevsky WHITE",
+                "span#kobo\\.1\\.1",
+                0,
+                "span#kobo\\.2\\.1",
+                5,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/title.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "I began to feel somehow terribly sad at that moment; however, something very much like laughter was beginning to stir in my soul.",
+                "span#kobo\\.16\\.1",
+                0,
+                "span#kobo\\.16\\.1",
+                129,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "May your sky be clear, may your sweet smile be bright and serene, may you be blessed for that moment of bliss and happiness that you gave to another lonely, grateful heart!\n",
+                "span#kobo\\.23\\.3",
+                0,
+                "span#kobo\\.24\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "My God! A whole minute of bliss! Is that really so little for the whole of a man’s life?\n",
+                "span#kobo\\.24\\.1",
+                0,
+                "span#kobo\\.25\\.1",
+                0,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter006.xhtml",
+                "highlight"
+              ],
+              [
+                "file:///mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub",
+                "‘You see, now we’ll always be together, isn’t that so?’\nOh, Nastenka, Nastenka! If only you knew how lonely I am now!",
+                "span#kobo\\.54\\.1",
+                0,
+                "span#kobo\\.55\\.2",
+                37,
+                "/mnt/onboard/Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub!OPS!xhtml/chapter004.xhtml",
+                "highlight"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT count(*) FROM Bookmark",
+            "expect": [
+              [
+                100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        }
+      ]
+    }
+  }
+}

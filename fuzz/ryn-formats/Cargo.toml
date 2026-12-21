@@ -1,0 +1,455 @@
+[package]
+name = "ryn-formats-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-formats = { path = "../../crates/ryn-formats" }
+ryn-api = { path = "../../crates/ryn-api" }
+ryn-parse = { path = "../../crates/ryn-parse" }
+
+[[bin]]
+name = "audio_clip"
+path = "fuzz_targets/audio_clip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "anchor_make_anchor"
+path = "fuzz_targets/anchor_make_anchor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "anchor_place"
+path = "fuzz_targets/anchor_place.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "anchor_place_in_group"
+path = "fuzz_targets/anchor_place_in_group.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_book_open"
+path = "fuzz_targets/booktext_book_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_book_open_for_reading"
+path = "fuzz_targets/booktext_book_open_for_reading.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_carry_range"
+path = "fuzz_targets/booktext_carry_range.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_chapter_parse"
+path = "fuzz_targets/booktext_chapter_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_chapter_parse_for_reading"
+path = "fuzz_targets/booktext_chapter_parse_for_reading.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_chapter_parse_with_bytes"
+path = "fuzz_targets/booktext_chapter_parse_with_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "booktext_walk"
+path = "fuzz_targets/booktext_walk.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_read_faces"
+path = "fuzz_targets/font_read_faces.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_image_size"
+path = "fuzz_targets/comic_image_size.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_is_page_name"
+path = "fuzz_targets/comic_is_page_name.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_natural_cmp"
+path = "fuzz_targets/comic_natural_cmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_parse_comic_info"
+path = "fuzz_targets/comic_parse_comic_info.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_scan"
+path = "fuzz_targets/comic_scan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_write_cbz"
+path = "fuzz_targets/comic_write_cbz.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "comic_zip_pages"
+path = "fuzz_targets/comic_zip_pages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_book_open"
+path = "fuzz_targets/epub_book_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_extract_text"
+path = "fuzz_targets/epub_extract_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_percent_decode"
+path = "fuzz_targets/epub_percent_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_read_accessibility"
+path = "fuzz_targets/epub_read_accessibility.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_read_metadata"
+path = "fuzz_targets/epub_read_metadata.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_resolve_href"
+path = "fuzz_targets/epub_resolve_href.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_decode_entities"
+path = "fuzz_targets/markup_decode_entities.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_decode_entities_with_offsets"
+path = "fuzz_targets/markup_decode_entities_with_offsets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_html_to_text"
+path = "fuzz_targets/markup_html_to_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_parse_document"
+path = "fuzz_targets/markup_parse_document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markup_tokenizer"
+path = "fuzz_targets/markup_tokenizer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_classify_identifier"
+path = "fuzz_targets/meta_classify_identifier.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_decode_cp1252"
+path = "fuzz_targets/meta_decode_cp1252.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_decode_text_file"
+path = "fuzz_targets/meta_decode_text_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_image_extension"
+path = "fuzz_targets/meta_image_extension.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_is_valid_isbn"
+path = "fuzz_targets/meta_is_valid_isbn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_normalize_date"
+path = "fuzz_targets/meta_normalize_date.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "meta_normalize_isbn"
+path = "fuzz_targets/meta_normalize_isbn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_extract_text"
+path = "fuzz_targets/mobi_extract_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_palmdoc_decompress"
+path = "fuzz_targets/mobi_palmdoc_decompress.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_read_metadata"
+path = "fuzz_targets/mobi_read_metadata.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_trailing_entries_size"
+path = "fuzz_targets/mobi_trailing_entries_size.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content_extract_text"
+path = "fuzz_targets/pdf_content_extract_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content_outline"
+path = "fuzz_targets/pdf_content_outline.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content_page_stream"
+path = "fuzz_targets/pdf_content_page_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content_pages"
+path = "fuzz_targets/pdf_content_pages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_content_text_stream"
+path = "fuzz_targets/pdf_content_text_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_font_cmap_parse"
+path = "fuzz_targets/pdf_font_cmap_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_font_decode_text_string"
+path = "fuzz_targets/pdf_font_decode_text_string.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_font_glyph_text"
+path = "fuzz_targets/pdf_font_glyph_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_font_load"
+path = "fuzz_targets/pdf_font_load.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_font_truetype_parse"
+path = "fuzz_targets/pdf_font_truetype_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_image_ccitt_decode"
+path = "fuzz_targets/pdf_image_ccitt_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_image_image"
+path = "fuzz_targets/pdf_image_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_image_inline_image"
+path = "fuzz_targets/pdf_image_inline_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_image_xobject"
+path = "fuzz_targets/pdf_image_xobject.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_object_extract_text"
+path = "fuzz_targets/pdf_object_extract_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_object_object_stream"
+path = "fuzz_targets/pdf_object_object_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_object_parse_object"
+path = "fuzz_targets/pdf_object_parse_object.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_object_pdf_document"
+path = "fuzz_targets/pdf_object_pdf_document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_object_read_metadata_bytes"
+path = "fuzz_targets/pdf_object_read_metadata_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "overlay_parse_smil"
+path = "fuzz_targets/overlay_parse_smil.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "overlay_read_media_overlays"
+path = "fuzz_targets/overlay_read_media_overlays.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wav_parse"
+path = "fuzz_targets/wav_parse.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · scroll mode, contents open</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.toc{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 10px;border-radius:7px;color:var(--ink);text-decoration:none}
+.toc:hover{background:var(--hover)}
+.toc .p{margin-left:auto;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.toc.sub{padding-left:30px;font-size:13px}
+.toc.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.toc.on .p{color:var(--accent-ink)}
+.toc .tw{width:12px;color:var(--icon);flex:none}
+.rd-win{height:800px;overflow:hidden}
+.scroller{flex:1 1 auto;min-height:0;position:relative;overflow:hidden;display:flex;justify-content:center;padding:0 72px 0 392px}
+.column{width:760px;background:var(--reader-page);box-shadow:var(--sh-page);padding:0 100px;height:100%;overflow:hidden}
+.column .prose p{margin:0}
+.column .brk{margin:40px 0 28px;text-align:center}
+.column .brk small{display:block;font-size:11.5px;line-height:16px;color:var(--reader-ink-2);letter-spacing:.02em;margin-bottom:6px}
+.sbar{position:absolute;right:5px;top:6px;bottom:6px;width:6px;height:auto;margin:0;display:block}
+.sbar i{position:absolute;left:0;right:0;top:24%;height:46px;border-radius:3px;background:var(--ctrl-line)}
+/* The notes of Chapter XX, after its last paragraph, before the break of the next chapter (ReaderFootnoteEnd.dc.html). */
+.prose .fn-rule{width:120px;height:1px;background:var(--reader-ink-2);opacity:.4;margin:28px 0 12px}
+.prose h3.fn-h{margin:0 0 6px;font-family:Literata,Georgia,serif;font-weight:500;font-size:14.5px;line-height:23px;text-align:left;text-indent:0;color:var(--reader-ink)}
+.column .prose p.fnote{display:flex;gap:10px;margin:0 0 6px;text-indent:0;font-size:14.5px;line-height:23px;text-align:left}
+.prose p.fnote .lb{flex:none;min-width:14px;font-family:Geist,sans-serif;font-size:12px;font-weight:600;line-height:23px;color:var(--accent-ink);text-decoration:none}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="scroller">
+    <div class="column">
+      <div class="prose">
+        <p class="carry">Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business.</p>
+        <p>Nor can I suppose that when Mrs. Casaubon is discovered in a fit of weeping six weeks after her wedding, the situation will be regarded as tragic.</p>
+        <p>Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual.</p>
+        <p>However, Dorothea was crying, and if she had been required to state the cause, she could only have done so in some such general words as I have already used.</p>
+        <div class="fn-rule" aria-hidden="true"></div>
+        <h3 class="fn-h">Notes</h3>
+        <p class="fnote"><a class="lb" href="ReaderLight.dc.html" aria-label="Back to note 1 in the text" title="Back to the text">1</a><span>The Via Sistina runs from the top of the Spanish Steps in Rome. The Casaubons spend their wedding journey in the city.</span></p>
+        <div class="brk"><small>Book II</small><h2 style="margin: 0;">Chapter XXI</h2></div>
+        <p class="carry">Mr. Casaubon, as might be expected, spent a great deal of his time in the Vatican library, and the days of their journey went by in a quiet order.</p>
+        <p>Dorothea had been accustomed to think of her husband’s learning as a wide landscape, and now she found herself in a long corridor with a door at the end of it.</p>
+      </div>
+    </div>
+    <div class="sbar" aria-hidden="true"><i></i></div>
+  </div>
+
+  <aside class="side-panel" style="left: 0; width: 360px; border-radius: 0 12px 12px 0;" aria-label="Contents, bookmarks, and highlights">
+    <div style="padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line);">
+      <div style="display: flex; align-items: center;"><div class="seg" role="tablist" style="flex: 1;"><button class="on" role="tab" aria-selected="true" style="flex: 1; justify-content: center; padding: 0 8px;">Contents</button><a href="ReaderBookmarks.dc.html" role="tab" style="flex: 1; justify-content: center; padding: 0 8px;">Bookmarks <span class="n">4</span></a><a href="ReaderHighlights.dc.html" role="tab" style="flex: 1; justify-content: center; padding: 0 8px;" title="Highlights ⇧⌘H">Highlights <span class="n">14</span></a></div><a class="btn btn-sm btn-plain btn-ic" href="Reader.dc.html" aria-label="Close contents" style="margin-left: 8px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></a></div>
+      <div class="field" style="height: 30px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg><span class="sm">Find a chapter</span></div>
+    </div>
+    <nav style="padding: 8px; display: flex; flex-direction: column; gap: 1px; overflow: hidden;">
+      <a class="toc" href="Reader.dc.html"><span class="tw"></span>Prelude<span class="p">3</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book I · Miss Brooke<span class="p">5</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>Book II · Old and Young<span class="p">131</span></a>
+      <a class="toc sub" href="Reader.dc.html">Chapter XVIII<span class="p">172</span></a>
+      <a class="toc sub" href="Reader.dc.html">Chapter XIX<span class="p">186</span></a>
+      <a class="toc sub on" href="Reader.dc.html" aria-current="true">Chapter XX<span class="p">193 · you are here</span></a>
+      <a class="toc sub" href="Reader.dc.html">Chapter XXI<span class="p">201</span></a>
+      <a class="toc sub" href="Reader.dc.html">Chapter XXII<span class="p">210</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book III · Waiting for Death<span class="p">231</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book IV · Three Love Problems<span class="p">335</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book V · The Dead Hand<span class="p">431</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book VI · The Widow and the Wife<span class="p">541</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book VII · Two Temptations<span class="p">651</span></a>
+      <a class="toc" href="Reader.dc.html"><svg class="tw" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Book VIII · Sunset and Sunrise<span class="p">731</span></a>
+      <a class="toc" href="Reader.dc.html"><span class="tw"></span>Finale<span class="p">873</span></a>
+    </nav>
+  </aside>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="24" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 6%;"></span><span class="tick" style="left: 14%;"></span><span class="tick" style="left: 27%;"></span><span class="tick" style="left: 39%;"></span><span class="tick" style="left: 52%;"></span><span class="tick" style="left: 64%;"></span><span class="tick" style="left: 77%;"></span><span class="tick" style="left: 90%;"></span>
+      <i style="width: 24%;"></i><span class="thumb" style="left: 24%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 200 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">24%</span><span class="grow"></span><span>Last page in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
+

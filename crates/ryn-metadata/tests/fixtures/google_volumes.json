@@ -1,0 +1,40 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 2,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "B1hSG45JCX4C",
+      "etag": "synthetic",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/B1hSG45JCX4C",
+      "volumeInfo": {
+        "title": "Dune",
+        "authors": ["Frank Herbert"],
+        "publisher": "Penguin",
+        "publishedDate": "2005-08-02",
+        "description": "Before The Matrix, before Star Wars, there was Dune.",
+        "industryIdentifiers": [
+          { "type": "ISBN_10", "identifier": "0441172717" },
+          { "type": "ISBN_13", "identifier": "9780441172719" }
+        ],
+        "pageCount": 604,
+        "printType": "BOOK",
+        "categories": ["Fiction / Science Fiction / General", "Fiction / Classics", "Science Fiction"],
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=B1hSG45JCX4C&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=B1hSG45JCX4C&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en"
+      }
+    },
+    {
+      "kind": "books#volume",
+      "id": "SECOND",
+      "volumeInfo": {
+        "title": "Dune Messiah",
+        "description": "The second item. It must not be picked.",
+        "pageCount": 999
+      }
+    }
+  ]
+}

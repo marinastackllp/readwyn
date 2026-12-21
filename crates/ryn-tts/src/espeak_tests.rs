@@ -1,0 +1,185 @@
+use super::*;
+
+#[test]
+fn a_sentence_splits_into_clauses_with_their_marks() {
+    assert_eq!(
+        clauses("Hello, world. How are you? Fine; thanks!"),
+        [
+            ("Hello", Some(',')),
+            ("world", Some('.')),
+            ("How are you", Some('?')),
+            ("Fine", Some(';')),
+            ("thanks", Some('!')),
+        ]
+    );
+    assert_eq!(
+        clauses("No mark at the end"),
+        [("No mark at the end", None)]
+    );
+    assert_eq!(
+        clauses("Wait… then go."),
+        [("Wait", Some('…')), ("then go", Some('.'))]
+    );
+}
+
+#[test]
+fn a_mark_before_a_closing_quote_ends_its_clause() {
+    // tools/tts-check/data/sentences/ru.txt: without the "?", the voice ran "вечером"
+    // into "спросил", and Whisper heard "спасибо".
+    assert_eq!(
+        clauses(
+            "\"Ты правда думаешь, что он вернётся сегодня вечером?\" спросил Фома, складывая письмо пополам."
+        ),
+        [
+            ("\"Ты правда думаешь", Some(',')),
+            ("что он вернётся сегодня вечером", Some('?')),
+            ("спросил Фома", Some(',')),
+            ("складывая письмо пополам", Some('.')),
+        ]
+    );
+    assert_eq!(
+        clauses("«Да?» — спросил он. \"Go,\" she said, \"now!\")"),
+        [
+            ("«Да", Some('?')),
+            ("— спросил он", Some('.')),
+            ("\"Go", Some(',')),
+            ("she said", Some(',')),
+            ("\"now", Some('!')),
+        ]
+    );
+    // A quote inside a word stays: "rock'n'roll".
+    assert_eq!(
+        clauses("It was rock.'n'roll, then."),
+        [("It was rock.'n'roll", Some(',')), ("then", Some('.'))]
+    );
+}
+
+#[test]
+fn a_mark_inside_a_number_or_a_word_does_not_split() {
+    assert_eq!(
+        clauses("It cost 3.50 or 1,000 in the U.S. then."),
+        [("It cost 3.50 or 1,000 in the U.S. then", Some('.'))]
+    );
+}
+
+#[test]
+fn the_language_switches_of_espeak_go_away() {
+    assert_eq!(clean("(en)wˈɜːld(fr) ɛ bjɛ̃"), "wˈɜːld ɛ bjɛ̃");
+    assert_eq!(clean("  hˈaʊ ɑːɹ juː "), "hˈaʊ ɑːɹ juː");
+}
+
+#[test]
+fn the_voice_of_kokoro_follows_the_language() {
+    assert_eq!(kokoro_voice("fr-FR"), Some("fr-fr"));
+    assert_eq!(kokoro_voice("pt-BR"), Some("pt-br"));
+    assert_eq!(kokoro_voice("es-ES"), Some("es"));
+    assert_eq!(kokoro_voice("it-IT"), Some("it"));
+    assert_eq!(kokoro_voice("hi-IN"), Some("hi"));
+    assert_eq!(kokoro_voice("de-DE"), None);
+}
+
+/// The real program: only where `find` finds it.
+#[test]
+fn espeak_ng_writes_ipa_with_the_marks_of_the_text() {
+    let Some(espeak) = Espeak::new("fr-fr", None) else {
+        ryn_test_rules::skip("espeak-ng is not found: the test does not run");
+        return;
+    };
+    let ipa = espeak.phonemes("Bonjour, le monde.").expect("phonemes");
+    assert!(ipa.starts_with("bɔ̃ʒˈuʁ, "), "{ipa}");
+    assert!(ipa.ends_with('.'), "{ipa}");
+    assert!(!ipa.contains('\n'), "{ipa}");
+}
+
+#[test]
+fn a_full_width_mark_ends_a_clause_without_a_space() {
+    assert_eq!(
+        clauses("你好，世界。再见！"),
+        [
+            ("你好", Some('，')),
+            ("世界", Some('。')),
+            ("再见", Some('！'))
+        ]
+    );
+}
+
+/// The version of espeak-ng that Readwyn ships (`tools/espeak-build`, `VERSION`).
+const SHIPPED: &str = "1.52.0";
+
+/// True if `line`, the answer to `espeak-ng --version`, names the version [`SHIPPED`].
+fn is_shipped(line: &str) -> bool {
+    line.split_whitespace().any(|word| word == SHIPPED)
+}
+
+#[test]
+fn the_version_line_of_espeak_ng_names_the_shipped_version() {
+    let line = |version: &str| {
+        format!("eSpeak NG text-to-speech: {version}  Data at: /usr/share/espeak-ng-data")
+    };
+    assert!(is_shipped(&line("1.52.0")));
+    assert!(!is_shipped(&line("1.51")));
+}
+
+/// espeak-ng 1.51, the package of Ubuntu 24.04, writes other pinyin ("Øe1_" for "你好"), so
+/// a computer with only that program does not run the test.
+#[test]
+fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
+    let Some(espeak) = Espeak::pinyin("cmn", None) else {
+        ryn_test_rules::skip("espeak-ng is not found: the test does not run");
+        return;
+    };
+    let out = Command::new(&espeak.program)
+        .arg("--version")
+        .output()
+        .expect("espeak-ng --version");
+    let line = String::from_utf8_lossy(&out.stdout);
+    if !is_shipped(&line) {
+        ryn_test_rules::skip(&format!(
+            "espeak-ng is not the version {SHIPPED} ({}): the test does not run",
+            line.trim()
+        ));
+        return;
+    }
+    let symbols = espeak.phonemes("你好，世界。").expect("phonemes");
+    assert_eq!(symbols, "ni2_hao3_，_shi4_jie4_。_");
+}
+
+#[test]
+fn the_data_of_a_pack_wins_over_the_data_of_the_program() {
+    let dir = tempfile::tempdir().expect("dir");
+    std::fs::create_dir(dir.path().join("espeak-ng-data")).expect("data");
+    let Some(espeak) = Espeak::new("cs", Some(dir.path())) else {
+        ryn_test_rules::skip("espeak-ng is not found: the test does not run");
+        return;
+    };
+    assert_eq!(espeak.data(), Some(dir.path()));
+    // A folder without data keeps the data that the program knows.
+    let empty = tempfile::tempdir().expect("dir");
+    let espeak = Espeak::new("cs", Some(empty.path())).expect("espeak-ng is found above");
+    assert_ne!(espeak.data(), Some(empty.path()));
+}
+
+/// A clause larger than a pipe buffer goes in while the IPA comes out: espeak-ng never
+/// blocks on a full pipe. A fake program with the same pipe behavior stands in for it:
+/// it ignores its arguments and writes its input back.
+// The fake is a shell script, which only a Unix system runs.
+#[cfg(unix)]
+#[test]
+fn a_clause_larger_than_the_pipe_buffer_completes() {
+    let dir = tempfile::tempdir().expect("dir");
+    let program = dir.path().join("espeak-ng");
+    ryn_test_rules::script::write(&program, "#!/bin/sh\nexec cat\n");
+    let espeak = Espeak {
+        program,
+        data: None,
+        voice: "en".to_owned(),
+        pinyin: false,
+    };
+    let clause = "word ".repeat(60_000);
+    assert_eq!(clause.len(), 300_000);
+    // `ryn_test_rules::script::write` holds no write handle of the script, so the system
+    // runs it at once.
+    let ipa = espeak.run(&clause).expect("phonemes");
+    // The output is one line: `clean` trims its last space.
+    assert_eq!(ipa, clause.trim_end());
+}

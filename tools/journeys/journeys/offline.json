@@ -1,0 +1,677 @@
+{
+  "id": "offline",
+  "about": "Keep a book of the other computer available offline; the network ends; read and highlight the book, quit and start again, and see the changes wait; the network comes back, and each change arrives on the other computer once.",
+  "server": {
+    "books": [
+      {
+        "file": "amber-coast.epub",
+        "title": "Amber Coast",
+        "author": "Lio Marsh",
+        "chapters": 6,
+        "paragraphs": 24
+      }
+    ],
+    "code": "reading"
+  },
+  "steps": [
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the introduction closed: a press while it closes does nothing",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open Settings",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-settings"
+        }
+      }
+    },
+    {
+      "name": "open Other devices",
+      "press": {
+        "role": "tab",
+        "name": {
+          "id": "settings-state-other-devices"
+        }
+      }
+    },
+    {
+      "name": "choose another device",
+      "press": {
+        "role": "radio",
+        "name": {
+          "id": "settings-devices-another-device"
+        }
+      }
+    },
+    {
+      "name": "go to the address",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-devices-address"
+        }
+      }
+    },
+    {
+      "name": "type the address of the other computer",
+      "type": {
+        "text": "{server}"
+      }
+    },
+    {
+      "name": "connect",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-devices-connect"
+        }
+      }
+    },
+    {
+      "name": "go to the code field",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-devices-pairing-code-spoken"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "type the pairing code of the other computer",
+      "type": {
+        "text": "{server-code}",
+        "clears": true
+      }
+    },
+    {
+      "name": "see the pairing",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-devices-disconnect-spoken",
+          "args": {
+            "name": "*"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "close Settings",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see Settings closed",
+      "gone": {
+        "role": "tab",
+        "name": {
+          "id": "settings-state-other-devices"
+        }
+      }
+    },
+    {
+      "name": "go to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "#",
+            "shown": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the library of the other computer in the switcher",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken-remote",
+          "args": {
+            "name": "*",
+            "device": "*",
+            "level": {
+              "id": "server-level-read"
+            }
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see the book of the other computer",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "keep it available offline",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-available-offline"
+        }
+      }
+    },
+    {
+      "name": "see the book kept",
+      "wait": {
+        "cli": {
+          "args": [
+            "offline"
+          ],
+          "expect": [
+            {
+              "pointer": "/books/0",
+              "equals": 1
+            }
+          ]
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "close the book page",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "cut the network",
+      "cut_network": {}
+    },
+    {
+      "name": "see that the app cannot reach the other computer",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "library-unreachable",
+          "args": {
+            "name": "*"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "open the book offline",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read offline",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "Amber Coast"
+              }
+            },
+            {
+              "id": "book-action-read-spoken",
+              "args": {
+                "title": "Amber Coast"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "select the first words",
+      "select": {
+        "keys": "shift-right",
+        "times": 12
+      }
+    },
+    {
+      "name": "open the menu of the selection",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "highlight",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "reader-menu-highlight"
+        }
+      }
+    },
+    {
+      "name": "see the highlight",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "close the highlight",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the highlight closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "turn a page",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "see the place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "quit offline",
+      "quit": {}
+    },
+    {
+      "name": "start offline",
+      "start": {}
+    },
+    {
+      "name": "see that the app still cannot reach the other computer",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "library-unreachable",
+          "args": {
+            "name": "*"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "see the changes wait",
+      "see": {
+        "role": "text",
+        "name": {
+          "any": [
+            {
+              "id": "server-pending-many",
+              "args": {
+                "list": "*",
+                "name": "*"
+              }
+            },
+            {
+              "id": "server-pending-one",
+              "args": {
+                "list": "*",
+                "name": "*"
+              }
+            }
+          ]
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "restore the network",
+      "restore_network": {},
+      "limit": 90
+    },
+    {
+      "name": "see the changes sent",
+      "gone": {
+        "role": "text",
+        "name": {
+          "any": [
+            {
+              "id": "server-pending-many",
+              "args": {
+                "list": "*",
+                "name": "*"
+              }
+            },
+            {
+              "id": "server-pending-one",
+              "args": {
+                "list": "*",
+                "name": "*"
+              }
+            }
+          ]
+        }
+      },
+      "limit": 90
+    },
+    {
+      "name": "see the other computer reached again",
+      "gone": {
+        "role": "text",
+        "name": {
+          "id": "library-unreachable",
+          "args": {
+            "name": "*"
+          },
+          "part": true
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "see the queue empty",
+      "wait": {
+        "queue_empty": {}
+      },
+      "limit": 30
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "server": {
+            "args": [
+              "highlights",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/ok/0",
+                "present": true
+              },
+              {
+                "pointer": "/ok/0/text",
+                "equals": "The house ha"
+              },
+              {
+                "pointer": "/ok/0/chapter_index",
+                "equals": 0
+              },
+              {
+                "pointer": "/ok/0/anchor/start",
+                "equals": 0
+              },
+              {
+                "pointer": "/ok/0/anchor/end",
+                "equals": 12
+              },
+              {
+                "pointer": "/ok/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "queue_empty": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "during": "restore the network",
+      "when": {
+        "write": {
+          "path": "Offline"
+        }
+      },
+      "recover": [
+        {
+          "name": "see the connection after the fault",
+          "wait": {
+            "cli": {
+              "args": [
+                "status"
+              ],
+              "expect": [
+                {
+                  "pointer": "/connection/state",
+                  "equals": "connected"
+                },
+                {
+                  "pointer": "/connection/level",
+                  "equals": "reading"
+                }
+              ]
+            }
+          },
+          "limit": 60
+        },
+        {
+          "name": "see the queue empty after the fault",
+          "wait": {
+            "queue_empty": {}
+          },
+          "limit": 90
+        }
+      ],
+      "checks": [
+        {
+          "server": {
+            "args": [
+              "highlights",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/ok/0",
+                "present": true
+              },
+              {
+                "pointer": "/ok/0/text",
+                "equals": "The house ha"
+              },
+              {
+                "pointer": "/ok/0/chapter_index",
+                "equals": 0
+              },
+              {
+                "pointer": "/ok/0/anchor/start",
+                "equals": 0
+              },
+              {
+                "pointer": "/ok/0/anchor/end",
+                "equals": 12
+              },
+              {
+                "pointer": "/ok/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "queue_empty": {}
+        }
+      ]
+    }
+  }
+}

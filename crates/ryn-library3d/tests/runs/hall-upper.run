@@ -1,0 +1,37 @@
+# The grand hall, upper floor: walk and run along the gallery, turn fast, jump, glide to
+# far books on this floor and on the floor below (by the stair), take books out, and read one at a table
+# (docs/library/3d.md, "Recorded runs"). In a hall of one floor, the view "upper" does
+# not exist and the run starts at the entrance.
+start view upper
+0.00 down W
+2.00 down Shift
+5.00 up Shift
+6.00 up W
+6.00 sweep 1200 0 0.6
+6.70 sweep -1200 0 0.6
+7.40 down W Shift
+7.80 down Space
+7.90 up Space
+9.40 up W Shift
+9.40 glide 0.97
+10.20 back
+10.80 take
+11.60 back
+12.20 down S
+13.40 up S
+13.40 glide 0.2
+14.20 back
+14.80 glide 0.8
+15.60 back
+16.20 sweep 2400 0 1.0
+17.40 down W Shift
+20.40 up W Shift
+20.60 down C
+20.65 up C
+21.60 down V
+21.65 up V
+22.60 down W
+22.80 up W
+23.40 glide 0.6
+24.20 read
+33.20 end

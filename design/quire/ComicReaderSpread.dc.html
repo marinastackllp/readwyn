@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comic · a double-page spread</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.cpg{flex:1 1 auto;position:relative;min-height:0;overflow:hidden}
+.cfit{position:absolute;top:16px;bottom:16px;left:72px;right:72px;display:flex;justify-content:center;align-items:center}
+.cfit.one{left:24px;right:24px}
+.cpair{height:100%;display:flex;position:relative;box-shadow:var(--sh-page)}
+.cpair > svg{height:100%;width:auto;aspect-ratio:2/3;display:block;flex:none}
+.cpair > svg.wide{aspect-ratio:4/3}
+.cpair .spine{position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(50% - 16px),var(--spine) 50%,transparent calc(50% + 16px));pointer-events:none}
+.cblank{height:100%;aspect-ratio:2/3;flex:none;background:var(--well);box-shadow:inset 0 0 0 1px var(--ctrl-line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:24px}
+.cblank svg{color:var(--icon);margin-bottom:8px}
+.cwide{position:absolute;top:16px;left:72px;right:72px;box-shadow:var(--sh-page)}
+.cwide > svg{display:block;width:100%;height:auto}
+.czoom{position:absolute;top:16px;left:50%;height:calc((100% - 32px) * 1.5);transform:translateX(-50%);display:flex;box-shadow:var(--sh-page)}
+.czoom > svg{height:100%;width:auto;aspect-ratio:2/3;display:block;flex:none}
+.czoom .spine{position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(50% - 16px),var(--spine) 50%,transparent calc(50% + 16px));pointer-events:none}
+.sbar{position:absolute;border-radius:3px;background:var(--reader-ink-2);box-shadow:0 0 0 1px var(--reader-page);z-index:2}
+.sbar.v{right:3px;top:3px;width:6px}
+.sbar.h{bottom:3px;height:6px}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="ComicBook.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>The Lantern Keeper #1</a>
+    <div class="ttl"><span class="sm muted">The Lantern Keeper · #1</span></div>
+    <span class="grow"></span>
+    <div class="seg" role="group" aria-label="Fit" style="margin-left: 8px;"><a class="on" aria-current="true" href="ComicReader.dc.html">Fit page</a><a href="ComicReaderFitWidth.dc.html">Fit width</a></div>
+    <a class="btn btn-plain" href="ComicReaderBookmarks.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Bookmarks</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+  <div class="cpg">
+    <button class="turn" style="left: 16px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: 16px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <div class="cfit"><div class="cpair"><svg class="wide" viewBox="0 0 800 600" role="img" aria-label="Pages 14 and 15, a double-page spread" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="lk14-p0"><rect width="760" height="400"/></clipPath><clipPath id="lk14-p1"><rect width="245" height="140"/></clipPath><clipPath id="lk14-p2"><rect width="250" height="140"/></clipPath><clipPath id="lk14-p3"><rect width="245" height="140"/></clipPath></defs><rect width="800" height="600" fill="#ffffff"/><g transform="translate(20 20)"><g clip-path="url(#lk14-p0)"><rect width="760" height="400" fill="#2f3a52"/><circle cx="136.8" cy="88.0" r="36.0" fill="#f1e6c2"/><rect y="248.0" width="760" height="152.0" fill="#46557a"/><path d="M0 280.0q95.0 -6 190.0 0t190.0 0t190.0 0t190.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M0 294.0q95.0 -6 190.0 0t190.0 0t190.0 0t190.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M0 308.0q95.0 -6 190.0 0t190.0 0t190.0 0t190.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M471.2 400L547.2 256.0H760V400z" fill="#3a3f4a"/><path d="M638.4 167.0L378.4 114.0V214.0z" fill="#e8c46a" opacity=".45"/><path d="M624.4 264.0L629.4 174.0H647.4L652.4 264.0z" fill="#f4f1ea"/><path d="M626.0 234.0H650.8L650.0 219.0H626.8z" fill="#c0665a"/><path d="M627.8 202.0H649.0L648.4 189.0H628.4z" fill="#c0665a"/><rect x="630.4" y="160.0" width="16.0" height="14.0" fill="#e8c46a"/><path d="M627.4 160.0L638.4 148.0L649.4 160.0z" fill="#2f3a52"/></g><rect width="760" height="400" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(20 430)"><g clip-path="url(#lk14-p1)"><rect width="245" height="140" fill="#d79a7a"/><rect x="67.1" y="116.5" width="110.9" height="50.4" rx="20.2" fill="#5f6f86"/><circle cx="122.5" cy="81.2" r="50.4" fill="#e9c9a8"/><path d="M72.1 76.2a50.4 50.4 0 0 1 100.8 0q-25.2 -22.7 -50.4 -15.1q-25.2 7.6 -50.4 15.1z" fill="#4a3b33"/><circle cx="104.9" cy="87.2" r="4.0" fill="#141414"/><circle cx="140.1" cy="87.2" r="4.0" fill="#141414"/><path d="M112.4 106.4q10.1 6.0 20.2 0" fill="none" stroke="#141414" stroke-width="2"/></g><rect width="245" height="140" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(275 430)"><g clip-path="url(#lk14-p2)"><rect width="250" height="140" fill="#d79a7a"/><rect y="84.0" width="250" height="56.0" fill="#b97c6b"/><path d="M0 100.8q31.2 -6 62.5 0t62.5 0t62.5 0t62.5 0" fill="none" stroke="#9d6658" stroke-width="2"/><path d="M0 116.8q31.2 -6 62.5 0t62.5 0t62.5 0t62.5 0" fill="none" stroke="#9d6658" stroke-width="2"/><path d="M60.0 92.4H140.0L127.5 106.4H72.5z" fill="#a9805f"/><path d="M100.0 92.4V33.6L135.0 86.8z" fill="#f4f1ea"/><path d="M100.0 92.4V33.6" stroke="#5a4636" stroke-width="2"/></g><rect width="250" height="140" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(535 430)"><g clip-path="url(#lk14-p3)"><rect width="245" height="140" fill="#2f3a52"/><path d="M122.5 72.8L206.5 72.8" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L181.9 132.2" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L122.5 156.8" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L63.1 132.2" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L38.5 72.8" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L63.1 13.4" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L122.5 -11.2" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M122.5 72.8L181.9 13.4" stroke="#e8c46a" stroke-width="5" opacity=".7"/><circle cx="122.5" cy="72.8" r="36.4" fill="#e8c46a" opacity=".5"/><circle cx="122.5" cy="72.8" r="28.0" fill="#f6dc8e"/><rect x="91.7" y="30.8" width="61.6" height="8.4" fill="#3a3f4a"/><rect x="91.7" y="106.4" width="61.6" height="8.4" fill="#3a3f4a"/></g><rect width="245" height="140" fill="none" stroke="#141414" stroke-width="3"/></g><rect x="36" y="36" width="220" height="34" fill="#f3e7b9" stroke="#141414" stroke-width="2"/><text x="44" y="51" font-family="Geist, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing=".3" fill="#141414">THE LIGHT CAME BACK</text><text x="44" y="64" font-family="Geist, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing=".3" fill="#141414">AT A QUARTER PAST ONE.</text><path d="M306.0 139.6L380.0 190.0L344.4 142.4z" fill="#ffffff" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><ellipse cx="330.0" cy="120.0" rx="96.0" ry="28.0" fill="#ffffff" stroke="#141414" stroke-width="2"/><path d="M308.0 138.6L342.4 141.4" stroke="#ffffff" stroke-width="4"/><text x="330.0" y="117.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">THERE! THE LAMP!</text><text x="330.0" y="131.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">THE LAMP IS LIT!</text><path d="M132.5 485.4L160.0 520.0L160.5 487.6z" fill="#ffffff" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><ellipse cx="150.0" cy="470.0" rx="70.0" ry="22.0" fill="#ffffff" stroke="#141414" stroke-width="2"/><path d="M134.5 484.4L158.5 486.6" stroke="#ffffff" stroke-width="4"/><text x="150.0" y="474.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">WE SEE IT!</text><text x="400" y="589" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" fill="#555555">14</text></svg></div></div>
+  </div>
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in the comic" aria-valuenow="54" aria-valuemin="0" aria-valuemax="100"><i style="width: 54%;"></i><span class="thumb" style="left: 54%;"></span></div>
+    <div class="ln"><span>p. 14 of 24</span><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">54%</span><span class="grow"></span><span>5 min left</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

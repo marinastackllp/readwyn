@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Finder · Quick Look of a book file</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>body{margin:0}.desk{align-items:center}
+.ql{width:720px;background:var(--win);border-radius:12px;box-shadow:0 40px 90px -30px rgba(13,16,23,.5),0 0 0 1px rgba(13,16,23,.1);overflow:hidden}
+.ql-t{height:44px;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;background:var(--side);border-bottom:1px solid var(--line)}
+.ql-c{width:14px;height:14px;display:block;color:var(--ink-2);flex:none}
+.ql-t .qn{font-weight:600;white-space:nowrap;margin-left:6px}
+.ql-s{width:16px;height:16px;display:block;color:var(--ink-2);flex:none;margin-right:16px}
+.ql-o{height:24px;padding:0 12px;border-radius:12px;background:var(--seg);color:var(--ink);font-size:12.5px;line-height:24px;white-space:nowrap}
+.ql-b{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;padding:28px}
+.ql-m{display:grid;grid-template-columns:72px minmax(0,1fr);row-gap:4px;column-gap:10px;font-size:12.5px;line-height:18px}
+.ql-m span:nth-child(odd){color:var(--ink-2)}
+.ql-x{font-family:Literata,Georgia,serif;font-size:15px;line-height:24px;color:var(--ink-2);margin:0;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="ql" role="dialog" aria-label="Quick Look">
+    <div class="ql-t"><svg class="ql-c" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="currentColor"/><path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="var(--side)" stroke-width="1.5" stroke-linecap="round"/></svg><svg class="ql-c" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="currentColor"/><path d="M4 10l6-6M4.5 6.5v3h3M9.5 7.5v-3h-3" fill="none" stroke="var(--side)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="qn">Middlemarch.epub</span><span class="grow"></span><svg class="ql-s" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5H3.5v7h9v-7H11M8 10V2M5.5 4.5L8 2l2.5 2.5"/></svg><span class="ql-o">Open with Readwyn</span></div>
+    <div class="ql-b">
+      <div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"></div>
+      <div style="display: flex; flex-direction: column; gap: 14px; min-width: 0;">
+        <div><div class="btitle" style="font-size: 26px; line-height: 32px;">Middlemarch</div><div class="muted">George Eliot</div></div>
+        <div class="ql-m"><span>Format</span><span>EPUB · 1.8 MB</span><span>Length</span><span>About 220,000 words</span><span>Language</span><span>English</span><span>Publisher</span><span>W. W. Norton</span></div>
+        <p class="ql-x">Who that cares much to know the history of man, and how the mysterious mixture behaves under the varying experiments of Time, has not dwelt, at least briefly, on the life of Saint Theresa, has not smiled with some gentleness at the thought of the little girl walking forth one morning hand-in-hand with her still smaller brother, to go and seek martyrdom in the country of the Moors?</p>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

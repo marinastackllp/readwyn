@@ -1,0 +1,28 @@
+[package]
+name = "ryn-ax-probe"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "ryn_ax_probe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ryn-ax-probe"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# AT-SPI on the accessibility bus.
+zbus.workspace = true
+serde.workspace = true
+# The window of the app comes to the front before a key, and the image of the screen. The
+# version of GPUI, so the lock file gains no crate.
+x11rb = { version = "0.13.1", default-features = false }
+
+[lints]
+workspace = true

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D library · Walk with the keyboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The 3D library walked with the keyboard (docs/library/3d.md). Left: as it is. Right: with
+     "Stronger contrast" on. The book in front has an outline round its spine that the renderer draws in the scene:
+     3 px of accent-line, 2 px off the spine; with Stronger contrast 4 px, with a 2 px black line inside it and a 2 px
+     white halo outside it, so it shows on a light and on a dark spine. No crosshair while the keyboard moves.
+     The caption at the bottom says where the user is: "<room> · <section> · bay <letter> · shelf <n> · book <n> of <count> — <title>,
+     by <author>" (the screen reader hears the same words), and the key hints under it. It stays while the user moves
+     with the keyboard, and goes when the user moves with the mouse. With Stronger contrast, the HUD panels have a
+     1.5 px line of the ink colour and the secondary text is the ink colour. The title, the author, and the place are
+     samples. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.pair{display:flex;gap:80px;align-items:flex-start;width:2640px}
+.pair > .win{width:1280px;flex:none;min-height:800px;height:800px;overflow:hidden}
+.pair > .win{flex-wrap:nowrap}
+.win.l3d{display:block;overflow:hidden;height:800px;min-height:0;background:#cfc5b6;position:relative}
+.l3d .crop{position:absolute;inset:0;overflow:hidden}
+.l3d .shelfimg{position:absolute;width:4267px;height:2667px;left:-2987px;top:-933px;max-width:none}
+.l3d .lights{position:absolute;left:20px;top:0;height:52px;padding-left:0;z-index:3}
+.hud{position:absolute;background:var(--panel);box-shadow:var(--sh-pop);z-index:2}
+.hud.hc{box-shadow:0 0 0 1.5px var(--ink),var(--sh-pop)}
+.hud.hc .muted,.hud.hc .tier span{color:var(--ink)}
+.l3bar{left:92px;top:9px;height:34px;display:flex;align-items:center;gap:2px;padding:0 3px;border-radius:10px}
+.l3bar .btn{height:28px;padding:0 9px;border-radius:7px}
+.l3bar .btn-ic{width:28px;padding:0}
+.l3bar .tier{display:flex;align-items:baseline;gap:7px;padding:0 10px 0 6px;white-space:nowrap}
+.l3bar .tier b{font-weight:600}
+.l3bar .tier span{font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.l3bar .vsep{margin:0 2px}
+.l3bar .kbd{margin-left:4px}
+.where{left:50%;bottom:24px;transform:translateX(-50%);border-radius:14px;padding:12px 18px 12px;display:flex;flex-direction:column;align-items:center;gap:9px;max-width:calc(100% - 48px);white-space:nowrap}
+.where .place{font-size:14.5px;line-height:21px;display:flex;align-items:baseline;gap:0}
+.where .place .dash{margin:0 8px;color:var(--ink-2)}
+.where .place b{font-family:Literata,Georgia,serif;font-weight:500}
+.where .keys{display:flex;align-items:center;gap:8px;font-size:12px;line-height:22px;color:var(--ink-2)}
+.where .keys > span{display:inline-flex;align-items:center;gap:4px}
+.where .keys .kc{margin-right:2px}
+.where .keys .ks{color:var(--ctrl-line)}
+.where.hc .keys{color:var(--ink)}
+.where.hc .kc{border-color:var(--ink)}
+/* The book in front: 3 px of accent-line round its spine. With Stronger contrast: 4 px, a 2 px black line inside,
+   and a 2 px white halo outside. */
+.kb-out{position:absolute;left:650px;top:177px;width:65px;height:458px;border-radius:3px;outline:3px solid var(--accent-line,var(--accent));outline-offset:2px;z-index:1}
+.kb-out.hc{border:2px solid #000000;outline:4px solid var(--accent-line,var(--accent));outline-offset:0;box-shadow:0 0 0 6px #ffffff}
+</style>
+</helmet>
+<div class="pair">
+<div class="win light l3d">
+  <div class="crop"><img class="shelfimg" src="/_blob/ba6e40ab9ab9993831dce67b81e950ca" alt="A shelf of the 3D library, close up"></div>
+  <div class="kb-out " aria-hidden="true"></div>
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="hud l3bar " role="toolbar" aria-label="3D library">
+    <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+    <span class="vsep" aria-hidden="true"></span>
+    <span class="tier"><b>Grand hall</b><span>10,000 books</span></span>
+    <a class="btn btn-plain" href="Library3dSearch.dc.html" aria-label="Search the library"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg><span class="kbd">/</span></a>
+    <a class="btn btn-plain btn-ic" href="Library3d.dc.html" aria-label="Show the controls" title="Show the controls"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.6c-.5.2-.8.6-.8 1.1v.3M8 11.5v.1"/></svg></a>
+  </div>
+  <div class="hud where " role="status" aria-live="polite">
+    <span class="place"><span class="muted">Room 3 · Fiction · bay C · shelf 3 · book 12 of 40</span><span class="dash">—</span><b>The Letter’s Garden</b><span>, by Ulrich Kestrel</span></span>
+    <span class="keys"><span><span class="kc">←</span><span class="kc">→</span>book</span><span class="ks">·</span><span><span class="kc">↑</span><span class="kc">↓</span>shelf</span><span class="ks">·</span><span><span class="kc">Return</span>take out</span><span class="ks">·</span><span><span class="kc">L</span>where am I</span><span class="ks">·</span><span><span class="kc">Esc</span>library</span></span>
+  </div>
+</div>
+<div class="win light l3d">
+  <div class="crop"><img class="shelfimg" src="/_blob/ba6e40ab9ab9993831dce67b81e950ca" alt="A shelf of the 3D library, close up"></div>
+  <div class="kb-out hc" aria-hidden="true"></div>
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="hud l3bar hc" role="toolbar" aria-label="3D library">
+    <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+    <span class="vsep" aria-hidden="true"></span>
+    <span class="tier"><b>Grand hall</b><span>10,000 books</span></span>
+    <a class="btn btn-plain" href="Library3dSearch.dc.html" aria-label="Search the library"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg><span class="kbd">/</span></a>
+    <a class="btn btn-plain btn-ic" href="Library3d.dc.html" aria-label="Show the controls" title="Show the controls"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.6c-.5.2-.8.6-.8 1.1v.3M8 11.5v.1"/></svg></a>
+  </div>
+  <div class="hud where hc" role="status" aria-live="polite">
+    <span class="place"><span class="muted">Room 3 · Fiction · bay C · shelf 3 · book 12 of 40</span><span class="dash">—</span><b>The Letter’s Garden</b><span>, by Ulrich Kestrel</span></span>
+    <span class="keys"><span><span class="kc">←</span><span class="kc">→</span>book</span><span class="ks">·</span><span><span class="kc">↑</span><span class="kc">↓</span>shelf</span><span class="ks">·</span><span><span class="kc">Return</span>take out</span><span class="ks">·</span><span><span class="kc">L</span>where am I</span><span class="ks">·</span><span><span class="kc">Esc</span>library</span></span>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2640,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

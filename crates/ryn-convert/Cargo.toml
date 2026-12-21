@@ -1,0 +1,38 @@
+[package]
+name = "ryn-convert"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The content type of a MOBI for a Kindle (`ryn_api::KindleContentType`), and the codes of
+# the notes of a conversion in part (`ryn_api::conversion`).
+ryn-api.workspace = true
+# The detail of a note for developers: the error of the KF8 part, of an image.
+log.workspace = true
+ryn-text.workspace = true
+# A fast scan for bytes, also in a debug build (`src/kf8.rs`).
+memchr = "2"
+ryn-formats.workspace = true
+ryn-parse.workspace = true
+flate2.workspace = true
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+ryn-hash.workspace = true
+unicode-normalization.workspace = true
+ryn-fixtures.workspace = true
+ryn-kobo.workspace = true
+ryn-reader.workspace = true
+# The CPU time of the tests with a time budget (docs/build-and-test.md, "Tests with a time budget").
+ryn-test-rules.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

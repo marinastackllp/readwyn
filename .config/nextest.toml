@@ -1,0 +1,117 @@
+# The test runs of cargo-nextest (docs/build-and-test.md, "The loops of a task").
+# nextest runs each test in its own process, and runs the tests of all binaries at one time.
+
+# The wrapper scripts (`[scripts.wrapper]`) are an experimental feature of nextest. The nextest
+# documents date them to 0.9.98; the work containers have 0.9.152, and the gate runs the wrapper
+# there (2026-12-19). The file requires that version: an older nextest gives an error, not a
+# run that skips the wrapper.
+nextest-version = { required = "0.9.152" }
+experimental = ["wrapper-scripts"]
+
+[profile.default]
+# A test that runs longer than 60 s is slow: nextest names it.
+slow-timeout = { period = "60s" }
+# Each run lists every failure, not only the first.
+fail-fast = false
+status-level = "fail"
+final-status-level = "slow"
+
+# The run in a Linux work container of the build server (`tools/readwyn-linux box cargo
+# nextest run --profile container --workspace`). The container runs as root, without a
+# desktop session, D-Bus, a keyring, voices, or a GPU, on a CPU that the other builds share. The
+# tests below need one of these things, so the container does not run them. The Mac and the
+# Linux desktop VM run them. The groups and their reasons:
+# - The tests of the 3D library that draw with the GPU: 13 binaries of the integration tests
+#   of ryn-render3d, its unit tests of `wgpu_backend::gpu`, the binary `hand` of ryn-scene3d, and
+#   four tests of its binaries `realism` and `read`. The container has no Vulkan device ("no
+#   Vulkan device (install the Mesa Vulkan drivers)", 2026-12-19). The macOS tests of
+#   `tools/repair` run them each day (the group `3d`). The other tests of the four 3D crates
+#   run in the container.
+# - The three tests of the Secret Service (`a_secret_round_trips_through_the_secret_service`,
+#   `a_secret_of_another_collection_is_found_through_the_secret_service`, and
+#   `a_locked_keyring_without_the_secret_asks_nothing_through_the_secret_service`): the
+#   container has no D-Bus session and no keyring. The desktop VM runs them
+#   (docs/platforms/linux.md).
+# - The package ryn-repo-rules: its checks list the files with `git ls-files`, and `box sync`
+#   sends the tree without `.git`. docs/process.md, "Before a commit", runs them on the host.
+# - The binary `linux` of ryn-speech: the container has no speech-dispatcher and no voices. The
+#   VM of the speech checks runs it.
+# - `a_library_of_60000_books_counts_each_range_in_less_than_100_ms`: its time budget is for
+#   the Mac. On the CPU of the server it takes longer, also alone.
+# - The rows of `ryn-convert/tests/corpus.rs` that compare with calibre or kindlegen, the corrupt
+#   KF8 combo files, the merged and split books of the corpus, and the PDF baseline of calibre
+#   (`ryn-pdf-eval/tests/pdf_corpus.rs`): they need the tools of the Mac in `.tools/` (`tools/fetch-tools`), or the corpus of the Mac.
+[profile.container]
+default-filter = """
+not (
+    (package(ryn-render3d) & binary(/^(culling|exposure|far_detail|grade|lens|light|materials|occlusion|pages|reflections|render|spine_images|spines)$/))
+  | (package(ryn-render3d) & test(/^wgpu_backend::gpu::/))
+  | binary_id(ryn-scene3d::hand)
+  | (binary_id(ryn-scene3d::realism) & test(/^(the_planks_of_the_test_are_the_planks_of_the_shader|the_floor_is_darker_at_the_foot_of_each_thing|the_edges_do_not_shimmer_in_a_slow_pan)$/))
+  | (binary_id(ryn-scene3d::read) & test(=the_seated_view_has_no_black_band_at_the_bottom))
+  | package(ryn-repo-rules)
+  | test(/through_the_secret_service$/)
+  | (package(ryn-speech) & binary(linux))
+  | test(a_library_of_60000_books_counts_each_range_in_less_than_100_ms)
+  | (package(ryn-convert) & test(/^(row_0[156789]_|row_1[134]_|row_1[5-9]_|a_combo_file_with_a_corrupt_kf8_part|corrupt_kf8_combo_epub_and_oeb_files_never_crash|merged_and_split_books_of_the_corpus|books_of_the_corpus_split_at_their_entries)/))
+  | (package(ryn-pdf-eval) & test(pdf_conversions_match_or_beat_the_calibre_baseline))
+)
+"""
+
+# The tests that check whether they run as the superuser (`libc::geteuid`, or the skip "the test
+# runs as the superuser" of `ryn_test_rules::skip`): root reads and writes a file without
+# permission, so such a test skips or checks less as root. The container starts each of them as
+# the user `nobody`, with `HOME` in the temporary folder of the run (`TEST_TMP` of
+# tools/linux-driver/src/main.rs, mode 1777). The filter names each test by its binary and its
+# path, so a test of the same name in another binary stays root. The other tests stay root:
+# some of them write into the tree. The rule
+# `each_test_that_checks_for_the_superuser_runs_as_a_normal_user` of
+# tools/repo-rules/tests/daily.rs checks that this filter names each such test.
+[scripts.wrapper.normal-user]
+command = "setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/dev/shm/readwyn-tests"
+
+[[profile.container.scripts]]
+platform = 'cfg(target_os = "linux")'
+filter = """
+  (binary_id(ryn-assets) & test(=reader_fonts::tests::a_face_in_a_folder_without_access_stops_the_list_and_the_removal))
+| (binary_id(ryn-assets) & test(=reader_fonts::tests::a_face_that_does_not_read_stops_the_removal))
+| (binary_id(ryn-client) & test(=client::client_connection_file_keeps_the_choice_tests::a_choice_of_this_mac_that_the_file_cannot_keep_changes_nothing))
+| (binary_id(ryn-client) & test(=client::client_connection_file_keeps_the_choice_tests::a_connection_that_the_file_cannot_keep_changes_nothing))
+| (binary_id(ryn-client) & test(=client::client_connection_file_keeps_the_choice_tests::a_pairing_that_the_file_cannot_keep_connects_at_the_next_try_without_a_code))
+| (binary_id(ryn-client) & test(=client::client_unread_connection_file_tests::a_connection_file_without_permission_gives_the_message_of_the_fault))
+| (binary_id(ryn-client) & test(=client::client_unread_connection_file_tests::the_choice_of_this_mac_replaces_a_connection_file_that_does_not_read))
+| (binary_id(ryn-client) & test(=device::device_kindle_check_sees_a_removed_file_tests::a_copied_sidecar_that_does_not_read_stops_the_write_back))
+| (binary_id(ryn-client) & test(=files::files_cache_keeps_no_temporary_file_tests::a_cache_that_takes_no_file_gives_the_message_of_the_fault))
+| (binary_id(ryn-client) & test(=offline::offline_queue_faults_tests::a_queue_that_does_not_read_gives_the_fault))
+| (binary_id(ryn-client) & test(=start::start_socket_owner_tests::only_a_socket_of_this_user_can_be_the_server_of_this_mac))
+| (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_book_file_without_permission_gives_its_message))
+| (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_library_does_not_open_leaves_no_library))
+| (binary_id(ryn-core::checks) & test(=import_faults::an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done))
+| (binary_id(ryn-core::checks) & test(=import_faults::a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark))
+| (binary_id(ryn-core::checks) & test(=jobs_through_the_switch::a_list_of_handed_jobs_that_neither_goes_nor_empties_shows_its_jobs_as_failed))
+| (binary_id(ryn-device) & test(=files::device_fault_tests::an_e_reader_that_takes_no_new_file_is_read_only))
+| (binary_id(ryn-device) & test(=files::device_fault_tests::an_e_reader_whose_database_takes_no_change_is_read_only))
+| (binary_id(ryn-dict) & test(=wordnet::wordnet_removal_tests::a_removal_that_cannot_rename_keeps_the_index))
+| (binary_id(ryn-host) & test(=config::tests::settings_without_access_are_not_replaced))
+| (binary_id(ryn-host) & test(=fault_probe::tests::a_file_without_the_right_to_write_is_the_fault))
+| (binary_id(ryn-host) & test(=fault_probe::tests::a_read_only_e_reader_says_so))
+| (binary_id(ryn-importer) & test(=source_faults_tests::fault_a_book_file_without_permission_gives_the_message_of_the_fault))
+| (binary_id(ryn-kindle) & test(=read_faults_tests::a_book_that_the_disk_cannot_read_stops_the_list_of_the_books))
+| (binary_id(ryn-kindle) & test(=read_faults_tests::a_calibre_list_that_the_disk_cannot_read_stops_the_list_of_the_books))
+| (binary_id(ryn-kindle) & test(=read_faults_tests::a_reading_state_that_the_disk_cannot_read_stops_the_read_of_the_state))
+| (binary_id(ryn-secrets) & test(=secrets::tests::a_secret_file_that_does_not_read_is_not_replaced))
+| (binary_id(ryn-server) & test(=server::hash_tree_errors_tests::a_file_that_does_not_read_is_an_error))
+| (binary_id(ryn-server) & test(=server::tests::a_folder_of_another_user_does_not_hold_the_socket))
+| (binary_id(ryn-server) & test(=server::tests::a_folder_of_the_user_with_a_long_path_gives_the_private_folder_in_tmp))
+| (binary_id(ryn-server) & test(=server::tests::a_folder_that_others_can_open_does_not_hold_the_socket))
+| (binary_id(ryn-server) & test(=server::tests::a_private_folder_of_the_user_holds_the_socket))
+"""
+run-wrapper = "normal-user"
+
+# A test with a time budget measures the CPU time of its work (`ryn_test_rules::cpu`), so it
+# runs beside the other tests (docs/build-and-test.md, "Tests with a time budget").
+
+# The longest tests start first, so that none of them starts at the end of the run.
+[[profile.default.overrides]]
+filter = "binary(generate) | binary_id(ryn-scene3d::dressing) | binary_id(ryn-scene3d::bases) | binary_id(ryn-scene3d::dressing_plain) | test(/every_source_epub_converts_to_mobi6|the_panel_of_a_library_of_60000_books|fuzz_scan_of_long_names_with_many_digit_runs|a_resized_book_screen_has_the_layout_of_a_new_one|the_committed_assets_are_what_the_program_makes|a_lookup_in_a_large_index_takes_a_few_milliseconds|a_save_of_1000_books_is_quick/)"
+priority = 50

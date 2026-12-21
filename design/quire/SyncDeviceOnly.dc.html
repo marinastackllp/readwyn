@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sync · Books only on the device</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.dir{display:flex;flex-direction:column;gap:14px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--win)}
+.flow{display:flex;align-items:center;gap:10px}
+.node{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni on" href="Sync.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <div style="display: flex; gap: 6px;"><a class="btn btn-sm" href="Sync.dc.html" style="flex: 1;">Review changes</a><a class="btn btn-sm btn-ic" href="LibraryDeviceMenu.dc.html" role="button" aria-haspopup="menu" aria-label="More for this device" title="More for this device"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></a></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <h1 class="h1">Sync</h1>
+      <span class="grow"></span>
+      <button class="btn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg>Eject device</button>
+    </div>
+
+    <div class="body" style="max-width: 920px; gap: 28px;">
+      <div class="well" style="display: flex; align-items: center; gap: 24px; padding: 20px 24px;">
+        <svg width="66" height="92" viewBox="-3 -3 118.0 165.0" aria-hidden="true"><rect x="0" y="0" width="112" height="159" rx="7" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 3.4;"/><rect x="10.3" y="16.3" width="91.4" height="121.9" rx="1.2" style="fill: var(--win);"/><rect x="20.3" y="28.5" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="36.1" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="43.6" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="51.2" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="58.7" width="39.2" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="66.3" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="73.9" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="81.4" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="89.0" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="96.5" width="39.2" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="104.1" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/><rect x="20.3" y="111.7" width="71.3" height="2.4" rx="0.5" style="fill: var(--line);"/></svg>
+        <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1;">
+          <span style="font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.01em;">Kobo Clara 2E</span>
+          <span style="display: inline-flex; align-items: center; gap: 7px; font-weight: 500;" class="pos"><span class="live"></span>Connected over USB</span>
+          <span class="sm muted">34 books on the device · 11.2 GB free · firmware 4.41 · syncing since 14 Mar 2024</span>
+        </div>
+        <a class="btn btn-sm btn-plain" href="SyncRename.dc.html" style="margin-left: auto;">Rename…</a>
+      </div>
+
+      <section style="display: flex; flex-direction: column; gap: 12px;" aria-label="Choose what to sync">
+        <div style="display: flex; flex-direction: column; gap: 2px;"><span style="display: flex; align-items: center; gap: 8px;"><h2 class="h2">Choose what to sync</h2><span class="pill" style="height: 20px; font-size: 11px;">Experimental</span></span><span class="sm muted">Run either direction first, or only one. You see every change before anything is written.</span></div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px;">
+          <div class="dir">
+            <div class="flow" aria-hidden="true">
+              <span class="node" style="background: var(--well); border: 1px solid var(--line);"><svg width="16" height="20" viewBox="0 0 16 20"><rect x="1" y="1" width="14" height="18" rx="2.5" style="fill: none; stroke: var(--ink-2); stroke-width: 1.5;"/></svg></span>
+              <svg width="28" height="12" viewBox="0 0 28 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color: var(--ink-2);"><path d="M1 6h25M21 1.5L26 6l-5 4.5"/></svg>
+              <span class="node" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="11" height="18"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px;"><b style="font-weight: 600; font-size: 15px;">Device → Readwyn</b><span class="sm muted">Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into Home library.</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;"><span class="sm tnum"><b style="font-weight: 600;">8 changes</b> <span class="muted">in 3 books</span></span><span class="grow"></span><a class="btn" href="SyncReview.dc.html">Review 8 changes</a></div>
+          </div>
+          <div class="dir">
+            <div class="flow" aria-hidden="true">
+              <span class="node" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="11" height="18"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+              <svg width="28" height="12" viewBox="0 0 28 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color: var(--ink-2);"><path d="M1 6h25M21 1.5L26 6l-5 4.5"/></svg>
+              <span class="node" style="background: var(--well); border: 1px solid var(--line);"><svg width="16" height="20" viewBox="0 0 16 20"><rect x="1" y="1" width="14" height="18" rx="2.5" style="fill: none; stroke: var(--ink-2); stroke-width: 1.5;"/></svg></span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px;"><b style="font-weight: 600; font-size: 15px;">Readwyn → Device</b><span class="sm muted">Send progress, status, rating, time read, highlights, notes, shelves and My Words from Home library to the Kobo.</span></div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;"><span class="sm tnum"><b style="font-weight: 600;">5 changes</b> <span class="muted">in 4 books</span></span><span class="grow"></span><a class="btn" href="SyncReviewTo.dc.html">Review 5 changes</a></div>
+          </div>
+        </div>
+        <div class="notice info"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.8v.2"/></svg><div class="tx"><span>Where the two differ, the target takes the source’s value.</span><span class="sm muted">So the order matters: after you apply one direction, the other counts its changes again.</span></div></div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px;" aria-label="Books only on the device">
+        <div class="card">
+          <div class="row"><div class="tx"><span><b style="font-weight: 600;">3 books</b> on Kobo Clara 2E are not in Home library</span><span class="sm muted">Sync skips them. A sync never adds or removes books on the device: send or remove a book from its book page.</span></div><a class="btn btn-sm" href="Sync.dc.html">Hide<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9.5L8 6l3.5 3.5"/></svg></a></div>
+          <div class="row"><span style="width: 30px; height: 44px; border-radius: 3px; background: var(--well); border: 1px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--ink-2); flex: none;">T</span><div class="tx"><span>The Kobo Store sampler</span><span class="sm muted">Rakuten Kobo</span></div><span class="sm muted tnum">KEPUB · 0.4 MB · not opened</span></div>
+          <div class="row"><span style="width: 30px; height: 44px; border-radius: 3px; background: var(--well); border: 1px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--ink-2); flex: none;">E</span><div class="tx"><span>Emma</span><span class="sm muted">Jane Austen</span></div><span class="sm muted tnum">KEPUB · 1.1 MB · 62% read on the device</span></div>
+          <div class="row"><span style="width: 30px; height: 44px; border-radius: 3px; background: var(--well); border: 1px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--ink-2); flex: none;">D</span><div class="tx"><span>Daniel Deronda</span><span class="sm muted">George Eliot</span></div><span class="sm muted tnum">EPUB · 2.0 MB · not opened</span></div>
+          <div class="row"><span class="sm muted">To keep one in Readwyn, add its file with Add books. The next sync then covers it.</span></div>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px;" aria-label="Options">
+        <h2 class="h2">Options for this device</h2>
+        <div class="card">
+          <div class="row"><div class="tx"><span>Convert EPUB to KEPUB when sending</span><span class="sm muted">Kobo’s own format: better page numbers and reading statistics. The text stays the same.</span></div><button class="sw" role="switch" aria-checked="true" aria-label="Convert EPUB to KEPUB when sending"><span></span></button></div>
+          <div class="row"><div class="tx"><span>Keep finished books</span><span class="sm muted">Device → Readwyn does not change the status, progress or time read of a book that is 100% read in Readwyn.</span></div><button class="sw" role="switch" aria-checked="true" aria-label="Keep finished books"><span></span></button></div>
+          <div class="row"><div class="tx"><span>Merge highlights, notes and words</span><span class="sm muted">Off replaces them, so each book on the target ends up exactly like the source.</span></div><button class="sw" role="switch" aria-checked="true" aria-label="Merge highlights, notes and words"><span></span></button></div>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px;" aria-label="Reading services">
+        <h2 class="h2">Reading services</h2>
+        <div class="card">
+          <div class="row"><span class="node" style="width: 30px; height: 30px; border-radius: 8px; background: var(--well); font-weight: 700; color: var(--ink-2);">g</span><div class="tx"><span>Goodreads</span><span class="sm muted">Shelves, ratings, reviews and dates read · last synced yesterday</span></div><button class="btn btn-sm btn-plain">Disconnect…</button><button class="btn btn-sm">Readwyn ⇄ Goodreads</button></div>        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column; gap: 10px;" aria-label="Recent syncs">
+        <h2 class="h2">Recent syncs</h2>
+        <div class="card">
+          <div class="row"><span class="sm muted tnum" style="width: 120px;">Today, 09:12</span><div class="tx"><span>Readwyn → Device</span></div><span class="sm muted tnum">11 changes applied</span></div>
+          <div class="row"><span class="sm muted tnum" style="width: 120px;">Today, 09:10</span><div class="tx"><span>Device → Readwyn</span></div><span class="sm muted tnum">4 changes applied · 1 left out</span></div>
+          <div class="row"><span class="sm muted tnum" style="width: 120px;">12 Oct</span><div class="tx"><span>Readwyn ⇄ Goodreads</span></div><span class="sm muted tnum">2 shelves, 1 review</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1570}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Before a removal (0); an update (1) keeps the servers running.
+#UNITS#
+if [ "$1" -eq 0 ]; then
+    stop_units
+fi

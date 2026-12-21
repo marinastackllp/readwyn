@@ -1,0 +1,234 @@
+mod common;
+
+use common::{full_spec, long_spec, tamil_spec, write_temp};
+use ryn_api::Format;
+use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
+use ryn_formats::{FormatError, extract_text, read_metadata, word_count};
+
+const COMPRESSIONS: [MobiCompression; 2] = [MobiCompression::None, MobiCompression::PalmDoc];
+
+fn record0_offset(bytes: &[u8]) -> usize {
+    u32::from_be_bytes(bytes[78..82].try_into().unwrap()) as usize
+}
+
+fn patch_exth_type(bytes: &mut [u8], from: u32, to: u32) {
+    let start = record0_offset(bytes);
+    let exth = start
+        + bytes[start..]
+            .windows(4)
+            .position(|w| w == b"EXTH")
+            .expect("an EXTH header");
+    let mut at = exth + 12;
+    loop {
+        let kind = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        let len = u32::from_be_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+        if kind == from {
+            bytes[at..at + 4].copy_from_slice(&to.to_be_bytes());
+            return;
+        }
+        at += len;
+    }
+}
+
+fn joined_paragraphs(spec: &BookSpec) -> String {
+    let paragraphs: Vec<&str> = spec.chapters.iter().flatten().map(String::as_str).collect();
+    paragraphs.join("\n")
+}
+
+#[test]
+fn reads_mobi_metadata() {
+    let spec = full_spec();
+    for compression in COMPRESSIONS {
+        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
+        let meta = read_metadata(&path, Format::Mobi).unwrap();
+        assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
+        assert_eq!(meta.authors, vec!["Ursula K. Le Guin", "Second Author"]);
+        assert_eq!(meta.languages, vec!["en"]);
+        assert_eq!(
+            meta.identifiers.get("isbn").map(String::as_str),
+            Some("9780306406157")
+        );
+        assert_eq!(
+            meta.description.as_deref(),
+            Some("A story about Gethen & its people.")
+        );
+        assert_eq!(meta.publisher.as_deref(), Some("Ace Books"));
+        assert_eq!(meta.pubdate.as_deref(), Some("1969-03-01"));
+        assert_eq!(meta.subjects, vec!["Science Fiction", "Classics"]);
+        assert_eq!(meta.series, None);
+        let cover = meta.cover.expect("a cover");
+        assert_eq!(Some(cover.bytes), spec.cover);
+        assert_eq!(cover.extension, "jpg");
+    }
+}
+
+#[test]
+fn extracts_mobi_text() {
+    let spec = full_spec();
+    for compression in COMPRESSIONS {
+        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
+        assert_eq!(
+            extract_text(&path, Format::Mobi).unwrap(),
+            joined_paragraphs(&spec)
+        );
+    }
+}
+
+#[test]
+fn keeps_tamil_unicode_in_mobi() {
+    let spec = tamil_spec();
+    for compression in COMPRESSIONS {
+        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
+        let meta = read_metadata(&path, Format::Mobi).unwrap();
+        assert_eq!(meta.title.as_deref(), Some("அறம்"));
+        assert_eq!(meta.authors, vec!["ஜெயமோகன்"]);
+        assert_eq!(meta.languages, vec!["ta"]);
+        assert_eq!(
+            extract_text(&path, Format::Mobi).unwrap(),
+            joined_paragraphs(&spec)
+        );
+        assert_eq!(word_count(&path, Format::Mobi).unwrap(), spec.word_count());
+    }
+}
+
+#[test]
+fn mobi_word_count_matches_the_spec_across_records() {
+    let spec = long_spec();
+    for compression in COMPRESSIONS {
+        let bytes = mobi(&spec, compression);
+        let start = record0_offset(&bytes);
+        let text_records = u16::from_be_bytes([bytes[start + 8], bytes[start + 9]]);
+        assert!(text_records > 3, "the text spans several records");
+        let (_dir, path) = write_temp("book.mobi", &bytes);
+        assert_eq!(word_count(&path, Format::Mobi).unwrap(), spec.word_count());
+    }
+}
+
+#[test]
+fn a_long_tamil_mobi_survives_record_boundaries() {
+    let mut spec = tamil_spec();
+    spec.chapters = vec![ryn_fixtures::books::paragraphs(200, 15, "அறம்")];
+    for compression in COMPRESSIONS {
+        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
+        let text = extract_text(&path, Format::Mobi).unwrap();
+        assert_eq!(text, joined_paragraphs(&spec));
+        assert!(!text.contains('\u{FFFD}'));
+    }
+}
+
+#[test]
+fn title_falls_back_to_the_full_name() {
+    let mut bytes = mobi(&full_spec(), MobiCompression::PalmDoc);
+    patch_exth_type(&mut bytes, 503, 999);
+    let (_dir, path) = write_temp("book.mobi", &bytes);
+    let meta = read_metadata(&path, Format::Mobi).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
+}
+
+#[test]
+fn cover_falls_back_to_the_thumbnail() {
+    let spec = full_spec();
+    let mut bytes = mobi(&spec, MobiCompression::None);
+    patch_exth_type(&mut bytes, 201, 202);
+    let (_dir, path) = write_temp("book.mobi", &bytes);
+    let meta = read_metadata(&path, Format::Mobi).unwrap();
+    assert_eq!(meta.cover.map(|c| c.bytes), spec.cover);
+}
+
+#[test]
+fn huff_cdic_text_is_unsupported_but_metadata_works() {
+    let mut bytes = mobi(&full_spec(), MobiCompression::PalmDoc);
+    let start = record0_offset(&bytes);
+    bytes[start..start + 2].copy_from_slice(&17480u16.to_be_bytes());
+    let (_dir, path) = write_temp("book.mobi", &bytes);
+    assert!(matches!(
+        extract_text(&path, Format::Mobi),
+        Err(FormatError::Unsupported(_))
+    ));
+    let meta = read_metadata(&path, Format::Mobi).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
+}
+
+#[test]
+fn a_file_that_is_not_mobi_is_malformed() {
+    let (_dir, path) = write_temp("book.mobi", &[0u8; 200]);
+    assert!(matches!(
+        read_metadata(&path, Format::Mobi),
+        Err(FormatError::Malformed(_))
+    ));
+}
+
+/// The bytes of a Palm database of type `kind` with `records`, without a padding.
+fn palm(kind: &[u8; 8], records: &[&[u8]]) -> Vec<u8> {
+    let mut out = vec![0u8; 78];
+    out[..4].copy_from_slice(b"Palm");
+    out[60..68].copy_from_slice(kind);
+    out[76..78].copy_from_slice(&(records.len() as u16).to_be_bytes());
+    let mut offset = 78 + records.len() * 8;
+    for record in records {
+        out.extend((offset as u32).to_be_bytes());
+        out.extend([0; 4]);
+        offset += record.len();
+    }
+    for record in records {
+        out.extend(*record);
+    }
+    out
+}
+
+fn error_of(bytes: &[u8]) -> String {
+    let (_dir, path) = write_temp("book.mobi", bytes);
+    read_metadata(&path, Format::Mobi).unwrap_err().to_string()
+}
+
+#[test]
+fn a_broken_palm_database_is_refused_with_its_reason() {
+    assert!(error_of(&[0; 77]).contains("the file is shorter than a PalmDB header"));
+    // The type comes before the record list.
+    let mut bytes = palm(b"OTHERXXX", &[]);
+    assert!(error_of(&bytes).contains("no BOOKMOBI or TEXtREAd type"));
+    bytes[60..68].copy_from_slice(b"BOOKMOBI");
+    assert!(error_of(&bytes).contains("the PalmDB has no records"));
+    bytes[76..78].copy_from_slice(&2u16.to_be_bytes());
+    assert!(error_of(&bytes).contains("the record list is truncated"));
+    let mut bytes = palm(b"BOOKMOBI", &[&[0; 16], &[0; 16]]);
+    bytes[86..90].copy_from_slice(&9999u32.to_be_bytes());
+    assert!(error_of(&bytes).contains("a record offset is out of order or past the end"));
+    assert!(
+        error_of(&palm(b"BOOKMOBI", &[&[0; 15]]))
+            .contains("record 0 is shorter than a PalmDOC header")
+    );
+    let mut record0 = vec![0u8; 20];
+    record0[16..20].copy_from_slice(b"MOBI");
+    assert!(error_of(&palm(b"BOOKMOBI", &[&record0])).contains("the MOBI header is truncated"));
+}
+
+#[test]
+fn exth_flags_with_all_bits_set_still_give_the_metadata_of_a_book() {
+    let mut record0 = vec![0u8; 16 + 232];
+    record0[16..20].copy_from_slice(b"MOBI");
+    record0[20..24].copy_from_slice(&232u32.to_be_bytes());
+    record0[0x80..0x84].copy_from_slice(&u32::MAX.to_be_bytes());
+    record0.extend(b"EXTH");
+    record0.extend(25u32.to_be_bytes());
+    record0.extend(1u32.to_be_bytes());
+    record0.extend(100u32.to_be_bytes());
+    record0.extend(13u32.to_be_bytes());
+    record0.extend(b"Hello");
+    let (_dir, path) = write_temp("book.mobi", &palm(b"BOOKMOBI", &[&record0]));
+    let meta = read_metadata(&path, Format::Mobi).unwrap();
+    assert_eq!(meta.authors, ["Hello"]);
+}
+
+#[test]
+fn the_markup_of_a_mobi_keeps_its_tags_and_its_text() {
+    let spec = full_spec();
+    for compression in COMPRESSIONS {
+        let (_dir, path) = write_temp("book.mobi", &mobi(&spec, compression));
+        let markup = ryn_formats::mobi_markup(&path).unwrap();
+        assert!(markup.contains("<p"), "the markup keeps its tags");
+        let text = extract_text(&path, Format::Mobi).unwrap();
+        let first = text.split_whitespace().next().unwrap();
+        assert!(markup.contains(first), "the markup holds the text");
+    }
+}

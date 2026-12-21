@@ -1,0 +1,64 @@
+[package]
+name = "ryn-journeys"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ryn-journeys"
+path = "src/main.rs"
+
+[dependencies]
+# The root of the repository of the run, not of the build.
+ryn-test-rules.workspace = true
+# The calls of the incus client of the host role on Linux (tools/incus).
+ryn-incus.workspace = true
+# The tree of the app, its actions, and the keys (tools/ax-probe).
+ryn-ax-probe.workspace = true
+# The books of a journey.
+ryn-fixtures.workspace = true
+# The check of the files: the log lines with their CRC-32 and the blobs with their hash.
+ryn-store.workspace = true
+# The names of the controls: a message ID in the language of the journey.
+ryn-text.workspace = true
+# The one home of a child program with a deadline (`ryn_api::child::run`): readwyn-cli,
+# incus, orchard, and the guest.
+ryn-api.workspace = true
+# The check of a black screen of the session (`ryn_vnc::framebuffer::shows_no_window`).
+ryn-vnc.workspace = true
+image.workspace = true
+# The faults D and N: the fill of the small disk (`fallocate`, `F_PREALLOCATE`), its free
+# space (`statvfs`), and the user of the guest.
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The check `device_sql`: the database of the e-reader, read-only (`src/device/sql.rs`).
+rusqlite.workspace = true
+# The read of a database of the e-reader that changes no file of it
+# (`ryn_device::database::open_for_reading`), and the paths of the files of a Kobo and a
+# Kindle (`ryn_kobo::files`, `ryn_kindle::vocab`).
+ryn-device.workspace = true
+ryn-kobo.workspace = true
+ryn-kindle.workspace = true
+# The function `whole_book` of `device_sql`: the one reader of a Palm database
+# (`ryn_formats::palm`) and the ZIP of an EPUB.
+ryn-formats.workspace = true
+zip.workspace = true
+# The octal escapes of the fields of `/proc/self/mountinfo` (`ryn_parse::mountinfo`).
+ryn-parse.workspace = true
+# The meaning of the exit status of `dc-lease` (`ryn_land::lease`, on each system), and on
+# Unix the signals, the wait of a hold, and the limits of a build in the macOS VM.
+ryn-land.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The screenshot: `xwd` of the VM gives the pixels, and the record keeps a PNG.
+png.workspace = true
+
+[dev-dependencies]
+# The hash of the sample blobs.
+ryn-hash.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

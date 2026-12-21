@@ -1,0 +1,6 @@
+{#- Before the first paint: the class "moving" turns on the motion of story.css, "still" keeps
+    every element in place (reduced motion). On the landing page (`story`), "staged" also sets
+    the stage of the story before the first paint, so the window does not jump when story.js
+    starts. Without JavaScript, the page has none of the classes and shows each step as a plain
+    section. -#}
+<script>(function(c){var m=matchMedia("(prefers-reduced-motion: reduce)").matches;c.add(m?"still":"moving");{% if story | default(value=false) %}if(!m)c.add("staged");{% endif %}})(document.documentElement.classList)</script>

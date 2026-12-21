@@ -1,0 +1,14 @@
+# The signs and the directories (gallery library and grand hall): the camera stands in
+# front of a sign or a line of a directory, a click with the crosshair falls on it, and
+# the user glides to its room or run. The log of the app names each sign, line, and
+# place (`tools/readwyn-vm 3d-runs`, RUNS=signs:10000).
+start entrance
+0.50 aim sign 0.3
+0.50 click
+1.50 aim line 0.5
+1.50 click
+2.50 aim sign 0.9
+2.50 click
+3.50 aim line 1
+3.50 click
+4.50 end

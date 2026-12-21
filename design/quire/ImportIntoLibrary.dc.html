@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Import into a library with books</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.keep{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px}
+.keep span{display:flex;align-items:center;gap:8px;font-size:13px}
+.keep svg{color:var(--positive);flex:none}
+.books{border:1px solid var(--line);border-radius:10px;max-height:350px;overflow:auto;margin-top:8px}
+.books .bk{display:flex;align-items:flex-start;gap:10px;height:50px;box-sizing:border-box;padding:6px 12px;cursor:pointer}
+.books .bk.new{background:var(--accent-wash)}
+.books .bk .cb{margin-top:2px}
+.books .bk .tx{display:flex;flex-direction:column;min-width:0}
+.books .bk .tx b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.books .hd{height:50px;box-sizing:border-box;display:flex;align-items:flex-end;padding:0 12px 8px;border-top:1px solid var(--line);font-weight:600}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">88</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="SyncNoDevice.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main" aria-hidden="true">
+    <div class="tb">
+      <h1 class="h1">Library</h1>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+      <span class="split"><a class="btn btn-primary" href="LibraryDrop.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</a><a class="btn btn-primary btn-ic" href="LibraryAddMenu.dc.html" aria-label="More ways to add books" title="More ways to add books" aria-haspopup="menu"><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a></span>
+    </div>
+    <div class="body" style="gap: 20px;">
+      <div class="grid">
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"></div><div class="bar"><i style="width: 22%;"></i></div><b>Middlemarch</b><span class="au">George Eliot</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt="Persuasion cover"></div><b>Persuasion</b><span class="au">Jane Austen</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt="Piranesi cover"></div><b>Piranesi</b><span class="au">Susanna Clarke</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt="Klara and the Sun cover"></div><b>Klara and the Sun</b><span class="au">Kazuo Ishiguro</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt="Frankenstein cover"></div><b>Frankenstein</b><span class="au">Mary Shelley</span></a>
+        <a class="tile" href="Book.dc.html"><div class="cover"><img src="/_blob/ad9e50c620ef9c68d15cca9b55e53f9c" alt="Jane Eyre cover"></div><b>Jane Eyre</b><span class="au">Charlotte Brontë</span></a>
+      </div>
+    </div>
+  </div>
+  <div class="scrim">
+    <div class="sheet" style="width: 600px;" role="dialog" aria-modal="true" aria-label="Import from calibre">
+      <div class="sh-h"><div class="tx"><span class="sh-t">Import from calibre</span><span class="sm muted">Readwyn copies your calibre library once. calibre stays exactly as it is.</span></div></div>
+      <div class="sh-b" style="gap: 20px;">
+        <div class="fld">
+          <span class="lbl">calibre library</span>
+          <div style="display: flex; gap: 8px;"><div class="inp tnum" style="flex: 1;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.4 1.5h5.6a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>/Users/sid/Calibre Library</div><button class="btn">Choose…</button></div>
+          <span class="was pos" style="color: var(--positive);"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Found 6 books, 14 MB</span>
+        </div>
+        <div class="fld">
+          <span class="lbl">Import into</span>
+          <div role="radiogroup" style="display: flex; flex-direction: column;">
+            <span class="opt" role="radio" aria-checked="false"><span class="rd"></span><span class="tx"><span>A new library</span><div class="inp" style="margin-top: 6px; width: 280px;">Calibre Library</div></span></span>
+            <span class="opt" role="radio" aria-checked="true"><span class="rd on"></span><span class="tx"><span>Home library</span><span class="sm muted">412 books</span></span></span>
+          </div>
+        </div>
+        <div class="fld">
+          <span class="lbl">Books</span>
+          <span class="sm muted">4 books are not in Home library yet. Tick a book at the end to import another copy.</span>
+          <div class="books" role="group" aria-label="Books">
+            <div class="bk new"><span class="cb" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b>Piranesi</b><span class="sm muted">Susanna Clarke</span></span></div>
+            <div class="bk new"><span class="cb" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b>The Remains of the Day</b><span class="sm muted">Kazuo Ishiguro</span></span></div>
+            <div class="bk new"><span class="cb" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b>Never Let Me Go</b><span class="sm muted">Kazuo Ishiguro</span></span></div>
+            <div class="bk new"><span class="cb" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b>Wuthering Heights</b><span class="sm muted">Emily Brontë</span></span></div>
+            <div class="hd sm muted">Already in Home library · 2</div>
+            <div class="bk"><span class="cb off" role="checkbox" aria-checked="false"></span><span class="tx"><b>Middlemarch</b><span class="sm muted">George Eliot</span></span></div>
+            <div class="bk"><span class="cb off" role="checkbox" aria-checked="false"></span><span class="tx"><b>Persuasion</b><span class="sm muted">Jane Austen</span></span></div>
+          </div>
+        </div>
+        <div class="fld">
+          <span class="lbl">What comes over</span>
+          <div class="keep">
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Titles, authors, series, and tags</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Book files and covers</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Identifiers</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Ratings and reviews</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Kobo reading data</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Goodreads shelves and dates</span>
+            <span><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>MOBI and AZW3 converted to EPUB 3</span>
+          </div>
+        </div>
+        <div class="notice"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.8v.2"/></svg><div class="tx"><span>Less than a minute for this library.</span><span class="sm muted">You can keep using Readwyn while it runs. Books show up as they arrive.</span></div></div>
+      </div>
+      <div class="sh-f"><span class="grow"></span><a class="btn" href="ImportDone.dc.html">Cancel</a><a class="btn btn-primary" href="ImportProgress.dc.html">Import 4 books</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

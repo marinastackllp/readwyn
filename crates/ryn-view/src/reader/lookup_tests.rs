@@ -1,0 +1,716 @@
+use std::sync::Arc;
+
+use super::*;
+use crate::reader::source::Source;
+use ryn_api::{
+    ApiError, ErrorKind, FileId, HighlightColor, PlacedHighlight, ReaderBook, ReaderSettings,
+    Reading, RenderChapter,
+};
+
+fn wordnet(state: DictionaryState) -> DictionaryInfo {
+    DictionaryInfo {
+        name: "Open English WordNet".into(),
+        state,
+        downloadable: true,
+        download_size: Some(11_400_000),
+        disk_size: Some(22_900_000),
+        kept: 0,
+        installed_at: None,
+        language: Some("English".into()),
+        attribution: None,
+    }
+}
+
+#[test]
+fn without_a_ready_dictionary_the_popover_offers_the_download() {
+    let now = Timestamp::parse_rfc3339("2026-10-22T12:00:00Z").unwrap();
+    let offered = no_dictionary(&[wordnet(DictionaryState::NotDownloaded)], "linux", now);
+    assert_eq!(offered.title, "No dictionary is ready");
+    assert_eq!(
+        offered.line,
+        Some(DownloadLine::Plain(
+            "Linux has no dictionary of its own. Open English WordNet works offline, in English: about 11 MB, once."
+                .into()
+        ))
+    );
+    assert_eq!(
+        offered.offer,
+        Some((Offer::Download, "Open English WordNet".to_owned()))
+    );
+    assert_eq!(
+        offered.label().as_deref(),
+        Some("Download Open English WordNet")
+    );
+    let windows = no_dictionary(&[wordnet(DictionaryState::NotDownloaded)], "windows", now);
+    assert_eq!(
+        windows.line,
+        Some(DownloadLine::Plain(
+            "Windows has no dictionary of its own. Open English WordNet works offline, in English: about 11 MB, once."
+                .into()
+        ))
+    );
+    // On macOS the line has no word on the system.
+    let elsewhere = no_dictionary(&[wordnet(DictionaryState::NotDownloaded)], "mac", now);
+    assert_eq!(
+        elsewhere.line,
+        Some(DownloadLine::Plain(
+            "Open English WordNet works offline, in English: about 11 MB, once.".into()
+        ))
+    );
+    let downloading = no_dictionary(
+        &[wordnet(DictionaryState::Downloading {
+            done: 378_000_000,
+            total: Some(900_000_000),
+            seconds_left: Some(180),
+        })],
+        "linux",
+        now,
+    );
+    assert_eq!(downloading.title, "Downloading Open English WordNet");
+    assert_eq!(
+        downloading.line,
+        Some(DownloadLine::Progress(
+            0.42,
+            "378 of 900 MB · about 3 min left".into()
+        ))
+    );
+    assert_eq!(downloading.label().as_deref(), Some("Stop"));
+    let finishing = no_dictionary(
+        &[wordnet(DictionaryState::Finishing {
+            done: 450_000_000,
+            total: 900_000_000,
+        })],
+        "linux",
+        now,
+    );
+    assert_eq!(finishing.title, "Downloading Open English WordNet");
+    assert_eq!(finishing.offer, None);
+    assert!(offer_busy(&[wordnet(DictionaryState::Finishing {
+        done: 1,
+        total: 2
+    })]));
+    assert!(!offer_busy(&[wordnet(DictionaryState::NotDownloaded)]));
+    let failed = no_dictionary(
+        &[wordnet(DictionaryState::Failed {
+            message: "The download stopped: the server answered 503.".into(),
+        })],
+        "linux",
+        now,
+    );
+    assert_eq!(failed.title, "No dictionary is ready");
+    assert_eq!(
+        failed.line,
+        Some(DownloadLine::Error(
+            "The download stopped: the server answered 503.".into()
+        ))
+    );
+    assert_eq!(failed.label().as_deref(), Some("Try again"));
+    let none = no_dictionary(&[], "linux", now);
+    assert_eq!(none.title, "No dictionary is ready");
+    assert_eq!(
+        none.line,
+        Some(DownloadLine::Plain(
+            "Linux has no dictionary of its own.".into()
+        ))
+    );
+    assert_eq!(none.offer, None);
+    assert_eq!(
+        no_dictionary(&[], "windows", now).line,
+        Some(DownloadLine::Plain(
+            "Windows has no dictionary of its own.".into()
+        ))
+    );
+    assert_eq!(no_dictionary(&[], "mac", now).line, None);
+}
+
+#[test]
+fn only_macos_names_its_dictionary_settings_under_no_entry() {
+    assert_eq!(
+        turn_on_more(true),
+        Some("Turn on more dictionaries in Dictionary › Settings.")
+    );
+    assert_eq!(turn_on_more(false), None);
+}
+
+#[test]
+fn the_speech_names_its_voice() {
+    assert_eq!(speaking_text(Some("en-GB")), "Speaking, English (UK)");
+    assert_eq!(speaking_text(None), "Speaking");
+}
+
+fn book() -> ReaderBook {
+    ReaderBook {
+        opened_from_device: None,
+        book: BookId(1),
+        title: "Middlemarch".into(),
+        chapters: vec!["a.xhtml".into()],
+        chapter_lengths: vec![100],
+        toc: vec![],
+        position: None,
+        language: None,
+        bookmarks: vec![],
+    }
+}
+
+fn model() -> ReaderModel {
+    ReaderModel::new(
+        Source::Library(LibraryId("a".into())),
+        book(),
+        ReaderSettings::default(),
+    )
+}
+
+fn reading(text: &str) -> Reading {
+    Reading {
+        text: text.into(),
+        start: 0,
+        end: 4,
+        entry: None,
+        saved: false,
+    }
+}
+
+fn found(source: &str, readings: Vec<Reading>) -> Lookup {
+    Lookup {
+        source: source.into(),
+        sources: vec![],
+        readings,
+    }
+}
+
+fn context() -> LookupContext {
+    LookupContext {
+        paragraph: "wadded up".into(),
+        position: 0,
+        offsets: vec![10, 11, 12, 13],
+    }
+}
+
+fn popover(readings: Vec<Reading>) -> LookupPopover {
+    let ranges = vec![10..14; readings.len()];
+    LookupPopover::new(found("Oxford", readings), 0, ranges, context())
+}
+
+fn open(readings: Vec<Reading>) -> ReaderModel {
+    let mut model = model();
+    model.marks.lookup = Some(popover(readings));
+    model
+}
+
+fn chapter(highlights: Vec<PlacedHighlight>) -> Arc<RenderChapter> {
+    Arc::new(RenderChapter {
+        index: 0,
+        path: "a.xhtml".into(),
+        blocks: vec![],
+        highlights,
+        length: 100,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn a_reply_without_a_reading_or_a_place_makes_no_popover() {
+    assert_eq!(LookupPopover::from_reply(None, context()), None);
+    assert_eq!(
+        LookupPopover::from_reply(Some(found("Oxford", vec![])), context()),
+        None
+    );
+    let mut far = reading("wadded");
+    far.end = 40;
+    assert_eq!(
+        LookupPopover::from_reply(Some(found("Oxford", vec![far])), context()),
+        None
+    );
+    let shown = LookupPopover::from_reply(Some(found("Oxford", vec![reading("wadd")])), context());
+    assert_eq!(shown, Some(popover(vec![reading("wadd")])));
+}
+
+#[test]
+fn the_popover_with_the_offer_ends_the_selection_and_asks_for_the_dictionaries() {
+    let mut model = model();
+    model.marks.selection = Some(1..2);
+    let mut offer = popover(vec![reading("wadd")]);
+    offer.lookup.source.clear();
+    assert!(model.marks.show_lookup(offer));
+    assert_eq!(model.marks.selection, None);
+    assert!(!model.marks.show_lookup(popover(vec![reading("wadd")])));
+}
+
+#[test]
+fn a_new_lookup_changes_only_the_popover_that_asked() {
+    let mut model = open(vec![reading("wadd")]);
+    {
+        let popover = model.marks.lookup.as_mut().unwrap();
+        popover.speaking = true;
+        popover.picking = true;
+    }
+    let other = LookupContext {
+        position: 3,
+        ..context()
+    };
+    let reply = found("Oxford", vec![reading("wadd")]);
+    assert!(!model.marks.apply_look_up_again(Some(reply.clone()), other));
+    assert!(model.marks.lookup.as_ref().unwrap().speaking);
+    assert!(model.marks.apply_look_up_again(Some(reply), context()));
+    let popover = model.marks.lookup.as_ref().unwrap();
+    assert!(!popover.speaking && !popover.picking);
+}
+
+#[test]
+fn a_pick_keeps_the_tab_inside_the_new_readings_and_the_speech() {
+    let mut model = open(vec![reading("wadd"), reading("wad")]);
+    {
+        let popover = model.marks.lookup.as_mut().unwrap();
+        popover.reading = 1;
+        popover.speaking = true;
+    }
+    assert_eq!(model.marks.begin_pick_dictionary("Oxford"), PickStart::Same);
+    assert_eq!(
+        model.marks.begin_pick_dictionary("Second"),
+        PickStart::LookUp(context())
+    );
+    let reply = found("Second", vec![reading("wadd")]);
+    assert!(model.marks.apply_pick_dictionary(Some(reply), context()));
+    let popover = model.marks.lookup.as_ref().unwrap();
+    assert_eq!(popover.lookup.source, "Second");
+    assert_eq!(popover.reading, 0);
+    assert!(popover.speaking);
+    assert!(!popover.picking);
+    let mut closed = self::model();
+    assert_eq!(
+        closed.marks.begin_pick_dictionary("Second"),
+        PickStart::Closed
+    );
+    assert!(
+        !closed
+            .marks
+            .apply_pick_dictionary(Some(found("Second", vec![reading("w")])), context())
+    );
+}
+
+#[test]
+fn the_save_button_needs_a_reading_a_library_and_no_private_reading() {
+    assert_eq!(model().saved_word_request(), None);
+    let mut private = open(vec![reading("wadd")]);
+    private.doc.private = true;
+    assert_eq!(private.saved_word_request(), None);
+    let mut file = open(vec![reading("wadd")]);
+    file.doc.source = Source::File(FileId(1));
+    assert_eq!(file.saved_word_request(), None);
+    assert_eq!(
+        open(vec![reading("wadd")]).saved_word_request(),
+        Some(SavedWordRequest {
+            term: "wadd".into(),
+            saved: false,
+            library: LibraryId("a".into()),
+            book: BookId(1),
+        })
+    );
+}
+
+#[test]
+fn a_saved_word_shows_on_every_reading_of_the_term_in_any_case() {
+    let mut model = open(vec![reading("Wadd"), reading("wadd"), reading("other")]);
+    model.marks.apply_saved_word("wADD", false);
+    let readings = &model.marks.lookup.as_ref().unwrap().lookup.readings;
+    assert_eq!(
+        readings.iter().map(|r| r.saved).collect::<Vec<_>>(),
+        [true, true, false]
+    );
+}
+
+#[test]
+fn a_speech_takes_a_number_and_a_second_press_stops_it() {
+    assert_eq!(model().begin_speech(), SpeechStart::Closed);
+    let mut model = open(vec![reading("wadd")]);
+    assert_eq!(
+        model.begin_speech(),
+        SpeechStart::Speak(SpeechRequest {
+            term: "wadd".into(),
+            book: Some(WordBook {
+                library: LibraryId("a".into()),
+                book: BookId(1),
+            }),
+            turn: 1,
+        })
+    );
+    assert!(model.marks.lookup.as_ref().unwrap().speaking);
+    assert_eq!(model.begin_speech(), SpeechStart::Stop);
+    assert_eq!(model.marks.speeches_asked.last(), 1);
+    let mut file = open(vec![reading("wadd")]);
+    file.doc.source = Source::File(FileId(1));
+    assert!(matches!(
+        file.begin_speech(),
+        SpeechStart::Speak(SpeechRequest { book: None, .. })
+    ));
+}
+
+#[test]
+fn only_the_last_speech_ends_the_button_and_shows_its_error() {
+    let mut model = open(vec![reading("wadd")]);
+    model.begin_speech();
+    let error = ApiError::new(ErrorKind::NotFound, "No voice.");
+    assert!(!model.apply_speech(0, Err(error.clone())));
+    assert!(model.marks.lookup.as_ref().unwrap().speaking);
+    assert_eq!(model.doc.notice, None);
+    assert!(model.apply_speech(1, Err(error)));
+    assert!(!model.marks.lookup.as_ref().unwrap().speaking);
+    assert_eq!(
+        model.doc.notice,
+        Some(crate::reader::source::Notice::failure("No voice."))
+    );
+}
+
+#[test]
+fn a_stop_takes_a_number_only_while_the_term_is_spoken() {
+    let mut model = open(vec![reading("wadd")]);
+    assert!(!model.marks.begin_stop_speech());
+    assert_eq!(model.marks.speeches_asked.last(), 0);
+    model.begin_speech();
+    assert!(model.marks.begin_stop_speech());
+    assert_eq!(model.marks.speeches_asked.last(), 2);
+    assert!(!model.marks.lookup.as_ref().unwrap().speaking);
+    assert!(!self::model().marks.begin_stop_speech());
+}
+
+#[test]
+fn the_menu_of_the_dictionaries_toggles_only_on_a_popover() {
+    assert!(!model().marks.toggle_dictionaries());
+    let mut model = open(vec![reading("wadd")]);
+    assert!(model.marks.toggle_dictionaries());
+    assert!(model.marks.lookup.as_ref().unwrap().picking);
+    assert!(model.marks.toggle_dictionaries());
+    assert!(!model.marks.lookup.as_ref().unwrap().picking);
+}
+
+#[test]
+fn a_tab_shows_its_reading_and_closes_the_menu_of_the_dictionaries() {
+    let mut model = open(vec![reading("wadd"), reading("wad")]);
+    assert!(model.marks.is_other_reading(1));
+    assert!(!model.marks.is_other_reading(0));
+    model.marks.lookup.as_mut().unwrap().picking = true;
+    assert_eq!(model.marks.choose_reading(9), ChosenReading::Missing);
+    assert!(model.marks.lookup.as_ref().unwrap().picking);
+    assert_eq!(model.marks.choose_reading(1), ChosenReading::Other);
+    let popover = model.marks.lookup.as_ref().unwrap();
+    assert_eq!(popover.reading, 1);
+    assert!(!popover.picking);
+    assert_eq!(model.marks.choose_reading(1), ChosenReading::Same);
+    assert_eq!(
+        self::model().marks.choose_reading(0),
+        ChosenReading::Missing
+    );
+}
+
+#[test]
+fn the_offer_is_followed_only_on_a_popover_without_a_dictionary() {
+    let busy = wordnet(DictionaryState::Finishing { done: 1, total: 2 });
+    let mut model = open(vec![reading("wadd")]);
+    model.doc.dictionaries = vec![busy];
+    assert_eq!(model.offer_progress(), OfferProgress::Idle);
+    model.marks.lookup.as_mut().unwrap().lookup.source.clear();
+    assert_eq!(model.offer_progress(), OfferProgress::Busy);
+    model.doc.dictionaries = vec![wordnet(DictionaryState::NotDownloaded)];
+    assert_eq!(model.offer_progress(), OfferProgress::Idle);
+    model.doc.dictionaries = vec![wordnet(DictionaryState::Ready)];
+    assert_eq!(model.offer_progress(), OfferProgress::Ready);
+}
+
+#[test]
+fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
+    use crate::reader::layout::tests::paragraph;
+    use ryn_api::RenderBlock;
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        Arc::new(RenderChapter {
+            index: 0,
+            path: "a.xhtml".into(),
+            blocks: vec![
+                RenderBlock::Text(paragraph("left to find their feet among them", 0)),
+                RenderBlock::Text(paragraph("while their elders", 35)),
+            ],
+            length: 100,
+            ..Default::default()
+        }),
+    );
+    assert_eq!(model.selection_look_up(0), None);
+    model.marks.selection = Some(8..23);
+    assert_eq!(model.selection_look_up(0), Some(8));
+    model.marks.selection = Some(19..23);
+    assert_eq!(model.selection_look_up(0), Some(19));
+    model.doc.private = true;
+    assert_eq!(model.selection_look_up(0), Some(19));
+    // Seven words, and two paragraphs: no "Look up".
+    model.marks.selection = Some(0..34);
+    assert_eq!(model.selection_look_up(0), None);
+    model.marks.selection = Some(30..40);
+    assert_eq!(model.selection_look_up(0), None);
+}
+
+#[test]
+fn a_right_click_acts_on_the_kept_selection_the_highlight_or_the_word() {
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        chapter(vec![PlacedHighlight {
+            id: "h".into(),
+            start: 5,
+            end: 9,
+            color: HighlightColor::Yellow,
+            note: Some("n".into()),
+        }]),
+    );
+    let word = |range: Range<u32>| range.start - 1..range.end + 1;
+    assert_eq!(
+        model.menu_target(0, 6, Some(1..8), word),
+        MenuTarget::Selection(1..8)
+    );
+    let on_highlight = model.menu_target(0, 6, None, word);
+    assert_eq!(
+        on_highlight,
+        MenuTarget::Highlight {
+            id: "h".into(),
+            range: 5..9,
+            has_note: true,
+        }
+    );
+    assert_eq!(
+        model.menu_target(0, 20, None, word),
+        MenuTarget::Selection(19..22)
+    );
+    model.marks.selection = Some(1..2);
+    model.marks.select_menu_target(&on_highlight);
+    assert_eq!(model.marks.selection, None);
+    model.marks.select_menu_target(&MenuTarget::Selection(3..4));
+    assert_eq!(model.marks.selection, Some(3..4));
+}
+
+#[test]
+fn a_menu_without_a_usable_reply_has_no_reading() {
+    assert_eq!(menu_readings(None, &[10]), (Lookup::default(), vec![]));
+    let mut far = reading("wadd");
+    far.end = 40;
+    assert_eq!(
+        menu_readings(Some(found("Oxford", vec![far])), &[10, 11]),
+        (Lookup::default(), vec![])
+    );
+    let reply = found("Oxford", vec![reading("wadd")]);
+    assert_eq!(
+        menu_readings(Some(reply.clone()), &[10, 11, 12, 13]),
+        (reply, std::iter::once(10..14).collect::<Vec<_>>())
+    );
+}
+
+fn entry(headword: &str) -> ryn_api::Entry {
+    ryn_api::Entry {
+        headword: headword.into(),
+        source: "Oxford".into(),
+        ..ryn_api::Entry::default()
+    }
+}
+
+fn with_entry(text: &str, headword: &str) -> Reading {
+    Reading {
+        entry: Some(entry(headword)),
+        ..reading(text)
+    }
+}
+
+#[test]
+fn the_headword_comes_from_the_entry_else_from_the_text() {
+    assert_eq!(
+        popover(vec![with_entry("wadded", "wad")])
+            .headword()
+            .as_deref(),
+        Some("wad")
+    );
+    assert_eq!(
+        popover(vec![reading("wadded")]).headword().as_deref(),
+        Some("wadded")
+    );
+    let mut gone = popover(vec![reading("wadded")]);
+    gone.reading = 3;
+    assert_eq!(gone.headword(), None);
+}
+
+#[test]
+fn another_form_names_the_text_that_was_looked_up_without_tabs() {
+    let one = popover(vec![with_entry("wadded", "wad")]);
+    assert!(!one.has_tabs());
+    assert_eq!(one.looked_up_from().as_deref(), Some("wadded"));
+    // The same word in another case is no other form.
+    assert_eq!(
+        popover(vec![with_entry("Wad", "wad")]).looked_up_from(),
+        None
+    );
+    // A term without an entry names nothing.
+    assert_eq!(popover(vec![reading("wadded")]).looked_up_from(), None);
+    // With tabs, the tabs name the text.
+    let two = popover(vec![
+        with_entry("wadded up", "wad up"),
+        with_entry("wadded", "wad"),
+    ]);
+    assert!(two.has_tabs());
+    assert_eq!(two.looked_up_from(), None);
+    // Without a ready dictionary there are no tabs.
+    let mut none = popover(vec![reading("a"), reading("b")]);
+    none.lookup.source = String::new();
+    assert!(!none.has_tabs());
+}
+
+#[test]
+fn a_term_can_be_saved_with_an_entry_without_a_dictionary_or_once_saved_but_not_in_private() {
+    let with = popover(vec![with_entry("wadded", "wad")]);
+    assert!(with.can_save(false));
+    assert!(!with.can_save(true));
+    let without = popover(vec![reading("wadded")]);
+    assert!(!without.can_save(false));
+    let mut none = popover(vec![reading("wadded")]);
+    none.lookup.source = String::new();
+    assert!(none.can_save(false));
+    assert!(!none.can_save(true));
+    // A saved term without an entry keeps "In My Words", so that it can be removed.
+    let saved = popover(vec![Reading {
+        saved: true,
+        ..reading("partickler")
+    }]);
+    assert!(saved.can_save(false));
+    assert!(!saved.can_save(true));
+}
+
+#[test]
+fn the_origin_falls_back_to_the_parent_and_the_derivatives_share_a_line() {
+    let mut phrase = entry("give up");
+    assert_eq!(entry_origin(&phrase), None);
+    assert_eq!(derivatives_text(&phrase), None);
+    phrase.parent = Some(Box::new(ryn_api::Entry {
+        origin: Some("Old English".into()),
+        ..entry("give")
+    }));
+    assert_eq!(entry_origin(&phrase).as_deref(), Some("Old English"));
+    phrase.origin = Some("Middle English".into());
+    assert_eq!(entry_origin(&phrase).as_deref(), Some("Middle English"));
+    phrase.derivatives = vec![
+        ryn_api::Derivative {
+            word: "giver".into(),
+            part_of_speech: "noun".into(),
+        },
+        ryn_api::Derivative {
+            word: "giving".into(),
+            part_of_speech: "adjective".into(),
+        },
+    ];
+    assert_eq!(
+        derivatives_text(&phrase).as_deref(),
+        Some("giver noun · giving adjective")
+    );
+}
+
+#[test]
+fn a_sense_ends_with_a_full_stop() {
+    assert_eq!(with_stop("lost hope"), "lost hope.");
+    assert_eq!(with_stop("lost hope."), "lost hope.");
+    assert_eq!(with_stop("alas!"), "alas!");
+    assert_eq!(with_stop("why?"), "why?");
+    assert_eq!(with_stop(""), ".");
+}
+
+#[test]
+fn a_sense_is_marked_by_its_number_or_a_bullet() {
+    assert_eq!(sense_mark(false, Some(2)).as_deref(), Some("2"));
+    assert_eq!(sense_mark(true, Some(2)).as_deref(), Some("•"));
+    assert_eq!(sense_mark(true, None).as_deref(), Some("•"));
+    assert_eq!(sense_mark(false, None), None);
+    assert_eq!(phrase_mark(false, Some(12)), " 12 ");
+    assert_eq!(phrase_mark(true, Some(1)), " • ");
+    assert_eq!(phrase_mark(false, None), " ");
+}
+
+#[test]
+fn the_label_of_the_part_of_speech_comes_first() {
+    assert_eq!(
+        sense_label(Some("[with object]"), Some("informal")).as_deref(),
+        Some("[with object] informal")
+    );
+    assert_eq!(
+        sense_label(Some("archaic"), None).as_deref(),
+        Some("archaic")
+    );
+    assert_eq!(
+        sense_label(None, Some("informal")).as_deref(),
+        Some("informal")
+    );
+    assert_eq!(sense_label(None, None), None);
+}
+
+#[test]
+fn a_word_menu_without_a_paragraph_has_no_reading() {
+    let menu = WordMenu::without_readings(MenuTarget::Selection(10..14), false);
+    assert_eq!(menu.lookup, Lookup::default());
+    assert!(menu.ranges.is_empty());
+    assert_eq!(menu.context, LookupContext::default());
+    assert_eq!(menu.items(), shown_menu_items(&menu.target, 0, false));
+    assert_eq!(menu.marked(), None);
+    assert_eq!(menu.into_popover(0), None);
+}
+
+#[test]
+fn a_word_menu_looks_up_each_reading_of_its_reply() {
+    let reply = found("Oxford", vec![reading("wadd")]);
+    let target = MenuTarget::Highlight {
+        id: "h".into(),
+        range: 10..14,
+        has_note: false,
+    };
+    let menu = WordMenu::from_reply(Some(reply.clone()), context(), target.clone(), true);
+    assert_eq!(menu.lookup, reply);
+    assert_eq!(menu.ranges, vec![10..14]);
+    assert_eq!(menu.items(), shown_menu_items(&target, 1, true));
+    assert_eq!(menu.items()[0], Some(MenuItem::LookUp(0)));
+    assert_eq!(menu.marked(), Some(10..14));
+    assert_eq!(menu.clone().into_popover(1), None);
+    assert_eq!(
+        menu.into_popover(0),
+        Some(LookupPopover::new(
+            reply,
+            0,
+            std::iter::once(10..14).collect(),
+            context()
+        ))
+    );
+}
+
+/// A selection inside a highlight has the menu of the highlight: the menu does not offer
+/// "Highlight" again and make a second highlight over the first.
+#[test]
+fn a_selection_inside_a_highlight_has_the_menu_of_the_highlight() {
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        chapter(vec![PlacedHighlight {
+            id: "h".into(),
+            start: 5,
+            end: 9,
+            color: HighlightColor::Yellow,
+            note: None,
+        }]),
+    );
+    let word = |range: Range<u32>| range;
+    assert_eq!(
+        model.menu_target(0, 6, Some(6..8), word),
+        MenuTarget::Highlight {
+            id: "h".into(),
+            range: 5..9,
+            has_note: false,
+        }
+    );
+    assert_eq!(
+        model.menu_target(0, 5, Some(5..9), word),
+        MenuTarget::Highlight {
+            id: "h".into(),
+            range: 5..9,
+            has_note: false,
+        }
+    );
+}

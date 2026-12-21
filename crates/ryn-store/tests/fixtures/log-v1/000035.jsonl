@@ -1,0 +1,3 @@
+{"rec":{"seq":1500,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"cover_set","book":42,"cover":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png","origin":"chosen"}},"sum":"904df1d3"}
+{"rec":{"seq":1501,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"cover_set","book":42,"cover":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg","origin":"book-file"}},"sum":"645c6a5c"}
+{"rec":{"seq":1502,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"cover_set","book":42,"cover":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.jpg","origin":{"fetched":"openlibrary"}}},"sum":"8126d0d1"}

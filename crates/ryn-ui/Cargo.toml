@@ -1,0 +1,129 @@
+[package]
+name = "ryn-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# A release build that reads the developer knobs, for a check that runs a release build with a
+# knob, for example the capture binary of `box build --release` (`docs/build-and-test.md`, "The developer knobs"). A build that ships never turns it on.
+knobs = ["ryn-knobs/on"]
+
+# The UI depends on the public API of the business logic only. It must not depend on
+# storage, sync-service, device, or importer crates; `tests/boundary.rs` checks this.
+[dependencies]
+# The knobs of the recorded runs and of the print of the open book of the 3D library.
+ryn-knobs.workspace = true
+log.workspace = true
+ryn-api.workspace = true
+# The view state and the actions of each feature, shared by every front end.
+ryn-view.workspace = true
+# The text of the UI: the messages of `locales/` (`docs/ui/text.md`).
+ryn-text.workspace = true
+# The 3D library: the tier, the order, the search, and the movement (business logic
+# without storage), and the scene assembly of the UI layer (docs/library/3d.md).
+ryn-library3d.workspace = true
+ryn-scene3d = { path = "../ryn-scene3d" }
+gpui.workspace = true
+# GPUI's image types, for the page pictures of the curl turns.
+image.workspace = true
+smallvec = "1"
+# The shared loading task of an image in the cover cache, as GPUI's own caches use it.
+futures.workspace = true
+unicode-segmentation.workspace = true
+parking_lot.workspace = true
+# The sound cues of the 3D library (docs/library/3d.md, "Sound cues").
+cpal.workspace = true
+# The decoder of the music of year in review (`docs/reading/stats.md`, "The story plays").
+symphonia.workspace = true
+
+# Core Text paints the page pictures of the curl turns, as GPUI draws text on macOS.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation.workspace = true
+core-graphics.workspace = true
+core-text.workspace = true
+foreign-types.workspace = true
+# AppKit calls for the Dock icon and About Readwyn. GPUI uses the same crate.
+objc.workspace = true
+# The AppKit window of a GPUI window: the Settings window fits its height to its tab
+# with the top edge in place. GPUI uses the same crate.
+raw-window-handle = "0.6"
+# The renderer of the 3D library, its pixel buffers, and the raw mouse movement of the
+# GameController framework (blocks).
+ryn-render3d.workspace = true
+core-video.workspace = true
+metal.workspace = true
+block.workspace = true
+# The memory of the process in the recorded runs of the 3D library.
+libc.workspace = true
+
+# cosmic-text (with swash) and tiny-skia paint the page pictures of the curl turns on
+# Linux and Windows, as GPUI draws text on Linux. GPUI uses the same crates on Linux.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# The renderer of the 3D library (wgpu over Vulkan or DirectX 12, docs/engine/render3d.md).
+ryn-render3d.workspace = true
+cosmic-text.workspace = true
+tiny-skia.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Reduce motion and high contrast of Windows (`src/motion.rs`), and the place of the Settings
+# window in the work area of its monitor (`src/settings/window_size.rs`).
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"] }
+# The window handle of a GPUI window: the Settings window fits its height to its tab with
+# the top edge in place. GPUI uses the same crate.
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The settings portal of the desktop, for Reduce motion (`src/motion.rs`). GPUI uses the
+# same crate and features for the colour scheme.
+ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
+
+[dev-dependencies]
+# The test app of GPUI (`TestAppContext`): a view runs without a window, for example the
+# reader at the end of a page turn (`src/reader/mod_tests.rs`).
+gpui = { workspace = true, features = ["test-support"] }
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+ryn-api = { workspace = true, features = ["test-support"] }
+# The character map of the bundled faces, for the letters of the Latin languages
+# (`fonts_latin_letters_tests.rs`), and the cmap and the names of the small fonts of the
+# scripts (`src/languages/names_font_tests.rs`).
+skrifa.workspace = true
+ryn-parse.workspace = true
+serde_json.workspace = true
+
+# The CPU time of the window test, for the idle check.
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# The manifest of the program in the test binaries (`build.rs`), on every host.
+[build-dependencies]
+embed-resource.workspace = true
+
+# This test opens real windows and takes keyboard focus. It runs only in the VM through
+# `tools/readwyn-vm test`, which sets `RYN_WINDOW_TESTS=1`. Without the variable the
+# binary exits at once with status 0, so a plain `cargo test` opens no window.
+[[test]]
+name = "window"
+path = "tests/window.rs"
+harness = false
+
+# Shows one screen in one theme over the design system's sample data, for screen
+# captures in the VM (`tools/readwyn-vm capture`). It opens a window: never on the host.
+# The driver in the VM sets `RYN_CAPTURE=1`. Without the variable the binary exits at
+# once with status 0, so a plain `cargo test` opens no window.
+[[test]]
+name = "capture"
+path = "tests/capture.rs"
+harness = false
+
+[[test]]
+name = "boundary"
+path = "tests/boundary.rs"
+
+[lints]
+workspace = true

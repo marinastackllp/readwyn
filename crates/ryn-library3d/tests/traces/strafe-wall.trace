@@ -1,0 +1,13 @@
+# Presses into the wall with the doorway and strafes along it, first walking to the west,
+# then running back to the east.
+world test-room
+start -1.5 0 0.6 0
+0.00 down W
+0.50 down A
+4.00 up A
+4.00 down D Shift
+5.50 up D Shift W
+6.00 end
+# expect x< -1.0
+# expect z> 0.37
+# expect z< 0.39

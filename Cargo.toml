@@ -1,0 +1,288 @@
+[workspace]
+members = ["crates/*", "tools/make-library", "tools/serve", "tools/vm-relay", "tools/vnc", "tools/perf-table", "tools/site-tools", "tools/fuzz-tool", "tools/realism", "tools/uinput-mouse", "tools/make-fonts", "tools/make-brand", "tools/linux-sysroot", "tools/comic-corpus", "tools/calibre-baseline", "tools/tts-check", "tools/espeak-build", "tools/app-store", "tools/ort-build", "tools/ax-probe", "tools/incus", "tools/journeys", "tools/windows-driver", "tools/linux-driver", "tools/win-session", "tools/make-windows-packages", "tools/language-declarations", "tools/capture-diff-tool", "tools/test-rules", "tools/repo-rules", "tools/agent-guard", "tools/land-tool", "tools/repair-tool", "tools/book-styles"]
+# GPUI, gpui_media, taffy, misaki-rs, xattr, accesskit_macos, and accesskit_atspi_common with the Readwyn
+# patches: see the READWYN.md of each folder of vendor/. They are dependencies, not members:
+# the workspace commands do not test, lint, or format them.
+exclude = ["vendor/gpui", "vendor/taffy", "vendor/misaki-rs", "vendor/xattr", "vendor/accesskit_macos", "vendor/accesskit_atspi_common", "vendor/gpui_media"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+parking_lot = "0.12"
+# The futures of mtp-rs on the thread of each MTP device (`ryn-mtp`), and the shared
+# loading task of an image in the cover cache of `ryn-ui`.
+futures = "0.3"
+# The icon and the manifest of the Windows program and of the test binaries that open
+# windows (`crates/ryn-app/build.rs`, `crates/ryn-ui/build.rs`).
+embed-resource = "3.0"
+# The audio of a narration (EPUB 3 media overlays): MP3, and AAC in MP4
+# (`ryn_formats::audio`). Pure Rust. MPL-2.0, a licence that the OSI approved; the MPL
+# applies file by file, and Readwyn does not change the files of the crate.
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4"] }
+# The audio output: CoreAudio on macOS, ALSA on Linux. Apache-2.0. ryn-tts plays the
+# listening with it, and ryn-ui the sound cues of the 3D library.
+cpal = "0.18"
+serde = { version = "1", features = ["derive"] }
+# The texts of the site (`ryn-site`), and the mark of the output of a finding of the repair
+# loop (`ryn_repair::mark`).
+regex = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"
+rusqlite = { version = "0.40", features = ["bundled", "functions"] }
+sha2 = "0.10"
+crc32fast = "1"
+tempfile = "3"
+# The search of the rotor of `vendor/accesskit_macos`, which the tests of `ryn-ui-layout`
+# run over the tree of a page. The versions are those of GPUI and of `accesskit_macos`.
+accesskit = "0.25.2"
+accesskit_consumer = "0.39.2"
+zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+flate2 = "1"
+jpeg-encoder = "0.7"
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
+hmac = "0.12"
+sha1 = "0.10"
+base64 = "0.22"
+# The protocol between Macs (`docs/engine/server.md`, "Protocol version 3"): TLS 1.3 with the
+# provider aws-lc-rs, which also gives ML-DSA-65. aws-lc-rs 1.19 needs aws-lc-sys 0.47
+# (0.38.0 or later: the earlier versions have the advisories of March 2026).
+rustls = { version = "0.23.45", default-features = false, features = ["aws_lc_rs", "std"] }
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc"] }
+quick-xml = "0.41"
+# Decodes a text of a book in the encoding that it declares, for example Windows-1251
+# (`ryn_formats::decode_text_file`).
+encoding_rs = "0.8"
+block = "0.1"
+core-foundation = "0.10"
+core-graphics = "0.24"
+core-text = "21"
+core-video = { version = "0.4.3", features = ["metal"] }
+cosmic-text = { version = "0.14.2", default-features = false, features = ["std", "swash"] }
+foreign-types = "0.5"
+# GPUI without its own Windows manifest: `windows/app/readwyn.rc` holds the manifest of
+# `readwyn.exe`, and two manifests do not link (docs/platforms/windows.md, "Builds").
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "wayland", "x11"] }
+# Decodes the first frame of a GIF row by row, clipped to its logical screen
+# (`ryn_formats::raster`).
+gif = "0.14"
+hex = "0.4"
+image = { version = "0.25", default-features = false }
+# Decodes a JPEG at 1/2, 1/4, or 1/8 scale (`ryn_formats::raster`).
+jpeg-decoder = { version = "0.3", default-features = false }
+jiff = "0.2"
+libc = "0.2"
+# The log facade: the log of the app (`docs/build-and-test.md`, "The log of the app").
+log = "0.4"
+# The calls of Windows (Win32 and WinRT), the version of GPUI. Each member names the
+# features that it uses.
+windows = "0.61"
+metal = "0.29"
+objc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSString", "std"] }
+png = "0.18"
+roxmltree = "0.20"
+rustybuzz = "0.20"
+# The SVG renderer of GPUI 0.2.2 (`vendor/gpui`): the brand tools draw the logo with it, and
+# `ryn_formats::svg` draws an SVG cover to a PNG with it. Each member names its features.
+resvg = { version = "0.45", default-features = false }
+ryn-add = { path = "crates/ryn-add" }
+ryn-api = { path = "crates/ryn-api" }
+ryn-assets = { path = "crates/ryn-assets" }
+# The command-line program `readwyn-cli` that the app ships (`docs/engine/cli.md`).
+ryn-cli = { path = "crates/ryn-cli" }
+ryn-client = { path = "crates/ryn-client" }
+ryn-convert = { path = "crates/ryn-convert" }
+ryn-core = { path = "crates/ryn-core" }
+ryn-covers = { path = "crates/ryn-covers" }
+ryn-details = { path = "crates/ryn-details" }
+ryn-dict = { path = "crates/ryn-dict" }
+ryn-fixtures = { path = "crates/ryn-fixtures" }
+ryn-device = { path = "crates/ryn-device" }
+# The e-readers: the detection, the send, the sync, and the eject (`docs/architecture.md`).
+ryn-device-sync = { path = "crates/ryn-device-sync" }
+ryn-formats = { path = "crates/ryn-formats" }
+# The one home of the SHA-256 in hexadecimal and of the FNV-1a hash (`docs/architecture.md`).
+ryn-hash = { path = "crates/ryn-hash" }
+ryn-health = { path = "crates/ryn-health" }
+ryn-host = { path = "crates/ryn-host" }
+ryn-http = { path = "crates/ryn-http" }
+ryn-importer = { path = "crates/ryn-importer" }
+ryn-kindle = { path = "crates/ryn-kindle" }
+ryn-kobo = { path = "crates/ryn-kobo" }
+ryn-mtp = { path = "crates/ryn-mtp" }
+# The developer knobs: the environment variables that only a debug build or a check build reads
+# (`docs/build-and-test.md`, "The developer knobs").
+ryn-knobs = { path = "crates/ryn-knobs" }
+# The state of the library list: the kept rows, the counts of the filters, and the smart shelves.
+ryn-library-list = { path = "crates/ryn-library-list" }
+ryn-library3d = { path = "crates/ryn-library3d" }
+ryn-listening = { path = "crates/ryn-listening" }
+ryn-match = { path = "crates/ryn-match" }
+ryn-math = { path = "crates/ryn-math" }
+ryn-metadata = { path = "crates/ryn-metadata" }
+ryn-omnibus = { path = "crates/ryn-omnibus" }
+ryn-parse = { path = "crates/ryn-parse" }
+ryn-platform = { path = "crates/ryn-platform" }
+ryn-protocol = { path = "crates/ryn-protocol" }
+ryn-reader = { path = "crates/ryn-reader" }
+ryn-reading = { path = "crates/ryn-reading" }
+ryn-render3d = { path = "crates/ryn-render3d" }
+# Find in the open book, and the fold of the matching rules (`docs/reading/search.md`).
+ryn-search = { path = "crates/ryn-search" }
+# The secret store of the system: the Keychain, the Secret Service, and DPAPI.
+ryn-secrets = { path = "crates/ryn-secrets" }
+ryn-server = { path = "crates/ryn-server" }
+ryn-speech = { path = "crates/ryn-speech" }
+# The books, the spine colours, and the spine images of the 3D library (an area crate of ryn-core).
+ryn-spines = { path = "crates/ryn-spines" }
+ryn-tts = { path = "crates/ryn-tts" }
+# The reading stats and the year in review of the libraries.
+ryn-stats = { path = "crates/ryn-stats" }
+ryn-store = { path = "crates/ryn-store" }
+ryn-sync = { path = "crates/ryn-sync" }
+# The sync of the libraries with the reading services (an area crate of ryn-core).
+ryn-sync-services = { path = "crates/ryn-sync-services" }
+ryn-ui = { path = "crates/ryn-ui" }
+ryn-view = { path = "crates/ryn-view" }
+# My Words and the dictionaries of this computer.
+ryn-words = { path = "crates/ryn-words" }
+# The text of the UI: the Fluent files of `locales/` (`docs/ui/text.md`).
+ryn-text = { path = "crates/ryn-text" }
+ryn-language-declarations = { path = "tools/language-declarations" }
+# The calls of the incus client that the Linux and the Windows driver share.
+ryn-incus = { path = "tools/incus" }
+ryn-vnc = { path = "tools/vnc" }
+# D-Bus in pure Rust: the background server of the app on Linux, and AT-SPI of tools/ax-probe.
+# The features of accesskit_unix, so the lock file gains no crate.
+zbus = { version = "5", default-features = false, features = ["async-io"] }
+# The accessibility client of the checks and of the journeys (tools/ax-probe).
+ryn-ax-probe = { path = "tools/ax-probe" }
+# The rules against a check that ran nothing: the skip of RYN_REQUIRE_ALL and the rule that
+# reads a test log (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules = { path = "tools/test-rules" }
+# The gate of `tools/land`, which `tools/repair` also runs on `main`.
+ryn-land = { path = "tools/land-tool" }
+ryn-repo-rules = { path = "tools/repo-rules" }
+skrifa = "0.49"
+tar = { version = "0.4", default-features = false }
+# The 7z archives of the comics (ryn-formats).
+sevenz-rust2 = { version = "=0.23.0", default-features = false }
+tiny-skia = { version = "0.11.4", default-features = false, features = ["simd", "std"] }
+# The site tools.
+toml = "0.8"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+# The text of the UI in Fluent files (`docs/ui/text.md`). The owner approved Fluent on
+# 2026-11-20. Apache-2.0 OR MIT.
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+unic-langid = "0.9"
+# Without its default crypto (ring): ryn-http gives it the one of aws-lc-rs. The tools take
+# the default of ureq (the feature "rustls").
+ureq = { version = "3", default-features = false, features = ["gzip"] }
+uuid = { version = "1", features = ["v4"] }
+# The SVG parser of resvg 0.45, the renderer of GPUI: `ryn_formats::svg` checks an SVG page
+# with the tree that the renderer draws.
+usvg = { version = "0.45", default-features = false }
+
+# The rules of every member (`[lints] workspace = true`). `cargo clippy --workspace
+# --all-targets` gives no warning.
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+# `msg_send!` of objc tests this cfg.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
+# The types of GPUI read better without a `'_`.
+elided_lifetimes_in_paths = "allow"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# The crates of the workspace keep only the line tables: a backtrace still names each file
+# and line, and the debug programs compile and link faster.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies build optimized, even in debug builds. They rarely change.
+[profile.dev.package."*"]
+opt-level = 2
+debug = "line-tables-only"
+
+# A crate of the workspace gets an opt-level only if its tests in the gate take less CPU time
+# than its clean build takes more, and if its build after a change of one line takes at most
+# 25 % longer (`cargo build -p` and `cargo nextest run -p --no-run`). The numbers are
+# CPU-seconds at opt-level 2 against 0 in a work container (2026-12-18). ryn-ui (at
+# opt-level 1), ryn-core, ryn-formats, ryn-convert, ryn-dict, and ryn-make-brand fail the
+# second rule: a change of one line took 1.5 to 4.1 times the CPU time.
+#
+# The generator of test libraries draws each cover pixel by pixel. Its 14 tests: 55.6
+# against 86.8. The clean build: 8.5 against 9.6. A change of one line: 9.9 against 10.2.
+[profile.dev.package.ryn-make-library]
+opt-level = 2
+
+# The Goodreads sync checks each character of an answer (ryn-sync) and cleans the text of
+# each review (ryn-parse). The test of the limit of `MAX_LIBRARY_BYTES` reads 128 MiB of
+# reviews.
+#
+# ryn-sync: its tests: 8.6 against 26.0 to 28.7. The clean build: 7.3 against 7.4. A change
+# of one line: 6.4 against 6.9.
+[profile.dev.package.ryn-sync]
+opt-level = 2
+
+# ryn-parse: the tests of ryn-parse and ryn-sync: 10.3 against more than 17.4 (at opt-level
+# 0 the test of the limit of the reviews stopped at its budget). The clean build: 9.9
+# against 5.2. A change of one line: 2.4 against 2.6.
+[profile.dev.package.ryn-parse]
+opt-level = 2
+
+# psm (the stack switch of stacker, under GPUI) assembles its GNU `.s` file with clang-cl in a
+# build for Windows on Linux, and clang gives assembly DWARF sections, not CodeView: lld-link
+# then warned "section name .debug_abbrev is longer than 8 characters" for each program.
+# Without debug info for psm, its build script asks for none. The same for the profiles with
+# line tables.
+[profile.dev.package.psm]
+debug = false
+
+[profile.dist.package.psm]
+debug = false
+
+# The build that ships (tools/make-app, docs/build-and-test.md, "The profile dist"): one
+# codegen unit with LTO, and no symbols in the binary. The line tables go into a separate
+# debug file (a dSYM on macOS) for the crash reports. It keeps opt-level 3: the owner chose
+# the speed over 7 MB (2026-11-16): level "s" made the scene of 10,000 books 40 % to 70 %
+# slower (`render -- bench 10000 1280 720`) for a binary about 13 % smaller. The voices do not
+# change with the level: ONNX Runtime is C++ with its own build. With fat LTO, a level of
+# `[profile.dist.package."*"]` changes almost nothing: the LTO of the app optimizes all the
+# code again at the level of the app. `cargo run --release` and the tests keep the profile
+# release, which builds faster.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "symbols"
+
+# The build of `tools/make-app --knobs`: the profile dist with the developer knobs, in its own
+# folder `target/dist-knobs/`, so that `target/dist/` holds only the build that ships
+# (docs/build-and-test.md, "The developer knobs").
+[profile.dist-knobs]
+inherits = "dist"
+
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+taffy = { path = "vendor/taffy" }
+misaki-rs = { path = "vendor/misaki-rs" }
+xattr = { path = "vendor/xattr" }
+accesskit_macos = { path = "vendor/accesskit_macos" }
+accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
+gpui_media = { path = "vendor/gpui_media" }

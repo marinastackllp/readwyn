@@ -1,0 +1,187 @@
+use super::*;
+
+#[test]
+fn the_text_of_a_bookmark_is_one_line_of_whole_words() {
+    assert_eq!(bookmark_text("  Two  hours\nlater. "), "Two hours later.");
+    let long = "word ".repeat(80);
+    let text = bookmark_text(&long);
+    assert!(text.chars().count() <= BOOKMARK_TEXT);
+    assert!(text.ends_with("word"), "{text}");
+    assert_eq!(
+        bookmark_text(&"字".repeat(300)).chars().count(),
+        BOOKMARK_TEXT
+    );
+    assert_eq!(bookmark_text(""), "");
+}
+
+#[test]
+fn the_nav_toc_gives_titles_and_depths() {
+    let nav = "<html><body><nav epub:type=\"landmarks\"><ol><li><a href=\"x.xhtml\">Skip</a></li></ol></nav>\
+            <nav epub:type=\"toc\"><h1>Contents</h1><ol><li><a href=\"one.xhtml\">One</a>\
+            <ol><li><a href=\"one.xhtml#s1\">  Part\n A </a></li></ol></li><li><a href=\"two.xhtml\">Two</a></li></ol></nav></body></html>";
+    assert_eq!(
+        nav_toc(nav),
+        vec![
+            ("one.xhtml".into(), "One".into(), 0),
+            ("one.xhtml#s1".into(), "Part A".into(), 1),
+            ("two.xhtml".into(), "Two".into(), 0),
+        ]
+    );
+}
+
+#[test]
+fn a_heading_without_a_link_in_the_nav_toc_goes_to_its_first_link() {
+    let nav = "<nav epub:type=\"toc\"><ol><li><a href=\"intro.xhtml\">Introduction</a></li>\
+            <li><span>Part <i>One</i></span><ol><li><span>Book 1</span><ol>\
+            <li><a href=\"ch1.xhtml\"><span>Chapter 1</span></a></li></ol></li>\
+            <li><a href=\"ch2.xhtml\">Chapter 2</a></li></ol></li>\
+            <li><span>Notes</span></li><li><span>Empty part</span><ol></ol></li>\
+            <li><a href=\"end.xhtml\">End</a> <span>(short)</span></li></ol></nav>";
+    assert_eq!(
+        nav_toc(nav),
+        vec![
+            ("intro.xhtml".into(), "Introduction".into(), 0),
+            ("ch1.xhtml".into(), "Part One".into(), 0),
+            ("ch1.xhtml".into(), "Book 1".into(), 1),
+            ("ch1.xhtml".into(), "Chapter 1".into(), 2),
+            ("ch2.xhtml".into(), "Chapter 2".into(), 1),
+            ("end.xhtml".into(), "End".into(), 0),
+        ]
+    );
+}
+
+#[test]
+fn the_ncx_toc_gives_titles_and_depths() {
+    let ncx = "<ncx><navMap><navPoint id=\"a\"><navLabel><text>One</text></navLabel><content src=\"one.xhtml\"/>\
+            <navPoint id=\"b\"><navLabel><text>Inner</text></navLabel><content src=\"one.xhtml#x\"/></navPoint></navPoint>\
+            <navPoint id=\"c\"><navLabel><text>Two</text></navLabel><content src=\"two.xhtml\"/></navPoint></navMap></ncx>";
+    assert_eq!(
+        ncx_toc(ncx),
+        vec![
+            ("one.xhtml".into(), "One".into(), 0),
+            ("one.xhtml#x".into(), "Inner".into(), 1),
+            ("two.xhtml".into(), "Two".into(), 0),
+        ]
+    );
+}
+
+/// A small EPUB with one chapter, a good image `good.png`, and two stored entries
+/// whose checksum is wrong, `bad.png` and `bad.css`, so that a read of them fails.
+fn book_with_bad_entries(dir: &Path) -> PathBuf {
+    use std::io::Write;
+    let path = dir.join("bad.epub");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let entries: [(&str, &[u8]); 6] = [
+        (
+            "META-INF/container.xml",
+            b"<container><rootfiles><rootfile full-path=\"c.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+        ),
+        (
+            "c.opf",
+            b"<package><manifest><item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+        ),
+        ("a.xhtml", b"<html><body><p>Text</p></body></html>"),
+        ("good.png", b"\x89PNG\r\n\x1a\nGOOD-IMG"),
+        ("bad.png", b"BROKEN-IMAGE-MARKER-A"),
+        ("bad.css", b"BROKEN-SHEET-MARKER-A"),
+    ];
+    for (name, content) in entries {
+        zip.start_file(name, stored).unwrap();
+        zip.write_all(content).unwrap();
+    }
+    zip.finish().unwrap();
+    // Change one byte of each broken entry after its checksum was written.
+    let mut bytes = fs::read(&path).unwrap();
+    for marker in [&b"BROKEN-IMAGE-MARKER-A"[..], &b"BROKEN-SHEET-MARKER-A"[..]] {
+        let at = bytes
+            .windows(marker.len())
+            .position(|window| window == marker)
+            .unwrap();
+        bytes[at + marker.len() - 1] = b'B';
+    }
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn a_failed_read_takes_the_most_that_a_read_can_decompress() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = book_with_bad_entries(dir.path());
+    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
+
+    let budget = Cell::new(10 * FAILED_READ_COST);
+    assert_eq!(doc.read_charged("bad.css", u64::MAX, &budget), None);
+    assert_eq!(budget.get(), 9 * FAILED_READ_COST);
+    assert_eq!(doc.read_charged("missing.css", u64::MAX, &budget), None);
+    assert_eq!(
+        budget.get(),
+        9 * FAILED_READ_COST,
+        "a missing entry costs nothing"
+    );
+    assert_eq!(
+        doc.read_charged("good.png", u64::MAX, &budget).as_deref(),
+        Some(&b"\x89PNG\r\n\x1a\nGOOD-IMG"[..])
+    );
+    assert_eq!(budget.get(), 9 * FAILED_READ_COST - 16);
+}
+
+#[test]
+fn images_that_fail_to_read_use_up_the_budget_of_the_chapter() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = book_with_bad_entries(dir.path());
+    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
+
+    // The spellings name one entry, which the archive matches ignoring case: it is read
+    // once, and the failed read takes `FAILED_READ_COST`.
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    for src in ["bad.png", "BAD.png", "Bad.png", "bAd.png"] {
+        assert_eq!(doc.image("a.xhtml", src, &budget), None);
+    }
+    assert_eq!(budget.get(), MAX_CHAPTER_IMAGE_BYTES - FAILED_READ_COST);
+    // With the budget spent, an image that was not read before gives no block.
+    let spent = Cell::new(0);
+    assert_eq!(doc.image("a.xhtml", "good.png", &spent), None);
+    // A later chapter still shows it.
+    let next = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    assert!(doc.image("a.xhtml", "good.png", &next).is_some());
+}
+
+#[test]
+fn a_full_image_folder_takes_no_new_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = book_with_bad_entries(dir.path());
+    let images = dir.path().join("img");
+    let doc = ReaderDoc::open(&book, &images).unwrap();
+
+    doc.write_room.set(Some(10));
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    assert_eq!(doc.image("a.xhtml", "good.png", &budget), None);
+    assert!(!images.join("good.png").exists());
+    assert_eq!(doc.write_room.get(), Some(10));
+
+    let other = ReaderDoc::open(&book, &images).unwrap();
+    other.write_room.set(Some(16));
+    let info = other.image("a.xhtml", "good.png", &budget).unwrap();
+    assert!(info.path.is_file());
+    assert_eq!(other.write_room.get(), Some(0));
+}
+
+#[test]
+fn the_room_of_the_image_folder_counts_the_files_that_it_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a"), [0u8; 7]).unwrap();
+    fs::write(dir.path().join("b"), [0u8; 5]).unwrap();
+    fs::create_dir(dir.path().join("sub")).unwrap();
+    assert_eq!(folder_size(dir.path()), 12);
+    assert_eq!(folder_size(&dir.path().join("none")), 0);
+}
+
+#[test]
+fn links_with_a_scheme_leave_the_book() {
+    assert!(leaves_the_book("https://example.com/a"));
+    assert!(leaves_the_book("mailto:a@b"));
+    assert!(!leaves_the_book("text/a.xhtml#x:y"));
+    assert!(!leaves_the_book("#n1"));
+}

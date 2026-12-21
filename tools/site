@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# The website readwyn.com (site/, Zola). docs/website/site.md gives the rules.
+#
+#   tools/site build [ZOLA-ARGS...]   build site/public/ (Cloudflare Pages runs this), without
+#                                     the posts that are not live
+#   tools/site serve [ZOLA-ARGS...]   serve the site with live reload (zola serve)
+#   tools/site check [OUT]            build for a local server, serve it, and check the pages
+#                                     in headless Chrome (ryn-site check): screenshots at 375
+#                                     and 1440 px, light and dark, into OUT (default
+#                                     target/site-check)
+#   tools/site vitals [OUT]           build, serve, and measure the Core Web Vitals of /,
+#                                     /download/, /blog/, /acknowledgements/, and the post POST with Lighthouse
+#                                     (ryn-site vitals) into OUT (default target/site-vitals)
+#   tools/site assets MAC LINUX       make the tokens, the fonts, the logo files, and the captures
+#                                     of site/static/ from two folders of VM captures (ryn-site
+#                                     assets, needs cwebp and ImageMagick)
+#   tools/site help [CAPTURES]        make the screenshots of the manual, site/static/captures/help/,
+#                                     from a folder of VM captures; without CAPTURES, capture
+#                                     the screens of the manual first in the Linux desktop VM
+#                                     (ryn-site help, needs cwebp)
+#   tools/site crates                 write site/data/crates.csv and site/data/vendored.csv, the
+#                                     crates of the desktop app (ryn-site crates), for
+#                                     /acknowledgements/
+#   tools/site share                  make the share images site/static/share/ from the light
+#                                     captures (ryn-site share, needs ImageMagick)
+#   tools/site seo [--live URL]       build and check the search basics of every public page
+#                                     (ryn-site seo), the voice of the posts (ryn-site style),
+#                                     and that the data files of tools/site crates are up to
+#                                     date; --live also checks the live site, and builds
+#                                     without the posts that are not live
+#
+# check and vitals serve the build with tools/serve (ryn-serve). They cover /, /download/,
+# /blog/, /acknowledgements/, and POST (default /blog/import-calibre-library/). DRAFTS=1 builds the draft posts
+# too (zola --drafts).
+#
+# Each command passes the version of the workspace Cargo.toml to the templates as
+# READWYN_VERSION, so the pages and /linux/latest.json always name the version of the code.
+#
+# A post with extra.go_live_at is live from that time (docs/website/site.md, "When a post goes live").
+# build and seo --live leave out the posts that are not live. SITE_NOW replaces the time of
+# the build (SITE_NOW=2026-11-17T13:10:00Z), for a check of a later day.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+SITE="$REPO/site"
+
+version() {
+    # The first `version = "..."` of [workspace.package].
+    awk '/^\[workspace.package\]/{p=1; next} /^\[/{p=0} p && /^version *=/{gsub(/[" ]/, "", $0); split($0, a, "="); print a[2]; exit}' "$REPO/Cargo.toml"
+}
+TARGET="${CARGO_TARGET_DIR:-$REPO/target}"
+tools() { (cd "$REPO" && cargo build -q --release -p ryn-serve -p ryn-site); }
+READWYN_VERSION="$(version)"
+[[ "$READWYN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no version in Cargo.toml" >&2; exit 1; }
+export READWYN_VERSION
+
+# The file name of each post that is not live: its extra.go_live_at is later than the time of
+# the build. The line of the field has one form, which `ryn-site style` checks:
+# go_live_at = "2026-11-17T13:00:00Z", in the front matter. Times of this form are in order
+# as text. A check of tools/repo-rules says that a shell script only starts a Rust program;
+# this rule is an exception: Cloudflare's builder has Zola and no Rust, so this rule is here
+# and not in ryn-site (docs/website/site.md, "When a post goes live").
+not_live() {
+    local now="${SITE_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+    [[ "$now" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "SITE_NOW is not of the form 2026-11-17T13:00:00Z" >&2; return 1; }
+    LC_ALL=C awk -v now="$now" '
+        FNR == 1 { marks = 0 }
+        /^\+\+\+/ { marks++; next }
+        marks == 1 && /^go_live_at = "[^"]*"$/ {
+            split($0, part, "\"")
+            if ((part[2] "") > (now "")) { name = FILENAME; sub(/.*\//, "", name); print name }
+            marks = 2
+        }' "$SITE"/content/blog/*.md
+}
+
+# Writes the configuration of a build without the posts that are not live to $1: config.toml
+# with one pattern `**/<file name>` of ignored_content for each such post. Zola then builds no
+# page for the file and lists it in no section, feed, or sitemap. `tools/site build` writes it
+# to site/config.live.toml, which git ignores.
+live_config() {
+    local out="$1" list name
+    list="$(not_live)"
+    {
+        printf 'ignored_content = ['
+        while IFS= read -r name; do
+            if [[ -n "$name" ]]; then printf '"**/%s", ' "$name"; fi
+        done <<< "$list"
+        printf ']\n'
+        cat "$SITE/config.toml"
+    } > "$out"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    build)
+        # On Cloudflare's builder, a preview (any branch but the production branch) names
+        # its assets with the address of its own deployment, not with readwyn.com.
+        args=()
+        if [[ -n "${CF_PAGES_URL:-}" && "${CF_PAGES_BRANCH:-}" != "main" ]]; then
+            args=(--base-url "$CF_PAGES_URL")
+        fi
+        live_config "$SITE/config.live.toml"
+        cd "$SITE" && exec zola --config config.live.toml build ${args[@]+"${args[@]}"} "$@" ;;
+    serve) cd "$SITE" && exec zola serve "$@" ;;
+    assets) tools && exec "$TARGET/release/ryn-site" assets "$@" ;;
+    share) tools && exec "$TARGET/release/ryn-site" share ;;
+    help)
+        # The screenshots of the manual (docs/website/site.md, "The screenshots of the manual"). With a
+        # folder of captures, it only converts them. Without one, it first captures the screens
+        # of HELP_SCREENS in both themes in the Linux desktop VM. RYN_COMIC_PAGES names the
+        # pages of the sample comics for the screen comic-book (tools/readwyn-vm, `capture`).
+        tools
+        out="${1:-}"
+        if [[ -z "$out" ]]; then
+            out="$REPO/target/help-captures"
+            SCREENS="$("$TARGET/release/ryn-site" help-screens)" THEMES="light dark" \
+                "$REPO/tools/readwyn-linux" box capture "$out"
+        fi
+        exec "$TARGET/release/ryn-site" help "$out" ;;
+    crates) tools && exec "$TARGET/release/ryn-site" crates ;;
+    seo)
+        dir="$REPO/target/site-seo"
+        drafts=(); [[ "${DRAFTS:-}" == 1 ]] && drafts=(--drafts)
+        # The check of the live site builds what the live site has: without the posts that
+        # are not live.
+        config=config.toml
+        for arg in "$@"; do
+            if [[ "$arg" == --live ]]; then live_config "$SITE/config.live.toml"; config=config.live.toml; fi
+        done
+        (cd "$SITE" && zola --config "$config" build --force ${drafts[@]+"${drafts[@]}"} --output-dir "$dir")
+        tools
+        status=0
+        "$TARGET/release/ryn-site" style || status=1
+        "$TARGET/release/ryn-site" crates --check || status=1
+        "$TARGET/release/ryn-site" seo "$dir" "$@" || status=1
+        exit $status ;;
+    check|vitals)
+        port=8760
+        dir="$REPO/target/site-public"
+        drafts=(); [[ "${DRAFTS:-}" == 1 ]] && drafts=(--drafts)
+        pages=(/ /download/ /blog/ /acknowledgements/ "${POST:-/blog/import-calibre-library/}")
+        (cd "$SITE" && zola build --force ${drafts[@]+"${drafts[@]}"} --base-url "http://127.0.0.1:$port" --output-dir "$dir")
+        tools
+        "$TARGET/release/ryn-serve" "$dir" "$port" --gzip >/dev/null &
+        server=$!
+        trap 'kill $server 2>/dev/null' EXIT
+        for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 0.1; done
+        if [[ "$cmd" == check ]]; then
+            "$TARGET/release/ryn-site" check "http://127.0.0.1:$port" "${1:-$REPO/target/site-check}" "${pages[@]}"
+        else
+            "$TARGET/release/ryn-site" vitals "http://127.0.0.1:$port" "${1:-$REPO/target/site-vitals}" "${pages[@]}"
+        fi
+        ;;
+    *) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

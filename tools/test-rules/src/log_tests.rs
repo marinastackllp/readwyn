@@ -1,0 +1,202 @@
+use super::*;
+
+const PASS: &str = "\
+running 2 tests
+test a ... ok
+test b ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT:0
+";
+
+const FAIL: &str = "\
+running 2 tests
+test a ... ok
+test b ... FAILED
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT:101
+";
+
+const NONE_PASSED: &str = "\
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+EXIT:0
+";
+
+const SKIP: &str = "\
+window: skipped: this test opens windows; run it with tools/readwyn-vm test
+EXIT:0
+";
+
+#[test]
+fn a_log_that_passed_tests_passes() {
+    assert_eq!(check_target(PASS), Ok(2));
+    assert_eq!(check_binary(PASS), Ok(2));
+}
+
+#[test]
+fn a_log_with_a_failed_test_fails() {
+    assert!(check_target(FAIL).is_err());
+    assert!(check_binary(FAIL).is_err());
+    // A FAILED result line fails also after an exit line of 0.
+    let lying = FAIL.replace("EXIT:101", "EXIT:0");
+    assert!(check_binary(&lying).is_err());
+}
+
+#[test]
+fn a_target_that_passed_0_tests_fails() {
+    let err = check_target(NONE_PASSED).unwrap_err();
+    assert!(err.contains("0 tests passed"), "{err}");
+    // In a run of many binaries, one binary without tests is normal.
+    assert_eq!(check_binary(NONE_PASSED), Ok(0));
+}
+
+#[test]
+fn a_skip_line_fails() {
+    let err = check_target(SKIP).unwrap_err();
+    assert!(err.contains("skipped"), "{err}");
+    // A skip line beside passed tests fails too.
+    let mixed = PASS.replace("EXIT:0", "skipped: 7zz is missing\nEXIT:0");
+    assert!(check_binary(&mixed).is_err());
+}
+
+#[test]
+fn a_log_without_a_result_line_fails() {
+    let err = check_binary("EXIT:0\n").unwrap_err();
+    assert!(err.contains("no test ran"), "{err}");
+}
+
+#[test]
+fn a_log_without_an_exit_line_fails() {
+    let err = check_target(&PASS.replace("EXIT:0\n", "")).unwrap_err();
+    assert!(err.contains("EXIT"), "{err}");
+    assert!(check_binary(&PASS.replace("EXIT:0", "EXIT:TIMEOUT")).is_err());
+}
+
+#[test]
+fn the_result_line_gives_the_sums() {
+    assert_eq!(
+        summary(
+            "test result: ok. 12 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+        ),
+        Some(Summary {
+            ok: true,
+            passed: 12,
+            failed: 0,
+            ignored: 3
+        })
+    );
+    assert_eq!(summary("test a ... ok"), None);
+    assert_eq!(summary("test result: ok."), None);
+}
+
+#[test]
+fn a_skip_line_has_one_of_two_forms() {
+    assert!(is_skip_line("skipped: 7zz is missing"));
+    assert!(is_skip_line("capture: skipped: this binary opens a window"));
+    assert!(!is_skip_line("test the_skipped_rows_count ... ok"));
+    assert!(!is_skip_line("3 rows skipped"));
+}
+
+#[test]
+fn a_run_passes_if_each_binary_passes_and_a_test_passed() {
+    assert_eq!(check_run([("a", PASS), ("b", NONE_PASSED)]), Ok(2));
+}
+
+#[test]
+fn a_run_without_a_passed_test_fails() {
+    assert!(check_run([("a", NONE_PASSED), ("b", NONE_PASSED)]).is_err());
+    assert!(check_run([]).is_err());
+}
+
+#[test]
+fn a_run_names_each_binary_that_did_not_pass() {
+    let err = check_run([("a", PASS), ("b", FAIL), ("c", SKIP)]).unwrap_err();
+    assert!(err.contains("2 of 3"), "{err}");
+    assert!(err.contains("b: "), "{err}");
+    assert!(err.contains("c: "), "{err}");
+    assert!(!err.contains("a: "), "{err}");
+}
+
+#[test]
+fn failed_tests_reads_the_failed_lines_of_nextest_once() {
+    let log = "\
+        PASS [   0.010s] (    1/10867) ryn-api tests::a
+        FAIL [ 120.209s] (  981/10867) ryn-sync::checks goodreads::caps_the_bytes
+  stdout ───
+
+    running 1 test
+    test goodreads::caps_the_bytes ... FAILED
+
+     SIGSEGV [   0.500s] (  982/10867) ryn-core health::tests::opens
+        SLOW [  79.212s] (  797/10867) ryn-ui-layout::checks book::resized
+     Summary [ 474.123s] 10867 tests run: 10865 passed, 2 failed, 81 skipped
+        FAIL [ 120.209s] (  981/10867) ryn-sync::checks goodreads::caps_the_bytes
+error: test run failed
+";
+    assert_eq!(
+        failed_tests(log),
+        [
+            "ryn-sync::checks goodreads::caps_the_bytes",
+            "ryn-core health::tests::opens"
+        ]
+    );
+}
+
+#[test]
+fn failed_tests_names_the_binary_of_a_failed_test_of_cargo_test() {
+    let log = "\
+     Running unittests src/lib.rs (target/debug/deps/ryn_api-0123abcd)
+
+running 2 tests
+test child::tests::a ... ok
+test child::tests::b ... FAILED
+     Running tests/checks.rs (target/debug/deps/checks-89ef0123)
+test books::adds ... FAILED
+   Doc-tests ryn_api
+test src/lib.rs - f (line 3) ... FAILED
+";
+    assert_eq!(
+        failed_tests(log),
+        [
+            "ryn_api child::tests::b",
+            "checks books::adds",
+            "ryn_api doc src/lib.rs - f (line 3)"
+        ]
+    );
+}
+
+#[test]
+fn failed_tests_of_a_passed_run_is_empty() {
+    assert!(failed_tests(PASS).is_empty());
+}
+
+#[test]
+fn the_passed_tests_of_cargo_test_have_the_names_of_the_failed_tests() {
+    let log = "\
+     Running unittests src/lib.rs (/Users/admin/t/target/debug/deps/ryn_core-0123abcd)
+running 3 tests
+test books::adds ... ok
+test books::drops ... FAILED
+test books::slow ... ignored
+     Running tests/checks/main.rs (target/debug/deps/checks-89abcdef)
+test accessibility::reads ... ok
+    test books::indented ... ok
+   Doc-tests ryn_core
+test src/lib.rs - Book (line 3) ... ok
+";
+    assert_eq!(
+        passed_tests(log),
+        [
+            "ryn_core books::adds",
+            "checks accessibility::reads",
+            "ryn_core doc src/lib.rs - Book (line 3)",
+        ]
+    );
+    assert_eq!(failed_tests(log), ["ryn_core books::drops"]);
+}

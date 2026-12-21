@@ -1,0 +1,337 @@
+#!/usr/bin/env bash
+# Makes target/<profile>/Readwyn.app: the app binary, the bundle icon (Cobalt), the program
+# of the accent icon helpers (Contents/Helpers/readwyn-icon), the link of the command-line
+# program (Contents/Helpers/readwyn-cli, docs/engine/cli.md), the Dock tile plug-in, the
+# Quick Look extension, the licence of Readwyn and the licences of the embedded fonts (Contents/Resources/Licenses/),
+# the languages of locales/ (Contents/Resources/<language>.lproj/),
+# and espeak-ng (Contents/Helpers/espeak-ng, its licence and source note in
+# Contents/Resources/Licenses/espeak-ng/; its data comes with each download of voices).
+# Prints the path of the bundle.
+#
+# The bundle icon is design/brand/app-icon/cobalt/Readwyn.icon, compiled by actool into
+# Assets.car (CFBundleIconName, macOS 26 and later), with readwyn-cobalt.icns
+# (CFBundleIconFile, earlier macOS). The app carries no icon of another accent: on macOS 26
+# and later, it downloads the Assets.car of the accent and makes an accent icon helper in
+# its data folder, whose program is a link to Contents/Helpers/readwyn-icon
+# (crates/ryn-ui/src/app_icon.rs; docs/storage.md, "Accent icons").
+# `cargo run --release -p ryn-make-brand -- publish-icons OUT` compiles those icons with the
+# arguments of `icon` below (docs/ui/design-assets.md, "The accent icons").
+#
+#   tools/make-app            the build that ships: the profile dist (Cargo.toml),
+#                             in target/dist/
+#   tools/make-app --debug    debug build
+#   tools/make-app --knobs    a build that reads the developer knobs, for a check that runs
+#                             the release app with a knob (the 3D runs of tools/readwyn-vm;
+#                             docs/build-and-test.md, "The developer knobs"): the profile
+#                             dist-knobs, in target/dist-knobs/, so that target/dist/ holds
+#                             only the build that ships. A debug build reads the knobs
+#                             anyway. Never give a build with --knobs to a tester.
+#   tools/make-app --sandbox  the App Sandbox build: signs the app with
+#                             macos/Readwyn.entitlements
+#   tools/make-app --store    the Mac App Store build: the
+#                             build of the profile dist in the App Sandbox, signed for the team of
+#                             READWYN_TEAM_ID with its provisioning profiles, and the
+#                             installer package target/dist/Readwyn.pkg; on a Mac with
+#                             Apple silicon only
+#
+# The options combine, for example `--debug --sandbox`. `--store` takes no `--debug` and no
+# `--knobs`.
+#
+# READWYN_SIGN_IDENTITY names a code-signing identity. Without it, the bundle gets an
+# ad-hoc signature. READWYN_BUILD sets CFBundleVersion; without it, the build number is
+# <year>.<month>.<day><hour><minute>, so that each upload to App Store Connect has a higher one.
+#
+# `--store` needs:
+#   READWYN_SIGN_IDENTITY       the distribution identity ("Apple Distribution: ...")
+#   READWYN_INSTALLER_IDENTITY  the installer identity ("3rd Party Mac Developer Installer: ...")
+#   READWYN_TEAM_ID             the team ID
+#   READWYN_PROFILE_APP         the Mac App Store profile of com.readwyn.Readwyn
+#                               (default .tools/store/Readwyn.provisionprofile)
+#   READWYN_PROFILE_PREVIEW     the Mac App Store profile of com.readwyn.Readwyn.preview
+#                               (default .tools/store/ReadwynPreview.provisionprofile)
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+profile=dist
+cargo_args=(--profile dist)
+sandbox=0
+store=0
+knobs=0
+for arg in "$@"; do
+    case "$arg" in
+    --debug) profile=debug; cargo_args=() ;;
+    --knobs) knobs=1 ;;
+    --sandbox) sandbox=1 ;;
+    --store) store=1; sandbox=1 ;;
+    *) echo "unknown option $arg" >&2; exit 2 ;;
+    esac
+done
+
+if [[ $store -eq 1 ]]; then
+    [[ "$profile" == dist ]] || { echo "--store takes no --debug" >&2; exit 2; }
+    [[ $knobs -eq 0 ]] || { echo "--store takes no --knobs" >&2; exit 2; }
+    # The Mac app runs on a Mac with Apple silicon, and the store build is for the
+    # architecture of the Mac that builds it (docs/features.md, "macOS").
+    arch=$(uname -m)
+    [[ "$arch" == arm64 ]] || {
+        echo "--store builds for Apple silicon only (docs/features.md): this Mac is $arch; build on a Mac with Apple silicon" >&2
+        exit 2
+    }
+    # The untracked .env of the owner's machine holds the values below, and the keychain of
+    # the signing identities (READWYN_KEYCHAIN, READWYN_KEYCHAIN_PASSWORD).
+    if [[ -f "$REPO/.env" ]]; then
+        set -a
+        # shellcheck source=/dev/null
+        source "$REPO/.env"
+        set +a
+    fi
+    if [[ -n "${READWYN_KEYCHAIN:-}" && -n "${READWYN_KEYCHAIN_PASSWORD:-}" ]]; then
+        security unlock-keychain -p "$READWYN_KEYCHAIN_PASSWORD" "$READWYN_KEYCHAIN" >&2
+    fi
+    profile_app="${READWYN_PROFILE_APP:-$REPO/.tools/store/Readwyn.provisionprofile}"
+    profile_preview="${READWYN_PROFILE_PREVIEW:-$REPO/.tools/store/ReadwynPreview.provisionprofile}"
+    for name in READWYN_SIGN_IDENTITY READWYN_INSTALLER_IDENTITY READWYN_TEAM_ID; do
+        [[ -n "${!name:-}" ]] || { echo "--store needs $name" >&2; exit 2; }
+    done
+    for file in "$profile_app" "$profile_preview"; do
+        [[ -f "$file" ]] || { echo "--store needs the profile $file" >&2; exit 2; }
+    done
+fi
+
+# The C and C++ code of the dependencies (ring, aws-lc, SQLite) builds for the oldest macOS of
+# macos/Info.plist. Without the variable, the cc crate builds for the macOS of the host, and the
+# linker warns that the objects are newer than the app. A build with another value of the
+# variable builds those crates again.
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+# ONNX Runtime with only the operators of the voices, without CoreML (docs/build-and-test.md,
+# "ONNX Runtime"): tools/ort-build builds it once into .tools/onnxruntime/, and the build that
+# ships links it. A debug build links the full library of pyke.
+# The build with the knobs: the profile dist-knobs, which inherits dist, in its own folder.
+if [[ $knobs -eq 1 && "$profile" == dist ]]; then
+    profile=dist-knobs
+    cargo_args=(--profile dist-knobs --features ryn-app/knobs)
+fi
+if [[ "$profile" != debug ]]; then
+    ORT_LIB_LOCATION=$(cd "$REPO" && cargo run --release -q -p ort-build -- build tools/ort-build/ops.config)
+    export ORT_LIB_LOCATION
+fi
+# The cache wrapper kache (.cargo/config.toml) makes an empty dSYM for a program that it
+# caches: the programs build without its cache, the libraries keep it (docs/build-and-test.md,
+# "Crash reports"). The empty dSYM shows as the warning "no debug symbols in executable" of
+# dsymutil, and as `"#functions": 0` of `dwarfdump --statistics`: the script stops on it below.
+# If a program is still the cached one, `touch crates/ryn-app/src/main.rs` and run the script
+# again.
+(cd "$REPO" && KACHE_CACHE_EXECUTABLES=0 cargo build -p ryn-app -p ryn-quicklook ${cargo_args[@]+"${cargo_args[@]}"} >&2)
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$REPO/Cargo.toml" | head -1)
+[[ -n "$version" ]] || { echo "no workspace version in Cargo.toml" >&2; exit 1; }
+# One call of date, so that the parts come from the same minute. 10# drops the leading zero
+# of the day: each part of CFBundleVersion is an integer.
+read -r year month minute <<<"$(date '+%Y %m %d%H%M')"
+build=${READWYN_BUILD:-$year.$month.$((10#$minute))}
+
+app="$REPO/target/$profile/Readwyn.app"
+plugin="$app/Contents/PlugIns/ReadwynDockTile.docktileplugin"
+preview="$app/Contents/PlugIns/ReadwynPreview.appex"
+helpers="$app/Contents/Helpers"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$helpers" \
+    "$preview/Contents/MacOS" "$preview/Contents/Resources/fonts"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Puts the icon of theme $1 into the Resources folder $2: Assets.car and Readwyn.icns.
+# actool also writes an .icns of its own; the bundle keeps the one of tools/make-brand.
+# tools/make-brand/src/publish.rs gives actool the same arguments. No `--optimization space`:
+# it can compress the images of the icon with loss.
+icon() {
+    local theme="$1" resources="$2" out="$work/icon-$1"
+    mkdir -p "$out" "$resources"
+    xcrun actool "$REPO/design/brand/app-icon/$theme/Readwyn.icon" \
+        --compile "$out" --app-icon Readwyn --platform macosx --target-device mac \
+        --minimum-deployment-target 11.0 --output-partial-info-plist "$out/partial.plist" \
+        --enable-on-demand-resources NO --development-region en >"$out/actool.log" \
+        || { cat "$out/actool.log" >&2; exit 1; }
+    cp "$out/Assets.car" "$resources/Assets.car"
+    cp "$REPO/design/brand/app-icon/$theme/readwyn-$theme.icns" "$resources/Readwyn.icns"
+}
+
+sed -e "s/@VERSION@/$version/g" -e "s/@BUILD@/$build/g" "$REPO/macos/Info.plist" >"$app/Contents/Info.plist"
+if [[ $store -eq 1 ]]; then
+    # The Mac App Store rejects NSDockTilePlugIn (ITMS-90339), so the store build has no Dock
+    # tile plug-in: while the app is closed, the Dock shows the Cobalt icon of the bundle. The
+    # store build is for the architecture of the Mac that builds it, so the script stops
+    # above on a Mac without Apple silicon (`aarch64-apple-darwin`). App Store Connect takes an app for Apple silicon
+    # only if it needs macOS 12 or later (ITMS-90869). The other builds keep the macOS 11.0 of
+    # macos/Info.plist.
+    /usr/libexec/PlistBuddy -c "Delete :NSDockTilePlugIn" "$app/Contents/Info.plist" >&2
+    /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "$app/Contents/Info.plist" >&2
+fi
+cp "$REPO/target/$profile/readwyn" "$app/Contents/MacOS/readwyn"
+# The privacy manifests: the reasons for each API of Apple's list of required-reason APIs
+# that the bundle uses.
+cp "$REPO/macos/PrivacyInfo.xcprivacy" "$app/Contents/Resources/PrivacyInfo.xcprivacy"
+mkdir -p "$app/Contents/Library/LaunchAgents"
+cp "$REPO/macos/server-agent.plist" "$app/Contents/Library/LaunchAgents/com.readwyn.Readwyn.agent.plist"
+icon cobalt "$app/Contents/Resources"
+
+# The app carries no asset of the 3D library: it downloads the files that a library needs
+# (docs/library/3d.md, "Assets").
+
+# The program of the accent icon helpers. Each helper that the app makes in its data folder
+# links to it: a helper without a program gets a badge on its icon.
+clang -O2 -Wall -Wextra -Werror -mmacosx-version-min=11.0 \
+    -o "$helpers/readwyn-icon" "$REPO/macos/icon-helper/main.c"
+
+if [[ $store -eq 0 ]]; then
+    mkdir -p "$plugin/Contents/MacOS"
+    sed -e "s/@VERSION@/$version/g" -e "s/@BUILD@/$build/g" "$REPO/macos/dock-tile/Info.plist" >"$plugin/Contents/Info.plist"
+    clang -bundle -fobjc-arc -O2 -Wall -Wextra -Werror -mmacosx-version-min=11.0 \
+        -framework AppKit \
+        -o "$plugin/Contents/MacOS/ReadwynDockTile" "$REPO/macos/dock-tile/ReadwynDockTile.m"
+fi
+
+# The Quick Look extension (docs/reading/reader.md, "Quick Look"): the native view, the static library
+# of crates/ryn-quicklook, and the fonts of the view. The system runs an extension only with
+# the App Sandbox, so it has its entitlements in every build.
+sed -e "s/@VERSION@/$version/g" -e "s/@BUILD@/$build/g" "$REPO/macos/preview/Info.plist" >"$preview/Contents/Info.plist"
+cp "$REPO/macos/preview/PrivacyInfo.xcprivacy" "$preview/Contents/Resources/PrivacyInfo.xcprivacy"
+clang -fobjc-arc -fapplication-extension -O2 -Wall -Wextra -Werror -mmacosx-version-min=11.0 \
+    -e _NSExtensionMain -Wl,-dead_strip -Wl,-x \
+    -framework AppKit -framework CoreText -framework ImageIO -framework Quartz \
+    -o "$preview/Contents/MacOS/ReadwynPreview" "$REPO/macos/preview/ReadwynPreview.m" \
+    "$REPO/target/$profile/libryn_quicklook.a"
+# The build that ships: the line tables go into a dSYM next to the one of the app, for the
+# crash reports, and the binary keeps no symbol. `-Wl,-x` leaves the debug map and the
+# global symbols of the Rust library (about 1 MB); the system finds the extension by its
+# entry point and its class list, not by a symbol (docs/build-and-test.md, "The profile dist").
+if [[ "$profile" != debug ]]; then
+    dsymutil "$preview/Contents/MacOS/ReadwynPreview" -o "$REPO/target/$profile/ReadwynPreview.dSYM"
+    strip "$preview/Contents/MacOS/ReadwynPreview"
+    # A dSYM without a function gives crash reports without names and lines.
+    for dsym in readwyn.dSYM ReadwynPreview.dSYM; do
+        functions=$(dwarfdump --statistics "$REPO/target/$profile/$dsym" | sed -n 's/^ *"#functions": \([0-9]*\),$/\1/p')
+        if [[ "${functions:-0}" -eq 0 ]]; then
+            echo "target/$profile/$dsym has no function: if kache cached the program, touch crates/ryn-app/src/main.rs and run again" >&2
+            exit 1
+        fi
+    done
+fi
+for font in Literata-Regular Literata-Medium LiterataDisplay-Medium Geist-Regular; do
+    cp "$REPO/crates/ryn-ui/assets/fonts/$font.ttf" "$preview/Contents/Resources/fonts/"
+done
+cp "$REPO/crates/ryn-ui/assets/fonts/OFL-literata.txt" "$REPO/crates/ryn-ui/assets/fonts/OFL-geist.txt" \
+    "$preview/Contents/Resources/fonts/"
+
+# The languages of the app: each folder of locales/ (docs/build-and-test.md, "The languages
+# of the bundle"). The tool lists them in CFBundleLocalizations of the app and of the Quick
+# Look extension, writes Contents/Resources/<language>.lproj/InfoPlist.strings with the keys
+# that each language translates, and takes the English of Info.plist from locales/en/.
+(cd "$REPO" && cargo run --release -q -p ryn-language-declarations -- macos app "$app/Contents" >&2)
+(cd "$REPO" && cargo run --release -q -p ryn-language-declarations -- macos preview "$preview/Contents" >&2)
+plutil -lint -s "$app/Contents/Info.plist" "$preview/Contents/Info.plist" \
+    "$app"/Contents/Resources/*.lproj/InfoPlist.strings \
+    "$preview"/Contents/Resources/*.lproj/InfoPlist.strings >&2
+
+# The licences of the fonts that the app binary embeds (crates/ryn-ui/src/fonts.rs, and the small
+# fonts of the scripts in crates/ryn-ui/assets/fonts/script-names/) and of the fonts of the
+# scripts that it downloads (docs/ui/design-assets.md, "The fonts of the scripts"): the SIL
+# Open Font License asks for the copyright notice and the licence with each copy of a font.
+# crates/ryn-app/tests/bundle.rs checks that this list covers every embedded font.
+font_licences=(OFL-atkinsonhyperlegible OFL-geist OFL-lexend OFL-literata OFL-noto-tamil OFL-noto-sans-cjk OFL-noto-serif-cjk)
+mkdir -p "$app/Contents/Resources/Licenses"
+# The licence of Readwyn (GPL-3.0) goes with each copy of the program.
+cp "$REPO/LICENSE" "$app/Contents/Resources/Licenses/Readwyn.txt"
+for licence in "${font_licences[@]}"; do
+    cp "$REPO/crates/ryn-ui/assets/fonts/$licence.txt" "$app/Contents/Resources/Licenses/"
+done
+
+# espeak-ng (GPL-3.0): a separate program that listening runs, never linked
+# (docs/reading/listening.md, "Text to sounds"). tools/espeak-build builds it from the pinned source
+# into .tools/espeak/out. The licence and where the source is go with it. The app carries no
+# data: each download of voices brings the data of its languages (docs/reading/listening.md, "Downloads").
+espeak="$REPO/.tools/espeak/out"
+# The program is for Apple silicon only, like the app; an older build had x86_64 too.
+if [[ ! -x "$espeak/espeak-ng" || ! -f "$espeak/SOURCE.txt" \
+    || "$(lipo -archs "$espeak/espeak-ng")" != arm64 ]]; then
+    (cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
+fi
+cp "$espeak/espeak-ng" "$helpers/espeak-ng"
+
+# The command-line program (docs/engine/cli.md, "The program"): a link to the program of the app, so
+# that it runs with the signature of the app. `readwyn` runs the command line when its name is
+# readwyn-cli. The link points inside the bundle, so the signature of the app seals it.
+ln -s ../MacOS/readwyn "$helpers/readwyn-cli"
+mkdir -p "$app/Contents/Resources/Licenses/espeak-ng"
+cp "$espeak/COPYING" "$espeak/SOURCE.txt" "$app/Contents/Resources/Licenses/espeak-ng/"
+
+# Sign from the inside out: the signature of the app seals the helpers, the plug-in, and the
+# extension.
+identity="${READWYN_SIGN_IDENTITY:--}"
+app_entitlements=()
+helper_entitlements=()
+preview_entitlements="$REPO/macos/Preview.entitlements"
+if [[ $sandbox -eq 1 ]]; then
+    app_entitlements=(--entitlements "$REPO/macos/Readwyn.entitlements")
+    helper_entitlements=(--entitlements "$REPO/macos/Helper.entitlements")
+fi
+if [[ $store -eq 1 ]]; then
+    # The store build: the profile of each bundle with a restricted entitlement, and the
+    # application identifier of the team in its entitlements.
+    team="$READWYN_TEAM_ID"
+    store_entitlements() {
+        local source="$1" id="$2" out="$3"
+        cp "$source" "$out"
+        /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $team.$id" "$out" >&2
+        /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team" "$out" >&2
+    }
+    store_entitlements "$REPO/macos/Readwyn.entitlements" com.readwyn.Readwyn "$work/Readwyn.entitlements"
+    store_entitlements "$REPO/macos/Preview.entitlements" com.readwyn.Readwyn.preview "$work/Preview.entitlements"
+    app_entitlements=(--entitlements "$work/Readwyn.entitlements")
+    preview_entitlements="$work/Preview.entitlements"
+    cp "$profile_app" "$app/Contents/embedded.provisionprofile"
+    cp "$profile_preview" "$preview/Contents/embedded.provisionprofile"
+fi
+# A plain program has no Info.plist: --identifier gives its signature a bundle ID of the app.
+codesign --force --sign "$identity" --identifier com.readwyn.Readwyn.icon \
+    ${helper_entitlements[@]+"${helper_entitlements[@]}"} "$helpers/readwyn-icon" >&2
+codesign --force --sign "$identity" --identifier com.readwyn.Readwyn.espeak-ng \
+    ${helper_entitlements[@]+"${helper_entitlements[@]}"} "$helpers/espeak-ng" >&2
+if [[ -d "$plugin" ]]; then
+    codesign --force --sign "$identity" "$plugin" >&2
+fi
+codesign --force --sign "$identity" --entitlements "$preview_entitlements" "$preview" >&2
+codesign --force --sign "$identity" ${app_entitlements[@]+"${app_entitlements[@]}"} "$app" >&2
+codesign --verify --deep --strict "$app" >&2
+
+if [[ $store -eq 1 ]]; then
+    pkg="$REPO/target/$profile/Readwyn.pkg"
+    rm -f "$pkg"
+    productbuild --component "$app" /Applications --sign "$READWYN_INSTALLER_IDENTITY" "$pkg" >&2
+    echo "the installer package: $pkg" >&2
+    # Each upload goes into an archive of Xcode with its dSYMs, because `xcrun altool` uploads
+    # no symbols for a Mac installer package: the Organizer of Xcode lists the archive, matches
+    # the crash reports of App Store Connect to it by the build, and puts the names and the
+    # lines into them. target/dist keeps only the last build: keep the archive of each build
+    # that testers or users have.
+    archive="$HOME/Library/Developer/Xcode/Archives/$(date '+%Y-%m-%d')/Readwyn $build.xcarchive"
+    mkdir -p "$archive/dSYMs"
+    ditto "$REPO/target/$profile/readwyn.dSYM" "$archive/dSYMs/readwyn.dSYM"
+    ditto "$REPO/target/$profile/ReadwynPreview.dSYM" "$archive/dSYMs/ReadwynPreview.dSYM"
+    ditto "$app" "$archive/Products/Applications/Readwyn.app"
+    plist="$archive/Info.plist"
+    /usr/libexec/PlistBuddy -c "Add :ArchiveVersion integer 2" \
+        -c "Add :CreationDate date $(date '+%a %b %d %H:%M:%S %Z %Y')" \
+        -c "Add :Name string Readwyn" -c "Add :SchemeName string Readwyn" \
+        -c "Add :ApplicationProperties dict" \
+        -c "Add :ApplicationProperties:ApplicationPath string Applications/Readwyn.app" \
+        -c "Add :ApplicationProperties:Architectures array" \
+        -c "Add :ApplicationProperties:Architectures:0 string arm64" \
+        -c "Add :ApplicationProperties:SigningIdentity string $READWYN_SIGN_IDENTITY" \
+        -c "Add :ApplicationProperties:CFBundleIdentifier string com.readwyn.Readwyn" \
+        -c "Add :ApplicationProperties:CFBundleShortVersionString string $version" \
+        -c "Add :ApplicationProperties:CFBundleVersion string $build" \
+        -c "Add :ApplicationProperties:Team string $READWYN_TEAM_ID" "$plist" >&2
+    echo "the archive: $archive" >&2
+fi
+echo "$app"

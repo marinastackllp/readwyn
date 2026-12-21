@@ -1,0 +1,10 @@
+# Walks up the ramp onto the platform, off its far edge (0.4 m, more than a step), and
+# on to the north wall.
+world test-room
+start -8 0 -1 0
+0.00 down W
+7.00 up W
+7.50 end
+# expect max-y= 0.4
+# expect y= 0
+# expect z< -9.6

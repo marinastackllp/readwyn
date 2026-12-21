@@ -1,0 +1,376 @@
+{#- The live screens of the landing page and the features page: the screens of the app, built in
+    HTML from the boards of design/quire/ with the scoped copy of quire.css (static/css/quire.css,
+    every rule under .qz). site/static/js/live.js moves them: it sets the numbers, the bars, and the
+    states from a progress t (the scroll on the landing page, the time on the features page).
+    The books are the sample library of data/live-books.toml, with covers drawn in CSS. -#}
+
+{% component ic(n) %}
+{%- if n == "library" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>
+{%- elif n == "file" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>
+{%- elif n == "tray" -%}<svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 6.8L8 9.8l3-3"/><path d="M2 9.5l1.2 3.4a1 1 0 0 0 .9.6h7.8a1 1 0 0 0 .9-.6L14 9.5"/></svg>
+{%- elif n == "notebook" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>
+{%- elif n == "stats" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>
+{%- elif n == "clean" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>
+{%- elif n == "sync" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>
+{%- elif n == "settings" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>
+{%- elif n == "search" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>
+{%- elif n == "plus" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+{%- elif n == "filter" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>
+{%- elif n == "chev" -%}<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>
+{%- elif n == "grid" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
+{%- elif n == "list" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>
+{%- elif n == "hall" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5V7a5 5 0 0 1 10 0v6.5"/><path d="M1.5 13.5h13"/><path d="M6 13.5V9.5h4v4"/></svg>
+{%- elif n == "back" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
+{%- elif n == "fwd" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+{%- elif n == "contents" -%}<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>
+{%- elif n == "listen" -%}<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>
+{%- elif n == "bookmark" -%}<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg>
+{%- elif n == "pause" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>
+{%- elif n == "prev" -%}<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.5L6 8l5 4.5M4 3.5v9"/></svg>
+{%- elif n == "next" -%}<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5L10 8l-5 4.5M12 3.5v9"/></svg>
+{%- elif n == "device" -%}<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg>
+{%- elif n == "check" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>
+{%- elif n == "down" -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 13.5h11"/></svg>
+{%- elif n == "note" -%}<svg class="nm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>
+{%- elif n == "speaker" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>
+{%- elif n == "star" -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>
+{%- endif -%}
+{% endcomponent ic %}
+
+{#- A cover drawn in CSS: pattern p (0 is the blank cover of the app). -#}
+{% component cv_cover(b) %}
+{%- if b.p == 0 -%}<div class="cover blank"><span class="bt">{{ b.t }}</span><span class="ba">{{ b.a }}</span></div>
+{%- else -%}<div class="cover cv cv{{ b.p }}" style="--bg: {{ b.bg }}; --fg: {{ b.fg }}"><span class="cv-art" aria-hidden="true"></span><span class="cv-t">{{ b.t }}</span><span class="cv-a">{{ b.a }}</span>{% if b.dev %}<span class="ondev" aria-hidden="true">{{<ic n="device" />}}</span>{% endif %}</div>
+{%- endif -%}
+{% endcomponent cv_cover %}
+
+{% component cv_tile(b, i=0) %}
+<div class="tile" data-i="{{ i }}" data-t="{{ b.t }} {{ b.a }}" style="--i: {{ i }}">{{<cv_cover b={b} />}}{% if b.bar == "read" %}<div class="bar read"><i></i></div>{% elif b.bar == "next" %}<div class="bar next"><i></i></div>{% elif b.bar == "none" %}<div class="bar none"></div>{% elif b.bar == "dnf" %}<div class="bar dnf"><i style="width: 35%"></i></div>{% else %}<div class="bar"><i style="width: {{ b.bar }}%"></i></div>{% endif %}<b>{{ b.t }}</b><span class="au">{{ b.a }}</span></div>
+{% endcomponent cv_tile %}
+
+{#- The sidebar of the main window. -#}
+{% component live_side(on="library", lib="Home library", sub="412 books", foot="device", chrome="mac") %}
+<aside class="side">
+{% if chrome == "mac" %}<div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>{% else %}<div class="gnome-sp"></div>{% endif %}
+<div class="libsw"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>{{ lib }}</b><small data-libsub>{{ sub }}</small></span></div>
+<nav class="nav">
+<span class="ni{% if on == "library" %} on{% endif %}">{{<ic n="library" />}}Library<span class="ct" data-libn>412</span></span>
+<span class="ni{% if on == "notebook" %} on{% endif %}">{{<ic n="notebook" />}}Notebook<span class="ct" data-nbn>214</span></span>
+<span class="ni{% if on == "stats" %} on{% endif %}">{{<ic n="stats" />}}Stats</span>
+<span class="ni">{{<ic n="clean" />}}Clean up</span>
+<span class="ni{% if on == "sync" %} on{% endif %}">{{<ic n="sync" />}}Sync</span>
+</nav>
+{%- if foot == "import" %}
+<div class="dev" style="gap: 8px;">
+<div style="display: flex; align-items: center; gap: 8px;"><b style="font-weight: 600; font-size: 13px;">Importing from calibre</b><span class="grow"></span><span class="xs muted tnum" data-pct>0%</span></div>
+<div class="bar"><i data-bar style="width: 0%"></i></div>
+<span class="xs muted" data-left>About 15 min left</span>
+</div>
+{%- elif foot == "device" %}
+<div class="dev" style="gap: 10px;">
+<div style="display: flex; align-items: center; gap: 10px;"><span class="lv-dev" aria-hidden="true"></span><span style="display: flex; flex-direction: column;"><b style="font-weight: 600; font-size: 13px;">Kobo Clara 2E</b><span class="xs" style="display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2);"><span class="live"></span><span data-devsub>Connected · 13 changes</span></span></span></div>
+<span class="btn btn-sm" style="width: 100%; justify-content: center;">Review changes</span>
+</div>
+{%- elif foot == "update" %}
+<div class="dev upd" data-upd style="gap: 8px;">
+<div style="display: flex; align-items: center; gap: 8px;"><span class="upd-dot"></span><b style="font-weight: 600; font-size: 13px;">Readwyn 0.2.0 is out</b></div>
+<span class="xs muted">You have 0.1.0. The update keeps your libraries.</span>
+<span class="btn btn-sm btn-primary" style="width: 100%; justify-content: center;">Download update</span>
+</div>
+{%- endif %}
+<span class="ni">{{<ic n="settings" />}}Settings<span class="ct">⌘,</span></span>
+</aside>
+{% endcomponent live_side %}
+
+{#- A screen: the scaled frame of a window of w × h. -#}
+
+{#- The library window: the grid of covers, with the search that live.js types into. -#}
+{% component live_library(w=960, h=620, n=12, theme="auto", kind="library", foot="device", chrome="mac", lp="", auto="", mx="") %}
+{%- set data = load_data(path="data/live-books.toml") -%}
+<div class="screen" data-live="{{ kind }}" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win {{ theme }}{% if chrome == "gnome" %} gnome{% endif %}" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">{% if chrome == "gnome" %}<span class="gwin"><i></i><i></i><i></i></span>{% endif %}
+{{<live_side foot={foot} chrome={chrome} />}}
+<div class="main">
+<div class="tb"><span class="h1">Library</span><span class="grow"></span><span class="field" style="width: 250px;" data-field>{{<ic n="search" />}}<span class="ph" data-ph>Search titles, authors, series</span><span class="typed" data-type></span><span class="caret"></span><span class="kbd">⌘K</span></span><span class="split"><span class="btn btn-primary">{{<ic n="plus" />}}Add books</span></span></div>
+<div class="body" style="gap: 18px;">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;">
+<div class="seg"><button tabindex="-1" class="on">All <span class="n" data-alln>412</span></button><button tabindex="-1">Reading <span class="n">3</span></button><button tabindex="-1">To read <span class="n">124</span></button><button tabindex="-1">Read <span class="n">241</span></button></div>
+<span class="grow"></span>
+<span class="btn">{{<ic n="filter" />}}Filter</span>
+<div class="seg"><a class="on">{{<ic n="grid" />}}</a><a>{{<ic n="list" />}}</a><a>{{<ic n="hall" />}}</a></div>
+</div>
+<div class="grid live-grid">
+{%- for b in data.books %}{% if loop.index0 < n %}{{<cv_tile b={b} i={loop.index0} />}}{% endif %}{% endfor %}
+</div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_library %}
+
+{#- Add books: files dropped on the window (LibraryDrop.dc.html), the toast that counts them
+    (LibraryAddProgress.dc.html), and the toast of the end (LibraryAdded.dc.html). -#}
+{% component live_add(w=960, h=620, lp="", auto="", mx="") %}
+{%- set data = load_data(path="data/live-books.toml") -%}
+<div class="screen" data-live="add" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap; position: relative;">
+{{<live_side foot="none" />}}
+<div class="main">
+<div class="tb"><span class="h1">Library</span><span class="grow"></span><span class="field" style="width: 230px;">{{<ic n="search" />}}Search titles, authors, series<span class="kbd">⌘K</span></span><span class="split"><span class="btn btn-primary">{{<ic n="plus" />}}Add books</span></span></div>
+<div class="body" style="gap: 18px;">
+<div class="grid live-grid">
+{%- for b in data.books %}{% if loop.index0 < 10 %}{{<cv_tile b={b} i={loop.index0} />}}{% endif %}{% endfor %}
+</div>
+</div>
+</div>
+<div class="drop" data-drop>
+<div class="dcard">
+<span class="dic">{{<ic n="tray" />}}</span>
+<span class="dh">Drop to add 1,206 books to Home library</span>
+<span class="sm muted">Readwyn adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI and AZW3 to EPUB 3.</span>
+<div style="margin-top: 10px;">
+<div class="frow">{{<ic n="file" />}}<span class="ell">Middlemarch - George Eliot.epub</span><span class="fk">EPUB</span></div>
+<div class="frow">{{<ic n="file" />}}<span class="ell">Moby-Dick.azw3</span><span class="fk">AZW3</span></div>
+<div class="frow">{{<ic n="file" />}}<span class="ell">The Odyssey (Butler).mobi</span><span class="fk">MOBI</span></div>
+<div class="frow muted"><span class="ell">and 1,203 more</span></div>
+</div>
+</div>
+</div>
+<div class="toast-at"><div class="toast addt" data-addt><span class="ok-ic">{{<ic n="check" />}}</span><span data-addl>Adding book 1 of 1,206</span><div class="bar" style="width: 120px; flex: none;"><i data-bar style="width: 0%"></i></div></div></div>
+</div>
+</div></div>
+{% endcomponent live_add %}
+
+{#- The import from calibre: the count, the bar, and the books that arrive. -#}
+{% component live_import(w=960, h=620, lp="", auto="", mx="") %}
+{%- set data = load_data(path="data/live-books.toml") -%}
+<div class="screen" data-live="import" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side lib="Calibre Library" sub="Importing · 0 of 1,206" foot="import" />}}
+<div class="main">
+<div class="tb"><span class="h1">Library</span><span class="grow"></span><span class="field" style="width: 230px;">{{<ic n="search" />}}Search titles, authors, series<span class="kbd">⌘K</span></span><span class="split"><span class="btn btn-primary">{{<ic n="plus" />}}Add books</span></span></div>
+<div class="body" style="gap: 18px;">
+<div class="notice info" data-notice>
+{{<ic n="down" />}}
+<div class="tx" style="gap: 8px;"><span><b style="font-weight: 600;" data-head>Importing 0 of 1,206 books</b> <span class="muted" data-now>· now: Middlemarch, converting the MOBI to EPUB 3</span></span><div class="bar" style="max-width: 520px;"><i data-bar style="width: 0%"></i></div><span class="sm muted" data-sub>Books show up below as they arrive. You can read and sync while the import runs.</span></div>
+<span class="btn btn-sm" data-stop>Stop import</span>
+</div>
+<div class="grid live-grid">
+{%- for b in data.books %}{% if loop.index0 < 10 %}{{<cv_tile b={b} i={loop.index0} />}}{% endif %}{% endfor %}
+</div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_import %}
+
+{#- The reader: a spread of Middlemarch, with a leaf that turns (live.js sets --flip), the
+    selection and the highlight colours, and the words that Listen speaks. -#}
+{% component live_reader(w=1120, h=700, theme="auto", mode="read", lp="", auto="", mx="") %}
+<div class="screen" data-live="{{ mode }}" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="rd-win {{ theme }}" style="height: {{ h }}px; min-height: 0; overflow: hidden;">
+<div class="rtb">
+<div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+<span class="btn btn-plain">{{<ic n="back" />}}Middlemarch</span>
+<div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+<span class="grow"></span>
+<span class="btn btn-plain">{{<ic n="contents" />}}Contents</span>
+<span class="btn btn-plain"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</span>
+<span class="btn btn-plain"{% if mode == "listen" %} style="background: var(--hover);"{% endif %}>{{<ic n="listen" />}}Listen</span>
+<span class="btn btn-plain btn-ic">{{<ic n="bookmark" />}}</span>
+</div>
+<div class="spread">
+<section class="page">
+<div class="run">Middlemarch</div>
+<div class="prose">
+<p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above.</p>
+<p>Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business.</p>
+</div>
+<div class="folio" data-fl>195</div>
+</section>
+<section class="page">
+<div class="run">Book II · Chapter XX</div>
+<div class="prose">
+{%- if mode == "listen" %}
+<p class="carry" data-say>Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</p>
+{%- elif mode == "mark" %}
+<p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="sel" data-sel>If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark><span class="nm-at" data-nm>{{<ic n="note" />}}</span></p>
+<span class="hp" data-hp style="left: 40px; top: 238px;"><span class="dot"><span style="background: #f2c230;"></span></span><span class="dot"><span style="background: #e8649e;"></span></span><span class="dot"><span style="background: #3f8ae0;"></span></span><span class="dot"><span style="background: #4caf50;"></span></span><span class="vsep"></span><span class="btn btn-sm btn-plain">Note</span><span class="btn btn-sm btn-plain">Copy</span></span>
+{%- endif %}
+{%- if mode == "read" %}
+<p class="carry">But was not Mr. Casaubon just as learned as before? Had his forms of expression changed, or his sentiments become less laudable?</p>
+<p>O waywardness of womanhood! did his chronology fail him, or his ability to state not only a theory but the names of those who held it; or his provision for giving the heads of any subject on demand?</p>
+</div>
+<div class="folio">198</div>
+{%- else %}
+<p>As it is, the quickest of us walk about well wadded with stupidity. However, Dorothea was crying, and if she had been required to state the cause, she could only have done so in some such general words as I have already used.</p>
+</div>
+<div class="folio">196</div>
+{%- endif %}
+</section>
+{%- if mode == "read" %}
+<div class="leafx" aria-hidden="true">
+<div class="lf lf-front"><section class="page"><div class="run">Book II · Chapter XX</div><div class="prose"><p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</p><p>As it is, the quickest of us walk about well wadded with stupidity. However, Dorothea was crying, and if she had been required to state the cause, she could only have done so in some such general words as I have already used.</p></div><div class="folio">196</div></section></div>
+<div class="lf lf-back"><section class="page"><div class="run">Middlemarch</div><div class="prose"><p class="carry">To have been driven to be more particular would have been like trying to give a history of the lights and shadows, for that new real future which was replacing the imaginary drew its material from the endless minutiae by which her view of Mr. Casaubon and her wifely relation, now that she was married to him, was gradually changing with the secret motion of a watch-hand from what it had been in her maiden dream.</p></div><div class="folio">197</div></section></div>
+</div>
+{%- endif %}
+</div>
+{%- if mode == "listen" %}
+<div class="plr-at"><div class="plr"><span class="btn btn-plain btn-ic">{{<ic n="prev" />}}</span><span class="btn btn-primary btn-ic pp">{{<ic n="pause" />}}</span><span class="btn btn-plain btn-ic">{{<ic n="next" />}}</span><span class="vsep"></span><span class="chip tnum spd">1×</span><span class="chip">Heart · Natural</span><span class="vsep"></span><span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="left" data-left>14 min left in chapter</span></div></div>
+{%- endif %}
+<div class="rfoot">
+<div class="track"><i data-track style="width: 22%;"></i><span class="thumb" data-thumb style="left: 22%;"></span></div>
+<div class="ln"><span class="sm" style="color: var(--ink-2);" data-pg>p. 195 of 880</span></div>
+</div>
+{%- if mode == "mark" %}
+<aside class="nb-panel" data-nb>
+<div class="nb-h"><span class="btitle" style="font-size: 20px; line-height: 26px;">Notebook</span><span class="sm muted" data-nbc>Middlemarch · 14 highlights</span></div>
+<div class="nb-e nb-new" data-nbnew><span class="nb-bar" style="background: #f2c230;"></span><span class="serif">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat…</span><span class="xs muted">Chapter XX · p. 196 · Just now</span></div>
+<div class="nb-e"><span class="nb-bar" style="background: #3f8ae0;"></span><span class="serif">As it is, the quickest of us walk about well wadded with stupidity.</span><span class="xs muted">Chapter XX · p. 196</span></div>
+<div class="nb-e"><span class="nb-bar" style="background: #e8649e;"></span><span class="serif">However, Dorothea was crying, and if she had been required to state the cause…</span><span class="xs muted">Chapter XX · p. 196</span></div>
+<div class="nb-e"><span class="nb-bar" style="background: #4caf50;"></span><span class="serif">Miss Brooke had that kind of beauty which seems to be thrown into relief by poor dress.</span><span class="xs muted">Chapter I · p. 3</span></div>
+</aside>
+{%- endif %}
+</div>
+</div></div>
+{% endcomponent live_reader %}
+
+{#- The Sync screen of a Kobo: the two directions count down while they apply. -#}
+{% component live_sync(w=960, h=620, lp="", auto="", mx="") %}
+<div class="screen" data-live="sync" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side on="sync" />}}
+<div class="main">
+<div class="tb"><span class="h1">Sync</span><span class="grow"></span><span class="btn">Eject device</span></div>
+<div class="body" style="gap: 22px;">
+<div class="well" style="display: flex; align-items: center; gap: 20px; padding: 18px 22px;">
+<span class="kobo" aria-hidden="true"><span></span></span>
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1;"><span style="font-size: 19px; line-height: 25px; font-weight: 600; letter-spacing: -.01em;">Kobo Clara 2E</span><span style="display: inline-flex; align-items: center; gap: 7px; font-weight: 500;" class="pos"><span class="live"></span><span data-conn>Connected over USB</span></span><span class="sm muted"><span class="tnum" data-ondev>34</span> books on the device · 11.2 GB free</span></div>
+</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+<div class="dir" data-dir="in">
+<div class="flow" aria-hidden="true"><span class="node" style="background: var(--well); border: 1px solid var(--line);"></span><span class="node" style="background: var(--accent); color: var(--on-accent);"></span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><b style="font-weight: 600; font-size: 15px;">Device → Readwyn</b><span class="sm muted">Progress, highlights, notes, and My Words from the Kobo.</span></div>
+<div class="bar dir-bar"><i data-dbar style="width: 0%"></i></div>
+<div style="display: flex; align-items: center; gap: 10px;"><span class="sm tnum" data-dc><b style="font-weight: 600;">8 changes</b> <span class="muted">in 3 books</span></span><span class="grow"></span><span class="btn" data-db>Apply 8 changes</span></div>
+</div>
+<div class="dir" data-dir="out">
+<div class="flow" aria-hidden="true"><span class="node" style="background: var(--accent); color: var(--on-accent);"></span><span class="node" style="background: var(--well); border: 1px solid var(--line);"></span></div>
+<div style="display: flex; flex-direction: column; gap: 2px;"><b style="font-weight: 600; font-size: 15px;">Readwyn → Device</b><span class="sm muted">Send progress, status, highlights, and notes to the Kobo.</span></div>
+<div class="bar dir-bar"><i data-dbar style="width: 0%"></i></div>
+<div style="display: flex; align-items: center; gap: 10px;"><span class="sm tnum" data-dc><b style="font-weight: 600;">5 changes</b> <span class="muted">in 4 books</span></span><span class="grow"></span><span class="btn" data-db>Apply 5 changes</span></div>
+</div>
+</div>
+<div class="notice info"><div class="tx"><span>You see every change before it is applied.</span><span class="sm muted">Readwyn backs up the reading data of the device before a sync changes it.</span></div></div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_sync %}
+
+{#- Stats for a month: the bars grow, the figures count up. -#}
+{% component live_stats(w=960, h=620, lp="", auto="", mx="") %}
+<div class="screen" data-live="stats" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}{% if auto %} data-auto="{{ auto }}"{% endif %}{% if mx %} data-max="{{ mx }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side on="stats" />}}
+<div class="main">
+<div class="tb line"><span class="h1">Stats</span><div class="seg" style="margin-left: 8px;"><button tabindex="-1">Week</button><button tabindex="-1" class="on">Month</button><button tabindex="-1">Year</button><button tabindex="-1">All time</button></div></div>
+<div class="body" style="padding-top: 18px; gap: 18px;">
+<div class="st-nav"><span class="rg"><span class="h2">October 2026</span><span class="sm muted">1–31 October</span></span></div>
+<section class="pane"><div class="pane-h"><span class="big tnum" data-cnt="1306" data-fmt="hm">21 h 46 min</span><span class="k">read</span><span class="grow"></span><span class="sm muted">Daily average <span class="tnum" data-cnt="59" data-fmt="min">59 min</span></span></div>
+<div class="chart live-chart">{% for v in [50,88,68,22,104,77,60,44,132,97,70,0,33,57,3,99,121,73,53,79,64,42,0,0,0,0,0,0,0,0,0] %}<i style="--v: {{ v }}px; --i: {{ loop.index0 }}"{% if v == 0 %} class="z"{% endif %}></i>{% endfor %}</div></section>
+<div class="figs"><div class="fig"><span class="k">Books finished</span><span class="big tnum" data-cnt="4">4</span><span class="sm muted">Up from 2 in September</span></div><div class="fig"><span class="k">Streak</span><span class="big tnum" data-cnt="11" data-fmt="days">11 days</span><span class="sm muted">Longest this year: 23</span></div><div class="fig"><span class="k">Reading speed</span><span class="big tnum" data-cnt="268" data-fmt="wpm">268 wpm</span><span class="sm muted">Words a minute</span></div></div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_stats %}
+
+
+{#- Add books: three files drop on the window and turn into EPUB 3. -#}
+{% component live_formats(w=900, h=600, lp="", auto="", mx="") %}
+<div class="screen" data-live="formats" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side />}}
+<div class="main">
+<div class="tb"><span class="h1">Library</span><span class="grow"></span><span class="split"><span class="btn btn-primary">{{<ic n="plus" />}}Add books</span></span></div>
+<div class="body" style="gap: 14px; position: relative;">
+<div class="drop" data-drop><span class="drop-i">{{<ic n="down" />}}</span><b data-droph>Drop to add 3 books</b><span class="sm muted">EPUB, MOBI, AZW3, PDF, CBZ, CB7, and CBT</span></div>
+<div class="conv">
+<div class="cv-row" data-row style="--i: 0"><span class="fmt">MOBI</span><span class="cv-n"><b>Moby-Dick</b><span class="xs muted">moby-dick.mobi · 1.2 MB</span></span><span class="cv-p"><span class="bar"><i data-cb></i></span><span class="xs muted" data-cs>Waiting</span></span><span class="fmt epub">EPUB 3</span></div>
+<div class="cv-row" data-row style="--i: 1"><span class="fmt">AZW3</span><span class="cv-n"><b>Persuasion</b><span class="xs muted">persuasion.azw3 · 640 KB</span></span><span class="cv-p"><span class="bar"><i data-cb></i></span><span class="xs muted" data-cs>Waiting</span></span><span class="fmt epub">EPUB 3</span></div>
+<div class="cv-row" data-row style="--i: 2"><span class="fmt">PDF</span><span class="cv-n"><b>The Time Machine</b><span class="xs muted">time-machine.pdf · 3.8 MB</span></span><span class="cv-p"><span class="bar"><i data-cb></i></span><span class="xs muted" data-cs>Waiting</span></span><span class="fmt epub">EPUB 3</span></div>
+</div>
+<div class="notice ok-note" data-done><span>{{<ic n="check" />}}</span><div class="tx"><b style="font-weight: 600;">Added 3 books</b><span class="sm muted">Each keeps its original file next to its EPUB.</span></div></div>
+<span class="dfile" data-f style="--x: -40px; --y: -260px; --r: -12deg">MOBI</span><span class="dfile" data-f style="--x: 60px; --y: -300px; --r: 8deg">AZW3</span><span class="dfile" data-f style="--x: 160px; --y: -250px; --r: -4deg">PDF</span>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_formats %}
+
+{#- A comic in the reader: panels drawn in CSS, a page turns right to left as manga does. -#}
+{% component live_comic(w=1040, h=660, lp="", auto="", mx="") %}
+<div class="screen" data-live="comic" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="rd-win dark" style="height: {{ h }}px; min-height: 0; overflow: hidden;">
+<div class="rtb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="btn btn-plain">{{<ic n="back" />}}The Night Harbour</span><div class="ttl"><span class="sm muted">Pages 12–13</span></div><span class="grow"></span><span class="chip rtl" data-rtl>Right to left</span><span class="btn btn-plain">Spread</span></div>
+<div class="cspread">
+<div class="cpage cp-a"><i class="pn p1"></i><i class="pn p2"><b class="bub">Is that the lighthouse?</b></i><i class="pn p3"></i><i class="pn p4"></i><i class="pn p5"><b class="bub r">It has been dark for years.</b></i></div>
+<div class="cpage cp-b"><i class="pn q1"></i><i class="pn q2"></i><i class="pn q3"><b class="bub">Then who lit it?</b></i><i class="pn q4"></i></div>
+<div class="cleaf" data-cleaf><div class="cpage cp-c lf-f"><i class="pn r1"></i><i class="pn r2"><b class="bub">Hold on!</b></i><i class="pn r3"></i></div><div class="cpage cp-d lf-b"><i class="pn s1"></i><i class="pn s2"></i><i class="pn s3"><b class="bub">Run!</b></i></div></div>
+</div>
+<div class="rfoot"><div class="track"><i data-track style="width: 46%;"></i><span class="thumb" data-thumb style="left: 46%;"></span></div><div class="ln"><span class="sm" style="color: var(--ink-2);" data-pg>Pages 12–13 of 28</span></div></div>
+</div>
+</div></div>
+{% endcomponent live_comic %}
+
+{#- A book room of the 3D library: one view that Readwyn's own 3D library rendered, with every
+    texture loaded (crates/ryn-scene3d/examples/render.rs, mode "walk", frame 700 of 900, at
+    2400 × 1500). One view, not a walk: a walk that follows the scroll does not look smooth.
+    The day light goes with a light page, the dusk with a dark page. A phone shows the middle
+    of the view at the full height of the screen, so `sizes` asks for the width of the view at
+    that height. The files are site/static/walk/room-day.webp and room-dusk.webp (2400 × 1500),
+    and room-day-1600.webp and room-dusk-1600.webp. Render them on the macOS VM, with the assets
+    of tools/fetch-library3d-assets: `render walk 10000 OUT frames=900 size=2400x1500 from=700
+    to=701`, and `dusk` for the dusk. The run stops if a texture or a model is missing. The GPU
+    of the VM can fail a frame after about 570 frames of one run; from=K starts a new run at
+    frame K. Its section opens from a card to the whole screen, and the view moves in by about
+    5 % with the scroll (story.js, story.css .walk-v). -#}
+{% component library_still(cls="", label="") %}
+<picture class="{{ cls }}">
+<source type="image/webp" media="(prefers-color-scheme: dark)" srcset="/walk/room-dusk-1600.webp 1600w, /walk/room-dusk.webp 2400w" sizes="max(100vw, 160vh)">
+<img src="/walk/room-day-1600.webp" srcset="/walk/room-day-1600.webp 1600w, /walk/room-day.webp 2400w" sizes="max(100vw, 160vh)" alt="{{ label }}" width="2400" height="1500" loading="lazy" decoding="async">
+</picture>
+{% endcomponent library_still %}
+
+{#- Look up: press and hold a word, the meanings open, the word goes to My Words. -#}
+{% component live_lookup(w=1040, h=660, lp="", auto="", mx="") %}
+<div class="screen" data-live="lookup" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="rd-win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden;">
+<div class="rtb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="btn btn-plain">{{<ic n="back" />}}Middlemarch</span><div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div><span class="grow"></span><span class="btn btn-plain">{{<ic n="contents" />}}Contents</span><span class="btn btn-plain">{{<ic n="listen" />}}Listen</span></div>
+<div class="spread">
+<section class="page"><div class="run">Middlemarch</div><div class="prose"><p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above.</p><p style="position: relative;">Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “<mark class="look" data-look>find their feet<span class="press" data-press></span></mark>” among them, while their elders go about their business.</p></div><div class="folio">195</div></section>
+<section class="page"><div class="run">Book II · Chapter XX</div><div class="prose"><p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual.</p><p>As it is, the quickest of us walk about well wadded with stupidity.</p></div><div class="folio">196</div></section>
+<span class="lk" data-lk style="left: 120px; top: 70px;"><span class="lk-b"><span style="display: flex; align-items: center; gap: 6px;"><span class="lk-w">find one’s feet</span><span class="btn btn-sm btn-plain btn-ic" style="width: 26px; height: 26px; background: var(--accent-wash); color: var(--accent-ink);">{{<ic n="speaker" />}}</span><span class="xs muted">English</span></span><span class="lk-pos">Phrase</span><span class="lk-s"><b>1</b><span>To become able to manage by yourself in a new place or situation.<br><span class="lk-ex">After a term she had found her feet in the city.</span></span></span><span class="lk-s"><b>2</b><span>To stand up and walk steadily, as a young animal does.</span></span></span><span class="lk-f"><span class="btn btn-sm btn-plain" style="color: var(--ink-2);">Open English WordNet</span><span class="grow"></span><span class="btn btn-sm" data-save>{{<ic n="star" />}}<span data-savet>Save to My Words</span></span></span></span>
+</div>
+<div class="toast" data-toast>{{<ic n="check" />}} Saved to My Words · 33 words</div>
+</div>
+</div></div>
+{% endcomponent live_lookup %}
+
+{#- Other devices: a pairing code, a new computer, and the reader apps. -#}
+{% component live_devices(w=900, h=600, lp="", auto="", mx="") %}
+<div class="screen" data-live="devices" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"{% if lp %} data-loop="{{ lp }}"{% endif %}><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win auto" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side foot="none" />}}
+<div class="main">
+<div class="tb line"><span class="h1">Other devices</span></div>
+<div class="body" style="gap: 16px; max-width: 640px;">
+<div class="card pair"><div class="row" style="flex-direction: column; align-items: flex-start; gap: 12px;"><span><b style="font-weight: 600;">Pair another computer</b> <span class="sm muted">· type the code that the other computer shows</span></span><div class="code"><span data-d></span><span data-d></span><span data-d></span><span class="dash"></span><span data-d></span><span data-d></span><span data-d></span></div></div></div>
+<div class="card"><div class="row devrow" data-devrow><span class="mac-i"></span><div class="tx"><span><b style="font-weight: 600;">Study iMac</b></span><span class="sm muted">Can read, add books, and sync</span></div><span class="pill ok-pill">{{<ic n="check" />}} Paired</span></div><div class="row"><span class="mac-i lap"></span><div class="tx"><span><b style="font-weight: 600;">Kitchen laptop</b></span><span class="sm muted">Can read · last seen yesterday</span></div></div></div>
+<div class="card"><div class="row"><div class="tx"><span><b style="font-weight: 600;">Reader apps</b></span><span class="sm muted">KOReader, Thorium, and other OPDS apps on your home network</span></div><span class="sw off" data-sw><span></span></span></div><div class="row opds" data-opds><span class="sm muted">Address</span><span class="mono" data-addr></span></div></div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_devices %}

@@ -1,0 +1,56 @@
+{%- set v = get_env(name="READWYN_VERSION") -%}
+{#- The pages, the package names, and /linux/latest.json use READWYN_VERSION, so a build without
+    it fails. It comes from the environment, not from load_data, which refuses a file outside
+    site/. Only tools/site passes it. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{# The title, the description, the canonical address, and the link preview: components.html, head. #}
+{% block head %}{% endblock head %}
+<link rel="alternate" type="application/atom+xml" title="Readwyn blog" href="{{ get_url(path="blog/atom.xml") }}">
+<link rel="icon" href="{{ get_url(path="brand/favicon.svg", cachebust=true) }}" type="image/svg+xml">
+<link rel="icon" href="{{ get_url(path="brand/favicon.ico", cachebust=true) }}" sizes="32x32">
+<link rel="apple-touch-icon" href="{{ get_url(path="brand/apple-touch-icon.png", cachebust=true) }}">
+{% block preload %}{% endblock preload %}
+{#- The faces of a page (component font_preload): the default is Geist 400, 500, and 600 and
+    Literata 400 and 500. A page that uses other faces overrides the block: the landing page
+    and the features page preload all eight faces, and the blog, a post, and the download page
+    add Literata Italic. If a page uses a face that it does not preload, the browser still
+    loads it, at the highest priority. If a page preloads a face that it does not use, the
+    browser loads the face for nothing and logs a warning. #}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Literata-Regular,Literata-Medium" />}}{% endblock fonts %}
+{% block head_script %}{% endblock head_script %}
+{% block ld %}{% include "ld.html" %}{% endblock ld %}
+{# The styles are in the page: each linked stylesheet would hold back the first paint by one
+   round trip (docs/website/site.md, "Performance"). Zola minifies the page with its styles
+   (minify_html). zola serve keeps a file that load_data read: after a change of a CSS file
+   that a page puts inline (for example story.css) or of fonts.css (font_preload reads it),
+   stop zola serve and start it again. #}
+<style>
+{{ load_data(path="static/css/fonts.css", format="plain") | safe }}
+{{ load_data(path="static/css/tokens.css", format="plain") | safe }}
+{{ load_data(path="static/css/site.css", format="plain") | safe }}
+{{ load_data(path="static/css/shell.css", format="plain") | safe }}
+{% block styles %}{% endblock styles %}
+</style>
+</head>
+<body{% block body_class %}{% endblock body_class %}>
+{% block skip %}{% endblock skip %}
+{#- The top bar and the footer are the same on every page (site/static/css/shell.css). The
+    landing page and the features page replace the sheet with their own layout
+    (site/static/css/story.css). #}
+{% block page %}
+{%- set path = current_path | default(value="/") -%}
+{%- if "/blog/" in path %}{% set here = "blog" %}{% elif "/help/" in path %}{% set here = "help" %}{% elif "/download/" in path %}{% set here = "download" %}{% else %}{% set here = "" %}{% endif %}
+{% include "story-nav.html" %}
+<div class="sheet">
+<main>
+{% block main %}{% endblock main %}
+</main>
+</div>
+{% include "story-foot.html" %}
+{% endblock page %}
+</body>
+</html>

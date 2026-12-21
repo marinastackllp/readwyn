@@ -1,0 +1,40 @@
+# The gallery library: walk and run along the room, turn fast, jump, glide to far books
+# and to runs, take books out, and read one at a table (docs/library/3d.md, "Recorded runs").
+start entrance
+0.00 down W
+3.00 down Shift
+6.00 up Shift
+7.00 up W
+7.00 sweep 1200 0 0.6
+7.70 sweep -1200 0 0.6
+8.40 down Left
+9.90 up Left
+10.00 down W Shift
+12.00 up W Shift
+12.10 down Space
+12.20 up Space
+13.00 down Right
+14.50 up Right
+14.60 glide 0.98
+15.40 back
+16.00 take
+16.80 back
+17.40 glide 0.02
+18.20 back
+18.80 place 0.6
+19.60 down S
+21.00 up S
+21.20 sweep 2400 0 1.0
+22.40 glide 0.5
+23.20 back
+23.80 down W Shift
+26.80 up W Shift
+27.00 down C
+27.05 up C
+28.00 down V
+28.05 up V
+29.00 down W
+29.20 up W
+29.80 glide 0.3
+30.60 read
+39.60 end

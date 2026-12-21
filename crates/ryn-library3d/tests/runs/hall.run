@@ -1,0 +1,41 @@
+# The grand hall, ground floor: walk and run along the hall, turn fast, jump, glide to
+# far rooms and books, take books out, and read one at a table (docs/library/3d.md, "Recorded runs").
+start entrance
+0.00 down W
+3.00 down Shift
+8.00 up Shift
+9.00 up W
+9.00 sweep 1200 0 0.6
+9.70 sweep -1200 0 0.6
+10.40 down W Shift
+10.80 down Space
+10.90 up Space
+12.40 up W Shift
+12.40 down Left
+13.90 up Left
+14.00 glide 0.4
+14.80 back
+15.40 take
+16.20 back
+16.80 down S
+18.00 up S
+18.00 place 0.9
+18.80 sweep 2400 0 1.0
+20.00 glide 0.03
+20.80 back
+21.40 down W Shift
+24.40 up W Shift
+24.40 sweep -1200 0 0.6
+25.20 glide 0.25
+26.00 back
+26.60 down Right
+28.00 up Right
+28.20 down C
+28.25 up C
+29.20 down V
+29.25 up V
+30.20 down W
+30.40 up W
+31.00 glide 0.6
+31.80 read
+40.80 end

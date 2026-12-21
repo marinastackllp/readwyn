@@ -1,0 +1,1114 @@
+#[path = "../support/mod.rs"]
+mod support;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use ryn_api::calls::*;
+use ryn_api::{
+    AudiobookState, BookEdit, BookId, ListenControl, ListenRequest, ListenSource, ListenStart,
+    ListenStatus, ReadingPosition, VoiceQuality, WordBook,
+};
+use ryn_core::Core;
+use ryn_tts::TtsError;
+use ryn_tts::engine::Synth;
+use ryn_tts::output::{Clock, Manual, Output};
+use support::Env;
+
+const PIRANESI: BookId = BookId(7);
+
+/// A voice that says each text as 0.2 s of sound, and counts its calls.
+struct FakeVoice(Arc<AtomicUsize>);
+
+impl Synth for FakeVoice {
+    fn speak(&mut self, _text: &str) -> Result<Vec<f32>, TtsError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(vec![0.2; 4800])
+    }
+}
+
+/// Fake voices and `output` for `core`. It returns the count of the calls of the voices.
+fn fake_parts(core: &Core, output: Arc<dyn Output>) -> Arc<AtomicUsize> {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let c = calls.clone();
+    core.set_listening_parts(
+        output,
+        Arc::new(move |_folder: &Path, _spec| Ok(Box::new(FakeVoice(c.clone())) as Box<dyn Synth>)),
+    );
+    calls
+}
+
+/// Marks a pack as downloaded and checked, as the end of a download does.
+fn ready(env: &Env, pack: &str) {
+    let folder = env.paths.voices_folder().join(pack);
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+}
+
+fn english(env: &Env) -> ryn_api::SpeakLanguage {
+    env.core
+        .speak_settings(&["eng".to_owned()])
+        .unwrap()
+        .languages
+        .into_iter()
+        .find(|l| l.language == "en")
+        .unwrap()
+}
+
+fn request(env: &Env, lib: &ryn_api::LibraryId) -> ListenRequest {
+    let book = env.core.open_reader(lib, PIRANESI).unwrap();
+    ListenRequest {
+        source: ListenSource::Book {
+            library: lib.clone(),
+            book: PIRANESI,
+        },
+        from: ReadingPosition {
+            chapter: book.chapters[0].clone(),
+            offset: 0,
+        },
+        word: false,
+        chapters: book.chapters,
+        language: book.language,
+    }
+}
+
+fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(found) = f() {
+            return found;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    let row = english(&env);
+    assert_eq!(row.voice, None);
+    let offer = row.offer.expect("an offer");
+    assert_eq!(offer.id, "natural");
+    assert_eq!(offer.languages, ["en", "es", "fr", "pt", "it"]);
+    assert!(offer.size < 300_000_000);
+    assert_eq!(row.voices[0].quality, VoiceQuality::Natural);
+
+    let japanese = env.core.speak_settings(&["jpn".to_owned()]).unwrap();
+    let ja = &japanese.languages[0];
+    assert_eq!(ja.language, "ja");
+    assert!(ja.voices.is_empty() && ja.offer.is_none());
+
+    match env.core.listen(&request(&env, &lib)).unwrap() {
+        ListenStart::NoVoice { language, offer } => {
+            assert_eq!(language, "en");
+            assert_eq!(offer.map(|o| o.id).as_deref(), Some("natural"));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn automatic_picks_the_nearest_natural_accent_and_a_standard_voice_on_a_slow_computer() {
+    let env = Env::new();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let row = english(&env);
+    assert_eq!(row.voice.as_ref().map(|v| v.name.as_str()), Some("Heart"));
+    assert!(!row.chosen && row.offer.is_none());
+    let ready_voices = env.core.ready_voices("eng").unwrap();
+    assert_eq!(ready_voices.len(), 6);
+    assert!(ready_voices.iter().all(|v| v.ready));
+
+    // A slow computer: the Natural voices prepare ahead, and Automatic takes a ready
+    // Standard voice.
+    std::fs::write(
+        env.paths.voices_folder().join("speeds.json"),
+        r#"{"kokoro": 1.1, "piper": 30.0}"#,
+    )
+    .unwrap();
+    assert!(english(&env).voices[0].prepares_ahead);
+    ready(&env, "standard-cori");
+    let row = english(&env);
+    assert_eq!(row.voice.as_ref().map(|v| v.name.as_str()), Some("Cori"));
+    let settings = env.core.speak_settings(&["eng".to_owned()]).unwrap();
+    assert_eq!(settings.credits.len(), 1);
+    assert_eq!(settings.credits[0].voices, ["Cori"]);
+    assert_eq!(settings.credits[0].licence, "CC BY 4.0");
+}
+
+#[test]
+fn the_voice_of_the_book_wins_over_the_language_and_automatic() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    env.core
+        .set_language_voice("en", Some("natural-george"))
+        .unwrap();
+    let row = english(&env);
+    assert!(row.chosen);
+    assert_eq!(
+        row.voice.as_ref().map(|v| v.id.as_str()),
+        Some("natural-george")
+    );
+    match env.core.listen(&request(&env, &lib)).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(voice.id, "natural-george"),
+        other => panic!("{other:?}"),
+    }
+    // The Voice field of Edit details keeps the identity of a curated voice.
+    env.core
+        .edit_details(
+            &lib,
+            PIRANESI,
+            &BookEdit {
+                voice: Some(Some("natural-fable".to_owned())),
+                ..BookEdit::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        env.core
+            .book_voice(&lib, PIRANESI)
+            .unwrap()
+            .chosen
+            .as_deref(),
+        Some("natural-fable")
+    );
+    match env.core.listen(&request(&env, &lib)).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
+        other => panic!("{other:?}"),
+    }
+    // A voice of another language is not one for this language.
+    assert!(
+        env.core
+            .set_language_voice("en", Some("natural-siwis"))
+            .is_err()
+    );
+}
+
+/// The states say whether the voice is only the automatic one: otherwise the book menu and
+/// the voice chip say "Read by Emma" as if Emma were the voice of the book, while Edit
+/// details says "Automatic".
+#[test]
+fn the_states_say_whether_the_voice_is_automatic_or_chosen_for_the_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let automatic = |state: AudiobookState| match state {
+        AudiobookState::None { automatic, .. } => automatic,
+        other => panic!("{other:?}"),
+    };
+    // No voice of the book: Automatic picks the voice.
+    assert!(automatic(env.core.audiobook(&lib, PIRANESI).unwrap()));
+    assert!(matches!(
+        env.core.listen(&request(&env, &lib)).unwrap(),
+        ListenStart::Started(_)
+    ));
+    assert!(env.core.listen_state().unwrap().automatic);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    // The voice of the book in Edit details reads, and is not automatic.
+    env.core
+        .edit_details(
+            &lib,
+            PIRANESI,
+            &BookEdit {
+                voice: Some(Some("natural-fable".to_owned())),
+                ..BookEdit::default()
+            },
+        )
+        .unwrap();
+    assert!(!automatic(env.core.audiobook(&lib, PIRANESI).unwrap()));
+    match env.core.listen(&request(&env, &lib)).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
+        other => panic!("{other:?}"),
+    }
+    let state = env.core.listen_state().unwrap();
+    assert_eq!(
+        state.voice.as_ref().map(|v| v.id.as_str()),
+        Some("natural-fable")
+    );
+    assert!(!state.automatic);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert!(!env.core.listen_state().unwrap().automatic);
+}
+
+#[test]
+fn listening_moves_through_the_book_and_follows_the_player_bar() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    fake_parts(&env.core, output.clone());
+    ready(&env, "natural");
+    assert!(matches!(
+        env.core.listen(&request(&env, &lib)).unwrap(),
+        ListenStart::Started(_)
+    ));
+    let first = wait("playing", || {
+        let s = env.core.listen_state().unwrap();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert_eq!(first.chapter, 0);
+    assert!(first.end > first.start);
+    assert!(first.chapter_seconds_left.is_some());
+    // Nothing played yet: the word that plays is the first word of the sentence.
+    let word = first.word.clone().expect("a word");
+    assert_eq!(word.start, first.start);
+    assert!(word.end > word.start && word.end <= first.end, "{word:?}");
+    // The next sentence plays after the first one.
+    let len = output.playing().unwrap().len;
+    output.advance(len);
+    let second = wait("the next sentence", || {
+        let s = env.core.listen_state().unwrap();
+        (s.start >= first.end).then_some(s)
+    });
+    env.core.listen_control(&ListenControl::Pause).unwrap();
+    assert_eq!(
+        env.core.listen_state().unwrap().status,
+        ListenStatus::Paused
+    );
+    env.core.listen_control(&ListenControl::Resume).unwrap();
+    env.core.listen_control(&ListenControl::Back).unwrap();
+    wait("back", || {
+        let s = env.core.listen_state().unwrap();
+        (s.start == first.start).then_some(())
+    });
+    env.core.listen_control(&ListenControl::Speed(1.5)).unwrap();
+    wait("speed", || {
+        (env.core.listen_state().unwrap().speed == 1.5).then_some(())
+    });
+    assert!(second.start > first.start);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert_eq!(env.core.listen_state().unwrap().status, ListenStatus::Off);
+}
+
+#[test]
+fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    let calls = fake_parts(&env.core, output);
+    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+        AudiobookState::None { voice, voices, .. } => {
+            assert_eq!(voice, None);
+            assert!(voices.is_empty());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(env.core.create_audiobook(&lib, PIRANESI).is_err());
+    ready(&env, "natural");
+    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+        AudiobookState::None { voice, .. } => {
+            assert_eq!(voice.map(|v| v.name).as_deref(), Some("Heart"))
+        }
+        other => panic!("{other:?}"),
+    }
+    env.core.create_audiobook(&lib, PIRANESI).unwrap();
+    let bytes = wait("ready", || {
+        match env.core.audiobook(&lib, PIRANESI).unwrap() {
+            AudiobookState::Ready { bytes, voice } => {
+                assert_eq!(voice, "Heart");
+                Some(bytes)
+            }
+            AudiobookState::Failed { message } => panic!("{message}"),
+            _ => None,
+        }
+    });
+    assert!(bytes > 0);
+    let spoken = calls.load(Ordering::SeqCst);
+    assert!(spoken > 10, "{spoken}");
+    // Every file carries the AI mark.
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let marked = walk(&folder)
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "opus"))
+        .all(|p| ryn_tts::audio::is_marked(&std::fs::read(p).unwrap()));
+    assert!(marked);
+    // Listening reads the audiobook: the voice speaks nothing new.
+    env.core.listen(&request(&env, &lib)).unwrap();
+    wait("playing", || {
+        (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(calls.load(Ordering::SeqCst), spoken);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    env.core.remove_audiobook(&lib, PIRANESI).unwrap();
+    assert!(matches!(
+        env.core.audiobook(&lib, PIRANESI).unwrap(),
+        AudiobookState::None { .. }
+    ));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn create_audiobook_offers_the_ready_voices_of_the_book_language() {
+    let env = Env::new();
+    let lib = env.imported();
+    ready(&env, "natural");
+    ready(&env, "standard-cori");
+    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+        AudiobookState::None { voice, voices, .. } => {
+            assert_eq!(voice.map(|v| v.name).as_deref(), Some("Heart"));
+            let names: Vec<_> = voices.iter().map(|v| v.name.as_str()).collect();
+            // Natural first; only ready voices; only the language of the book.
+            assert_eq!(
+                names,
+                [
+                    "Heart", "Bella", "Michael", "Emma", "George", "Fable", "Cori"
+                ]
+            );
+            assert!(voices.iter().all(|v| v.ready));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_looked_up_term_speaks_in_the_downloaded_voice_of_its_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    let calls = fake_parts(&env.core, Arc::new(Clock::new()));
+    let book = WordBook {
+        library: lib.clone(),
+        book: PIRANESI,
+    };
+    // Without a downloaded voice, the system speech speaks (silent here).
+    env.core.speak("forlorn", Some(&book)).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    ready(&env, "natural");
+    env.core.speak("forlorn", Some(&book)).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // A term without a book speaks in the system voice.
+    env.core.speak("forlorn", None).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn removing_a_pack_takes_its_voices_away() {
+    let env = Env::new();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    assert!(english(&env).voice.is_some());
+    env.core.remove_voice_pack("natural").unwrap();
+    assert!(english(&env).voice.is_none());
+    assert!(!env.paths.voices_folder().join("natural").exists());
+}
+
+/// A voice that speaks its first `speaks` texts, then fails each text.
+struct TiresOut {
+    speaks: usize,
+    calls: usize,
+}
+
+impl Synth for TiresOut {
+    fn speak(&mut self, _text: &str) -> Result<Vec<f32>, TtsError> {
+        self.calls += 1;
+        if self.calls > self.speaks {
+            return Err(TtsError::Engine("no sound".to_owned()));
+        }
+        Ok(vec![0.2; 4800])
+    }
+}
+
+/// A voice that fails is no fault of the disk: the run fails, and the part of the
+/// audiobook that it made stays for the next run, as after a stop.
+#[test]
+fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_listening_parts(
+        Arc::new(Manual::new(24_000)),
+        Arc::new(|_folder: &Path, _spec| {
+            Ok(Box::new(TiresOut {
+                speaks: 5,
+                calls: 0,
+            }) as Box<dyn Synth>)
+        }),
+    );
+    ready(&env, "natural");
+    env.core.create_audiobook(&lib, PIRANESI).unwrap();
+    let message = wait("failed", || {
+        match env.core.audiobook(&lib, PIRANESI).unwrap() {
+            AudiobookState::Failed { message } => Some(message),
+            AudiobookState::Ready { .. } => panic!("a voice that tired out made an audiobook"),
+            _ => None,
+        }
+    });
+    assert_eq!(message, TtsError::Engine("no sound".to_owned()).to_string());
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let spoken = walk(&folder)
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "opus"))
+        .count();
+    assert_eq!(spoken, 5, "{folder:?}");
+}
+
+fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(walk(&path));
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+/// A real download from the servers (Hugging Face and readwyn.com), then speech with the
+/// downloaded files only: `cargo test -p ryn-core --test checks -- --ignored
+/// listening::a_real_download`. `RYN_REAL_PACKS` names the packs ("standard-chaowen,natural" by
+/// default). For a pack of several languages, a voice of a language other than English
+/// speaks, so that espeak-ng reads the downloaded data.
+#[test]
+#[ignore = "on request, the speech checks: downloads voices from the network"]
+fn a_real_download_from_the_servers_speaks() {
+    let home = tempfile::tempdir().unwrap();
+    let core =
+        Core::production_with_secrets(home.path(), Arc::new(ryn_core::MemorySecrets::default()))
+            .unwrap();
+    let packs =
+        std::env::var("RYN_REAL_PACKS").unwrap_or_else(|_| "standard-chaowen,natural".to_owned());
+    for pack in packs.split(',') {
+        core.download_voice_pack(pack).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1800);
+        loop {
+            let state = core
+                .speak_settings(&[])
+                .unwrap()
+                .packs
+                .into_iter()
+                .find(|p| p.id == pack)
+                .unwrap()
+                .state;
+            match state {
+                ryn_api::DictionaryState::Ready => break,
+                ryn_api::DictionaryState::Failed { .. } => panic!("{pack}: {state:?}"),
+                _ => {}
+            }
+            assert!(Instant::now() < deadline, "{pack}: {state:?}");
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        let folder = ryn_core::config::Paths::for_home(home.path())
+            .voices_folder()
+            .join(pack);
+        assert!(folder.join("espeak-ng-data/en_dict").is_file(), "{pack}");
+        let voices: Vec<_> = ryn_tts::catalog::voices()
+            .iter()
+            .filter(|v| v.pack == pack)
+            .collect();
+        let voice = voices
+            .iter()
+            .find(|v| ryn_tts::catalog::primary(v.tag) != "en")
+            .or(voices.first())
+            .unwrap();
+        let text = ryn_tts::samples::text(&ryn_tts::catalog::primary(voice.tag));
+        let samples = ryn_tts::engine::load(&folder, voice)
+            .unwrap()
+            .speak(text)
+            .unwrap();
+        eprintln!("{pack}: {} spoke {} samples", voice.id, samples.len());
+        assert!(samples.len() > 12_000, "{pack}: {}", samples.len());
+    }
+}
+
+#[test]
+fn a_fresh_install_has_no_voice_and_no_model() {
+    let env = Env::new();
+    let settings = env.core.speak_settings(&["eng".to_owned()]).unwrap();
+    assert!(!settings.packs.is_empty());
+    for pack in &settings.packs {
+        assert_eq!(
+            pack.state,
+            ryn_api::DictionaryState::NotDownloaded,
+            "{}",
+            pack.id
+        );
+        assert_eq!(pack.kept, 0, "{}", pack.id);
+    }
+    assert!(settings.languages.iter().all(|l| l.voice.is_none()));
+    assert!(!env.paths.voices_folder().exists());
+}
+
+/// A whole book becomes an audiobook with a real voice, and after a restart of the core
+/// listening plays it from the audiobook: the voice of the new core speaks nothing.
+/// `RYN_TTS_PACKS` holds the pack `standard-cori` (with its `espeak-ng-data`), and
+/// `RYN_BOOK` names an EPUB in English (`corpus/epub2.0/grimms-fairy-tales-…epub` of the
+/// private files).
+#[cfg(unix)]
+#[test]
+#[ignore = "on request, the speech checks: speaks a whole book with a real voice"]
+fn a_full_book_audiobook_plays_after_a_restart() {
+    let packs = std::path::PathBuf::from(std::env::var_os("RYN_TTS_PACKS").unwrap());
+    let book_file = std::path::PathBuf::from(std::env::var_os("RYN_BOOK").unwrap());
+    let mut env = Env::new();
+    let lib = env.imported();
+    let pack = "standard-cori";
+    let folder = env.paths.voices_folder().join(pack);
+    std::fs::create_dir_all(env.paths.voices_folder()).unwrap();
+    std::os::unix::fs::symlink(packs.join(pack), &folder).unwrap();
+    ready(&env, pack);
+    env.core
+        .set_language_voice("en", Some("standard-cori"))
+        .unwrap();
+    let book = env.core.add_books(&lib, &[book_file]).unwrap().added[0];
+    let started = Instant::now();
+    env.core.create_audiobook(&lib, book).unwrap();
+    let bytes = loop {
+        match env.core.audiobook(&lib, book).unwrap() {
+            AudiobookState::Ready { bytes, voice } => {
+                assert_eq!(voice, "Cori");
+                break bytes;
+            }
+            AudiobookState::Failed { message } => panic!("{message}"),
+            _ => {}
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(4 * 3600),
+            "too slow"
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    eprintln!(
+        "audiobook: {} MB in {} s",
+        bytes / 1_000_000,
+        started.elapsed().as_secs()
+    );
+    // The restart: a new core on the same folders.
+    env.core = Env::core_with(&env.paths, &env.http, &env.secrets);
+    let calls = fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    assert!(matches!(
+        env.core.audiobook(&lib, book).unwrap(),
+        AudiobookState::Ready { .. }
+    ));
+    let reader = env.core.open_reader(&lib, book).unwrap();
+    env.core
+        .listen(&ListenRequest {
+            source: ListenSource::Book {
+                library: lib.clone(),
+                book,
+            },
+            from: ReadingPosition {
+                chapter: reader.chapters[0].clone(),
+                offset: 0,
+            },
+            word: false,
+            chapters: reader.chapters,
+            language: reader.language,
+        })
+        .unwrap();
+    wait("playing", || {
+        (env.core.listen_state().unwrap().status == ListenStatus::Playing).then_some(())
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "the voice spoke again");
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+/// A voice that says each text as 50 ms for each character, and keeps each text with the
+/// id of its voice.
+struct WordVoice {
+    id: &'static str,
+    texts: Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
+}
+
+impl Synth for WordVoice {
+    fn speak(&mut self, text: &str) -> Result<Vec<f32>, TtsError> {
+        self.texts.lock().unwrap().push((self.id, text.to_owned()));
+        Ok(vec![0.2; 1200 * text.chars().count()])
+    }
+}
+
+#[test]
+fn a_new_voice_goes_on_from_the_word_that_plays() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    let texts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let t = texts.clone();
+    env.core.set_listening_parts(
+        output.clone(),
+        Arc::new(move |_folder: &Path, spec| {
+            Ok(Box::new(WordVoice {
+                id: spec.id,
+                texts: t.clone(),
+            }) as Box<dyn Synth>)
+        }),
+    );
+    ready(&env, "natural");
+    let state = || env.core.listen_state().unwrap();
+    assert!(matches!(
+        env.core.listen(&request(&env, &lib)).unwrap(),
+        ListenStart::Started(_)
+    ));
+    // Forward to a sentence of several words.
+    let mut playing = wait("playing", || {
+        let s = state();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    for _ in 0..30 {
+        if playing.end - playing.start > 40 {
+            break;
+        }
+        env.core.listen_control(&ListenControl::Forward).unwrap();
+        let before = playing.start;
+        playing = wait("the next sentence", || {
+            let s = state();
+            (s.status == ListenStatus::Playing && s.start != before).then_some(s)
+        });
+    }
+    assert!(playing.end - playing.start > 40, "{playing:?}");
+    let len = wait("its clip", || output.playing()).len;
+    // Less than half: the place leaves enough words for the new voice (`MIN_HEAD_WORDS`).
+    output.advance(len * 4 / 10);
+    env.core
+        .listen_control(&ListenControl::Voice("natural-george".to_owned()))
+        .unwrap();
+    // The new voice speaks the sentence from a word in it, not from its start.
+    let first = wait("the new voice", || {
+        let texts = texts.lock().unwrap();
+        texts
+            .iter()
+            .find(|(id, _)| *id == "natural-george")
+            .map(|(_, text)| text.clone())
+    });
+    let texts = texts.lock().unwrap().clone();
+    assert!(
+        texts.iter().any(|(id, text)| *id != "natural-george"
+            && text.ends_with(&first)
+            && text.len() > first.len()),
+        "{first:?} in {texts:?}"
+    );
+    let now = wait("playing again", || {
+        let s = state();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert_eq!((now.chapter, now.start), (playing.chapter, playing.start));
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+/// Adds the sample book of read-along audio (`ryn_fixtures::narration`, a tone for each
+/// part) to the library, and the request to listen from its start.
+fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest) {
+    use ryn_fixtures::narration::{self, Voice};
+    let file = env.file(
+        "night-crossing.epub",
+        &narration::epub(&Voice::Tone).unwrap(),
+    );
+    let book = env.core.add_books(lib, &[file]).unwrap().added[0];
+    let opened = env.core.open_reader(lib, book).unwrap();
+    let request = ListenRequest {
+        source: ListenSource::Book {
+            library: lib.clone(),
+            book,
+        },
+        from: ReadingPosition {
+            chapter: opened.chapters[0].clone(),
+            offset: 0,
+        },
+        word: false,
+        chapters: opened.chapters,
+        language: opened.language,
+    };
+    (book, request)
+}
+
+/// The canonical range of each part of chapter `chapter` (0 or 1) of the sample book of
+/// read-along audio, from the IDs of their elements.
+fn part_ranges(chapter: usize) -> Vec<std::ops::Range<u32>> {
+    use ryn_fixtures::narration::{self, Voice};
+    let files = narration::files(&Voice::Tone).unwrap();
+    let name = format!("OEBPS/text/chapter{}.xhtml", chapter + 1);
+    let (_, html) = files.iter().find(|(path, _)| *path == name).unwrap();
+    let text = ryn_formats::ChapterText::parse_for_reading(&String::from_utf8_lossy(html));
+    narration::parts()
+        .into_iter()
+        .filter(|p| p.chapter == chapter)
+        .map(|p| {
+            let range = text.element(&p.id).unwrap();
+            range.start as u32..range.end as u32
+        })
+        .collect()
+}
+
+#[test]
+fn a_narrated_book_plays_its_narration_with_no_voice_and_the_mark_follows_its_parts() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    let calls = fake_parts(&env.core, output.clone());
+    // No voice is ready: the narration needs none.
+    let (_, request) = narrated_book(&env, &lib);
+    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    let state = || env.core.listen_state().unwrap();
+    let first = wait("playing", || {
+        let s = state();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert!(first.narration && first.narrated);
+    assert_eq!(first.voice, None);
+    // The mark covers the whole heading, the first part.
+    let ranges = part_ranges(0);
+    let marked = |s: &ryn_api::ListenState| s.word.clone().expect("a mark");
+    assert_eq!(marked(&first), ranges[0]);
+    // The clip of the heading plays to its end, and the mark goes to the first sentence.
+    let len = wait("its clip", || output.playing()).len;
+    output.advance(len);
+    let next = wait("the next part", || {
+        let s = state();
+        (s.start != first.start).then_some(s)
+    });
+    assert_eq!(marked(&next), ranges[1]);
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "no voice speaks");
+    // Forward and back move one part.
+    env.core.listen_control(&ListenControl::Forward).unwrap();
+    let third = wait("forward", || {
+        let s = state();
+        (s.start > next.start).then_some(s)
+    });
+    assert_eq!(marked(&third), ranges[2]);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert_eq!(state().status, ListenStatus::Off);
+}
+
+#[test]
+fn a_seek_in_a_narrated_book_goes_to_the_part_of_the_place() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    fake_parts(&env.core, output.clone());
+    let (_, request) = narrated_book(&env, &lib);
+    env.core.listen(&request).unwrap();
+    // A place in the third part of the second chapter.
+    let ranges = part_ranges(1);
+    let offset = ranges[2].start + 3;
+    env.core
+        .listen_control(&ListenControl::Seek(ReadingPosition {
+            chapter: request.chapters[1].clone(),
+            offset,
+        }))
+        .unwrap();
+    let state = wait("the part of the place", || {
+        let s = env.core.listen_state().unwrap();
+        (s.chapter == 1 && s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert_eq!(state.word, Some(ranges[2].clone()));
+}
+
+#[test]
+fn a_chosen_voice_reads_a_narrated_book_and_the_voice_chip_goes_back_to_the_narration() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    let calls = fake_parts(&env.core, output.clone());
+    ready(&env, "natural");
+    let (book, request) = narrated_book(&env, &lib);
+    let state = || env.core.listen_state().unwrap();
+    // The narration is the default, also with a ready voice.
+    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    wait("playing", || {
+        (state().status == ListenStatus::Playing).then_some(())
+    });
+    // The voice chip: a voice goes on from the place.
+    env.core
+        .listen_control(&ListenControl::Voice("natural-george".to_owned()))
+        .unwrap();
+    let voiced = wait("the voice", || {
+        let s = state();
+        (s.status == ListenStatus::Playing && !s.narration).then_some(s)
+    });
+    assert!(voiced.narrated, "the chip still offers the narration");
+    assert_eq!(
+        voiced.voice.map(|v| v.id).as_deref(),
+        Some("natural-george")
+    );
+    wait("the voice speaks", || {
+        (calls.load(Ordering::SeqCst) > 0).then_some(())
+    });
+    // "Narration" of the chip.
+    env.core.listen_control(&ListenControl::Narration).unwrap();
+    let narrated = wait("the narration again", || {
+        let s = state();
+        (s.status == ListenStatus::Playing && s.narration).then_some(s)
+    });
+    assert_eq!(narrated.voice, None);
+    // A voice that the user chose for the book in Edit details wins over the narration.
+    env.core
+        .edit_details(
+            &lib,
+            book,
+            &BookEdit {
+                voice: Some(Some("natural-fable".to_owned())),
+                ..BookEdit::default()
+            },
+        )
+        .unwrap();
+    match env.core.listen(&request).unwrap() {
+        ListenStart::Started(voice) => assert_eq!(voice.id, "natural-fable"),
+        other => panic!("{other:?}"),
+    }
+    let s = wait("the chosen voice", || {
+        let s = state();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert!(!s.narration && s.narrated);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+#[test]
+fn a_book_without_media_overlays_is_not_narrated() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    assert!(matches!(
+        env.core.listen(&request(&env, &lib)).unwrap(),
+        ListenStart::Started(_)
+    ));
+    let s = wait("playing", || {
+        let s = env.core.listen_state().unwrap();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert!(!s.narration && !s.narrated);
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+#[test]
+fn a_narrated_book_file_outside_the_libraries_plays_its_narration() {
+    use ryn_api::{FileContent, FileOpening};
+    use ryn_fixtures::narration::{self, Voice};
+    let env = Env::new();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    let path = env.file(
+        "night-crossing.epub",
+        &narration::epub(&Voice::Tone).unwrap(),
+    );
+    let FileOpening::Outside(file) = env.core.open_file(&path, None).unwrap() else {
+        panic!("not opened outside the libraries");
+    };
+    let FileContent::Book(book) = &file.content else {
+        panic!("not a book");
+    };
+    let request = ListenRequest {
+        source: ListenSource::File(file.id),
+        from: ReadingPosition {
+            chapter: book.chapters[1].clone(),
+            offset: 0,
+        },
+        word: false,
+        chapters: book.chapters.clone(),
+        language: book.language.clone(),
+    };
+    assert_eq!(env.core.listen(&request).unwrap(), ListenStart::Narration);
+    let s = wait("playing", || {
+        let s = env.core.listen_state().unwrap();
+        (s.status == ListenStatus::Playing).then_some(s)
+    });
+    assert_eq!(s.chapter, 1);
+    assert_eq!(s.word, Some(part_ranges(1)[0].clone()));
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+}
+
+/// A removal leaves nothing beside the folder of the voices: the renamed folder of the
+/// pack goes too (`ryn_api::fs_temp::remove_folder`).
+#[test]
+fn a_removed_pack_leaves_no_renamed_folder() {
+    let env = Env::new();
+    ready(&env, "natural");
+    env.core.remove_voice_pack("natural").unwrap();
+    let left: Vec<_> = std::fs::read_dir(env.paths.voices_folder())
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// A pack on a computer that never had a voice is removed already.
+#[test]
+fn a_pack_without_a_folder_of_voices_is_removed_already() {
+    let env = Env::new();
+    std::fs::create_dir_all(&env.paths.app_support).unwrap();
+    env.core.remove_voice_pack("natural").unwrap();
+    assert!(!env.paths.voices_folder().exists());
+}
+
+/// If the app folder is gone (a disk that left), a pack in it went away and is not removed:
+/// the removal gives the message of the fault, and makes no folder
+/// (`docs/storage.md`, "A folder that is gone").
+#[test]
+fn a_pack_in_an_app_folder_that_is_gone_gives_the_message_of_the_fault() {
+    let env = Env::new();
+    ready(&env, "natural");
+    let away = env.dir.path().join("away");
+    std::fs::rename(&env.paths.app_support, &away).unwrap();
+    let error = env.core.remove_voice_pack("natural").unwrap_err();
+    assert_eq!(
+        error.message,
+        ryn_api::fault::Fault::FolderGone.message(),
+        "{error:?}"
+    );
+    assert!(!env.paths.app_support.exists());
+}
+
+/// A removal of a pack that a stop left after its rename goes at the next start.
+#[test]
+fn the_start_deletes_a_pack_that_a_stopped_removal_renamed() {
+    let mut env = Env::new();
+    // A process ID that no process has.
+    let stopped = env.paths.voices_folder().join(".natural.2147483000-1.tmp");
+    std::fs::create_dir_all(&stopped).unwrap();
+    std::fs::write(stopped.join("model.onnx"), b"a").unwrap();
+    env.restart();
+    assert!(!stopped.exists());
+}
+
+/// A write of the `ready` marker that a stop left goes at the next start; the pack stays.
+#[test]
+fn the_start_deletes_the_temporary_file_of_a_stopped_ready_marker() {
+    let mut env = Env::new();
+    ready(&env, "natural");
+    // A process ID that no process has.
+    let stopped = env
+        .paths
+        .voices_folder()
+        .join("natural")
+        .join(".ready.2147483000-1.tmp");
+    std::fs::write(&stopped, b"a").unwrap();
+    env.restart();
+    assert!(!stopped.exists());
+    assert!(
+        env.paths
+            .voices_folder()
+            .join("natural")
+            .join("ready")
+            .exists()
+    );
+}
+
+fn pack_state(env: &Env, pack: &str) -> ryn_api::DictionaryState {
+    env.core
+        .speak_settings(&[])
+        .unwrap()
+        .packs
+        .into_iter()
+        .find(|p| p.id == pack)
+        .unwrap()
+        .state
+}
+
+/// A marker of a pack that does not read: the pack says why, it is not silently missing.
+#[test]
+fn a_pack_whose_marker_does_not_read_says_why() {
+    let env = Env::new();
+    ready(&env, "natural");
+    let mark = env.paths.voices_folder().join("natural").join("ready");
+    std::fs::remove_file(&mark).unwrap();
+    std::fs::create_dir(&mark).unwrap();
+    let state = pack_state(&env, "natural");
+    assert!(
+        matches!(state, ryn_api::DictionaryState::Failed { .. }),
+        "{state:?}"
+    );
+}
+
+/// If the app folder is gone, a pack says so, and is not silently missing.
+#[test]
+fn a_pack_in_an_app_folder_that_is_gone_says_why() {
+    let env = Env::new();
+    ready(&env, "natural");
+    std::fs::rename(&env.paths.app_support, env.dir.path().join("away")).unwrap();
+    assert_eq!(
+        pack_state(&env, "natural"),
+        ryn_api::DictionaryState::Failed {
+            message: ryn_api::fault::Fault::FolderGone.message()
+        }
+    );
+}
+
+/// A voice that keeps the id of its voice and each text that it says.
+struct Recording(&'static str, Arc<parking_lot::Mutex<Vec<(String, String)>>>);
+
+impl Synth for Recording {
+    fn speak(&mut self, text: &str) -> Result<Vec<f32>, TtsError> {
+        self.1.lock().push((self.0.to_owned(), text.to_owned()));
+        Ok(vec![0.2; 4800])
+    }
+}
+
+#[test]
+fn a_passage_that_the_book_marks_as_french_reads_in_the_french_voice() {
+    use ryn_api::{FileContent, FileOpening};
+    let env = Env::new();
+    let spoken = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let s = spoken.clone();
+    env.core.set_listening_parts(
+        Arc::new(Manual::new(24_000)),
+        Arc::new(
+            move |_folder: &Path, spec: &'static ryn_tts::catalog::VoiceSpec| {
+                Ok(Box::new(Recording(spec.id, s.clone())) as Box<dyn Synth>)
+            },
+        ),
+    );
+    // A Dutch voice, and the Natural download with its French voice.
+    ready(&env, "standard-pim");
+    ready(&env, "natural");
+    // Eline Vere, Louis Couperus, Project Gutenberg #19563.
+    let mut spec = ryn_fixtures::books::BookSpec::new("Eline Vere", "Louis Couperus");
+    spec.language = "nl".to_owned();
+    spec.markup = true;
+    spec.chapters = vec![vec![
+        "—Maar ik verveel je met mijn klachten, <span lang=\"fr\">parlons autre chose</span>! viel hij zichzelven met veranderde stem in de rede.".to_owned(),
+    ]];
+    let path = env.file("eline-vere.epub", &ryn_fixtures::books::epub(&spec));
+    let FileOpening::Outside(file) = env.core.open_file(&path, None).unwrap() else {
+        panic!("not opened outside the libraries");
+    };
+    let FileContent::Book(book) = &file.content else {
+        panic!("not a book");
+    };
+    let request = ListenRequest {
+        source: ListenSource::File(file.id),
+        from: ReadingPosition {
+            chapter: book.chapters[0].clone(),
+            offset: 0,
+        },
+        word: false,
+        chapters: book.chapters.clone(),
+        language: book.language.clone(),
+    };
+    assert!(matches!(
+        env.core.listen(&request).unwrap(),
+        ListenStart::Started(_)
+    ));
+    let said = wait("three parts", || {
+        let said = spoken.lock().clone();
+        (said.len() >= 3).then_some(said)
+    });
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    let french: Vec<_> = said
+        .iter()
+        .filter(|(_, t)| t == "parlons autre chose!")
+        .collect();
+    assert_eq!(french.len(), 1, "{said:?}");
+    assert_eq!(
+        ryn_tts::catalog::voice(&french[0].0).map(|v| ryn_tts::catalog::primary(v.tag)),
+        Some("fr".to_owned()),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .filter(|(_, t)| t != "parlons autre chose!")
+            .all(|(voice, _)| voice == "standard-pim"),
+        "{said:?}"
+    );
+}

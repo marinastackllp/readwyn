@@ -1,0 +1,92 @@
+//! The area trait `NotebookCalls` of [`ryn_api::Backend`] for [`Core`].
+
+use crate::*;
+
+impl NotebookCalls for Core {
+    fn create_highlight(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        highlight: &NewHighlight,
+    ) -> ApiResult<Annotation> {
+        self.as_reading().make_highlight(library, book, highlight)
+    }
+
+    fn update_highlight(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        id: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<()> {
+        self.as_reading()
+            .change_highlight(library, book, id, change)
+    }
+
+    fn delete_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        self.as_reading().remove_highlight(library, book, id)
+    }
+
+    fn restore_highlight(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        annotation: &ryn_api::Annotation,
+    ) -> ApiResult<()> {
+        self.as_reading()
+            .put_back_highlight(library, book, annotation)
+    }
+
+    fn search_highlights(
+        &self,
+        library: &LibraryId,
+        query: &str,
+    ) -> ApiResult<Vec<ryn_api::HighlightHits>> {
+        self.as_reading().find_highlights(library, query)
+    }
+
+    fn export_highlights(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        format: ryn_api::ExportFormat,
+    ) -> ApiResult<ryn_api::HighlightExport> {
+        Ok(ryn_api::export_highlights(
+            &self.book(library, book)?,
+            format,
+        ))
+    }
+
+    fn notebook_counts(&self, library: &LibraryId) -> ApiResult<ryn_api::NotebookCounts> {
+        let (highlights, notes, books) = self.with_store(library, |store| {
+            store.cache().highlight_counts().map_err(store_error)
+        })?;
+        let words = self.as_words().stored_words()?.len() as u32;
+        Ok(ryn_api::NotebookCounts {
+            highlights,
+            notes,
+            books,
+            words,
+        })
+    }
+
+    fn save_word(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.as_words().save_term(term, library, book)
+    }
+
+    fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
+        self.as_words().remove_terms(terms)
+    }
+
+    fn my_words(&self, book: Option<&ryn_api::WordBook>) -> ApiResult<ryn_api::MyWords> {
+        self.as_words().words_view(book)
+    }
+
+    fn search_words(
+        &self,
+        book: Option<&ryn_api::WordBook>,
+        query: &str,
+    ) -> ApiResult<ryn_api::MyWords> {
+        Ok(self.my_words(book)?.matching(query))
+    }
+}

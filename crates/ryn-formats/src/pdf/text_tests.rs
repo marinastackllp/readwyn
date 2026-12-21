@@ -1,0 +1,75 @@
+use super::*;
+
+#[test]
+fn decodes_simple_font_differences() {
+    let doc_bytes = b"%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 \
+            /Encoding << /Differences [65 /uni0B85 /space 200 /eacute] >> >> endobj";
+    let doc = Document::load(doc_bytes).unwrap();
+    let dict = doc.resolve(&Object::Ref(1, 0)).as_dict().unwrap();
+    let font = Font::load(&doc, dict, &mut HashMap::new());
+    assert_eq!(font.decode(b"AB\xC8C", usize::MAX), "அ éC");
+}
+
+#[test]
+fn the_pages_of_a_document_share_their_fonts() {
+    let doc = Document::load(
+        b"%PDF-1.4\n1 0 obj << /Font << /F << /Subtype /Type1 /ToUnicode 3 0 R >> \
+              /G 2 0 R >> >> endobj\n\
+              2 0 obj << /Subtype /Type1 /ToUnicode 3 0 R >> endobj\n\
+              3 0 obj << /Length 0 >>\nstream\n\nendstream endobj",
+    )
+    .unwrap();
+    let resources = doc.resolve(&Object::Ref(1, 0)).as_dict();
+    let mut fonts = DocumentFonts::default();
+    for _ in 0..2 {
+        let text = page_text_in(
+            &doc,
+            b"BT /F 12 Tf (a) Tj /G 12 Tf (b) Tj ET",
+            resources,
+            &mut fonts,
+        );
+        assert_eq!(text.trim(), "ab");
+    }
+    // Two fonts (one direct, one by reference) and one ToUnicode stream, over both
+    // pages.
+    assert_eq!(fonts.fonts.len(), 2);
+    assert_eq!(fonts.cmaps.len(), 1);
+}
+
+#[test]
+fn a_form_that_draws_itself_terminates() {
+    let draws = "/X Do ".repeat(50);
+    let pdf = format!(
+        "%PDF-1.4\n1 0 obj << /Type /XObject /Subtype /Form \
+             /Resources << /XObject << /X 1 0 R /Y 2 0 R >> >> >>\nstream\n\
+             {draws} /Y Do BT (x) Tj ET\nendstream endobj\n\
+             2 0 obj << /Type /XObject /Subtype /Form \
+             /Resources << /XObject << /X 1 0 R >> >> >>\nstream\n{draws}\nendstream endobj\n\
+             3 0 obj << /XObject << /X 1 0 R >> >> endobj"
+    );
+    // The CPU time (`ryn_test_rules::cpu`): the work took 1 ms under nextest on
+    // 2026-12-18. The budget of 1 s catches a form that draws itself without an end.
+    let text = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(1),
+        "the text of a form that draws itself",
+        move || {
+            let doc = Document::load(pdf.as_bytes()).unwrap();
+            let resources = doc.resolve(&Object::Ref(3, 0)).as_dict();
+            page_text(&doc, b"/X Do /X Do", resources)
+        },
+    );
+    assert_eq!(text.trim(), "x x");
+}
+
+#[test]
+fn extracts_text_operators() {
+    let doc = Document::load(b"%PDF-1.4\n1 0 obj << >> endobj").unwrap();
+    let text = page_text(
+        &doc,
+        b"BT (One) Tj ( two) Tj T* [(thr) 10 (ee) -250 (four)] TJ 1 0 0 1 0 500 Tm (five) Tj \
+              1 0 0 1 0 480 Tm (six) Tj 1 1 (seven) \" ET \
+              BI /W 1 /H 1 ID \x00\xFF) EI Q BT (eight) Tj ET",
+        None,
+    );
+    assert_eq!(text, "One two\nthree four five\nsix\nseven eight");
+}

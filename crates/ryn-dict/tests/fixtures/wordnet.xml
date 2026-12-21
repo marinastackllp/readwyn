@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE LexicalResource SYSTEM "http://globalwordnet.github.io/schemas/WN-LMF-1.5.dtd">
+<!-- A WN-LMF file in the form of Open English WordNet, with definitions and examples written for the tests of crates/ryn-dict. -->
+<LexicalResource xmlns:dc="https://globalwordnet.github.io/schemas/dc/">
+  <Lexicon id="test" label="Test Wordnet" language="en" email="test@example.com" license="https://creativecommons.org/licenses/by/4.0" version="2026" url="https://example.com/">
+    <LexicalEntry id="test-box-n">
+      <Lemma writtenForm="box" partOfSpeech="n"/>
+      <Sense id="test-box__1" synset="test-box-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-find-v">
+      <Lemma writtenForm="find" partOfSpeech="v"/>
+      <Form writtenForm="found"/>
+      <Sense id="test-find__1" synset="test-find-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-find_one's_feet-v">
+      <Lemma writtenForm="find one&apos;s feet" partOfSpeech="v"/>
+      <Sense id="test-find_ones_feet__1" synset="test-feet-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-found-v">
+      <Lemma writtenForm="found" partOfSpeech="v"/>
+      <Sense id="test-found__1" synset="test-found-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-give-v">
+      <Lemma writtenForm="give" partOfSpeech="v">
+        <Pronunciation variety="GB">ɡɪv-gb</Pronunciation>
+        <Pronunciation variety="US">ɡɪv</Pronunciation>
+      </Lemma>
+      <Form writtenForm="gave"/>
+      <Form writtenForm="given"/>
+      <Sense id="test-give__1" synset="test-give-1-v">
+        <SenseRelation relType="antonym" target="test-take__1"/>
+        <SenseRelation relType="derivation" target="test-giver__1"/>
+      </Sense>
+      <Sense id="test-give__2" synset="test-give-2-v">
+        <SenseRelation relType="derivation" target="test-giving__1"/>
+        <SenseRelation relType="derivation" target="test-giver__1"/>
+      </Sense>
+    </LexicalEntry>
+    <LexicalEntry id="test-give_back-v">
+      <Lemma writtenForm="give back" partOfSpeech="v"/>
+      <Sense id="test-give_back__1" synset="test-give-back-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-give_up-v">
+      <Lemma writtenForm="give up" partOfSpeech="v"/>
+      <Sense id="test-give_up__1" synset="test-give-up-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-giver-n">
+      <Lemma writtenForm="giver" partOfSpeech="n"/>
+      <Sense id="test-giver__1" synset="test-giver-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-giving-n">
+      <Lemma writtenForm="giving" partOfSpeech="n"/>
+      <Sense id="test-giving__1" synset="test-giving-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-goose-n">
+      <Lemma writtenForm="goose" partOfSpeech="n">
+        <Pronunciation>ɡuːs</Pronunciation>
+      </Lemma>
+      <Form writtenForm="geese"/>
+      <Sense id="test-goose__1" synset="test-goose-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-look-n">
+      <Lemma writtenForm="look" partOfSpeech="n"/>
+      <Sense id="test-look__1" synset="test-look-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-look-v">
+      <Lemma writtenForm="look" partOfSpeech="v"/>
+      <Sense id="test-look__2" synset="test-look-2-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-look_up-v">
+      <Lemma writtenForm="look up" partOfSpeech="v"/>
+      <Sense id="test-look_up__1" synset="test-look-up-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-May-n">
+      <Lemma writtenForm="May" partOfSpeech="n"/>
+      <Sense id="test-May__1" synset="test-may-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-may-n">
+      <Lemma writtenForm="may" partOfSpeech="n"/>
+      <Sense id="test-may__2" synset="test-may-2-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-nogloss-n">
+      <Lemma writtenForm="nogloss" partOfSpeech="n"/>
+      <Sense id="test-nogloss__1" synset="test-nogloss-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-run-v">
+      <Lemma writtenForm="run" partOfSpeech="v"/>
+      <Form writtenForm="ran"/>
+      <Form writtenForm="running"/>
+      <Sense id="test-run__1" synset="test-run-1-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-take-v">
+      <Lemma writtenForm="take" partOfSpeech="v"/>
+      <Sense id="test-take__1" synset="test-take-1-v"/>
+    </LexicalEntry>
+    <Synset id="test-box-1-n" partOfSpeech="n" members="test-box-n">
+      <Definition>a container with flat sides, made for the test</Definition>
+    </Synset>
+    <Synset id="test-feet-1-v" partOfSpeech="v" members="test-find_one's_feet-v">
+      <Definition>become sure of oneself in a new place, as the test says</Definition>
+    </Synset>
+    <Synset id="test-find-1-v" partOfSpeech="v" members="test-find-v">
+      <Definition>come upon something, as written for the test</Definition>
+    </Synset>
+    <Synset id="test-found-1-v" partOfSpeech="v" members="test-found-v">
+      <Definition>set up an institution, as written for the test</Definition>
+    </Synset>
+    <Synset id="test-give-1-v" partOfSpeech="v" members="test-give-v">
+      <Definition>hand a thing to a person so that they hold it</Definition>
+      <SynsetRelation relType="hypernym" target="test-take-1-v"/>
+      <Example dc:source="A Test Author">she gave him the letter</Example>
+      <Example>a second example that the entry leaves out</Example>
+    </Synset>
+    <Synset id="test-give-2-v" partOfSpeech="v" members="test-give-v">
+      <Definition>offer time or work for a cause</Definition>
+    </Synset>
+    <Synset id="test-give-back-1-v" partOfSpeech="v" members="test-give_back-v">
+      <Definition>return a thing to its owner, in the test</Definition>
+    </Synset>
+    <Synset id="test-give-up-1-v" partOfSpeech="v" members="test-give_up-v">
+      <Definition>stop trying, in the test</Definition>
+    </Synset>
+    <Synset id="test-giver-1-n" partOfSpeech="n" members="test-giver-n">
+      <Definition>a person who gives, in the test</Definition>
+    </Synset>
+    <Synset id="test-giving-1-n" partOfSpeech="n" members="test-giving-n">
+      <Definition>the act of giving, in the test</Definition>
+    </Synset>
+    <Synset id="test-goose-1-n" partOfSpeech="n" members="test-goose-n">
+      <Definition>a large water bird of the test</Definition>
+    </Synset>
+    <Synset id="test-look-1-n" partOfSpeech="n" members="test-look-n">
+      <Definition>the act of looking, in the test</Definition>
+    </Synset>
+    <Synset id="test-look-2-v" partOfSpeech="v" members="test-look-v">
+      <Definition>turn the eyes toward a thing, in the test</Definition>
+    </Synset>
+    <Synset id="test-look-up-1-v" partOfSpeech="v" members="test-look_up-v">
+      <Definition>search for a word in a book, in the test</Definition>
+    </Synset>
+    <Synset id="test-may-1-n" partOfSpeech="n" members="test-May-n">
+      <Definition>the fifth month of the test year</Definition>
+    </Synset>
+    <Synset id="test-may-2-n" partOfSpeech="n" members="test-may-n">
+      <Definition>a shrub of the test garden</Definition>
+    </Synset>
+    <Synset id="test-nogloss-1-n" partOfSpeech="n" members="test-nogloss-n">
+      <SynsetRelation relType="hypernym" target="test-box-1-n"/>
+    </Synset>
+    <Synset id="test-run-1-v" partOfSpeech="v" members="test-run-v">
+      <Definition>move fast on foot, in the test</Definition>
+    </Synset>
+    <Synset id="test-take-1-v" partOfSpeech="v" members="test-take-v">
+      <Definition>get hold of a thing, in the test</Definition>
+    </Synset>
+  </Lexicon>
+  <Lexicon id="test-fr" label="Test French" language="fr" email="test@example.com" license="https://creativecommons.org/licenses/by/4.0" version="2026">
+    <LexicalEntry id="test-fr-give-v">
+      <Lemma writtenForm="give" partOfSpeech="n"/>
+      <Sense id="test-fr-give__1" synset="test-fr-give-1-n"/>
+    </LexicalEntry>
+    <LexicalEntry id="test-fr-chat-n">
+      <Lemma writtenForm="chat" partOfSpeech="n"/>
+      <Sense id="test-fr-chat__1" synset="test-fr-chat-1-n"/>
+    </LexicalEntry>
+    <Synset id="test-fr-give-1-n" partOfSpeech="n" members="test-fr-give-v">
+      <Definition>un mot français écrit pour le test</Definition>
+    </Synset>
+    <Synset id="test-fr-chat-1-n" partOfSpeech="n" members="test-fr-chat-n">
+      <Definition>un animal du test</Definition>
+    </Synset>
+  </Lexicon>
+</LexicalResource>

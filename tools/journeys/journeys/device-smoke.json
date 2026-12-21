@@ -1,0 +1,175 @@
+{
+  "id": "device-smoke",
+  "about": "Connect a Kobo, see it in the sidebar, send one book, eject, and find the book on the Kobo.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 6,
+      "paragraphs": 24
+    }
+  ],
+  "device": {
+    "image": "kobo-libra-colour"
+  },
+  "steps": [
+    {
+      "name": "add the book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "connect the Kobo",
+      "connect": {}
+    },
+    {
+      "name": "see the Kobo in the sidebar",
+      "see": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "window-device-open-sync"
+            },
+            {
+              "id": "window-device-review"
+            }
+          ]
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "1",
+            "shown": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open more actions",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "send the book",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-send"
+        }
+      }
+    },
+    {
+      "name": "see the book on the Kobo",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "book-send-copied"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "eject the Kobo",
+      "eject": {}
+    },
+    {
+      "name": "see no device",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "window-no-device"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "device_sql": {
+            "sql": "SELECT whole_book(path) FROM files WHERE path = 'Books/Mara Ellison - The Quiet Harbour.kepub.epub'",
+            "expect": [
+              [
+                "ok"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
+            "expect": []
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT count(*) FROM files WHERE path = '.readwyn/device-id'",
+            "expect": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT count(*) FROM content WHERE ContentID LIKE '%The Quiet Harbour%'",
+            "expect": [
+              [
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "faults": {}
+}

@@ -1,0 +1,71 @@
++++
+title = "Sync your shelves, ratings, and reviews with Goodreads · Readwyn Help"
+description = "Review each change between Readwyn and Goodreads, tick what to send and take, and sync your status, shelves, ratings, reviews, and dates read."
+weight = 30
+[extra]
+heading = "Sync your shelves, ratings, and reviews with Goodreads"
+area = "services"
++++
+
+Sync with Goodreads when you want your status, shelves, ratings, reviews, and dates read to be the same in Readwyn and on Goodreads. Connect your account first: see [Connect your Goodreads account](@/help/connect-your-goodreads-account.md).
+
+1. Click "Sync" in the sidebar. On a Mac, Go › Sync does the same.
+2. Under "Reading services", click "Readwyn ⇄ Goodreads". The sheet "Review the sync" says "Reading your Goodreads shelves…" while Readwyn reads your account.
+3. Look at both tabs: "Readwyn → Goodreads" and "Goodreads → Readwyn". Each book shows its changes, for example "Add · Rating" or "Update · Status".
+4. Untick each change that you do not want to sync. The tick of a book ticks or unticks all its changes in that tab.
+5. Click "Sync" with the count of the ticked changes, for example "Sync 9 changes". Keep Readwyn open until the sync ends.
+6. Read the summary: "Sent to Goodreads", "Received from Goodreads", and "Left out" with the reason for each book. Click "Done".
+
+{{<plate screen="sync" alt="The Sync screen: a connected Kobo at the top, then the two directions of a sync, each with its count of changes and its button to review them." caption="The sync with Goodreads starts from the Sync screen." system="help" w={1280} h={800} />}}
+
+Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet says "Nothing to sync".
+
+## What the sync carries
+
+- The status, the shelves, the rating, the review with its spoiler flag, and the date read.
+- Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
+- Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
+- The date read is a day, in the time zone of this computer.
+- Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
+
+## Which side wins
+
+Readwyn remembers the value of each field after each sync. At the next sync, a field that changed only in Readwyn goes to Goodreads, and a field that changed only on Goodreads comes into Readwyn. If a field changed on both sides, the newer change wins.
+
+At the first sync of a book, a field that only Goodreads has comes into Readwyn, and each other field that differs goes to Goodreads. Each shelf goes to the side that does not have it.
+
+A change that you did not tick stays out, and the next review shows it again. If a book changes in Readwyn while the sync runs, the change stays, and the next sync sends it.
+
+## Changes that tick together
+
+Goodreads changes some fields together, so one tick sends them together, with the note "Goodreads changes these together.":
+
+- The status and the date read. When a book goes onto "read", Goodreads sets the date read to today if the book has none.
+- The review and its spoiler flag.
+- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read".
+
+## When the sync stops
+
+If Goodreads refuses the access, asks Readwyn to slow down, or the connection goes, the sync stops at that book. The books before it keep what went. The book and each book after it stay as they were, and show under "Left out" with the reason. Try again later: the next review shows their changes again.
+
+## What the sync never does
+
+- It never removes a book from Goodreads, and it never takes a book off its exclusive shelf on Goodreads.
+- It never sends the progress.
+- It cannot keep the date of a review: Goodreads dates a new or changed review with the day that it gets it.
+
+## How Readwyn finds a book on Goodreads
+
+Readwyn uses the Goodreads ID of the book. A book without one, but with reading data such as a status, a rating, or a review, is found by its ISBN. If that search fails, the book shows under "Left out", and the next sync tries again.
+
+The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
+
+Readwyn does not remove the second editions that an earlier sync added. Remove them on goodreads.com.
+
+## Why a sync takes time
+
+Goodreads takes one request a second, so a large library takes some time. "Cancel" closes the review and changes nothing. While the sync runs, the sheet says "Syncing with Goodreads…" and cannot be closed.
+
+## If you do not see "Readwyn ⇄ Goodreads"
+
+If the account is not connected, the row has "Connect Goodreads" or "Add key…" instead. On a library that another computer shares with you, that computer can give you a level that does not sync.

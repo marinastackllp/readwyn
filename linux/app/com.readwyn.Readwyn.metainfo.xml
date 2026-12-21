@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A value between two at signs is the id of a message of locales/: tools/make-linux-packages
+     writes its text in English and in each language of the app (tools/language-declarations). -->
+<component type="desktop-application">
+  <id>com.readwyn.Readwyn</id>
+  <name>@package-name@</name>
+  <summary>@package-summary@</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>@package-description@</p>
+  </description>
+  <launchable type="desktop-id">com.readwyn.Readwyn.desktop</launchable>
+  <url type="homepage">https://readwyn.com</url>
+  <provides>
+    <binary>readwyn</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

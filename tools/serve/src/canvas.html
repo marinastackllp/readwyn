@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quire</title>
+<style>
+:root{--side:#ffffff;--line:#e4e6ea;--ink:#0d1017;--ink-2:#5b6270;--accent:#2f5bff;--ground:#ebecef;--dot:#d3d6dc}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--ground)}
+#app{display:grid;grid-template-columns:248px minmax(0,1fr);height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+aside h1{font-size:14px;margin:0;padding:14px 16px 10px;display:flex;align-items:center;gap:8px}
+aside h1 small{color:var(--ink-2);font-weight:400}
+.sec{padding:8px 16px 4px;font-size:11px;font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em}
+.list{overflow:auto;padding:0 8px 8px}
+#pages{flex:none;max-height:46%}
+#boards{flex:1;min-height:0}
+.item{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;padding:5px 8px;border-radius:6px;cursor:pointer}
+.item:hover{background:#f1f2f4}
+.item.on{background:#e8eeff;color:#1d3fc4;font-weight:600}
+.item .n{margin-left:auto;color:var(--ink-2);font-weight:400;font-size:12px}
+.item .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{position:relative;min-width:0;overflow:hidden}
+#vp{position:absolute;inset:0;overflow:hidden;cursor:default;touch-action:none}
+#vp.grab,#vp.grab *{cursor:grab}
+#vp.grabbing,#vp.grabbing *{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.frame{position:absolute;background:#fff;box-shadow:0 1px 3px rgba(13,16,23,.12),0 0 0 1px rgba(13,16,23,.06)}
+.frame iframe{display:block;width:100%;height:100%;border:0;pointer-events:none;background:#fff}
+.frame .shield{position:absolute;inset:0}
+.frame.sel{outline:calc(2px*var(--inv)) solid var(--accent)}
+.frame.live{outline:calc(2px*var(--inv)) solid #0f9d58}
+.frame.live iframe{pointer-events:auto}
+.frame.live .shield{display:none}
+.label{position:absolute;left:0;bottom:100%;transform:scale(var(--inv));transform-origin:0 100%;padding:0 0 6px;white-space:nowrap;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-2);pointer-events:auto;max-width:calc(var(--fw) * var(--z) * 1px);min-width:0}
+.label b{font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.label a{display:none;flex:none}
+.frame:hover .label a,.frame.sel .label a,.frame.live .label a{display:inline-block}
+.frame.sel .label b{color:var(--accent)}
+.label a{color:var(--ink-2);text-decoration:none;font-size:11px;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:#fff}
+.label a:hover{color:var(--ink)}
+.note{position:absolute;white-space:pre-wrap}
+.note.title1{font-size:72px;font-weight:700;line-height:1.1;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note.sticky{background:#fff6c2;padding:16px;border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.08);font-size:15px;overflow:auto}
+#bar{position:absolute;top:12px;right:12px;display:flex;gap:6px;align-items:center;z-index:5}
+#bar button,#bar a,#bar span{font:inherit;font-size:12px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);display:inline-flex;align-items:center;gap:6px;cursor:pointer;text-decoration:none;box-shadow:0 1px 2px rgba(13,16,23,.06)}
+#bar span{cursor:default;min-width:58px;justify-content:center}
+#bar .seg{display:inline-flex;padding:2px;gap:2px;border:1px solid var(--line);border-radius:8px;background:#f1f2f4;height:30px}
+#bar .seg button{border:0;height:24px;box-shadow:none;background:none;color:var(--ink-2)}
+#bar .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(13,16,23,.12)}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(13,16,23,.86);color:#fff;font-size:12px;padding:7px 12px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .2s;z-index:5}
+#hint.on{opacity:1}
+#help{position:absolute;left:12px;bottom:12px;font-size:11.5px;color:var(--ink-2);background:rgba(255,255,255,.85);padding:6px 10px;border-radius:8px;z-index:5;line-height:1.6}
+#help kbd{font:inherit;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Quire <small id="count"></small></h1>
+    <div class="sec">Pages</div>
+    <div class="list" id="pages"></div>
+    <div class="sec">Boards</div>
+    <div class="list" id="boards"></div>
+  </aside>
+  <main>
+    <div id="vp"><div id="world"></div></div>
+    <div id="bar">
+      <div class="seg" role="group" aria-label="Scheme"><button id="light" class="on">Light</button><button id="dark">Dark</button></div>
+      <button id="out" title="Zoom out (−)">−</button><span id="zoom">100%</span><button id="in" title="Zoom in (+)">+</button>
+      <button id="fit" title="Zoom to fit (Shift+1)">Fit</button>
+      <a href="/list">List</a>
+    </div>
+    <div id="help"><kbd>Drag</kbd> or scroll to pan · <kbd>⌘</kbd>/pinch + scroll to zoom · double-click a board to use it · <kbd>Esc</kbd> back · <kbd>⇧1</kbd> fit · <kbd>⇧2</kbd> selection</div>
+    <div id="hint"></div>
+  </main>
+</div>
+<script>
+"use strict";
+const vp = document.getElementById("vp"), world = document.getElementById("world");
+const state = { canvas: null, page: null, scheme: "light", z: 1, tx: 0, ty: 0, sel: null, live: null };
+const frames = new Map();
+
+function hashState() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  return { page: h.get("page"), board: h.get("board"), dark: h.has("dark") };
+}
+function saveHash() {
+  const h = new URLSearchParams();
+  if (state.page) h.set("page", state.page);
+  if (state.sel) h.set("board", state.sel);
+  if (state.scheme === "dark") h.set("dark", "");
+  history.replaceState(null, "", "#" + h.toString().replace(/=(&|$)/g, "$1"));
+}
+function hint(text) {
+  const el = document.getElementById("hint");
+  el.textContent = text; el.classList.toggle("on", !!text);
+}
+
+function apply() {
+  world.style.transform = `translate(${state.tx}px,${state.ty}px) scale(${state.z})`;
+  world.style.setProperty("--inv", 1 / state.z);
+  world.style.setProperty("--z", state.z);
+  const g = 24 * state.z;
+  vp.style.backgroundImage = state.z > 0.15 ? "radial-gradient(var(--dot) 1px, transparent 1px)" : "none";
+  vp.style.backgroundSize = `${g}px ${g}px`;
+  vp.style.backgroundPosition = `${state.tx}px ${state.ty}px`;
+  document.getElementById("zoom").textContent = Math.round(state.z * 100) + "%";
+}
+function zoomAt(z, cx, cy) {
+  z = Math.min(4, Math.max(0.02, z));
+  const wx = (cx - state.tx) / state.z, wy = (cy - state.ty) / state.z;
+  state.z = z; state.tx = cx - wx * z; state.ty = cy - wy * z; apply();
+}
+function fitRect(r, pad = 64) {
+  const W = vp.clientWidth, H = vp.clientHeight;
+  const z = Math.min(4, Math.max(0.02, Math.min((W - 2 * pad) / r.w, (H - 2 * pad - 30) / r.h)));
+  state.z = z; state.tx = (W - r.w * z) / 2 - r.x * z; state.ty = (H - r.h * z) / 2 - r.y * z + 15; apply();
+}
+function pageItems() {
+  const c = state.canvas, first = c.pages[0]?.id;
+  const boards = Object.entries(c.boards).filter(([, b]) => (b.page || first) === state.page);
+  const notes = Object.entries(c.notes || {}).filter(([, n]) => (n.page || first) === state.page && (n.kind === "title1" || !n.kind));
+  return { boards, notes };
+}
+function bounds() {
+  const { boards, notes } = pageItems();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [, b] of boards) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y - 40); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+  for (const [, n] of notes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + (n.maxW || n.w || 400)); }
+  return isFinite(x0) ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1000, h: 800 };
+}
+function fitAll() { fitRect(bounds()); }
+function fitBoard(file) {
+  const b = state.canvas.boards[file]; if (!b) return;
+  fitRect({ x: b.x, y: b.y - 30, w: b.w, h: b.h + 30 }, 40);
+}
+
+function src(file) { return file + (state.scheme === "dark" ? "?dark" : ""); }
+function select(file) {
+  if (state.sel && frames.get(state.sel)) frames.get(state.sel).classList.remove("sel");
+  state.sel = file;
+  if (file && frames.get(file)) frames.get(file).classList.add("sel");
+  for (const el of document.querySelectorAll("#boards .item")) el.classList.toggle("on", el.dataset.file === file);
+  saveHash();
+}
+function goLive(file) {
+  leaveLive();
+  const f = frames.get(file); if (!f) return;
+  select(file); fitBoard(file);
+  f.classList.add("live"); state.live = file;
+  hint("Using the board · Esc to go back to the canvas");
+  const win = f.querySelector("iframe").contentWindow;
+  try { win.addEventListener("keydown", e => { if (e.key === "Escape") leaveLive(); }); win.focus(); } catch (_) {}
+}
+function leaveLive() {
+  if (!state.live) return;
+  frames.get(state.live)?.classList.remove("live");
+  state.live = null; hint("");
+}
+
+function renderPage(page, focus) {
+  leaveLive();
+  state.page = page; world.innerHTML = ""; frames.clear();
+  const { boards, notes } = pageItems();
+  for (const [, n] of notes) {
+    const el = document.createElement("div");
+    el.className = "note " + (n.kind === "title1" ? "title1" : "sticky");
+    el.textContent = n.text;
+    Object.assign(el.style, { left: n.x + "px", top: n.y + "px" });
+    if (n.kind === "title1") el.style.width = (n.maxW || 2000) + "px";
+    else { el.style.width = (n.w || 260) + "px"; el.style.maxHeight = (n.maxH || (n.w || 260) * 4 / 3) + "px"; }
+    world.appendChild(el);
+  }
+  boards.sort(([, a], [, b]) => a.y - b.y || a.x - b.x);
+  for (const [file, b] of boards) {
+    const f = document.createElement("div");
+    f.className = "frame"; f.dataset.file = file;
+    Object.assign(f.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+    f.style.setProperty("--fw", b.w);
+    const label = document.createElement("div"); label.className = "label";
+    const name = document.createElement("b"); name.textContent = b.title || file;
+    const open = document.createElement("a"); open.textContent = "Open ↗"; open.target = "_blank"; open.href = src(file);
+    label.append(name, open);
+    const frame = document.createElement("iframe"); frame.loading = "lazy"; frame.src = src(file); frame.title = b.title || file;
+    const shield = document.createElement("div"); shield.className = "shield";
+    f.append(frame, shield, label);
+    world.appendChild(f); frames.set(file, f);
+  }
+  const list = document.getElementById("boards"); list.innerHTML = "";
+  for (const [file, b] of boards) {
+    const it = document.createElement("button"); it.className = "item"; it.dataset.file = file;
+    it.innerHTML = `<span class="t"></span>`; it.firstChild.textContent = b.title || file; it.title = file;
+    it.onclick = () => { select(file); fitBoard(file); };
+    it.ondblclick = () => goLive(file);
+    list.appendChild(it);
+  }
+  for (const el of document.querySelectorAll("#pages .item")) el.classList.toggle("on", el.dataset.page === page);
+  state.sel = null;
+  if (focus && frames.has(focus)) { select(focus); fitBoard(focus); } else { fitAll(); saveHash(); }
+}
+function setScheme(s) {
+  state.scheme = s;
+  document.getElementById("light").classList.toggle("on", s === "light");
+  document.getElementById("dark").classList.toggle("on", s === "dark");
+  for (const [file, f] of frames) { f.querySelector("iframe").src = src(file); f.querySelector(".label a").href = src(file); }
+  saveHash();
+}
+
+// Pan: drag the ground, or hold Space and drag anywhere. A click without a drag selects.
+let drag = null, space = false;
+vp.addEventListener("pointerdown", e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  const frame = e.target.closest(".frame");
+  if (frame && frame.classList.contains("live") && !space) return;
+  if (e.target.closest(".label a")) return;
+  drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false, frame };
+  try { vp.setPointerCapture(e.pointerId); } catch (_) {}
+});
+vp.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  drag.moved = true; vp.classList.add("grabbing");
+  state.tx = drag.tx + dx; state.ty = drag.ty + dy; apply();
+});
+vp.addEventListener("pointerup", e => {
+  if (!drag) return;
+  vp.classList.remove("grabbing");
+  if (!drag.moved) {
+    if (drag.frame) select(drag.frame.dataset.file); else { leaveLive(); select(null); }
+  }
+  drag = null;
+});
+vp.addEventListener("dblclick", e => {
+  const frame = e.target.closest(".frame");
+  if (frame && !frame.classList.contains("live")) goLive(frame.dataset.file);
+});
+vp.addEventListener("wheel", e => {
+  if (state.live && e.target.closest(".frame.live")) return;
+  e.preventDefault();
+  const r = vp.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) zoomAt(state.z * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0035)), e.clientX - r.left, e.clientY - r.top);
+  else { state.tx -= e.deltaX; state.ty -= e.deltaY; apply(); }
+}, { passive: false });
+window.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input,textarea")) return;
+  const cx = vp.clientWidth / 2, cy = vp.clientHeight / 2;
+  if (e.key === " " && !space) { space = true; vp.classList.add("grab"); e.preventDefault(); return; }
+  if (e.key === "Escape") { if (state.live) leaveLive(); else select(null); return; }
+  if (state.live) return;
+  if (e.key === "!" || (e.shiftKey && e.code === "Digit1")) fitAll();
+  else if (e.key === "@" || (e.shiftKey && e.code === "Digit2")) { if (state.sel) fitBoard(state.sel); }
+  else if (e.key === "+" || e.key === "=") zoomAt(state.z * 1.25, cx, cy);
+  else if (e.key === "-" || e.key === "_") zoomAt(state.z / 1.25, cx, cy);
+  else if (e.key === "0") zoomAt(1, cx, cy);
+  else if (e.key === "Enter" && state.sel) goLive(state.sel);
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("keyup", e => { if (e.key === " ") { space = false; vp.classList.remove("grab"); } });
+window.addEventListener("blur", () => { space = false; vp.classList.remove("grab"); });
+document.getElementById("in").onclick = () => zoomAt(state.z * 1.25, vp.clientWidth / 2, vp.clientHeight / 2);
+document.getElementById("out").onclick = () => zoomAt(state.z / 1.25, vp.clientWidth / 2, vp.clientHeight / 2);
+document.getElementById("fit").onclick = fitAll;
+document.getElementById("light").onclick = () => setScheme("light");
+document.getElementById("dark").onclick = () => setScheme("dark");
+
+fetch("/canvas.json").then(r => r.json()).then(c => {
+  state.canvas = c;
+  if (!c.pages || !c.pages.length) c.pages = [{ id: "", name: "Boards" }];
+  const first = c.pages[0].id;
+  document.getElementById("count").textContent = Object.keys(c.boards).length + " boards";
+  const pages = document.getElementById("pages");
+  for (const p of c.pages) {
+    const n = Object.values(c.boards).filter(b => (b.page || first) === p.id).length;
+    if (!n) continue;
+    const it = document.createElement("button"); it.className = "item"; it.dataset.page = p.id;
+    it.innerHTML = `<span class="t"></span><span class="n">${n}</span>`; it.firstChild.textContent = p.name;
+    it.onclick = () => renderPage(p.id);
+    pages.appendChild(it);
+  }
+  const h = hashState();
+  state.scheme = h.dark ? "dark" : "light";
+  document.getElementById("light").classList.toggle("on", !h.dark);
+  document.getElementById("dark").classList.toggle("on", h.dark);
+  const page = h.board && c.boards[h.board] ? (c.boards[h.board].page || first) : (c.pages.some(p => p.id === h.page) ? h.page : first);
+  renderPage(page, h.board);
+});
+window.addEventListener("resize", () => apply());
+</script>
+</body>
+</html>

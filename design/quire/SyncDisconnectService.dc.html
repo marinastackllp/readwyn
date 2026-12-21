@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sync · Disconnect a reading service</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+</style>
+</helmet>
+<div class="desk light" style="align-items: center; background: #b9bec7; min-height: 100vh;">
+  <div style="display: flex; gap: 32px; flex-wrap: wrap; justify-content: center; align-items: flex-start;">
+    <div class="alert" role="alertdialog" aria-label="Disconnect Goodreads">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Disconnect Goodreads?</b>
+      <span class="sm muted">Readwyn stops syncing with Goodreads. Your books and their reading data stay.</span>
+      <div class="acts"><a class="btn" href="Sync.dc.html" style="color: var(--negative); font-weight: 600;">Disconnect</a><a class="btn" href="Sync.dc.html">Cancel</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":800,"height":400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{"name": "shelf", "about": "Searches for a book, stops at the shelf, takes the book out, puts it back, steps back, walks along the shelf, and takes the book under the crosshair.", "scenes": ["all"], "start": "spawn",
+ "do": [
+  {"search": 0.3},
+  {"wait": 1.5},
+  {"putBack": true},
+  {"wait": 0.6},
+  {"press": ["KeyS"]},
+  {"wait": 0.4},
+  {"release": ["KeyS"]},
+  {"press": ["KeyA"]},
+  {"wait": 1.2},
+  {"release": ["KeyA"]},
+  {"wait": 0.4},
+  {"take": "aimed"},
+  {"wait": 1.2},
+  {"press": ["KeyD"]},
+  {"wait": 1.8},
+  {"release": ["KeyD"]},
+  {"wait": 0.3},
+  {"press": ["KeyW"]},
+  {"wait": 1.0},
+  {"release": ["KeyW"]},
+  {"wait": 0.5}
+ ]
+}

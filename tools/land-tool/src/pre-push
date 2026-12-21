@@ -1,0 +1,34 @@
+#!/bin/sh
+# The pre-push hook of tools/land: `tools/land install` copies it into the common git folder
+# of the clone, so it holds in every worktree (tools/land-tool/src/hook.rs).
+#
+# It refuses a push that changes or deletes refs/heads/main, unless tools/land started it.
+# It refuses each push of a commit whose history has a first commit that the history of main
+# does not have: a public repository must not get a branch of another repository.
+# A push of another branch of the history of main passes.
+main="refs/remotes/$1/main"
+git rev-parse -q --verify "$main" >/dev/null 2>&1 || main=refs/remotes/origin/main
+roots="$(git rev-list --max-parents=0 "$main" 2>/dev/null)"
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = refs/heads/main ] && [ "${RYN_LAND_PUSH:-}" != 1 ]; then
+        echo "pre-push: a push to main goes only through tools/land. Commit on a branch, and run" >&2
+        echo "tools/land in its checkout (docs/process.md, \"Landing on main\")." >&2
+        status=1
+    fi
+    # A deletion has only zeros as its commit. Before the first fetch, there is no main.
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    [ -n "$roots" ] || continue
+    for root in $(git rev-list --max-parents=0 "$local_sha"); do
+        case "$roots" in
+        *"$root"*) ;;
+        *)
+            echo "pre-push: $local_ref holds the history of another repository (its first" >&2
+            echo "commit is $root, and the history of main does not have it). Put the change" >&2
+            echo "on a new branch of origin/main with git cherry-pick, and push that branch." >&2
+            status=1
+            ;;
+        esac
+    done
+done
+exit "$status"

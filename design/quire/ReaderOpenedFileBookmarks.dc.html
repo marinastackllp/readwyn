@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · The bookmarks of a book file</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.toc{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 10px;border-radius:7px;color:var(--ink);text-decoration:none}
+.toc:hover{background:var(--hover)}
+.toc .p{margin-left:auto;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.toc.sub{padding-left:30px;font-size:13px}
+.toc.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.toc.on .p{color:var(--accent-ink)}
+.toc .tw{width:12px;color:var(--icon);flex:none}
+.bmk{display:flex;flex-direction:column;gap:3px;padding:10px;border-radius:8px;color:var(--ink);text-decoration:none;position:relative}
+.bmk:hover{background:var(--hover)}
+.bmk.on{background:var(--accent-wash)}
+.bmk .t{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:500}
+.bmk .t svg{color:var(--accent-ink);flex:none}
+.bmk .t .p{margin-left:auto;font-size:12px;font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.bmk .q{font-family:Literata,Georgia,serif;font-size:13.5px;line-height:20px;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bmk .d{font-size:11.5px;line-height:16px;color:var(--ink-2)}
+.ribbon{position:absolute;top:0;right:56px;width:20px;height:46px;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+.none{display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 24px;text-align:center;font-size:12.5px;line-height:18px;color:var(--ink-2)}
+.none svg{color:var(--icon);margin-bottom:6px}
+.none b{font-size:13.5px;line-height:20px;font-weight:600;color:var(--ink)}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the library"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+    <div class="ttl"><span class="sm muted">Frankenstein</span><span class="pill" title="Nothing is saved until the book is in a library">Not in your library</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-sm btn-primary" href="LibraryAdded.dc.html" style="margin-right: 8px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg> Add to Home library</a>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" disabled aria-label="Add bookmark" title="Add the book to a library to keep a bookmark"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+  </div>
+
+  <div class="spread one" style="margin-left: 392px;">
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark> <mark class="mk-b">As it is, the quickest of us walk about well wadded with stupidity.</mark></p>
+        <p><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I have already used.</p>
+      </div>
+      <div class="folio">196</div>
+    </section>
+  </div>
+
+  <aside class="side-panel" style="left: 0; width: 360px; border-radius: 0 12px 12px 0;" aria-label="Contents and bookmarks">
+    <div style="padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line);">
+      <div style="display: flex; align-items: center;"><div class="seg" role="tablist" style="flex: 1;"><a href="ReaderContents.dc.html" role="tab" style="flex: 1; justify-content: center;">Contents</a><button class="on" role="tab" aria-selected="true" style="flex: 1; justify-content: center;">Bookmarks</button></div><a class="btn btn-sm btn-plain btn-ic" href="Reader.dc.html" aria-label="Close" style="margin-left: 8px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></a></div>
+    </div>
+    <div class="none"><svg width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg><b>No bookmarks yet</b><span>Add the book to a library to keep a bookmark.</span></div>
+  </aside>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span></div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 196 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>Your place is not saved until you add this book</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

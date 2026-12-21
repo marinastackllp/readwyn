@@ -1,0 +1,12 @@
+# Walks over the footstool (0.3 m: a step), then strafes into the table and around its
+# corner.
+world test-room
+start -7.8 0 8 0
+0.00 down W
+2.00 up W
+2.00 down D
+3.50 down W
+6.00 up D W
+6.50 end
+# expect max-y= 0.3
+# expect y= 0

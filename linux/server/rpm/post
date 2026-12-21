@@ -1,0 +1,6 @@
+# After an install (1) or an update (2).
+#UNITS#
+restart_units
+if [ "$1" -eq 1 ]; then
+    echo "Start the Readwyn server of a user with: sudo systemctl enable --now readwyn-server@USER"
+fi

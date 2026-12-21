@@ -1,0 +1,241 @@
+use super::*;
+
+fn git_in(dir: &Path, args: &[&str]) {
+    git(dir, args).expect("git");
+}
+
+/// A clone with one commit and its `origin/main`, and the store of a run.
+fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
+    let dir = tempfile::tempdir().expect("temp");
+    let repo = dir.path().join("clone");
+    std::fs::create_dir_all(&repo).expect("clone");
+    git_in(&repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("README.md"), "x\n").expect("write");
+    git_in(&repo, &["add", "README.md"]);
+    git_in(
+        &repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "one",
+        ],
+    );
+    git_in(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let store = Store::open(&dir.path().join("state")).expect("store");
+    (dir, repo, store)
+}
+
+/// The machine of a run with a `dc-lease` that writes its arguments to `calls`, while the
+/// owner closed the pool `readwyn-macos`: its `status` says so, and the run reads it as
+/// `detect` does (`machine`).
+fn closed_machine(dir: &Path) -> (Machine, PathBuf) {
+    let calls = dir.join("calls");
+    let fake = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &fake,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = status ]; then\n  echo 'readwyn-macos:'\n  \
+             echo '  closed since 2026-12-19 08:00:00 UTC (3 min) by user@machine: a test'\n  \
+             exit 0\nfi\necho \"$*\" >> {}\n[ \"$1\" = release ] || exit 69\n",
+            calls.display()
+        ),
+    );
+    let machine = machine(fake.to_string_lossy().into_owned());
+    assert!(
+        machine.macos_closed.is_some(),
+        "{:?}",
+        ryn_land::lease::status_line(&fake.to_string_lossy(), macos::MACOS_POOL)
+    );
+    (machine, calls)
+}
+
+fn only_macos() -> Options {
+    Options {
+        only: Some(vec!["macos".into()]),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn a_run_with_the_pool_closed_by_the_owner_records_one_finding_and_claims_no_vm() {
+    let (dir, repo, store) = clone_and_store();
+    let (machine, calls) = closed_machine(dir.path());
+    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    assert!(
+        store
+            .dir
+            .join("open")
+            .join("macos-closed-macos-not-run.json")
+            .exists()
+    );
+    let open: Vec<_> = std::fs::read_dir(store.dir.join("open"))
+        .expect("open")
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(open.len(), 1, "{open:?}");
+    let logs: Vec<_> = std::fs::read_dir(store.dir.join("logs"))
+        .expect("logs")
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("macos-"))
+        .collect();
+    assert!(logs.is_empty(), "{logs:?}");
+    assert!(!calls.exists(), "no call of dc-lease");
+}
+
+#[test]
+fn a_run_after_a_run_that_did_not_end_releases_the_leases_of_its_tree() {
+    let (dir, repo, store) = clone_and_store();
+    let (machine, calls) = closed_machine(dir.path());
+    // The first run makes the tree; then the tree holds two leases, and a run stops.
+    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    let tree = tree_path(&repo, "daily-check").expect("tree");
+    let handles = PathBuf::from(
+        git(&tree, &["rev-parse", "--path-format=absolute", "--git-dir"]).expect("git dir"),
+    )
+    .join("dc-lease");
+    std::fs::create_dir_all(&handles).expect("handles");
+    for pool in [macos::MACOS_POOL, "readwyn-linux"] {
+        std::fs::write(handles.join(format!("{pool}.json")), "{}").expect("handle");
+    }
+    let mark = tree.with_extension("running");
+    std::fs::write(&mark, "t on c\n").expect("mark");
+    // A run of the detectors that need no tree releases the leases of the tree too.
+    let owner = Options {
+        only: Some(vec!["owner".into()]),
+        ..Options::default()
+    };
+    let report = run_detect(&repo, &store, &owner, &machine).expect("detect");
+    let calls = std::fs::read_to_string(calls).expect("calls");
+    let tree = tree.display();
+    assert!(
+        calls.contains(&format!("release readwyn-macos --repo {tree}")),
+        "{calls}"
+    );
+    assert!(
+        calls.contains(&format!("release readwyn-linux --repo {tree}")),
+        "{calls}"
+    );
+    assert!(!calls.contains("readwyn-linux-desktop"), "{calls}");
+    assert!(report.released.contains(&"readwyn-macos".to_owned()));
+    assert!(
+        store
+            .dir
+            .join("open")
+            .join("detect-run-any-not-run.json")
+            .exists()
+    );
+}
+
+#[test]
+fn a_second_run_in_the_same_tree_stops_also_with_another_state_folder() {
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    // A run of another state folder holds the lock of the tree.
+    let lock_path = tree_path(&repo, "daily-check")
+        .expect("tree")
+        .with_extension("lock");
+    let lock = File::create(&lock_path).expect("lock");
+    // A child that another test thread starts carries a copy of the handle of the lock of
+    // the first run until it starts its program: the lock goes free a moment later.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while let Err(e) = lock.try_lock() {
+        assert!(std::time::Instant::now() < deadline, "held: {e:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let other = Store::open(&dir.path().join("other-state")).expect("store");
+    let second = run_detect(&repo, &other, &only_macos(), &machine);
+    let error = second.err().expect("the second run stops");
+    assert!(error.contains("another tools/repair detect"), "{error}");
+}
+
+#[test]
+fn a_run_of_windows_clippy_runs_the_driver_in_the_tree_of_the_run_and_records_its_finding() {
+    let (dir, repo, store) = clone_and_store();
+    // The commit of the run has a driver that writes the folder of its run, and fails
+    // without a line of the build: a not-run finding of the machine.
+    let ran_in = dir.path().join("windows-ran-in");
+    let wrapper = repo.join("tools").join("readwyn-windows");
+    std::fs::create_dir_all(wrapper.parent().expect("tools")).expect("tools");
+    ryn_test_rules::script::write(
+        &wrapper,
+        &format!("#!/bin/sh\npwd -P > '{}'\nexit 1\n", ran_in.display()),
+    );
+    git_in(&repo, &["add", "tools/readwyn-windows"]);
+    git_in(
+        &repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "driver",
+        ],
+    );
+    git_in(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let (machine, _calls) = closed_machine(dir.path());
+    let options = Options {
+        only: Some(only("windows-clippy").expect("a detector")),
+        ..Options::default()
+    };
+    run_detect(&repo, &store, &options, &machine).expect("detect");
+    let tree = tree_path(&repo, "daily-check")
+        .expect("tree")
+        .canonicalize()
+        .expect("the tree of the run");
+    let ran_in = std::fs::read_to_string(&ran_in).expect("the driver ran");
+    assert_eq!(ran_in.trim(), tree.display().to_string());
+    assert!(
+        store
+            .dir
+            .join("open")
+            .join("windows-clippy-run-windows-not-run.json")
+            .exists()
+    );
+}
+
+#[test]
+fn the_report_names_each_list_of_the_tally_on_its_own_line() {
+    let tally = Tally {
+        failed_repairs: vec!["a".into()],
+        named_landings: vec!["b".into()],
+        kept: vec!["c".into(), "d".into()],
+        kept_changed: vec!["e".into()],
+        carried_confirmed: vec!["f (carried by g)".into()],
+        ..Tally::default()
+    };
+    let report = Report {
+        commit: "c1".into(),
+        tally,
+        lines: vec!["owner any: ran in 0 s".into()],
+        released: Vec::new(),
+        carried: vec!["carried: f: run this".into()],
+        seconds: 3,
+    };
+    let lines = report.lines();
+    for line in [
+        "the detectors of c1:",
+        "  owner any: ran in 0 s",
+        "new findings: none",
+        "landed repairs whose fault came back: a",
+        "fixes that the owner named, whose fault came back: b",
+        "found again, kept by the owner: c, d",
+        "kept by the owner, but the fault changed (escalated again): e",
+        "confirmed while carried (no answer needed): f (carried by g)",
+        "carried findings whose carrier ended:",
+        "  carried: f: run this",
+        "3 s in all",
+    ] {
+        assert!(lines.contains(&line.to_owned()), "{line}\n{lines:?}");
+    }
+}

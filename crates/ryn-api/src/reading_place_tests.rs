@@ -1,0 +1,298 @@
+mod ticks {
+    use super::super::*;
+
+    fn entry(depth: u32, chapter: u32, offset: u32) -> TocEntry {
+        TocEntry {
+            title: "Entry".into(),
+            depth,
+            chapter,
+            offset,
+        }
+    }
+
+    #[test]
+    fn the_track_has_a_tick_at_each_top_level_entry() {
+        let lengths = [100, 300, 400, 200];
+        let toc = vec![
+            entry(0, 0, 0),
+            entry(0, 1, 0),
+            entry(1, 1, 150),
+            entry(0, 2, 200),
+            // Too close to the tick before it.
+            entry(0, 2, 202),
+            entry(0, 3, 0),
+        ];
+        assert_eq!(chapter_ticks(&toc, &lengths), vec![0.1, 0.6, 0.8]);
+        assert_eq!(chapter_ticks(&[], &lengths), Vec::<f32>::new());
+        assert_eq!(chapter_ticks(&toc, &[]), Vec::<f32>::new());
+    }
+
+    #[test]
+    fn a_share_of_the_book_is_a_place_in_a_chapter() {
+        let lengths = [100, 300, 600];
+        assert_eq!(place_at_share(0.0, &lengths), (0, 0));
+        assert_eq!(place_at_share(0.05, &lengths), (0, 50));
+        assert_eq!(place_at_share(0.1, &lengths), (1, 0));
+        assert_eq!(place_at_share(0.25, &lengths), (1, 150));
+        assert_eq!(place_at_share(0.7, &lengths), (2, 300));
+        // The end of the book is the end of the last chapter.
+        assert_eq!(place_at_share(1.0, &lengths), (2, 600));
+        assert_eq!(place_at_share(1.5, &lengths), (2, 600));
+        assert_eq!(place_at_share(-1.0, &lengths), (0, 0));
+        assert_eq!(place_at_share(0.5, &[]), (0, 0));
+    }
+
+    #[test]
+    fn the_reader_opens_at_the_progress_if_it_differs_from_the_stored_place() {
+        let lengths = [100, 300, 600];
+        // The progress of the stored place: the stored place.
+        assert_eq!(
+            open_place(&lengths, Some((1, 150)), Some(25.0)),
+            Some((1, 150))
+        );
+        assert_eq!(
+            open_place(&lengths, Some((1, 150)), Some(25.7)),
+            Some((1, 150))
+        );
+        assert_eq!(open_place(&lengths, Some((1, 150)), None), Some((1, 150)));
+        // "Set" or a device sync moved the progress: the place at the progress.
+        assert_eq!(
+            open_place(&lengths, Some((1, 150)), Some(70.0)),
+            Some((2, 300))
+        );
+        assert_eq!(open_place(&lengths, None, Some(70.0)), Some((2, 300)));
+        assert_eq!(
+            open_place(&lengths, Some((0, 0)), Some(70.0)),
+            Some((2, 300))
+        );
+        // No place and no progress: the start.
+        assert_eq!(open_place(&lengths, None, None), None);
+        assert_eq!(open_place(&lengths, None, Some(0.0)), None);
+        assert_eq!(open_place(&lengths, Some((0, 0)), Some(0.0)), Some((0, 0)));
+    }
+
+    #[test]
+    fn the_share_counts_the_text_before_the_place() {
+        assert_eq!(share_at(&[100, 300], 0, 0), 0.0);
+        assert_eq!(share_at(&[100, 300], 1, 100), 0.5);
+        assert_eq!(share_at(&[], 0, 0), 0.0);
+    }
+}
+
+mod path {
+    use super::super::*;
+
+    fn middlemarch() -> Vec<TocEntry> {
+        vec![
+            entry("Prelude", 0, 0, 0),
+            entry("Book I · Miss Brooke", 0, 1, 0),
+            entry("Book II · Old and Young", 0, 2, 0),
+            entry("Chapter XIX", 1, 2, 0),
+            entry("Chapter XX", 1, 2, 5000),
+            entry("Finale", 0, 3, 0),
+        ]
+    }
+
+    #[test]
+    fn the_current_entry_is_the_last_one_at_or_before_the_place() {
+        let toc = middlemarch();
+        assert_eq!(current_entry(&toc, 0, 10), Some(0));
+        // The deepest entry at the same place wins.
+        assert_eq!(current_entry(&toc, 2, 0), Some(3));
+        assert_eq!(current_entry(&toc, 2, 4999), Some(3));
+        assert_eq!(current_entry(&toc, 2, 5000), Some(4));
+        assert_eq!(current_entry(&toc, 3, 9), Some(5));
+        // Front matter before the first entry.
+        let late = vec![entry("One", 0, 1, 0)];
+        assert_eq!(current_entry(&late, 0, 100), None);
+    }
+
+    #[test]
+    fn the_chapter_path_names_the_part_and_the_chapter() {
+        let toc = middlemarch();
+        assert_eq!(
+            chapter_path(&toc, 2, 6000).as_deref(),
+            Some("Book II · Chapter XX")
+        );
+        assert_eq!(chapter_path(&toc, 0, 0).as_deref(), Some("Prelude"));
+        // A top-level entry keeps its whole title.
+        assert_eq!(
+            chapter_path(&toc, 1, 50).as_deref(),
+            Some("Book I · Miss Brooke")
+        );
+        let colon = vec![entry("Part One: The Boy", 0, 0, 0), entry("1", 1, 0, 10)];
+        assert_eq!(chapter_path(&colon, 0, 20).as_deref(), Some("Part One · 1"));
+        assert_eq!(chapter_path(&[], 0, 20), None);
+    }
+
+    fn entry(title: &str, depth: u32, chapter: u32, offset: u32) -> TocEntry {
+        TocEntry {
+            title: title.into(),
+            depth,
+            chapter,
+            offset,
+        }
+    }
+}
+
+mod branch {
+    use super::super::*;
+
+    fn entry(title: &str, depth: u32) -> TocEntry {
+        TocEntry {
+            title: title.into(),
+            depth,
+            chapter: 0,
+            offset: 0,
+        }
+    }
+
+    fn toc() -> Vec<TocEntry> {
+        vec![
+            entry("Prelude", 0),
+            entry("Book I · Miss Brooke", 0),
+            entry("Chapter I", 1),
+            entry("Book II · Old and Young", 0),
+            entry("Chapter XIX", 1),
+            entry("Chapter XX", 1),
+            entry("A section", 2),
+            entry("Finale", 0),
+        ]
+    }
+    #[test]
+    fn the_ancestors_of_an_entry_open_its_branch() {
+        let toc = toc();
+        assert_eq!(ancestors(&toc, 6), [3, 5]);
+        assert_eq!(ancestors(&toc, 4), [3]);
+        assert!(ancestors(&toc, 7).is_empty());
+    }
+}
+
+mod ranges {
+    use super::super::*;
+    use crate::{RunStyle, StyledRun};
+
+    fn block(start: u32, pieces: &[&str]) -> TextBlock {
+        let mut inlines = Vec::new();
+        let mut at = start;
+        for (i, piece) in pieces.iter().enumerate() {
+            if i > 0 {
+                inlines.push(Inline::LineBreak);
+            }
+            inlines.push(Inline::Text(StyledRun {
+                text: (*piece).into(),
+                start: at,
+                style: RunStyle::default(),
+                link: None,
+                ..Default::default()
+            }));
+            at += piece.chars().count() as u32 + 1;
+        }
+        TextBlock {
+            inlines,
+            ..TextBlock::default()
+        }
+    }
+
+    fn chapter() -> RenderChapter {
+        // "As it is, the quickest" (0..22), a space, "of us walk about" (23..39), a
+        // space, then a verse of two lines: "well wadded" (40..51) and "with stupidity."
+        // (52..67).
+        RenderChapter {
+            index: 0,
+            path: "c.xhtml".into(),
+            blocks: vec![
+                RenderBlock::Text(block(0, &["As it is, the quickest"])),
+                RenderBlock::Text(block(23, &["of us walk about"])),
+                RenderBlock::Text(block(40, &["well wadded", "with stupidity."])),
+            ],
+            highlights: Vec::new(),
+            length: 67,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_text_of_a_range_has_its_paragraphs_and_lines() {
+        let c = chapter();
+        assert_eq!(range_text(&c, 10..22), "the quickest");
+        assert_eq!(range_text(&c, 14..33), "quickest\n\nof us walk");
+        assert_eq!(range_text(&c, 45..67), "wadded\nwith stupidity.");
+        // A range that ends on the space between paragraphs takes no blank paragraph.
+        assert_eq!(range_text(&c, 10..23), "the quickest");
+    }
+
+    #[test]
+    fn a_query_has_one_space_for_each_run_of_white_space() {
+        assert_eq!(find_query("quickest\n\nof us"), "quickest of us");
+        assert_eq!(find_query("  gave  up "), "gave up");
+    }
+}
+
+mod paragraphs {
+    use super::super::*;
+    use crate::{RunStyle, StyledRun, TextAlignment};
+
+    fn run(text: &str, start: u32) -> Inline {
+        Inline::Text(StyledRun {
+            text: text.into(),
+            start,
+            style: RunStyle::default(),
+            link: None,
+            ..Default::default()
+        })
+    }
+
+    fn paragraph(text: &str, start: u32) -> TextBlock {
+        TextBlock {
+            inlines: vec![run(text, start)],
+            ..TextBlock::default()
+        }
+    }
+
+    fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
+        RenderChapter {
+            index: 0,
+            path: "c.xhtml".into(),
+            blocks,
+            highlights: Vec::new(),
+            length: 100,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_paragraph_of_an_offset_has_its_text_and_offsets() {
+        let mut second = paragraph("she gave ", 10);
+        second.inlines.push(run("up", 19));
+        let chapter = chapter(vec![
+            RenderBlock::Text(paragraph("Chapter 1", 0)),
+            RenderBlock::Text(second),
+            RenderBlock::Table {
+                headers: Vec::new(),
+                rows: vec![vec![vec![TextBlock {
+                    align: TextAlignment::Center,
+                    ..paragraph("cell", 30)
+                }]]],
+                style: crate::TableStyle::default(),
+            },
+        ]);
+        let (text, offsets) = paragraph_at(&chapter, 15).unwrap();
+        assert_eq!(text, "she gave up");
+        assert_eq!(offsets, (10..21).collect::<Vec<u32>>());
+        assert_eq!(paragraph_at(&chapter, 31).unwrap().0, "cell");
+        assert_eq!(paragraph_at(&chapter, 25), None);
+        assert_eq!(canonical_range(&offsets, 4, 11), Some(14..21));
+        assert_eq!(canonical_range(&offsets, 4, 12), None);
+    }
+
+    #[test]
+    fn a_line_break_is_a_new_line_of_the_paragraph() {
+        let mut block = paragraph("one", 0);
+        block.inlines.push(Inline::LineBreak);
+        block.inlines.push(run("two", 4));
+        let (text, offsets) = paragraph_at(&chapter(vec![RenderBlock::Text(block)]), 5).unwrap();
+        assert_eq!(text, "one\ntwo");
+        assert_eq!(offsets, [0, 1, 2, 3, 4, 5, 6]);
+    }
+}

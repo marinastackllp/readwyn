@@ -1,0 +1,293 @@
+## The words of a formula, which a screen reader and Listen speak (docs/engine/maths.md, "The speech style").
+## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
+
+# Fractions.
+math-fraction = the fraction
+math-over = over
+math-end-fraction = end fraction
+
+# The numerators of common fractions.
+math-one = one
+math-two = two
+math-three = three
+math-four = four
+math-five = five
+math-six = six
+math-seven = seven
+math-eight = eight
+math-nine = nine
+
+# The denominators of common fractions: one, and more than one. The words for one from
+# fifth to tenth are also the ordinals of roots and powers, as math-fourth is: "one fifth",
+# "fifth root of x", "x to the fifth power".
+math-half = half
+math-halves = halves
+math-third = third
+math-thirds = thirds
+math-quarter = quarter
+math-quarters = quarters
+math-fifth = fifth
+math-fifths = fifths
+math-sixth = sixth
+math-sixths = sixths
+math-seventh = seventh
+math-sevenths = sevenths
+math-eighth = eighth
+math-eighths = eighths
+math-ninth = ninth
+math-ninths = ninths
+math-tenth = tenth
+math-tenths = tenths
+
+# Ordinals of roots and powers.
+math-fourth = fourth
+
+# Scripts.
+math-squared = squared
+math-cubed = cubed
+math-to-the = to the
+math-ordinal-power = power
+math-to-the-power = to the power
+math-end-power = end power
+math-sub = sub
+math-with-subscript = with subscript
+math-end-subscript = end subscript
+math-left-sub = left sub
+math-left-super = left super
+math-prime = prime
+math-double-prime = double prime
+math-triple-prime = triple prime
+math-degrees = degrees
+math-quantity = the quantity
+math-end-quantity = end quantity
+math-base = base
+
+# Roots.
+math-square-root-of = square root of
+math-cube-root-of = cube root of
+math-ordinal-root-of = root of
+math-index-root-of = { $number }-th root of
+math-root-with-index = the root with index
+math-the = the
+math-end-root = end root
+
+# Under and over scripts, and accents.
+math-with = with
+math-below = below
+math-above = above
+math-hat = hat
+math-bar = bar
+math-vector = vector
+math-tilde = tilde
+math-dot = dot
+math-double-dot = double dot
+math-check = check
+math-breve = breve
+math-underline = underline
+
+# Large operators and limits.
+math-sum = sum
+math-product = product
+math-coproduct = coproduct
+math-integral = integral
+math-double-integral = double integral
+math-triple-integral = triple integral
+math-contour-integral = contour integral
+math-big-union = union
+math-big-intersection = intersection
+math-from = from
+math-to = to
+math-over-set = over
+math-of = of
+math-as = as
+
+# Functions.
+math-sine = sine
+math-cosine = cosine
+math-tangent = tangent
+math-cotangent = cotangent
+math-secant = secant
+math-cosecant = cosecant
+math-arc-sine = arc sine
+math-arc-cosine = arc cosine
+math-arc-tangent = arc tangent
+math-hyperbolic-sine = hyperbolic sine
+math-hyperbolic-cosine = hyperbolic cosine
+math-hyperbolic-tangent = hyperbolic tangent
+math-log = log
+math-natural-log = natural log
+math-exponential = exponential
+math-limit = limit
+math-maximum = maximum
+math-minimum = minimum
+math-supremum = supremum
+math-infimum = infimum
+math-determinant = determinant
+math-gcd = greatest common divisor
+math-lcm = least common multiple
+math-mod = mod
+
+# Fences.
+math-open-paren = open paren
+math-close-paren = close paren
+math-open-bracket = open bracket
+math-close-bracket = close bracket
+math-open-brace = open brace
+math-close-brace = close brace
+math-open-angle = open angle bracket
+math-close-angle = close angle bracket
+math-vertical-bar = vertical bar
+math-double-vertical-bar = double vertical bar
+math-absolute-value-of = absolute value of
+math-end-absolute-value = end absolute value
+math-norm-of = norm of
+math-end-norm = end norm
+math-floor-of = floor of
+math-end-floor = end floor
+math-ceiling-of = ceiling of
+math-end-ceiling = end ceiling
+
+# Tables.
+math-matrix = the { $rows } by { $columns } matrix
+math-end-matrix = end matrix
+math-determinant-size = the { $rows } by { $columns } determinant
+math-end-determinant = end determinant
+math-table = the { $rows } by { $columns } table
+math-end-table = end table
+math-row = row { $number }
+
+# Operators.
+math-plus = plus
+math-minus = minus
+math-times = times
+math-divided-by = divided by
+math-plus-or-minus = plus or minus
+math-minus-or-plus = minus or plus
+math-factorial = factorial
+math-percent = percent
+math-composed-with = composed with
+math-and = and
+math-or = or
+math-not = not
+math-union = union
+math-intersection = intersection
+math-set-minus = set minus
+math-direct-sum = direct sum
+math-tensor-product = tensor product
+math-ellipsis = dot dot dot
+
+# Relations.
+math-equals = equals
+math-not-equal = is not equal to
+math-less-than = is less than
+math-greater-than = is greater than
+math-less-or-equal = is less than or equal to
+math-greater-or-equal = is greater than or equal to
+math-much-less = is much less than
+math-much-greater = is much greater than
+math-approximately = is approximately equal to
+math-equivalent = is equivalent to
+math-similar = is similar to
+math-congruent = is congruent to
+math-proportional = is proportional to
+math-defined-as = is defined as
+math-element-of = is an element of
+math-not-element-of = is not an element of
+math-contains = contains
+math-subset-of = is a subset of
+math-subset-or-equal = is a subset of or equal to
+math-superset-of = is a superset of
+math-superset-or-equal = is a superset of or equal to
+math-divides = divides
+math-perpendicular = is perpendicular to
+math-parallel = is parallel to
+
+# Arrows and logic.
+math-goes-to = goes to
+math-maps-to = maps to
+math-left-arrow = left arrow
+math-up-arrow = up arrow
+math-down-arrow = down arrow
+math-implies = implies
+math-implied-by = is implied by
+math-if-and-only-if = if and only if
+math-for-all = for all
+math-exists = there exists
+math-therefore = therefore
+math-because = because
+
+# Symbols.
+math-infinity = infinity
+math-partial = partial
+math-del = del
+math-empty-set = the empty set
+math-angle = angle
+math-aleph = aleph
+math-h-bar = h bar
+math-ell = ell
+
+# Letters.
+math-capital = capital { $letter }
+math-double-struck = double-struck { $letter }
+math-alpha = alpha
+math-beta = beta
+math-gamma = gamma
+math-delta = delta
+math-epsilon = epsilon
+math-zeta = zeta
+math-eta = eta
+math-theta = theta
+math-iota = iota
+math-kappa = kappa
+math-lambda = lambda
+math-mu = mu
+math-nu = nu
+math-xi = xi
+math-omicron = omicron
+math-pi = pi
+math-rho = rho
+math-sigma = sigma
+math-tau = tau
+math-upsilon = upsilon
+math-phi = phi
+math-chi = chi
+math-psi = psi
+math-omega = omega
+
+# Enclosures.
+math-crossed-out = crossed out
+math-end-crossed-out = end crossed out
+
+# The roles of the parts, for navigation.
+math-role-math = math
+math-role-row = group
+math-role-identifier = identifier
+math-role-number = number
+math-role-operator = operator
+math-role-text = text
+math-role-fraction = fraction
+math-role-numerator = numerator
+math-role-denominator = denominator
+math-role-square-root = square root
+math-role-root = root
+math-role-radicand = under the root
+math-role-index = index
+math-role-scripted = with scripts
+math-role-base = base
+math-role-subscript = subscript
+math-role-superscript = superscript
+math-role-underscript = below
+math-role-overscript = above
+math-role-pre-subscript = left subscript
+math-role-pre-superscript = left superscript
+math-role-fenced = fenced group
+math-role-table = table
+math-role-table-row = row
+math-role-table-cell = cell
+math-role-enclosed = enclosed
+
+# The errors of the parser, for logs (not shown in the UI).
+math-error-not-math = the markup has no math element
+math-error-malformed = the markup of the formula is broken
+math-error-too-deep = the formula nests too deeply
+math-error-too-large = the formula is too large

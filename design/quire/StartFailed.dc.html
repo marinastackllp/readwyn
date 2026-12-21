@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Readwyn could not start</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+.note{max-width:360px;font-size:12px;line-height:17px;color:#2b2f36;background:#fff8d6;border-radius:8px;padding:12px 14px}
+.toast{width:360px;background:#2b2f36;color:#f2f3f5;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+</style>
+</helmet>
+<div class="desk light" style="align-items: center; background: #b9bec7; min-height: 100vh;">
+  <div style="display: flex; gap: 32px; flex-wrap: wrap; justify-content: center; align-items: flex-start;">
+    <!-- macOS: NSAlert of the system, before any window of the app. -->
+    <div class="alert" role="alertdialog" aria-label="Readwyn could not start">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Readwyn could not start</b>
+      <span class="sm muted">Another process holds the libraries of this Mac. Quit Readwyn and open it again.</span>
+      <div class="acts"><a class="btn btn-primary" href="Main.dc.html">Quit</a></div>
+    </div>
+    <!-- Linux: a notification of the desktop, with the same title and text. Windows: a message box of the system with OK. -->
+    <div class="toast" role="alert" aria-label="Readwyn could not start">
+      <b style="font-weight: 600;">Readwyn could not start</b>
+      <span>The system did not open a window for Readwyn. Quit Readwyn and open it again.</span>
+    </div>
+    <div class="note">The alert is an alert of the system: the app has no window yet, or the system refused the window. macOS shows NSAlert with the app icon and Quit; Linux shows a notification of the desktop; Windows shows a message box with OK. The reason is the message of the error, a full sentence for the user. The app ends after the alert. The background server shows no alert: it writes the reason to server.log and ends with status 0, so launchd does not start it again.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

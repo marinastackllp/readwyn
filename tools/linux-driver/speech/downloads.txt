@@ -1,0 +1,2 @@
+corpus/mobi6/the-wonderful-wizard-of-oz-pg55.mobi the-wonderful-wizard-of-oz.mobi
+corpus/azw3/dracula-pg345.azw3 dracula.azw3

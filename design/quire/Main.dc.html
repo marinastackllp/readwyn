@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quire foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.light{--win:#ffffff;--side:#f5f6f8;--well:#f5f6f8;--panel:#ffffff;--hover:rgba(13,16,23,.05);--line:#e7e9ed;--ctrl:#ffffff;--ctrl-line:#838a96;--ink:#0d1017;--ink-2:#5b6270;--icon:#6b7280;--accent:#2f5bff;--on-accent:#ffffff;--accent-ink:#2448d8;--accent-wash:#ebf0ff;--positive:#0f7a45;--positive-wash:#e2f4e9;--negative:#c42a26;--star:#c27a00;--cover-blank:#eceef2;--sh-ctrl:0 1px 2px rgba(13,16,23,.07);--sh-cover:0 1px 2px rgba(13,16,23,.10),0 8px 20px -8px rgba(13,16,23,.30);--sh-pop:0 18px 40px -12px rgba(13,16,23,.28),0 0 0 1px rgba(13,16,23,.08)}
+.dark{--win:#0f141d;--side:#0b0f16;--well:#151b26;--panel:#18202c;--hover:rgba(255,255,255,.06);--line:#212937;--ctrl:#1b2230;--ctrl-line:#67728a;--ink:#eef2f8;--ink-2:#9ca7ba;--icon:#9ca7ba;--accent:#3b5fff;--on-accent:#ffffff;--accent-ink:#93a9ff;--accent-wash:#1a2550;--positive:#4ade80;--positive-wash:#11291d;--negative:#fb7185;--star:#fcd34d;--cover-blank:#1c2433;--sh-ctrl:0 1px 2px rgba(0,0,0,.4);--sh-cover:0 1px 2px rgba(0,0,0,.5),0 10px 24px -8px rgba(0,0,0,.7);--sh-pop:0 18px 40px -12px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.08)}
+.doc{font-family:Geist,"Helvetica Neue",sans-serif;font-size:14px;line-height:21px;color:var(--ink);background:var(--win);-webkit-font-smoothing:antialiased}
+.eyebrow{font-size:12.5px;line-height:16px;font-weight:500;color:var(--accent-ink)}
+.h2{margin:0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.025em}
+.muted{color:var(--ink-2)}
+.rule{display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:14px;background:var(--well)}
+.rule b{font-size:16px;line-height:22px;font-weight:600}
+.ex{display:flex;align-items:center;gap:8px;min-height:40px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 13px;border-radius:8px;font:inherit;font-size:13.5px;font-weight:500;white-space:nowrap;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink);box-shadow:var(--sh-ctrl)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.ni{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink);font-weight:500;font-size:13.5px}
+.ni svg{color:var(--icon)}
+.ni.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.ni.on svg{color:var(--accent-ink)}
+.tokens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+.tok{display:flex;align-items:center;gap:12px;height:40px;border-top:1px solid var(--line);font-size:13px}
+.sw{width:24px;height:24px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.28);flex:none}
+.tok b{font-weight:500}
+.tok .hx{margin-left:auto;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.spec{display:grid;grid-template-columns:150px minmax(0,1fr) 260px;gap:24px;align-items:baseline;padding:18px 0;border-top:1px solid var(--line)}
+.spec .m{font-size:12.5px;color:var(--ink-2)}
+</style>
+</helmet>
+<div class="doc light" style="width: 1440px; height: 1640px; padding: 88px 96px 80px; display: flex; flex-direction: column; gap: 72px;">
+
+  <header style="display: flex; align-items: flex-end; gap: 64px;">
+    <div style="display: flex; flex-direction: column; gap: 22px; flex: 1 1 auto;">
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <span style="width: 44px; height: 44px; border-radius: 11px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center;"><svg viewBox="16 4 32 53" width="15" height="25" role="img" aria-label="Readwyn"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+        <span style="font-size: 15px; font-weight: 500; color: var(--ink-2);">Readwyn design system, third edition</span>
+      </div>
+      <h1 style="margin: 0; font-size: 96px; line-height: 92px; font-weight: 600; letter-spacing: -.055em;">Quire</h1>
+      <p style="margin: 0; max-width: 640px; font-size: 19px; line-height: 29px; color: var(--ink-2);">Clear before clever. Everything you can press looks pressable, every place has a name, and the next step is always on screen. The covers stay the loudest thing in the window.</p>
+    </div>
+    <div style="display: flex; gap: 16px; align-items: flex-end; flex: none;">
+      <div style="width: 116px; aspect-ratio: 2/3; border-radius: 4px; overflow: hidden; box-shadow: var(--sh-cover);"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>
+      <div style="width: 136px; aspect-ratio: 2/3; border-radius: 4px; overflow: hidden; box-shadow: var(--sh-cover);"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt="Piranesi cover" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>
+      <div style="width: 116px; aspect-ratio: 2/3; border-radius: 4px; overflow: hidden; box-shadow: var(--sh-cover);"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt="Klara and the Sun cover" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>
+    </div>
+  </header>
+
+  <section style="display: flex; flex-direction: column; gap: 28px;">
+    <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Principles</span><h2 class="h2">Six rules every screen follows</h2></div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px;">
+      <div class="rule"><b>If you can press it, it looks pressable.</b><span class="muted">A button has a fill or a border. Plain text is never a hidden button. Hover and focus are always visible.</span><div class="ex"><span class="btn btn-primary">Add books</span><span class="btn">Filter</span></div></div>
+      <div class="rule"><b>Every place has a name.</b><span class="muted">Icons come with a label. The sidebar names each place and fills the one you are in. Settings is a labelled row, not a lone gear.</span><div class="ex" style="flex-direction: column; align-items: stretch; gap: 2px; background: var(--win); border-radius: 10px; padding: 6px;"><span class="ni on"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library</span><span class="ni"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span style="margin-left: auto; font-size: 12px; color: var(--ink-2);">⌘,</span></span></div></div>
+      <div class="rule"><b>The next step is on screen.</b><span class="muted">Each screen has one primary button, and it says what happens next: Continue reading, Review 8 changes, Apply 7 changes.</span><div class="ex"><span class="btn btn-primary">Review 8 changes</span></div></div>
+      <div class="rule"><b>The covers are the colour.</b><span class="muted">The chrome is neutral and the accent has three jobs only: the primary button, the current place, and progress.</span><div class="ex" style="gap: 10px;"><span style="width: 40px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden;"><span style="display: block; width: 45%; height: 4px; background: var(--accent);"></span></span><span style="font-size: 12.5px; color: var(--ink-2);">Progress is the accent</span></div></div>
+      <div class="rule"><b>Built like a Mac app.</b><span class="muted">A sidebar for places, a toolbar for the screen, a sheet for every decision that changes data, and a Settings window on ⌘,.</span></div>
+      <div class="rule"><b>Words say what happens.</b><span class="muted">Sentence case. A verb on every button and a count when it applies. “~” or “about” on every estimate. Titles exactly as stored, in any script.</span></div>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 28px;">
+    <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Colour</span><h2 class="h2">Light and dark, one set of names</h2></div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;">
+      <div class="light" style="border-radius: 16px; background: var(--win); box-shadow: 0 0 0 1px #e7e9ed; padding: 24px 28px 28px; color: var(--ink);">
+        <div style="display: flex; align-items: baseline; gap: 12px; padding-bottom: 14px;"><b style="font-size: 17px; font-weight: 600;">Light</b><span class="muted" style="font-size: 13px;">The default</span></div>
+        <div class="tokens">
+          <div class="tok"><span class="sw" style="background: var(--win);"></span><b>win</b><span class="hx">#ffffff</span></div>
+          <div class="tok"><span class="sw" style="background: var(--side);"></span><b>side · well</b><span class="hx">#f5f6f8</span></div>
+          <div class="tok"><span class="sw" style="background: var(--line);"></span><b>line</b><span class="hx">#e7e9ed</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ctrl-line);"></span><b>ctrl-line</b><span class="hx">#838a96</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ink);"></span><b>ink</b><span class="hx">#0d1017</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ink-2);"></span><b>ink-2</b><span class="hx">#5b6270</span></div>
+          <div class="tok"><span class="sw" style="background: var(--accent);"></span><b>accent</b><span class="hx">#2f5bff</span></div>
+          <div class="tok"><span class="sw" style="background: var(--accent-wash);"></span><b>accent-wash</b><span class="hx">#ebf0ff</span></div>
+          <div class="tok"><span class="sw" style="background: var(--positive);"></span><b>positive</b><span class="hx">#0f7a45</span></div>
+          <div class="tok"><span class="sw" style="background: var(--negative);"></span><b>negative</b><span class="hx">#c42a26</span></div>
+        </div>
+      </div>
+      <div class="dark" style="border-radius: 16px; background: var(--win); padding: 24px 28px 28px; color: var(--ink);">
+        <div style="display: flex; align-items: baseline; gap: 12px; padding-bottom: 14px;"><b style="font-size: 17px; font-weight: 600;">Dark</b><span class="muted" style="font-size: 13px;">Navy black, from the night theme</span></div>
+        <div class="tokens">
+          <div class="tok"><span class="sw" style="background: var(--win);"></span><b>win</b><span class="hx">#0f141d</span></div>
+          <div class="tok"><span class="sw" style="background: var(--side);"></span><b>side</b><span class="hx">#0b0f16</span></div>
+          <div class="tok"><span class="sw" style="background: var(--line);"></span><b>line</b><span class="hx">#212937</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ctrl-line);"></span><b>ctrl-line</b><span class="hx">#67728a</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ink);"></span><b>ink</b><span class="hx">#eef2f8</span></div>
+          <div class="tok"><span class="sw" style="background: var(--ink-2);"></span><b>ink-2</b><span class="hx">#9ca7ba</span></div>
+          <div class="tok"><span class="sw" style="background: var(--accent);"></span><b>accent</b><span class="hx">#3b5fff</span></div>
+          <div class="tok"><span class="sw" style="background: var(--accent-ink);"></span><b>accent-ink</b><span class="hx">#93a9ff</span></div>
+          <div class="tok"><span class="sw" style="background: var(--positive);"></span><b>positive</b><span class="hx">#4ade80</span></div>
+          <div class="tok"><span class="sw" style="background: var(--negative);"></span><b>negative</b><span class="hx">#fb7185</span></div>
+        </div>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 48px;">
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; align-items: baseline; gap: 10px;"><b style="font-weight: 600;">Accent</b><span class="muted" style="font-size: 13px;">The five themes of the first system became five accents. Cobalt is the default.</span></div>
+        <div style="display: flex; gap: 12px;">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #2f5bff; color: #ffffff; display: grid; place-items: center; font-weight: 600; font-size: 13px;">Aa</span><span style="font-size: 13px; font-weight: 500;">Cobalt</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #2dd4bf; color: #042420; display: grid; place-items: center; font-weight: 600; font-size: 13px;">Aa</span><span style="font-size: 13px; font-weight: 500;">Mint</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #ff5a1f; color: #0c0c0d; display: grid; place-items: center; font-weight: 600; font-size: 13px;">Aa</span><span style="font-size: 13px; font-weight: 500;">Ember</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #c8ff00; color: #0a0a0a; display: grid; place-items: center; font-weight: 600; font-size: 13px;">Aa</span><span style="font-size: 13px; font-weight: 500;">Lime</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #ff2e88; color: #0a0a0a; display: grid; place-items: center; font-weight: 600; font-size: 13px;">Aa</span><span style="font-size: 13px; font-weight: 500;">Magenta</span></div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: flex; align-items: baseline; gap: 10px;"><b style="font-weight: 600;">Highlights</b><span class="muted" style="font-size: 13px;">Shared with the Kobo, the same in every theme.</span></div>
+        <div style="display: flex; gap: 12px;">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #f2c230;"></span><span style="font-size: 13px; font-weight: 500;">Yellow</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #e8649e;"></span><span style="font-size: 13px; font-weight: 500;">Pink</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #3f8ae0;"></span><span style="font-size: 13px; font-weight: 500;">Blue</span></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;"><span style="height: 44px; border-radius: 10px; background: #4caf50;"></span><span style="font-size: 13px; font-weight: 500;">Green</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 64px;">
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+      <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Type</span><h2 class="h2">Geist for the app, Literata for the book</h2></div>
+      <div>
+        <div class="spec"><span class="m">Page title</span><span style="font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em;">Library</span><span class="m">Geist 600 · 24/30 · −0.02em</span></div>
+        <div class="spec"><span class="m">Section</span><span style="font-size: 15px; line-height: 22px; font-weight: 600;">Options for this device</span><span class="m">Geist 600 · 15/22</span></div>
+        <div class="spec"><span class="m">Body and controls</span><span style="font-size: 13.5px; line-height: 20px;">Keep finished books on the device</span><span class="m">Geist 400–500 · 13.5/20</span></div>
+        <div class="spec"><span class="m">Secondary</span><span style="font-size: 12.5px; line-height: 17px; color: var(--ink-2);">22% · about 27 h left</span><span class="m">Geist 400 · 12.5/17 · tabular figures</span></div>
+        <div class="spec"><span class="m">Book title</span><span style="font-family: Literata, Georgia, serif; font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -.015em;">Middlemarch</span><span class="m">Literata 500 · 34/40 · the book’s own voice</span></div>
+        <div class="spec" style="border-bottom: 1px solid var(--line);"><span class="m">Reading</span><span style="font-family: Literata, Georgia, serif; font-size: 19px; line-height: 31px;">If we had a keen vision and feeling of all ordinary human life…</span><span class="m">Literata 400 · 19/31 · page, quotes, descriptions</span></div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+      <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Shape</span><h2 class="h2">Space, corners, depth</h2></div>
+      <div style="display: flex; flex-direction: column; gap: 0;">
+        <div class="tok" style="height: 48px;"><b>Spacing</b><span class="hx">4 · 8 · 12 · 16 · 24 · 32 · 48</span></div>
+        <div class="tok" style="height: 48px;"><b>Control height</b><span class="hx">28 small · 32 · 40 large</span></div>
+        <div class="tok" style="height: 48px;"><b>Corners</b><span class="hx">4 cover · 8 control · 12 card · 14 sheet</span></div>
+        <div class="tok" style="height: 48px;"><b>Sidebar</b><span class="hx">236 wide · 52 toolbar</span></div>
+        <div class="tok" style="height: 48px; border-bottom: 1px solid var(--line);"><b>Focus</b><span class="hx">2 px accent ring, 2 px offset</span></div>
+      </div>
+      <div style="display: flex; gap: 16px; padding-top: 8px;">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;"><span style="height: 64px; border-radius: 8px; background: var(--ctrl); border: 1px solid var(--ctrl-line); box-shadow: var(--sh-ctrl);"></span><span class="m" style="font-size: 12.5px; color: var(--ink-2);">Control</span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;"><span style="height: 64px; border-radius: 4px; background: var(--win); box-shadow: var(--sh-cover);"></span><span style="font-size: 12.5px; color: var(--ink-2);">Cover</span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;"><span style="height: 64px; border-radius: 14px; background: var(--panel); box-shadow: var(--sh-pop);"></span><span style="font-size: 12.5px; color: var(--ink-2);">Popover, sheet</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2160}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+# The support lists of the e-readers page (site/templates/e-readers.html). The rows and the states
+# are the support lists of docs/devices/kobo.md (the Kobo and the Android Tolino) and
+# docs/devices/kindle.md ("Support by firmware"), without the column of the checks. If a support
+# list changes, change this file in the same commit.
+#
+# A family has its firmware lines (`lines`), what every line does (`always`), the rows of what
+# goes each way (`rows`), and notes. A row gives one cell for each line, in the order of `lines`,
+# for each direction: `in` is e-reader to Readwyn, `out` is Readwyn to e-reader. A cell is "yes",
+# "no", "unc" (unconfirmed), or "na" (the direction does not apply). A note after a colon
+# qualifies the cell, for example "yes:From 4.39".
+#
+# The keys that end in `docs` tie the lists to the support table of the docs: `docs` of a family
+# is the file and `table` the start of the header of its table, `docs` of a line is the header
+# of its column, `always_docs` are the rows that every line supports, and `in_docs` and
+# `out_docs` are the rows of the two directions. A row "both ways" of the docs is both.
+# tools/repo-rules (`the_site_shows_the_support_that_the_docs_give`) compares each state.
+
+[[family]]
+id = "kobo"
+name = "Kobo and Tolino"
+device = "Kobo"
+intro = "Readwyn reads and writes the database of the Kobo. On firmware 3.19 to 6.0, and on the Tolinos made by Kobo, your reading goes both ways."
+always = ["Finds the device, its model, and its firmware", "Checks the database before a write", "Sends books (EPUB, or KEPUB)", "Removes books", "Ejects after the writes"]
+docs = 'docs/devices/kobo.md'
+table = '| Feature | Before 3.19'
+always_docs = ['Find the device, its model, its firmware, and its drawing', 'The layout check before a write, with the reason', 'Send books (EPUB, or KEPUB)', 'Remove a book from the device', 'Eject after the writes']
+notes = [
+  "Before 3.19 and after 6.0, Readwyn writes nothing to the Kobo. The Sync screen tells you why, and asks you to update a Kobo that is older than 3.19.",
+  "Time read does not go either way on a Kobo that once ran firmware 3.19.",
+  "Shelves named Wishlist or ReadingList stay in Readwyn, because the Kobo uses these names for its own lists.",
+  "Still unconfirmed: how the Kobo shows on the page a highlight that Readwyn wrote, and what the Kobo cloud sync does with the changes that Readwyn makes.",
+]
+
+[[family.lines]]
+name = "3.19 to 6.0"
+docs = 'Kobo 3.19 to 6.0, Tolino 5.x'
+fw = "Kobo 3.19, 4.0 to 4.46, and 6.0, and the Tolinos made by Kobo (Vision Color, Shine 5, Shine Color)"
+best = true
+
+[[family.lines]]
+name = "Before 3.19"
+docs = 'Before 3.19'
+fw = "Kobo 1 to 3.18. Every Kobo from the Kobo Touch on can update to 3.19 or later."
+
+[[family.lines]]
+name = "After 6.0"
+docs = 'After 6.0'
+fw = "A Kobo firmware that Readwyn does not know yet"
+
+[[family.rows]]
+what = "Progress, status, rating, and time read"
+in_docs = 'Progress, status, rating, and time read, Kobo → Readwyn'
+out_docs = 'Progress, status, rating, and time read, Readwyn → Kobo'
+in = ["yes", "unc", "unc"]
+out = ["yes", "no", "no"]
+
+[[family.rows]]
+what = "Highlights and notes"
+in_docs = 'Highlights and notes, Kobo → Readwyn'
+out_docs = 'Highlights and notes, Readwyn → Kobo'
+in = ["yes", "unc", "unc"]
+out = ["yes", "no", "no"]
+
+[[family.rows]]
+what = "Highlight colours"
+in_docs = 'Highlight colours, both ways'
+out_docs = 'Highlight colours, both ways'
+in = ["yes:From 4.39", "no", "no"]
+out = ["yes:From 4.39", "no", "no"]
+
+[[family.rows]]
+what = "My Words"
+in_docs = 'My Words, both ways'
+out_docs = 'My Words, both ways'
+in = ["yes:From 4.3", "no", "no"]
+out = ["yes:From 4.3", "no", "no"]
+
+[[family.rows]]
+what = "Shelves, as collections"
+in_docs = 'Shelves as collections, both ways'
+out_docs = 'Shelves as collections, both ways'
+in = ["yes", "no", "no"]
+out = ["yes", "no", "no"]
+
+[[family]]
+id = "tolino"
+name = "Android Tolino"
+device = "Tolino"
+intro = "The older Tolinos run Android and keep your reading inside the device, where no computer can reach it. Readwyn sends books to them, removes books, and brings in the highlights and notes that the Tolino copies into the file notes.txt."
+always = ["Finds the device and its firmware", "Sends books (EPUB, or PDF) into the folder Books", "Removes books", "Ejects after the writes"]
+docs = 'docs/devices/kobo.md'
+table = '| Feature | Firmware 1.2'
+always_docs = ['Find the device and its firmware', 'Send books (EPUB, or PDF) into `Books/`', 'Remove a book from the device', 'Eject after the writes']
+notes = [
+  "A book of a shelf goes into a folder of the shelf in Books, and the Tolino makes a collection of the folder. A Tolino that does not tell its firmware gets every book in Books.",
+  "A highlight comes in at its place in the book only if its text is in the book once. notes.txt gives a page, and a page depends on the font size, so Readwyn never uses it as a place.",
+  "notes.txt is in the language of your Tolino. Readwyn reads each language of the Tolino: English, German, French, Spanish, Italian, Dutch, and Dutch (Belgium). An entry that Readwyn cannot read stays out, and the review counts it.",
+  "When you change a highlight on the Tolino, the Tolino adds a new entry to notes.txt. A highlight that Readwyn has already brought in keeps its note in Readwyn.",
+  "The Tolinos with Android 8.1 (the Tolino Vision 6, Shine 4, and Epos 3) connect over MTP and do not show up as a drive. Readwyn finds them over USB and does the same as for the other Android Tolinos. If another program (for example the file manager) uses the Tolino, Readwyn says so and shows how to free it.",
+]
+
+[[family.lines]]
+name = "1.8.2 to 16"
+docs = 'Firmware 1.8.2 to 16.2.2'
+fw = "Firmware 1.8.2 to 16"
+best = true
+
+[[family.lines]]
+name = "1.6 to 1.8.1"
+docs = 'Firmware 1.6.0 to 1.8.1'
+fw = "Firmware 1.6 to 1.8.1"
+
+[[family.lines]]
+name = "1.2"
+docs = 'Firmware 1.2'
+fw = "Firmware 1.2"
+
+[[family.rows]]
+what = "Highlights and notes (notes.txt)"
+in_docs = 'Highlights and notes, Tolino → Readwyn (`notes.txt`)'
+out_docs = 'Highlights and notes, Readwyn → Tolino'
+in = ["yes", "yes", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "A book of a shelf, into the folder of the shelf"
+out_docs = 'A book of a shelf into the folder of the shelf'
+in = ["na", "na", "na"]
+out = ["yes", "no", "no"]
+
+[[family.rows]]
+what = "Progress"
+in_docs = 'Progress, both ways'
+out_docs = 'Progress, both ways'
+in = ["no", "no", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Reading status, rating, and time read"
+in_docs = 'Reading status, rating, and time read, both ways'
+out_docs = 'Reading status, rating, and time read, both ways'
+in = ["no", "no", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Highlight colours"
+in_docs = 'Highlight colours'
+out_docs = 'Highlight colours'
+in = ["no", "no", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Highlight deletions"
+in_docs = 'Highlight deletions, Tolino → Readwyn'
+in = ["no", "no", "no"]
+out = ["na", "na", "na"]
+
+[[family.rows]]
+what = "My Words"
+in_docs = 'My Words, both ways'
+out_docs = 'My Words, both ways'
+in = ["no", "no", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Collections"
+in_docs = 'Collections, Tolino → Readwyn'
+in = ["no", "no", "no"]
+out = ["na", "na", "na"]
+
+[[family]]
+id = "kindle"
+name = "Kindle"
+device = "Kindle"
+intro = "Readwyn reads your highlights, notes, and progress from every Kindle, in every language of the Kindle. A Kindle of firmware 5 keeps its progress, its reading status, and its collections where a computer cannot reach them, so these go only one way, or not at all."
+always = ["Finds the Kindle and the books on it", "Sends books (MOBI)", "Removes books", "Reads My Clippings.txt in every language of the Kindle", "Ejects after the writes"]
+docs = 'docs/devices/kindle.md'
+table = '| Feature | Classic'
+always_docs = ['Find the Kindle, its drawing, the books on it', 'Send books (MOBI 6)', 'Remove a book from the Kindle', '`My Clippings.txt` in every language of the firmware', 'Eject after the writes']
+notes = [
+  "Highlight colours need a Kindle with a colour screen, and those Kindles connect over MTP.",
+  "A Kindle that connects over MTP does not show up as a drive. Readwyn finds it over USB and syncs it all the same. Most of these Kindles hide their system folder, so Readwyn cannot read their firmware version or My Words.",
+  "If another program has the Kindle open (Image Capture or Photos on a Mac, the file manager on Linux), Readwyn tells you how to free it. On Linux, the Readwyn package lets you open the Kindle without extra steps.",
+]
+
+[[family.lines]]
+name = "Firmware 5, USB"
+docs = 'Firmware 5 over USB'
+fw = "5.0 to 5.19.2: every Kindle from the Kindle Touch to the Kindle Paperwhite (2021) and the Kindle (2022), and the Kindle Scribe (2022) before firmware 5.16.3"
+best = true
+
+[[family.lines]]
+name = "MTP"
+docs = 'MTP'
+fw = "5.16.3 to 5.20: the Kindle (2024) and later, the Kindle Paperwhite (2024) and later, every Kindle Colorsoft, and every Kindle Scribe from firmware 5.16.3"
+
+[[family.lines]]
+name = "Classic"
+docs = 'Classic'
+fw = "Firmware 1 to 4: the Kindle (1st generation), Kindle 2, Kindle DX, Kindle Keyboard, Kindle 4 and 5"
+
+[[family.rows]]
+what = "Its firmware version"
+in_docs = 'The firmware version'
+in = ["yes:From 5.3", "unc:5.16.6 to 5.16.21 only", "no"]
+out = ["na", "na", "na"]
+
+[[family.rows]]
+what = "Progress"
+in_docs = 'Progress, Kindle → Readwyn'
+out_docs = 'Progress, Readwyn → Kindle'
+in = ["yes:MOBI and AZW3", "yes", "yes:MOBI"]
+out = ["no", "no", "yes:Once the Kindle opened the book"]
+
+[[family.rows]]
+what = "Highlights and notes"
+in_docs = 'Highlights and notes, Kindle → Readwyn'
+out_docs = 'Highlights and notes, Readwyn → Kindle'
+in = ["yes", "yes", "yes"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Highlight colours"
+in_docs = 'Highlight colours, Kindle → Readwyn'
+in = ["yes:From 5.18.1", "yes:From 5.18.1", "no"]
+out = ["na", "na", "na"]
+
+[[family.rows]]
+what = "My Words"
+in_docs = 'My Words, Kindle → Readwyn'
+in = ["yes:From 5.4.2", "unc:5.16.6 to 5.16.21 only", "no"]
+out = ["na", "na", "na"]
+
+[[family.rows]]
+what = "Reading status, rating, and time read"
+in_docs = 'Status, rating, time read'
+out_docs = 'Status, rating, time read'
+in = ["no", "no", "no"]
+out = ["no", "no", "no"]
+
+[[family.rows]]
+what = "Shelves, as collections"
+in_docs = 'Shelves as collections, Kindle → Readwyn'
+out_docs = 'Shelves as collections, Readwyn → Kindle'
+in = ["no", "no", "yes:From 2.5"]
+out = ["no", "no", "unc:From 2.5"]

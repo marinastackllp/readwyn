@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book · a comic, details</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.cover > svg{width:100%;height:100%;display:block}
+.dl{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);min-height:44px}
+.dl > span:first-child{color:var(--ink-2)}
+.fmt{font-size:11px;line-height:18px;font-weight:600;padding:0 6px;border-radius:5px;background:var(--well);border:1px solid var(--line);color:var(--ink-2);margin-right:8px}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb" style="padding-left: 20px;">
+      <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+    </div>
+
+    <div style="padding: 20px 40px 48px; display: flex; flex-wrap: wrap; gap: 44px; align-items: flex-start;">
+      <div style="flex: 0 1 240px; min-width: 180px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="cover"><svg viewBox="0 0 400 600" role="img" aria-label="The Lantern Keeper #1 cover" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="600" fill="#2f3a52"/><circle cx="90" cy="230" r="34" fill="#f1e6c2"/><rect y="390" width="400" height="210" fill="#46557a"/><path d="M0 420q50.0 -6 100.0 0t100.0 0t100.0 0t100.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M0 442q50.0 -6 100.0 0t100.0 0t100.0 0t100.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M0 464q50.0 -6 100.0 0t100.0 0t100.0 0t100.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M0 486q50.0 -6 100.0 0t100.0 0t100.0 0t100.0 0" fill="none" stroke="#5d6c8f" stroke-width="2"/><path d="M210 600L250 390H400V600z" fill="#3a3f4a"/><path d="M320.0 206.0L-200.0 100.0V300.0z" fill="#e8c46a" opacity=".45"/><path d="M292.0 400.0L302.0 220.0H338.0L348.0 400.0z" fill="#f4f1ea"/><path d="M295.2 340.0H344.8L343.2 310.0H296.8z" fill="#c0665a"/><path d="M298.8 276.0H341.2L340.0 250.0H300.0z" fill="#c0665a"/><rect x="304.0" y="192.0" width="32.0" height="28.0" fill="#e8c46a"/><path d="M298.0 192.0L320.0 168.0L342.0 192.0z" fill="#2f3a52"/><text x="28" y="74" font-family="Geist, Helvetica, Arial, sans-serif" font-size="35" font-weight="800" letter-spacing="1" fill="#ffffff">THE LANTERN</text><text x="28" y="116" font-family="Geist, Helvetica, Arial, sans-serif" font-size="35" font-weight="800" letter-spacing="1" fill="#ffffff">KEEPER</text><rect x="318" y="20" width="62" height="62" fill="#e8c46a" stroke="#141414" stroke-width="3"/><text x="349" y="64" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" fill="#141414">#1</text><text x="28" y="144" font-family="Geist, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="1.5" fill="#f1e6c2">OKAFOR · LINDQVIST</text><text x="28" y="578" font-family="Geist, Helvetica, Arial, sans-serif" font-size="10" font-weight="600" letter-spacing="1.5" fill="#ffffff">HARBOUR LIGHT PRESS</text></svg></div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 7px;"><span class="live"></span>On Kobo Clara 2E</span>
+      </div>
+
+      <div style="flex: 1 1 480px; min-width: 0; max-width: 720px; display: flex; flex-direction: column;">
+        <h1 class="btitle" style="margin: 4px 0 0; font-size: 42px; line-height: 48px;">The Lantern Keeper</h1>
+        <span style="margin-top: 6px; font-size: 16px; line-height: 22px; font-weight: 500; align-self: flex-start;"><a href="ComicLibraryFilter.dc.html" style="color: var(--accent-ink); text-decoration: none;">Mira Okafor</a>, <a href="ComicLibraryFilter.dc.html" style="color: var(--accent-ink); text-decoration: none;">Tomas Lindqvist</a></span>
+        <span class="sm muted tnum" style="margin-top: 6px;">2024 · 24 pages · English · CBZ, 18 MB</span>
+
+        <div style="margin-top: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-primary btn-lg" href="ComicReader.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Continue reading</a>
+          <button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;">Status: Reading<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+          <a class="btn btn-lg" href="EditDetails.dc.html" style="font-size: 13.5px; font-weight: 500;">Edit details</a>
+          <a class="btn btn-lg btn-ic" href="BookMenu.dc.html" aria-label="More actions" title="More actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></a>
+        </div>
+
+        <div class="well" style="margin-top: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px;">
+          <div class="bar" style="height: 6px; border-radius: 3px;"><i style="width: 46%;"></i></div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 16px; align-items: end;">
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">46%</b><span class="sm muted">read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">p. 12</b><span class="sm muted">of 24</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">9 min</b><span class="sm muted">time read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">about 6 min</b><span class="sm muted">left</span></div>
+            <a href="BookReview.dc.html" style="display: flex; flex-direction: column; align-items: flex-end; text-decoration: none;"><b class="star" style="font-size: 18px; line-height: 26px;" aria-label="Your rating: 4 of 5">★★★★<span class="e">★</span></b><span class="sm muted">your rating</span></a>
+          </div>
+        </div>
+
+        <nav class="tabs" style="margin-top: 28px;" aria-label="Book sections">
+          <a class="tab" href="ComicBook.dc.html">Overview</a>
+          <a class="tab" href="BookReview.dc.html">Review</a>
+          <a class="tab on" href="ComicBookDetails.dc.html" aria-current="page">Details</a><a class="tab" href="BookAccessibility.dc.html">Accessibility</a>
+        </nav>
+
+        <span class="h3" style="margin-top: 24px; padding-bottom: 6px;">Your reading</span>
+        <div class="dl"><span>Progress</span><span style="display: flex; align-items: center; gap: 8px;"><span class="inp tnum" style="width: 64px; height: 30px; justify-content: flex-end;">46</span><span class="muted">%</span><button class="btn btn-sm">Set</button><span class="sm muted">p. 12 of 24</span></span><span></span></div>
+        <div class="dl" style="border-bottom: 1px solid var(--line); min-height: 0; padding: 0 0 10px; border-top: 0;"><span></span><span class="sm muted">Moves your place without opening the comic. The reader opens at that page. Your Kobo gets it at the next Readwyn → Device sync.</span><span></span></div>
+
+        <span class="h3" style="margin-top: 28px; padding-bottom: 6px;">Files</span>
+        <div class="dl"><span>File</span><span class="ell"><span class="fmt">CBZ</span>The Lantern Keeper 001 (2024).cbz <span class="muted sm">· 18 MB</span></span><button class="btn btn-sm">Show in Finder</button></div>
+        <!-- Without room for the value whole and "Remove from device" side by side (a longer translation), the button stands under the value. -->
+        <div class="dl" style="border-bottom: 1px solid var(--line);"><span>On the device</span><span class="ell"><span class="fmt">CBZ</span>Kobo Clara 2E <span class="muted sm">· sent 18 Oct 2026</span></span><button class="btn btn-sm btn-danger">Remove from device</button></div>
+        <span class="sm muted" style="margin-top: 8px;">Readwyn keeps its own copy of each file. Your file stays where it was.</span>
+
+        <span class="h3" style="margin-top: 28px; padding-bottom: 6px;">About this edition</span>
+        <div class="dl"><span>Publisher</span><span>Harbour Light Press</span><span></span></div>
+        <div class="dl"><span>Published</span><span class="tnum">15 Mar 2024</span><span></span></div>
+        <div class="dl"><span>Series</span><span>The Lantern Keeper #1</span><span></span></div>
+        <div class="dl"><span>Language</span><span>English</span><span></span></div>
+        <div class="dl"><span>Pages</span><span class="tnum">24 <span class="muted sm">· from the archive</span></span><span></span></div>
+        <div class="dl"><span>Reading</span><span>Left to right</span><span></span></div>
+        <div class="dl"><span>Genres</span><span style="display: flex; gap: 6px; flex-wrap: wrap;"><span class="tok">Comics</span><span class="tok">Historical fiction</span></span><span></span></div>
+        <div class="dl"><span>Tags</span><span style="display: flex; gap: 6px; flex-wrap: wrap;"><span class="tok">lighthouses</span></span><span></span></div>
+        <div class="dl" style="border-bottom: 1px solid var(--line);"><span>In the 3D library</span><span>Poetry, drama &amp; comics › Comics &amp; graphic novels <span class="muted sm">· automatic</span></span><a class="btn btn-sm" href="EditDetailsSection.dc.html">Change…</a></div>
+
+        <span class="h3" style="margin-top: 28px; padding-bottom: 6px;">Identifiers and sources</span>
+        <div class="dl"><span>Details from</span><span>Not fetched yet</span><button class="btn btn-sm">Fetch details</button></div>
+        <div class="dl" style="border-bottom: 1px solid var(--line);"><span>In the library</span><span>Since 18 Oct 2026 <span class="muted sm">· added with Add books</span></span><span></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1340}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

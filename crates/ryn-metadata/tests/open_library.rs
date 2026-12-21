@@ -1,0 +1,339 @@
+use std::sync::Arc;
+
+use ryn_http::{FakeHttp, Method, Response};
+use ryn_metadata::{LookupQuery, MetadataError, MetadataSource, OpenLibrarySource};
+
+const EDITION: &str = include_str!("fixtures/openlibrary_edition.json");
+const WORK: &str = include_str!("fixtures/openlibrary_work.json");
+const SEARCH: &str = include_str!("fixtures/openlibrary_search.json");
+const SEARCH_WORK_ONLY: &str = include_str!("fixtures/openlibrary_search_work_only.json");
+
+const ISBN_URL: &str = "https://openlibrary.org/isbn/9780441172719.json";
+const EDITION_URL: &str = "https://openlibrary.org/books/OL22597282M.json";
+const WORK_URL: &str = "https://openlibrary.org/works/OL893414W.json";
+const SEARCH_URL: &str = "https://openlibrary.org/search.json?";
+
+fn query(title: &str, authors: &[&str], identifiers: &[(&str, &str)]) -> LookupQuery {
+    LookupQuery {
+        title: title.to_owned(),
+        authors: authors.iter().map(|a| a.to_string()).collect(),
+        identifiers: identifiers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    }
+}
+
+fn urls(http: &FakeHttp) -> Vec<String> {
+    http.requests().into_iter().map(|r| r.url).collect()
+}
+
+fn source(http: &Arc<FakeHttp>) -> OpenLibrarySource {
+    OpenLibrarySource::new(http.clone())
+}
+
+#[test]
+fn id_and_name() {
+    let source = OpenLibrarySource::new(Arc::new(FakeHttp::new()));
+    assert_eq!(source.id(), "openlibrary");
+    assert_eq!(source.name(), "Open Library");
+}
+
+#[test]
+fn looks_up_the_edition_by_isbn_and_reads_its_work() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query(
+            "Dune",
+            &["Frank Herbert"],
+            &[("isbn", "9780441172719")],
+        ))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(urls(&http), [ISBN_URL, WORK_URL]);
+    assert_eq!(metadata.source, "openlibrary");
+    assert_eq!(metadata.identifiers["openlibrary"], "OL22597282M");
+    assert_eq!(metadata.identifiers["isbn"], "9780441172719");
+    // The first Goodreads ID of the edition, for "Open in Goodreads".
+    assert_eq!(metadata.identifiers["goodreads"], "53732");
+    assert!(!metadata.identifiers.contains_key("librarything"));
+    assert_eq!(metadata.page_count, Some(535));
+    // The first real cover of the edition (-1 is no cover): the original upload, then
+    // the large size if the original does not download.
+    assert_eq!(
+        metadata.cover_urls,
+        [
+            "https://covers.openlibrary.org/b/id/15166231.jpg?default=false",
+            "https://covers.openlibrary.org/b/id/15166231-L.jpg?default=false",
+        ]
+    );
+}
+
+#[test]
+fn every_request_names_the_app() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap();
+
+    for request in http.requests() {
+        let agent = request.header_value("User-Agent").unwrap_or_default();
+        assert!(agent.starts_with("Readwyn/"), "{agent}");
+        assert!(agent.contains("https://readwyn.com"), "{agent}");
+    }
+}
+
+#[test]
+fn the_description_of_the_work_becomes_html_without_the_catalogue_notes() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    // Paragraphs at blank lines, a line break within one, escaped text, and nothing
+    // after the rule of dashes ("Also contained in:").
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some(
+            "<p>Set on the desert planet Arrakis, Dune is the story of Paul Atreides.</p>\
+             <p>Spice &amp; sand &lt;the desert&gt;.<br />A second line.</p>"
+        )
+    );
+}
+
+#[test]
+fn a_plain_string_description_is_read_too() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    let work = r#"{"key":"/works/OL893414W","description":"One line."}"#;
+    http.on(Method::Get, WORK_URL, Response::ok(work));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(metadata.description.as_deref(), Some("<p>One line.</p>"));
+    assert!(metadata.genres.is_empty());
+}
+
+/// The description of a work in Markdown, as Open Library gives some (Walden): the text of
+/// each link stays, the definition of a reference link goes, and the marks of emphasis go.
+#[test]
+fn a_markdown_description_keeps_only_its_words() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    let work = r#"{"key":"/works/OL893414W","description":{"type":"/type/text","value":"**Walden** is the account of *two years* in a cabin ([source][1]).\r\nSee [the society](https://example.org/walden) for more.\r\n\r\n5 * 3 * 2 stays, and so does a lone *.\r\n\r\n[1]: https://en.wikipedia.org/wiki/Walden"}}"#;
+    http.on(Method::Get, WORK_URL, Response::ok(work));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some(
+            "<p>Walden is the account of two years in a cabin (source).<br />\
+             See the society for more.</p>\
+             <p>5 * 3 * 2 stays, and so does a lone *.</p>"
+        )
+    );
+}
+
+#[test]
+fn genres_are_the_subjects_of_the_work_without_catalogue_terms() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    // Dropped: places in parentheses, headings with subdivisions, machine tags, lists and
+    // awards, reading formats, and a spelling of a genre that came before. At most five.
+    assert_eq!(
+        metadata.genres,
+        [
+            "Fiction",
+            "Science fiction",
+            "Ecology",
+            "Fantasy fiction",
+            "Politics"
+        ]
+    );
+}
+
+/// Subjects of the work of Great Expectations: a subject that the genre table of Readwyn does
+/// not know is a term of the catalogue, not a genre.
+#[test]
+fn a_subject_that_the_genre_table_does_not_know_is_no_genre() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    let work = r#"{"key":"/works/OL893414W","subjects":["Authors","Benefactors","Bildungsromans","Boys","Child and youth fiction","Fiction"]}"#;
+    http.on(Method::Get, WORK_URL, Response::ok(work));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        metadata.genres,
+        ["Bildungsromans", "Child and youth fiction", "Fiction"]
+    );
+}
+
+#[test]
+fn an_edition_id_is_used_before_the_isbn() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, EDITION_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query(
+            "Dune",
+            &[],
+            &[("openlibrary", "OL22597282M"), ("isbn", "9780441172719")],
+        ))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(urls(&http), [EDITION_URL, WORK_URL]);
+    assert_eq!(metadata.page_count, Some(535));
+}
+
+#[test]
+fn an_unknown_isbn_is_no_book() {
+    let http = Arc::new(FakeHttp::new());
+    // No routes: every request gets 404.
+    let result = source(&http)
+        .fetch(&query(
+            "Dune",
+            &["Frank Herbert"],
+            &[("isbn", "0000000000")],
+        ))
+        .unwrap();
+    assert_eq!(result, None);
+    // The ISBN decides: the source does not fall back to the title.
+    assert_eq!(
+        urls(&http),
+        ["https://openlibrary.org/isbn/0000000000.json"]
+    );
+}
+
+#[test]
+fn a_missing_work_keeps_the_values_of_the_edition() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(metadata.page_count, Some(535));
+    assert_eq!(metadata.description, None);
+    assert!(metadata.genres.is_empty());
+}
+
+#[test]
+fn a_title_search_takes_the_first_result_with_the_same_title() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, SEARCH_URL, Response::ok(SEARCH));
+    http.on(Method::Get, EDITION_URL, Response::ok(EDITION));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query("  Dune ", &["", "Frank Herbert"], &[]))
+        .unwrap()
+        .unwrap();
+
+    let urls = urls(&http);
+    assert_eq!(urls.len(), 3, "{urls:?}");
+    assert!(urls[0].starts_with(SEARCH_URL), "{urls:?}");
+    assert!(urls[0].contains("title=Dune"), "{urls:?}");
+    assert!(urls[0].contains("author=Frank%20Herbert"), "{urls:?}");
+    assert_eq!(urls[1..], [EDITION_URL, WORK_URL]);
+    assert_eq!(metadata.identifiers["openlibrary"], "OL22597282M");
+    assert_eq!(metadata.page_count, Some(535));
+}
+
+#[test]
+fn a_search_result_without_an_edition_gives_the_work_and_its_cover() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, SEARCH_URL, Response::ok(SEARCH_WORK_ONLY));
+    http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &["Frank Herbert"], &[]))
+        .unwrap()
+        .unwrap();
+
+    // The series suffix of the result title does not stop the match.
+    assert_eq!(urls(&http)[1..], [WORK_URL]);
+    assert!(!metadata.identifiers.contains_key("openlibrary"));
+    assert!(!metadata.identifiers.contains_key("isbn"));
+    // The median of the editions is no page count of this edition.
+    assert_eq!(metadata.page_count, None);
+    assert!(metadata.description.is_some());
+    assert_eq!(
+        metadata.cover_urls,
+        [
+            "https://covers.openlibrary.org/b/id/11481354.jpg?default=false",
+            "https://covers.openlibrary.org/b/id/11481354-L.jpg?default=false",
+        ]
+    );
+}
+
+#[test]
+fn a_search_without_the_same_title_is_no_book() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, SEARCH_URL, Response::ok(SEARCH));
+
+    let result = source(&http)
+        .fetch(&query("Children of Dune", &[], &[]))
+        .unwrap();
+
+    assert_eq!(result, None);
+    assert_eq!(urls(&http).len(), 1);
+}
+
+#[test]
+fn no_isbn_and_no_title_sends_nothing() {
+    let http = Arc::new(FakeHttp::new());
+    assert_eq!(source(&http).fetch(&query(" ", &[], &[])).unwrap(), None);
+    assert!(http.requests().is_empty());
+}
+
+#[test]
+fn a_server_error_is_an_error() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::new(503, "busy"));
+    let result = source(&http).fetch(&query("Dune", &[], &[("isbn", "9780441172719")]));
+    assert!(
+        matches!(result, Err(MetadataError::Status(503))),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_body_that_is_not_json_is_a_parse_error() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, ISBN_URL, Response::ok("not json"));
+    let result = source(&http).fetch(&query("Dune", &[], &[("isbn", "9780441172719")]));
+    assert!(matches!(result, Err(MetadataError::Parse(_))), "{result:?}");
+}

@@ -1,0 +1,33 @@
+name,url,license,use
+7-Zip,https://www.7-zip.org/,"LGPL-2.1-or-later, with BSD and unRAR parts",Comic archive tests
+calibre,https://calibre-ebook.com/,GPL-3.0,Conversion comparisons
+cargo-deb,https://github.com/kornelski/cargo-deb,MIT,Debian packages
+cargo-fuzz,https://github.com/rust-fuzz/cargo-fuzz,MIT OR Apache-2.0,Fuzzing
+cargo-generate-rpm,https://github.com/cat-in-136/cargo-generate-rpm,MIT,RPM packages
+cargo-mutants,https://mutants.rs/,MIT,Mutation testing
+cargo-zigbuild,https://github.com/rust-cross/cargo-zigbuild,MIT,Linux cross-compiling
+displayplacer,https://github.com/jakehilborn/displayplacer,MIT,Mac test VMs
+eSpeak NG,https://github.com/espeak-ng/espeak-ng,GPL-3.0,Speech on Linux test VMs
+EPUBCheck,https://www.w3.org/publishing/epubcheck/,BSD-3-Clause,EPUB validation
+GNOME Keyring,https://gitlab.gnome.org/GNOME/gnome-keyring,GPL-2.0-or-later,Secrets on Linux test VMs
+Go toolchain,https://go.dev/,BSD-3-Clause,Building leotaku/mobi
+Google Chrome,https://www.google.com/chrome/,Google Chrome Terms of Service,Design boards and website checks
+ImageMagick,https://imagemagick.org/,ImageMagick License,Test and website images
+jq,https://jqlang.org/,MIT,Build scripts
+kache,https://kunobi.ninja/kache,Apache-2.0,Build cache
+kindling,https://github.com/ciscoriordan/kindling,MIT,MOBI and AZW3 test files
+KOReader,https://koreader.rocks/,AGPL-3.0,OPDS testing
+leotaku/mobi,https://github.com/leotaku/mobi,MIT,AZW3 test files
+Lighthouse,https://github.com/GoogleChrome/lighthouse,Apache-2.0,Website performance
+Mesa,https://mesa3d.org/,MIT,Graphics on Linux test VMs
+Node.js,https://nodejs.org/,MIT,Website checks
+Openbox,https://github.com/danakj/openbox,GPL-2.0,3D tests on Linux
+OpenJDK,https://openjdk.org/,GPL-2.0 with the Classpath exception,Running EPUBCheck
+Rust,https://www.rust-lang.org/,MIT OR Apache-2.0,Language and compiler
+Speech Dispatcher,https://github.com/brailcom/speechd,GPL-2.0 (the server),Speech on Linux test VMs
+Tart,https://tart.run/,FSL-1.1-ALv2,Test VMs
+WebP (cwebp),https://developers.google.com/speed/webp,BSD-3-Clause,Website images
+Xcode,https://developer.apple.com/xcode/,Xcode and Apple SDKs Agreement,Mac app icons and signing
+Xvfb,https://www.x.org/,MIT variant (X.Org),3D tests on Linux
+Zig,https://ziglang.org/,MIT,Linux linking
+Zola,https://www.getzola.org/,EUPL-1.2,Website

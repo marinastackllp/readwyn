@@ -1,0 +1,137 @@
+//! The window side of opening a book: `impl LibraryWindow` methods that open the reader
+//! or the page reader and show it.
+
+use ryn_text::text;
+use ryn_view::reader::open::{OpenReaderStart, Opened};
+use ryn_view::reader::place::BookClose;
+
+use crate::window::prelude::*;
+
+impl LibraryWindow {
+    pub fn open_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The font of the reader warms up while the backend opens the book.
+        super::canvas::warm_up(
+            window.text_system().clone(),
+            crate::fonts::family_of(ryn_api::ReaderFont::default()),
+            cx,
+        );
+        self.open_reader_as(false, cx);
+    }
+
+    /// Opens the selected book in the reader. A private reading saves nothing; on a
+    /// Guest Mac every reading is private.
+    pub fn open_reader_as(&mut self, private: bool, cx: &mut Context<Self>) {
+        self.open_reader_with(private, None, cx);
+    }
+
+    /// [`Self::open_reader_as`] with a toast over the reader once it shows.
+    pub(crate) fn open_reader_with(
+        &mut self,
+        private: bool,
+        notice: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let (target, private) = match self.state.begin_open_reader(private) {
+            OpenReaderStart::NoBook => return,
+            OpenReaderStart::Away => {
+                cx.notify();
+                return;
+            }
+            OpenReaderStart::Open { target, private } => (target, private),
+        };
+        self.stop_word_speech(cx);
+        let reader_library = target.library.clone();
+        self.call(
+            Some(text!("reader-opening")),
+            cx,
+            move |backend| ryn_view::reader::open::open_reader_with(backend, &target),
+            move |view, (opened, settings), cx| {
+                let backend = view.backend.clone();
+                let private = view.state.apply_prepared_reader(private);
+                view.session.after_open = notice;
+                match opened {
+                    Opened::Book(book, first) => {
+                        let reader = cx.new(|cx| {
+                            ReaderView::with_first_chapter(
+                                backend,
+                                reader_library,
+                                book,
+                                first,
+                                settings,
+                                private,
+                                cx,
+                            )
+                        });
+                        view.show_reader(reader, cx);
+                    }
+                    Opened::Comic(comic) => {
+                        let reader = cx.new(|cx| {
+                            ComicView::new_as(backend, reader_library, comic, settings, private, cx)
+                        });
+                        view.show_comic(reader, cx);
+                    }
+                }
+            },
+        );
+    }
+
+    /// Runs what follows the close of a reader or a page reader. `close` is what the close
+    /// of a reader stores: it runs before the list of the library.
+    fn reader_closed(&mut self, close: Option<BookClose>, cx: &mut Context<Self>) {
+        let closed = self.state.close_reader();
+        if closed.back_to_3d {
+            self.back_from_reader_3d(cx);
+        }
+        match close {
+            Some(close) => self.refresh_after_close(close, cx),
+            None => self.refresh(cx),
+        }
+        if let Some(book) = closed.detail {
+            // The focus goes back to the action that opened the reader.
+            self.book.focus_action = true;
+            self.load_detail(book, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn show_comic(&mut self, comic: Entity<ComicView>, cx: &mut Context<Self>) {
+        self.watches._comic_subscription =
+            Some(cx.subscribe(&comic, |view, _, event, cx| match event {
+                ComicEvent::AddFile(library) => view.add_reader_file(library.clone(), cx),
+                ComicEvent::Closed => {
+                    view.comic = None;
+                    view.watches._comic_subscription = None;
+                    view.reader_closed(None, cx);
+                }
+            }));
+        self.session.listen_after_open = false;
+        self.comic = Some(comic);
+        self.focus.focus_reader = true;
+        self.say_after_open(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn show_reader(&mut self, reader: Entity<ReaderView>, cx: &mut Context<Self>) {
+        self.watches._reader_subscription = Some(cx.subscribe(
+            &reader,
+            |view, reader, event, cx| match event {
+                ReaderEvent::AddFile(library) => view.add_reader_file(library.clone(), cx),
+                ReaderEvent::Closed(close) => {
+                    if view.state.screen == Screen::Library3d {
+                        view.paint_back_pages(&reader, cx);
+                    }
+                    view.reader = None;
+                    view.watches._reader_subscription = None;
+                    view.reader_closed(close.lock().take(), cx);
+                }
+            },
+        ));
+        if std::mem::take(&mut self.session.listen_after_open) {
+            reader.update(cx, |reader, cx| reader.toggle_listen(cx));
+        }
+        self.reader = Some(reader);
+        self.focus.focus_reader = true;
+        self.say_after_open(cx);
+        cx.notify();
+    }
+}

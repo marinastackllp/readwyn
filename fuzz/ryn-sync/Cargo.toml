@@ -1,0 +1,63 @@
+[package]
+name = "ryn-sync-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-sync = { path = "../../crates/ryn-sync" }
+ryn-api = { path = "../../crates/ryn-api" }
+ryn-http = { path = "../../crates/ryn-http" }
+
+[[bin]]
+name = "goodreads_begin_auth"
+path = "fuzz_targets/goodreads_begin_auth.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_fetch_library"
+path = "fuzz_targets/goodreads_fetch_library.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_find_remote_id"
+path = "fuzz_targets/goodreads_find_remote_id.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_work_ids"
+path = "fuzz_targets/goodreads_work_ids.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_parse_goodreads_date"
+path = "fuzz_targets/goodreads_parse_goodreads_date.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_push"
+path = "fuzz_targets/goodreads_push.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "goodreads_xml_parse"
+path = "fuzz_targets/goodreads_xml_parse.rs"
+test = false
+doc = false
+bench = false

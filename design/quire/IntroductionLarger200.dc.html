@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introduction · slide at Larger text 200 %</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- A slide of the introduction (Introduction.dc.html) at Larger text 200 %: the whole window is drawn 2 times
+     larger (.larger.z200: a 640 x 400 layout, zoom 2), and the sidebar is the rail. The sheet is never higher than
+     the window less 24 px above and below it. The sentence, the place, "Skip", "Back", and "Next" stay in sight; only the
+     picture above them gets lower, and it scrolls. A fade at its lower edge says that more of the picture is under
+     it. Without Larger text the picture has its whole height (Introduction.dc.html). -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.larger.z200 > .win{width:1280px;min-height:800px;height:800px;overflow:hidden}
+.pic{background:var(--well);border-bottom:1px solid var(--line);padding:28px 32px 0;display:flex;justify-content:center;height:262px;overflow:hidden}
+.shot{width:100%;height:260px;background:var(--win);border-radius:12px 12px 0 0;box-shadow:0 0 0 1px var(--line),0 12px 30px -14px rgba(13,16,23,.3);overflow:hidden}
+.say{margin:0;padding:24px 32px 28px;font-size:18px;line-height:27px;font-weight:500;letter-spacing:-.01em}
+.place{display:flex;align-items:center;gap:10px}
+.dots{display:flex;gap:5px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ctrl-line)}
+.dots i.on{background:var(--accent-line,var(--accent))}
+.pic-scroll{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto}
+.pic-scroll::after{content:"";position:sticky;display:block;bottom:0;height:24px;margin-top:-24px;background:linear-gradient(to bottom,transparent,var(--well))}
+</style>
+</helmet>
+<div class="larger z200"><div class="win light">
+  <aside class="side rail" aria-hidden="true">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <span class="grow"></span>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px; max-height: 100%; display: flex; flex-direction: column;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 1 of 6">
+      <div class="pic-scroll">
+      <div class="pic"><div class="shot" aria-hidden="true">
+        <div class="tb" style="padding: 0 20px; gap: 10px;"><div class="field pic-mark" style="width: 300px; color: var(--ink);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Middlemarch</div></div>
+        <div style="display: flex; gap: 24px; padding: 14px 20px 0;"><div class="cover blank pic-mark" style="width: 120px; flex: none;"><span class="bt" style="font-size: 13.5px;">Middlemarch</span><span class="ba">George Eliot</span></div><div class="cover blank" style="width: 120px; flex: none;"><span class="bt" style="font-size: 13.5px;">Middlemarch</span><span class="ba">A study</span></div><div class="cover blank" style="width: 120px; flex: none;"><span class="bt">Persuasion</span><span class="ba">Jane Austen</span></div></div>
+      </div></div>
+      </div>
+      <p class="say" style="flex: none;">Type in “Search” to find a book, or move through your books with the arrow keys.</p>
+      <div class="sh-f" style="flex: none;"><span class="place"><span class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span><span class="sm muted tnum">1 of 6</span></span><span class="grow"></span><button class="btn btn-plain" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</button><button class="btn" disabled title="Back · ←">Back</button><a class="btn btn-primary" href="Introduction.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

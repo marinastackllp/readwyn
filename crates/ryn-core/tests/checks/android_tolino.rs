@@ -1,0 +1,360 @@
+//! An Android Tolino through the Backend API, with a synthetic storage of firmware 16.2.2:
+//! the send, the folder of a shelf, the removal, and the highlights and notes of `notes.txt`
+//! (`docs/devices/kobo.md`, "The Android Tolinos").
+
+#[path = "../support/mod.rs"]
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use ryn_api::calls::*;
+use ryn_api::{BookId, DeviceFeature, DeviceKind, SyncDirection, SyncItem};
+use support::Env;
+
+const DUNE: BookId = BookId(1);
+const DUNE_PATH: &str = "Books/Frank Herbert - Dune.epub";
+
+/// The storage of an Android Tolino (`ryn_device::android_tolino`): the folder of
+/// the app and, if `firmware` is given, the Adobe device description with that version.
+fn tolino_with(env: &Env, firmware: Option<&str>) -> PathBuf {
+    let mount = env.paths.mount_roots[0].join("tolino");
+    fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
+    if let Some(version) = firmware {
+        fs::create_dir_all(mount.join(".adobe-digital-editions")).unwrap();
+        fs::write(
+            mount.join(".adobe-digital-editions/device.xml"),
+            format!(
+                "<?xml version=\"1.0\"?>\n<adept:deviceInfo xmlns:adept=\"http://ns.adobe.com/adept\">\
+                 <adept:deviceClass>tolino</adept:deviceClass><adept:deviceName>tolino</adept:deviceName>\
+                 <adept:version name=\"tolino\" value=\"{version}\"/></adept:deviceInfo>\n"
+            ),
+        )
+        .unwrap();
+    }
+    mount
+}
+
+/// Takes Dune off its shelves: a book without a shelf goes into `Books/`.
+fn without_shelves(env: &Env, lib: &ryn_api::LibraryId) {
+    for old in env.core.book(lib, DUNE).unwrap().row.shelves {
+        env.core.set_shelf(lib, DUNE, &old, false).unwrap();
+    }
+}
+
+fn tolino(env: &Env) -> PathBuf {
+    tolino_with(env, Some("16.2.2"))
+}
+
+/// One write of an entry to `notes.txt` (`ryn_device::android_tolino_notes`):
+/// the title line, the line of facts `facts`, the marked text, the English date line, an
+/// empty line, the separator, and the extra line end.
+fn entry(title: &str, facts: &str, marked: &str, minute: u32) -> String {
+    format!(
+        "{title}\n{facts}\n\"{marked}\"\nAdded on\u{a0}09/28/2026 | 13:{minute:02}\n\n-----------------------------------\n\n"
+    )
+}
+
+/// The EPUB "Red Rising" by Pierce Brown with `chapters`, in the library and in `Books/` of
+/// the Tolino at `mount`.
+fn red_rising(
+    env: &Env,
+    lib: &ryn_api::LibraryId,
+    mount: &Path,
+    chapters: Vec<Vec<String>>,
+) -> BookId {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Red Rising", "Pierce Brown");
+    spec.chapters = chapters;
+    let bytes = ryn_fixtures::books::epub(&spec);
+    let file = env.file("Red Rising - Pierce Brown.epub", &bytes);
+    let book = env.core.add_books(lib, &[file]).unwrap().added[0];
+    fs::create_dir_all(mount.join("Books")).unwrap();
+    fs::write(mount.join("Books/Red Rising.epub"), bytes).unwrap();
+    book
+}
+
+fn added_texts(preview: &ryn_api::SyncPreview) -> Vec<&str> {
+    preview
+        .rows
+        .iter()
+        .filter_map(|r| match &r.item {
+            SyncItem::AddHighlight { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An Android Tolino shows with its kind, its firmware, and the parts that it lacks. The
+/// send gives it `.readwyn/device-id` and its key, and the device lists the ID file as no
+/// book. Readwyn → Device has no rows. "Eject device" ejects it.
+#[test]
+fn an_android_tolino_is_an_e_reader_with_its_own_key() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mount = tolino(&env);
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert_eq!(device.kind, DeviceKind::AndroidTolino);
+    assert_eq!(device.mount_point, mount);
+    assert_eq!(device.firmware.as_deref(), Some("16.2.2"));
+    assert_eq!(device.key, None);
+    let lacks: Vec<DeviceFeature> = device.unavailable.iter().map(|u| u.feature).collect();
+    for feature in [
+        DeviceFeature::Progress,
+        DeviceFeature::Status,
+        DeviceFeature::Rating,
+        DeviceFeature::TimeSpent,
+        DeviceFeature::HighlightColors,
+        DeviceFeature::HighlightDeletions,
+        DeviceFeature::HighlightsToDevice,
+        DeviceFeature::MyWords,
+        DeviceFeature::Collections,
+    ] {
+        assert!(lacks.contains(&feature), "{feature:?}");
+    }
+    assert!(!lacks.contains(&DeviceFeature::Firmware));
+
+    env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert!(mount.join(".readwyn/device-id").is_file());
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert!(
+        device
+            .key
+            .as_deref()
+            .is_some_and(|k| k.starts_with("tolino:")),
+        "{device:?}"
+    );
+    assert_eq!(device.book_count, Some(1));
+    let to_device = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::ToDevice)
+        .unwrap();
+    assert!(to_device.rows.is_empty(), "{:?}", to_device.rows);
+
+    let ejected = Arc::new(Mutex::new(Vec::new()));
+    let seen = ejected.clone();
+    env.core.set_ejector(Box::new(move |mount| {
+        seen.lock().unwrap().push(mount.to_owned());
+        Ok(())
+    }));
+    env.core.eject_device(&mount).unwrap();
+    assert_eq!(*ejected.lock().unwrap(), std::slice::from_ref(&mount));
+}
+
+/// A send writes the reading EPUB into `Books/` under the name of the Kobo rules, and a
+/// second send of the same bytes writes nothing.
+#[test]
+fn a_book_goes_into_books_and_a_second_send_writes_nothing() {
+    let env = Env::new();
+    let lib = env.imported();
+    without_shelves(&env, &lib);
+    let mount = tolino(&env);
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    let sent = mount.join(DUNE_PATH);
+    let meta = ryn_formats::read_metadata(&sent, ryn_api::Format::Epub).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("Dune"));
+    let again = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(again.already_on_device, [DUNE], "{again:?}");
+    let files = env.core.device_files(&lib, DUNE).unwrap();
+    assert_eq!(files[0].path, DUNE_PATH);
+    let contents = env.core.device_books(&lib).unwrap();
+    assert_eq!(contents.in_library, [DUNE], "{contents:?}");
+}
+
+/// A book of a shelf goes into the folder of the shelf in `Books/`, of which firmware
+/// 1.8.2 and later makes a collection. A Tolino that does not tell its firmware gets the
+/// book in `Books/`, where every firmware finds it.
+#[test]
+fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
+    let env = Env::new();
+    let lib = env.imported();
+    without_shelves(&env, &lib);
+    env.core.set_shelf(&lib, DUNE, "Sci-Fi", true).unwrap();
+    let mount = tolino(&env);
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    assert!(
+        mount
+            .join("Books/Sci-Fi/Frank Herbert - Dune.epub")
+            .is_file()
+    );
+
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_shelf(&lib, DUNE, "Sci-Fi", true).unwrap();
+    let mount = tolino_with(&env, None);
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    assert!(mount.join(DUNE_PATH).is_file());
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert!(
+        device
+            .unavailable
+            .iter()
+            .any(|u| u.feature == DeviceFeature::Firmware)
+    );
+}
+
+/// "Remove from device" deletes the file of the book, and the library forgets its path.
+#[test]
+fn a_removal_deletes_the_book_file() {
+    let env = Env::new();
+    let lib = env.imported();
+    without_shelves(&env, &lib);
+    let mount = tolino(&env);
+    env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert!(mount.join(DUNE_PATH).is_file());
+    env.core.remove_from_device(&lib, DUNE, &mount).unwrap();
+    assert!(!mount.join(DUNE_PATH).exists());
+    assert_eq!(env.core.device_files(&lib, DUNE).unwrap(), []);
+}
+
+/// The highlights and notes of `notes.txt` come into the library with their place, found
+/// by their marked text in the library's EPUB. A bookmark stays out. A second sync adds
+/// nothing, and the file stays as it is.
+#[test]
+fn highlights_and_notes_come_from_notes_txt_once() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mount = tolino(&env);
+    let book = red_rising(
+        &env,
+        &lib,
+        &mount,
+        vec![
+            vec![
+                "I live for the dream that my children will be born free.".into(),
+                "Break the chains.".into(),
+            ],
+            vec![
+                "Man cannot be free if he does not know that he is a slave.".into(),
+                "Hope is a dangerous thing.".into(),
+            ],
+        ],
+    );
+    let title = "Red Rising (Brown, Pierce)";
+    let notes = [
+        entry(title, "Highlight\u{a0}on page\u{a0}12: ", "Break the chains.", 1),
+        // A note of the time when the device was in German.
+        format!(
+            "{title}\nNotiz\u{a0}auf Seite\u{a0}30-31: Hope.\n\"Hope is a  dangerous\nthing.\"\nHinzugefügt am\u{a0}28.09.2026 | 13:02\n\n-----------------------------------\n\n"
+        ),
+        // A bookmark has no line of marked text.
+        format!(
+            "{title}\nBookmark\u{a0}on page\u{a0}40: \"Page\"\nAdded on\u{a0}09/28/2026 | 13:03\n\n-----------------------------------\n\n"
+        ),
+    ]
+    .concat();
+    fs::write(mount.join("notes.txt"), &notes).unwrap();
+
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert_eq!(
+        added_texts(&preview),
+        ["Break the chains.", "Hope is a dangerous thing."],
+        "{:?}",
+        preview.rows
+    );
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, book).unwrap();
+    assert_eq!(detail.annotations.len(), 2, "{:?}", detail.annotations);
+    for annotation in &detail.annotations {
+        assert_eq!(annotation.source, "tolino");
+        assert!(annotation.anchor.is_some(), "an anchor: {annotation:?}");
+    }
+    let noted = detail
+        .annotations
+        .iter()
+        .find(|a| a.text.starts_with("Hope"))
+        .unwrap();
+    assert_eq!(noted.note.as_deref(), Some("Hope."));
+
+    let again = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert!(again.rows.is_empty(), "{:?}", again.rows);
+    assert_eq!(fs::read_to_string(mount.join("notes.txt")).unwrap(), notes);
+}
+
+/// An entry of `notes.txt` whose form the parser does not know stays out, and the review
+/// counts it.
+#[test]
+fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mount = tolino(&env);
+    red_rising(&env, &lib, &mount, vec![vec!["Break the chains.".into()]]);
+    let title = "Red Rising (Brown, Pierce)";
+    let notes = [
+        // A kind word of no language of the device.
+        entry(
+            title,
+            "Subrayado\u{a0}en la página\u{a0}12: ",
+            "Break the chains.",
+            1,
+        ),
+        entry(
+            title,
+            "Highlight\u{a0}on page\u{a0}12: ",
+            "Break the chains.",
+            2,
+        ),
+    ]
+    .concat();
+    fs::write(mount.join("notes.txt"), notes).unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert_eq!(added_texts(&preview), ["Break the chains."]);
+    assert!(
+        preview.notes.iter().any(|n| n
+            == "1 entry of notes.txt has a form that Readwyn does not know, so this sync leaves it out."),
+        "{:?}",
+        preview.notes
+    );
+}
+
+/// A highlight whose marked text is in the library's EPUB twice comes into the library
+/// without a place, and the review says so. The page of the device is never a place.
+#[test]
+fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mount = tolino(&env);
+    let book = red_rising(
+        &env,
+        &lib,
+        &mount,
+        vec![
+            vec!["Break the chains.".into(), "Then rise.".into()],
+            vec!["Break the chains.".into(), "Then fall.".into()],
+        ],
+    );
+    let notes = entry(
+        "Red Rising (Brown, Pierce)",
+        "Highlight\u{a0}on page\u{a0}12: ",
+        "Break the chains.",
+        1,
+    );
+    fs::write(mount.join("notes.txt"), notes).unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert_eq!(added_texts(&preview), ["Break the chains."]);
+    assert!(
+        preview.notes.iter().any(|n| n
+            == "The marked text of 1 highlight is not in the book once, so the highlight comes in without a place in the book."),
+        "{:?}",
+        preview.notes
+    );
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, book).unwrap();
+    assert_eq!(detail.annotations.len(), 1, "{:?}", detail.annotations);
+    assert_eq!(detail.annotations[0].anchor, None);
+}

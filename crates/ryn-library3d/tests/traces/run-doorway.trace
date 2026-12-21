@@ -1,0 +1,12 @@
+# Runs north through the doorway, close to a jamb, turns with the mouse, and runs back
+# south through it at an angle.
+world test-room
+start 0.2 0 3 0
+0.00 down W Shift
+2.00 up W Shift
+2.20 look 1428 0
+2.40 look 60 0
+2.50 down W Shift
+4.50 up W Shift
+5.00 end
+# expect z> 1.0

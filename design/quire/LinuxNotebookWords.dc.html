@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux · Notebook, My Words without a dictionary</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.books{flex:0 0 268px;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:2px}
+.bk{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px;text-decoration:none;color:var(--ink);cursor:pointer}
+.bk:hover{background:var(--hover)}
+.bk.on{background:var(--accent-wash)}
+.bk b{display:block;font-weight:500;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk.on b{font-weight:600;color:var(--accent-ink)}
+.bk small{display:block;font-size:12px;line-height:16px;color:var(--ink-2)}
+.wd{display:flex;flex-direction:column;gap:6px;padding:16px 0;border-top:1px solid var(--line);cursor:pointer}
+.wd.hv{background:var(--hover);margin:0 -16px;padding:16px;border-radius:10px;border-top-color:transparent}
+.wd .hw{display:flex;align-items:center;gap:10px}
+.wd .w{font-family:Literata,Georgia,serif;font-size:21px;line-height:28px;font-weight:500}
+.wd .pr{font-family:Literata,Georgia,serif;color:var(--ink-2)}
+.wd .def{color:var(--ink);max-width:640px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wd .pos{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-right:6px}
+.wt{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);max-width:640px}
+.wt b{font-weight:500;color:var(--ink)}
+.wt .d{margin-left:auto;font-variant-numeric:tabular-nums}
+.full{display:flex;flex-direction:column;gap:8px;max-width:640px;padding:4px 0}
+.full .s{display:flex;gap:8px}
+.full .s b{width:12px;flex:none;color:var(--ink-2);font-weight:600}
+.full .ex{font-family:Literata,Georgia,serif;font-style:italic;color:var(--ink-2)}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni on" href="Notebook.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">Ctrl+,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb line">
+      <h1 class="h1">Notebook</h1>
+      <div class="seg" role="tablist" style="margin-left: 8px;"><a href="Notebook.dc.html" role="tab">Highlights <span class="n">214</span></a><a class="on" href="NotebookWords.dc.html" role="tab" aria-selected="true">My Words <span class="n">32</span></a></div>
+      <span class="grow"></span>
+      <button class="field" style="width: 240px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search my words</button>
+      <div class="wctl"><button aria-label="Minimize" title="Minimize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 11.5h8"/></svg></button><button aria-label="Maximize" title="Maximize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg></button><button aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; flex: 1 1 auto;">
+      <nav class="books" aria-label="Books with saved words">
+        <a class="bk on" href="NotebookWords.dc.html" aria-current="true"><span class="th" style="display: grid; place-items: center; background: var(--well); box-shadow: none; color: var(--ink-2);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg></span><span style="min-width: 0;"><b>All books</b><small>32 words · every library</small></span></a>
+        <a class="bk" href="NotebookWords.dc.html"><span class="th"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0;"><b>Middlemarch</b><small>11 words</small></span></a>
+        <a class="bk" href="NotebookWords.dc.html"><span class="th"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></span><span style="min-width: 0;"><b>Klara and the Sun</b><small>4 words</small></span></a>
+        <a class="bk" href="NotebookWords.dc.html"><span class="th"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><span style="min-width: 0;"><b>Piranesi</b><small>9 words</small></span></a>
+        <a class="bk" href="NotebookWords.dc.html"><span class="th"><img src="/_blob/262a5a6e78911767da324e1b53fe6016" alt=""></span><span style="min-width: 0;"><b>The Remains of the Day</b><small>8 words</small></span></a>
+      </nav>
+
+      <section style="flex: 1 1 420px; min-width: 0; padding: 20px 32px 40px; display: flex; flex-direction: column;" aria-label="My Words, newest first">
+        <div style="display: flex; align-items: center; gap: 10px; padding-bottom: 10px;"><span class="sm muted">Newest first · click a word to see its full entry</span><span class="grow"></span><button class="btn btn-sm">Copy all</button></div>
+
+        <article class="wd" style="cursor: default;">
+          <div class="hw"><span class="w">find their feet</span></div>
+          <span class="sm muted">No dictionary is ready. Download one in Settings › Reading › Look up.</span>
+          <div class="wt"><b>find their feet</b><span>in Middlemarch</span><span class="d">Today</span></div>
+        </article>
+        <article class="wd hv" style="cursor: default;">
+          <div class="hw"><span class="w">perfunctory</span><span class="grow"></span><button class="btn btn-sm">Remove</button></div>
+          <span class="sm muted">No dictionary is ready. Download one in Settings › Reading › Look up.</span>
+          <div class="wt"><b>perfunctory</b><span>in Klara and the Sun</span><span class="d">9 Oct</span></div>
+        </article>
+        <article class="wd" style="border-bottom: 1px solid var(--line); cursor: default;">
+          <div class="hw"><span class="w">vellichor</span></div>
+          <span class="sm muted">No dictionary is ready. Download one in Settings › Reading › Look up.</span>
+          <div class="wt"><b>vellichor</b><span>in Piranesi</span><span class="d">14 Sep</span></div>
+        </article>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":870}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

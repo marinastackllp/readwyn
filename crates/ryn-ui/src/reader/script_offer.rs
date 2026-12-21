@@ -1,0 +1,142 @@
+//! The offer of a font in the reader (`ReaderScriptOffer.dc.html`): a book in Tamil,
+//! Japanese, Chinese, or Korean, on a computer without a font for its script. The reader
+//! does not use the fonts that a book holds, so a book never has a font of its own. The
+//! offer shows once for a script, where the player bar of Listen shows.
+
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
+use ryn_api::Script;
+use ryn_view::languages::actions;
+
+use super::{ReaderView, color};
+use crate::languages::fonts;
+use crate::theme;
+use crate::ui;
+
+impl ReaderView {
+    /// Loads the language setting and the fonts of the scripts, and puts a new font in the
+    /// text system. It loads again while a font downloads.
+    pub(super) fn load_script_fonts(&mut self, cx: &mut Context<Self>) {
+        let counter = self.languages.load();
+        self.call(cx, fonts::load, move |view, loaded, cx| {
+            let backend = view.backend.clone();
+            fonts::apply_load(&mut view.languages, counter, loaded, backend, cx);
+            view.tasks.script_poll = view.languages.any_download().then(|| {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(fonts::POLL).await;
+                    let _ = this.update(cx, |view, cx| view.load_script_fonts(cx));
+                })
+            });
+            cx.notify();
+        });
+    }
+
+    /// The offer, under the pages, when Listen does not show its bar.
+    pub(super) fn render_script_offer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.model.listen.open {
+            return None;
+        }
+        let offer = self
+            .languages
+            .reader_offer(self.model.doc.book.language.as_deref(), false)?;
+        let t = self.theme;
+        let script = offer.script;
+        let lead = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(32.))
+            .rounded_full()
+            .bg(color(t.colors.accent_wash))
+            .text_color(color(t.colors.accent_ink))
+            .font_family(theme::BOOK_FACE)
+            .text_size(px(15.))
+            .font_weight(gpui::FontWeight(500.))
+            // Not UI text: the sample of the letters of a font, the same in every language.
+            .child("Aa");
+        let text = div()
+            .flex_1()
+            .min_w_0()
+            .pr(px(8.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(offer.text.clone())
+            .children(
+                offer
+                    .progress
+                    .map(|share| ui::meter(t, share * 100., 4., offer.text.clone())),
+            );
+        let mut panel = div()
+            .id("reader-script-offer")
+            .debug_selector(|| "reader-script-offer".into())
+            .occlude()
+            .a11y(
+                gpui::A11y::labeled(gpui::Role::Dialog, offer.text.clone())
+                    .live(gpui::Live::Polite),
+            )
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .py(px(8.))
+            .pl(px(10.))
+            .pr(px(8.))
+            .max_w(px(760.))
+            .rounded(px(14.))
+            .bg(color(t.colors.panel))
+            .shadow(theme::shadows(t.shadow.pop))
+            .text_color(color(t.colors.ink))
+            // The text of the UI (13.5 px), not the larger text of the reader window.
+            .text_size(px(13.5))
+            .line_height(px(20.))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(lead)
+            .child(text);
+        if offer.progress.is_none() {
+            panel = panel
+                .child(
+                    ui::button("script-offer-later", ui::Kind::Ghost)
+                        .label(ryn_text::text!("languages-reader-not-now"))
+                        .build(t)
+                        .on_click(
+                            cx.listener(move |view, _, _, cx| view.close_script_offer(script, cx)),
+                        ),
+                )
+                .child(
+                    ui::button("script-offer-download", ui::Kind::Primary)
+                        .label(ryn_text::text!("languages-reader-download"))
+                        .build(t)
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.call(
+                                cx,
+                                move |backend| actions::download(backend, script),
+                                |view, (), cx| view.load_script_fonts(cx),
+                            );
+                        })),
+                );
+        }
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(self.player_bottom()))
+                .flex()
+                .justify_center()
+                .items_end()
+                .px(px(72.))
+                .child(panel)
+                .into_any_element(),
+        )
+    }
+
+    fn close_script_offer(&mut self, script: Script, cx: &mut Context<Self>) {
+        let language = self.languages.close_reader_offer(script);
+        cx.notify();
+        self.call(
+            cx,
+            move |backend| actions::close_offer(backend, &language),
+            |_, (), _| {},
+        );
+    }
+}

@@ -1,0 +1,41 @@
+use super::*;
+
+fn starts() -> PageStarts {
+    PageStarts {
+        lengths: vec![100, 1000],
+        chapters: vec![Some(vec![0]), Some(vec![0, 400, 800])],
+    }
+}
+
+#[test]
+fn the_kept_pages_read_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(dir.path(), &LibraryId("home".into()), BookId(7));
+    assert!(path.ends_with("home/page-starts/7.json"));
+    assert_eq!(read(&path), None);
+    write(&path, &starts()).unwrap();
+    assert_eq!(read(&path), Some(starts()));
+    let mut later = starts();
+    later.chapters[1] = None;
+    write(&path, &later).unwrap();
+    assert_eq!(read(&path), Some(later));
+}
+
+#[test]
+fn pages_out_of_their_limits_are_refused_and_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(dir.path(), &LibraryId("home".into()), BookId(7));
+    let mut short = starts();
+    short.chapters.pop();
+    assert!(write(&path, &short).is_err());
+    let many = PageStarts {
+        lengths: vec![1],
+        chapters: vec![Some(vec![0; ryn_api::MAX_PAGE_STARTS + 1])],
+    };
+    assert!(write(&path, &many).is_err());
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, serde_json::to_vec(&short).unwrap()).unwrap();
+    assert_eq!(read(&path), None, "pages without an entry for each chapter");
+    std::fs::write(&path, b"not json").unwrap();
+    assert_eq!(read(&path), None);
+}

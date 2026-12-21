@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introduction · slides</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The introduction after the first-run sheet (docs/features.md, "The first run"). One template for each
+     slide: a picture of the real app (a crop of a screen, with the soft highlight of .pic-mark on the control that
+     the sentence names, also on a field: not the focus ring, so that the picture does not look like a live control),
+     one sentence, the place ("1 of 6", with dots that the screen reader skips),
+     "Skip", "Back", and "Next". Slide 1 has "Back" dimmed. The last slide has its last button in place of "Next":
+     "Go to my library" if the library has no books (right, over the welcome page), else "Start reading"
+     (IntroductionStartReading.dc.html). It closes the introduction and shows the library. "Skip" is a quiet button (.btn-plain) on each slide but the last, at the
+     right of the foot before "Back", 6 px further from "Back" than "Back" is from "Next", so that it stands apart
+     from the two buttons that move through the slides. "Skip" does what the last button does: it closes the
+     introduction and shows the library, and the first run does not show again. Its tooltip and its name for a
+     screen reader are "Skip the introduction". Tab order: "Skip", "Back", "Next"; the focus starts on "Next" and
+     stays there. On a slide, Escape does what "Skip" does
+     (at the first run, and when Help › Readwyn Introduction, or on Linux and Windows the button "Readwyn
+     introduction" of Settings › Appearance, shows the slides again). The slides have no close button. The sheet of
+     the choices before them (FirstRunAccessibility.dc.html) has "Skip introduction" left of "Next", which ends the
+     first run without the slides. Return goes to the next slide; Return on the focused "Back" presses "Back". The arrow keys go
+     back and forward, and the tooltips of "Back" and "Next" name them: "Back · ←", "Next · →", "Go to my library · →" (or "Start reading · →"). With "Less motion" on, the slides
+     change without a slide. Left: slide 1. Right: slide 6. IntroductionSlides.dc.html draws slides 2 to 5. The six slides (crates/ryn-view/src/intro/mod.rs):
+     1 Find a book: the search field with a title typed in and the first covers, drawn (LibrarySearch), the highlights on the field and on a cover.
+     2 A book’s page: “Read” and the open menu of the “…” button (More actions) with “Send to device” (BookMenu), the highlight on “…”.
+     3 Read: the page, the “Aa” button (Text), and the size row (ReaderTextSimple), the highlight on the larger “A”.
+     4 Go back: the back button with the book’s title (Reader) and “Library” of the sidebar (Book), the highlights on both.
+     5 Your e-reader: the changes with their check boxes (SyncReview).
+     6 Start: “Add books” and “Import from calibre” (Welcome), each with a short line: the files that “Add books” takes,
+       never a folder. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.pair{display:flex;gap:80px;align-items:flex-start;width:2640px}
+.pair > .win{width:1280px;flex:none;min-height:800px;height:800px;overflow:hidden}
+.pic{background:var(--well);border-bottom:1px solid var(--line);padding:28px 32px 0;display:flex;justify-content:center;height:262px;overflow:hidden}
+.shot{width:100%;height:260px;background:var(--win);border-radius:12px 12px 0 0;box-shadow:0 0 0 1px var(--line),0 12px 30px -14px rgba(13,16,23,.3);overflow:hidden}
+.say{margin:0;padding:24px 32px 28px;font-size:18px;line-height:27px;font-weight:500;letter-spacing:-.01em}
+.place{display:flex;align-items:center;gap:10px}
+.dots{display:flex;gap:5px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ctrl-line)}
+.dots i.on{background:var(--accent-line,var(--accent))}
+.way{display:flex;align-items:center;gap:16px;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--win);color:var(--ink)}
+.way .ic{width:40px;height:40px;border-radius:10px;background:var(--well);color:var(--ink-2);display:grid;place-items:center;flex:none}
+.way .tx{flex:1;display:flex;flex-direction:column;min-width:0}
+.main .way{padding:16px 18px;text-decoration:none}
+</style>
+</helmet>
+<div class="pair">
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: My library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>My library</b><small>No books yet</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Welcome.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">0</span></a>
+      <a class="ni" href="NotebookWords.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">0</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="SyncNoDevice.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev" style="background: transparent; border-style: dashed;">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: none; stroke: var(--ctrl-line); stroke-width: 1.5; stroke-dasharray: 3 3;"/></svg><div><b style="color: var(--ink-2); font-weight: 500;">No device</b><small>Connect a Kobo or a Kindle with a USB cable</small></div></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main" aria-hidden="true">
+    <div class="tb"><span class="grow"></span></div>
+    <div style="flex: 1; display: flex; justify-content: center; padding: 40px 28px 64px;">
+      <div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 28px;">
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <span style="width: 52px; height: 52px; border-radius: 13px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center;"><svg viewBox="16 4 32 53" width="18" height="30" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+          <h1 style="margin: 0; font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -.025em;">Welcome to Readwyn</h1>
+          <p class="muted" style="margin: 0; font-size: 15px; line-height: 23px;">Your books, your highlights, and your e-reader, in one place. Start with the books you already have.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <a class="way" href="LibraryAdded.dc.html"><span class="ic" style="background: var(--accent); color: var(--on-accent);"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span class="tx"><b style="font-weight: 600;">Add books</b><span class="sm muted">EPUB, MOBI, AZW3, PDF and OEB files, and CBZ, CB7 and CBT comics. Older formats get an EPUB 3 copy for reading.</span></span><span class="btn btn-primary">Choose files…</span></a>
+          <a class="way" href="Import.dc.html"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 13.5h11"/></svg></span><span class="tx"><b style="font-weight: 600;">Import from calibre</b><span class="sm muted">Keeps covers, series, tags, ratings, reviews, Goodreads shelves, and your Kobo data. Once, and calibre stays as it is.</span></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M6 3l5 5-5 5"/></svg></a>
+          <a class="way" href="PairEnter.dc.html"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg></span><span class="tx"><b style="font-weight: 600;">Use the libraries on another device</b><span class="sm muted">Your books live on another device; read them on this Mac too.</span></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M6 3l5 5-5 5"/></svg></a>
+        </div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 8px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 6.8L8 9.8l3-3"/><path d="M2 9.5l1.2 3.4a1 1 0 0 0 .9.6h7.8a1 1 0 0 0 .9-.6L14 9.5"/></svg>Or drop book files anywhere in this window.</span>
+      </div>
+    </div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 1 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true">
+        <div class="tb" style="padding: 0 20px; gap: 10px;"><div class="field pic-mark" style="width: 300px; color: var(--ink);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Middlemarch</div></div>
+        <div style="display: flex; gap: 24px; padding: 14px 20px 0;"><div class="cover blank pic-mark" style="width: 120px; flex: none;"><span class="bt" style="font-size: 13.5px;">Middlemarch</span><span class="ba">George Eliot</span></div><div class="cover blank" style="width: 120px; flex: none;"><span class="bt" style="font-size: 13.5px;">Middlemarch</span><span class="ba">A study</span></div><div class="cover blank" style="width: 120px; flex: none;"><span class="bt">Persuasion</span><span class="ba">Jane Austen</span></div></div>
+      </div></div>
+      <p class="say">Type in “Search” to find a book, or move through your books with the arrow keys.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span><span class="sm muted tnum">1 of 6</span></span><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</a><button class="btn" disabled title="Back · ←">Back</button><a class="btn btn-primary" href="Introduction.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: My library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>My library</b><small>No books yet</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Welcome.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">0</span></a>
+      <a class="ni" href="NotebookWords.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">0</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="SyncNoDevice.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev" style="background: transparent; border-style: dashed;">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: none; stroke: var(--ctrl-line); stroke-width: 1.5; stroke-dasharray: 3 3;"/></svg><div><b style="color: var(--ink-2); font-weight: 500;">No device</b><small>Connect a Kobo or a Kindle with a USB cable</small></div></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main" aria-hidden="true">
+    <div class="tb"><span class="grow"></span></div>
+    <div style="flex: 1; display: flex; justify-content: center; padding: 40px 28px 64px;">
+      <div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 28px;">
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <span style="width: 52px; height: 52px; border-radius: 13px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center;"><svg viewBox="16 4 32 53" width="18" height="30" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+          <h1 style="margin: 0; font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -.025em;">Welcome to Readwyn</h1>
+          <p class="muted" style="margin: 0; font-size: 15px; line-height: 23px;">Your books, your highlights, and your e-reader, in one place. Start with the books you already have.</p>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <a class="way" href="LibraryAdded.dc.html"><span class="ic" style="background: var(--accent); color: var(--on-accent);"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span class="tx"><b style="font-weight: 600;">Add books</b><span class="sm muted">EPUB, MOBI, AZW3, PDF and OEB files, and CBZ, CB7 and CBT comics. Older formats get an EPUB 3 copy for reading.</span></span><span class="btn btn-primary">Choose files…</span></a>
+          <a class="way" href="Import.dc.html"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 13.5h11"/></svg></span><span class="tx"><b style="font-weight: 600;">Import from calibre</b><span class="sm muted">Keeps covers, series, tags, ratings, reviews, Goodreads shelves, and your Kobo data. Once, and calibre stays as it is.</span></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M6 3l5 5-5 5"/></svg></a>
+          <a class="way" href="PairEnter.dc.html"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg></span><span class="tx"><b style="font-weight: 600;">Use the libraries on another device</b><span class="sm muted">Your books live on another device; read them on this Mac too.</span></span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M6 3l5 5-5 5"/></svg></a>
+        </div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 8px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7M5 6.8L8 9.8l3-3"/><path d="M2 9.5l1.2 3.4a1 1 0 0 0 .9.6h7.8a1 1 0 0 0 .9-.6L14 9.5"/></svg>Or drop book files anywhere in this window.</span>
+      </div>
+    </div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 6 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="padding: 24px 24px; display: flex; flex-direction: column; gap: 10px;"><span style="font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px;">Welcome to Readwyn</span>
+        <span class="way pic-mark"><span class="ic" style="background: var(--accent); color: var(--on-accent);"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span class="tx"><b style="font-weight: 600;">Add books</b><span class="sm muted">EPUB, MOBI, AZW3, PDF and OEB files, and CBZ, CB7 and CBT comics.</span></span></span>
+        <span class="way"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 13.5h11"/></svg></span><span class="tx"><b style="font-weight: 600;">Import from calibre</b><span class="sm muted">Copy your calibre library once.</span></span></span>
+      </div></div>
+      <p class="say">Start with “Add books”, or “Import from calibre” to copy your calibre library.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></span><span class="sm muted tnum">6 of 6</span></span><span class="grow"></span><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="Welcome.dc.html" title="Go to my library · →">Go to my library</a></div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2640,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

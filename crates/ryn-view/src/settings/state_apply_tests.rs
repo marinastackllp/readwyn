@@ -1,0 +1,316 @@
+use ryn_api::server::Target;
+use ryn_api::{JobId, LinkState};
+
+use super::*;
+
+fn another(address: &str) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        state: LinkState::Connected,
+        name: "Sid’s iMac".into(),
+        level: Some(Level::Reading),
+        message: None,
+        asked_for: None,
+        headless: false,
+        pairing_number: None,
+        sent_nothing: false,
+        refused_pin: None,
+    }
+}
+
+fn job(id: u64, state: JobState) -> Job {
+    Job {
+        id: JobId(id),
+        kind: JobKind::Compact,
+        library: LibraryId("lib".into()),
+        state,
+        done: 0,
+        total: 0,
+        percent: 0,
+        current: None,
+        step: None,
+        seconds_left: None,
+        message: None,
+        warnings: Vec::new(),
+        problem_books: 0,
+    }
+}
+
+fn mac(id: &str, name: &str) -> PairedMac {
+    PairedMac {
+        id: id.into(),
+        name: name.into(),
+        level: Level::Reading,
+        connected: false,
+        last_connected: None,
+        paired_at: Timestamp(0),
+    }
+}
+
+#[test]
+fn the_same_connection_changes_nothing() {
+    let mut state = SettingsState::default();
+    let same = state.connection.clone();
+    assert_eq!(state.apply_connection(same), None);
+}
+
+#[test]
+fn a_connection_to_another_device_gives_its_address_and_loads_the_tab() {
+    let mut state = SettingsState {
+        choosing_another: true,
+        ..SettingsState::default()
+    };
+    let applied = state.apply_connection(another("192.168.1.20:7313"));
+    assert_eq!(
+        applied,
+        Some(ConnectionApplied {
+            address: Some("192.168.1.20:7313".into()),
+            other: true,
+        })
+    );
+    assert!(state.connection.is_remote());
+    assert!(!state.choosing_another);
+    // A new state of the same device does not load the tab again.
+    let mut waiting = another("192.168.1.20:7313");
+    waiting.state = LinkState::Waiting;
+    assert_eq!(
+        state.apply_connection(waiting).map(|applied| applied.other),
+        Some(false)
+    );
+}
+
+#[test]
+fn a_hidden_tab_gives_way_to_other_devices() {
+    let mut state = SettingsState::default();
+    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Libraries);
+    state.connection = another("192.168.1.20:7313");
+    assert_eq!(state.shown_tab(Tab::Libraries), Tab::Devices);
+    assert_eq!(state.shown_tab(Tab::Reading), Tab::Reading);
+}
+
+#[test]
+fn a_name_with_only_spaces_closes_the_edit() {
+    let mut state = SettingsState {
+        editing: Some(Editing::Ereader("kobo".into())),
+        ..SettingsState::default()
+    };
+    assert_eq!(state.begin_save_name("   "), NameSave::Closed);
+    assert_eq!(state.editing, None);
+    assert_eq!(state.begin_save_name("Kobo"), NameSave::Nothing);
+}
+
+#[test]
+fn a_saved_name_is_trimmed() {
+    let mut state = SettingsState {
+        editing: Some(Editing::NewLibrary),
+        ..SettingsState::default()
+    };
+    assert_eq!(
+        state.begin_save_name("  Comics "),
+        NameSave::Save(NameRequest {
+            editing: Editing::NewLibrary,
+            name: "Comics".into(),
+        })
+    );
+}
+
+#[test]
+fn a_confirmed_alert_says_what_it_does() {
+    let mut state = SettingsState {
+        confirm: Some(Confirm::ForgetEreader {
+            key: "kobo".into(),
+            name: "Kobo".into(),
+        }),
+        ..SettingsState::default()
+    };
+    assert_eq!(
+        state.begin_confirmed(),
+        Some(ConfirmRun::Call(ConfirmCall::ForgetEreader("kobo".into())))
+    );
+    assert_eq!(state.confirm, None);
+    assert_eq!(state.begin_confirmed(), None);
+    state.confirm = Some(Confirm::Disconnect {
+        name: "Sid’s iMac".into(),
+    });
+    assert_eq!(state.begin_confirmed(), Some(ConfirmRun::Disconnect));
+}
+
+#[test]
+fn a_compaction_that_ended_asks_for_the_figures() {
+    let mut state = SettingsState {
+        jobs: vec![job(1, JobState::Running)],
+        ..SettingsState::default()
+    };
+    assert!(!state.apply_jobs(vec![job(1, JobState::Running)]));
+    assert!(state.apply_jobs(vec![job(1, JobState::Done)]));
+    assert_eq!(state.jobs, vec![job(1, JobState::Done)]);
+    state.apply_compact(job(1, JobState::Running));
+    assert_eq!(state.jobs, vec![job(1, JobState::Running)]);
+}
+
+#[test]
+fn the_devices_give_the_new_port_once_and_the_new_pairing() {
+    let mut state = SettingsState {
+        pairing: Some(PairingCode {
+            code: "123456".into(),
+            level: Level::Reading,
+            expires: Timestamp(0),
+            name: "This Mac".into(),
+            addresses: Vec::new(),
+        }),
+        paired_before: vec!["a".into()],
+        ..SettingsState::default()
+    };
+    let reply = |port| DevicesReply {
+        status: Some(ServerStatus {
+            port,
+            ..ServerStatus::default()
+        }),
+        macs: ConnectedMacs {
+            macs: vec![mac("a", "Old"), mac("b", "New")],
+            ..ConnectedMacs::default()
+        },
+        connection: Connection::this_mac("This Mac"),
+        this_mac: None,
+        offline: None,
+        pending: None,
+    };
+    let applied = state.apply_devices(reply(7313));
+    assert_eq!(applied.port, Some(7313));
+    assert_eq!(state.newly_paired.as_deref(), Some("New"));
+    assert_eq!(state.apply_devices(reply(7313)).port, None);
+}
+
+#[test]
+fn a_tick_loads_what_changes_on_its_own() {
+    let mut state = SettingsState::default();
+    assert_eq!(state.tick(Tab::Libraries), TickLoad::Nothing);
+    state.jobs = vec![job(1, JobState::Running)];
+    assert_eq!(state.tick(Tab::Libraries), TickLoad::Jobs);
+    assert_eq!(state.tick(Tab::Devices), TickLoad::Nothing);
+    // The fourth tick loads Other devices.
+    assert_eq!(state.tick(Tab::Devices), TickLoad::Devices);
+    assert_eq!(state.ticks, 4);
+}
+
+#[test]
+fn the_same_look_speed_changes_nothing() {
+    let state = SettingsState::default();
+    assert_eq!(state.look_speed_settings(state.library3d.look_speed), None);
+    let faster = state.look_speed_settings(state.library3d.look_speed + 0.5);
+    assert_eq!(
+        faster.map(|s| s.look_speed),
+        Some(state.library3d.look_speed + 0.5)
+    );
+}
+
+#[test]
+fn each_tab_loads_its_lists_in_order() {
+    assert!(Tab::Appearance.loads().is_empty());
+    assert_eq!(Tab::Reading.loads(), &[TabLoad::Reading]);
+    assert_eq!(Tab::Libraries.loads(), &[TabLoad::Libraries]);
+    // The group Space of 3D library lists the libraries with their books.
+    assert_eq!(
+        Tab::Library3d.loads(),
+        &[TabLoad::Libraries, TabLoad::Library3d]
+    );
+    assert_eq!(Tab::Ereaders.loads(), &[TabLoad::Ereaders]);
+    assert_eq!(Tab::Services.loads(), &[TabLoad::Services]);
+    assert_eq!(Tab::Devices.loads(), &[TabLoad::Devices]);
+}
+
+#[test]
+fn a_changed_list_loads_again_only_on_its_tab() {
+    assert!(Tab::Libraries.reloads(TabLoad::Libraries));
+    assert!(!Tab::Devices.reloads(TabLoad::Libraries));
+    assert!(Tab::Ereaders.reloads(TabLoad::Ereaders));
+    assert!(!Tab::Libraries.reloads(TabLoad::Ereaders));
+    assert!(Tab::Devices.reloads(TabLoad::Devices));
+    assert!(!Tab::Reading.reloads(TabLoad::Devices));
+    assert!(!Tab::Reading.reloads(TabLoad::Reading));
+    assert!(!Tab::Library3d.reloads(TabLoad::Library3d));
+    // A renamed or a new library shows in the group Space of 3D library at once.
+    assert!(Tab::Library3d.reloads(TabLoad::Libraries));
+    assert!(Tab::Services.reloads(TabLoad::Services));
+    assert!(!Tab::Libraries.reloads(TabLoad::Services));
+    assert!(!Tab::Services.reloads(TabLoad::Libraries));
+}
+
+#[test]
+fn another_tab_closes_the_edit_and_the_message() {
+    let mut state = SettingsState {
+        editing: Some(Editing::NewLibrary),
+        message: Some("Failed".into()),
+        ..Default::default()
+    };
+    assert_eq!(state.show_tab(Tab::Reading, Tab::Reading), None);
+    assert_eq!(state.editing, Some(Editing::NewLibrary));
+    assert_eq!(state.message.as_deref(), Some("Failed"));
+    assert_eq!(
+        state.show_tab(Tab::Reading, Tab::Libraries),
+        Some(Tab::Libraries)
+    );
+    assert_eq!(state.editing, None);
+    assert_eq!(state.message, None);
+}
+
+#[test]
+fn a_hidden_tab_shows_other_devices() {
+    let mut state = SettingsState {
+        connection: another("192.168.1.20:7313"),
+        ..Default::default()
+    };
+    assert_eq!(state.show_tab(Tab::Devices, Tab::Libraries), None);
+    assert_eq!(
+        state.show_tab(Tab::Reading, Tab::Libraries),
+        Some(Tab::Devices)
+    );
+}
+
+#[test]
+fn your_e_readers_names_a_connected_device_that_has_not_synced() {
+    let mut state = SettingsState::default();
+    assert_eq!(
+        state.no_ereader_line(),
+        "No e-reader has synced yet. Connect a Kobo or a Kindle with a USB cable to sync it."
+    );
+    let asked = state.ereaders_request();
+    state.apply_ereaders(
+        &asked,
+        EreadersReply {
+            ereaders: Vec::new(),
+            options: DeviceOptions::default(),
+            on_connect: OnDeviceConnect::default(),
+            connected: vec![ryn_api::DeviceInfo {
+                name: "KOBOeReader".into(),
+                model: Some("Kobo Libra Colour".into()),
+                ..Default::default()
+            }],
+            backups: Ok(Vec::new()),
+        },
+    );
+    assert_eq!(
+        state.no_ereader_line(),
+        "Kobo Libra Colour is connected. It shows here after its first sync or send."
+    );
+}
+
+/// The services of Reading services load on their own, and leave the libraries as they
+/// are.
+#[test]
+fn the_services_load_without_the_libraries() {
+    let mut state = SettingsState::default();
+    let goodreads = ServiceInfo {
+        id: "goodreads".into(),
+        name: "Goodreads".into(),
+        connected: false,
+        last_synced: None,
+        developer_key: ryn_api::DeveloperKeyState::Configured,
+    };
+    state.apply_services(vec![goodreads.clone()]);
+    assert_eq!(state.services, vec![goodreads]);
+    assert!(state.libraries.is_empty());
+    assert_eq!(state.tick(Tab::Services), TickLoad::Nothing);
+}

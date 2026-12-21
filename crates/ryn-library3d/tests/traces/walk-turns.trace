@@ -1,0 +1,18 @@
+# A walk in the south half with turns of the arrow keys and of the mouse, a run, and a
+# walk back. The times are multiples of 1/60 s, so the walk is the same at 60, 120, and
+# 240 Hz.
+world test-room
+start -2 0 8 0
+0.00 down W
+1.00 down Left
+1.50 up Left
+2.00 look 200 0
+2.50 down Shift
+3.50 up Shift
+3.50 down Right
+4.25 up Right
+5.00 look -150 20
+6.00 up W
+6.50 down S
+7.50 up S
+8.00 end

@@ -1,0 +1,361 @@
+use super::*;
+
+const ALL: &[&str] = &[
+    "de", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt-BR", "ta", "zh-Hans", "zh-Hant",
+];
+
+fn font(script: Script, ready: bool) -> ScriptFont {
+    ScriptFont {
+        script,
+        size: 9_400_000,
+        ready,
+        download: DictionaryState::NotDownloaded,
+        used: ready.then_some(ScriptFontUse::Readwyn),
+        families: vec![format!("Noto Sans {script:?}")],
+        serif_families: vec![format!("Noto Serif {script:?}")],
+    }
+}
+
+/// A computer without a font of the system for any script, with `system` as the
+/// languages of the system and `chosen` as the choice.
+fn state(system: &[&str], chosen: Option<&str>) -> LanguagesState {
+    let mut state = LanguagesState::default();
+    let counter = state.load();
+    state.apply_load(
+        counter,
+        (
+            LanguageSetting {
+                chosen: chosen.map(str::to_owned),
+                system: system.iter().map(|s| (*s).to_owned()).collect(),
+                offers_closed: Vec::new(),
+            },
+            Script::ALL.into_iter().map(|s| font(s, false)).collect(),
+        ),
+    );
+    state.set_system_fonts(Script::ALL.into_iter().map(|s| (s, None)).collect());
+    state
+}
+
+#[test]
+fn the_choice_lists_the_system_then_each_language_in_its_own_name() {
+    let state = state(&["en-US"], None);
+    let rows = state.choices(ALL);
+    let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+    let same = if ryn_text::SYSTEM == "mac" {
+        "Same as the Mac"
+    } else {
+        "Same as the system"
+    };
+    assert_eq!(
+        names,
+        vec![
+            same,
+            "English",
+            "தமிழ்",
+            "Deutsch",
+            "Français",
+            "Español",
+            "日本語",
+            "简体中文",
+            "繁體中文",
+            "Nederlands",
+            "Italiano",
+            "Português (Brasil)",
+            "한국어",
+            "Polski",
+        ]
+    );
+    assert!(rows[0].chosen);
+    assert_eq!(rows[0].line.as_deref(), Some("Now English"));
+    // Only the folders of `locales/` show.
+    let few = state.choices(&["en", "ta"]);
+    assert_eq!(few.len(), 3);
+}
+
+#[test]
+fn a_language_without_a_font_needs_one() {
+    let state = state(&["en-US"], None);
+    let rows = state.choices(ALL);
+    let tamil = rows
+        .iter()
+        .find(|r| r.language.as_deref() == Some("ta"))
+        .unwrap();
+    assert_eq!(tamil.line.as_deref(), Some("Needs a font · 9.4 MB"));
+    let german = rows
+        .iter()
+        .find(|r| r.language.as_deref() == Some("de"))
+        .unwrap();
+    assert_eq!(german.line, None);
+}
+
+#[test]
+fn a_font_of_the_system_or_of_readwyn_draws_the_language() {
+    let mut state = state(&["en-US"], None);
+    assert_eq!(state.font_in_use(Script::Japanese), FontInUse::Missing);
+    assert!(!state.drawable("ja"));
+    state.system_fonts = vec![(Script::Japanese, Some("Hiragino Sans".to_owned()))];
+    assert_eq!(
+        state.font_in_use(Script::Japanese),
+        FontInUse::System("Hiragino Sans".to_owned())
+    );
+    assert!(state.drawable("ja"));
+    state.fonts[1] = font(Script::Japanese, true);
+    assert_eq!(state.font_in_use(Script::Japanese), FontInUse::Readwyn);
+    state.fonts[1].used = Some(ScriptFontUse::System);
+    assert_eq!(
+        state.font_in_use(Script::Japanese),
+        FontInUse::System("Hiragino Sans".to_owned())
+    );
+    // Without a font of the system, the Readwyn font draws whatever the choice says.
+    state.system_fonts.clear();
+    assert_eq!(state.font_in_use(Script::Japanese), FontInUse::Readwyn);
+}
+
+#[test]
+fn a_choice_of_a_language_without_a_font_downloads_it() {
+    let mut state = state(&["en-US"], None);
+    let request = state.choose(Some("ta".to_owned()));
+    assert_eq!(
+        request,
+        ChooseRequest {
+            language: Some("ta".to_owned()),
+            download: Some(Script::Tamil)
+        }
+    );
+    // Until the font is ready, no restart.
+    assert!(!state.restart_shown("en", ALL));
+    state.fonts[0] = font(Script::Tamil, true);
+    assert!(state.restart_shown("en", ALL));
+    let request = state.choose(Some("de".to_owned()));
+    assert_eq!(request.download, None);
+    assert!(state.restart_shown("en", ALL));
+    assert!(
+        !state.restart_shown("de", ALL),
+        "the app is in German already"
+    );
+    // Back to the language that the app runs in: no restart.
+    state.choose(None);
+    assert!(!state.restart_shown("en", ALL));
+    // The system is in Tamil, and its font is ready now: the next start is in Tamil.
+    let mut tamil = self::state(&["ta-IN"], None);
+    assert!(!tamil.restart_shown("en", ALL));
+    tamil.fonts[0] = font(Script::Tamil, true);
+    assert!(tamil.restart_shown("en", ALL));
+}
+
+#[test]
+fn the_rows_of_the_fonts_show_each_state() {
+    let mut state = state(&["en-US"], None);
+    state.system_fonts = vec![(Script::Korean, Some("Apple SD Gothic Neo".to_owned()))];
+    state.fonts[0].download = DictionaryState::Downloading {
+        done: 3_100_000,
+        total: Some(9_400_000),
+        seconds_left: None,
+    };
+    state.fonts[1].download = DictionaryState::Failed {
+        message: "No connection.".to_owned(),
+    };
+    state.fonts[2] = font(Script::SimplifiedChinese, true);
+    state.fonts[4] = font(Script::Korean, true);
+    let rows = state.font_rows("linux");
+    assert_eq!(rows[0].own_name, "தமிழ்");
+    assert_eq!(rows[0].name, "Tamil");
+    assert_eq!(rows[0].in_use, "No font on this computer");
+    assert_eq!(
+        rows[0].action,
+        FontAction::Progress(0.33, "3.1 of 9.4 MB".to_owned())
+    );
+    assert_eq!(
+        rows[1].action,
+        FontAction::Failed("No connection.".to_owned())
+    );
+    assert_eq!(rows[2].in_use, "Readwyn font");
+    assert_eq!(rows[2].action, FontAction::Downloaded { choice: None });
+    assert_eq!(
+        rows[3].action,
+        FontAction::Download("Download · 9.4 MB".to_owned())
+    );
+    assert_eq!(
+        rows[4].action,
+        FontAction::Downloaded {
+            choice: Some(ScriptFontUse::Readwyn)
+        }
+    );
+    assert_eq!(state.font_rows("mac")[3].in_use, "No font on this Mac");
+}
+
+#[test]
+fn remove_asks_first_only_for_the_font_that_the_app_needs() {
+    let mut state = state(&["ta-IN"], None);
+    state.fonts[0] = font(Script::Tamil, true);
+    let question = state.ask_remove(Script::Tamil, "ta", "linux").unwrap();
+    assert_eq!(question.title, "Remove the Tamil font?");
+    assert!(
+        question.message.contains("starts in English next time"),
+        "{}",
+        question.message
+    );
+    assert!(state.ask_remove(Script::Japanese, "ta", "linux").is_none());
+    assert!(state.ask_remove(Script::Tamil, "en", "linux").is_none());
+    state.system_fonts = vec![(Script::Tamil, Some("Noto Sans Tamil".to_owned()))];
+    assert!(state.ask_remove(Script::Tamil, "ta", "linux").is_none());
+}
+
+#[test]
+fn the_offer_shows_in_each_step_until_not_now() {
+    // The offer is in the language that it offers, while the app is in English: each text
+    // is the Tamil message (`docs/features.md`, row 47).
+    let script = script_name_in("ta", Script::Tamil);
+    let mut state = state(&["ta-IN"], None);
+    let offer = state.offer("en", "ta").unwrap();
+    assert_eq!(offer.step, OfferStep::Offer);
+    assert_eq!(
+        offer.text,
+        ryn_text::text_in!(
+            "ta",
+            "languages-offer",
+            language = "தமிழ்",
+            script = script,
+            size = "9.4 MB"
+        )
+    );
+    assert_ne!(
+        offer.text,
+        ryn_text::text_in!(
+            "en",
+            "languages-offer",
+            language = "தமிழ்",
+            script = "Tamil",
+            size = "9.4 MB"
+        ),
+        "the offer is in Tamil"
+    );
+    assert_eq!(
+        offer.main,
+        Some(ryn_text::text_in!("ta", "languages-offer-download"))
+    );
+    assert_eq!(
+        offer.not_now,
+        Some(ryn_text::text_in!("ta", "languages-offer-not-now"))
+    );
+    // No offer when the app is in the language, or when the user chose a language.
+    assert!(state.offer("ta", "ta").is_none());
+    assert!(
+        self::state(&["ta-IN"], Some("de"))
+            .offer("en", "ta")
+            .is_none()
+    );
+
+    state.fonts[0].download = DictionaryState::Downloading {
+        done: 200_000,
+        total: Some(400_000),
+        seconds_left: None,
+    };
+    let offer = state.offer("en", "ta").unwrap();
+    assert_eq!(offer.step, OfferStep::Downloading(0.5));
+    assert_eq!(
+        offer.text,
+        ryn_text::text_in!(
+            "ta",
+            "languages-offer-downloading",
+            script = script,
+            progress = "0.2 of 0.4 MB"
+        )
+    );
+
+    state.fonts[0] = font(Script::Tamil, true);
+    let offer = state.offer("en", "ta").unwrap();
+    assert_eq!(offer.step, OfferStep::Ready);
+    assert_eq!(
+        offer.main,
+        Some(ryn_text::text_in!("ta", "languages-offer-restart", language = "தமிழ்").as_str())
+    );
+
+    let mut closed = self::state(&["ta-IN"], None);
+    closed.close_offer("ta");
+    assert!(closed.offer("en", "ta").is_none());
+}
+
+#[test]
+fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
+    let mut state = state(&["en-US"], None);
+    let offer = state.reader_offer(Some("ja-JP"), false).unwrap();
+    assert_eq!(
+        offer.text,
+        "This book is in Japanese. Download the Japanese font (9.4 MB) to read it."
+    );
+    assert!(
+        state.reader_offer(Some("ja"), true).is_none(),
+        "the book has a font"
+    );
+    assert!(state.reader_offer(Some("de"), false).is_none());
+    assert!(state.reader_offer(None, false).is_none());
+    state.close_reader_offer(Script::Japanese);
+    assert!(state.reader_offer(Some("ja"), false).is_none());
+    state.system_fonts = vec![(Script::Korean, Some("Malgun Gothic".to_owned()))];
+    assert!(state.reader_offer(Some("ko"), false).is_none());
+}
+
+#[test]
+fn the_script_of_a_book_follows_its_language_tag() {
+    assert_eq!(script_of_book("ja"), Some(Script::Japanese));
+    assert_eq!(script_of_book("jpn"), Some(Script::Japanese));
+    assert_eq!(script_of_book("zh-TW"), Some(Script::TraditionalChinese));
+    assert_eq!(script_of_book("zh-Hant"), Some(Script::TraditionalChinese));
+    assert_eq!(
+        script_of_book("zh-Hans-HK"),
+        Some(Script::SimplifiedChinese)
+    );
+    assert_eq!(script_of_book("zh"), Some(Script::SimplifiedChinese));
+    assert_eq!(script_of_book("zh_CN"), Some(Script::SimplifiedChinese));
+    assert_eq!(script_of_book("ko-KR"), Some(Script::Korean));
+    assert_eq!(script_of_book("ta"), Some(Script::Tamil));
+    assert_eq!(script_of_book("en"), None);
+}
+
+#[test]
+fn the_fallbacks_put_the_script_of_the_app_first() {
+    let mut state = state(&["en-US"], None);
+    state.system_fonts = vec![
+        (Script::Japanese, Some("Hiragino Sans".to_owned())),
+        (Script::SimplifiedChinese, Some("PingFang SC".to_owned())),
+    ];
+    state.fonts[4] = font(Script::Korean, true);
+    let names = |script: Script| match script {
+        Script::Tamil => "Readwyn Names Tamil",
+        Script::Japanese => "Readwyn Names Japanese",
+        Script::SimplifiedChinese => "Readwyn Names Simplified Chinese",
+        Script::TraditionalChinese => "Readwyn Names Traditional Chinese",
+        Script::Korean => "Readwyn Names Korean",
+    };
+    let english = state.fallbacks("en", false, names);
+    assert_eq!(
+        &english[..3],
+        &["Hiragino Sans", "PingFang SC", "Noto Sans Korean"]
+    );
+    assert_eq!(english.len(), 8);
+    let chinese = state.fallbacks("zh-Hans", false, names);
+    assert_eq!(&chinese[..2], &["PingFang SC", "Hiragino Sans"]);
+    let serif = state.fallbacks("ko", true, names);
+    assert_eq!(serif[0], "Noto Serif Korean");
+}
+
+#[test]
+fn a_stale_load_changes_nothing() {
+    let mut state = LanguagesState::default();
+    let old = state.load();
+    let new = state.load();
+    let reply = |chosen: &str| {
+        (
+            LanguageSetting {
+                chosen: Some(chosen.to_owned()),
+                ..LanguageSetting::default()
+            },
+            Vec::new(),
+        )
+    };
+    state.apply_load(old, reply("de"));
+    assert!(state.setting.is_none());
+    state.apply_load(new, reply("fr"));
+    assert_eq!(state.setting.unwrap().chosen.as_deref(), Some("fr"));
+}

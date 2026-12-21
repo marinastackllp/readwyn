@@ -1,0 +1,320 @@
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ryn_api::calls::*;
+use ryn_api::{LibraryId, SyncChoices, SyncDirection, SyncPreview, SyncReport, Timestamp};
+use ryn_core::config::Paths;
+use ryn_core::{Core, MemorySecrets, Services};
+use ryn_http::FakeHttp;
+use ryn_store::Clock;
+use ryn_store::StepClock;
+
+pub struct Env {
+    pub dir: tempfile::TempDir,
+    pub paths: Paths,
+    pub http: Arc<FakeHttp>,
+    pub secrets: Arc<MemorySecrets>,
+    pub dictionaries: ryn_dict::Dictionaries,
+    pub core: Core,
+}
+
+pub const START: i64 = 1_800_000_000_000;
+
+impl Env {
+    pub fn new() -> Env {
+        Env::with_dictionaries(ryn_dict::Dictionaries::default())
+    }
+
+    pub fn with_dictionaries(dictionaries: ryn_dict::Dictionaries) -> Env {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Paths::for_home(&dir.path().join("home"));
+        paths.mount_roots = vec![dir.path().join("Volumes")];
+        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
+        let http = Arc::new(FakeHttp::new());
+        let secrets = Arc::new(MemorySecrets::default());
+        let core = Env::core_with_dictionaries(&paths, &http, &secrets, &dictionaries);
+        Env {
+            dir,
+            paths,
+            http,
+            secrets,
+            dictionaries,
+            core,
+        }
+    }
+
+    pub fn core_with(paths: &Paths, http: &Arc<FakeHttp>, secrets: &Arc<MemorySecrets>) -> Core {
+        Env::core_with_dictionaries(paths, http, secrets, &ryn_dict::Dictionaries::default())
+    }
+
+    pub fn with_clock(clock: Arc<dyn Clock>) -> Env {
+        let mut env = Env::new();
+        env.core = Env::core_with_clock(
+            &env.paths,
+            &env.http,
+            &env.secrets,
+            &env.dictionaries,
+            clock,
+        );
+        env
+    }
+
+    pub fn core_with_dictionaries(
+        paths: &Paths,
+        http: &Arc<FakeHttp>,
+        secrets: &Arc<MemorySecrets>,
+        dictionaries: &ryn_dict::Dictionaries,
+    ) -> Core {
+        Env::core_with_clock(
+            paths,
+            http,
+            secrets,
+            dictionaries,
+            StepClock::at(START, 1000),
+        )
+    }
+
+    pub fn core_with_clock(
+        paths: &Paths,
+        http: &Arc<FakeHttp>,
+        secrets: &Arc<MemorySecrets>,
+        dictionaries: &ryn_dict::Dictionaries,
+        clock: Arc<dyn Clock>,
+    ) -> Core {
+        // The check for deadlocks of the `parking_lot` locks: the integration tests do not
+        // compile the crate with `cfg(test)`, so they start it here.
+        ryn_test_rules::deadlock::start();
+        Core::new(
+            paths.clone(),
+            Services {
+                clock,
+                secrets: secrets.clone(),
+                http: http.clone(),
+                metadata_sources: ryn_core::default_metadata_sources(http.clone(), None),
+                sync_services: ryn_core::default_sync_services(
+                    http.clone(),
+                    ryn_sync::DeveloperKey {
+                        key: "test-key".into(),
+                        secret: "test-secret".into(),
+                    },
+                ),
+                dictionaries: dictionaries.clone(),
+                speaker: Arc::new(ryn_speech::Silent),
+            },
+        )
+        .unwrap()
+    }
+
+    pub fn restart(&mut self) {
+        self.core =
+            Env::core_with_dictionaries(&self.paths, &self.http, &self.secrets, &self.dictionaries);
+    }
+
+    pub fn home(&self) -> PathBuf {
+        self.paths.home.clone()
+    }
+
+    pub fn calibre_library(&self) -> PathBuf {
+        let root = self.home().join("Calibre Library");
+        ryn_fixtures::calibre::write_standard_library(&root);
+        root
+    }
+
+    pub fn imported(&self) -> LibraryId {
+        self.calibre_library();
+        self.core.import_calibre(None).unwrap().library.id
+    }
+
+    pub fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.dir.path().join("incoming").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    pub fn kobo(&self) -> PathBuf {
+        self.paths.mount_roots[0].join("KOBOeReader")
+    }
+
+    pub fn preview(&self, lib: &LibraryId, direction: SyncDirection) -> SyncPreview {
+        self.core
+            .preview_device_sync(lib, &self.kobo(), direction)
+            .unwrap()
+    }
+
+    pub fn sync_at(&self, lib: &LibraryId, mount: &Path, direction: SyncDirection) -> SyncReport {
+        self.sync_with(lib, mount, direction, true)
+    }
+
+    pub fn sync_with(
+        &self,
+        lib: &LibraryId,
+        mount: &Path,
+        direction: SyncDirection,
+        merge: bool,
+    ) -> SyncReport {
+        let preview = self
+            .core
+            .preview_device_sync(lib, mount, direction)
+            .unwrap();
+        self.core
+            .apply_device_sync(
+                lib,
+                preview.id,
+                &SyncChoices {
+                    merge,
+                    unchecked: Vec::new(),
+                },
+            )
+            .unwrap()
+    }
+
+    /// Device to Readwyn with the device at `env.kobo()`, replacing highlights.
+    pub fn sync_replacing(&self, lib: &LibraryId) -> SyncReport {
+        self.sync_with(lib, &self.kobo(), SyncDirection::FromDevice, false)
+    }
+
+    pub fn sync(&self, lib: &LibraryId, direction: SyncDirection) -> SyncReport {
+        self.sync_at(lib, &self.kobo(), direction)
+    }
+}
+
+pub fn record_count(data_folder: &Path) -> usize {
+    let mut count = 0;
+    let mut stack = vec![data_folder.join("log")];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                count += std::fs::read_to_string(&path).unwrap().lines().count();
+            }
+        }
+    }
+    count
+}
+
+/// Writes `events` straight into the log, all at the time `ts`: a new segment after the
+/// newest segment of the log of the library, with the sequence numbers after the highest
+/// of the log. The core must not hold the library open for a write in between: a test
+/// restarts the core after this call.
+pub fn write_records(data_folder: &Path, ts: Timestamp, events: &[ryn_store::Event]) {
+    let log = data_folder.join("log");
+    std::fs::create_dir_all(&log).unwrap();
+    let segments = ryn_store::log::read_all(&log).unwrap();
+    let last_seq = segments
+        .iter()
+        .flat_map(|s| &s.records)
+        .map(|r| r.seq)
+        .max()
+        .unwrap_or(0);
+    let last_segment = segments
+        .iter()
+        .filter_map(|s| s.name.trim_end_matches(".jsonl").parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    let lines: String = events
+        .iter()
+        .zip(last_seq + 1..)
+        .map(|(event, seq)| ryn_store::log::encode_line(seq, ts, "owner-1", event))
+        .collect();
+    let path = log.join(format!("{:06}.jsonl", last_segment + 1));
+    assert!(!path.exists(), "{} exists", path.display());
+    std::fs::write(path, lines).unwrap();
+}
+
+pub struct OpenLibraryBook<'a> {
+    pub isbn: &'a str,
+    pub pages: Option<u32>,
+    pub cover: Option<u64>,
+    pub description: &'a str,
+    pub subjects: &'a [&'a str],
+}
+
+impl Env {
+    pub fn on_open_library(&self, book: &OpenLibraryBook) {
+        let edition = serde_json::json!({
+            "key": "/books/OL1M",
+            "isbn_13": [book.isbn],
+            "number_of_pages": book.pages,
+            "covers": book.cover.into_iter().collect::<Vec<_>>(),
+            "works": [{ "key": "/works/OL1W" }],
+        });
+        let work = serde_json::json!({
+            "key": "/works/OL1W",
+            "description": book.description,
+            "subjects": book.subjects,
+        });
+        self.http.on(
+            ryn_http::Method::Get,
+            &format!("https://openlibrary.org/isbn/{}.json", book.isbn),
+            ryn_http::Response::ok(edition.to_string()),
+        );
+        self.http.on(
+            ryn_http::Method::Get,
+            "https://openlibrary.org/works/OL1W.json",
+            ryn_http::Response::ok(work.to_string()),
+        );
+    }
+}
+
+pub const DUNE_ISBN: &str = "9780441013593";
+
+/// The file entries of the EPUB `bytes` by name, without its package document (a name
+/// that ends in `.opf`). A book that "Send to device" gives a Kobo differs from the
+/// library file only in the details of its package document.
+pub fn entries_but_package(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut out = std::collections::BTreeMap::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let name = entry.name().to_owned();
+        if entry.is_dir() || name.to_ascii_lowercase().ends_with(".opf") {
+            continue;
+        }
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).unwrap();
+        out.insert(name, data);
+    }
+    out
+}
+
+impl Env {
+    /// Adds the EPUB of `spec` as a new book. A file that looks like a book of the library
+    /// waits for the review of "Add books"; the user then adds it as a new book.
+    pub fn add_new_book(
+        &self,
+        lib: &LibraryId,
+        name: &str,
+        spec: &ryn_fixtures::books::BookSpec,
+    ) -> ryn_api::BookId {
+        use ryn_api::health::{AddAction, AddChoice};
+        let path = self.file(name, &ryn_fixtures::books::epub(spec));
+        let report = self.core.add_books(lib, &[path]).unwrap();
+        if let Some(&book) = report.added.first() {
+            return book;
+        }
+        let review = report
+            .review
+            .first()
+            .unwrap_or_else(|| panic!("the file is neither added nor in the review: {report:?}"));
+        let report = self
+            .core
+            .add_reviewed(
+                lib,
+                &[AddChoice {
+                    path: review.path.clone(),
+                    action: AddAction::NewBook,
+                }],
+            )
+            .unwrap();
+        report.added[0]
+    }
+}

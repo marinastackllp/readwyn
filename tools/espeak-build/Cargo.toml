@@ -1,0 +1,22 @@
+[package]
+name = "espeak-build"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "espeak-build"
+path = "src/main.rs"
+
+[dependencies]
+ryn-hash.workspace = true
+flate2.workspace = true
+tar.workspace = true
+ureq = { workspace = true, features = ["rustls"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

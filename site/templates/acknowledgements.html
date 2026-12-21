@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{%- block head -%}
+{{<head title={page.title} description={page.description} url={current_url} />}}
+{%- endblock head -%}
+{% block skip %}<a class="skip" href="#fonts">Skip to the list</a>{% endblock skip %}
+{% block main %}
+{#- The data files of docs/website/site.md, "Acknowledgements". crates.csv and vendored.csv come from
+    tools/site crates: name, version, license, repository, and one column for each system
+    (macOS, Linux, Windows) with app, build, or nothing. tools.csv is written by hand: name,
+    url, license, and use. The crates are one table in the order of crates.csv (by name).
+    The switch: a radio button for each system column (.er-seg of site.css, as on the e-readers
+    page), in a fieldset, so a keyboard and a screen reader use it as one group. Each row has
+    the class of each system that uses the crate, and the mark "build" the class of each
+    system where it is of the kind build: the CSS shows the rows and the marks of the system
+    of the checked button. It needs no script. The small script after the switch checks the
+    system of the address (/acknowledgements/?system=linux, as the tags of the blog) or else of
+    the browser (a phone keeps macOS), before the rows paint. Without the script the page
+    starts on macOS. Without CSS, every crate shows.
+    The typefaces are the fonts that the app binary embeds: Geist, Literata, Atkinson
+    Hyperlegible Next, and Lexend, each with the copyright line of its
+    crates/ryn-ui/assets/fonts/OFL-*.txt, under the SIL Open Font License 1.1. This template
+    holds the list: if the app embeds another font, add it here, with the list of
+    tools/make-app.
+    The programs are the separate programs that the packages of the app carry: espeak-ng,
+    with the link to its Corresponding Source (SOURCE_REPOSITORY and SOURCE_TAG of
+    tools/espeak-build/src/lib.rs). GPL-3.0 asks for this link next to each copy.
+    The voices and the data are what the app downloads or plays and other people made. This
+    template holds the list, and each fact has its home elsewhere: the voice models and the
+    recordings in PACKS of crates/ryn-tts/src/catalog.rs (the models, their revisions, and the
+    credits that the app shows) and in crates/ryn-tts/samples/NOTICE.md (the data and the
+    licence of each voice); the pronunciation data in vendor/misaki-rs/data/NOTICE.md and in
+    LICENSE-piper-plus-g2p beside it on the site; Open English WordNet in
+    docs/reading/dictionaries.md, "Open English WordNet: data source and licence"; the music in
+    crates/ryn-ui/assets/music/README.md. If a voice, a data file, or the music changes, change
+    its row here. -#}
+{%- set crates = load_data(path="data/crates.csv", format="csv") -%}
+{%- set vendored = load_data(path="data/vendored.csv", format="csv") -%}
+{%- set tools = load_data(path="data/tools.csv", format="csv") -%}
+<section class="title-page dl-title" aria-labelledby="title">
+<h1 id="title">Acknowledgements</h1>
+<p class="lede">Readwyn is built on other people’s work. Thank you.</p>
+</section>
+
+<section class="part" id="fonts" aria-labelledby="fonts-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="fonts-h">Typefaces</h2>
+</header>
+<div class="text">
+<p>Each under the <a href="https://openfontlicense.org/">SIL Open Font License 1.1</a>.</p>
+</div>
+<div class="wide">
+<table class="credits fonts">
+<thead>
+<tr><th scope="col">Typeface</th><th scope="col">Copyright</th></tr>
+</thead>
+<tbody>
+<tr><td class="name">Geist</td><td>Copyright 2024 The Geist Project Authors (<a href="https://github.com/vercel/geist-font">github.com/vercel/geist-font</a>)</td></tr>
+<tr><td class="name">Literata</td><td>Copyright 2017 The Literata Project Authors (<a href="https://github.com/googlefonts/literata">github.com/googlefonts/literata</a>)</td></tr>
+<tr><td class="name">Atkinson Hyperlegible Next</td><td>Copyright 2020–2024 The Atkinson Hyperlegible Next Project Authors (<a href="https://github.com/googlefonts/atkinson-hyperlegible-next">github.com/googlefonts/atkinson-hyperlegible-next</a>)</td></tr>
+<tr><td class="name">Lexend</td><td>Copyright 2018 The Lexend Project Authors (<a href="https://github.com/googlefonts/lexend">github.com/googlefonts/lexend</a>), with Reserved Font Name “RevReading Lexend”</td></tr>
+<tr><td class="name">Noto Sans Tamil, Noto Serif Tamil</td><td>Copyright 2022 The Noto Project Authors (<a href="https://github.com/notofonts/tamil">github.com/notofonts/tamil</a>)</td></tr>
+<tr><td class="name">Noto Sans JP, SC, TC, and KR</td><td>Copyright 2014–2021 Adobe (<a href="https://www.adobe.com/">adobe.com</a>), with Reserved Font Name “Source”</td></tr>
+<tr><td class="name">Noto Serif JP, SC, TC, and KR</td><td>Copyright 2012 Google Inc.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="part" id="crates" aria-labelledby="crates-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="crates-h">Rust crates</h2>
+</header>
+<div class="text">
+<p>Libraries the app uses on each system. Crates marked <span class="build-tag">build</span> are only used at compile time.</p>
+<fieldset class="er-seg systems">
+<legend class="vh">System</legend>
+{%- for h in crates.headers %}{% if loop.index0 >= 4 %}
+<input type="radio" class="er-r" name="system" id="{{ h | lower }}"{% if loop.index0 == 4 %} checked{% endif %}><label for="{{ h | lower }}">{{ h }}</label>
+{%- endif %}{% endfor %}
+</fieldset>
+<script>
+(() => {
+  const ua = navigator.userAgent, os = (navigator.userAgentData || {}).platform || navigator.platform || "";
+  const id = new URLSearchParams(location.search).get("system") || (/Android|iPhone|iPad/.test(ua) ? "" : /^Win/i.test(os) ? "windows" : /Linux|X11/i.test(os) ? "linux" : "");
+  const radio = document.getElementById(id);
+  if (radio && radio.name === "system") radio.checked = true;
+})();
+</script>
+</div>
+<div class="wide">
+<table class="credits by-system">
+<thead>
+<tr><th scope="col">Crate</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
+</thead>
+<tbody>
+{% for row in crates.records -%}
+{{<system_row row={row} headers={crates.headers} />}}
+{% endfor -%}
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="part" id="vendored" aria-labelledby="vendored-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="vendored-h">Patched crates</h2>
+</header>
+<div class="text">
+<p>Readwyn carries its own patches to these.</p>
+</div>
+<div class="wide">
+<table class="credits by-system">
+<thead>
+<tr><th scope="col">Crate</th><th scope="col">Version</th><th scope="col">Licence</th></tr>
+</thead>
+<tbody>
+{% for row in vendored.records -%}
+{{<system_row row={row} headers={vendored.headers} />}}
+{% endfor -%}
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="part" id="programs" aria-labelledby="programs-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="programs-h">Programs</h2>
+</header>
+<div class="text">
+<p>Readwyn comes with one separate program. Listening runs it to turn text into sounds.</p>
+</div>
+<div class="wide">
+<table class="credits tools">
+<thead>
+<tr><th scope="col">Program</th><th scope="col">Source</th><th scope="col">Licence</th></tr>
+</thead>
+<tbody>
+<tr><td class="name"><a href="https://github.com/espeak-ng/espeak-ng">eSpeak NG</a></td><td class="use">Version 1.52.0, without changes. <a href="https://github.com/marinastackllp/espeak-ng/tree/readwyn-1.52.0-1">The source code and the build tool</a></td><td class="lic">GPL-3.0</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="part" id="data" aria-labelledby="data-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="data-h">Voices and data</h2>
+</header>
+<div class="text">
+<p>Readwyn downloads a voice or the dictionary only when you ask for it. The music comes with the app, and so does a short sample of each voice.</p>
+</div>
+<div class="wide">
+<table class="credits tools">
+<thead>
+<tr><th scope="col">Work</th><th scope="col">Used for</th><th scope="col">Licence</th></tr>
+</thead>
+<tbody>
+<tr><td class="name"><a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro-82M</a></td><td class="use">Natural voices in English, Spanish, French, Portuguese, and Italian. <a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX">The ONNX export</a></td><td class="lic">Apache-2.0</td></tr>
+<tr><td class="name"><a href="https://huggingface.co/kyutai/pocket-tts-without-voice-cloning">Pocket TTS</a></td><td class="use">By Kyutai. Natural voices in German. <a href="https://huggingface.co/KevinAHM/pocket-tts-onnx">The ONNX export</a> by KevinAHM</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://datashare.ed.ac.uk/handle/10283/3443">VCTK corpus</a></td><td class="use">University of Edinburgh. The recordings behind the German voices Anna, Eponine, Michael, and Vera</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://huggingface.co/rhasspy/piper-voices">Piper voices</a></td><td class="use">Standard voices. Their recordings are in the public domain or under CC0, except the ones in the next rows</td><td class="lic">MIT</td></tr>
+<tr><td class="name"><a href="https://www.openslr.org/109/">Hi-Fi TTS</a></td><td class="use">By Cori Samuel and others. The voice Cori, and the base of the Standard voices Kathleen, Jenny, Sharvard, Alba, Siwis, Paola, Nathalie, Jirka, Chaowen, and Dmitri</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://github.com/dioco-group/jenny-tts-dataset">Jenny</a></td><td class="use">By Dioco. The voice Jenny (Dioco)</td><td class="lic">The Jenny licence</td></tr>
+<tr><td class="name"><a href="https://datashare.ed.ac.uk/handle/10283/574">Sharvard corpus</a></td><td class="use">University of Edinburgh. The voice Sharvard</td><td class="lic">CC BY 3.0</td></tr>
+<tr><td class="name"><a href="https://datashare.ed.ac.uk/handle/10283/3270">Alba recordings</a></td><td class="use">University of Edinburgh. The voice Alba</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://datashare.is.ed.ac.uk/handle/10283/2353">SIWIS French speech synthesis database</a></td><td class="use">The Standard voice Siwis</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://huggingface.co/datasets/committa/serena-synthetic-it-27h">Serena synthetic Italian dataset</a></td><td class="use">By committa. The voice Serena</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://github.com/hexgrad/misaki">Misaki</a></td><td class="use">Its English word lists tell the Natural voices how to say a word</td><td class="lic">Apache-2.0</td></tr>
+<tr><td class="name"><a href="https://huggingface.co/spacy/en_core_web_sm">spaCy en_core_web_sm</a></td><td class="use">By Explosion. Its tagger tells a noun from a verb, so “record” sounds right</td><td class="lic">MIT</td></tr>
+<tr><td class="name"><a href="http://www.speech.cs.cmu.edu/cgi-bin/cmudict">CMU Pronouncing Dictionary</a></td><td class="use">Carnegie Mellon University. More English pronunciations</td><td class="lic">BSD-style</td></tr>
+<tr><td class="name"><a href="https://en-word.net/">Open English WordNet</a></td><td class="use">By the Open English WordNet team, based on Princeton WordNet. The dictionary of the reader, 2026 edition</td><td class="lic">CC BY 4.0</td></tr>
+<tr><td class="name"><a href="https://opengameart.org/content/bluebonnet">Bluebonnet</a></td><td class="use">By Kistol. The music of year in review</td><td class="lic">CC0 1.0</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="part" id="tools" aria-labelledby="tools-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="tools-h">Tools</h2>
+</header>
+<div class="text">
+<p>Not part of the app, but used to build and test it.</p>
+</div>
+<div class="wide">
+<table class="credits tools">
+<thead>
+<tr><th scope="col">Tool</th><th scope="col">Used for</th><th scope="col">Licence</th></tr>
+</thead>
+<tbody>
+{% for row in tools.records -%}
+<tr><td class="name"><a href="{{ row[1] }}">{{ row[0] }}</a></td><td class="use">{{ row[3] }}</td><td class="lic">{{ row[2] }}</td></tr>
+{% endfor -%}
+</tbody>
+</table>
+</div>
+</section>
+{% endblock main %}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introduction · slides 2 to 5</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Slides 2 to 5 of the introduction (Introduction.dc.html gives the template, slide 1, and slide 6). Left to
+     right: 2 A book's page, 3 Read, 4 Go back, 5 Your e-reader. Each picture is a crop of the real app, with the
+     soft highlight of .pic-mark on the control that the sentence names (crates/ryn-ui/src/intro/pictures.rs), not
+     the focus ring. The
+     pictures are decoration: the screen reader hears the sentence and the place. The pictures and the sentences
+     name each button as its screen draws it: slide 2 has the icon button "…" of the page of a book (Book.dc.html,
+     More actions, open as on BookMenu.dc.html), and slide 3 has the button "Aa" of the reader without its label
+     "Text", which shows only in a window of 1000 px of layout or more. The tooltips of "Back" and "Next" name the
+     arrow keys: "Back · ←", "Next · →". Each of these slides has the quiet button "Skip" before "Back"
+     (Introduction.dc.html gives its rule). -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.row4{display:flex;gap:80px;align-items:flex-start;width:5360px}
+.row4 > .win{width:1280px;flex:none;min-height:800px;height:800px;overflow:hidden}
+.pic{background:var(--well);border-bottom:1px solid var(--line);padding:28px 32px 0;display:flex;justify-content:center;height:262px;overflow:hidden}
+.shot{width:100%;height:260px;background:var(--win);border-radius:12px 12px 0 0;box-shadow:0 0 0 1px var(--line),0 12px 30px -14px rgba(13,16,23,.3);overflow:hidden}
+.say{margin:0;padding:24px 32px 28px;font-size:18px;line-height:27px;font-weight:500;letter-spacing:-.01em}
+.place{display:flex;align-items:center;gap:10px}
+.dots{display:flex;gap:5px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ctrl-line)}
+.dots i.on{background:var(--accent-line,var(--accent))}
+.pg{font-family:Literata,Georgia,serif;font-size:15px;line-height:25px;color:var(--reader-ink)}
+.sz{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--ctrl-line);background:var(--ctrl);font-family:Literata,Georgia,serif;flex:none}
+</style>
+</helmet>
+<div class="row4">
+
+<div class="win light">
+  <aside class="side" aria-hidden="true"><div class="lights"><i></i><i></i><i></i></div><span class="grow"></span></aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 2 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="display: flex; gap: 24px; padding: 24px;">
+        <div class="cover blank" style="width: 110px; flex: none; align-self: flex-start;"><span class="bt" style="font-size: 13px; line-height: 17px;">Middlemarch</span><span class="ba">George Eliot</span></div>
+        <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+          <span class="h2">Middlemarch</span>
+          <span class="sm muted">George Eliot</span>
+          <span style="display: flex; gap: 8px;"><span class="btn btn-primary">Read</span><span class="btn btn-ic pic-mark" style="border-color: var(--ink-2); background: var(--press);"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></span></span>
+          <div class="menu" style="width: 230px; min-width: 0;"><span class="mi" style="background: var(--accent); color: var(--on-accent);">Send to device</span><span class="mi">Read privately</span><span class="mi">Edit details…</span></div>
+        </div>
+      </div></div>
+      <p class="say">On a book’s page, “Read” opens it, and the “…” button sends it to your e-reader.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></span><span class="sm muted tnum">2 of 6</span></span><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</a><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="IntroductionSlides.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="win light">
+  <aside class="side" aria-hidden="true"><div class="lights"><i></i><i></i><i></i></div><span class="grow"></span></aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 3 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="display: flex; flex-direction: column;">
+        <div style="height: 48px; display: flex; align-items: center; justify-content: flex-end; padding: 0 14px;"><span style="display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--hover);"><span style="font-family: Literata, Georgia, serif; font-size: 15px; color: var(--icon);">Aa</span></span></div>
+        <div style="position: relative; display: flex;">
+          <div class="pg" style="width: 270px; padding: 20px;">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual.</div>
+          <div class="pop" style="position: absolute; top: 0; right: 14px; width: 200px; padding: 14px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px; background: var(--panel); box-shadow: var(--sh-pop);">
+            <span class="sm muted">Size</span>
+            <span style="display: flex; align-items: center; gap: 10px;"><span class="sz" style="font-size: 13px;">A</span><span style="flex: 1; text-align: center;">19 pt</span><span class="sz pic-mark" style="font-size: 20px;">A</span></span>
+          </div>
+        </div>
+      </div></div>
+      <p class="say">The arrow keys turn the pages, and “Aa” makes the words bigger.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></span><span class="sm muted tnum">3 of 6</span></span><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</a><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="IntroductionSlides.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="win light">
+  <aside class="side" aria-hidden="true"><div class="lights"><i></i><i></i><i></i></div><span class="grow"></span></aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 4 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="display: flex; height: 260px;">
+        <div style="width: 200px; padding: 12px; display: flex; flex-direction: column; gap: 2px; background: var(--side); border-right: 1px solid var(--line); flex: none;">
+          <span class="ni pic-mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library</span>
+          <span class="ni"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5"/></svg>Notebook</span>
+        </div>
+        <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+          <div style="height: 48px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid var(--line);"><span class="pic-mark" style="display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 8px; border-radius: 8px; font-weight: 500;"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>Middlemarch</span></div>
+          <div class="pg" style="padding: 20px;">Chapter XX</div>
+        </div>
+      </div></div>
+      <p class="say">The back button with the book’s title leaves the book, and “Library” shows all your books.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i class="on"></i><i></i><i></i></span><span class="sm muted tnum">4 of 6</span></span><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</a><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="IntroductionSlides.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="win light">
+  <aside class="side" aria-hidden="true"><div class="lights"><i></i><i></i><i></i></div><span class="grow"></span></aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 5 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="padding: 20px; display: flex; flex-direction: column; gap: 10px;">
+        <span class="h3">Review changes</span>
+        <div class="lst">
+          <div class="row"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b style="font-weight: 500;">Middlemarch</b><span class="sm muted">Add · Highlight</span></span></div>
+          <div class="row"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="tx"><b style="font-weight: 500;">Persuasion</b><span class="sm muted">Reading place: 34 %</span></span></div>
+          <div class="row"><span class="cb off"></span><span class="tx"><b style="font-weight: 500;">Piranesi</b><span class="sm muted">Update · Progress 18% → 22%</span></span></div>
+        </div>
+      </div></div>
+      <p class="say">Plug in your e-reader, then check each change before Readwyn syncs it.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="on"></i><i></i></span><span class="sm muted tnum">5 of 6</span></span><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button" style="margin-right: 6px;" title="Skip the introduction" aria-label="Skip the introduction">Skip</a><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="Introduction.dc.html" title="Next · →">Next</a></div>
+    </div>
+  </div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":5360,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

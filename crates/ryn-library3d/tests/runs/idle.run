@@ -1,0 +1,5 @@
+# The noise floor of a machine: the user stands at the entrance for 30 s and does
+# nothing. In the VM, the frames of this run show what the paravirtualized display and
+# the scheduler of the guest miss without any work of the 3D library.
+start entrance
+30.00 end

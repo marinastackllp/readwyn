@@ -1,0 +1,1590 @@
+#[path = "../support/mod.rs"]
+mod support;
+
+use std::fs;
+
+use ryn_api::calls::*;
+use ryn_api::{BookId, ReadOutcome, ReadingStatus, SyncDirection, SyncItem, Timestamp};
+use ryn_fixtures::kobo::{KoboBook, write_device};
+use support::Env;
+
+fn ts(text: &str) -> Timestamp {
+    Timestamp::parse_rfc3339(text).unwrap()
+}
+
+#[test]
+fn no_device_means_none_and_a_clear_error() {
+    let env = Env::new();
+    let lib = env.imported();
+    assert_eq!(env.core.detect_device().unwrap(), None);
+    assert_eq!(env.core.detect_devices().unwrap(), []);
+    assert!(
+        env.core
+            .preview_device_sync(&lib, &env.kobo(), SyncDirection::FromDevice)
+            .is_err()
+    );
+    assert!(env.core.send_to_device(&lib, &[BookId(1)]).is_err());
+}
+
+#[test]
+fn copies_plain_epubs_with_unicode_names() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[]);
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert_eq!(device.mount_point, env.kobo());
+    // The synthetic device's version file names an Elipsa.
+    assert_eq!(device.model.as_deref(), Some("Kobo Elipsa"));
+    assert_eq!(device.firmware.as_deref(), Some("4.38.21908"));
+    assert_eq!(device.art.as_deref(), Some("kobo-387"));
+    env.core
+        .set_device_options(ryn_api::DeviceOptions {
+            convert_to_kepub: false,
+            ..env.core.device_options().unwrap()
+        })
+        .unwrap();
+    let report = env
+        .core
+        .send_to_device(&lib, &[BookId(1), BookId(9)])
+        .unwrap();
+    assert_eq!(report.copied, [BookId(1), BookId(9)]);
+    // The copy is the converted EPUB 3 of the book's file group (the import gave the
+    // EPUB 2 original one).
+    let epub = env.kobo().join("Books/ஜெயமோகன் - அறம்.epub");
+    let detail = env.core.book(&lib, BookId(9)).unwrap();
+    let sent = detail.reading_epub().unwrap();
+    assert!(sent.converted_from.is_some());
+    // The copy has the details of the library in its package document, and every other
+    // entry of the reading EPUB.
+    assert_eq!(
+        support::entries_but_package(&fs::read(&epub).unwrap()),
+        support::entries_but_package(&fs::read(&sent.path).unwrap())
+    );
+    let meta = ryn_formats::read_metadata(&epub, ryn_api::Format::Epub).unwrap();
+    assert_eq!(meta.title.as_deref(), Some(detail.row.title.as_str()));
+    assert!(!env.kobo().join("Books/ஜெயமோகன் - அறம்.kepub.epub").exists());
+    let again = env.core.send_to_device(&lib, &[BookId(9)]).unwrap();
+    assert_eq!(again.already_on_device, [BookId(9)]);
+}
+
+#[test]
+fn device_values_reach_the_library_even_if_older() {
+    let env = Env::new();
+    let lib = env.imported();
+    // Children of Dune: calibre put it on the device; it is now further along.
+    let mut children = KoboBook::new(
+        "Frank Herbert/Children of Dune - Frank Herbert.epub",
+        "Children of Dune",
+        "Frank Herbert",
+    );
+    children.read_status = 1;
+    children.percent_read = 60;
+    children.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    children.time_spent_reading = 9000;
+    children.rating = Some((4, "2024-07-01T09:31:00Z".into()));
+    // The Left Hand of Darkness: the device value is older than the library value. The
+    // direction decides: the library takes it.
+    let mut left = KoboBook::new(
+        "Books/left.epub",
+        "The Left Hand of Darkness",
+        "Ursula K. Le Guin",
+    );
+    left.read_status = 1;
+    left.percent_read = 5;
+    left.date_last_read = Some("2024-04-01T00:00:00Z".into());
+    let mut piranesi = KoboBook::new(
+        "Books/Susanna Clarke - Piranesi.epub",
+        "Piranesi",
+        "Susanna Clarke",
+    );
+    piranesi.read_status = 2;
+    piranesi.date_last_read = Some("2024-08-15T21:00:00Z".into());
+    let stranger = KoboBook::new("Books/stranger.epub", "Stranger", "Nobody");
+    write_device(&env.kobo(), &[children, left, piranesi, stranger]);
+
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let mut books: Vec<BookId> = preview.rows.iter().map(|r| r.book).collect();
+    books.sort();
+    books.dedup();
+    assert_eq!(books, [BookId(2), BookId(4), BookId(7)]);
+    env.sync(&lib, SyncDirection::FromDevice);
+
+    let children = env.core.book(&lib, BookId(2)).unwrap();
+    assert_eq!(children.row.percent_read, Some(60.0));
+    assert_eq!(children.row.last_read, Some(ts("2024-07-01T09:30:00Z")));
+    assert_eq!(children.time_spent_seconds, Some(9000));
+    assert_eq!(children.row.rating, Some(16));
+
+    let left = env.core.book(&lib, BookId(4)).unwrap();
+    assert_eq!(left.row.percent_read, Some(5.0));
+    assert_eq!(left.row.last_read, Some(ts("2024-04-01T00:00:00Z")));
+
+    let piranesi = env.core.book(&lib, BookId(7)).unwrap();
+    assert_eq!(piranesi.row.status, Some(ReadingStatus::Read));
+    assert_eq!(piranesi.row.percent_read, Some(100.0));
+    let read = piranesi.reads.last().unwrap();
+    assert_eq!(read.outcome, ReadOutcome::Finished);
+    assert_eq!(read.finished, Some(ts("2024-08-15T21:00:00Z")));
+
+    // A second sync has nothing to change. The shelves that only the library has stay,
+    // as merging keeps them.
+    let again = env.preview(&lib, SyncDirection::FromDevice);
+    assert!(
+        again
+            .rows
+            .iter()
+            .all(|r| r.action(true) == ryn_api::SyncAction::Keep),
+        "{:?}",
+        again.rows
+    );
+}
+
+fn calibre_entry(lpath: &str, id: i64, title: &str) -> ryn_fixtures::kobo::CalibreDeviceEntry {
+    ryn_fixtures::kobo::CalibreDeviceEntry {
+        lpath: lpath.into(),
+        uuid: Some(format!("00000000-0000-4000-8000-{id:012}")),
+        application_id: Some(id),
+        title: title.into(),
+        authors: vec![],
+    }
+}
+
+#[test]
+fn matches_books_through_calibres_device_list_on_the_device_and_the_card() {
+    let env = Env::new();
+    let lib = env.imported();
+    // The device shows another title than the library; calibre's list maps the path.
+    let mut children = KoboBook::new(
+        "Frank Herbert/Children of Dune - Frank Herbert.epub",
+        "Children of Dune (Dune 3)",
+        "Herbert, Frank",
+    );
+    children.read_status = 1;
+    children.percent_read = 70;
+    children.date_last_read = Some("2024-08-01T10:00:00Z".into());
+    // அறம் is on the SD card.
+    let mut aram = KoboBook::new("jeymooknnn/arrm - jeymooknnn.epub", "arrm", "jeymooknnn");
+    aram.on_card = true;
+    aram.read_status = 1;
+    aram.percent_read = 25;
+    aram.date_last_read = Some("2024-08-02T10:00:00Z".into());
+    aram.time_spent_reading = 1800;
+    write_device(&env.kobo(), &[children, aram]);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Children of Dune - Frank Herbert.epub",
+            2,
+            "Children of Dune",
+        )],
+    );
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.paths.mount_roots[0].join("KOBO SD"),
+        "A",
+        &[calibre_entry("jeymooknnn/arrm - jeymooknnn.epub", 9, "அறம்")],
+    );
+
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let mut books: Vec<BookId> = preview.rows.iter().map(|r| r.book).collect();
+    books.dedup();
+    assert_eq!(books, [BookId(2), BookId(9)]);
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        env.core.book(&lib, BookId(2)).unwrap().row.percent_read,
+        Some(70.0)
+    );
+    let aram = env.core.book(&lib, BookId(9)).unwrap();
+    assert_eq!(aram.row.percent_read, Some(25.0));
+    assert_eq!(aram.time_spent_seconds, Some(1800));
+    assert_eq!(aram.row.status, Some(ReadingStatus::CurrentlyReading));
+}
+
+#[test]
+fn the_reopened_option_keeps_finished_books_finished() {
+    let mut env = Env::new();
+    let lib = env.imported();
+    assert!(
+        !env.core
+            .device_options()
+            .unwrap()
+            .skip_finished_when_reopened
+    );
+    let mut dune = KoboBook::new(
+        "Frank Herbert/Dune - Frank Herbert.epub",
+        "Dune",
+        "Frank Herbert",
+    );
+    dune.read_status = 1;
+    dune.percent_read = 2;
+    dune.date_last_read = Some("2025-01-01T10:00:00Z".into());
+    write_device(&env.kobo(), &[dune]);
+
+    env.core
+        .set_device_options(ryn_api::DeviceOptions {
+            skip_finished_when_reopened: true,
+            ..ryn_api::DeviceOptions::default()
+        })
+        .unwrap();
+    env.restart();
+    assert!(
+        env.core
+            .device_options()
+            .unwrap()
+            .skip_finished_when_reopened
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    let book = env.core.book(&lib, BookId(1)).unwrap();
+    assert_eq!(book.row.percent_read, Some(100.0));
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+
+    env.core
+        .set_device_options(ryn_api::DeviceOptions::default())
+        .unwrap();
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        env.core.book(&lib, BookId(1)).unwrap().row.percent_read,
+        Some(2.0)
+    );
+}
+
+#[test]
+fn lists_the_books_on_the_kobo_with_and_without_a_library_match() {
+    let env = Env::new();
+    let lib = env.imported();
+    assert!(env.core.device_books(&lib).is_err(), "no Kobo is connected");
+    let mut children = KoboBook::new(
+        "Frank Herbert/Children of Dune - Frank Herbert.epub",
+        "Children of Dune",
+        "Frank Herbert",
+    );
+    children.read_status = 1;
+    children.percent_read = 70;
+    let stranger = KoboBook::new("Books/Someone - A Stranger.epub", "A Stranger", "Someone");
+    write_device(&env.kobo(), &[children, stranger]);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Children of Dune - Frank Herbert.epub",
+            2,
+            "Children of Dune",
+        )],
+    );
+    // Copied by the app, not yet imported by the Kobo.
+    env.core.send_to_device(&lib, &[BookId(9)]).unwrap();
+
+    let contents = env.core.device_books(&lib).unwrap();
+    assert_eq!(contents.in_library, [BookId(2), BookId(9)]);
+    assert_eq!(contents.not_in_library.len(), 1);
+    let stranger = &contents.not_in_library[0];
+    assert_eq!(stranger.title, "A Stranger");
+    assert_eq!(stranger.author.as_deref(), Some("Someone"));
+    assert_eq!(stranger.path, "Books/Someone - A Stranger.epub");
+    assert!(stranger.in_device_database);
+    let file = env.kobo().join("Books/Someone - A Stranger.epub");
+    assert_eq!(stranger.size, Some(std::fs::metadata(file).unwrap().len()));
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let before = support::record_count(&data);
+    env.core.device_books(&lib).unwrap();
+    assert_eq!(support::record_count(&data), before);
+}
+
+fn dune_with_highlights() -> KoboBook {
+    let mut dune = KoboBook::new(
+        "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+        "Dune",
+        "Frank Herbert",
+    );
+    dune.read_status = 1;
+    dune.percent_read = 30;
+    dune.chapters = vec![
+        ("ch1.xhtml".into(), Some("Book One".into())),
+        ("ch2.xhtml".into(), None),
+    ];
+    let mut late =
+        ryn_fixtures::kobo::KoboHighlight::new("h-late", "ch2.xhtml", "The spice must flow.", None);
+    late.chapter_progress = 0.1;
+    let early = ryn_fixtures::kobo::KoboHighlight::new(
+        "n-early",
+        "ch1.xhtml",
+        "Fear is the mind-killer.",
+        Some("The litany"),
+    );
+    dune.highlights = vec![late, early];
+    dune
+}
+
+fn kobo_db(env: &Env) -> rusqlite::Connection {
+    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
+}
+
+#[test]
+fn highlights_and_notes_follow_the_kobo() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[dune_with_highlights()]);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+            1,
+            "Dune",
+        )],
+    );
+
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        (
+            report.highlights_added,
+            report.highlights_updated,
+            report.highlights_deleted
+        ),
+        (2, 0, 0)
+    );
+    let notes = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    let ids: Vec<&str> = notes.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(ids, ["n-early", "h-late"]);
+    assert_eq!(notes[0].note.as_deref(), Some("The litany"));
+    assert_eq!(notes[0].chapter_title.as_deref(), Some("Book One"));
+    assert_eq!(notes[1].chapter_title.as_deref(), Some("Book One"));
+
+    let again = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        (
+            again.highlights_added,
+            again.highlights_updated,
+            again.highlights_deleted
+        ),
+        (0, 0, 0)
+    );
+
+    let db = kobo_db(&env);
+    db.execute(
+        "UPDATE Bookmark SET Annotation = 'Edited on the Kobo', DateModified = '2025-05-01T09:00:00Z' WHERE BookmarkID = 'n-early'",
+        [],
+    )
+    .unwrap();
+    db.execute("DELETE FROM Bookmark WHERE BookmarkID = 'h-late'", [])
+        .unwrap();
+    drop(db);
+    let merged = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        (merged.highlights_updated, merged.highlights_deleted),
+        (1, 0)
+    );
+    assert_eq!(env.core.book(&lib, BookId(1)).unwrap().annotations.len(), 2);
+    let changed = env.sync_replacing(&lib);
+    assert_eq!(
+        (
+            changed.highlights_added,
+            changed.highlights_updated,
+            changed.highlights_deleted
+        ),
+        (0, 0, 1)
+    );
+    let notes = env.core.book(&lib, BookId(1)).unwrap().annotations;
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].note.as_deref(), Some("Edited on the Kobo"));
+
+    // A highlight that the Kobo hides counts as deleted too.
+    let db = kobo_db(&env);
+    db.execute(
+        "UPDATE Bookmark SET Hidden = 'true' WHERE BookmarkID = 'n-early'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    env.sync_replacing(&lib);
+    assert!(
+        env.core
+            .book(&lib, BookId(1))
+            .unwrap()
+            .annotations
+            .is_empty()
+    );
+}
+
+#[test]
+fn notes_stay_when_the_whole_book_leaves_the_kobo() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[dune_with_highlights()]);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+            1,
+            "Dune",
+        )],
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(env.core.book(&lib, BookId(1)).unwrap().annotations.len(), 2);
+
+    let db = kobo_db(&env);
+    db.execute("DELETE FROM Bookmark", []).unwrap();
+    db.execute("DELETE FROM content", []).unwrap();
+    drop(db);
+    // Even replacing: the sync covers only the books on the device.
+    let report = env.sync_replacing(&lib);
+    assert_eq!(report.highlights_deleted, 0);
+    assert_eq!(env.core.book(&lib, BookId(1)).unwrap().annotations.len(), 2);
+}
+
+fn dune_kepub_book() -> KoboBook {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![vec![
+        "A beginning is the time. It is delicate.".into(),
+        "I must not fear. Fear is the mind-killer.".into(),
+        "Fear is the mind-killer. It is said twice.".into(),
+    ]];
+    let mut book = KoboBook::new(
+        "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+        "Dune",
+        "Frank Herbert",
+    );
+    book.read_status = 1;
+    book.percent_read = 30;
+    book.opf_folder = Some("OEBPS".into());
+    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    book.chapters = vec![("text/chapter1.xhtml".into(), Some("Book One".into()))];
+    // The same words occur in paragraphs 2 and 3; the span says which one.
+    let mut litany = ryn_fixtures::kobo::KoboHighlight::new(
+        "litany",
+        "text/chapter1.xhtml",
+        "Fear is the mind-killer.",
+        Some("The litany"),
+    );
+    litany.start = Some(("kobo.3.1".into(), 0));
+    litany.end = Some(("kobo.3.1".into(), 24));
+    book.highlights = vec![litany];
+    book
+}
+
+fn kobo_with(env: &Env, book: KoboBook) {
+    write_device(&env.kobo(), &[book]);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+            1,
+            "Dune",
+        )],
+    );
+}
+
+#[test]
+fn sync_captures_the_exact_context_and_keeps_it_without_the_kobo() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_kepub_book());
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.contexts_captured, 1);
+    let context = env.core.book(&lib, BookId(1)).unwrap().annotations[0]
+        .context
+        .clone()
+        .unwrap();
+    assert_eq!(
+        context.before,
+        "I must not fear. Fear is the mind-killer.\n"
+    );
+    assert_eq!(context.after, " It is said twice.");
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    let book = env.core.book(&lib, BookId(1)).unwrap();
+    assert_eq!(book.annotations[0].context.as_ref(), Some(&context));
+}
+
+#[test]
+fn a_later_sync_adds_context_to_highlights_that_have_none() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    let first = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!((first.highlights_added, first.contexts_captured), (1, 0));
+    assert_eq!(
+        env.core.book(&lib, BookId(1)).unwrap().annotations[0].context,
+        None
+    );
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let second = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        (
+            second.highlights_added,
+            second.highlights_updated,
+            second.contexts_captured
+        ),
+        (0, 0, 1)
+    );
+    assert!(
+        env.core.book(&lib, BookId(1)).unwrap().annotations[0]
+            .context
+            .is_some()
+    );
+    let third = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(third.contexts_captured, 0);
+}
+
+/// The review of Device → Readwyn plans the context of a stored highlight. A note that the
+/// reader writes on that highlight while the review is open stays after the apply.
+#[test]
+fn a_note_written_after_the_review_survives_the_capture_of_the_context() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let stored = env.core.book(&lib, BookId(1)).unwrap().annotations[0].clone();
+    assert_eq!(stored.id, "litany");
+    assert_eq!(stored.context, None);
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    env.core
+        .update_highlight(
+            &lib,
+            BookId(1),
+            "litany",
+            &ryn_api::HighlightChange::note(Some(
+                "My own note, written after the review opened".into(),
+            )),
+        )
+        .unwrap();
+    let report = env
+        .core
+        .apply_device_sync(
+            &lib,
+            preview.id,
+            &ryn_api::SyncChoices {
+                merge: true,
+                unchecked: Vec::new(),
+            },
+        )
+        .unwrap();
+    assert_eq!(report.contexts_captured, 1);
+
+    let after = env.core.book(&lib, BookId(1)).unwrap().annotations[0].clone();
+    assert!(after.context.is_some(), "the context comes in");
+    assert_eq!(
+        after.note.as_deref(),
+        Some("My own note, written after the review opened"),
+        "the apply wrote the whole highlight as it was when the review opened (to add \
+         its context), and replaced the note that the reader wrote meanwhile"
+    );
+}
+
+/// A stored highlight that the reader deletes while the review is open does not come
+/// back with the capture of its context.
+#[test]
+fn a_highlight_deleted_after_the_review_stays_deleted() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    env.sync(&lib, SyncDirection::FromDevice);
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    env.core
+        .delete_highlight(&lib, BookId(1), "litany")
+        .unwrap();
+    let report = env
+        .core
+        .apply_device_sync(
+            &lib,
+            preview.id,
+            &ryn_api::SyncChoices {
+                merge: true,
+                unchecked: Vec::new(),
+            },
+        )
+        .unwrap();
+    assert_eq!(report.contexts_captured, 0);
+    assert!(
+        env.core
+            .book(&lib, BookId(1))
+            .unwrap()
+            .annotations
+            .is_empty(),
+        "the capture of the context brought back a deleted highlight"
+    );
+}
+
+#[test]
+fn an_edited_note_keeps_its_context_if_the_book_file_is_gone() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_kepub_book());
+    env.sync(&lib, SyncDirection::FromDevice);
+    std::fs::write(
+        env.kobo()
+            .join("Frank Herbert/Dune - Frank Herbert.kepub.epub"),
+        b"gone",
+    )
+    .unwrap();
+    let db = kobo_db(&env);
+    db.execute(
+        "UPDATE Bookmark SET Annotation = 'Edited', DateModified = '2025-06-01T09:00:00Z' WHERE BookmarkID = 'litany'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_updated, 1);
+    let note = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert_eq!(note.note.as_deref(), Some("Edited"));
+    assert!(note.context.is_some());
+}
+
+/// The KEPUB that Kobo makes from the library's own Dune EPUB, with a highlight in a
+/// chapter where every paragraph has the same words.
+fn library_dune_on_kobo() -> KoboBook {
+    let spec = ryn_fixtures::calibre::standard_books()
+        .into_iter()
+        .find(|b| b.id == 1)
+        .unwrap()
+        .spec;
+    let mut book = KoboBook::new(
+        "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+        "Dune",
+        "Frank Herbert",
+    );
+    book.read_status = 1;
+    book.percent_read = 50;
+    book.opf_folder = Some("OEBPS".into());
+    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    book.chapters = vec![
+        ("text/chapter1.xhtml".into(), Some("Book One".into())),
+        ("text/chapter2.xhtml".into(), Some("Book Two".into())),
+    ];
+    // Paragraph 3 of chapter 2; paragraphs 1 to 30 all read "sand sand sand ...".
+    let mut sand =
+        ryn_fixtures::kobo::KoboHighlight::new("sand", "text/chapter2.xhtml", "sand sand", None);
+    sand.start = Some(("kobo.3.1".into(), 0));
+    sand.end = Some(("kobo.3.1".into(), 9));
+    book.highlights = vec![sand];
+    book
+}
+
+#[test]
+fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, library_dune_on_kobo());
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.contexts_captured, 1);
+    let detail = env.core.book(&lib, BookId(1)).unwrap();
+    let highlight = &detail.annotations[0];
+    let anchor = highlight.anchor.clone().unwrap();
+    assert_eq!(anchor.chapter, "OEBPS/text/chapter2.xhtml");
+    let paragraph = "sand ".repeat(25).trim_end().chars().count();
+    assert_eq!(anchor.start as usize, 2 * (paragraph + 1));
+    let library =
+        ryn_formats::BookText::open(&env.core.book_file(&lib, BookId(1)).unwrap()).unwrap();
+    let chapter = library.chapter(&anchor.chapter).unwrap();
+    assert_eq!(
+        chapter.slice(anchor.start as usize..anchor.end as usize),
+        "sand sand"
+    );
+    let epub = detail
+        .files
+        .iter()
+        .find(|f| f.format == ryn_api::Format::Epub)
+        .unwrap();
+    assert_eq!(anchor.book_hash, epub.content_hash);
+    assert_eq!(anchor.rules, ryn_formats::CANONICAL_RULES);
+    let start = anchor.start as usize;
+    assert_eq!(anchor.before, chapter.slice(start - 32..start));
+    assert_eq!(
+        anchor.after,
+        chapter.slice(anchor.end as usize..anchor.end as usize + 32)
+    );
+    // No page list in the book: the position applied to the page count.
+    let of = detail.page_count.unwrap();
+    let position = highlight.location.as_ref().unwrap().position;
+    let length = |path: &str| library.chapter(path).unwrap().len() + 1;
+    let chapter_one = length("OEBPS/text/chapter1.xhtml");
+    let total = chapter_one + length("OEBPS/text/chapter2.xhtml");
+    let expected = (chapter_one + anchor.start as usize) as f32 / total as f32;
+    assert!((position - expected).abs() < 1e-4);
+    assert_eq!(
+        highlight.page,
+        Some(ryn_api::PageNumber::Estimated {
+            page: (expected as f64 * of as f64).floor() as u32 + 1,
+            of
+        })
+    );
+}
+
+#[test]
+fn highlights_without_a_complete_capture_are_captured_again() {
+    let mut env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, library_dune_on_kobo());
+    env.sync(&lib, SyncDirection::FromDevice);
+    // A record without a complete capture: a context, but no anchor or location.
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let partial = ryn_store::Event::AnnotationSet {
+        book: BookId(1),
+        id: "sand".into(),
+        kind: ryn_api::AnnotationKind::Highlight,
+        text: "sand sand".into(),
+        note: None,
+        chapter_title: Some("Book Two".into()),
+        chapter_index: Some(1),
+        chapter_progress: 0.0,
+        position: String::new(),
+        created: None,
+        modified: None,
+        source: "kobo".into(),
+        color: ryn_api::HighlightColor::Yellow,
+        context: Some(ryn_api::AnnotationContext {
+            before: "partial".into(),
+            after: "partial".into(),
+            notes: Vec::new(),
+        }),
+        anchor: None,
+        location: None,
+    };
+    support::write_records(&data, Timestamp(support::START + 100_000_000), &[partial]);
+    env.restart();
+    let before = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert_eq!(
+        (before.location.as_ref(), before.page.as_ref()),
+        (None, None)
+    );
+
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.contexts_captured, 1);
+    let after = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert!(after.anchor.is_some() && after.page.is_some());
+    assert_ne!(after.context.as_ref().unwrap().before, "partial");
+}
+
+fn dune_in_colours() -> KoboBook {
+    let mut dune = dune_with_highlights();
+    dune.highlights.clear();
+    for (value, text) in [
+        (0, "Yellow on the Kobo."),
+        (1, "Pink on the Kobo."),
+        (2, "Blue on the Kobo."),
+        (3, "Green on the Kobo."),
+    ] {
+        let mut h =
+            ryn_fixtures::kobo::KoboHighlight::new(&format!("c{value}"), "ch1.xhtml", text, None);
+        h.color = value;
+        h.chapter_progress = 0.1 * value as f64;
+        dune.highlights.push(h);
+    }
+    dune
+}
+
+fn colours(env: &Env, lib: &ryn_api::LibraryId) -> Vec<(String, ryn_api::HighlightColor)> {
+    let mut found: Vec<(String, ryn_api::HighlightColor)> = env
+        .core
+        .book(lib, BookId(1))
+        .unwrap()
+        .annotations
+        .into_iter()
+        .map(|a| (a.id, a.color))
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
+#[test]
+fn the_sync_stores_the_colour_of_each_kobo_highlight() {
+    use ryn_api::HighlightColor::*;
+    let mut env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_in_colours());
+    env.sync(&lib, SyncDirection::FromDevice);
+    let expected = vec![
+        ("c0".to_owned(), Yellow),
+        ("c1".to_owned(), Pink),
+        ("c2".to_owned(), Blue),
+        ("c3".to_owned(), Green),
+    ];
+    assert_eq!(colours(&env, &lib), expected);
+    // The log holds the colours: a cache rebuilt from the log has them too. The cache goes
+    // after the restart, while no core holds its files open (Windows refuses to remove an
+    // open file).
+    env.restart();
+    fs::remove_dir_all(&env.paths.cache_root).unwrap();
+    assert_eq!(colours(&env, &lib), expected);
+    let db = kobo_db(&env);
+    db.execute(
+        "UPDATE Bookmark SET Color = 3, DateModified = '2025-07-01T09:00:00Z' WHERE BookmarkID = 'c1'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_updated, 1);
+    assert_eq!(colours(&env, &lib)[1], ("c1".to_owned(), Green));
+}
+
+#[test]
+fn readwyn_to_device_corrects_the_date_of_a_highlight_on_the_kobo() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_with_highlights());
+    env.sync(&lib, SyncDirection::FromDevice);
+    let library_date = env
+        .core
+        .book(&lib, BookId(1))
+        .unwrap()
+        .annotations
+        .into_iter()
+        .find(|a| a.id == "h-late")
+        .unwrap()
+        .modified
+        .unwrap();
+    // The Kobo has the time of an earlier sync as the date of the highlight.
+    let db = kobo_db(&env);
+    db.execute(
+        "UPDATE Bookmark SET DateModified = '2026-10-18T09:00:00Z' WHERE BookmarkID = 'h-late'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let highlight_items = |direction| -> Vec<SyncItem> {
+        env.preview(&lib, direction)
+            .rows
+            .into_iter()
+            .map(|r| r.item)
+            .filter(|i| {
+                matches!(
+                    i,
+                    SyncItem::AddHighlight { .. }
+                        | SyncItem::UpdateHighlight { .. }
+                        | SyncItem::UpdateHighlightDate { .. }
+                        | SyncItem::TargetOnlyHighlight { .. }
+                )
+            })
+            .collect()
+    };
+    assert_eq!(highlight_items(SyncDirection::FromDevice), []);
+    assert_eq!(
+        highlight_items(SyncDirection::ToDevice),
+        [SyncItem::UpdateHighlightDate {
+            text: "The spice must flow.".into(),
+            from: Some(ts("2026-10-18T09:00:00Z")),
+            to: library_date,
+        }]
+    );
+    let report = env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(report.highlights_updated, 1);
+    let (date, note): (String, Option<String>) = kobo_db(&env)
+        .query_row(
+            "SELECT DateModified, Annotation FROM Bookmark WHERE BookmarkID = 'h-late'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(date, ryn_device::modified_text(library_date));
+    assert_eq!(note, None);
+    assert_eq!(highlight_items(SyncDirection::ToDevice), []);
+}
+
+#[test]
+fn a_colour_that_the_mac_changed_goes_to_the_device() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_in_colours());
+    env.sync(&lib, SyncDirection::FromDevice);
+    env.core
+        .update_highlight(
+            &lib,
+            BookId(1),
+            "c1",
+            &ryn_api::HighlightChange::both(None, ryn_api::HighlightColor::Blue),
+        )
+        .unwrap();
+    env.sync(&lib, SyncDirection::ToDevice);
+    let device_colour: i64 = kobo_db(&env)
+        .query_row(
+            "SELECT Color FROM Bookmark WHERE BookmarkID = 'c1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(device_colour, 2, "blue");
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        colours(&env, &lib)[1],
+        ("c1".to_owned(), ryn_api::HighlightColor::Blue)
+    );
+}
+
+#[test]
+fn sending_converts_an_epub_to_kepub_if_the_option_is_on() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[]);
+    assert!(env.core.device_options().unwrap().convert_to_kepub);
+    let report = env.core.send_to_device(&lib, &[BookId(7)]).unwrap();
+    assert_eq!(report.copied, [BookId(7)]);
+    let kepub = env
+        .kobo()
+        .join("Books/Susanna Clarke - Piranesi.kepub.epub");
+    assert!(kepub.is_file());
+    assert!(
+        !env.kobo()
+            .join("Books/Susanna Clarke - Piranesi.epub")
+            .exists()
+    );
+    let device = ryn_formats::BookText::open(&kepub).unwrap();
+    let library =
+        ryn_formats::BookText::open(&env.core.book_file(&lib, BookId(7)).unwrap()).unwrap();
+    let chapter = "OEBPS/text/chapter1.xhtml";
+    assert_eq!(
+        device.chapter(chapter).unwrap().text(),
+        library.chapter(chapter).unwrap().text()
+    );
+    assert!(
+        device
+            .chapter(chapter)
+            .unwrap()
+            .element("kobo.2.1")
+            .is_some()
+    );
+    let again = env.core.send_to_device(&lib, &[BookId(7)]).unwrap();
+    assert_eq!(again.already_on_device, [BookId(7)]);
+}
+
+fn log_text(env: &Env) -> String {
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let mut text = String::new();
+    let mut stack = vec![data.join("log")];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                text.push_str(&fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    text
+}
+
+#[test]
+fn the_first_sync_gives_the_device_an_id_and_registers_it() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[dune_with_highlights()]);
+    let device = env.core.detect_devices().unwrap().remove(0);
+    assert_eq!(device.id, None);
+    assert_eq!(env.core.device_books(&lib).unwrap().registered, None);
+    env.preview(&lib, SyncDirection::FromDevice);
+    assert!(!env.kobo().join(".readwyn").exists());
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let id = fs::read_to_string(env.kobo().join(".readwyn/device-id")).unwrap();
+    let id = id.trim();
+    assert_eq!(
+        env.core.detect_devices().unwrap()[0].id.as_deref(),
+        Some(id)
+    );
+    let registered = env.core.device_books(&lib).unwrap().registered.unwrap();
+    assert_eq!(registered.key, format!("kobo:{id}"));
+    assert_eq!(registered.model.as_deref(), Some("Kobo Elipsa"));
+    assert_eq!(registered.volume, "KOBOeReader");
+    let log = log_text(&env);
+    assert!(log.contains(&format!(r#""type":"device_registered","key":"kobo:{id}""#)));
+    assert!(log.contains(&format!(r#""device":"kobo:{id}""#)));
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(
+        fs::read_to_string(env.kobo().join(".readwyn/device-id"))
+            .unwrap()
+            .trim(),
+        id
+    );
+    assert_eq!(log_text(&env).matches("device_registered").count(), 1);
+}
+
+/// A `.readwyn/device-id` that holds no ID that this version reads (a newer version wrote
+/// it, or it is damaged) stays as it is: the preview of a sync and a send fail with the
+/// message of the file, and nothing writes to the device or registers it.
+#[test]
+fn a_device_id_that_does_not_parse_stays() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[dune_with_highlights()]);
+    let file = env.kobo().join(".readwyn/device-id");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let damaged = b"kobo-v2:7f3a9c\n";
+    fs::write(&file, damaged).unwrap();
+    let message = ryn_text::text!("core-device-id-unreadable");
+
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &env.kobo(), SyncDirection::FromDevice)
+        .unwrap_err();
+    let send = env.core.send_to_device(&lib, &[BookId(1)]).unwrap_err();
+
+    assert_eq!(preview.message, message);
+    assert_eq!(send.message, message);
+    assert_eq!(fs::read(&file).unwrap(), damaged);
+    assert_eq!(env.core.device_books(&lib).unwrap().registered, None);
+    assert!(!log_text(&env).contains("device_registered"));
+}
+
+#[test]
+fn a_factory_reset_device_is_a_new_device() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[dune_with_highlights()]);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let first = env.core.detect_devices().unwrap()[0].id.clone().unwrap();
+    fs::remove_dir_all(env.kobo().join(".readwyn")).unwrap();
+    env.sync(&lib, SyncDirection::FromDevice);
+    let second = env.core.detect_devices().unwrap()[0].id.clone().unwrap();
+    assert_ne!(first, second);
+    let log = log_text(&env);
+    assert_eq!(log.matches("device_registered").count(), 2);
+    assert!(log.contains(&format!(r#""device":"kobo:{first}""#)));
+    assert_eq!(
+        env.core.device_books(&lib).unwrap().registered.unwrap().key,
+        format!("kobo:{second}")
+    );
+}
+
+#[test]
+fn sending_books_gives_the_device_its_id_and_records_paths_under_its_key() {
+    let env = Env::new();
+    let lib = env.imported();
+    write_device(&env.kobo(), &[]);
+    env.core.send_to_device(&lib, &[BookId(9)]).unwrap();
+    let id = env.core.detect_devices().unwrap()[0].id.clone().unwrap();
+    let log = log_text(&env);
+    assert!(log.contains(&format!(r#""type":"device_registered","key":"kobo:{id}""#)));
+    assert!(
+        log.contains(&format!(r#""book":9,"device":"kobo:{id}""#)),
+        "{log}"
+    );
+    assert!(!log.contains(r#""device":"kobo","#));
+}
+
+#[test]
+fn a_book_never_opened_on_the_device_is_unread_there() {
+    let env = Env::new();
+    let lib = env.imported();
+    let emma = KoboBook::new("Books/emma.epub", "Emma", "Jane Austen");
+    write_device(&env.kobo(), &[emma]);
+    env.core
+        .set_status(&lib, BookId(3), Some(ReadingStatus::ToRead))
+        .unwrap();
+    let book = env.core.book(&lib, BookId(3)).unwrap();
+    assert_eq!(book.row.title, "Emma");
+    for direction in [SyncDirection::ToDevice, SyncDirection::FromDevice] {
+        let preview = env.preview(&lib, direction);
+        assert!(
+            preview.rows.iter().all(|r| r.book != BookId(3)),
+            "{direction:?}: {:?}",
+            preview.rows
+        );
+    }
+    env.core
+        .set_status(&lib, BookId(3), Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    env.sync(&lib, SyncDirection::ToDevice);
+    let status: i64 = kobo_db(&env)
+        .query_row(
+            "SELECT ReadStatus FROM content WHERE ContentType = 6",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, 1);
+    let again = env.preview(&lib, SyncDirection::ToDevice);
+    assert!(again.rows.is_empty(), "{:?}", again.rows);
+}
+
+/// Dune on a Kobo whose database has the layout `layout`, with calibre's device list.
+fn kobo_at(env: &Env, book: KoboBook, layout: &ryn_fixtures::kobo::KoboLayout) {
+    ryn_fixtures::kobo::write_device_at(&env.kobo(), &[book], layout);
+    ryn_fixtures::kobo::write_calibre_device_files(
+        &env.kobo(),
+        "main",
+        &[calibre_entry(
+            "Frank Herbert/Dune - Frank Herbert.kepub.epub",
+            1,
+            "Dune",
+        )],
+    );
+}
+
+/// `docs/devices/kobo.md`, "Supported database versions": a Kobo whose database Readwyn does not
+/// know lists each part of Readwyn → Device with the reason, the review has no rows to
+/// the device, and the apply writes nothing. Device → Readwyn still works.
+#[test]
+fn a_kobo_with_an_unknown_database_takes_nothing_and_names_the_reason() {
+    use ryn_api::DeviceFeature as F;
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_at(
+        &env,
+        dune_with_highlights(),
+        &ryn_fixtures::kobo::KoboLayout::new(124),
+    );
+    let device = env.core.detect_device().unwrap().unwrap();
+    let reason = |feature| {
+        device
+            .unavailable
+            .iter()
+            .find(|u| u.feature == feature)
+            .map(|u| u.reason.clone())
+    };
+    for feature in [
+        F::ProgressToDevice,
+        F::ReadingToDevice,
+        F::HighlightsToDevice,
+        F::CollectionsToDevice,
+    ] {
+        let reason = reason(feature).unwrap_or_else(|| panic!("{feature:?}"));
+        assert!(reason.contains("older than 3.19"), "{feature:?}: {reason}");
+    }
+    assert!(
+        reason(F::MyWords).is_some(),
+        "no WordList before version 133"
+    );
+    assert!(
+        reason(F::HighlightColors).is_some(),
+        "no Color before version 175"
+    );
+    assert!(
+        reason(F::TimeSpent).is_some(),
+        "no TimeSpentReading before version 126"
+    );
+
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_added, 2);
+    env.core
+        .set_status(&lib, BookId(1), Some(ReadingStatus::Read))
+        .unwrap();
+    env.core
+        .update_highlight(
+            &lib,
+            BookId(1),
+            "h-late",
+            &ryn_api::HighlightChange::both(
+                Some("A note from the Mac.".into()),
+                ryn_api::HighlightColor::Yellow,
+            ),
+        )
+        .unwrap();
+    env.core
+        .set_shelf(&lib, BookId(1), "Classics", true)
+        .unwrap();
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    assert!(preview.rows.is_empty(), "{:?}", preview.rows);
+    let database = env.kobo().join(".kobo/KoboReader.sqlite");
+    let before = fs::read(&database).unwrap();
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(fs::read(&database).unwrap(), before);
+    assert!(!env.paths.app_support.join("kobo-backups").exists());
+}
+
+/// A Kobo of the 4.38 line (database version 174) has no `Bookmark.Color`: its
+/// highlights change no colour in the library.
+#[test]
+fn a_kobo_without_highlight_colours_changes_no_colour_in_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_at(
+        &env,
+        dune_in_colours(),
+        &ryn_fixtures::kobo::KoboLayout::new(174),
+    );
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert!(
+        device
+            .unavailable
+            .iter()
+            .any(|u| u.feature == ryn_api::DeviceFeature::HighlightColors)
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    env.core
+        .update_highlight(
+            &lib,
+            BookId(1),
+            "c1",
+            &ryn_api::HighlightChange::both(None, ryn_api::HighlightColor::Blue),
+        )
+        .unwrap();
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert!(
+        !preview
+            .rows
+            .iter()
+            .any(|r| matches!(r.item, SyncItem::UpdateHighlight { .. })),
+        "{:?}",
+        preview.rows
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(colours(&env, &lib)[1].1, ryn_api::HighlightColor::Blue);
+}
+
+/// Piranesi as a KEPUB on a Kobo mounted at `mount`, whose database has the layout
+/// `layout`. With `highlight`, the Kobo has one highlight of that ID on the second
+/// sentence of the first paragraph, in that Kobo colour (`Color`: 2 is blue).
+fn piranesi_at(
+    mount: &std::path::Path,
+    highlight: Option<(&str, i64)>,
+    layout: &ryn_fixtures::kobo::KoboLayout,
+) {
+    let spec = ryn_fixtures::calibre::standard_books()
+        .into_iter()
+        .find(|b| b.id == 7)
+        .unwrap()
+        .spec;
+    let mut book = KoboBook::new(
+        "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
+        "Piranesi",
+        "Susanna Clarke",
+    );
+    book.read_status = 1;
+    book.opf_folder = Some("OEBPS".into());
+    book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    book.chapters = vec![
+        ("text/chapter1.xhtml".into(), Some("The First Hall".into())),
+        (
+            "text/chapter2.xhtml".into(),
+            Some("The Drowned Halls".into()),
+        ),
+    ];
+    if let Some((id, color)) = highlight {
+        let spans = ryn_fixtures::books::kepub_spans(&spec.chapters[0]);
+        let (span, text) = spans[0][1].clone();
+        let text = text.trim_end().to_owned();
+        let mut row =
+            ryn_fixtures::kobo::KoboHighlight::new(id, "text/chapter1.xhtml", &text, None);
+        row.start = Some((span.clone(), 0));
+        row.end = Some((span, text.chars().count() as u32));
+        row.color = color;
+        book.highlights = vec![row];
+    }
+    ryn_fixtures::kobo::write_device_at(mount, &[book], layout);
+}
+
+/// A blue highlight from a colour Kobo goes to an older Kobo without the `Color` column.
+/// Device → Readwyn with the older Kobo keeps blue in the library.
+#[test]
+fn an_older_kobo_keeps_the_colour_that_a_colour_kobo_gave_a_highlight() {
+    let env = Env::new();
+    let lib = env.imported();
+    let colour = env.paths.mount_roots[0].join("KoboColour");
+    let older = env.paths.mount_roots[0].join("KoboOlder");
+    piranesi_at(
+        &colour,
+        Some(("from-the-colour-kobo", 2)),
+        &ryn_fixtures::kobo::KoboLayout::owners_libra_colour(),
+    );
+    // Database version 163: no `Type` and no `Color` column in `Bookmark`.
+    piranesi_at(&older, None, &ryn_fixtures::kobo::KoboLayout::new(163));
+    let colour_of = |env: &Env| {
+        env.core
+            .book(&lib, BookId(7))
+            .unwrap()
+            .annotations
+            .into_iter()
+            .find(|a| a.id == "from-the-colour-kobo")
+            .expect("the library has the highlight")
+            .color
+    };
+
+    env.sync_at(&lib, &colour, SyncDirection::FromDevice);
+    assert_eq!(colour_of(&env), ryn_api::HighlightColor::Blue);
+    let report = env.sync_at(&lib, &older, SyncDirection::ToDevice);
+    assert!(report.highlights_added >= 1, "{report:?}");
+    env.sync_at(&lib, &older, SyncDirection::FromDevice);
+    assert_eq!(
+        colour_of(&env),
+        ryn_api::HighlightColor::Blue,
+        "Device → Readwyn with a Kobo that has no `Color` column turned the library's \
+         blue highlight yellow"
+    );
+}
+
+/// A book on the Kobo with the title of a library book, but by another author, is
+/// another book: the sync gives the library book none of its values, and "Send to
+/// device" of the library book does not write over it.
+#[test]
+fn a_kobo_book_of_the_same_title_by_another_author_is_another_book() {
+    const EMMA: BookId = BookId(3);
+    const OTHER: &str = "Books/Alexander McCall Smith - Emma.kepub.epub";
+    const OTHER_BYTES: &[u8] = b"the KEPUB of Emma: A Modern Retelling, by Alexander McCall Smith";
+    let env = Env::new();
+    let lib = env.imported();
+    let austen = env.core.book(&lib, EMMA).unwrap();
+    assert_eq!(austen.row.title, "Emma", "precondition");
+    assert_eq!(austen.row.authors, ["Jane Austen"], "precondition");
+    let mut other = KoboBook::new(OTHER, "Emma", "Alexander McCall Smith");
+    other.read_status = 2;
+    other.percent_read = 100;
+    other.date_last_read = Some("2025-02-01T20:00:00Z".into());
+    other.file = Some(OTHER_BYTES.to_vec());
+    write_device(&env.kobo(), &[other]);
+
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let rows_of_austen: Vec<String> = preview
+        .rows
+        .iter()
+        .filter(|r| r.book == EMMA)
+        .map(|r| format!("{:?}", r.item))
+        .collect();
+    env.sync(&lib, SyncDirection::FromDevice);
+    env.core.send_to_device(&lib, &[EMMA]).unwrap();
+
+    assert_eq!(
+        fs::read(env.kobo().join(OTHER)).unwrap(),
+        OTHER_BYTES,
+        "sending Jane Austen's Emma wrote over Alexander McCall Smith's Emma on the Kobo"
+    );
+    assert!(
+        rows_of_austen.is_empty(),
+        "the sync gave Jane Austen's Emma the reading state of Alexander McCall Smith's \
+         Emma: {rows_of_austen:?}"
+    );
+}
+
+/// A matched title of the same author still matches when the Kobo gives the author in
+/// the order "Last, First".
+#[test]
+fn a_kobo_book_matches_its_author_in_the_order_last_first() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut emma = KoboBook::new("Books/Emma.kepub.epub", "Emma", "Austen, Jane");
+    emma.read_status = 1;
+    emma.percent_read = 40;
+    write_device(&env.kobo(), &[emma]);
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert!(
+        preview.rows.iter().any(|r| r.book == BookId(3)),
+        "{:?}",
+        preview.rows
+    );
+}
+
+/// The reader's own PDF edition of a book: the only copy of this file is on the device.
+const OWN_PDF: &[u8] = b"%PDF-1.4\n% The reader's own PDF edition of Dune.\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+
+/// A sync matches a PDF on the Kobo to the library's Dune and records its path. "Send to
+/// device" of Dune, an EPUB, writes a new file and keeps the PDF.
+#[test]
+fn send_to_a_kobo_does_not_write_the_epub_over_a_pdf_of_the_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut dune = KoboBook::new("Books/Dune.pdf", "Dune", "Frank Herbert");
+    dune.file = Some(OWN_PDF.to_vec());
+    write_device(&env.kobo(), &[dune]);
+    let pdf = env.kobo().join("Books/Dune.pdf");
+    env.sync(&lib, SyncDirection::FromDevice);
+
+    for convert_to_kepub in [false, true] {
+        let options = ryn_api::DeviceOptions {
+            convert_to_kepub,
+            ..ryn_api::DeviceOptions::default()
+        };
+        let report = env
+            .core
+            .send_to_device_at(&lib, &[BookId(1)], &env.kobo(), &options)
+            .unwrap();
+        assert!(
+            report.skipped.is_empty(),
+            "the send must not fail: {report:?}"
+        );
+        assert_eq!(
+            fs::read(&pdf).unwrap(),
+            OWN_PDF,
+            "Send to device (KEPUB {convert_to_kepub}) wrote over Books/Dune.pdf, the \
+             recorded path of the book"
+        );
+    }
+}
+
+/// A Kobo keeps the collections `Wishlist` and `ReadingList` for itself: a library shelf
+/// of such a name stays out of Readwyn → Device, with the reason.
+#[test]
+fn a_shelf_with_the_name_of_a_kobo_system_collection_stays_in_readwyn() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, dune_with_highlights());
+    for shelf in ["ReadingList", "Classics"] {
+        env.core.set_shelf(&lib, BookId(1), shelf, true).unwrap();
+    }
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    let shelves: Vec<&SyncItem> = preview
+        .rows
+        .iter()
+        .map(|r| &r.item)
+        .filter(|i| matches!(i, SyncItem::AddShelf { .. }))
+        .collect();
+    let classics = SyncItem::AddShelf {
+        shelf: "Classics".into(),
+    };
+    assert!(shelves.contains(&&classics), "{shelves:?}");
+    assert!(
+        !shelves
+            .iter()
+            .any(|s| matches!(s, SyncItem::AddShelf { shelf } if shelf == "ReadingList")),
+        "{shelves:?}"
+    );
+    let left_out: Vec<(ryn_api::LeftOutKind, Option<&str>)> = preview
+        .left_out_rows
+        .iter()
+        .map(|r| (r.kind, r.text.as_deref()))
+        .collect();
+    assert_eq!(
+        left_out,
+        [(ryn_api::LeftOutKind::Shelf, Some("ReadingList"))]
+    );
+    assert!(preview.left_out_rows[0].reason.contains("ReadingList"));
+    env.sync(&lib, SyncDirection::ToDevice);
+    let names: Vec<String> = kobo_db(&env)
+        .prepare("SELECT Name FROM Shelf ORDER BY Name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(names.contains(&"Classics".to_owned()), "{names:?}");
+    assert!(!names.iter().any(|n| n == "ReadingList"), "{names:?}");
+}
+
+/// A Kobo-made Tolino of firmware 5.x works through the Kobo code. It has its model name,
+/// and the drawing of the Kobo with the same hardware (`docs/devices/kobo.md`).
+#[test]
+fn a_tolino_has_its_model_name_and_the_drawing_of_its_kobo() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_at(
+        &env,
+        dune_with_highlights(),
+        &ryn_fixtures::kobo::KoboLayout::new(220),
+    );
+    fs::write(
+        env.kobo().join(".kobo/version"),
+        "N0000000000000,4.9.77,5.18.279364,4.9.77,4.9.77,00000000-0000-0000-0000-000000000690\n",
+    )
+    .unwrap();
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert_eq!(device.model.as_deref(), Some("Tolino Vision Color"));
+    assert_eq!(device.firmware.as_deref(), Some("5.18.279364"));
+    assert_eq!(device.art.as_deref(), Some("kobo-390"));
+    assert_eq!(device.unavailable, []);
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_added, 2);
+    env.core
+        .set_status(&lib, BookId(1), Some(ReadingStatus::Read))
+        .unwrap();
+    env.sync(&lib, SyncDirection::ToDevice);
+    let status: i64 = kobo_db(&env)
+        .query_row(
+            "SELECT ReadStatus FROM content WHERE ContentType = 6",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, 2);
+}
+
+#[test]
+fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
+    const CHILDREN: BookId = BookId(2);
+    const EPUB_PATH: &str = "Books/Frank Herbert - Children of Dune.epub";
+    const KEPUB_PATH: &str = "Books/Frank Herbert - Children of Dune.kepub.epub";
+    const KEPUB_HIGHLIGHT: &str = "He who controls the spice controls the universe.";
+    let convert_to_kepub = |env: &Env, on: bool| {
+        env.core
+            .set_device_options(ryn_api::DeviceOptions {
+                convert_to_kepub: on,
+                ..env.core.device_options().unwrap()
+            })
+            .unwrap();
+    };
+    let env = Env::new();
+    let lib = env.imported();
+    // The Kobo after it added both files: the EPUB of the first send, read to 20 % long
+    // ago, and the KEPUB of the second send, which the reader reads now (70 %, with a
+    // highlight).
+    let mut old = KoboBook::new(EPUB_PATH, "Children of Dune", "Frank Herbert");
+    old.read_status = 1;
+    old.percent_read = 20;
+    old.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    let mut current = KoboBook::new(KEPUB_PATH, "Children of Dune", "Frank Herbert");
+    current.read_status = 1;
+    current.percent_read = 70;
+    current.date_last_read = Some("2024-09-01T09:30:00Z".into());
+    current.chapters = vec![("ch1.xhtml".into(), None)];
+    current.highlights = vec![ryn_fixtures::kobo::KoboHighlight::new(
+        "made-in-the-kepub",
+        "ch1.xhtml",
+        KEPUB_HIGHLIGHT,
+        None,
+    )];
+    write_device(&env.kobo(), &[old, current]);
+    // The two sends write the two files: a file at the default path that the library
+    // does not record is the file of another book, and a send does not write over it.
+    for path in [EPUB_PATH, KEPUB_PATH] {
+        std::fs::remove_file(env.kobo().join(path)).unwrap();
+    }
+
+    // The first send with "Convert EPUB to KEPUB" off, the second with it on.
+    convert_to_kepub(&env, false);
+    let first = env.core.send_to_device(&lib, &[CHILDREN]).unwrap();
+    assert_eq!(first.copied, [CHILDREN], "{first:?}");
+    convert_to_kepub(&env, true);
+    let second = env.core.send_to_device(&lib, &[CHILDREN]).unwrap();
+    assert_eq!(second.copied, [CHILDREN], "{second:?}");
+    let recorded: Vec<String> = env
+        .core
+        .book_device_paths(&lib, CHILDREN)
+        .unwrap()
+        .into_iter()
+        .map(|(_, path, _)| path)
+        .collect();
+    assert_eq!(recorded, [KEPUB_PATH], "the log records the KEPUB");
+
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let progress_to: Vec<&str> = preview
+        .rows
+        .iter()
+        .filter(|r| r.book == CHILDREN)
+        .filter_map(|r| match &r.item {
+            SyncItem::Field {
+                field: ryn_api::SyncField::Progress,
+                to,
+                ..
+            } => Some(to.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        progress_to.len() == 1 && progress_to[0].starts_with("70%"),
+        "the progress comes from the old EPUB copy, not from the KEPUB that the log \
+         records: {progress_to:?}"
+    );
+    assert!(
+        preview.rows.iter().any(|r| matches!(
+            &r.item,
+            SyncItem::AddHighlight { text, .. } if text == KEPUB_HIGHLIGHT
+        )),
+        "the highlight of the recorded KEPUB is not in the review: {:?}",
+        preview.rows
+    );
+}

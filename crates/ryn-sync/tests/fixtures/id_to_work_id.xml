@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GoodreadsResponse>
+  <Request>
+    <authentication>true</authentication>
+      <key><![CDATA[test-key]]></key>
+    <method><![CDATA[book_id_to_work_id]]></method>
+  </Request>
+  <work-ids>
+    <item>7050</item>
+    <item></item>
+    <item>7051</item>
+</work-ids>
+
+</GoodreadsResponse>

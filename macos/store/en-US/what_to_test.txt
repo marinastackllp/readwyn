@@ -1,0 +1,12 @@
+Please try what you do with your books every day:
+
+• Add books by dragging files onto the window, or import your calibre library.
+• Read a book: turn pages, highlight, add notes, look up words, and listen with a voice.
+• Edit the details of books, and use Clean up to find duplicates and missing covers.
+• Connect a Kobo, a Kindle, or a Tolino over USB and sync. The sync is experimental. Readwyn backs up the files of the e-reader before each write, and Settings › E-readers restores a backup.
+• Turn on Readwyn server in Settings › Other devices to open your libraries on another Mac.
+• Use readwyn-cli in Terminal (Settings › Libraries › Command line).
+
+Known issues: https://readwyn.com/support/
+
+To send feedback, take a screenshot in TestFlight, or write to contact@marinastackllp.com with the version of Readwyn, the version of macOS, and the steps that you took.

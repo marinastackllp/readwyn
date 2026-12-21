@@ -1,0 +1,65 @@
+[package]
+name = "ryn-render3d"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+ryn-parse.workspace = true
+# The places where a title of Japanese or Chinese breaks (`ryn_text::line_break`).
+ryn-text.workspace = true
+# Writes the offscreen images (Image::save_png) for screenshots.
+png.workspace = true
+
+# The renderer is part of the UI layer. It has no GPUI dependency and no business logic.
+# The Metal crates have the versions that GPUI uses (vendor/gpui/Cargo.toml).
+[target.'cfg(target_os = "macos")'.dependencies]
+metal.workspace = true
+core-video.workspace = true
+core-foundation.workspace = true
+# Core Text and Core Graphics draw the spine titles (src/spine.rs), as in GPUI.
+core-text.workspace = true
+core-graphics.workspace = true
+foreign-types.workspace = true
+objc.workspace = true
+# The completion handler of a command buffer: the GPU time of a frame (src/quality.rs).
+block.workspace = true
+
+# The renderer of the other systems (Linux): wgpu over Vulkan, with the shaders in WGSL
+# (shaders/wgsl, docs/engine/render3d.md, "Linux"). wgpu 25 shares naga 25 with GPUI's renderer of
+# Linux. cosmic-text (with swash) and tiny-skia draw the spine titles, as the page pictures
+# of crates/ryn-ui/src/reader/snapshot/linux.rs.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+wgpu = { version = "25.0.2", default-features = false, features = ["wgsl", "vulkan"] }
+# The version of GPUI (through `postage`), so that the app builds one pollster.
+pollster = "0.2.5"
+cosmic-text.workspace = true
+tiny-skia.workspace = true
+
+# DirectX 12 first on Windows, then Vulkan (docs/engine/render3d.md, "Windows"): Snapdragon PCs
+# have no Vulkan driver.
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "25.0.2", default-features = false, features = ["wgsl", "vulkan", "dx12"] }
+
+# The unit tests of src/spine_cosmic.rs run on macOS too: they compare its drawing with the
+# drawing of Core Text (src/spine.rs).
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+cosmic-text.workspace = true
+tiny-skia.workspace = true
+
+# The CPU time of a thread in tests/render.rs on Windows.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+# The skip of the tests that the paravirtual GPU of a VM cannot run (tests/frame_commands.rs,
+# tests/grade.rs; docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+# Parses and validates the WGSL shaders of the renderer of Linux on every system
+# (tests/wgsl.rs). naga 25 is the version of wgpu 25.
+naga = { version = "25.0.1", features = ["wgsl-in"] }
+
+[lints]
+workspace = true

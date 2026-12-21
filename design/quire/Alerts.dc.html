@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Confirmations</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+</style>
+</helmet>
+<div class="desk light" style="align-items: center; background: #b9bec7; min-height: 100vh;">
+  <div style="display: flex; gap: 32px; flex-wrap: wrap; justify-content: center; align-items: flex-start;">
+    <div class="alert" role="alertdialog" aria-label="Remove Middlemarch">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Remove “Middlemarch” from Home library?</b>
+      <span class="sm muted">Its files, 14 highlights and your review go too. The copy on your Kobo stays. The toast after the removal offers Undo for a few seconds. Then you can’t bring it back. Its data leaves the disk when you free the space of the library.</span>
+      <div class="acts"><a class="btn" href="Library.dc.html" style="color: var(--negative); font-weight: 600;">Remove book</a><a class="btn" href="Book.dc.html">Cancel</a></div>
+    </div>
+    <div class="alert" role="alertdialog" aria-label="Discard changes">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Discard 2 changes?</b>
+      <span class="sm muted">The title and the published date go back to what they were.</span>
+      <div class="acts"><a class="btn btn-primary" href="EditDetails.dc.html">Keep editing</a><a class="btn" href="Book.dc.html">Discard changes</a></div>
+    </div>
+    <div class="alert" role="alertdialog" aria-label="Remove a device">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Remove “Living room iMac”?</b>
+      <span class="sm muted">It can’t open these libraries until it pairs again. What it saved stays here.</span>
+      <div class="acts"><a class="btn" href="SettingsMacs.dc.html" style="color: var(--negative); font-weight: 600;">Remove device</a><a class="btn" href="SettingsMacs.dc.html">Cancel</a></div>
+    </div>
+    <div class="alert" role="alertdialog" aria-label="Device still syncing">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">Readwyn is still writing to the Kobo</b>
+      <span class="sm muted">Wait for the sync to finish before you unplug it, or the device may lose its highlights.</span>
+      <div class="acts"><a class="btn btn-primary" href="Sync.dc.html">Wait</a><a class="btn" href="Sync.dc.html">Stop and eject</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1400,"height":400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

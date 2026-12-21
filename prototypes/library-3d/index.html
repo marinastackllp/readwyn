@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readwyn library 3D prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Literata:opsz,wght@7..72,500;7..72,600&family=Cormorant+Garamond:wght@600;700&family=Libre+Baskerville:wght@700&family=Oswald:wght@500&family=Playfair+Display:wght@700&family=Josefin+Sans:wght@600&family=DM+Serif+Display&display=block" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/src/index.js"
+  }
+}
+</script>
+<style>
+  :root {
+    --ink: #0d1017; --ink-2: #5b6270; --line: #e7e9ed; --panel: #ffffff;
+    --accent: #2f5bff; --accent-hi: #2449e0; --on-accent: #ffffff;
+    --sh-pop: 0 18px 40px -12px rgba(13,16,23,.28), 0 0 0 1px rgba(13,16,23,.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d21; font-family: Geist, system-ui, sans-serif; color: var(--ink); }
+  canvas#view { display: block; width: 100vw; height: 100vh; }
+  .hud { position: fixed; pointer-events: none; }
+  #crosshair { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,.92); box-shadow: 0 0 2px rgba(0,0,0,.6); }
+  #crosshair::before { left: 8px; top: 2px; width: 2px; height: 14px; }
+  #crosshair::after { left: 2px; top: 8px; width: 14px; height: 2px; }
+  #hover { left: 50%; top: calc(50% + 22px); transform: translateX(-50%); font-size: 13px; font-weight: 500; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); white-space: nowrap; }
+  #bar { left: 16px; top: 16px; display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+  .seg { display: flex; background: rgba(255,255,255,.88); border-radius: 9px; padding: 3px; box-shadow: var(--sh-pop); backdrop-filter: blur(10px); }
+  .seg button { border: 0; background: transparent; font: 500 13px Geist, sans-serif; padding: 6px 11px; border-radius: 7px; color: var(--ink-2); cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(13,16,23,.12); }
+  #info { font: 500 12px Geist, sans-serif; color: #fff; background: rgba(13,16,23,.55); padding: 5px 8px; border-radius: 7px; }
+  #info:empty { display: none; }
+  #fps { font: 500 12px Geist, ui-monospace, monospace; color: #fff; background: rgba(13,16,23,.55); padding: 5px 8px; border-radius: 7px; min-width: 64px; text-align: center; }
+  #help { left: 16px; bottom: 16px; font-size: 12px; color: rgba(255,255,255,.9); text-shadow: 0 1px 2px rgba(0,0,0,.6); line-height: 1.6; }
+  #help b { font-weight: 600; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(13,16,23,.35); backdrop-filter: blur(3px); }
+  #start .card { background: var(--panel); border-radius: 14px; padding: 26px 28px; width: min(440px, calc(100vw - 32px)); box-shadow: var(--sh-pop); }
+  #start h1 { font: 600 20px Geist, sans-serif; margin: 0 0 4px; }
+  #start p { margin: 0 0 14px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+  #start table { font-size: 13px; border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+  #start td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #start td:first-child { color: var(--ink-2); width: 46%; }
+  .btn { border: 0; background: var(--accent); color: var(--on-accent); font: 600 14px Geist, sans-serif; padding: 9px 16px; border-radius: 9px; cursor: pointer; }
+  .btn:hover { background: var(--accent-hi); }
+  .btn.quiet { background: #eff1f4; color: var(--ink); }
+  #status { margin-top: 10px; font-size: 13px; color: var(--ink-2); min-height: 18px; }
+  #panel { right: 20px; top: 50%; transform: translateY(-50%); width: 300px; background: var(--panel); border-radius: 14px; box-shadow: var(--sh-pop); padding: 18px; pointer-events: auto; display: none; }
+  #panel.on { display: block; }
+  #panel .kicker { font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+  #panel h2 { font: 600 18px Literata, Georgia, serif; margin: 0 0 4px; line-height: 1.3; }
+  #panel .author { font-size: 14px; color: var(--ink-2); margin-bottom: 14px; }
+  #panel dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; font-size: 13px; margin: 0 0 16px; }
+  #panel dt { color: var(--ink-2); }
+  #panel dd { margin: 0; }
+  #panel .progress { height: 4px; background: #eceef2; border-radius: 2px; overflow: hidden; margin-top: 4px; }
+  #panel .progress i { display: block; height: 100%; background: var(--accent); }
+  #panel .row { display: flex; gap: 8px; }
+  #panel .note { font-size: 12px; color: var(--ink-2); margin-top: 8px; min-height: 16px; }
+  #search { left: 50%; top: 18px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); pointer-events: auto; display: none; }
+  #search.on { display: block; }
+  #search input { width: 100%; font: 500 15px Geist, sans-serif; padding: 11px 14px; border-radius: 11px; border: 1px solid #d3d7de; box-shadow: var(--sh-pop); outline: none; }
+  #search input:focus { border-color: var(--accent); }
+  #results { margin-top: 6px; background: var(--panel); border-radius: 11px; box-shadow: var(--sh-pop); overflow: hidden; }
+  #results div { padding: 8px 14px; font-size: 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #results div span { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+  #results div.on, #results div:hover { background: #ebf0ff; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="crosshair" class="hud"></div>
+<div id="hover" class="hud"></div>
+<div id="bar" class="hud">
+  <div class="seg"><button data-scene="nook">Reading nook</button><button data-scene="home">Home library</button><button data-scene="gallery">Gallery</button><button data-scene="hall">Grand hall</button></div>
+  <div class="seg"><button data-scheme="light">Day</button><button data-scheme="dark">Dusk</button></div>
+  <div id="fps">– fps</div>
+  <div id="info"></div>
+</div>
+<div id="help" class="hud"><b>W A S D</b> walk · <b>← →</b> turn · <b>mouse</b> look · <b>Space</b> jump · <b>Shift</b> faster · <b>click</b> take a book or follow a sign · <b>/</b> search · <b>Esc</b> release</div>
+<div id="search" class="hud"><input id="q" placeholder="Search a title, then press Return" autocomplete="off" spellcheck="false"><div id="results"></div></div>
+<div id="panel" class="hud">
+  <div class="kicker" id="p-kicker"></div>
+  <h2 id="p-title"></h2>
+  <div class="author" id="p-author"></div>
+  <dl id="p-facts"></dl>
+  <div class="row"><button class="btn" id="p-open">Open in Readwyn</button><button class="btn quiet" id="p-back">Put back</button></div>
+  <div class="note" id="p-note"></div>
+</div>
+<div id="start">
+  <div class="card">
+    <h1>Enter the library</h1>
+    <p>A prototype of the 3D library of Readwyn. Walk through the room and take a book from the shelf.</p>
+    <table>
+      <tr><td>W, A, S, D, ↑ ↓</td><td>Walk</td></tr>
+      <tr><td>← →</td><td>Turn</td></tr>
+      <tr><td>Mouse</td><td>Look (click to lock, Esc to release)</td></tr>
+      <tr><td>Space · Shift</td><td>Jump · walk faster</td></tr>
+      <tr><td>Click on a book</td><td>Take the book out</td></tr>
+      <tr><td>/</td><td>Search a title</td></tr>
+    </table>
+    <button class="btn" id="enter" disabled>Loading…</button>
+    <div id="status"></div>
+  </div>
+</div>
+<script type="module" src="./src/main.js" onerror="document.getElementById('status').textContent = 'The scripts did not load. Reload the page.'"></script>
+<script>
+  // A module that fails to load inside the import graph does not fire onerror on the tag.
+  setTimeout(() => { if (!window.__ready && !document.getElementById('status').textContent) document.getElementById('status').textContent = 'Still loading. If this stays, reload the page.'; }, 20000);
+</script>
+</body>
+</html>

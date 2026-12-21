@@ -1,0 +1,16 @@
+[package]
+name = "ryn-cli-launcher"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Windows package ships it next to `readwyn.exe`, and the deb and rpm packages ship it as
+# `/usr/bin/readwyn-cli` (`docs/engine/cli.md`, "The program"). macOS has a link to `readwyn` instead.
+# It uses only the standard library: it adds a few hundred KB, not the app.
+[[bin]]
+name = "readwyn-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true

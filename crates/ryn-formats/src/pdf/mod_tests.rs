@@ -1,0 +1,65 @@
+use super::*;
+
+#[test]
+fn splits_author_fields() {
+    assert_eq!(
+        split_authors("A, B & C; D and E"),
+        ["A", "B", "C", "D", "E"]
+    );
+    assert_eq!(split_authors("Ann AND Bob"), ["Ann", "Bob"]);
+    assert_eq!(split_authors("Alexander Andersen"), ["Alexander Andersen"]);
+    assert_eq!(split_authors("ஜெயமோகன்"), ["ஜெயமோகன்"]);
+    assert_eq!(split_authors(" , "), Vec::<String>::new());
+    assert_eq!(
+        split_authors("Ann and Bob, Ann AND Cy and and Dee"),
+        ["Ann", "Bob", "Cy", "and Dee"]
+    );
+}
+
+#[test]
+fn a_title_loses_the_tex_code_that_a_tool_left_in_it() {
+    let title = |t: &str| title_without_tex(t.to_owned());
+    let plays = "American Dramatists: 1856 {protect edef U00{U00 }let enc@update";
+    assert_eq!(title(plays).as_deref(), Some("American Dramatists: 1856"));
+    assert_eq!(
+        title(r"The Elements \texorpdfstring{x}{y}").as_deref(),
+        Some("The Elements")
+    );
+    assert_eq!(title(r"\relax"), None);
+    // A plain title stays as it is, also with braces or an address alone.
+    assert_eq!(
+        title("Sets {and} Logic").as_deref(),
+        Some("Sets {and} Logic")
+    );
+    assert_eq!(
+        title("Mail me@example.com").as_deref(),
+        Some("Mail me@example.com")
+    );
+    assert_eq!(title("C:\\ 2 Ways").as_deref(), Some("C:\\ 2 Ways"));
+}
+
+#[test]
+fn the_metadata_of_a_pdf_has_no_tex_code_in_the_title() {
+    let pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n\
+        2 0 obj << /Title (Plays: 1856 {protect edef U00{U00 }let enc@update) >> endobj\n\
+        trailer << /Root 1 0 R /Info 2 0 R >>\n%%EOF\n";
+    let meta = read_metadata_bytes(pdf).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("Plays: 1856"));
+}
+
+#[test]
+fn an_author_in_the_form_last_first_is_one_author() {
+    assert_eq!(split_authors("Austen, Jane"), ["Jane Austen"]);
+    assert_eq!(split_authors("Austen, Jane, 1775-1817"), ["Jane Austen"]);
+    assert_eq!(split_authors("Jane Austen, 1775-"), ["Jane Austen"]);
+    // More than one word before the comma, or another separator: more authors.
+    assert_eq!(
+        split_authors("Ursula K. Le Guin, Second Author"),
+        ["Ursula K. Le Guin", "Second Author"]
+    );
+    assert_eq!(
+        split_authors("Austen, Jane & Bob"),
+        ["Austen", "Jane", "Bob"]
+    );
+    assert_eq!(split_authors("Ann, Bob, Cy"), ["Ann", "Bob", "Cy"]);
+}

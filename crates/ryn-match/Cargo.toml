@@ -1,0 +1,28 @@
+[package]
+name = "ryn-match"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The warning of an EPUB check that fails (`files`).
+log.workspace = true
+ryn-api.workspace = true
+ryn-text.workspace = true
+ryn-store.workspace = true
+# The checks of an EPUB, the text of a book file, and the size of a cover (`files`).
+ryn-formats.workspace = true
+# The store error of a fact that the cache does not keep (`files`).
+ryn-host.workspace = true
+# The hash of a run of words of the text fingerprint (`print`).
+ryn-hash.workspace = true
+# The folding of titles and authors (`names`).
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+# The files of the tests of the reads of a file (`files`).
+tempfile.workspace = true
+
+[lints]
+workspace = true

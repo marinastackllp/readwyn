@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Literata-Medium" />}}{% endblock fonts %}
+{% block head %}<title>Page not found · Readwyn</title>
+<meta name="description" content="This page does not exist.">
+<meta name="robots" content="noindex">{% endblock head %}
+{% block ld %}{% endblock ld %}
+{% block main %}
+<section class="title-page dl-title" aria-labelledby="title">
+<h1 id="title">Page not found</h1>
+<div class="actions">
+<a class="btn btn-primary" href="/">What Readwyn does</a>
+<a class="btn" href="/download/">Download</a>
+</div>
+</section>
+{% endblock main %}

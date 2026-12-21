@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pair a device · the code</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.code{font-family:Geist,"Helvetica Neue",sans-serif;font-size:44px;line-height:52px;font-weight:600;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" style="min-height: 640px;" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Other devices</span></div>
+      <nav class="ptabs" aria-hidden="true"><span class="pt">Appearance</span><span class="pt">Language</span><span class="pt">Reading</span><span class="pt">Libraries</span><span class="pt">E-readers</span><span class="pt">Reading services</span><span class="pt on">Other devices</span></nav>
+    </div>
+    <div class="scrim" style="position: absolute; top: 0; border-radius: 12px; padding-top: 40px;">
+      <div class="sheet" style="width: 520px; overflow: visible;" role="dialog" aria-modal="true" aria-label="Pair a device">
+        <div class="sh-h" style="border-radius: 14px 14px 0 0;"><div class="tx"><span class="sh-t">Pair a device</span><span class="sm muted">On the other device, open Readwyn › Settings › Other devices, choose Another device, type the address, and click Connect. Then type the code.</span></div></div>
+        <div class="sh-b" style="gap: 18px;">
+          <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px 16px; align-items: center;">
+            <span class="sm muted">Address</span>
+            <div style="display: flex; align-items: center; gap: 8px;"><b class="tnum" style="font-size: 17px; font-weight: 600;">192.168.1.20:7313</b><button class="btn btn-sm btn-plain">Copy</button></div>
+            <span class="sm muted">Code</span>
+            <div style="display: flex; flex-direction: column;"><span class="code">482 913</span><span class="sm muted">Works once, for the next 10 minutes, also after you click Done.</span></div>
+            <span class="sm muted">Access</span>
+            <div style="position: relative;">
+              <button class="btn" style="border-color: var(--ink-2);" aria-expanded="true">Read<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+              <div class="menu" style="position: absolute; left: 0; top: 38px; width: 340px; z-index: 6;" role="menu">
+                <button class="mi" role="menuitemradio"><span class="tx"><span>Guest</span><span class="sub">Read books. Nothing is saved; every book opens privately.</span></span></button>
+                <button class="mi hl" role="menuitemradio" aria-checked="true"><span class="tx"><span>Read</span><span class="sub">Also keep progress, highlights, notes and My Words, keep books offline and sync a Kobo.</span></span><svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+                <button class="mi" role="menuitemradio"><span class="tx"><span>Admin</span><span class="sub">Everything, also adding and removing books, editing details, libraries and these settings.</span><span class="sub" style="display: flex; align-items: flex-start; gap: 5px; margin-top: 3px; color: var(--warn); opacity: 1; font-weight: 500;"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px;"><path d="M8 2L14.5 13.5h-13z"/><path d="M8 6.5v3M8 11.6v.1" stroke-linecap="round"/></svg>Only for a device you own. It can delete books and libraries for every device.</span></span></button>
+              </div>
+            </div>
+          </div>
+          <div style="height: 120px;"></div>
+        </div>
+        <div class="sh-f" style="border-radius: 0 0 14px 14px;"><span class="sm muted">Waiting for the other device…</span><span class="grow"></span><a class="btn btn-primary" href="SettingsMacs.dc.html">Done</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

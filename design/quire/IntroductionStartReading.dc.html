@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introduction · slide 6 with books</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Slide 6 of the introduction when the library has books: at the first run of a library that already has books,
+     and when Help › Readwyn Introduction opens the slides over a library with books. Introduction.dc.html gives the
+     template and slide 6 in an empty library ("Go to my library"). Here the last button is "Start reading": it
+     closes the introduction and shows the library. The sentence and the picture are the same as in an empty
+     library. Slide 6 has no "Skip": the last button closes. Escape closes too. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.win{min-height:800px;height:800px;overflow:hidden}
+.pic{background:var(--well);border-bottom:1px solid var(--line);padding:28px 32px 0;display:flex;justify-content:center;height:262px;overflow:hidden}
+.shot{width:100%;height:260px;background:var(--win);border-radius:12px 12px 0 0;box-shadow:0 0 0 1px var(--line),0 12px 30px -14px rgba(13,16,23,.3);overflow:hidden}
+.say{margin:0;padding:24px 32px 28px;font-size:18px;line-height:27px;font-weight:500;letter-spacing:-.01em}
+.place{display:flex;align-items:center;gap:10px}
+.dots{display:flex;gap:5px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ctrl-line)}
+.dots i.on{background:var(--accent-line,var(--accent))}
+.way{display:flex;align-items:center;gap:16px;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--win);color:var(--ink)}
+.way .ic{width:40px;height:40px;border-radius:10px;background:var(--well);color:var(--ink-2);display:grid;place-items:center;flex:none}
+.way .tx{flex:1;display:flex;flex-direction:column;min-width:0}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <span class="grow"></span>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div class="body">
+      <div class="grid">
+        <div class="tile"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div><div class="bar"><i style="width: 22%;"></i></div><b>Middlemarch</b><span class="au">George Eliot</span></div>
+        <div class="tile"><div class="cover"><img src="/_blob/0000f742168d09e111a122597f799205" alt=""></div><div class="bar"><i style="width: 62%;"></i></div><b>Tomorrow, and Tomorrow, and Tomorrow</b><span class="au">Gabrielle Zevin</span></div>
+        <div class="tile"><div class="cover"><img src="/_blob/a85168fdd9dcfd63cdc01e1ed7807c93" alt=""></div><div class="bar"><i style="width: 41%;"></i></div><b>பொன்னியின் செல்வன்</b><span class="au">Kalki Krishnamurthy</span></div>
+        <div class="tile"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></div><b>Persuasion</b><span class="au">Jane Austen</span></div>
+        <div class="tile"><div class="cover"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></div><b>Piranesi</b><span class="au">Susanna Clarke</span></div>
+        <div class="tile"><div class="cover"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></div><b>Klara and the Sun</b><span class="au">Kazuo Ishiguro</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 560px;" role="dialog" aria-modal="true" aria-label="Readwyn introduction, 6 of 6">
+      <div class="pic"><div class="shot" aria-hidden="true" style="padding: 24px 24px; display: flex; flex-direction: column; gap: 10px;"><span style="font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px;">Welcome to Readwyn</span>
+        <span class="way pic-mark"><span class="ic" style="background: var(--accent); color: var(--on-accent);"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></span><span class="tx"><b style="font-weight: 600;">Add books</b><span class="sm muted">EPUB, MOBI, AZW3, PDF and OEB files, and CBZ, CB7 and CBT comics.</span></span></span>
+        <span class="way"><span class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7"/><path d="M2.5 13.5h11"/></svg></span><span class="tx"><b style="font-weight: 600;">Import from calibre</b><span class="sm muted">Copy your calibre library once.</span></span></span>
+      </div></div>
+      <p class="say">Start with “Add books”, or “Import from calibre” to copy your calibre library.</p>
+      <div class="sh-f"><span class="place"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></span><span class="sm muted tnum">6 of 6</span></span><span class="grow"></span><button class="btn" title="Back · ←">Back</button><a class="btn btn-primary" href="Library.dc.html" title="Start reading · →">Start reading</a></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

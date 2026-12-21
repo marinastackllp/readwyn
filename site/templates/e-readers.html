@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{#- The support list of the e-readers (docs/website/site.md, "Pages"): for each Kobo, Tolino, and
+    Kindle firmware line, what Readwyn does, with the states "Supported", "Unconfirmed", and
+    "Not supported", in the columns "<device> → Readwyn" and "Readwyn → <device>". The data is
+    site/data/e-readers.toml. It shows the lists of docs/devices/kobo.md and
+    docs/devices/kindle.md ("Support by firmware"), and each claim comes from them: if a
+    support list changes, change the page in the same commit. Each family is a card: a switch of its firmware lines (radio
+    buttons, no script), and for each line one table of what goes each way. Without CSS, every
+    line shows, one after the other. -#}
+{%- block head -%}
+{{<head title={page.title} description={page.description} url={current_url} />}}
+{%- endblock head -%}
+{% block skip %}<a class="skip" href="#text">Skip to the text</a>{% endblock skip %}
+{% block main %}
+{%- set er = load_data(path="data/e-readers.toml") -%}
+<article class="post er-page" aria-labelledby="title">
+<header class="title-page post-title">
+<h1 id="title">{{ page.extra.heading }}</h1>
+<p class="byline">Updated <time datetime="{{ page.date }}">{{ page.date | date(format="%-d %B %Y") }}</time></p>
+</header>
+<div class="post-body" id="text">
+{{ page.content | safe }}
+</div>
+
+<nav class="er-jump" aria-label="E-readers">
+{%- for f in er.family %}<a href="#{{ f.id }}">{{ f.name }}</a>{% endfor %}
+</nav>
+
+{%- for f in er.family %}
+{%- set fid = f.id %}
+<section class="er-fam" id="{{ f.id }}" aria-labelledby="{{ f.id }}-h">
+<h2 id="{{ f.id }}-h">{{ f.name }}</h2>
+<p class="er-intro">{{ f.intro }}</p>
+
+<div class="er-card">
+<p class="er-q" id="{{ f.id }}-q">Which firmware does your {{ f.device }} run?</p>
+{%- for l in f.lines %}
+<input type="radio" class="er-r" name="fw-{{ fid }}" id="{{ fid }}-{{ loop.index0 }}"{% if loop.first %} checked{% endif %}>
+{%- endfor %}
+<div class="er-seg" role="presentation">
+{%- for l in f.lines %}<label for="{{ fid }}-{{ loop.index0 }}">{{ l.name }}</label>{% endfor %}
+</div>
+
+<div class="er-panels">
+{%- for l in f.lines %}
+{%- set li = loop.index0 %}
+<div class="er-panel">
+<p class="er-fw">{{ l.fw }}</p>
+<table class="er-t">
+<caption class="vh">{{ f.name }}, {{ l.name }}: what goes each way</caption>
+<thead><tr><th scope="col"><span class="vh">What</span></th><th scope="col">{{ f.device }} <span class="er-arrow" role="img" aria-label="to">{{<er_arrow />}}</span> Readwyn</th><th scope="col">Readwyn <span class="er-arrow" role="img" aria-label="to">{{<er_arrow />}}</span> {{ f.device }}</th></tr></thead>
+<tbody>
+{%- for r in f.rows %}
+<tr><th scope="row">{{ r.what }}</th><td>{{<er_cell c={r.in[li]} />}}</td><td>{{<er_cell c={r.out[li]} />}}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endfor %}
+</div>
+
+<div class="er-always">
+<p class="er-al-h">On every firmware</p>
+<ul>{% for a in f.always %}<li>{{<er_cell c="yes" />}}{{ a }}</li>{% endfor %}</ul>
+</div>
+</div>
+
+<details class="er-notes">
+<summary>Good to know</summary>
+<ul>{% for n in f.notes %}<li>{{ n }}</li>{% endfor %}</ul>
+</details>
+</section>
+{%- endfor %}
+
+<section class="er-fam er-legend" aria-label="What the marks mean">
+<ul>
+<li>{{<er_cell c="yes" />}}<span><b>Supported.</b> Readwyn does it, and our tests check it with files in the form that this firmware writes.</span></li>
+<li>{{<er_cell c="unc" />}}<span><b>Unconfirmed.</b> Readwyn does it, but no test or device of that firmware has confirmed it yet.</span></li>
+<li>{{<er_cell c="no" />}}<span><b>Not supported.</b> Readwyn does not do it, and the Sync screen tells you why.</span></li>
+</ul>
+<p>If your e-reader or its firmware is not on this page, or something does not work as this page says, <a href="/support/">write to us</a>.</p>
+</section>
+</article>
+{% endblock main %}
+
+{#- One cell: a mark and its words. c is "yes", "no", "unc", or "na", with an optional note after a
+    colon. -#}
+{% component er_cell(c) %}
+{%- set parts = c | split(pat=":") -%}
+{%- set k = parts | first -%}
+{%- if k == "yes" -%}<span class="er-c yes"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>{% if parts | length > 1 %}<span class="er-w">{{ parts | last }}</span>{% else %}<span class="vh">Yes</span>{% endif %}</span>
+{%- elif k == "unc" -%}<span class="er-c unc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/></svg><span class="er-w">Unconfirmed{% if parts | length > 1 %}, {{ parts | last }}{% endif %}</span></span>
+{%- elif k == "no" -%}<span class="er-c no"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 8h7"/></svg><span class="vh">No</span></span>
+{%- else -%}<span class="er-c na"><span class="er-w">Does not apply</span></span>
+{%- endif -%}
+{% endcomponent er_cell %}
+
+{% component er_arrow() %}<svg width="14" height="10" viewBox="0 0 14 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 5h11M8.5 1.5L12 5 8.5 8.5"/></svg>{% endcomponent er_arrow %}

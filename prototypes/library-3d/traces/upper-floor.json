@@ -1,0 +1,16 @@
+{"name": "upper-floor", "about": "Runs along the gallery of the first floor, strafes along its railing, and walks into a book room of the first floor.", "scenes": ["hall:60000"], "start": "gallery1",
+ "do": [
+  {"press": ["KeyW", "ShiftLeft"]},
+  {"wait": 3.0},
+  {"press": ["KeyD"]},
+  {"wait": 2.0},
+  {"release": "all"},
+  {"wait": 0.3},
+  {"walkTo": "door0f1", "run": true},
+  {"walkTo": "room0f1"},
+  {"wait": 0.3},
+  {"turn": 180, "over": 0.5},
+  {"walkTo": "door0f1"},
+  {"wait": 0.4}
+ ]
+}

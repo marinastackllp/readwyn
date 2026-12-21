@@ -1,0 +1,300 @@
+//! The limits of one PDF conversion: the images that decode at one time and the images
+//! that get a file, the search of the block of a link, the chapter starts, and the title
+//! that each chapter repeats.
+
+use std::time::Duration;
+
+use super::*;
+
+/// A PDF of the objects `(id, body)`, where a body that holds a stream gives its own
+/// `stream` and `endstream` keywords, with object 1 as the catalog.
+fn pdf(objects: &[(usize, String)], info: Option<usize>) -> Vec<u8> {
+    let mut out = b"%PDF-1.4\n".to_vec();
+    for (id, body) in objects {
+        out.extend_from_slice(format!("{id} 0 obj\n{body}\nendobj\n").as_bytes());
+    }
+    let info = info
+        .map(|id| format!(" /Info {id} 0 R"))
+        .unwrap_or_default();
+    out.extend_from_slice(format!("trailer\n<< /Root 1 0 R{info} >>\n%%EOF\n").as_bytes());
+    out
+}
+
+fn stream(dict: &str, data: &str) -> String {
+    format!(
+        "<< {dict} /Length {} >>\nstream\n{data}\nendstream",
+        data.len()
+    )
+}
+
+const FONT: &str =
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+
+#[test]
+fn image_runs_keep_the_declared_pixels_of_a_run_within_the_limit() {
+    let big = MAX_RUN_PIXELS;
+    let costs = [big, big, 1, 1, big / 2, big / 2, big / 2];
+    let runs: Vec<Vec<u64>> = image_runs(&costs, |&c| c)
+        .into_iter()
+        .map(<[u64]>::to_vec)
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            vec![big],
+            vec![big],
+            vec![1, 1, big / 2],
+            vec![big / 2, big / 2]
+        ]
+    );
+    // An image over the limit decodes alone, and a run holds at most `IMAGE_RUN` images.
+    let over = [big * 2, 0];
+    let runs = image_runs(&over, |&c| c);
+    assert_eq!(runs.len(), 2);
+    let small = vec![1u64; IMAGE_RUN * 2 + 1];
+    let sizes: Vec<usize> = image_runs(&small, |&c| c).iter().map(|r| r.len()).collect();
+    assert_eq!(sizes, [IMAGE_RUN, IMAGE_RUN, 1]);
+}
+
+fn block(page: usize, top: f64) -> Block {
+    Block {
+        kind: Kind::Paragraph,
+        lines: Vec::new(),
+        page,
+        top,
+    }
+}
+
+/// The block at a destination by a scan of every block: the rule that the index keeps.
+fn scanned(blocks: &[Block], destination: &Destination) -> Option<usize> {
+    let on_page: Vec<usize> = (0..blocks.len())
+        .filter(|&i| blocks[i].page == destination.page)
+        .collect();
+    let next_page = || (0..blocks.len()).find(|&i| blocks[i].page > destination.page);
+    if let Some(top) = destination.top {
+        let below = on_page
+            .iter()
+            .copied()
+            .find(|&i| blocks[i].top >= top - 1.0);
+        return below.or_else(next_page);
+    }
+    on_page.first().copied().or_else(next_page)
+}
+
+#[test]
+fn block_index_finds_the_block_that_a_scan_finds() {
+    // The pages of the blocks are not in order, and the bottoms of a page go up and down.
+    let blocks = [
+        block(2, 100.0),
+        block(0, 50.0),
+        block(2, 400.0),
+        block(2, 200.0),
+        block(5, 10.0),
+        block(1, f64::NAN),
+        block(1, 300.0),
+        block(4, 700.0),
+    ];
+    let index = BlockIndex::new(&blocks);
+    for page in 0..8 {
+        for top in [
+            None,
+            Some(0.0),
+            Some(150.0),
+            Some(301.0),
+            Some(401.0),
+            Some(f64::NAN),
+        ] {
+            let destination = Destination { page, top };
+            assert_eq!(
+                index.block_at(&destination),
+                scanned(&blocks, &destination),
+                "page {page}, top {top:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sec_block_search_of_many_links_is_fast() {
+    // 100,000 blocks and 500,000 links to the last page (the limit of the links of the
+    // PDF reader). A scan of every block for each link takes 5 x 10^10 steps.
+    // The CPU time (`ryn_test_rules::cpu`): the work took 0.33 s under nextest on
+    // 2026-12-18, so the budget is about ten times that.
+    // A scan of every block for each link takes many times the budget.
+    let found = ryn_test_rules::cpu::within(
+        Duration::from_secs(4),
+        "500,000 searches for the block of a link",
+        || {
+            let blocks: Vec<Block> = (0..100_000).map(|i| block(i / 5, 100.0)).collect();
+            let index = BlockIndex::new(&blocks);
+            let destination = Destination {
+                page: 19_999,
+                top: Some(900.0),
+            };
+            (0..500_000)
+                .filter(|_| index.block_at(&destination).is_some())
+                .count()
+        },
+    );
+    assert_eq!(found, 0);
+}
+
+#[test]
+fn many_chapter_starts_make_at_most_the_chapter_limit() {
+    let starts: HashSet<usize> = (0..MAX_CHAPTERS * 50 + 7).map(|i| i * 3).collect();
+    let thinned = thin_starts(starts);
+    assert!(thinned.len() <= MAX_CHAPTERS);
+    assert!(thinned.len() >= MAX_CHAPTERS / 2);
+    assert!(thinned.contains(&0));
+    let few: HashSet<usize> = (0..10).collect();
+    assert_eq!(thin_starts(few.clone()), few);
+}
+
+#[test]
+fn sec_long_title_is_cut_in_each_chapter() {
+    // 40 pages that each start with a heading, and a title of 1 MiB. (A hostile file has
+    // 300 pages: 300 MiB of copies of the title.)
+    let pages = 40;
+    let title = "Z".repeat(1024 * 1024);
+    let kids: String = (0..pages).map(|k| format!("{} 0 R ", 100 + k)).collect();
+    let mut objects = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
+        (
+            2,
+            format!("<< /Type /Pages /Count {pages} /Kids [{kids}] >>"),
+        ),
+        (3, FONT.to_owned()),
+        (4, format!("<< /Title (Zoo Book {title}) >>")),
+        (7, "<< /Font << /F1 3 0 R >> >>".to_owned()),
+    ];
+    for k in 0..pages {
+        let content = format!(
+            "BT /F1 24 Tf 72 740 Td (Chapter {k} of the Zoo) Tj ET\n\
+             BT /F1 12 Tf 14 TL 72 690 Td (The body text of page {k} runs on here.) Tj T* \
+             (The last line of the page.) Tj ET"
+        );
+        objects.push((
+            100 + k,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 7 0 R \
+                 /Contents {} 0 R >>",
+                200 + k
+            ),
+        ));
+        objects.push((200 + k, stream("", &content)));
+    }
+    let converted = convert(&pdf(&objects, Some(4))).unwrap();
+    let chapters = &converted.book.chapters;
+    assert!(chapters.len() > 1, "{} chapters", chapters.len());
+    let cap = head_cap(chapters.len());
+    for chapter in chapters {
+        assert!(
+            chapter.doc.title.len() <= cap,
+            "a chapter repeats a title of {} bytes",
+            chapter.doc.title.len()
+        );
+    }
+}
+
+#[test]
+fn sec_images_of_one_conversion_get_at_most_the_file_limit() {
+    // Two pages draw `MAX_IMAGE_FILES + 10` different images of one pixel.
+    let images = MAX_IMAGE_FILES + 10;
+    let first = 1000;
+    let mut objects = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
+        (
+            2,
+            "<< /Type /Pages /Count 2 /Kids [10 0 R 11 0 R] >>".to_owned(),
+        ),
+        (3, FONT.to_owned()),
+    ];
+    let half = images.div_ceil(2);
+    for (page, range) in [(0, 0..half), (1, half..images)] {
+        let names: String = range
+            .clone()
+            .map(|i| format!("/I{i} {} 0 R ", first + i))
+            .collect();
+        let mut content =
+            String::from("BT /F1 12 Tf 72 720 Td (words that a reader can search) Tj ET\n");
+        for i in range {
+            content.push_str(&format!("q 1 0 0 1 72 72 cm /I{i} Do Q\n"));
+        }
+        objects.push((
+            10 + page,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font \
+                 << /F1 3 0 R >> /XObject << {names}>> >> /Contents {} 0 R >>",
+                20 + page
+            ),
+        ));
+        objects.push((20 + page, stream("", &content)));
+    }
+    for i in 0..images {
+        objects.push((
+            first + i,
+            stream(
+                "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray \
+                 /BitsPerComponent 8",
+                "x",
+            ),
+        ));
+    }
+    let converted = convert(&pdf(&objects, None)).unwrap();
+    let files = converted
+        .book
+        .resources
+        .iter()
+        .filter(|r| r.path.starts_with("images/"))
+        .count();
+    assert_eq!(files, MAX_IMAGE_FILES);
+    let notes = converted
+        .notes
+        .iter()
+        .filter(|n| {
+            matches!(
+                n,
+                ryn_api::conversion::ConversionNote::ImagesOverLimit { .. }
+            )
+        })
+        .count();
+    assert_eq!(notes, 1, "{:?}", converted.notes);
+}
+
+/// A catalog `/Lang` that is a path and an
+/// attribute is no language. The converted book keeps no language, so neither the
+/// package nor a chapter repeats the path.
+#[test]
+fn sec_a_lang_that_is_no_language_code_is_left_out() {
+    let content = "BT /F1 12 Tf 14 TL 72 720 Td (Zoo Book, a page of the zoo.) Tj T* \
+                   (The words that a reader can search.) Tj ET";
+    let objects = vec![
+        (
+            1,
+            "<< /Type /Catalog /Pages 2 0 R \
+             /Lang (../../../../../../etc/passwd\" onload=\"x) >>"
+                .to_owned(),
+        ),
+        (2, "<< /Type /Pages /Kids [5 0 R] /Count 1 >>".to_owned()),
+        (3, FONT.to_owned()),
+        (4, "<< /Title (Zoo Book) /Author (Zoo Author) >>".to_owned()),
+        (
+            5,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
+             /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>"
+                .to_owned(),
+        ),
+        (6, stream("", content)),
+    ];
+    let converted = convert(&pdf(&objects, Some(4))).unwrap();
+    let metadata = &converted.book.metadata;
+    assert_eq!(metadata.lang, None);
+    assert!(
+        metadata.dc.iter().all(|dc| dc.name != "language"),
+        "{:?}",
+        metadata.dc
+    );
+    for chapter in &converted.book.chapters {
+        assert_eq!(chapter.doc.lang, None);
+    }
+}

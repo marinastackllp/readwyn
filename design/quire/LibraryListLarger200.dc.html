@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library · List, Larger text 200 %</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- "Larger text" at 200 %: LibraryList.dc.html laid out at 640 x 400 and drawn with zoom 2 (.larger.z200), with the
+     rail (LibraryLarger175.dc.html). With Larger text the table drops its last columns while the title would be
+     narrower than 160 px: at 200 % it keeps Title, Status, and Progress (528 px of table). At 150 % it keeps Rating
+     too, and at 125 % and 175 % also Last read. The Sort menu still sorts by each column, also by one that does not
+     show. The status tabs wrap inside their control. A menu stays 8 px inside the window: the Sort menu moves up
+     until its end shows (the board draws it where it opens). -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.tbl td{font-size:13px}
+.tbl .bk{display:flex;align-items:center;gap:12px;min-width:0}
+.tbl .bk b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.tbl .bk small{display:block;font-size:12px;color:var(--ink-2)}
+.tbl th.on{color:var(--ink);font-weight:600}
+.st{display:inline-flex;align-items:center;gap:6px}
+.st i{width:7px;height:7px;border-radius:50%;display:block}
+</style>
+</helmet>
+<div class="larger z200">
+<div class="win light">
+  <aside class="side rail">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="ni" href="#" aria-label="Show sidebar" title="Show sidebar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6.5 3v10"/></svg></a>
+    <div class="sep" aria-hidden="true"></div>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-label="Library, 412" title="Library"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg></a>
+      <a class="ni" href="Notebook.dc.html" aria-label="Notebook, 214" title="Notebook"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg></a>
+      <a class="ni" href="Stats.dc.html" aria-label="Stats" title="Stats"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg></a>
+      <a class="ni" href="HealthDuplicates.dc.html" aria-label="Clean up" title="Clean up"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg></a>
+      <a class="ni" href="Sync.dc.html" aria-label="Sync" title="Sync"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg></a>
+    </nav>
+    <div class="foot">
+      <a class="ni" href="Settings.dc.html" aria-label="Settings" title="Settings · ⌘,"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg></a>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <h1 class="h1">Library</h1>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+      <span class="split"><a class="btn btn-primary" href="LibraryDrop.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</a><a class="btn btn-primary btn-ic" href="LibraryAddMenu.dc.html" aria-label="More ways to add books" title="More ways to add books" aria-haspopup="menu"><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a></span>
+    </div>
+
+    <div class="body" style="gap: 16px;">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="seg" role="tablist" aria-label="Status">
+          <button class="on" role="tab" aria-selected="true">All <span class="n">412</span></button>
+          <button role="tab">Reading <span class="n">3</span></button>
+          <button role="tab">Next up <span class="n">4</span></button>
+          <button role="tab">To read <span class="n">124</span></button>
+          <button role="tab">Read <span class="n">241</span></button>
+          <button role="tab">Did not finish <span class="n">9</span></button>
+        </div>
+        <span class="grow"></span>
+        <a class="btn" href="LibraryFilter.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filter</a>
+        <div style="position: relative;">
+          <button class="btn" style="border-color: var(--ink-2);">Sort: Recent<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+          <div class="menu" style="position: absolute; right: 0; top: 38px; width: 240px; z-index: 4;" role="menu">
+            <div class="mh">Sort by</div>
+            <button class="mi" role="menuitemradio">Author</button>
+            <button class="mi" role="menuitemradio">Date added</button>
+            <button class="mi" role="menuitemradio">Last read</button>
+            <button class="mi" role="menuitemradio">Percent read</button>
+            <button class="mi" role="menuitemradio">Rating</button>
+            <button class="mi hl" role="menuitemradio" aria-checked="true">Recent<svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+            <button class="mi" role="menuitemradio">Title</button>
+            <div class="msep"></div>
+            <button class="mi" role="menuitemradio">Newest first<svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+            <button class="mi" role="menuitemradio">Oldest first</button>
+            <div class="msep"></div>
+            <label class="mi" style="cursor: pointer;"><span class="tx"><span>Group series</span><span class="sub">One tile for each series</span></span><span class="sw off" role="switch" aria-checked="false" style="margin-left: auto;"><span></span></span></label>
+          </div>
+        </div>
+        <div class="seg" role="group" aria-label="View">
+          <a href="Library.dc.html" aria-label="Grid" title="Grid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg></a>
+          <a class="on" href="LibraryList.dc.html" aria-label="List" title="List"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></a>
+          <a href="Library3d.dc.html" aria-label="Enter the 3D library" title="Enter the 3D library: walk among your shelves · ⇧⌘L"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5V7a5 5 0 0 1 10 0v6.5"/><path d="M1.5 13.5h13"/><path d="M6 13.5V9.5h4v4"/></svg></a>
+        </div>
+      </div>
+
+      <table class="tbl">
+        <thead><tr><th>Title</th><th>Status</th><th>Progress</th></tr></thead>
+        <tbody>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0;"><b>Middlemarch</b><small>George Eliot</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 22%;"></i></div><span class="tnum muted">22%</span></div></td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/0000f742168d09e111a122597f799205" alt=""></span><span style="min-width: 0;"><b>Tomorrow, and Tomorrow, and Tomorrow</b><small>Gabrielle Zevin</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 62%;"></i></div><span class="tnum muted">62%</span></div></td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/a85168fdd9dcfd63cdc01e1ed7807c93" alt=""></span><span style="min-width: 0;"><b>பொன்னியின் செல்வன்</b><small>Kalki Krishnamurthy</small></span></a></td><td><span class="st"><i style="background: var(--accent);"></i>Reading</span></td><td><div style="display: flex; align-items: center; gap: 8px;"><div class="bar" style="width: 80px;"><i style="width: 41%;"></i></div><span class="tnum muted">41%</span></div></td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><span style="min-width: 0;"><b>Piranesi</b><small>Susanna Clarke</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></span><span style="min-width: 0;"><b>Klara and the Sun</b><small>Kazuo Ishiguro</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></span><span style="min-width: 0;"><b>Persuasion</b><small>Jane Austen</small></span></a></td><td><span class="st"><i style="background: var(--ctrl-line);"></i>Next up</span></td><td class="tnum muted">–</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th" style="display: grid; place-items: center; font-family: Literata, Georgia, serif; font-size: 9px;">W</span><span style="min-width: 0;"><b>Walden</b><small>Henry David Thoreau</small></span></a></td><td><span class="st"><i style="background: var(--ctrl-line);"></i>To read</span></td><td class="tnum muted">–</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/98a746acd552474ada91c2659a1f9134" alt=""></span><span style="min-width: 0;"><b>Frankenstein</b><small>Mary Shelley</small></span></a></td><td><span class="st"><i style="background: var(--negative);"></i>Did not finish</span></td><td class="tnum muted">35%</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></span><span style="min-width: 0;"><b>Project Hail Mary</b><small>Andy Weir</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td></tr>
+          <tr><td><a class="bk" href="Book.dc.html" style="color: inherit; text-decoration: none;"><span class="th"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt=""></span><span style="min-width: 0;"><b>Station Eleven</b><small>Emily St. John Mandel</small></span></a></td><td><span class="st"><i style="background: var(--positive);"></i>Read</span></td><td class="tnum muted">100%</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

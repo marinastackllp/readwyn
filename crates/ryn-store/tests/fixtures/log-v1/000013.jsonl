@@ -1,0 +1,4 @@
+{"rec":{"seq":906,"ts":1791800000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"voice_detected","book":1,"voice":"en-AU","source":"setting","rules":1}},"sum":"bed35e8d"}
+{"rec":{"seq":907,"ts":1791800000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"voice_detected","book":1,"rules":1}},"sum":"a7d50ef3"}
+{"rec":{"seq":908,"ts":1791800000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"voice_chosen","book":1,"voice":"en-GB"}},"sum":"4d462f29"}
+{"rec":{"seq":909,"ts":1791800000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"voice_chosen","book":1}},"sum":"80a39719"}

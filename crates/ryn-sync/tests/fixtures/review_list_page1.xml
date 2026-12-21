@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GoodreadsResponse>
+  <Request>
+    <authentication>true</authentication>
+    <key><![CDATA[test-key]]></key>
+    <method><![CDATA[review_list]]></method>
+  </Request>
+  <shelf exclusive="false" id="" name="all" sortable="false"></shelf>
+  <reviews start="1" end="2" total="4">
+    <review>
+      <id>1001</id>
+      <book>
+        <id type="integer">50</id>
+        <isbn>8100000001</isbn>
+        <isbn13>9788100000001</isbn13>
+        <text_reviews_count type="integer">3</text_reviews_count>
+        <title>அறம்</title>
+        <title_without_series>அறம்</title_without_series>
+        <authors>
+          <author>
+            <id>900</id>
+            <name>ஜெயமோகன்</name>
+            <role></role>
+          </author>
+        </authors>
+        <work>  <id>7050</id>
+</work>      </book>
+      <rating>5</rating>
+      <votes>0</votes>
+      <spoiler_flag>false</spoiler_flag>
+      <shelves>
+        <shelf name="read" exclusive="true" id="1" review_shelf_id="" sortable="false"></shelf>
+        <shelf name="owned" exclusive="false" id="2" review_shelf_id="11" sortable="false"></shelf>
+        <shelf name="favorites" exclusive="false" id="3" review_shelf_id="12" sortable="false"></shelf>
+      </shelves>
+      <recommended_for><![CDATA[]]></recommended_for>
+      <recommended_by><![CDATA[]]></recommended_by>
+      <started_at>Mon Jan 01 09:00:00 -0800 2024</started_at>
+      <read_at>Wed Jan 03 10:00:00 -0800 2024</read_at>
+      <date_added>Sun Dec 31 08:00:00 -0800 2023</date_added>
+      <date_updated>Thu Jan 04 12:30:00 -0800 2024</date_updated>
+      <read_count>1</read_count>
+      <body>
+<![CDATA[  அருமையான கதைகள். Strong stories.  ]]>
+      </body>
+      <comments_count>0</comments_count>
+      <url><![CDATA[https://www.goodreads.com/review/show/1001]]></url>
+      <owned>0</owned>
+    </review>
+    <review>
+      <id>1002</id>
+      <book>
+        <id type="integer">51</id>
+        <isbn nil="true"/>
+        <isbn13 nil="true"/>
+        <title>The Left Hand of Darkness</title>
+        <authors>
+          <author>
+            <id>901</id>
+            <name>Ursula K. Le Guin</name>
+          </author>
+        </authors>
+      </book>
+      <rating>0</rating>
+      <shelves>
+        <shelf name="currently-reading" exclusive="true" id="4" review_shelf_id="" sortable="false"></shelf>
+        <shelf name="owned" exclusive="false" id="2" review_shelf_id="13" sortable="false"></shelf>
+      </shelves>
+      <started_at>Sat Mar 02 08:15:00 +0000 2024</started_at>
+      <read_at></read_at>
+      <date_added>Fri Mar 01 08:00:00 +0000 2024</date_added>
+      <date_updated>Sun Mar 03 20:00:00 +0000 2024</date_updated>
+      <body>
+      </body>
+    </review>
+  </reviews>
+</GoodreadsResponse>

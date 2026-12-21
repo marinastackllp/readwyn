@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quire components</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.light{--win:#ffffff;--side:#f5f6f8;--well:#f5f6f8;--panel:#ffffff;--hover:rgba(13,16,23,.05);--press:rgba(13,16,23,.09);--line:#e7e9ed;--ctrl:#ffffff;--ctrl-line:#838a96;--ink:#0d1017;--ink-2:#5b6270;--icon:#6b7280;--accent:#2f5bff;--accent-hi:#2449e0;--accent-lo:#1f3fc7;--on-accent:#ffffff;--accent-ink:#2448d8;--accent-wash:#ebf0ff;--positive:#0f7a45;--positive-wash:#e2f4e9;--negative:#c42a26;--negative-wash:#fde8e7;--star:#c27a00;--cover-blank:#eceef2;--seg:#eff1f4;--sh-ctrl:0 1px 2px rgba(13,16,23,.07);--sh-cover:0 1px 2px rgba(13,16,23,.10),0 8px 20px -8px rgba(13,16,23,.30);--sh-pop:0 18px 40px -12px rgba(13,16,23,.28),0 0 0 1px rgba(13,16,23,.08);--reader-ink:#16181d;--mark-blue:#8cbcf599}
+.dark{--win:#0f141d;--side:#0b0f16;--well:#151b26;--panel:#18202c;--hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.1);--line:#212937;--ctrl:#1b2230;--ctrl-line:#67728a;--ink:#eef2f8;--ink-2:#9ca7ba;--icon:#9ca7ba;--accent:#3b5fff;--accent-hi:#4f70ff;--accent-lo:#2f4fe0;--on-accent:#ffffff;--accent-ink:#93a9ff;--accent-wash:#1a2550;--positive:#4ade80;--positive-wash:#11291d;--negative:#fb7185;--negative-wash:#3a1520;--star:#fcd34d;--cover-blank:#1c2433;--seg:#151b26;--sh-ctrl:0 1px 2px rgba(0,0,0,.4);--sh-cover:0 1px 2px rgba(0,0,0,.5),0 10px 24px -8px rgba(0,0,0,.7);--sh-pop:0 18px 40px -12px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.08);--reader-ink:#dfe5ee;--mark-blue:#2f5f9aa8}
+.doc{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--win);-webkit-font-smoothing:antialiased}
+.eyebrow{font-size:12.5px;line-height:16px;font-weight:500;color:var(--accent-ink)}
+.h2{margin:0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.025em}
+.cell{display:flex;flex-direction:column;gap:12px;min-width:0}
+.cap{display:flex;flex-direction:column;gap:2px}
+.cap b{font-weight:600;font-size:14px}
+.cap span{color:var(--ink-2);font-size:12.5px;line-height:17px}
+.stage{border-radius:14px;background:var(--well);padding:24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.muted{color:var(--ink-2)}
+.sm{font-size:12.5px;line-height:17px}
+.grow{flex:1 1 auto}
+.side{width:236px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:0 12px 12px}
+.lights{display:flex;gap:8px;height:52px;align-items:center;padding-left:8px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.lights i+i{background:#febc2e}
+.lights i+i+i{background:#28c840}
+.libsw{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px 7px 7px;border-radius:10px;border:1px solid var(--ctrl-line);background:var(--ctrl);box-shadow:var(--sh-ctrl);font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.libsw .lg{width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.libsw .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.libsw b{font-weight:600;font-size:13.5px;line-height:18px}
+.libsw small{font-size:12px;line-height:16px;color:var(--ink-2)}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:18px}
+.ni{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;cursor:pointer}
+.ni svg{color:var(--icon);flex:none}
+.ni.hv{background:var(--hover)}
+.ni.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.ni.on svg{color:var(--accent-ink)}
+.ni .ct{margin-left:auto;font-size:12px;color:var(--ink-2);font-weight:500;font-variant-numeric:tabular-nums}
+.ni.on .ct{color:var(--accent-ink)}
+.dev{margin-top:auto;border-radius:12px;background:var(--win);border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px;margin-bottom:6px}
+.dev-h{display:flex;align-items:center;gap:10px}
+.dev-h b{font-weight:600;display:block;font-size:13px;line-height:18px}
+.dev-h small{display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;color:var(--ink-2)}
+.live{width:7px;height:7px;border-radius:50%;background:var(--positive);display:inline-block;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 13px;border-radius:8px;font:inherit;font-weight:500;cursor:pointer;white-space:nowrap;text-decoration:none;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink);box-shadow:var(--sh-ctrl)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn-plain{border-color:transparent;background:transparent;box-shadow:none}
+.btn-lg{height:40px;padding:0 18px;font-size:14px;border-radius:10px}
+.btn-sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:7px}
+.s-hover.btn{border-color:var(--ink-2)}
+.s-hover.btn-primary{background:var(--accent-hi);border-color:var(--accent-hi)}
+.s-hover.btn-plain{background:var(--hover);border-color:transparent}
+.s-press.btn{background:var(--press);box-shadow:none}
+.s-press.btn-primary{background:var(--accent-lo);border-color:var(--accent-lo)}
+.s-off{opacity:.42;cursor:default}
+.s-focus{outline:2px solid var(--accent);outline-offset:2px}
+.field{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px 0 10px;border-radius:8px;border:1px solid var(--ctrl-line);background:var(--ctrl);color:var(--ink-2);font:inherit;box-shadow:var(--sh-ctrl);text-align:left}
+.kbd{margin-left:auto;font-size:11px;line-height:18px;color:var(--ink-2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-weight:500}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--seg);gap:2px;box-shadow:inset 0 0 0 1px var(--line)}
+.seg button{height:28px;padding:0 11px;border-radius:7px;border:0;background:transparent;font:inherit;font-weight:500;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.seg button .n{font-size:12px;font-variant-numeric:tabular-nums}
+.seg button.on{background:var(--ctrl);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(13,16,23,.12),0 0 0 1px var(--ctrl-line)}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--line)}
+.tab{display:inline-flex;align-items:center;gap:6px;padding:10px 0 9px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-weight:500;color:var(--ink-2)}
+.tab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--ctrl-line);background:var(--ctrl);font:inherit;font-size:12.5px;font-weight:500;color:var(--ink)}
+.chip.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.chip i{width:9px;height:9px;border-radius:50%;display:block}
+.sw{width:36px;height:22px;border-radius:11px;background:var(--accent);border:0;padding:0;position:relative;flex:none}
+.sw span{position:absolute;top:2px;left:16px;width:18px;height:18px;border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.off{background:var(--ctrl-line)}
+.sw.off span{left:2px}
+.cb{width:16px;height:16px;border-radius:4px;background:var(--accent);display:grid;place-items:center;color:var(--on-accent);flex:none;border:0;padding:0}
+.cb.off{background:var(--ctrl);box-shadow:inset 0 0 0 1px var(--ctrl-line)}
+.pop{background:var(--panel);border-radius:12px;box-shadow:var(--sh-pop)}
+.mi{display:flex;align-items:center;gap:10px;height:28px;padding:0 10px;border-radius:6px;color:var(--ink);border:0;background:none;font:inherit;width:100%;text-align:left}
+.mi.hl{background:var(--accent);color:var(--on-accent)}
+.mi .k{margin-left:auto;font-size:12px;opacity:.7}
+.msep{height:1px;background:var(--line);margin:4px 8px}
+.cover{aspect-ratio:2/3;border-radius:4px;overflow:hidden;background:var(--cover-blank);box-shadow:var(--sh-cover);position:relative}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.tl b{display:block;font-weight:500;font-size:13px;line-height:17px;margin-top:10px}
+.tl span{display:block;font-size:12px;line-height:16px;color:var(--ink-2)}
+.st{display:grid;grid-template-columns:96px repeat(5,minmax(0,1fr));align-items:center;gap:10px 14px}
+.st .h{font-size:12px;color:var(--ink-2)}
+</style>
+</helmet>
+<div class="doc light" style="width: 1440px; height: 1640px; padding: 88px 96px 80px; display: flex; flex-direction: column; gap: 40px;">
+  <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Components</span><h2 class="h2">Controls look like controls</h2></div>
+
+  <div style="display: flex; gap: 40px; align-items: flex-start;">
+    <div class="cell" style="flex: none;">
+      <div class="cap"><b>Sidebar</b><span>Places, the device, and Settings. Always named.</span></div>
+      <aside class="side" style="height: 640px; border-radius: 14px; border: 1px solid var(--line);">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+        <button class="libsw" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></button>
+        <nav class="nav" aria-label="Places">
+          <a class="ni on" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+          <a class="ni hv" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+          <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+          <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+          <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+        </nav>
+        <div class="dev">
+          <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 8 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+          <div style="display: flex; gap: 6px;"><a class="btn btn-sm" href="Sync.dc.html" style="flex: 1;">Review changes</a><a class="btn btn-sm btn-ic" href="LibraryDeviceMenu.dc.html" role="button" aria-haspopup="menu" aria-label="More for this device" title="More for this device"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></a></div>
+        </div>
+        <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+      </aside>
+      <span class="sm muted" style="max-width: 236px;">Current place: filled with accent-wash. Hover: a grey wash. The device card shows the next step. Its “…” opens Sync, and its eject button ejects the device.</span>
+    </div>
+
+    <div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 32px;">
+      <div class="cell">
+        <div class="cap"><b>Buttons and their states</b><span>Primary has a fill, secondary has a border, plain is for toolbars and always has a label or a tooltip.</span></div>
+        <div class="stage" style="display: block;">
+          <div class="st">
+            <span></span><span class="h">Default</span><span class="h">Hover</span><span class="h">Pressed</span><span class="h">Disabled</span><span class="h">Keyboard focus</span>
+            <span class="h">Primary</span><span><button class="btn btn-primary">Add books</button></span><span><button class="btn btn-primary s-hover">Add books</button></span><span><button class="btn btn-primary s-press">Add books</button></span><span><button class="btn btn-primary s-off" disabled>Add books</button></span><span><button class="btn btn-primary s-focus">Add books</button></span>
+            <span class="h">Secondary</span><span><button class="btn">Filter</button></span><span><button class="btn s-hover">Filter</button></span><span><button class="btn s-press">Filter</button></span><span><button class="btn s-off" disabled>Filter</button></span><span><button class="btn s-focus">Filter</button></span>
+            <span class="h">Plain</span><span><button class="btn btn-plain">Contents</button></span><span><button class="btn btn-plain s-hover">Contents</button></span><span><button class="btn btn-plain s-press">Contents</button></span><span><button class="btn btn-plain s-off" disabled>Contents</button></span><span><button class="btn btn-plain s-focus">Contents</button></span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);">
+            <button class="btn btn-primary btn-lg"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Continue reading</button>
+            <span class="sm muted">Large 40</span>
+            <button class="btn">Send to Kobo</button><span class="sm muted">Default 32</span>
+            <button class="btn btn-sm">Copy</button><span class="sm muted">Small 28</span>
+            <button class="btn" style="color: var(--negative);">Remove…</button><span class="sm muted">Destructive: red text, asks first</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px;">
+        <div class="cell">
+          <div class="cap"><b>Choosing one of several</b><span>A segmented control filters a list. Tabs switch the view of one thing.</span></div>
+          <div class="stage" style="flex-direction: column; align-items: flex-start; gap: 20px;">
+            <div class="seg" role="tablist"><button class="on">All <span class="n">412</span></button><button>Reading <span class="n">3</span></button><button>To read <span class="n">124</span></button><button>Read <span class="n">241</span></button></div>
+            <div class="tabs" style="align-self: stretch;"><span class="tab on">Overview</span><span class="tab">Highlights <span class="sm">14</span></span><span class="tab">Details</span></div>
+            <div style="display: flex; gap: 8px;"><span class="chip on">All colours</span><span class="chip"><i style="background: #f2c230;"></i>Yellow 6</span><span class="chip"><i style="background: #3f8ae0;"></i>Blue 4</span></div>
+          </div>
+        </div>
+        <div class="cell">
+          <div class="cap"><b>Fields and switches</b><span>Fields have a border at rest and an accent ring with focus.</span></div>
+          <div class="stage" style="flex-direction: column; align-items: stretch; gap: 14px;">
+            <div class="field"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search library<span class="kbd">⌘K</span></div>
+            <div class="field" style="border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); color: var(--ink);"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="color: var(--ink-2);"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>ishiguro<span style="margin-left: auto; font-size: 12px; color: var(--ink-2);">2 books</span></div>
+            <div style="display: flex; align-items: center; gap: 22px; padding-top: 4px;">
+              <span style="display: flex; align-items: center; gap: 8px;"><button class="sw" role="switch" aria-checked="true" aria-label="On"><span></span></button>On</span>
+              <span style="display: flex; align-items: center; gap: 8px;"><button class="sw off" role="switch" aria-checked="false" aria-label="Off"><span></span></button>Off</span>
+              <span style="display: flex; align-items: center; gap: 8px;"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>Checked</span>
+              <span style="display: flex; align-items: center; gap: 8px;"><span class="cb off"></span>Not checked</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px;">
+        <div class="cell">
+          <div class="cap"><b>Book tile</b><span>The whole tile opens the book. Hover lifts the cover; the progress bar shows only while reading.</span></div>
+          <div class="stage" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; align-items: start;">
+            <div class="tl"><div class="cover"><img src="/_blob/0000f742168d09e111a122597f799205" alt="Tomorrow, and Tomorrow, and Tomorrow cover"></div><div class="bar" style="margin-top: 10px;"><i style="width: 62%;"></i></div><b>Reading</b><span>62% · bar under the cover</span></div>
+            <div class="tl"><div class="cover" style="transform: translateY(-3px); box-shadow: 0 0 0 2px var(--win), 0 0 0 4px var(--ctrl-line), var(--sh-cover);"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt="Persuasion cover"></div><b>Hover</b><span>Lifted, grey ring</span></div>
+            <div class="tl"><div class="cover" style="padding: 12px; display: flex; flex-direction: column; justify-content: space-between;"><span style="font-family: Literata, Georgia, serif; font-weight: 500; font-size: 15px; line-height: 18px;">Walden</span><span style="font-size: 10.5px; line-height: 13px; color: var(--ink-2);">Henry David Thoreau</span></div><b>No cover</b><span>Title set on the blank</span></div>
+            <div class="tl"><div class="cover" style="box-shadow: 0 0 0 2px var(--win), 0 0 0 4px var(--accent), var(--sh-cover);"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt="Station Eleven cover"><span style="position: absolute; left: 6px; top: 6px; font-size: 11px; line-height: 18px; font-weight: 600; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent);">New</span></div><b>Just added</b><span>Accent ring after a drop</span></div>
+          </div>
+        </div>
+        <div class="cell">
+          <div class="cap"><b>Popup button and menu</b><span>A chevron means “this opens a menu”. The hovered item fills with the accent, as on macOS.</span></div>
+          <div class="stage" style="flex-direction: column; align-items: flex-start; gap: 8px; min-height: 284px;">
+            <button class="btn">Status: Reading<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon);"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+            <div class="pop" style="width: 220px; padding: 5px;" role="menu">
+              <button class="mi" role="menuitemradio" aria-checked="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Reading</button>
+              <button class="mi" role="menuitemradio" style="padding-left: 32px;">Next up</button>
+              <button class="mi hl" role="menuitemradio" style="padding-left: 32px;">Read</button>
+              <button class="mi" role="menuitemradio" style="padding-left: 32px;">To read</button>
+              <button class="mi" role="menuitemradio" style="padding-left: 32px;">Did not finish</button>
+              <div class="msep"></div>
+              <button class="mi" role="menuitem" style="padding-left: 32px;">Edit details…<span class="k">⌘E</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px;">
+        <div class="cell">
+          <div class="cap"><b>Highlight popover</b><span>Under the selection. The ring marks the current colour.</span></div>
+          <div class="stage" style="flex-direction: column; align-items: flex-start; gap: 14px;">
+            <span style="font-family: Literata, Georgia, serif; font-size: 16px; line-height: 26px; color: var(--reader-ink);">walk about <mark style="background: var(--mark-blue); color: inherit; border-radius: 2px;">well wadded with stupidity.</mark></span>
+            <div class="pop" style="display: flex; align-items: center; gap: 4px; padding: 5px;">
+              <span style="width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;"><span style="width: 15px; height: 15px; border-radius: 50%; background: #f2c230;"></span></span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;"><span style="width: 15px; height: 15px; border-radius: 50%; background: #e8649e;"></span></span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--ink);"><span style="width: 15px; height: 15px; border-radius: 50%; background: #3f8ae0;"></span></span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;"><span style="width: 15px; height: 15px; border-radius: 50%; background: #4caf50;"></span></span>
+              <span style="width: 1px; height: 18px; background: var(--line); margin: 0 4px;"></span>
+              <button class="btn btn-plain btn-sm">Add note</button>
+            </div>
+          </div>
+        </div>
+        <div class="cell">
+          <div class="cap"><b>Toast</b><span>Bottom centre. Says what happened and offers the next step.</span></div>
+          <div class="stage" style="justify-content: center; min-height: 128px;">
+            <div class="pop" style="display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px;" role="status"><span class="live"></span><span>Added 3 books to Home library</span><button class="btn btn-sm">Show</button></div>
+          </div>
+        </div>
+        <div class="cell">
+          <div class="cap"><b>Empty state</b><span>Never a blank screen: say why and offer the way out.</span></div>
+          <div class="stage" style="flex-direction: column; align-items: center; text-align: center; gap: 6px; min-height: 128px;">
+            <b style="font-weight: 600;">No books yet</b><span class="sm muted">Drop EPUB or PDF files here, or bring your calibre library.</span>
+            <div style="display: flex; gap: 8px; margin-top: 8px;"><button class="btn btn-primary btn-sm">Add books</button><button class="btn btn-sm">Import from calibre…</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

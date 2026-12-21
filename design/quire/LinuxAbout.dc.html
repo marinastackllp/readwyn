@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux · About Readwyn</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.appicon{width:112px;height:112px;border-radius:26px;background:linear-gradient(165deg,#6f8dff 0%,#2f5bff 55%,#2448d8 100%);display:grid;place-items:center;color:#ffffff;box-shadow:0 12px 28px -10px rgba(36,72,216,.7)}
+</style>
+</helmet>
+<div class="desk light" style="align-items: center; min-height: 600px;">
+  <div class="mwin" style="width: 380px;" role="dialog" aria-label="About Readwyn">
+    <div style="height: 40px; display: flex; align-items: center; justify-content: flex-end; padding: 0 8px;"><div class="wctl"><button aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div></div>
+    <div style="padding: 4px 32px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;">
+      <span class="appicon"><svg viewBox="16 4 32 53" width="36" height="60" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <span style="font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.02em; margin-top: 8px;">Readwyn</span>
+      <span class="sm muted tnum">Version 0.1.0 (2026.10)</span>
+      <span style="max-width: 280px;">Your ebook library, reader and Kobo companion for Linux.</span>
+      <div style="display: flex; gap: 8px; margin-top: 8px;"><button class="btn btn-sm">readwyn.com</button><button class="btn btn-sm">Acknowledgements</button></div>
+      <span class="xs muted" style="margin-top: 10px;">Set in Geist, Literata, Atkinson Hyperlegible Next, Lexend, and Noto, under the SIL Open Font License.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+//! `docs/conversion/pdf.md` section 6: the conversion of a small handmade PDF that has
+//! each feature of the scope: a cover image, headings in a larger size, paragraphs over
+//! two pages, a hyphenated word, a running header and page numbers, italic text, a
+//! superscript, a footnote, an outline, and a link annotation.
+
+use std::io::Read;
+
+use ryn_convert::{SourceKind, convert, inspect};
+
+/// Builds a PDF from page content streams and extra objects. Object 1 is the catalog,
+/// 2 the page tree, 3 and 4 the fonts (Times-Roman and Times-Italic), 5 the image. The
+/// pages are objects 10, 11, ... and their contents 20, 21, ...
+fn pdf(pages: &[String], annots: &[&str], outline: Option<&str>) -> Vec<u8> {
+    let mut objects: Vec<(u32, String)> = Vec::new();
+    let kids: Vec<String> = (0..pages.len())
+        .map(|i| format!("{} 0 R", 10 + i))
+        .collect();
+    let outlines = if outline.is_some() {
+        " /Outlines 30 0 R"
+    } else {
+        ""
+    };
+    objects.push((
+        1,
+        format!("<< /Type /Catalog /Pages 2 0 R{outlines} /Lang (en) >>"),
+    ));
+    objects.push((
+        2,
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} /MediaBox [0 0 400 600] >>",
+            kids.join(" "),
+            pages.len()
+        ),
+    ));
+    let widths = |name: &str| {
+        // Every code is 500 thousandths wide: simple and enough for the layout.
+        format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{name} /FirstChar 32 /LastChar 255 /Widths [{}] /Encoding /WinAnsiEncoding >>",
+            vec!["500"; 224].join(" ")
+        )
+    };
+    objects.push((3, widths("Times-Roman")));
+    objects.push((4, widths("Times-Italic")));
+    for (i, content) in pages.iter().enumerate() {
+        let annot = annots.get(i).copied().unwrap_or("");
+        let annots = if annot.is_empty() {
+            String::new()
+        } else {
+            format!(" /Annots [{annot}]")
+        };
+        objects.push((
+            10 + i as u32,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im 5 0 R >> >> /Contents {} 0 R{annots} >>",
+                20 + i
+            ),
+        ));
+        objects.push((
+            20 + i as u32,
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ),
+        ));
+    }
+    if let Some(outline) = outline {
+        objects.push((30, outline.to_owned()));
+    }
+    let mut out = b"%PDF-1.4\n".to_vec();
+    for (id, body) in &objects {
+        out.extend_from_slice(format!("{id} 0 obj\n{body}\nendobj\n").as_bytes());
+    }
+    // The image: a 2x2 RGB image, Flate-compressed with a PNG predictor.
+    let rows: Vec<u8> = vec![0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255];
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut z, &rows).unwrap();
+    let data = z.finish().unwrap();
+    out.extend_from_slice(
+        format!(
+            "5 0 obj\n<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /Columns 2 >> /Length {} >>\nstream\n",
+            data.len()
+        )
+        .as_bytes(),
+    );
+    out.extend_from_slice(&data);
+    out.extend_from_slice(b"\nendstream\nendobj\n");
+    out.extend_from_slice(b"6 0 obj\n<< /Title (The Test Book) /Author (Ann Writer) >>\nendobj\n");
+    out.extend_from_slice(b"trailer\n<< /Root 1 0 R /Info 6 0 R >>\n%%EOF\n");
+    out
+}
+
+/// A line of text at a baseline (PDF coordinates, y up) in a font and size.
+fn line(font: &str, size: f64, x: f64, y: f64, text: &str) -> String {
+    format!("BT /{font} {size} Tf {x} {y} Td ({text}) Tj ET\n")
+}
+
+/// The lines of a page of body text: each 70 characters wide, 12 points apart.
+fn body(lines: &[&str], top: f64) -> String {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, t)| line("F1", 10.0, 40.0, top - 12.0 * i as f64, t))
+        .collect()
+}
+
+fn book() -> Vec<u8> {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    let mut cover = String::from("q 400 0 0 600 0 0 cm /Im Do Q\n");
+    cover.push_str(&line("F1", 9.0, 180.0, 20.0, "1"));
+    let mut page2 = line("F1", 9.0, 40.0, 570.0, "THE TEST BOOK");
+    page2.push_str(&line("F1", 20.0, 40.0, 520.0, "Chapter One"));
+    page2.push_str(&body(
+        &[full, full, "the first paragraph ends here."],
+        480.0,
+    ));
+    page2.push_str(&body(
+        &[
+            &format!("   {}", &full[3..]),
+            full,
+            "a word that breaks at the end of this line, a long one, for an exam-",
+        ],
+        440.0,
+    ));
+    // The footnote at the bottom of the page; its mark is on the next page.
+    page2.push_str(&line(
+        "F1",
+        8.0,
+        40.0,
+        60.0,
+        "1 The note at the foot of the page.",
+    ));
+    page2.push_str(&line("F1", 9.0, 180.0, 20.0, "2"));
+    let mut page3 = line("F1", 9.0, 40.0, 570.0, "THE TEST BOOK");
+    page3.push_str(&body(
+        &[
+            "ple of hyphenation, and the paragraph goes on over the page break and",
+            "ends here.",
+        ],
+        540.0,
+    ));
+    // A superscript note mark after "here.".
+    page3.push_str("BT /F1 6 Tf 90 532 Td (1) Tj ET\n");
+    page3.push_str(&line("F1", 20.0, 40.0, 480.0, "Chapter Two"));
+    page3.push_str(&line(
+        "F2",
+        10.0,
+        40.0,
+        440.0,
+        "Italic words start the chapter.",
+    ));
+    page3.push_str(&line("F1", 10.0, 40.0, 420.0, "See chapter one again."));
+    page3.push_str(&line("F1", 9.0, 180.0, 20.0, "3"));
+    let mut page4 = line("F1", 9.0, 40.0, 570.0, "THE TEST BOOK");
+    page4.push_str(&body(&["The last page has a short text."], 540.0));
+    page4.push_str(&line("F1", 9.0, 180.0, 20.0, "4"));
+    let outline = "<< /First 31 0 R /Last 32 0 R >>\nendobj\n\
+        31 0 obj\n<< /Title (Chapter One) /Parent 30 0 R /Next 32 0 R /Dest [11 0 R /XYZ 0 540 0] >>\nendobj\n\
+        32 0 obj\n<< /Title (Chapter Two) /Parent 30 0 R /Prev 31 0 R /Dest [12 0 R /XYZ 0 500 0] >>";
+    let link =
+        "<< /Type /Annot /Subtype /Link /Rect [40 415 160 430] /Dest [11 0 R /XYZ 0 540 0] >>";
+    pdf(
+        &[cover, page2, page3, page4],
+        &["", "", link],
+        Some(outline),
+    )
+}
+
+fn read_zip(epub: &[u8], suffix: &str) -> Vec<(String, Vec<u8>)> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
+    let mut out = Vec::new();
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        if f.name().ends_with(suffix) {
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            out.push((f.name().to_owned(), data));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_pdf_converts_to_a_reflowed_epub3() {
+    let pdf = book();
+    let conversion = convert(&pdf).unwrap();
+    assert_eq!(conversion.kind, SourceKind::Pdf);
+    assert!(conversion.notes.is_empty(), "{:?}", conversion.notes);
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let text = &structure.inspection.text;
+    assert!(!text.contains("THE TEST BOOK"), "{text}");
+    assert!(
+        text.contains("for an example of hyphenation, and the paragraph goes on over the page break and ends here.1 1 The note"),
+        "{text}"
+    );
+    assert!(!text.contains(" 2 ") && !text.contains(" 3 "), "{text}");
+    let headings: Vec<String> = structure
+        .headings
+        .iter()
+        .map(|(_, r)| text.chars().skip(r.start).take(r.end - r.start).collect())
+        .collect();
+    assert_eq!(headings, ["Chapter One", "Chapter Two"]);
+    let toc: Vec<(String, String)> = structure
+        .inspection
+        .toc
+        .iter()
+        .map(|(label, at)| (label.clone(), text.chars().skip(*at).take(11).collect()))
+        .collect();
+    assert_eq!(
+        toc,
+        [
+            ("Chapter One".to_owned(), "Chapter One".to_owned()),
+            ("Chapter Two".to_owned(), "Chapter Two".to_owned())
+        ]
+    );
+    let target = text.find("Chapter One").unwrap();
+    assert!(
+        structure
+            .inspection
+            .links
+            .iter()
+            .any(|&(_, to)| to == target),
+        "{:?}",
+        structure.inspection.links
+    );
+    let cover = structure.inspection.cover.clone().expect("a cover");
+    let decoded = image::load_from_memory(&cover).unwrap().to_rgb8();
+    assert_eq!(decoded.dimensions(), (2, 2));
+    assert_eq!(
+        decoded.into_raw(),
+        [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]
+    );
+    let xhtml: String = read_zip(&conversion.epub, ".xhtml")
+        .into_iter()
+        .map(|(_, d)| String::from_utf8(d).unwrap())
+        .collect();
+    assert!(
+        xhtml.contains("<i>Italic words start the chapter.</i>"),
+        "{xhtml}"
+    );
+    assert!(xhtml.contains("<sup>1</sup>"), "{xhtml}");
+    let opf = String::from_utf8(read_zip(&conversion.epub, ".opf")[0].1.clone()).unwrap();
+    assert!(opf.contains("<dc:title>The Test Book</dc:title>"), "{opf}");
+    assert!(opf.contains("Ann Writer"), "{opf}");
+    assert!(opf.contains("<dc:language>en</dc:language>"), "{opf}");
+    assert_eq!(convert(&pdf).unwrap().epub, conversion.epub);
+}
+
+/// `docs/conversion/pdf.md` section 6, "Out of scope": a PDF without text, for example
+/// a scan, does not convert. Each page of this PDF draws only an image.
+#[test]
+fn a_pdf_of_scanned_pages_without_a_text_layer_does_not_convert() {
+    let scan = String::from("q 400 0 0 600 0 0 cm /Im Do Q\n");
+    let pdf = pdf(&[scan.clone(), scan.clone(), scan], &[], None);
+    match convert(&pdf) {
+        Err(ryn_convert::ConvertError::Unsupported(reason)) => {
+            assert_eq!(reason, ryn_text::text!("convert-pdf-no-text"));
+        }
+        other => panic!(
+            "a PDF without a text layer must not convert: {:?}",
+            other.map(|c| c.notes)
+        ),
+    }
+}

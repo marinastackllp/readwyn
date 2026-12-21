@@ -1,0 +1,474 @@
+use std::fmt::Debug;
+
+use super::super::tests::middlemarch;
+use super::*;
+use ryn_api::{ApiError, Backend, ErrorKind, Facets, PartialBackend, SeriesGroup};
+
+/// A backend that stores each change.
+struct Stores;
+
+impl PartialBackend for Stores {
+    fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_status(&self, _: &LibraryId, _: BookId, _: Option<ReadingStatus>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
+        Ok(())
+    }
+    fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+        Ok(())
+    }
+}
+
+/// A backend that refuses each change, as for a Guest Mac.
+struct Refuses;
+
+fn refusal() -> ApiError {
+    ApiError::new(ErrorKind::Forbidden, "This Mac can only read the library.")
+}
+
+impl PartialBackend for Refuses {
+    fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+        Err(refusal())
+    }
+    fn set_status(&self, _: &LibraryId, _: BookId, _: Option<ReadingStatus>) -> ApiResult<()> {
+        Err(refusal())
+    }
+    fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
+        Err(refusal())
+    }
+    fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+        Err(refusal())
+    }
+}
+
+fn library() -> LibraryId {
+    LibraryId("a".into())
+}
+
+fn emma() -> BookRow {
+    let mut row = middlemarch().row;
+    row.id = BookId(2);
+    row.title = "Emma".into();
+    row
+}
+
+/// A state whose book screen shows Middlemarch (book 1 of library "a": rating 8, status
+/// Reading, no shelf, 22.3 %), and whose list holds Middlemarch and Emma.
+fn shows_middlemarch() -> ViewState {
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    state.book.selected = Some(BookId(1));
+    state.book.detail = Some(middlemarch());
+    state.library.rows = vec![middlemarch().row, emma()];
+    state
+}
+
+fn detail_row(state: &ViewState) -> &BookRow {
+    &state.book.detail.as_ref().expect("a detail").row
+}
+
+fn listed_row(state: &ViewState, book: BookId) -> &BookRow {
+    ryn_api::book_rows(&state.library.rows)
+        .find(|r| r.id == book)
+        .expect("a row of the book")
+}
+
+/// Sends `request` to `backend`, as the front end does off the UI thread, and applies the
+/// reply.
+fn reply(
+    state: &mut ViewState,
+    backend: &dyn Backend,
+    request: &FieldChangeRequest,
+) -> FieldChangeApplied {
+    let result = super::super::actions::send_field_change(backend, request);
+    state.apply_field_change(request, result)
+}
+
+/// The change shows in the detail and in the row at once, and is pending. A stored change
+/// stays and is no longer pending; the toast says nothing.
+fn check_stored<T: PartialEq + Debug>(change: BookChange, read: fn(&BookRow) -> T, after: T) {
+    let mut state = shows_middlemarch();
+    let field = change.field();
+    let request = state
+        .begin_field_change(change)
+        .expect("a book is selected");
+    assert_eq!(read(detail_row(&state)), after);
+    assert_eq!(read(listed_row(&state, BookId(1))), after);
+    assert!(state.is_pending(BookId(1), &field));
+    assert_eq!(
+        reply(&mut state, &Stores, &request),
+        FieldChangeApplied::Confirmed
+    );
+    assert_eq!(read(detail_row(&state)), after);
+    assert_eq!(read(listed_row(&state, BookId(1))), after);
+    assert!(!state.is_pending(BookId(1), &field));
+    assert_eq!(state.notices.message, None);
+    // The other book of the list keeps its value.
+    assert_eq!(read(listed_row(&state, BookId(2))), read(&emma()));
+}
+
+/// The change shows at once. A refused change shows the value from before again in the
+/// detail and in the row, is no longer pending, and the error toast names the book.
+fn check_refused<T: PartialEq + Debug>(
+    change: BookChange,
+    read: fn(&BookRow) -> T,
+    before: T,
+    after: T,
+) -> String {
+    let mut state = shows_middlemarch();
+    let field = change.field();
+    let request = state
+        .begin_field_change(change)
+        .expect("a book is selected");
+    assert_eq!(read(detail_row(&state)), after);
+    assert_eq!(read(listed_row(&state, BookId(1))), after);
+    assert_eq!(
+        reply(&mut state, &Refuses, &request),
+        FieldChangeApplied::RolledBack
+    );
+    assert_eq!(read(detail_row(&state)), before);
+    assert_eq!(read(listed_row(&state, BookId(1))), before);
+    assert!(!state.is_pending(BookId(1), &field));
+    assert!(state.notices.is_error);
+    let message = state.notices.message.clone().expect("an error toast");
+    assert!(message.contains("Middlemarch"), "{message}");
+    assert!(
+        message.contains("This Mac can only read the library."),
+        "{message}"
+    );
+    message
+}
+
+#[test]
+fn a_new_rating_shows_at_once_and_stays_once_stored() {
+    check_stored(BookChange::Rating(Some(3)), |r| r.rating, Some(3));
+    check_stored(BookChange::Rating(None), |r| r.rating, None);
+}
+
+#[test]
+fn a_refused_rating_shows_the_rating_from_before_and_the_toast_names_the_book() {
+    let message = check_refused(BookChange::Rating(Some(3)), |r| r.rating, Some(8), Some(3));
+    assert_eq!(
+        message,
+        "The rating of Middlemarch was not saved. This Mac can only read the library."
+    );
+}
+
+#[test]
+fn a_new_status_shows_at_once_and_stays_once_stored() {
+    check_stored(
+        BookChange::Status(Some(ReadingStatus::Read)),
+        |r| r.status,
+        Some(ReadingStatus::Read),
+    );
+    check_stored(BookChange::Status(None), |r| r.status, None);
+}
+
+#[test]
+fn a_refused_status_shows_the_status_from_before_and_the_toast_names_the_book() {
+    let message = check_refused(
+        BookChange::Status(Some(ReadingStatus::NextUp)),
+        |r| r.status,
+        Some(ReadingStatus::CurrentlyReading),
+        Some(ReadingStatus::NextUp),
+    );
+    assert!(
+        message.starts_with("The status of Middlemarch"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_shelf_change_shows_at_once_and_stays_once_stored() {
+    check_stored(
+        BookChange::Shelf {
+            name: "Victorian".into(),
+            on: true,
+        },
+        |r| r.shelves.clone(),
+        vec!["Victorian".to_owned()],
+    );
+    // A shelf that the book is on goes.
+    let mut state = shows_middlemarch();
+    if let Some(detail) = state.book.detail.as_mut() {
+        detail.row.shelves = vec!["Victorian".into(), "Classics".into()];
+    }
+    let request = state
+        .begin_field_change(BookChange::Shelf {
+            name: "Victorian".into(),
+            on: false,
+        })
+        .expect("a book is selected");
+    assert_eq!(detail_row(&state).shelves, vec!["Classics".to_owned()]);
+    assert!(state.is_pending(BookId(1), &BookField::Shelf("Victorian".into())));
+    assert!(!state.is_pending(BookId(1), &BookField::Shelf("Classics".into())));
+    assert_eq!(
+        reply(&mut state, &Stores, &request),
+        FieldChangeApplied::Confirmed
+    );
+    assert_eq!(detail_row(&state).shelves, vec!["Classics".to_owned()]);
+}
+
+#[test]
+fn a_refused_shelf_change_shows_the_shelves_from_before_and_the_toast_names_the_book() {
+    let message = check_refused(
+        BookChange::Shelf {
+            name: "Victorian".into(),
+            on: true,
+        },
+        |r| r.shelves.clone(),
+        Vec::new(),
+        vec!["Victorian".to_owned()],
+    );
+    assert!(
+        message.starts_with("Middlemarch was not added to Victorian."),
+        "{message}"
+    );
+    // A refused removal puts the book back on the shelf.
+    let mut state = shows_middlemarch();
+    for row in ryn_api::book_rows_mut(&mut state.library.rows) {
+        row.shelves = vec!["Victorian".into()];
+    }
+    if let Some(detail) = state.book.detail.as_mut() {
+        detail.row.shelves = vec!["Victorian".into()];
+    }
+    let request = state
+        .begin_field_change(BookChange::Shelf {
+            name: "Victorian".into(),
+            on: false,
+        })
+        .expect("a book is selected");
+    assert!(detail_row(&state).shelves.is_empty());
+    assert!(listed_row(&state, BookId(1)).shelves.is_empty());
+    assert_eq!(
+        reply(&mut state, &Refuses, &request),
+        FieldChangeApplied::RolledBack
+    );
+    assert_eq!(detail_row(&state).shelves, vec!["Victorian".to_owned()]);
+    assert_eq!(
+        listed_row(&state, BookId(1)).shelves,
+        vec!["Victorian".to_owned()]
+    );
+    let message = state.notices.message.clone().unwrap_or_default();
+    assert!(
+        message.starts_with("Middlemarch was not removed from Victorian."),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_new_progress_shows_at_once_and_stays_once_stored() {
+    check_stored(BookChange::Progress(40.0), |r| r.percent_read, Some(40.0));
+}
+
+#[test]
+fn a_refused_progress_shows_the_progress_from_before_and_the_toast_names_the_book() {
+    let message = check_refused(
+        BookChange::Progress(40.0),
+        |r| r.percent_read,
+        Some(22.3),
+        Some(40.0),
+    );
+    assert!(
+        message.starts_with("The progress of Middlemarch"),
+        "{message}"
+    );
+}
+
+/// Two quick ratings: the refusal of the first one comes after the second one began. It
+/// changes nothing on screen, and gives no toast.
+#[test]
+fn the_reply_of_an_older_change_of_the_same_field_changes_nothing() {
+    let mut state = shows_middlemarch();
+    let first = state
+        .begin_field_change(BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    let second = state
+        .begin_field_change(BookChange::Rating(Some(4)))
+        .expect("a book is selected");
+    assert_eq!(
+        reply(&mut state, &Refuses, &first),
+        FieldChangeApplied::Stale
+    );
+    assert_eq!(detail_row(&state).rating, Some(4));
+    assert_eq!(listed_row(&state, BookId(1)).rating, Some(4));
+    assert!(state.is_pending(BookId(1), &BookField::Rating));
+    assert_eq!(state.notices.message, None);
+    assert_eq!(
+        reply(&mut state, &Stores, &second),
+        FieldChangeApplied::Confirmed
+    );
+    assert_eq!(detail_row(&state).rating, Some(4));
+    assert!(!state.is_pending(BookId(1), &BookField::Rating));
+}
+
+/// The first of two quick ratings is stored, the second refused: the page shows the
+/// stored first rating, not the rating from before both.
+#[test]
+fn a_refusal_shows_the_last_value_that_the_library_stored() {
+    let mut state = shows_middlemarch();
+    let first = state
+        .begin_field_change(BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    let second = state
+        .begin_field_change(BookChange::Rating(Some(4)))
+        .expect("a book is selected");
+    assert_eq!(
+        reply(&mut state, &Stores, &first),
+        FieldChangeApplied::Stale
+    );
+    assert_eq!(detail_row(&state).rating, Some(4));
+    assert_eq!(
+        reply(&mut state, &Refuses, &second),
+        FieldChangeApplied::RolledBack
+    );
+    assert_eq!(detail_row(&state).rating, Some(3));
+    assert_eq!(listed_row(&state, BookId(1)).rating, Some(3));
+}
+
+/// A load of the detail or of the list that the library answered before the change
+/// stored it does not show the old value again. Once the change is stored, a load shows
+/// what the library holds.
+#[test]
+fn a_reload_during_a_pending_change_keeps_the_new_value() {
+    let mut state = shows_middlemarch();
+    let request = state
+        .begin_field_change(BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    let asked = state.detail_request(BookId(1)).expect("a library is open");
+    state.apply_book_detail(&asked, Some(middlemarch()));
+    assert_eq!(detail_row(&state).rating, Some(3));
+    state.set_rows(vec![middlemarch().row, emma()], Facets::default());
+    assert_eq!(listed_row(&state, BookId(1)).rating, Some(3));
+    assert_eq!(listed_row(&state, BookId(2)).rating, Some(8));
+
+    assert_eq!(
+        reply(&mut state, &Stores, &request),
+        FieldChangeApplied::Confirmed
+    );
+    let asked = state.detail_request(BookId(1)).expect("a library is open");
+    state.apply_book_detail(&asked, Some(middlemarch()));
+    assert_eq!(detail_row(&state).rating, Some(8));
+}
+
+/// The rows of a series that the list groups show the change, and take the value from
+/// before after a refusal.
+#[test]
+fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
+    let mut state = shows_middlemarch();
+    let mut group = emma();
+    group.series_group = Some(Box::new(SeriesGroup {
+        name: "Novels".into(),
+        rows: vec![emma(), middlemarch().row],
+        size: None,
+        read: None,
+    }));
+    state.library.rows = vec![group];
+    let request = state
+        .begin_field_change(BookChange::Status(Some(ReadingStatus::Read)))
+        .expect("a book is selected");
+    assert_eq!(
+        listed_row(&state, BookId(1)).status,
+        Some(ReadingStatus::Read)
+    );
+    assert_eq!(
+        listed_row(&state, BookId(2)).status,
+        Some(ReadingStatus::CurrentlyReading)
+    );
+    reply(&mut state, &Refuses, &request);
+    assert_eq!(
+        listed_row(&state, BookId(1)).status,
+        Some(ReadingStatus::CurrentlyReading)
+    );
+}
+
+/// A switch of the library drops the pending changes of the library before: their
+/// replies are stale, and change nothing in the new library, whose book 1 is another
+/// book.
+#[test]
+fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
+    let mut state = shows_middlemarch();
+    let request = state
+        .begin_field_change(BookChange::Rating(Some(3)))
+        .expect("a book is selected");
+    state.select_library(LibraryId("b".into()));
+    state.book.selected = Some(BookId(1));
+    state.book.detail = Some(middlemarch());
+    assert!(!state.is_pending(BookId(1), &BookField::Rating));
+    assert_eq!(
+        reply(&mut state, &Refuses, &request),
+        FieldChangeApplied::Stale
+    );
+    assert_eq!(detail_row(&state).rating, Some(8));
+    assert_eq!(state.notices.message, None);
+}
+
+#[test]
+fn no_change_begins_without_a_selected_book() {
+    let mut state = shows_middlemarch();
+    state.book.selected = None;
+    assert_eq!(state.begin_field_change(BookChange::Rating(Some(3))), None);
+    assert_eq!(detail_row(&state).rating, Some(8));
+}
+
+/// The action sends each change to its call of the backend.
+#[test]
+fn each_change_goes_to_its_call_of_the_backend() {
+    #[derive(Default)]
+    struct Records(std::sync::Mutex<Vec<String>>);
+    impl Records {
+        fn push(&self, call: String) -> ApiResult<()> {
+            if let Ok(mut calls) = self.0.lock() {
+                calls.push(call);
+            }
+            Ok(())
+        }
+    }
+    impl PartialBackend for Records {
+        fn set_rating(&self, _: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
+            self.push(format!("rating {} {rating:?}", book.0))
+        }
+        fn set_status(
+            &self,
+            _: &LibraryId,
+            book: BookId,
+            status: Option<ReadingStatus>,
+        ) -> ApiResult<()> {
+            self.push(format!("status {} {status:?}", book.0))
+        }
+        fn set_shelf(&self, _: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
+            self.push(format!("shelf {} {shelf} {on}", book.0))
+        }
+        fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
+            self.push(format!("progress {} {percent}", book.0))
+        }
+    }
+    let records = Records::default();
+    let mut state = shows_middlemarch();
+    for change in [
+        BookChange::Rating(Some(3)),
+        BookChange::Status(None),
+        BookChange::Shelf {
+            name: "Victorian".into(),
+            on: true,
+        },
+        BookChange::Progress(40.0),
+    ] {
+        let request = state
+            .begin_field_change(change)
+            .expect("a book is selected");
+        reply(&mut state, &records, &request);
+    }
+    assert_eq!(
+        records.0.lock().map(|c| c.clone()).unwrap_or_default(),
+        vec![
+            "rating 1 Some(3)",
+            "status 1 None",
+            "shelf 1 Victorian true",
+            "progress 1 40",
+        ]
+    );
+}

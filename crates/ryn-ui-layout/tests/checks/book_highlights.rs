@@ -1,0 +1,596 @@
+//! The tab Highlights of the page of a book: the rows of the highlights, their menus, the
+//! page that each row says, the export menu, Open in Notebook, and what a screen reader
+//! hears on the tab.
+
+use crate::common;
+
+use std::collections::HashMap;
+
+use common::*;
+use gpui::accesskit::{NodeId, Role, Toggled};
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+use ryn_ui::window::Menu;
+use ryn_view::reader::model::{CountedChapter, remembered};
+use ryn_view::state::{BookTab, Screen};
+
+/// The page of Middlemarch on its Highlights tab, with the tree for screen readers.
+fn open_tab(
+    cx: &mut TestAppContext,
+    annotations: Vec<Annotation>,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(
+        cx,
+        annotated_middlemarch(annotations),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    settle(vcx);
+    (view, vcx)
+}
+
+/// The Highlights tab of a book has an export: Export is a menu button after Copy all. Its
+/// menu says the count and the file of each format, and Escape gives the focus back to it.
+#[test]
+fn the_highlights_tab_of_a_book_has_an_export_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_tab(&mut cx, two_highlights());
+    assert!(key_to(vcx, "tab", "Export", 40), "Tab reaches Export");
+    let button = focused_node(vcx).expect("the focus");
+    assert_eq!(button.role(), Role::Button);
+    assert_eq!(button.is_expanded(), Some(false));
+    press(vcx, "enter");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.desk.menu, Some(Menu::NotebookExport))
+    });
+    assert!(
+        find_node(vcx, Role::Menu, "Export 2 highlights").is_some(),
+        "the menu says the count"
+    );
+    let item = focused(vcx).expect("the focus");
+    assert_eq!(item.0, Role::MenuItem);
+    assert!(item.1.starts_with("Markdown…"), "{item:?}");
+    assert!(item.1.contains("Middlemarch - Highlights.md"), "{item:?}");
+    press(vcx, "down");
+    let item = focused(vcx).expect("the focus");
+    assert!(item.1.starts_with("Plain text…"), "{item:?}");
+    assert!(item.1.contains("Middlemarch - Highlights.txt"), "{item:?}");
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert_eq!(v.desk.menu, None));
+    assert!(
+        focused(vcx).is_some_and(|(r, n)| r == Role::Button && n.starts_with("Export")),
+        "{:?}",
+        focused(vcx)
+    );
+}
+
+/// The colour of a highlight changes on the Highlights tab too. A row of the tab has the
+/// button "Colour: Yellow": its menu opens on the colour, a choice stores it, a screen
+/// reader hears it, and the focus goes back to the button.
+#[test]
+fn a_highlight_row_changes_its_colour_from_its_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_tab(&mut cx, two_highlights());
+    assert!(
+        key_to(vcx, "tab", "Colour: Yellow", 40),
+        "Tab reaches the colour of the first highlight"
+    );
+    assert_eq!(focused_node(vcx).and_then(|n| n.is_expanded()), Some(false));
+    press(vcx, "enter");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.desk.menu, Some(Menu::HighlightColour(0)))
+    });
+    assert!(
+        find_node(vcx, Role::Menu, "Colour").is_some(),
+        "the menu has a name"
+    );
+    let on = focused_node(vcx).expect("the focus");
+    assert_eq!(on.role(), Role::MenuItemRadio);
+    assert_eq!(
+        on.toggled(),
+        Some(Toggled::True),
+        "the menu opens on Yellow"
+    );
+    // Escape closes the menu with no change.
+    press(vcx, "escape");
+    view.read_with(vcx, |v, _| assert_eq!(v.desk.menu, None));
+    assert!(
+        focused(vcx).is_some_and(|(_, n)| n.starts_with("Colour: Yellow")),
+        "{:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    press(vcx, "down");
+    assert!(
+        focused(vcx).is_some_and(|(r, n)| r == Role::MenuItemRadio && n.starts_with("Pink")),
+        "{:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    let colour = view.read_with(vcx, |v, _| {
+        v.state
+            .book
+            .highlights
+            .as_ref()
+            .and_then(|shown| shown.annotations.iter().find(|a| a.id == "tea"))
+            .map(|a| a.color)
+    });
+    assert_eq!(colour, Some(HighlightColor::Pink));
+    let now = said(vcx);
+    assert!(
+        now.iter().any(|s| s == "The highlight is now Pink"),
+        "{now:?}"
+    );
+    assert!(
+        focused(vcx).is_some_and(|(_, n)| n.starts_with("Colour: Pink")),
+        "{:?}",
+        focused(vcx)
+    );
+}
+
+/// The Keeper's Almanac (book 3) with `count` highlights of the chapter "The Lamp Room".
+fn keeper(count: usize) -> Fake {
+    let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
+    row.highlights = count as u32;
+    let mut detail = detail(row);
+    let mut tea = highlight("tea", "The Lamp Room");
+    tea.text = "The log book lay open on the table beside a cold cup of tea.".into();
+    tea.page = Some(PageNumber::Print("1".into()));
+    tea.chapter_progress = 0.1;
+    let mut gulls = highlight("gulls", "The Lamp Room");
+    gulls.text = "Gulls settled on the gallery rail and watched the water.".into();
+    gulls.color = HighlightColor::Green;
+    gulls.page = Some(PageNumber::Print("2".into()));
+    gulls.chapter_progress = 0.5;
+    detail.annotations = [tea, gulls].into_iter().take(count).collect();
+    Fake::new(vec![detail])
+}
+
+/// The Highlights tab of the Keeper's Almanac over `books`, with the tree for screen
+/// readers.
+fn open_keeper_highlights(
+    cx: &mut TestAppContext,
+    books: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_with(cx, books);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(3), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Highlights, w, cx)
+    });
+    settle(vcx);
+    (view, vcx)
+}
+
+/// The rows are in a list that holds only them: Orca counts the place of a row from the
+/// nodes of its parent, and Where Am I on the only highlight said "34 of 34" while the
+/// parent held the chips, the buttons, and the chapter titles too.
+#[test]
+fn the_rows_of_the_highlights_are_a_list_of_their_own() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_keeper_highlights(&mut cx, keeper(2));
+    let nodes = tree(vcx);
+    let parents: HashMap<NodeId, NodeId> = nodes
+        .iter()
+        .flat_map(|(id, n)| n.children().iter().map(move |c| (*c, *id)))
+        .collect();
+    let rows: Vec<(NodeId, String)> = nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::ListItem)
+        .map(|(id, n)| (*id, name(&nodes, n)))
+        .collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for (row, words) in &rows {
+        let parent = parents
+            .get(row)
+            .and_then(|p| nodes.get(p))
+            .expect("a parent");
+        assert_eq!(parent.role(), Role::List, "the parent of {words:?}");
+        let children = parent.children();
+        assert!(
+            children
+                .iter()
+                .all(|c| nodes.get(c).is_some_and(|n| n.role() == Role::ListItem)),
+            "the list of {words:?} holds other nodes"
+        );
+        let place = children.iter().position(|c| c == row).expect("in its list") + 1;
+        let expected = if words.starts_with("The log book") {
+            1
+        } else {
+            2
+        };
+        assert_eq!((place, children.len()), (expected, 2), "{words:?}");
+    }
+}
+
+/// The only highlight of a list says that Return goes to its actions.
+#[test]
+fn the_only_highlight_says_that_return_goes_to_its_actions() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_keeper_highlights(&mut cx, keeper(1));
+    let nodes = tree(vcx);
+    let row = nodes
+        .values()
+        .find(|n| n.role() == Role::ListItem)
+        .expect("the row of the highlight");
+    assert_eq!(
+        row.description(),
+        Some(
+            "Yellow highlight, page 1. Return goes to its actions. Shift+Tab goes to Open in \
+             Notebook, Export, and Copy all."
+        )
+    );
+}
+
+/// A book with one yellow highlight at 650 of chapter 1. The core gives it
+/// "about page 2" of 32 pages.
+fn gulls_fake() -> Fake {
+    let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
+    row.highlights = 1;
+    let mut detail = detail(row);
+    let mut gulls = highlight("gulls", "The Lamp Room");
+    gulls.text = "Gulls settled on the gallery rail and watched the water.".into();
+    gulls.chapter_index = Some(1);
+    gulls.anchor = Some(AnnotationAnchor {
+        chapter: "c1.xhtml".into(),
+        start: 650,
+        end: 706,
+        ..AnnotationAnchor::default()
+    });
+    gulls.page = Some(PageNumber::Estimated { page: 2, of: 32 });
+    detail.annotations = vec![gulls];
+    Fake::new(vec![detail])
+}
+
+/// The reader showed book 3 of the library `home` in a layout of five pages: chapter 0
+/// has one page, and chapter 1 has four pages that start at 0, 300, 600, and 900. The
+/// highlight at 650 is on page 4.
+fn remember_reader_layout() {
+    let counted: HashMap<u32, CountedChapter> = [
+        (
+            0,
+            CountedChapter {
+                starts: vec![0],
+                notes: vec![],
+            },
+        ),
+        (
+            1,
+            CountedChapter {
+                starts: vec![0, 300, 600, 900],
+                notes: vec![],
+            },
+        ),
+    ]
+    .into_iter()
+    .collect();
+    remembered::put(
+        remembered::Key {
+            source: "home".into(),
+            book: 3,
+            lengths: vec![100, 1000],
+            sizes: [0; 6],
+            family: "Literata",
+            hyphenate: false,
+            fonts: 0,
+        },
+        &counted,
+    );
+}
+
+/// The Highlights tab of the book page, with the tree for screen readers.
+fn open_book_highlights(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(3), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Highlights, w, cx)
+    });
+    settle(vcx);
+    (view, vcx)
+}
+
+/// The description of the row of the highlight that starts with "Gulls".
+fn gulls_description(vcx: &mut VisualTestContext) -> Option<String> {
+    tree(vcx)
+        .values()
+        .find(|n| n.role() == Role::ListItem && n.label().is_some_and(|l| l.starts_with("Gulls")))
+        .and_then(|n| n.description().map(str::to_owned))
+}
+
+/// After the reader showed the book, the row says the page of the reader's layout, not
+/// "about page 2" for a highlight that the reader shows on another page.
+#[test]
+fn the_highlights_tab_says_the_page_of_the_last_layout_of_the_reader() {
+    let mut cx = TestAppContext::single();
+    remember_reader_layout();
+    let (_view, vcx) = open_book_highlights(&mut cx, gulls_fake());
+    assert_eq!(
+        gulls_description(vcx).as_deref(),
+        Some(
+            "Yellow highlight, about page 4. Return goes to its actions. Shift+Tab goes to \
+             Open in Notebook, Export, and Copy all."
+        )
+    );
+}
+
+/// Before the reader showed the book in this session, the row says the estimate of the
+/// core.
+#[test]
+fn before_the_reader_showed_the_book_the_highlights_tab_says_the_estimate() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_book_highlights(&mut cx, gulls_fake());
+    assert_eq!(
+        gulls_description(vcx).as_deref(),
+        Some(
+            "Yellow highlight, about page 2. Return goes to its actions. Shift+Tab goes to \
+             Open in Notebook, Export, and Copy all."
+        )
+    );
+}
+
+/// The page of a book (Book 3, The Keeper's Almanac) with the tree for screen readers, on
+/// the tab Overview. The focus is where the page puts it.
+fn open_book_page(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(3), cx));
+    settle(vcx);
+    (view, vcx)
+}
+
+/// The key of a context menu on a highlight of the book screen opens no menu: the focus
+/// goes to the first action of the highlight. The menu of the book ("Read privately") has
+/// no action of the highlight.
+#[test]
+fn the_key_of_a_context_menu_on_a_highlight_goes_to_its_actions_not_to_the_menu_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_book_highlights(&mut cx, highlights_fake());
+    tab_to_highlight(vcx, "The log book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert!(
+        view.read_with(vcx, |v, _| v.desk.menu.is_none()),
+        "the menu of the book opened"
+    );
+    let nodes = tree(vcx);
+    assert!(
+        !nodes.values().any(|n| n.role() == Role::Menu),
+        "a menu opened"
+    );
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Copy: “The log book lay open on…”".to_owned()))
+    );
+}
+
+/// After "Open in Notebook", the button is gone, and the focus goes to the view
+/// "Highlights" of the Notebook. Otherwise the focus falls to the window, and the first Tab
+/// goes to the top of the sidebar.
+#[test]
+fn open_in_notebook_gives_the_focus_to_the_view_highlights() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_book_highlights(&mut cx, highlights_fake());
+    assert!(
+        press_until(vcx, "tab", 80, |r, n| r == Role::Button
+            && n == "Open in Notebook"),
+        "Tab reaches Open in Notebook"
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Notebook);
+    let now = focused_with_selection(vcx);
+    assert!(
+        now.as_ref().is_some_and(|(r, n, s)| *r == Role::Tab
+            && n.starts_with("Highlights")
+            && *s == Some(true)),
+        "the focus is on the view Highlights: {now:?}"
+    );
+}
+
+/// Return on the tab "Highlights" gives the focus to the first highlight, which says its
+/// text and its colour. The list itself has no name, and Orca said only "Readwyn frame" for
+/// it.
+#[test]
+fn return_on_the_tab_highlights_gives_the_focus_to_the_first_highlight() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_book_page(&mut cx, highlights_fake());
+    assert!(
+        press_until(vcx, "tab", 80, |r, n| r == Role::Tab
+            && n.starts_with("Overview")),
+        "Tab reaches the tab Overview"
+    );
+    press(vcx, "right");
+    let tab = focused(vcx);
+    assert!(
+        tab.as_ref()
+            .is_some_and(|(r, n)| *r == Role::Tab && n.starts_with("Highlights")),
+        "→ shows the tab Highlights and keeps the focus on it: {tab:?}"
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.book.book_tab),
+        BookTab::Highlights
+    );
+    let now = focused(vcx);
+    assert!(
+        now.as_ref()
+            .is_some_and(|(r, n)| *r == Role::ListItem && n.starts_with("The log book")),
+        "the focus is on the first highlight: {now:?}"
+    );
+}
+
+/// The same with a book without highlights: the focus stays on the tab, and a live status
+/// says that the list is empty. Orca said "Readwyn frame".
+#[test]
+fn return_on_the_tab_highlights_of_a_book_without_highlights_says_that_it_has_none() {
+    let mut cx = TestAppContext::single();
+    let fake = highlights_fake();
+    for detail in fake.details.lock().unwrap().iter_mut() {
+        detail.annotations.clear();
+        detail.row.highlights = 0;
+        detail.row.notes = 0;
+    }
+    let (_view, vcx) = open_book_page(&mut cx, fake);
+    assert!(
+        press_until(vcx, "tab", 80, |r, n| r == Role::Tab
+            && n.starts_with("Overview")),
+        "Tab reaches the tab Overview"
+    );
+    press(vcx, "right");
+    press(vcx, "enter");
+    settle(vcx);
+    let now = focused(vcx);
+    assert!(
+        now.as_ref()
+            .is_some_and(|(r, n)| *r == Role::Tab && n.starts_with("Highlights")),
+        "the focus stays on the tab: {now:?}"
+    );
+    let said = live_statuses(vcx);
+    assert!(
+        said.iter().any(|s| s.starts_with("No highlights yet")),
+        "{said:?}"
+    );
+}
+
+/// The row says its page in words, and the drawn page "~p. 1" is hidden from the tree: Orca
+/// read it as signs.
+#[test]
+fn the_drawn_page_of_a_highlight_is_hidden_and_the_row_says_the_page_in_words() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_book_highlights(&mut cx, highlights_fake());
+    let nodes = tree(vcx);
+    let drawn: Vec<String> = nodes
+        .values()
+        .filter(|n| n.role() == Role::Label)
+        .map(|n| name(&nodes, n))
+        .filter(|n| n == "p. 1" || n == "p. 2")
+        .collect();
+    assert!(
+        drawn.is_empty(),
+        "the drawn pages are in the tree: {drawn:?}"
+    );
+    let gulls = nodes
+        .values()
+        .find(|n| n.role() == Role::ListItem && name(&nodes, n).starts_with("Gulls"))
+        .expect("the highlight Gulls");
+    assert_eq!(gulls.description(), Some("Green highlight, page 2"));
+}
+
+/// The Highlights tab of a book has its own button "Export" (the answers of the owner of
+/// 2026-12-02, `BookHighlightsExport.dc.html`), and "Open in Notebook" no longer says that
+/// the Notebook exports.
+#[test]
+fn the_highlights_tab_of_a_book_has_an_export_button() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_book_highlights(&mut cx, highlights_fake());
+    let nodes = tree(vcx);
+    // A button of text has no label of its own: the text in it is its name.
+    assert!(
+        nodes
+            .values()
+            .any(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Export")),
+        "the tab Highlights of a book has a button Export"
+    );
+    let button = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && name(&nodes, n) == "Open in Notebook")
+        .expect("the button Open in Notebook");
+    assert_eq!(button.description(), None);
+}
+
+/// Only Return on an empty Highlights tab says "No highlights yet…": an arrow key onto the
+/// tab says only the tab, whose name already says 0.
+#[test]
+fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_page_on(
+        &mut cx,
+        Fake::new(vec![middlemarch_with_genres()]),
+        BookTab::Overview,
+    );
+    assert!(key_to(vcx, "tab", "Overview", 40), "Tab reaches the tabs");
+    press(vcx, "right");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.shown_book_tab()),
+        BookTab::Highlights
+    );
+    let empty = ryn_text::text!("book-no-highlights");
+    let now = said(vcx);
+    assert!(!now.iter().any(|s| s == empty), "{now:?}");
+    assert!(
+        focused(vcx).is_some_and(|(r, n)| r == Role::Tab && n.starts_with("Highlights")),
+        "the focus stays on the tab"
+    );
+    press(vcx, "enter");
+    let now = said(vcx);
+    assert!(now.iter().any(|s| s == empty), "{now:?}");
+}
+
+/// The live status "No highlights yet…" of an empty Highlights tab draws no frame when its
+/// time ends: the next frame takes it away. A frame for a status that draws nothing was a
+/// frame of an idle screen: "If nothing changes, the app does not redraw"
+/// (`docs/engine/performance-targets.md`, "Targets").
+#[test]
+fn the_end_of_the_status_of_an_empty_highlights_tab_draws_no_frame() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_page_on(
+        &mut cx,
+        Fake::new(vec![middlemarch_with_genres()]),
+        BookTab::Overview,
+    );
+    assert!(key_to(vcx, "tab", "Overview", 40), "Tab reaches the tabs");
+    press(vcx, "right");
+    press(vcx, "enter");
+    settle(vcx);
+    let empty = ryn_text::text!("book-no-highlights");
+    assert!(said(vcx).iter().any(|s| s == empty), "{:?}", said(vcx));
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = frames.clone();
+    let _watch = vcx.update(|_, cx| cx.observe(&view, move |_, _| counted.set(counted.get() + 1)));
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(10));
+    settle(vcx);
+    assert_eq!(frames.get(), 0, "the window asked for a frame while idle");
+}
+
+/// Return on the Highlights tab puts the focus on the first highlight, and the first
+/// highlight names Open in Notebook, which exports and comes before the list.
+#[test]
+fn the_first_highlight_of_the_tab_says_open_in_notebook() {
+    let mut cx = TestAppContext::single();
+    let mut book = middlemarch_with_genres();
+    book.row.highlights = 2;
+    let mut tea = highlight("tea", "The Lamp Room");
+    tea.text = "The log book lay open on the table.".into();
+    tea.page = Some(PageNumber::Print("1".into()));
+    let mut gulls = highlight("gulls", "The Lamp Room");
+    gulls.text = "Gulls settled on the gallery rail.".into();
+    gulls.page = Some(PageNumber::Print("2".into()));
+    gulls.chapter_progress = 0.5;
+    book.annotations = vec![tea, gulls];
+    let (_view, vcx) = open_page_on(&mut cx, Fake::new(vec![book]), BookTab::Overview);
+    assert!(key_to(vcx, "tab", "Overview", 40), "Tab reaches the tabs");
+    press(vcx, "right");
+    press(vcx, "enter");
+    let row = focused_node(vcx).expect("the focus");
+    assert_eq!(row.role(), Role::ListItem);
+    assert!(
+        row.description()
+            .is_some_and(|d| d.contains("Open in Notebook")),
+        "{row:?}"
+    );
+}

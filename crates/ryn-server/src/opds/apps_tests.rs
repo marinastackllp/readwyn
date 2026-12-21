@@ -1,0 +1,104 @@
+use super::*;
+
+fn store() -> (tempfile::TempDir, ReaderAppStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ReaderAppStore::load(&dir.path().join("reader-apps.json")).unwrap();
+    (dir, store)
+}
+
+#[test]
+fn a_new_reader_app_signs_in_with_its_password_only() {
+    let (dir, mut store) = store();
+    let (app, password) = store
+        .add("Kindle Scribe KOReader", false, Timestamp(1))
+        .unwrap();
+    assert_eq!(app.user, "kindle-scribe-koreader");
+    assert!(!app.currently_reading);
+    assert!(store.sign_in(&app.user, &password, Timestamp(2)).is_some());
+    assert!(store.sign_in(&app.user, "wrong", Timestamp(3)).is_none());
+    assert!(store.sign_in("someone", &password, Timestamp(4)).is_none());
+    let text = fs::read_to_string(dir.path().join("reader-apps.json")).unwrap();
+    assert!(!text.contains(&password), "{text}");
+    let mut again = ReaderAppStore::load(&dir.path().join("reader-apps.json")).unwrap();
+    assert!(again.sign_in(&app.user, &password, Timestamp(5)).is_some());
+}
+
+#[test]
+fn a_password_has_four_groups_of_characters_that_do_not_look_alike() {
+    for _ in 0..200 {
+        let password = new_password();
+        assert_eq!(password.len(), 19, "{password}");
+        let groups: Vec<&str> = password.split('-').collect();
+        assert_eq!(groups.len(), 4, "{password}");
+        for group in groups {
+            assert_eq!(group.len(), 4);
+            assert!(group.bytes().all(|b| ALPHABET.contains(&b)), "{password}");
+        }
+    }
+    assert_ne!(new_password(), new_password());
+}
+
+#[test]
+fn removal_stops_a_reader_app_at_once() {
+    let (_dir, mut store) = store();
+    let (app, password) = store.add("Boox", false, Timestamp(1)).unwrap();
+    store.remove(&app.id).unwrap();
+    assert!(store.sign_in(&app.user, &password, Timestamp(2)).is_none());
+    assert!(store.list().is_empty());
+    assert!(store.remove(&app.id).is_err());
+}
+
+#[test]
+fn each_reader_app_gets_its_own_user_name() {
+    let (_dir, mut store) = store();
+    let (a, _) = store.add("Boox Note Air", false, Timestamp(1)).unwrap();
+    let (b, _) = store.add("Boox note-air", true, Timestamp(2)).unwrap();
+    let (c, _) = store.add("பொன்னியின்", false, Timestamp(3)).unwrap();
+    assert_eq!(a.user, "boox-note-air");
+    assert_eq!(b.user, "boox-note-air-2");
+    assert_eq!(c.user, "reader");
+    assert!(b.currently_reading);
+    assert_eq!(
+        user_name("A very long name of a reader app on a tablet"),
+        "a-very-long-name-of-a"
+    );
+    assert_eq!(
+        user_name("Supercalifragilisticexpialidocious"),
+        "supercalifragilisticexpi"
+    );
+    assert!(store.add("  ", false, Timestamp(4)).is_err());
+}
+
+#[test]
+fn a_sign_in_notes_the_time_of_the_connection() {
+    let (_dir, mut store) = store();
+    let (app, password) = store.add("Thorium", false, Timestamp(1)).unwrap();
+    store
+        .sign_in(&app.user, &password, Timestamp(5_000))
+        .unwrap();
+    assert_eq!(store.list()[0].last_connected, Some(Timestamp(5_000)));
+    store.set_currently_reading(&app.id, true).unwrap();
+    assert!(store.list()[0].currently_reading);
+}
+
+/// A key of a newer version stays in `reader-apps.json`, in the file and in an entry, when
+/// the server writes the file again (`ryn_core::kept_json`).
+#[test]
+fn a_rewrite_of_reader_apps_json_keeps_the_keys_of_a_newer_version() {
+    let (dir, mut store) = store();
+    let path = dir.path().join("reader-apps.json");
+    let (app, _) = store.add("Reader", false, Timestamp(1)).unwrap();
+    let mut file: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    file["future"] = serde_json::json!(1);
+    file["apps"][0]["future"] = serde_json::json!(2);
+    fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let mut store = ReaderAppStore::load(&path).unwrap();
+    // A change of the entry keeps its keys of a newer version: it pairs by its ID.
+    store.set_currently_reading(&app.id, true).unwrap();
+    store.add("Other reader", false, Timestamp(2)).unwrap();
+    let file: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(file["future"], 1, "{file}");
+    assert_eq!(file["apps"][0]["future"], 2, "{file}");
+    assert_eq!(file["apps"][0]["currently_reading"], true, "{file}");
+    assert_eq!(file["apps"].as_array().unwrap().len(), 2, "{file}");
+}

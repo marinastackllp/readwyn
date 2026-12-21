@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a reader app</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" style="min-height: 640px;" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Other devices</span></div>
+      <nav class="ptabs" aria-hidden="true"><span class="pt">Appearance</span><span class="pt">Language</span><span class="pt">Reading</span><span class="pt">Libraries</span><span class="pt">3D library</span><span class="pt">E-readers</span><span class="pt">Reading services</span><span class="pt on">Other devices</span></nav>
+    </div>
+    <div class="scrim" style="position: absolute; top: 0; border-radius: 12px; padding-top: 40px;">
+      <div class="sheet" style="width: 520px;" role="dialog" aria-modal="true" aria-label="Add a reader app">
+        <div class="sh-h"><div class="tx"><span class="sh-t">Add a reader app</span><span class="sm muted">Readwyn makes a user name and a password for one reader app. Remove the app here to stop it at once.</span></div></div>
+        <div class="sh-b" style="gap: 18px;">
+          <div class="fld"><label class="lbl" for="opds-name">Name</label><div class="inp focus" id="opds-name">Kindle Scribe KOReader</div><span class="sm muted" style="margin-top: 6px;">The name helps you tell the reader apps apart.</span></div>
+          <span class="opt" role="checkbox" aria-checked="false"><span class="cb off"></span><span class="tx"><span>Show Currently reading</span><span class="sm muted">The reader app also lists the books that you are reading now. It never gets your progress, ratings or reviews.</span></span></span>
+        </div>
+        <div class="sh-f"><span class="grow"></span><a class="btn" href="SettingsReaderApps.dc.html">Cancel</a><a class="btn btn-primary" href="OpdsAdded.dc.html">Add</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":1280,"height":800}}}}'>
+class Component extends DCLogic {{
+  renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>

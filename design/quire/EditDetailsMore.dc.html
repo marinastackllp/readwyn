@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit details · More details</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Edit details of one book with "More details" open, at the end of the scroll of the body. The button shows the
+     open icon and no count. Under it: Publisher and Published, Language and Pages, Voice, Section in the 3D library,
+     then Spine and Identifiers side by side, each at the top of its half. The left column keeps only the cover and
+     Change cover. The rules of the section are on EditDetails.dc.html. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.idr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.idr span:first-child{color:var(--ink-2);width:70px;flex:none}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+  <div class="main" aria-hidden="true" style="max-height: 880px; overflow: hidden;">
+    <div class="tb" style="padding-left: 20px;">
+      <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+    </div>
+
+    <div style="padding: 20px 40px 48px; display: flex; flex-wrap: wrap; gap: 44px; align-items: flex-start;">
+      <div style="flex: 0 1 240px; min-width: 180px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"></div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 7px;"><span class="live"></span>On Kobo Clara 2E</span>
+      </div>
+      <div style="flex: 1 1 480px; min-width: 0; max-width: 720px; display: flex; flex-direction: column;">
+        <h1 class="btitle" style="margin: 4px 0 0; font-size: 42px; line-height: 48px;">Middlemarch (Norton Critical Edition)</h1>
+        <span style="margin-top: 6px; font-size: 16px; line-height: 22px; font-weight: 500; color: var(--accent-ink);">George Eliot</span>
+        <span class="sm muted tnum" style="margin-top: 6px;">1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB 3</span>
+        <div style="margin-top: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-primary btn-lg" href="Reader.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Continue reading</a>
+          <button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;">Status: Reading<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+          <a class="btn btn-lg" href="EditDetails.dc.html" style="font-size: 13.5px; font-weight: 500;">Edit details</a>
+          <button class="btn btn-lg btn-ic" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+        </div>
+        <div class="well" style="margin-top: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px;">
+          <div class="bar" style="height: 6px; border-radius: 3px;"><i style="width: 22%;"></i></div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 16px; align-items: end;">
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">22%</b><span class="sm muted">read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">~p. 196</b><span class="sm muted">of 880</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">7 h 40 min</b><span class="sm muted">time read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">about 27 h</b><span class="sm muted">left</span></div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end;"><b class="star" style="font-size: 18px; line-height: 26px;">★★★★<span class="e">★</span></b><span class="sm muted">your rating</span></div>
+          </div>
+        </div>
+        <nav class="tabs" style="margin-top: 28px;" aria-label="Book sections">
+          <a class="tab on" href="Book.dc.html">Overview</a><a class="tab" href="BookHighlights.dc.html">Highlights <span class="n">14</span></a><a class="tab" href="BookReview.dc.html">Review</a><a class="tab" href="BookDetails.dc.html">Details</a><a class="tab" href="BookAccessibility.dc.html">Accessibility</a>
+        </nav>
+
+        <p class="serif" style="margin: 20px 0 0; font-size: 16.5px; line-height: 28px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</p>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 10px;">
+          <span class="h3">Shelves</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="chip" href="LibraryFilter.dc.html">Favourites</a><a class="chip" href="LibraryFilter.dc.html">Book club</a>
+            <button class="chip add"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf</button>
+          </div>
+        </div>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column;">
+          <span class="h3" style="padding-bottom: 8px;">Reading history</span>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none;"></span><span>Reading now</span><span class="grow"></span><span class="sm muted tnum">Since 2 Oct 2026</span></div>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ctrl-line); flex: none;"></span><span>Finished</span><span class="grow"></span><span class="sm muted tnum">12 Mar – 30 May 2019 · <span class="star">★★★★</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" style="padding-top: 32px;">
+    <div class="sheet" style="width: 840px;" role="dialog" aria-modal="true" aria-label="Edit details">
+      <div class="sh-h">
+        <div class="tx"><span class="sm muted">Middlemarch (Norton Critical Edition) · George Eliot</span><span class="sh-t">Edit details</span></div>
+        <a class="btn" href="EditDetailsFetched.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>Fetch details</a>
+      </div>
+      <div style="display: flex; gap: 28px; padding: 20px 24px; max-height: 560px; overflow: hidden;">
+        <div style="width: 170px; flex: none; display: flex; flex-direction: column; gap: 12px; margin-top: -466px;">
+          <div class="cover" style="flex: none;"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Current cover"></div>
+          <button class="btn btn-sm" style="width: 100%; flex: none;">Change cover<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+        </div>
+
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; margin-top: -466px;">
+          <!-- The line "Was … Undo" of a changed field, and the note "From the word count" of Pages, show at the right of the label line of the field: a change moves no field under it. A long old value ends with "…". -->
+          <div class="fld"><span class="lbl"><span class="cd"></span>Title<span class="was">Was <s class="old">Middlemarch (Norton Critical Edition)</s><a>Undo</a></span></span><div class="inp chg focus">Middlemarch</div></div>
+          <div class="fld"><span class="lbl">Authors</span><div class="inp"><span class="tok">George Eliot<i aria-label="Remove George Eliot">×</i></span><span class="muted sm">Add author</span></div></div>
+          <div class="g2"><div class="fld"><span class="lbl">Series</span><div class="inp ph">Not set</div></div><div class="fld"><span class="lbl">Number in series</span><div class="inp ph">–</div></div></div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Genres</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">Classics<i>×</i></span><span class="tok">Fiction<i>×</i></span><span class="tok">Historical fiction<i>×</i></span></div></div>
+            <div class="fld"><span class="lbl">Tags</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">book club<i>×</i></span><span class="muted sm">Add tag</span></div></div>
+          </div>
+          <div class="fld"><span class="lbl">Description</span><div class="inp area serif" style="font-size: 14.5px; line-height: 23px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</div></div>
+          <div style="height: 1px; background: var(--line); flex: none;"></div>
+          <div style="display: flex; margin-left: -10px;"><a class="btn btn-sm btn-plain" href="EditDetails.dc.html" role="button" aria-expanded="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>More details</a></div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Publisher</span><div class="inp">W. W. Norton</div></div>
+            <div class="fld"><span class="lbl"><span class="cd"></span>Published<span class="was">Was <s class="old">2000</s><a>Undo</a></span></span><div class="inp chg tnum">1871</div></div>
+          </div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Language</span><button class="inp sel">English<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+            <div class="fld"><span class="lbl">Pages<span class="was">From the word count</span></span><div class="inp tnum">~880</div></div>
+          </div>
+          <div class="fld"><span class="lbl">Voice</span><button class="inp sel">Heart<span class="sm muted" style="margin-left: 8px;">Automatic · from Settings</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="was">Reads the book aloud and speaks looked-up words.</span></div>
+          <div class="fld"><span class="lbl">Section in the 3D library</span><button class="inp sel">Automatic (Literary fiction)<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+          <div class="g2" style="align-items: start;">
+            <div style="display: flex; gap: 12px;">
+              <div style="width: 16px; height: 100px; border-radius: 2px; background: var(--cover-blank); box-shadow: var(--sh-cover); flex: none;"></div>
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+                <span class="lbl" style="margin-bottom: 2px;">Spine</span>
+                <span class="sm" style="color: var(--ink);">Made from the cover</span>
+                <span class="grow"></span>
+                <button class="btn btn-sm" style="width: 100%;">Change spine<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column;">
+              <span class="lbl" style="margin-bottom: 4px;">Identifiers</span>
+              <div class="idr"><span>ISBN</span><span class="tnum">9780393974591</span></div>
+              <div class="idr"><span>Goodreads</span><span class="tnum">19089</span></div>
+              <div class="idr" style="border-bottom: 1px solid var(--line);"><span>calibre</span><span class="tnum">1207</span></div>
+              <button class="btn btn-sm btn-link" style="align-self: flex-start; margin: 6px 0 0 -6px;">Add identifier</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sh-f">
+        <span class="sm muted"><b style="color: var(--ink); font-weight: 600;">2 changes.</b> Your Kobo keeps the old details until you send the book again.</span>
+        <span class="grow"></span>
+        <a class="btn" href="Book.dc.html">Cancel</a>
+        <a class="btn btn-primary" href="Book.dc.html">Save 2 changes</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

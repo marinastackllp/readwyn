@@ -1,0 +1,99 @@
+use std::collections::HashMap;
+
+use ryn_api::{SeriesRef, Timestamp};
+
+use super::*;
+
+fn row(id: u64, title: &str, author: &str) -> HealthRow {
+    HealthRow {
+        id: BookId(id),
+        title: title.into(),
+        authors: vec![author.into()],
+        series: None,
+        pubdate: None,
+        languages: vec!["eng".into()],
+        identifiers: HashMap::new(),
+        cover: None,
+        description: false,
+        publisher: false,
+        genre: false,
+        page_count: None,
+        formats: vec![Format::Epub],
+        size: 0,
+        volume: None,
+        print: None,
+        cover_height: None,
+        cover_chosen: false,
+        cover_settled: false,
+        added_at: Timestamp(0),
+    }
+}
+
+#[test]
+fn groups_come_strongest_first_and_a_weaker_group_inside_a_stronger_one_goes() {
+    let mut a = row(1, "Dune", "Frank Herbert");
+    let mut b = row(2, "Dune", "Herbert, Frank");
+    a.identifiers.insert("isbn".into(), "0441013597".into());
+    b.identifiers.insert("isbn".into(), "9780441013593".into());
+    let c = row(3, "Dune: Deluxe Edition", "Frank Herbert");
+    let d = row(4, "Emma", "Jane Austen");
+    let groups = groups(&[a, b, c, d], &NotDuplicateMarks::default());
+    assert_eq!(groups.len(), 2, "{groups:?}");
+    assert_eq!(groups[0].strength, MatchStrength::SameEdition);
+    assert_eq!(groups[0].reason, "ISBN 9780441013593");
+    assert_eq!(groups[0].books, vec![BookId(1), BookId(2)]);
+    assert_eq!(groups[1].strength, MatchStrength::OtherEdition);
+    assert_eq!(groups[1].books, vec![BookId(1), BookId(2), BookId(3)]);
+}
+
+#[test]
+fn two_editions_of_one_open_library_work_are_the_same_book() {
+    // Other titles, one work: a translation and its original.
+    let mut a = row(1, "Der Prozess", "Franz Kafka");
+    let mut b = row(2, "The Trial", "Franz Kafka");
+    a.identifiers
+        .insert("openlibrary_work".into(), "OL1384095W".into());
+    b.identifiers
+        .insert("openlibrary_work".into(), "ol1384095w".into());
+    let groups = groups(&[a.clone(), b.clone()], &NotDuplicateMarks::default());
+    assert_eq!(groups.len(), 1, "{groups:?}");
+    assert_eq!(groups[0].strength, MatchStrength::OtherEdition);
+    assert_eq!(groups[0].reason, "Open Library work OL1384095W");
+    // A new file matches a book of the same work at import.
+    let index = MatchIndex::new(&[a]);
+    let keys = row_keys_with(&b, &mut HashMap::new());
+    assert_eq!(
+        index.find(&keys),
+        Some((BookId(1), MatchStrength::OtherEdition))
+    );
+}
+
+#[test]
+fn not_duplicates_keeps_two_books_apart() {
+    let a = row(1, "Emma", "Jane Austen");
+    let b = row(2, "Emma", "Jane Austen");
+    assert_eq!(
+        groups(&[a.clone(), b.clone()], &NotDuplicateMarks::default()).len(),
+        1
+    );
+    assert!(groups(&[a, b], &NotDuplicateMarks::from_marks(&[&[1, 2]])).is_empty());
+}
+
+#[test]
+fn a_comic_matches_only_by_series_number_and_volume() {
+    let mut a = row(1, "Saga #1", "Brian K. Vaughan");
+    let mut b = row(2, "Saga Chapter One", "Vaughan, Brian K.");
+    let mut c = row(3, "Saga #1", "Brian K. Vaughan");
+    for r in [&mut a, &mut b, &mut c] {
+        r.formats = vec![Format::Cbz];
+        r.series = Some(SeriesRef {
+            name: "Saga".into(),
+            index: 1.0,
+        });
+    }
+    c.volume = Some("2".into());
+    let groups = groups(&[a, b, c], &NotDuplicateMarks::default());
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].books, vec![BookId(1), BookId(2)]);
+    assert_eq!(groups[0].reason, "Same series, number, and volume");
+}

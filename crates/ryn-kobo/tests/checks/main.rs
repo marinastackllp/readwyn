@@ -1,0 +1,34 @@
+//! The checks of this crate (`docs/fuzzing.md`, "Hardening tests"): fuzz regressions, security proofs,
+//! and mutation gaps. One binary for the crate, so that it links once.
+
+mod collections_flags_and_deleted_rows;
+mod facts_free_space_and_keys;
+mod identity_device_id_form;
+mod identity_device_id_of_a_fifo;
+mod identity_device_id_write_follows_no_link;
+mod kepub_highlight_capture_in_an_epub;
+mod kepubify_a_kepub_keeps_its_spans;
+mod kepubify_entry_decompression_limit;
+mod kepubify_entry_limit_and_deep_chapters;
+mod kepubify_spans_and_doctype;
+mod kobo_device_annotations_and_calibre_entries;
+mod kobo_device_book_walk_link_loop;
+mod kobo_device_capture_of_many_points_in_a_large_chapter;
+mod kobo_device_detect_fifo_driveinfo;
+mod kobo_device_links_reach_no_host_files;
+mod kobo_device_list_with_a_long_calibre_list;
+mod kobo_device_model_firmware_and_book_writes;
+mod kobo_device_paths_from_the_database;
+mod kobo_device_remove_book_follows_no_link;
+mod kobo_device_send_of_many_books_in_another_unicode_form;
+mod kobo_device_write_book_path_check;
+mod kobo_device_write_book_recorded_path;
+mod layout_every_database_version;
+mod position_chapter_progress_and_points;
+mod position_placer_many_points_in_a_large_chapter;
+mod position_placer_refuses_bad_paths;
+mod rows_as_the_firmware_reads_them;
+mod words_device_word_length_limit;
+mod words_language_codes;
+mod write_old_backups_are_pruned;
+mod write_slow_device_trigger_time;

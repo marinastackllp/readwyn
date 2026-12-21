@@ -1,0 +1,20 @@
+# The headless Readwyn server of one user: `systemctl enable --now readwyn-server@USER`.
+# It runs as USER, with the libraries in the home folder of USER, from the start of the
+# system without a login. See docs/engine/server.md, "The headless server".
+[Unit]
+Description=Readwyn server of %i
+Documentation=https://readwyn.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+ExecStart=/usr/bin/ryn-server run
+# A crash starts the server again; `ryn-server` exits with 0 only when a Readwyn app of
+# its user turns it off.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

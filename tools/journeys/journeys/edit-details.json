@@ -1,0 +1,727 @@
+{
+  "id": "edit-details",
+  "about": "Edit the title, the author, the series, and the cover of a book, then give 3 books one series at once, and find each change saved after a restart.",
+  "books": [
+    {
+      "file": "night-ferry.epub",
+      "title": "Night Ferry",
+      "author": "Ova Lind",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "low-water.epub",
+      "title": "Low Water",
+      "author": "Ova Lind",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "lanterns.cbz",
+      "format": "cbz",
+      "title": "Lanterns",
+      "author": "Ada Pike",
+      "chapters": 6
+    }
+  ],
+  "steps": [
+    {
+      "name": "add Night Ferry",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/night-ferry.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Low Water",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/low-water.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Lanterns",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/lanterns.cbz"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open Lanterns",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Lanterns",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the cover in the data",
+      "cli": {
+        "args": [
+          "book",
+          "show",
+          "3"
+        ],
+        "expect": [
+          {
+            "pointer": "/cover",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit the details",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-edit-details"
+        }
+      }
+    },
+    {
+      "name": "see the edit sheet",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "edit-dialog-spoken",
+          "args": {
+            "title": "Lanterns",
+            "authors": "Ada Pike"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to the title",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "edit-label-title"
+        }
+      }
+    },
+    {
+      "name": "select the title",
+      "key": {
+        "keys": "primary-a"
+      }
+    },
+    {
+      "name": "type the title",
+      "type": {
+        "text": "Lantern Night"
+      }
+    },
+    {
+      "name": "remove the author",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "edit-remove-name",
+          "args": {
+            "name": "Ada Pike"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to the authors",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "edit-placeholder-author"
+        }
+      }
+    },
+    {
+      "name": "type the author",
+      "type": {
+        "text": "Bea Lund"
+      }
+    },
+    {
+      "name": "add the author",
+      "key": {
+        "keys": "enter"
+      }
+    },
+    {
+      "name": "see the new author",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "edit-remove-name",
+          "args": {
+            "name": "Bea Lund"
+          }
+        }
+      }
+    },
+    {
+      "name": "go to the series",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "edit-label-series"
+        }
+      }
+    },
+    {
+      "name": "type the series",
+      "type": {
+        "text": "Harbour Tales"
+      }
+    },
+    {
+      "name": "go to the number",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "edit-label-number",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "type the number",
+      "type": {
+        "text": "4"
+      }
+    },
+    {
+      "name": "change the cover",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "edit-change-cover"
+        }
+      }
+    },
+    {
+      "name": "remove the cover",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "edit-remove-cover"
+        }
+      }
+    },
+    {
+      "name": "save",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "edit-save",
+          "args": {
+            "count": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the edit sheet closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "edit-dialog-spoken",
+          "args": {
+            "title": "Lanterns",
+            "authors": "Ada Pike"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the new title",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "*"
+          }
+        },
+        "keep": {
+          "title": "new-title"
+        }
+      }
+    },
+    {
+      "name": "see the title is Lantern Night",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "Lantern Night"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the author on the page",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Bea Lund"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/title",
+                "equals_saved": "new-title"
+              },
+              {
+                "pointer": "/authors",
+                "equals": [
+                  "Bea Lund"
+                ]
+              },
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Harbour Tales",
+                  "index": 4.0
+                }
+              },
+              {
+                "pointer": "/cover",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open the sort",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-sort-button",
+          "args": {
+            "key": {
+              "id": "query-sort-recent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sort by title",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "query-sort-title"
+        }
+      }
+    },
+    {
+      "name": "see the sort by title",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "library-sort-button",
+          "args": {
+            "key": {
+              "id": "query-sort-title"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "close the sort",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "open Low Water",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Low Water",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "back to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-back-library-spoken"
+        }
+      }
+    },
+    {
+      "name": "select every book",
+      "key": {
+        "keys": "primary-a"
+      }
+    },
+    {
+      "name": "see 3 books selected",
+      "see": {
+        "role": "toolbar",
+        "name": {
+          "id": "many-bar-spoken",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "edit the 3 books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-bar-edit"
+        }
+      }
+    },
+    {
+      "name": "see the sheet of 3 books",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "many-title",
+          "args": {
+            "books": "*"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "go to the series of the 3 books",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "many-series",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "type the series of the 3 books",
+      "type": {
+        "text": "Ferry Tales"
+      }
+    },
+    {
+      "name": "number in order",
+      "press": {
+        "role": "checkbox",
+        "name": {
+          "id": "many-number-in-order"
+        }
+      }
+    },
+    {
+      "name": "save the 3 books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "many-save",
+          "args": {
+            "books": {
+              "id": "many-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the 3 books saved",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "many-saved",
+          "args": {
+            "count": "3",
+            "shown": "3"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 1.0
+                }
+              },
+              {
+                "pointer": "/title",
+                "equals_saved": "new-title"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 2.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 3.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start a third time",
+      "start": {}
+    },
+    {
+      "name": "open Night Ferry",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Night Ferry",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "edit the details of Night Ferry",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-edit-details"
+        }
+      }
+    },
+    {
+      "name": "see the sheet of Night Ferry",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "edit-dialog-spoken",
+          "args": {
+            "title": "Night Ferry",
+            "authors": "Ova Lind"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the series of Night Ferry",
+      "see": {
+        "role": "textfield",
+        "name": {
+          "id": "edit-label-series"
+        },
+        "value": {
+          "text": "Ferry Tales"
+        }
+      }
+    },
+    {
+      "name": "close the edit sheet",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "edit-cancel"
+        }
+      }
+    },
+    {
+      "name": "see the sheet of Night Ferry closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "edit-dialog-spoken",
+          "args": {
+            "title": "Night Ferry",
+            "authors": "Ova Lind"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit a third time",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 1.0
+                }
+              },
+              {
+                "pointer": "/title",
+                "equals_saved": "new-title"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 2.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/series",
+                "equals": {
+                  "name": "Ferry Tales",
+                  "index": 3.0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ]
+}

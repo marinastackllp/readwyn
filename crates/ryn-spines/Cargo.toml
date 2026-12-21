@@ -1,0 +1,34 @@
+[package]
+name = "ryn-spines"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-api.workspace = true
+# The thumbnails and the decode of a cover, and the check of a chosen spine image
+# (`checked_thumbnail`, `decode_cover`, `checked_image`).
+ryn-covers.workspace = true
+# The spine image of a book file (`read_spine`), and the pages of a book (`estimate_pages`).
+ryn-formats.workspace = true
+# The name of a kept spine image (`sha256_hex`).
+ryn-hash.workspace = true
+# The folders of the app, the store of a library, and `Host` (`SpinesHost`).
+ryn-host.workspace = true
+# The ground of a spine, the genre, the surname, and the spine colour of a book.
+ryn-library3d.workspace = true
+ryn-store.workspace = true
+ryn-text.workspace = true
+# The scale and the encode of a printed spine image, and the sample of a spine colour.
+image = { workspace = true, features = ["jpeg", "png"] }
+# The PNG of a ground, with its ink and its panel in text chunks.
+png.workspace = true
+# The queue of the spine images of one call.
+parking_lot.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

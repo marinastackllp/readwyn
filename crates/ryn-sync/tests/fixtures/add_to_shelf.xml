@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shelf>
+  <exclusive-flag type="boolean">true</exclusive-flag>
+  <id type="integer">1</id>
+  <name>currently-reading</name>
+  <review-id type="integer">2001</review-id>
+  <user-id type="integer">4242</user-id>
+</shelf>

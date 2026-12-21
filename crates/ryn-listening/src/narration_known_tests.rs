@@ -1,0 +1,51 @@
+//! Whether the reading file of a book has a recorded narration: the detail of a book gives
+//! it to "Listen" of the menu of the book (`BookDetail::narrated`, `BookMenu.dc.html`).
+
+use std::path::{Path, PathBuf};
+
+use ryn_api::{FileInfo, Format};
+use ryn_fixtures::narration::{self, Voice};
+
+use super::*;
+
+fn write(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn file(path: &Path, hash: &str) -> FileInfo {
+    FileInfo {
+        format: Format::Epub,
+        path: path.to_owned(),
+        content_hash: hash.to_owned(),
+        size: 0,
+        original_name: None,
+        converted_from: None,
+        added: None,
+    }
+}
+
+#[test]
+fn a_file_with_media_overlays_that_play_has_a_narration_and_a_plain_file_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let narrated = write(&dir, "night.epub", &narration::epub(&Voice::Tone).unwrap());
+    let plain = write(&dir, "plain.epub", &ryn_fixtures::structure::epub());
+    let known = KnownNarrations::default();
+    assert!(known.of(&file(&narrated, "a")));
+    assert!(!known.of(&file(&plain, "b")));
+    assert!(!known.of(&file(&dir.path().join("missing.epub"), "c")));
+}
+
+#[test]
+fn the_answer_for_a_file_is_kept_by_its_content_hash() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "night.epub", &narration::epub(&Voice::Tone).unwrap());
+    let known = KnownNarrations::default();
+    assert!(known.of(&file(&path, "a")));
+    // The same content hash: the file is not opened again.
+    std::fs::write(&path, ryn_fixtures::structure::epub()).unwrap();
+    assert!(known.of(&file(&path, "a")));
+    // Another content hash: the file is opened.
+    assert!(!known.of(&file(&path, "b")));
+}

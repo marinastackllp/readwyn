@@ -1,0 +1,4 @@
+{"rec":{"seq":1200,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"not_duplicates","books":[3,7]}},"sum":"541c97d0"}
+{"rec":{"seq":1201,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"books_merged","kept":3,"removed":[9]}},"sum":"70e470c1"}
+{"rec":{"seq":1202,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"finding_ignored","book":3,"check":"missing-details","ignored":true}},"sum":"8495ec47"}
+{"rec":{"seq":1203,"ts":1793000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"finding_ignored","book":3,"check":"missing-details","ignored":false}},"sum":"d7c8f4b6"}

@@ -1,0 +1,33 @@
+[package]
+name = "ryn-listening"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+log.workspace = true
+ryn-api.workspace = true
+ryn-text.workspace = true
+ryn-host.workspace = true
+ryn-http.workspace = true
+ryn-parse.workspace = true
+ryn-tts.workspace = true
+# The narration of a book: the audio and the text of an EPUB (`narration`).
+ryn-formats.workspace = true
+parking_lot.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The host of the tests: a temporary folder of the app and a fake HTTP client (`TestHost`).
+ryn-host = { workspace = true, features = ["test-support"] }
+# The EPUB files with a narration of the narration tests.
+ryn-fixtures.workspace = true
+# The SHA-256 of the files of a test download (`listening_download_tests.rs`).
+ryn-hash.workspace = true
+# The EPUB files that the narration tests write.
+zip.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

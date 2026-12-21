@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{#- A page of plain text: the privacy policy and the support page (docs/website/site.md, "Pages"). It
+    uses the layout of a post: the title page, then the text in .post-body. -#}
+{%- block head -%}
+{{<head title={page.title} description={page.description} url={current_url} />}}
+{%- endblock head -%}
+{% block skip %}<a class="skip" href="#text">Skip to the text</a>{% endblock skip %}
+{% block main %}
+<article class="post" aria-labelledby="title">
+<header class="title-page post-title">
+<h1 id="title">{{ page.extra.heading }}</h1>
+<p class="byline">Updated <time datetime="{{ page.date }}">{{ page.date | date(format="%-d %B %Y") }}</time></p>
+</header>
+<div class="post-body" id="text">
+{{ page.content | safe }}
+</div>
+</article>
+{% endblock main %}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library · the row of year in review with fewer books</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.win{min-height:0}
+.side{padding-top:16px;padding-bottom:16px}
+/* The row of the season (LibraryYearRow.dc.html). Fewer covers: 2 covers take the two front
+   places, 4 px to the left; 1 cover stands upright in the middle. */
+.yr{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;background:var(--accent-wash);text-decoration:none;color:var(--ink);margin:2px 0}
+.yr .stk{position:relative;width:40px;height:40px;flex:none}
+.yr .stk .cover{position:absolute;bottom:0;width:24px;height:34px;border-radius:3px;padding:0}
+.yr .stk .cover:nth-last-child(3){left:0;transform:rotate(-10deg)}
+.yr .stk .cover:nth-last-child(2){left:8px;transform:rotate(0)}
+.yr .stk .cover:nth-last-child(1){left:16px;transform:rotate(9deg)}
+.yr .stk.two .cover:nth-last-child(2){left:4px;transform:rotate(0)}
+.yr .stk.two .cover:nth-last-child(1){left:12px;transform:rotate(9deg)}
+.yr .stk.one .cover{left:8px;transform:none}
+/* A year with time read and no book finished: the gift mark of the card. */
+.yr .stk .mk{position:absolute;left:4px;top:4px;width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+.yr .tx{display:flex;flex-direction:column;line-height:17px;min-width:0}
+.yr .tx b{color:var(--accent-ink);font-weight:600}
+.yr .tx small{color:var(--ink-2);font-size:12px}
+</style>
+</helmet>
+<div class="win light">
+  <!-- 3 books finished, the one in the middle without a cover image: the blank cover. -->
+  <aside class="side">
+    <a class="yr" href="YearReview.dc.html" aria-label="Your 2026 in books" aria-description="3 books finished. A short story of your year, card by card. Every year is in Stats."><span class="stk" aria-hidden="true"><span class="cover"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></span><span class="cover"></span><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span></span><span class="tx"><b>Your 2026 in books</b><small>3 books · See your year</small></span></a>
+  </aside>
+  <!-- 2 books finished. -->
+  <aside class="side">
+    <a class="yr" href="YearReview.dc.html" aria-label="Your 2026 in books" aria-description="2 books finished. A short story of your year, card by card. Every year is in Stats."><span class="stk two" aria-hidden="true"><span class="cover"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span></span><span class="tx"><b>Your 2026 in books</b><small>2 books · See your year</small></span></a>
+  </aside>
+  <!-- 1 book finished. -->
+  <aside class="side">
+    <a class="yr" href="YearReview.dc.html" aria-label="Your 2026 in books" aria-description="1 book finished. A short story of your year, card by card. Every year is in Stats."><span class="stk one" aria-hidden="true"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span></span><span class="tx"><b>Your 2026 in books</b><small>1 book · See your year</small></span></a>
+  </aside>
+  <!-- Time read, no book finished. -->
+  <aside class="side">
+    <a class="yr" href="YearReview.dc.html" aria-label="Your 2026 in books" aria-description="A short story of your year, card by card. Every year is in Stats."><span class="stk" aria-hidden="true"><span class="mk"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="11" height="7.5" rx="1"/><path d="M1.8 6h12.4V4.2H1.8zM8 4.2v9.3"/><path d="M8 4.2C6.5 1.8 4.2 2 4.4 3.4 4.6 4.4 8 4.2 8 4.2zM8 4.2c1.5-2.4 3.8-2.2 3.6-.8C11.4 4.4 8 4.2 8 4.2z"/></svg></span></span><span class="tx"><b>Your 2026 in books</b><small>See your year</small></span></a>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":944,"height":88}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

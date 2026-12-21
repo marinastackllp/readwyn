@@ -1,0 +1,21 @@
+[package]
+name = "ryn-render3d-demo"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "render3d-demo"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui.workspace = true
+ryn-render3d.workspace = true
+metal.workspace = true
+core-video.workspace = true
+objc.workspace = true
+block.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,36 @@
+# Starts a production build of readwyn.com on each release day of the blog. The build
+# leaves out each post whose extra.go_live_at is later than the time of the build, so a
+# post goes live at the first build after that time (docs/website/site.md, "When a post goes
+# live"). This workflow changes no file and makes no commit. If no run started on a release
+# day, start one with `gh workflow run site-release.yml`.
+name: Site release
+
+on:
+  schedule:
+    # 13:10 UTC on each Tuesday and Friday: ten minutes after the go_live_at of a release.
+    - cron: "10 13 * * 2,5"
+    # Fallbacks at 15:37 and 19:37 UTC on the same days. GitHub can start a scheduled run
+    # hours late or drop it under high load (docs/website/site.md, "When a post goes live"). A
+    # second build of the same posts changes nothing.
+    - cron: "37 15 * * 2,5"
+    - cron: "37 19 * * 2,5"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start a production deployment of the Pages project
+        env:
+          # The address of the deploy hook of the Pages project `readwyn` for the branch
+          # `main` (Cloudflare dashboard: Settings › Builds › Deploy hooks). It is a secret: a
+          # request to it starts a production build without a push.
+          CF_PAGES_DEPLOY_HOOK: ${{ secrets.CF_PAGES_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$CF_PAGES_DEPLOY_HOOK" ]; then
+            echo "The secret CF_PAGES_DEPLOY_HOOK is not set." >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$CF_PAGES_DEPLOY_HOOK"

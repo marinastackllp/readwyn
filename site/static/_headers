@@ -1,0 +1,20 @@
+# The cache headers of Cloudflare Pages (docs/website/site.md, "Performance"). Each URL of a font,
+# a capture, and a logo file carries a hash of the file (get_url with cachebust=true, and the
+# ?h= of fonts.css), so these folders are cached for a year. One file is an exception:
+# /brand/readwyn-cobalt-256.png has no hash in site/templates/download.html and
+# site/templates/ld.html. The share images of /share/ have no hash and no long caching.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/captures/*
+  Cache-Control: public, max-age=31536000, immutable
+/brand/*
+  Cache-Control: public, max-age=31536000, immutable
+/voices/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Robots-Tag: noindex
+/linux/latest.json
+  Cache-Control: public, max-age=300
+# readwyn.pages.dev, the address of the Pages project, is not indexed. Cloudflare marks the
+# preview deployments noindex itself.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex

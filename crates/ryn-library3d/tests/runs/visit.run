@@ -1,0 +1,8 @@
+# A short visit, for the memory after a visit (docs/library/3d.md, "Frames and memory"):
+# a glide to a book in the middle of the shelf order, the book back on its shelf, the end.
+# With READWYN_3D_RUN_LEAVE and READWYN_3D_RUN_STAY the view then leaves the 3D library,
+# and the app stays open for a measurement of its memory.
+start entrance
+0.00 glide 0.5
+1.00 back
+2.00 end

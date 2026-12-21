@@ -1,0 +1,1147 @@
+//! The detectors: the checks that make findings (`.claude/skills/repair/SKILL.md`, "The
+//! detectors"). Each detector runs in the tree of the daily check, and gives what it found,
+//! what it passed, and whether it ran. A detector that cannot run gives a finding of the
+//! kind `not-run`: it never reports "no fault".
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::finding::{Kind, Observation, Why, last_lines, slug};
+use crate::parse::{self, Verdict};
+use crate::run::{self, Ended};
+use crate::store::Pass;
+
+/// The pools of the Linux detectors, through the wrappers. `tools/repair detect` releases
+/// the lease of each when the Linux detectors end, and the lease of the macOS VM when the
+/// macOS detectors end.
+pub const LINUX_POOLS: [&str; 2] = ["readwyn-linux", "readwyn-linux-desktop"];
+
+/// The time limit of one step of the gate, as `tools/land` has.
+const STEP_LIMIT: Duration = Duration::from_secs(60 * 60);
+/// The time limit of a run of all journeys on Linux, with the build and the leases.
+pub const JOURNEYS_LIMIT: Duration = Duration::from_secs(120 * 60);
+/// The exit status of `ryn-journeys` for a verdict NOT RUN.
+const NOT_RUN_STATUS: i32 = 2;
+/// The time limit of a short command: `tools/land check`, `ryn-journeys list`, a probe.
+const SHORT_LIMIT: Duration = Duration::from_secs(15 * 60);
+/// How many runs alone a failed test of the gate gets.
+const RUNS_ALONE: usize = 3;
+/// More failed tests than this: `main` is broken, and no test runs alone.
+const MOST_RUNS_ALONE: usize = 10;
+/// Less free space than this, in GiB, on the host: no build runs.
+pub const HOST_FREE_GIB: u64 = 20;
+/// The commits of `main` that `tools/land check` reads.
+const LAND_CHECK_COMMITS: usize = 20;
+/// The days of the log of the landings that the detector `landings` reads.
+const LANDING_DAYS: i64 = 7;
+/// A test that failed in the gates of this many branches is a finding.
+const LANDING_BRANCHES: usize = 2;
+/// The landings without a macOS check, of the last 20, that make a finding.
+const LANDINGS_WITHOUT_MACOS: usize = 3;
+/// The landings without a journey (`tools/land`, the step `journey`), of the last 20, that
+/// make a finding.
+const LANDINGS_WITHOUT_JOURNEY: usize = 3;
+/// The newest commits that the detector `co-change` counts.
+const CO_CHANGE_WINDOW: usize = 200;
+/// With fewer counted commits than this, the detector `co-change` gives no finding.
+const CO_CHANGE_FEWEST: usize = 50;
+/// A commit that touches this many folders `crates/<name>/` or more is wide.
+const CO_CHANGE_CRATES: usize = 5;
+/// A share of wide commits over this percent is a finding of `co-change`.
+const CO_CHANGE_SHARE_PERCENT: usize = 5;
+
+/// What the detectors of a run need.
+pub struct Context {
+    /// The tree of the daily check, at `commit`.
+    pub tree: PathBuf,
+    pub commit: String,
+    /// The folder of the logs of the commands.
+    pub logs: PathBuf,
+    /// The state folder (the inbox and the log of the landings).
+    pub state: PathBuf,
+    /// How long the macOS detectors wait for the lease of the VM.
+    pub mac_wait: Duration,
+    /// The line of `dc-lease status` that says that the owner closed the pool
+    /// `readwyn-macos` (`crate::macos::pool_closed`), or `None`.
+    pub macos_closed: Option<String>,
+    /// The program of the leases (`ryn_land::dc_lease_program`).
+    pub dc_lease: String,
+    /// The time of the run, in UTC.
+    pub now: time::OffsetDateTime,
+    /// The start of the run of `tools/repair detect`: the macOS parts end before
+    /// `crate::macos::RUN_TIME` after it.
+    pub started: std::time::Instant,
+}
+
+/// One run of one detector: what it found and passed, and its time.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    pub found: Vec<Observation>,
+    pub passed: Vec<Pass>,
+    /// One line for each detector: `<detector> <system>: ran in N s` or `did not run: why`.
+    pub lines: Vec<String>,
+}
+
+impl Outcome {
+    pub(crate) fn ran(&mut self, detector: &str, system: &str, seconds: u64) {
+        self.lines
+            .push(format!("{detector} {system}: ran in {seconds} s"));
+    }
+
+    pub(crate) fn not_run(
+        &mut self,
+        detector: &str,
+        system: &str,
+        name: &str,
+        command: &str,
+        why: &Why,
+    ) {
+        self.lines
+            .push(format!("{detector} {system}: did not run: {}", why.text));
+        self.found
+            .push(Observation::not_run(detector, system, name, command, why));
+    }
+
+    pub fn join(&mut self, other: Outcome) {
+        self.found.extend(other.found);
+        self.passed.extend(other.passed);
+        self.lines.extend(other.lines);
+    }
+}
+
+/// The detector `owner`: each file of `inbox/` becomes a finding, and moves to `inbox/read/`.
+/// Its pass confirms each landed finding of `owner` whose landing the checked commit holds.
+pub fn owner(context: &Context) -> Outcome {
+    let mut outcome = Outcome::default();
+    let inbox = context.state.join("inbox");
+    let read = inbox.join("read");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&inbox)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file())
+                .filter(|p| {
+                    !p.file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let stem = file
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = slug(&stem);
+        let seen = Observation::new(
+            "owner",
+            Kind::Fault,
+            "any",
+            &name,
+            "none: the owner wrote the fault in free text",
+        )
+        .with_output(text.lines().take(200).map(str::to_owned).collect());
+        outcome.found.push(seen);
+        let _ = std::fs::create_dir_all(&read);
+        if let Some(file_name) = file.file_name() {
+            let _ = std::fs::rename(&file, read.join(file_name));
+        }
+    }
+    // The pass confirms only a landed finding of `owner` (`store::NO_RERUN`).
+    outcome.passed.push(Pass::all("owner", "any"));
+    outcome.ran("owner", "any", 0);
+    outcome
+}
+
+/// The detector `landings`: the log of the landings of the last 7 days. A test that failed
+/// in the gates of two branches or more is a finding of the kind `unstable`, and so are the
+/// landings whose journey passed only at its second run (`ryn_land::journey::SECOND_RUN`):
+/// one finding, `journey-gate`, with a line for each.
+pub fn landings(context: &Context) -> Outcome {
+    let mut outcome = Outcome::default();
+    let path = context.state.join("landings.log");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let since = context.now - time::Duration::days(LANDING_DAYS);
+    let lines: Vec<parse::Landing> = text
+        .lines()
+        .filter_map(parse::landing_line)
+        .filter(|l| {
+            time::OffsetDateTime::parse(&l.time, &time::format_description::well_known::Rfc3339)
+                .is_ok_and(|t| t >= since)
+        })
+        .collect();
+    let mut branches_of: std::collections::BTreeMap<&str, Vec<&parse::Landing>> =
+        Default::default();
+    for landing in &lines {
+        for test in &landing.failed_tests {
+            let of = branches_of.entry(test.as_str()).or_default();
+            if !of.iter().any(|l| l.branch == landing.branch) {
+                of.push(landing);
+            }
+        }
+    }
+    let command = format!("read {}", path.display());
+    for (test, landings) in branches_of {
+        if landings.len() < LANDING_BRANCHES {
+            continue;
+        }
+        let output = landings
+            .iter()
+            .map(|l| format!("{} {} {}: failed in the gate", l.time, l.branch, l.tip))
+            .collect();
+        outcome.found.push(
+            Observation::new("landings", Kind::Unstable, "linux", test, &command)
+                .with_output(output),
+        );
+    }
+    let second = format!("pass: {}", ryn_land::journey::SECOND_RUN);
+    let late: Vec<String> = lines
+        .iter()
+        .filter(|l| l.journey.starts_with(&second))
+        .map(|l| format!("{} {} {}: journey {}", l.time, l.branch, l.tip, l.journey))
+        .collect();
+    if !late.is_empty() {
+        let name = format!("journey-{}", ryn_land::journey::JOURNEY);
+        outcome.found.push(
+            Observation::new("landings", Kind::Unstable, "linux", &name, &command)
+                .with_output(late),
+        );
+    }
+    outcome.passed.push(Pass::all("landings", "linux"));
+    outcome.ran("landings", "any", 0);
+    outcome
+}
+
+/// The range of the last `LAND_CHECK_COMMITS` landings of `origin/main` in `tree`. A younger
+/// repository has fewer: the range then starts after its first commit, which no landing made.
+fn land_check_range(tree: &Path) -> String {
+    let newest = format!("--max-count={}", LAND_CHECK_COMMITS + 1);
+    let line = crate::detect::git(
+        tree,
+        &["rev-list", "--first-parent", &newest, "origin/main"],
+    )
+    .unwrap_or_default();
+    match line.lines().last() {
+        Some(first) if line.lines().count() <= LAND_CHECK_COMMITS => {
+            format!("{first}..origin/main")
+        }
+        _ => format!("origin/main~{LAND_CHECK_COMMITS}..origin/main"),
+    }
+}
+
+/// The detector `land-check`: `tools/land check` of the last 20 commits of `main`. A commit
+/// without a good record is a finding. Three landings or more without a macOS check are a
+/// finding of the kind `not-run`.
+pub fn land_check(context: &Context) -> Outcome {
+    let mut outcome = Outcome::default();
+    let range = land_check_range(&context.tree);
+    let words = ["tools/land", "check", range.as_str()];
+    let command = words.join(" ");
+    let ended = run::run(
+        &context.tree,
+        &context.logs,
+        "land-check",
+        &words,
+        SHORT_LIMIT,
+    );
+    let faults = parse::land_check_faults(&ended.text);
+    match ended.status {
+        Some(0) => {}
+        Some(1) if !faults.is_empty() => {}
+        _ => {
+            let why = format!("{}: {}", ended.why_not_run(SHORT_LIMIT), tail(&ended, 3));
+            outcome.not_run("land-check", "any", "run", &command, &Why::machine(why));
+            return outcome;
+        }
+    }
+    for (commit, line) in faults {
+        outcome.found.push(
+            Observation::new("land-check", Kind::Fault, "any", &commit, &command)
+                .with_output(vec![line]),
+        );
+    }
+    outcome.passed.push(Pass::all("land-check", "any"));
+    // The landings whose macOS check did not run: the log of the landings
+    // (`landings.log`) gives the reason of each.
+    let unchecked: Vec<String> = ended
+        .text
+        .lines()
+        .filter(|l| l.starts_with("macOS not checked: "))
+        .map(str::to_owned)
+        .collect();
+    if let Some(vm) = vm_finding(&parse::vm_not_answering(&ended.text), &command) {
+        outcome.found.push(vm);
+    } else {
+        outcome.passed.push(Pass::these(
+            "land-check",
+            "macos",
+            vec!["vm-does-not-answer".into()],
+        ));
+    }
+    if unchecked.len() >= LANDINGS_WITHOUT_MACOS {
+        let mut output = vec![format!(
+            "{} of the last {LAND_CHECK_COMMITS} landings have no macOS check; the reasons are in {}",
+            unchecked.len(),
+            context.state.join("landings.log").display()
+        )];
+        output.extend(unchecked);
+        outcome.found.push(
+            Observation::not_run(
+                "land-check",
+                "macos",
+                "macos-check",
+                &command,
+                &Why::machine("landings without a macOS check"),
+            )
+            .with_output(output),
+        );
+    } else {
+        outcome.passed.push(Pass::these(
+            "land-check",
+            "macos",
+            vec!["macos-check".into()],
+        ));
+    }
+    // The landings whose journey did not run (`tools/land`, the step `journey`): each run
+    // of the detector `journeys-linux` runs the journey `gate` on the head of `main`, and 3
+    // landings or more without it are a finding.
+    let journey_unchecked: Vec<String> = ended
+        .text
+        .lines()
+        .filter(|l| l.starts_with("journey not checked: "))
+        .map(str::to_owned)
+        .collect();
+    if journey_unchecked.len() >= LANDINGS_WITHOUT_JOURNEY {
+        let mut output = vec![format!(
+            "{} of the last {LAND_CHECK_COMMITS} landings have no journey {}; the reasons are in {}",
+            journey_unchecked.len(),
+            ryn_land::journey::JOURNEY,
+            context.state.join("landings.log").display()
+        )];
+        output.extend(journey_unchecked);
+        outcome.found.push(
+            Observation::not_run(
+                "land-check",
+                "linux",
+                "journey-check",
+                &command,
+                &Why::machine("landings without a journey"),
+            )
+            .with_output(output),
+        );
+    } else {
+        outcome.passed.push(Pass::these(
+            "land-check",
+            "linux",
+            vec!["journey-check".into()],
+        ));
+    }
+    outcome.ran("land-check", "any", ended.seconds);
+    outcome
+}
+
+/// The detector `co-change`: the share of wide commits (`docs/process.md`, "The repair
+/// run"). It counts the newest `CO_CHANGE_WINDOW` commits of `context.commit` that are not
+/// merges, that touch `crates/`, and that have a parent: the first commit of the repository
+/// brings each file at once. A commit is wide if it touches `CO_CHANGE_CRATES` crates or
+/// more. A share over `CO_CHANGE_SHARE_PERCENT` is a finding for the owner. With fewer than
+/// `CO_CHANGE_FEWEST` counted commits, it gives no finding.
+pub fn co_change(context: &Context) -> Outcome {
+    let start = std::time::Instant::now();
+    let mut outcome = Outcome::default();
+    let command = "tools/repair detect --only co-change";
+    let commits = match co_change_commits(&context.tree, &context.commit) {
+        Ok(commits) => commits,
+        Err(why) => {
+            outcome.not_run("co-change", "any", "run", command, &why);
+            return outcome;
+        }
+    };
+    let seconds = start.elapsed().as_secs();
+    let mut ran = |note: String| {
+        outcome
+            .lines
+            .push(format!("co-change any: ran in {seconds} s ({note})"));
+    };
+    if commits.len() < CO_CHANGE_FEWEST {
+        ran(format!("{} of {CO_CHANGE_FEWEST} commits", commits.len()));
+        outcome
+            .passed
+            .push(Pass::these("co-change", "any", vec!["run".into()]));
+        return outcome;
+    }
+    let wide: Vec<&parse::CrateCommit> = commits
+        .iter()
+        .filter(|c| c.crates.len() >= CO_CHANGE_CRATES)
+        .collect();
+    let share = format!(
+        "{} of {} commits touch {CO_CHANGE_CRATES} crates or more: {:.1} %",
+        wide.len(),
+        commits.len(),
+        wide.len() as f64 * 100.0 / commits.len() as f64
+    );
+    ran(share.clone());
+    if wide.len() * 100 <= CO_CHANGE_SHARE_PERCENT * commits.len() {
+        outcome.passed.push(Pass::these(
+            "co-change",
+            "any",
+            vec!["run".into(), "wide-share".into()],
+        ));
+        return outcome;
+    }
+    let reverts = reverts(&context.tree, &wide);
+    let (newest, oldest) = (&commits[0], &commits[commits.len() - 1]);
+    let mut output = vec![
+        format!("{share}, more than {CO_CHANGE_SHARE_PERCENT} %"),
+        format!(
+            "the window: the newest {} commits that touch crates/, from {} ({}) to {} ({})",
+            commits.len(),
+            short(&oldest.hash),
+            time_of(oldest.time),
+            short(&newest.hash),
+            time_of(newest.time)
+        ),
+    ];
+    for commit in wide {
+        let names: Vec<&str> = commit.crates.iter().map(String::as_str).collect();
+        let revert = if reverts.contains(&commit.hash) {
+            " (a revert)"
+        } else {
+            ""
+        };
+        output.push(format!(
+            "wide: {} {} crates ({}): {}{revert}",
+            short(&commit.hash),
+            names.len(),
+            names.join(", "),
+            commit.subject
+        ));
+    }
+    outcome.found.push(
+        Observation::new("co-change", Kind::Fault, "any", "wide-share", command)
+            .with_output(output),
+    );
+    outcome
+        .passed
+        .push(Pass::these("co-change", "any", vec!["run".into()]));
+    outcome
+}
+
+/// The commits that `co-change` counts in the history of `commit`, newest first.
+fn co_change_commits(tree: &Path, commit: &str) -> Result<Vec<parse::CrateCommit>, Why> {
+    let git = |args: &[&str]| crate::detect::git(tree, args).map_err(Why::machine);
+    // A shallow clone has only the newest commits: the count would be too small.
+    if git(&["rev-parse", "--is-shallow-repository"])? == "true" {
+        return Err(Why::repository(
+            "the clone is shallow: its history is not complete",
+        ));
+    }
+    // `--full-history`: each commit that touches `crates/`, also on a side of a merge whose
+    // tree is the same as its other side.
+    // `core.quotePath=false`: a folder with a character that is not ASCII keeps its name.
+    let log = git(&[
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "--no-merges",
+        // Not the first commit of the repository. With a path, git counts the parents of the
+        // whole history here, not the parents that touch the path.
+        "--min-parents=1",
+        "--no-renames",
+        "--full-history",
+        // Newest first by committer time, but never a commit after its parents: a commit
+        // with a clock behind stays near the tip.
+        "--date-order",
+        "--format=@@%H %ct %s",
+        "--name-only",
+        commit,
+        "--",
+        "crates/",
+    ])?;
+    let mut commits = parse::crate_commits(&log);
+    commits.truncate(CO_CHANGE_WINDOW);
+    Ok(commits)
+}
+
+/// The hashes of the commits of `commits` whose message says "This reverts commit".
+fn reverts(tree: &Path, commits: &[&parse::CrateCommit]) -> Vec<String> {
+    let mut args = vec![
+        "log",
+        "--no-walk",
+        "--grep=This reverts commit",
+        "--format=%H",
+    ];
+    args.extend(commits.iter().map(|c| c.hash.as_str()));
+    crate::detect::git(tree, &args)
+        .map(|out| out.lines().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// The first 10 characters of a hash.
+fn short(hash: &str) -> &str {
+    &hash[..hash.len().min(10)]
+}
+
+/// A committer time of git (`%ct`) as RFC 3339.
+fn time_of(seconds: i64) -> String {
+    time::OffsetDateTime::from_unix_timestamp(seconds)
+        .map(crate::detect::stamp)
+        .unwrap_or_else(|_| seconds.to_string())
+}
+
+/// The cause of a run of `ryn-journeys` that printed no line of a journey: the machine if
+/// the run passed its limit, did not start, or ended with the status 2 of NOT RUN (the VM or
+/// its lease); else the repository (a build of the guest, a fault of `ryn-journeys`).
+fn no_line_cause(ended: &Ended, text: String) -> Why {
+    if ended.completed() && ended.status != Some(NOT_RUN_STATUS) {
+        Why::repository(text)
+    } else {
+        Why::machine(text)
+    }
+}
+
+/// The finding of a macOS VM that does not answer: `LANDINGS_WITHOUT_MACOS` landings or more
+/// in a row (`parse::vm_not_answering`) did not reach it. A landing of documents only, which
+/// skipped the macOS check, is not in the row and does not end it. A busy VM and a broken VM
+/// give the same line at each landing; only the owner can repair the machine.
+fn vm_finding(row: &[String], command: &str) -> Option<Observation> {
+    if row.len() < LANDINGS_WITHOUT_MACOS {
+        return None;
+    }
+    let why = format!(
+        "the macOS VM does not answer: the last {} landings in a row did not reach it",
+        row.len()
+    );
+    let mut output = vec![why.clone()];
+    output.extend(row.iter().cloned());
+    Some(
+        Observation::not_run(
+            "land-check",
+            "macos",
+            "vm-does-not-answer",
+            command,
+            &Why::machine(why),
+        )
+        .with_output(output),
+    )
+}
+
+/// The command of the detector `windows-clippy`: clippy of the workspace for Windows with
+/// `-D warnings`. `tools/readwyn-windows clippy ARGS` builds the default arguments of the
+/// driver (the workspace without `NOT_FOR_WINDOWS` of `tools/windows-driver/src/xwin.rs`,
+/// with `--all-targets`) and then ARGS, because ARGS select no package: the list of the
+/// packages has one home. With `--keep-going`, cargo checks each package that does not
+/// depend on a failed one, so one run names each failed package.
+pub const WINDOWS_CLIPPY: [&str; 6] = [
+    "tools/readwyn-windows",
+    "clippy",
+    "--keep-going",
+    "--",
+    "-D",
+    "warnings",
+];
+
+/// The time limit of the detector `windows-clippy`: many times the cold time of its row in
+/// `.claude/skills/repair/SKILL.md`, "The detectors", for the wait for a build slot of the
+/// server and for a slow day.
+const WINDOWS_CLIPPY_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+/// The detector `windows-clippy`: [`WINDOWS_CLIPPY`] in a work container of the pool
+/// `readwyn-linux` (`docs/platforms/windows.md`, "Builds"). Each package that does not
+/// compile is a fault `windows-clippy-<package>-windows`, and a failed build that names no
+/// member of the workspace is the fault `windows-clippy-workspace-windows` (a dependency
+/// that does not build for Windows). A run that does not end, a closed pool, a fault of the
+/// machine ([`parse::MACHINE_FAULTS`]), and a driver that does not reach the work container
+/// (a run without the line `sync:` of the driver) are `not-run`: a failed host build of the
+/// driver (a fault of the driver or of a manifest) is a cause of the repository, each other
+/// cause is of the machine.
+pub fn windows_clippy(context: &Context, host_full: Option<&str>) -> Outcome {
+    windows_clippy_within(context, host_full, WINDOWS_CLIPPY_LIMIT)
+}
+
+/// [`windows_clippy`] with the time limit `limit`.
+pub fn windows_clippy_within(
+    context: &Context,
+    host_full: Option<&str>,
+    limit: Duration,
+) -> Outcome {
+    let mut outcome = Outcome::default();
+    let command = WINDOWS_CLIPPY.join(" ");
+    let not_run = |outcome: &mut Outcome, why: Why| {
+        outcome.not_run("windows-clippy", "windows", "run", &command, &why);
+    };
+    if let Some(why) = host_full {
+        not_run(&mut outcome, Why::machine(why));
+        return outcome;
+    }
+    let ended = run::run(
+        &context.tree,
+        &context.logs,
+        "windows-clippy",
+        &WINDOWS_CLIPPY,
+        limit,
+    );
+    outcome.ran("windows-clippy", "windows", ended.seconds);
+    if ended.passed() {
+        outcome.passed.push(Pass::all("windows-clippy", "windows"));
+        return outcome;
+    }
+    if ryn_land::lease::closed_after(ended.status, &context.dc_lease, LINUX_POOLS[0]) {
+        let why = format!(
+            "{} (dc-lease exit status {}): the Windows clippy does not run",
+            ryn_land::lease::owner_closed(LINUX_POOLS[0]),
+            ryn_land::lease::CLOSED
+        );
+        not_run(&mut outcome, Why::machine(why));
+        return outcome;
+    }
+    if !ended.completed() {
+        not_run(&mut outcome, Why::machine(ended.why_not_run(limit)));
+        return outcome;
+    }
+    let errors = ended.text.lines().any(|l| l.starts_with("error"));
+    let reached = ended.text.lines().any(|l| l.starts_with("sync: "));
+    if let Some(line) = parse::machine_fault(&ended.text) {
+        not_run(
+            &mut outcome,
+            Why::machine(format!("the machine failed: {line}")),
+        );
+        return outcome;
+    }
+    if !reached && errors {
+        not_run(
+            &mut outcome,
+            Why::repository(format!(
+                "the host build of the driver ryn-windows failed (a fault of the driver or of \
+                 a manifest of the workspace), exit status {:?}",
+                ended.status
+            )),
+        );
+        if let Some(found) = outcome.found.last_mut() {
+            found.output.extend(diagnostics_or_tail(&ended));
+        }
+        return outcome;
+    }
+    if !reached || !errors {
+        let why = format!("exit status {:?}: {}", ended.status, tail(&ended, 3));
+        not_run(&mut outcome, Why::machine(why));
+        return outcome;
+    }
+    // A package that is not a member of the workspace (a dependency) is no fault of its own.
+    let members = match workspace_members(&context.tree) {
+        Ok(members) => members,
+        Err(e) => {
+            not_run(&mut outcome, Why::machine(e));
+            return outcome;
+        }
+    };
+    let failed: Vec<&parse::Member> = parse::not_compiled(&ended.text)
+        .iter()
+        .filter_map(|name| members.iter().find(|m| &m.name == name))
+        .collect();
+    let fault = |name: &str, output: Vec<String>| {
+        Observation::new("windows-clippy", Kind::Fault, "windows", name, &command)
+            .with_output(output)
+    };
+    if failed.is_empty() {
+        outcome
+            .found
+            .push(fault("workspace", diagnostics_or_tail(&ended)));
+    }
+    for member in failed {
+        let output = parse::diagnostics_of(&ended.text, member);
+        outcome.found.push(fault(&member.name, output));
+    }
+    // The run ended: the finding of a run that did not run is confirmed.
+    outcome
+        .passed
+        .push(Pass::these("windows-clippy", "windows", vec!["run".into()]));
+    outcome
+}
+
+/// The packages of the workspace of `tree` (`cargo metadata --no-deps`).
+fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, String> {
+    let mut command = std::process::Command::new("cargo");
+    command
+        .args([
+            "metadata",
+            "--no-deps",
+            "--offline",
+            "--format-version",
+            "1",
+        ])
+        .current_dir(tree);
+    let done = ryn_api::child::run(&mut command, None, SHORT_LIMIT)
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !done.status.success() {
+        return Err(format!(
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    parse::members(&String::from_utf8_lossy(&done.stdout))
+}
+
+/// The detector `gate`: the steps of `tools/land` on the commit (`ryn_land::land::QUICK`
+/// and `GATE`), then the daily set (`ryn_land::daily::DAILY_STEP`), each to its end. A test
+/// that fails in the step `nextest` or `daily` runs alone 3 times: if it passes once, it is
+/// unstable.
+pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
+    let mut outcome = Outcome::default();
+    let steps = ryn_land::land::QUICK
+        .iter()
+        .chain(ryn_land::land::GATE.iter())
+        .chain(std::iter::once(&ryn_land::daily::DAILY_STEP));
+    if let Some(why) = host_full {
+        outcome.not_run(
+            "gate",
+            "linux",
+            "run",
+            "tools/land --dry-run",
+            &Why::machine(why),
+        );
+        return outcome;
+    }
+    let mut passed = Vec::new();
+    let mut completed = true;
+    let mut synced = true;
+    let mut seconds = 0;
+    for (name, words) in steps {
+        // The filter of a step of nextest is one word with spaces.
+        let command = words
+            .iter()
+            .map(|w| ryn_api::command_line::shell_word(w))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let in_box = words.first() == Some(&"tools/readwyn-linux");
+        if in_box && !synced {
+            // The finding of the step sync names the cause.
+            completed = false;
+            continue;
+        }
+        let ended = run::run(
+            &context.tree,
+            &context.logs,
+            &format!("gate-{name}"),
+            &require_all(words),
+            STEP_LIMIT,
+        );
+        seconds += ended.seconds;
+        if ended.passed() {
+            passed.push((*name).to_owned());
+            continue;
+        }
+        if in_box && ryn_land::lease::closed_after(ended.status, &context.dc_lease, LINUX_POOLS[0])
+        {
+            // The wrapper passes the status of `dc-lease` through: no later step of the
+            // work container claims the closed pool again.
+            let why = format!(
+                "{} (dc-lease exit status {}): no step in the work container runs",
+                ryn_land::lease::owner_closed(LINUX_POOLS[0]),
+                ryn_land::lease::CLOSED
+            );
+            outcome.not_run("gate", "linux", name, &command, &Why::machine(why));
+            completed = false;
+            synced = false;
+            continue;
+        }
+        if !ended.completed() {
+            outcome.not_run(
+                "gate",
+                "linux",
+                name,
+                &command,
+                &Why::machine(ended.why_not_run(STEP_LIMIT)),
+            );
+            completed = false;
+            if *name == "sync" {
+                synced = false;
+            }
+            continue;
+        }
+        let tests = ryn_test_rules::log::failed_tests(&ended.text);
+        if TEST_STEPS.contains(name) && !tests.is_empty() {
+            let (found, closed) = failed_tests(context, &ended, &tests, &command);
+            outcome.found.extend(found);
+            if closed {
+                // A run alone found the pool closed by the owner: no later step of the work
+                // container claims it again.
+                completed = false;
+                synced = false;
+            }
+            continue;
+        }
+        let mut output = diagnostics_or_tail(&ended);
+        if !tests.is_empty() {
+            output.insert(0, format!("failed tests: {}", tests.join("; ")));
+        }
+        outcome.found.push(
+            Observation::new("gate", Kind::Fault, "linux", name, &command).with_output(output),
+        );
+        if *name == "sync" {
+            synced = false;
+        }
+    }
+    passed.push("run".to_owned());
+    outcome.passed.push(if completed {
+        Pass::all("gate", "linux")
+    } else {
+        Pass::these("gate", "linux", passed)
+    });
+    outcome.ran("gate", "linux", seconds);
+    outcome
+}
+
+/// The setting of [`ryn_test_rules::REQUIRE_ALL`] in each step of the gate.
+const REQUIRE_ALL: &str = "RYN_REQUIRE_ALL=1";
+
+/// The words of a step of the gate with `RYN_REQUIRE_ALL=1`, as `tools/land` runs it: a test
+/// that skips fails (`docs/build-and-test.md`, "Checks that ran nothing").
+fn require_all<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    let mut all = vec!["env", REQUIRE_ALL];
+    all.extend_from_slice(words);
+    all
+}
+
+/// The steps of the detector `gate` that run tests with nextest: a failed test of one of
+/// them runs alone.
+const TEST_STEPS: [&str; 2] = ["nextest", "daily"];
+
+/// The findings of the tests that failed in a step of [`TEST_STEPS`], whose command is
+/// `gate_command`, and true if a run alone found the pool of the work container closed by
+/// the owner.
+fn failed_tests(
+    context: &Context,
+    gate: &Ended,
+    tests: &[String],
+    gate_command: &str,
+) -> (Vec<Observation>, bool) {
+    let mut found = Vec::new();
+    // True after a run alone found the pool of the work container closed by the owner: no
+    // later run alone claims it again.
+    let mut closed = false;
+    for (n, test) in tests.iter().enumerate() {
+        let output = parse::test_output(&gate.text, test);
+        let Some((binary, name)) = test.split_once(' ') else {
+            continue;
+        };
+        let filter = format!("binary_id({binary}) & test(={name})");
+        let words = [
+            "tools/readwyn-linux",
+            "box",
+            "cargo",
+            "nextest",
+            "run",
+            "--profile",
+            "container",
+            "--workspace",
+            "-E",
+            filter.as_str(),
+        ];
+        let alone_command = format!("{} '{filter}'", words[..9].join(" "));
+        let mut seen = Observation::new("gate", Kind::Fault, "linux", test, &alone_command)
+            .with_output(output);
+        if n < MOST_RUNS_ALONE && tests.len() <= MOST_RUNS_ALONE {
+            let mut any_pass = false;
+            for round in 1..=RUNS_ALONE {
+                if closed {
+                    break;
+                }
+                let label = format!("gate-alone-{}-{round}", slug(name));
+                let ended = run::run(
+                    &context.tree,
+                    &context.logs,
+                    &label,
+                    &require_all(&words),
+                    STEP_LIMIT,
+                );
+                closed =
+                    ryn_land::lease::closed_after(ended.status, &context.dc_lease, LINUX_POOLS[0]);
+                let result = if closed {
+                    format!("not run: {}", ryn_land::lease::owner_closed(LINUX_POOLS[0]))
+                } else if ended.passed() {
+                    any_pass = true;
+                    "pass".to_owned()
+                } else if ended.completed() {
+                    format!("fail (exit status {:?})", ended.status)
+                } else {
+                    format!("did not run: {}", ended.why_not_run(STEP_LIMIT))
+                };
+                seen.alone.push(format!(
+                    "run {round} alone: {result} in {} s; log {}",
+                    ended.seconds,
+                    ended.log.display()
+                ));
+            }
+            if closed && !any_pass {
+                // The runs alone cannot tell a fault from an unstable test.
+                let why = Why::machine(format!(
+                    "{} (dc-lease exit status {}): no run alone of the test after it",
+                    ryn_land::lease::owner_closed(LINUX_POOLS[0]),
+                    ryn_land::lease::CLOSED
+                ));
+                let mut not_run = Observation::not_run("gate", "linux", test, &alone_command, &why);
+                not_run.output.extend(seen.output);
+                not_run.alone = seen.alone;
+                seen = not_run;
+            } else if any_pass {
+                seen.kind = Kind::Unstable;
+                seen.command = gate_command.to_owned();
+                seen.output.insert(
+                    0,
+                    "it failed in the gate (the command), and passed alone (see `alone`)".into(),
+                );
+            }
+        } else {
+            seen.alone.push(format!(
+                "no run alone: {} tests failed, more than {MOST_RUNS_ALONE}",
+                tests.len()
+            ));
+        }
+        found.push(seen);
+    }
+    (found, closed)
+}
+
+/// The command of the detector `journeys` on `system`: `ryn-journeys run SYSTEM` with no
+/// journey named, so each journey of the list runs, also `gate`, the journey of each
+/// landing. A landing whose journey did not run (`journey not-checked`) so gets its journey
+/// on the head of `main` in the next run of the detector `journeys-linux`.
+pub(crate) fn journeys_words(system: &str) -> [&str; 8] {
+    [
+        "cargo",
+        "run",
+        "-q",
+        "-p",
+        "ryn-journeys",
+        "--",
+        "run",
+        system,
+    ]
+}
+
+/// The detector `journeys` on `system` (`linux` or `macos`): each journey of `ryn-journeys
+/// list`, once, within `limit` of the number of journeys of the list.
+/// The runs of the journeys `ids` on `system`: one for each journey, and `old-data` once
+/// for each saved home of `system` in the tree (`docs/journeys.md`, "Old data").
+pub fn run_count(ids: &[String], tree: &Path, system: &str) -> usize {
+    if !ids.iter().any(|id| id == "old-data") {
+        return ids.len();
+    }
+    let homes = std::fs::read_dir(tree.join("tools/journeys/homes").join(system))
+        .map(|entries| entries.flatten().filter(|e| e.path().is_dir()).count())
+        .unwrap_or(0);
+    // An empty list is one line of `old-data`, with no run.
+    ids.len() - 1 + homes.max(1)
+}
+
+pub fn journeys(
+    context: &Context,
+    system: &str,
+    host_full: Option<&str>,
+    limit: &dyn Fn(usize) -> Duration,
+) -> Outcome {
+    let mut outcome = Outcome::default();
+    let command = format!("cargo run -p ryn-journeys -- run {system}");
+    if let Some(why) = host_full {
+        outcome.not_run("journeys", system, "run", &command, &Why::machine(why));
+        return outcome;
+    }
+    let list_words = ["cargo", "run", "-q", "-p", "ryn-journeys", "--", "list"];
+    let list = run::run(
+        &context.tree,
+        &context.logs,
+        &format!("journeys-list-{system}"),
+        &list_words,
+        SHORT_LIMIT,
+    );
+    if !list.completed() {
+        let why = format!("ryn-journeys list: {}", list.why_not_run(SHORT_LIMIT));
+        outcome.not_run("journeys", system, "run", &command, &Why::machine(why));
+        return outcome;
+    }
+    if !list.passed() {
+        // A journey file that does not read is a fault of the repository.
+        outcome.found.push(
+            Observation::new(
+                "journeys",
+                Kind::Fault,
+                "any",
+                "list",
+                &list_words.join(" "),
+            )
+            .with_output(last_lines(&list.text, 40)),
+        );
+    }
+    if list.passed() {
+        outcome
+            .passed
+            .push(Pass::these("journeys", "any", vec!["list".into()]));
+    }
+    let ids = parse::journey_ids(&list.text);
+    let limit = limit(run_count(&ids, &context.tree, system));
+    let words = journeys_words(system);
+    let ended = run::run(
+        &context.tree,
+        &context.logs,
+        &format!("journeys-{system}"),
+        &words,
+        limit,
+    );
+    let list = list_of(list.passed(), &ids, &context.tree);
+    journeys_ran(outcome, system, &command, list, &ended, limit)
+}
+
+/// The journey IDs of `ryn-journeys list`.
+enum List<'a> {
+    /// The list passed, and its IDs are the journey files of the tree: it holds each
+    /// journey.
+    Whole(&'a [String]),
+    /// Not a whole list: the list failed (it stopped at a journey that does not read, and
+    /// `run` can still run the journeys after it), the reader of its text missed a journey
+    /// or took another line for one, or the folder of the journey files did not read.
+    Cut(&'a [String]),
+}
+
+/// The list of the IDs `ids` that `ryn-journeys list` printed: whole only if the list
+/// `passed` and `ids` are the names of the journey files of `tree`
+/// (`tools/journeys/journeys/<id>.json`). The text of `list` alone does not prove that
+/// `parse::journey_ids` read each journey: an `about` with a line break, or a new form of
+/// the text, hides a journey from it.
+fn list_of<'a>(passed: bool, ids: &'a [String], tree: &Path) -> List<'a> {
+    let read: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
+    let whole = passed
+        && journey_files(tree)
+            .is_some_and(|files| files.iter().map(String::as_str).eq(read.iter().copied()));
+    if whole {
+        List::Whole(ids)
+    } else {
+        List::Cut(ids)
+    }
+}
+
+/// The names of the journey files of `tree` (`tools/journeys/journeys/<id>.json`), or
+/// `None` if the folder does not read.
+fn journey_files(tree: &Path) -> Option<BTreeSet<String>> {
+    let entries = std::fs::read_dir(tree.join("tools/journeys/journeys")).ok()?;
+    let mut names = BTreeSet::new();
+    for entry in entries {
+        let path = entry.ok()?.path();
+        if path.extension().is_some_and(|e| e == "json")
+            && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+        {
+            names.insert(stem.to_owned());
+        }
+    }
+    Some(names)
+}
+
+/// The outcome of the run `ended` of the journeys of `list` on `system`, added to
+/// `outcome`. A journey passes only if it printed `PASS` in this run (`Pass::these`): a
+/// journey that failed, printed `NOT RUN`, or printed no line (a run stopped at its limit)
+/// keeps each of its findings. Only with a whole list (`list_of`: the IDs are the journey
+/// files of the tree), a finding of a name that is no journey of the list and no line of the
+/// run passes too (`Pass::except`), for example a message of the compiler that an older
+/// reader of the list took for a journey. Any other list can miss a journey, so it gives no
+/// `Pass::except`.
+fn journeys_ran(
+    mut outcome: Outcome,
+    system: &str,
+    command: &str,
+    list: List,
+    ended: &Ended,
+    limit: Duration,
+) -> Outcome {
+    let (List::Whole(ids) | List::Cut(ids)) = list;
+    let lines = parse::journey_lines(&ended.text);
+    if lines.is_empty() {
+        let text = format!("{}: {}", ended.why_not_run(limit), tail(ended, 5));
+        outcome.not_run(
+            "journeys",
+            system,
+            "run",
+            command,
+            &no_line_cause(ended, text),
+        );
+        return outcome;
+    }
+    let mut passed = vec!["run".to_owned()];
+    for line in &lines {
+        let one = format!("cargo run -p ryn-journeys -- run {system} {}", line.id);
+        match line.verdict {
+            Verdict::Pass => passed.push(line.id.clone()),
+            Verdict::Fail => {
+                let mut output = vec![line.line.clone()];
+                if let Some(record) = &line.record {
+                    output.push(format!("record: {record}"));
+                    let steps = std::fs::read_to_string(Path::new(record).join("steps.md"));
+                    output.extend(last_lines(&steps.unwrap_or_default(), 30));
+                }
+                outcome.found.push(
+                    Observation::new("journeys", Kind::Fault, system, &line.id, &one)
+                        .with_output(output),
+                );
+            }
+            Verdict::NotRun => {
+                // `ryn-journeys` says NOT RUN when the machine does not fit the journey.
+                let why = Why::machine(line.line.clone());
+                let mut seen = Observation::not_run("journeys", system, &line.id, &one, &why);
+                if let Some(record) = &line.record {
+                    seen.output.push(format!("record: {record}"));
+                }
+                outcome.found.push(seen);
+            }
+        }
+    }
+    let why = if ended.timed_out {
+        Why::machine(format!(
+            "the run of the journeys {}",
+            ended.why_not_run(limit)
+        ))
+    } else if ended.status == Some(NOT_RUN_STATUS) {
+        Why::machine("the run said NOT RUN and printed no line for this journey")
+    } else {
+        Why::repository("the run printed no line for this journey")
+    };
+    for id in ids.iter().filter(|id| !lines.iter().any(|l| &l.id == *id)) {
+        outcome
+            .found
+            .push(Observation::not_run("journeys", system, id, command, &why));
+    }
+    if matches!(list, List::Whole(_)) {
+        let mut checked: Vec<String> = ids.to_vec();
+        checked.extend(lines.iter().map(|l| l.id.clone()));
+        checked.extend(passed.iter().cloned());
+        outcome
+            .passed
+            .push(Pass::except("journeys", system, checked));
+    }
+    outcome.passed.push(Pass::these("journeys", system, passed));
+    outcome.ran("journeys", system, ended.seconds);
+    outcome
+}
+
+/// The messages of the compiler in the output, else its last 40 lines.
+pub(crate) fn diagnostics_or_tail(ended: &Ended) -> Vec<String> {
+    let found = parse::diagnostics(&ended.text);
+    if found.is_empty() {
+        last_lines(&ended.text, 40)
+    } else {
+        found
+    }
+}
+
+/// The last `count` lines of the output, in one line.
+pub(crate) fn tail(ended: &Ended, count: usize) -> String {
+    last_lines(&ended.text, count).join(" / ")
+}
+
+#[cfg(test)]
+#[path = "detectors_tests.rs"]
+pub(crate) mod tests;

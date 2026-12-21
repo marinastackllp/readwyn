@@ -1,0 +1,66 @@
+[package]
+name = "ryn-tts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The seed of the noise of a chunk, and the pins of the catalog in its tests.
+ryn-hash.workspace = true
+# The knobs of the pronunciation data, ONNX Runtime, and espeak-ng.
+ryn-knobs.workspace = true
+ryn-text.workspace = true
+parking_lot.workspace = true
+ryn-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+# The notes of a sentence that listening or Create audiobook skips (`docs/build-and-test.md`,
+# "The log of the app").
+log.workspace = true
+# Ogg Opus: the audio files of the cache and of an audiobook. Pure Rust, BSD-3-Clause.
+opus-pure = "0.2.3"
+# ONNX Runtime: the engines (`docs/reading/listening.md`, "Voices and engines"). An exact version: the
+# release candidates change the API. On macOS, the binaries of pyke link in.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-24"] }
+ndarray = "0.17"
+# The audio output: CoreAudio on macOS, ALSA on Linux. Apache-2.0.
+cpal.workspace = true
+# English phonemes for Kokoro, without espeak-ng (GPL). vendor/misaki-rs reads its data from
+# the folder of a download.
+misaki-rs = { version = "0.9.0", default-features = false }
+# Phonemes of the other languages, and of Piper English, without espeak-ng. MIT. Without its
+# embedded dictionaries: the English dictionary comes with a download (docs/reading/listening.md, "Downloads").
+piper-plus-g2p = { version = "=0.5.4", default-features = false, features = ["english", "spanish", "french", "portuguese", "swedish"] }
+# Pocket TTS: the SentencePiece tokenizer of a language bundle, in pure Rust.
+# BSD-2-Clause.
+kitoken = { version = "0.11.1", default-features = false, features = ["std", "convert-sentencepiece"] }
+# Pocket TTS: the voice files. Apache-2.0.
+safetensors = "0.7"
+# Pocket TTS: the noise of each frame, seeded for each sentence. MIT OR Apache-2.0.
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng"] }
+rand_distr = { version = "0.5", default-features = false, features = ["std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["download-binaries", "copy-dylibs", "tls-native"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Linux and Windows load the ONNX Runtime library of the package at run time.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+
+# The priority of the narrator thread (`narrator::background_priority`).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_System_Threading"] }
+
+[dev-dependencies]
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

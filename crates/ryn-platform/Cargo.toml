@@ -1,0 +1,42 @@
+[package]
+name = "ryn-platform"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+log.workspace = true
+ryn-api.workspace = true
+ryn-text.workspace = true
+ryn-http.workspace = true
+# The folders and the settings of the app, the JSON files that keep the keys of a newer
+# version, and `Host` (`updates::notices_with`).
+ryn-host.workspace = true
+# The knobs `RYN_LANGUAGE` and `READWYN_UPDATE_URL`.
+ryn-knobs.workspace = true
+# The security-scoped bookmarks of the App Sandbox (`access`).
+base64.workspace = true
+# The handler of `SIGABRT` of the crash reports and the image of the app (`crash`), and the
+# home folder of the user (`access`).
+libc.workspace = true
+# The lock of the open folders (`access`) and of the check for a new version (`updates`).
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The security-scoped bookmarks (`access`) and the languages of the settings of macOS
+# (`languages`).
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSString", "NSURL", "NSUserDefaults"] }
+
+[target.'cfg(windows)'.dependencies]
+# The preferred UI languages of the process (`languages`) and the image of the app (`crash`).
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_LibraryLoader"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

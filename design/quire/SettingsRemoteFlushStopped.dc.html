@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings · changes kept offline not sent, a fault of this Mac</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.mac{width:28px;height:28px;border-radius:7px;background:var(--well);color:var(--ink-2);display:grid;place-items:center;flex:none}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Other devices</span></div>
+      <nav class="ptabs" aria-label="Settings sections">
+        <a class="pt" href="Settings.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Appearance</a>
+        <a class="pt" href="SettingsReading.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h4a2 2 0 0 1 2 1.5v8.5a1.8 1.8 0 0 0-1.6-1H2zM14 3.5h-4a2 2 0 0 0-2 1.5v8.5a1.8 1.8 0 0 1 1.6-1H14z"/></svg>Reading</a>
+        <a class="pt" href="SettingsAccessibility.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="4.9" r=".9" fill="currentColor" stroke="none"/><path d="M4.9 6.6L8 7.3l3.1-.7M8 7.3v2.2M8 9.5l-1.6 2.6M8 9.5l1.6 2.6"/></svg>Accessibility</a>
+        <a class="pt" href="SettingsLibraries.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Libraries</a>
+        <a class="pt" href="Settings3d.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.8L8 2.5l6 3.3"/><path d="M3.6 6.8v5.4M6.5 6.8v5.4M9.5 6.8v5.4M12.4 6.8v5.4"/><path d="M2 13.5h12"/></svg>3D library</a>
+        <a class="pt" href="SettingsDevices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg>E-readers</a>
+        <a class="pt" href="SettingsReadingServices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Reading services</a>
+        <a class="pt on" href="SettingsMacs.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Other devices</a>
+      </nav>
+    </div>
+
+    <div class="form">
+      <div class="fr">
+        <span class="fl">Show libraries from</span>
+        <div role="radiogroup" style="display: flex; flex-direction: column; gap: 6px;">
+          <span class="opt" role="radio" aria-checked="false"><span class="rd"></span><span class="tx"><span>This Mac</span><span class="sm muted">No libraries yet</span></span></span>
+          <span class="opt" role="radio" aria-checked="true"><span class="rd on"></span><span class="tx" style="flex: 1;"><span>Another device</span>
+            <span class="lst" style="margin-top: 8px;"><span class="row"><span class="lgm" style="background: var(--well); color: var(--ink-2);"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg></span><span class="tx"><span>Sid’s iMac</span><span class="sm muted tnum"><span class="live" style="margin-right: 6px;"></span>Connected · 192.168.1.20:7313</span></span><button class="btn btn-sm">Disconnect…</button></span></span>
+            <span class="sm neg" role="alert" style="margin-top: 8px;">The disk is full. Make space on the disk, then try again.</span>
+          </span></span>
+        </div>
+      </div>
+      <div class="fr">
+        <span class="fl">Your access<small>Set on Sid’s iMac</small></span>
+        <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start;">
+          <span style="display: flex; align-items: center; gap: 10px;"><span class="pill" style="color: var(--ink); font-weight: 600;">Admin</span><span>Everything, also adding and removing books, editing details, libraries and the settings of the server.</span></span>
+        </div>
+      </div>
+      <div class="fr">
+        <span class="fl">Offline books</span>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span style="display: flex; align-items: center; gap: 10px;"><span class="tnum">12 books kept on this Mac · 1.1 GB</span><span class="grow"></span><button class="btn btn-sm">Remove all…</button></span>
+          <span class="sm muted">Turn on “Available offline” in the … menu of a book. Progress, highlights and notes made offline go to Sid’s iMac when it is back.</span>
+        </div>
+      </div>
+      <div class="fr">
+        <span class="fl">Readwyn server</span>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span class="muted">Off while this Mac shows another device’s libraries.</span>
+          <span class="sm muted">The server shares the libraries of this Mac. Choose This Mac above to turn it on and pair devices.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

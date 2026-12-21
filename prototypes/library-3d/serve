@@ -1,0 +1,9 @@
+#!/bin/bash
+# Serves the repository root for the 3D library prototype, without caching:
+# prototypes/library-3d/serve [PORT] (default 8737), then open
+# http://localhost:PORT/prototypes/library-3d/. The page reads the owner's books from
+# .design-cache/spines/data/, so the server serves the repository root, not only this
+# folder. The server is tools/serve (ryn-serve). Ctrl-C stops it.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+exec cargo run -q --release -p ryn-serve -- . "${1:-8737}" /prototypes/library-3d/

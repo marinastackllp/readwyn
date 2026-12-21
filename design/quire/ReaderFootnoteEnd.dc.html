@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · One page, light, the notes at the end of the chapter</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The notes of the chapter: each footnote aside of the chapter, printed after its last paragraph, in reading order. */
+.prose .fn-rule{width:120px;height:1px;background:var(--reader-ink-2);opacity:.4;margin:28px 0 12px}
+.prose h3.fn-h{margin:0 0 6px;font-family:Literata,Georgia,serif;font-weight:500;font-size:14.5px;line-height:23px;text-align:left;text-indent:0;color:var(--reader-ink)}
+.prose p.fnote{display:flex;gap:10px;margin:0 0 6px;text-indent:0;font-size:14.5px;line-height:23px;text-align:left}
+.prose p.fnote .lb{flex:none;min-width:14px;font-family:Geist,sans-serif;font-size:12px;font-weight:600;line-height:23px;color:var(--accent-ink);text-decoration:none}
+/* The note that "Go to the note" showed: the accent wash, until the page turns or the user clicks the page. */
+.prose p.fnote.go{background:var(--accent-wash);border-radius:4px;margin:0 -6px 6px;padding:0 6px}
+</style>
+</helmet>
+<!-- "Go to the note" of the footnote popover (ReaderLight.dc.html, ReaderLightFocus.dc.html) goes here: the page that
+ prints note 1, on the last page of Chapter XX. The reader prints each footnote aside of a chapter after the last
+ paragraph of the chapter: a short rule, the heading "Notes", and one small paragraph for each note, with its label.
+ The caret, Say All, flat review, and Find reach the notes as any other text of the chapter. The note that "Go to the
+ note" showed has the accent wash; the caret of the screen reader is at the start of its text, and the focus is on the
+ page. The label "1" is a link: it goes back to the page of the reference, with the focus on the reference. -->
+<div class="rd-win light">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain btn-ic" href="ReaderContents.dc.html" aria-label="Contents" title="Contents"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderFind.dc.html" aria-label="Find" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderTextSimple.dc.html" aria-label="Text and layout" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span></a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread one" style="margin: 0 64px 4px; padding: 40px 72px 20px;">
+    <button class="turn" style="left: -52px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -52px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" style="max-width: 560px;" aria-label="Page 200">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Nor can I suppose that when Mrs. Casaubon is discovered in a fit of weeping six weeks after her wedding, the situation will be regarded as tragic. She sat on by the window while the light went out of the street, and let the bells of the evening fill the room.</p>
+        <p>When her husband came in at last, she rose to meet him with a face that had been washed of its tears, and spoke of the pictures that she had seen.</p>
+        <div class="fn-rule" aria-hidden="true"></div>
+        <h3 class="fn-h">Notes</h3>
+        <p class="fnote go" aria-current="true"><a class="lb" href="ReaderLightFocus.dc.html" aria-label="Back to note 1 in the text" title="Back to the text">1</a><span>The Via Sistina runs from the top of the Spanish Steps in Rome. The Casaubons spend their wedding journey in the city.</span></p>
+        <p class="fnote"><a class="lb" href="ReaderLight.dc.html" aria-label="Back to note 2 in the text" title="Back to the text">2</a><span>The library of the Vatican, where Mr. Casaubon reads the manuscripts for his Key to all Mythologies.</span></p>
+      </div>
+      <div class="folio">200</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 23%;"></i><span class="thumb" style="left: 23%;"></span></div>
+    <div class="ln"><span>p. 200 of 880</span><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">23%</span><span class="grow"></span><span>Last page in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+{"rec":{"seq":1600,"ts":1793900000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"smart_shelf_set","id":"a","name":"Short unread books","rules":{"matching":"any","rules":[{"field":"pages","condition":"is-under","value":"300"},{"field":"mood","condition":"feels-like","value":"calm"}]}}},"sum":"d40c407f"}
+{"rec":{"seq":1601,"ts":1793900000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"smart_shelf_removed","id":"b"}},"sum":"9804fd0f"}

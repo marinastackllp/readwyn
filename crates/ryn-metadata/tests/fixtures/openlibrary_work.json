@@ -1,0 +1,30 @@
+{
+  "key": "/works/OL893414W",
+  "type": { "key": "/type/work" },
+  "title": "Dune",
+  "description": {
+    "type": "/type/text",
+    "value": "Set on the desert planet Arrakis, Dune is the story of Paul Atreides.\r\n\r\nSpice & sand <the desert>.\r\nA second line.\r\n\r\n----------\r\nAlso contained in:\r\n[Dune Trilogy](https://openlibrary.org/works/OL1W)"
+  },
+  "covers": [11481354, 12375564],
+  "subjects": [
+    "Dune (Imaginary place)",
+    "Fiction",
+    "Fiction, science fiction, general",
+    "New York Times reviewed",
+    "Science fiction",
+    "Science-fiction",
+    "nyt:mass-market-monthly=2021-11-07",
+    "New York Times bestseller",
+    "award:hugo_award=1966",
+    "Hugo Award Winner",
+    "Accessible book",
+    "Protected DAISY",
+    "Ecology",
+    "Fantasy fiction",
+    "Large type books",
+    "Politics",
+    "Space opera",
+    "Religion"
+  ]
+}

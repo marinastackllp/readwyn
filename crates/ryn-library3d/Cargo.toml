@@ -1,0 +1,24 @@
+[package]
+name = "ryn-library3d"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-hash.workspace = true
+ryn-api.workspace = true
+ryn-text.workspace = true
+# The fold of the search, which the library search shares (`ryn_search::loose`).
+ryn-search.workspace = true
+# Tags match without regard to accents: NFKD splits off the accent marks.
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+hex.workspace = true
+# The CPU time of the tests with a time budget (docs/build-and-test.md, "Tests with a time budget").
+ryn-test-rules.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,417 @@
+{
+  "id": "first-books",
+  "about": "Start the app for the first time and add an EPUB, a KEPUB, a MOBI, a PDF, a duplicate, and a broken file through the open dialog: the library shows 4 books and names the 2 files that it skipped.",
+  "books": [
+    {
+      "file": "the-orchard-wall.epub",
+      "title": "The Orchard Wall",
+      "author": "Nell Hart",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "salt-and-cedar.kepub.epub",
+      "format": "kepub",
+      "title": "Salt and Cedar",
+      "author": "Ines Varga",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "the-glass-ferry.mobi",
+      "format": "mobi",
+      "title": "The Glass Ferry",
+      "author": "Tom Reyes",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "winter-almanac.pdf",
+      "format": "pdf",
+      "title": "A Winter Almanac",
+      "author": "June Okafor",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "the-orchard-wall-copy.epub",
+      "copy_of": "the-orchard-wall.epub"
+    },
+    {
+      "file": "damaged.epub",
+      "format": "broken"
+    }
+  ],
+  "steps": [
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "add books for the EPUB",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the EPUB",
+      "open_file": {
+        "file": "the-orchard-wall.epub"
+      }
+    },
+    {
+      "name": "see 1 book",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "add books for the KEPUB",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the KEPUB",
+      "open_file": {
+        "file": "salt-and-cedar.kepub.epub"
+      }
+    },
+    {
+      "name": "see 2 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "2",
+                "shown": "2"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "add books for the MOBI",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the MOBI",
+      "open_file": {
+        "file": "the-glass-ferry.mobi"
+      }
+    },
+    {
+      "name": "see 3 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "add books for the PDF",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the PDF",
+      "open_file": {
+        "file": "winter-almanac.pdf"
+      }
+    },
+    {
+      "name": "see 4 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "4",
+                "shown": "4"
+              }
+            }
+          }
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "add books for the duplicate",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the duplicate",
+      "open_file": {
+        "file": "the-orchard-wall-copy.epub"
+      }
+    },
+    {
+      "name": "see the duplicate skipped",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "import-already",
+          "args": {
+            "count": "1"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "add books for the broken file",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the broken file",
+      "open_file": {
+        "file": "damaged.epub"
+      },
+      "errors": [
+        {
+          "alert": {
+            "id": "import-failed",
+            "args": {
+              "name": "damaged.epub",
+              "reason": "*"
+            },
+            "part": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "see the broken file failed",
+      "see": {
+        "role": "alert",
+        "name": {
+          "id": "import-failed",
+          "args": {
+            "name": "damaged.epub",
+            "reason": "*"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see still 4 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "4",
+                "shown": "4"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--sort",
+              "title",
+              "--asc"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 4
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "A Winter Almanac"
+              },
+              {
+                "pointer": "/books/1/title",
+                "equals": "Salt and Cedar"
+              },
+              {
+                "pointer": "/books/2/title",
+                "equals": "The Glass Ferry"
+              },
+              {
+                "pointer": "/books/3/title",
+                "equals": "The Orchard Wall"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "see 4 books after the start",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "4",
+                "shown": "4"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 4
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "during": "choose the MOBI",
+      "when": {
+        "write": {}
+      },
+      "recover": [
+        {
+          "name": "see the books after the fault",
+          "see": {
+            "role": "tab",
+            "name": {
+              "id": "library-status-tab-spoken",
+              "args": {
+                "label": {
+                  "id": "library-tab-all"
+                },
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "#",
+                    "shown": "#"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "checks": []
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# The corpus, the artifacts, and the coverage of a run (tools/fuzz --help).
+/target/
+/*/corpus/
+/*/artifacts/
+/*/coverage/

@@ -1,0 +1,204 @@
+use super::*;
+use ryn_formats::ChapterText;
+
+fn canonical(html: &str) -> String {
+    ChapterText::parse(html).text()
+}
+
+fn clean_html(html: &str) -> String {
+    let (nodes, head) = take_head(parse(html));
+    let cleaned = Cleaner::new().clean(nodes);
+    let doc = Document {
+        title: head.title.unwrap_or_default(),
+        nodes: cleaned.nodes,
+        body_attrs: head.body_attrs,
+        ..Document::default()
+    };
+    doc.to_xhtml()
+}
+
+fn body(xhtml: &str) -> &str {
+    let start = xhtml.find("<body").unwrap();
+    let start = start + xhtml[start..].find('>').unwrap() + 1;
+    let end = xhtml.rfind("</body>").unwrap();
+    xhtml[start..end].trim()
+}
+
+/// The cleaned document has the canonical text of the original.
+fn assert_same_text(html: &str) -> String {
+    let out = clean_html(html);
+    // Control characters are not text: XML cannot hold them.
+    assert_eq!(
+        canonical(&out),
+        canonical(&xml_text(html)),
+        "\n{html}\n=>\n{out}"
+    );
+    out
+}
+
+#[test]
+fn safe_boundaries_follow_the_gaps_of_the_canonical_text() {
+    let nodes = parse("a<center>b</center>c <center>d</center> <p>x</p><center>e</center>");
+    let centers: Vec<&Element> = nodes
+        .iter()
+        .filter_map(|n| match n {
+            Node::Element(e) if e.name == "center" => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        centers
+            .iter()
+            .map(|e| (e.start_safe, e.end_safe))
+            .collect::<Vec<_>>(),
+        vec![(false, false), (true, true), (true, true)]
+    );
+}
+
+#[test]
+fn a_center_becomes_a_div_only_where_a_gap_is() {
+    let out = assert_same_text("<p>x</p><center>Chapter 1</center><p>y</p>");
+    assert!(
+        out.contains("<div class=\"ryn-center\">Chapter 1</div>"),
+        "{out}"
+    );
+    let out = assert_same_text("a<center>b</center>c");
+    assert!(
+        out.contains("a<span class=\"ryn-center\">b</span>c"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_block_inside_a_paragraph_splits_the_paragraph() {
+    let out = assert_same_text("<p id=\"x\">a<table><tr><td>t</td></tr></table>b</p>");
+    assert_eq!(
+        body(&out),
+        "<p id=\"x\">a</p>\n<table><tr><td>t</td>\n</tr>\n</table>\n<p>b</p>"
+    );
+}
+
+#[test]
+fn formatting_split_around_blocks_carries_into_them() {
+    let out = assert_same_text("<i>a<p>b</p><p>c</p>d</i>");
+    assert_eq!(
+        body(&out),
+        "<i>a</i><p><i>b</i></p>\n<p><i>c</i></p>\n<i>d</i>"
+    );
+}
+
+#[test]
+fn unclosed_tags_and_stray_end_tags_keep_the_text() {
+    assert_same_text("<p>a<p>b</p>c</p><b>x<p>y</b>z<font size=4>w</div>");
+    assert_same_text("<html><head><title>T</title></head><body><p>A</p></body></html>");
+    assert_same_text("x<body>y</body>z");
+    assert_same_text("<p>a<br>b<hr>c</p><ul>loose<li>i</li>after</ul>");
+    assert_same_text("<table>t<td>c</td><caption>late</caption></table>");
+    assert_same_text("<dl><p>p</p><dt>t</dt>x</dl><li>orphan</li><td>cell</td>");
+    assert_same_text("<h2>Chapter<p>One</p></h2><a href=x>o<a href=y>i</a>o</a>");
+    let out = assert_same_text("<a href=x>o<a id=n></a>i</a>");
+    assert!(
+        out.contains("<a href=\"x\">o<span id=\"n\"></span>i</a>"),
+        "{out}"
+    );
+    let out = assert_same_text("<a name=n><a href=\"#n\">link</a></a>");
+    assert!(
+        out.contains("<span id=\"n\"><a href=\"#n\">link</a></span>"),
+        "{out}"
+    );
+    assert_same_text("a\u{1}b\u{c}c&nbsp;d &amp; <e> </e>");
+}
+
+#[test]
+fn head_and_title_text_is_not_kept() {
+    let out = clean_html("<head><title>The Title</title><style>p{}</style></head><p>A</p>");
+    assert!(out.contains("<title>The Title</title>"));
+    assert_eq!(body(&out), "<p>A</p>");
+}
+
+#[test]
+fn old_attributes_become_css_and_ids_become_valid() {
+    let out = assert_same_text(
+        "<p align=center id=\"1 x\">a</p><img src=a.jpg width=100% border=0><a name=n1>b</a><font color=red face=\"Times New Roman\" size=5>c</font>",
+    );
+    assert!(
+        out.contains("<p id=\"id-1_x\" style=\"text-align: center\">a</p>"),
+        "{out}"
+    );
+    assert!(
+        out.contains("<img src=\"a.jpg\" style=\"width: 100%\" alt=\"\"/>"),
+        "{out}"
+    );
+    assert!(out.contains("<a id=\"n1\">b</a>"), "{out}");
+    assert!(
+        out.contains(
+            "style=\"color: red; font-family: &quot;Times New Roman&quot;; font-size: x-large\""
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn only_ordered_list_items_keep_a_value() {
+    let out = assert_same_text(
+        "<ul><li value=3>a</li></ul><ol><li value=3>b</li></ol><li value=4>c</li>",
+    );
+    assert_eq!(out.matches("value=").count(), 1, "{out}");
+}
+
+#[test]
+fn duplicate_ids_keep_the_first() {
+    let out = assert_same_text("<p id=a>1</p><p id=a>2</p>");
+    assert_eq!(out.matches("id=\"a\"").count(), 1);
+}
+
+#[test]
+fn splits_at_markers_and_reopens_the_elements_around_them() {
+    let nodes = parse("<div id=d><p>a</p><mbp:pagebreak/><p>b</p></div><p>c</p>");
+    let parts = split(nodes, &|e| {
+        if e.name == "pagebreak" {
+            Split::Marker
+        } else {
+            Split::No
+        }
+    });
+    assert_eq!(parts.len(), 2);
+    let texts: Vec<String> = parts
+        .iter()
+        .map(|p| {
+            let doc = Document {
+                nodes: p.clone(),
+                ..Document::default()
+            };
+            canonical(&doc.to_xhtml())
+        })
+        .collect();
+    assert_eq!(texts, vec!["a", "b c"]);
+    // Only the first piece keeps the ID.
+    let second = Document {
+        nodes: parts[1].clone(),
+        ..Document::default()
+    }
+    .to_xhtml();
+    assert!(!second.contains("id=\"d\""));
+}
+
+#[test]
+fn svg_keeps_its_names_and_namespace() {
+    let out = clean_html(
+        "<div><svg viewBox=\"0 0 10 10\"><linearGradient id=\"g\"/><image xlink:href=\"a.jpg\"/></svg></div>",
+    );
+    assert!(out.contains("<svg viewBox=\"0 0 10 10\" xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">"), "{out}");
+    assert!(
+        out.contains("<linearGradient id=\"g\"/><image xlink:href=\"a.jpg\"/></svg>"),
+        "{out}"
+    );
+}
+
+#[test]
+fn declarations_keep_only_well_formed_css() {
+    assert_eq!(
+        clean_declarations("color: red; bad; font-family: \"a;b\"; x{: y; margin:(1"),
+        "color: red; font-family: \"a;b\""
+    );
+}

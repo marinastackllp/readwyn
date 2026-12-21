@@ -1,0 +1,30 @@
+{%- set v = get_env(name="READWYN_VERSION") -%}
+{#- The feed of each section with feeds (generate_feeds of the section): feed_filenames of
+    site/config.toml is global, so every such section gets latest.json and atom.xml, and the
+    templates branch on section.path. For /linux/ this is the update document of the
+    Linux app; for /blog/ it is a JSON Feed. /linux/atom.xml is an empty Atom feed. The section
+    site/content/linux/ renders no page: Zola cannot write a page to a path with a file
+    extension (a page always becomes <path>/index.html), so a feed is the only way to make
+    this file from a template. The update document must not change, because the Linux app
+    reads it; site/static/_headers gives it a max-age of 300 s. -#}
+{%- if section.path == "/linux/" -%}
+{
+  "app": {"version": "{{ v }}", "download": "{{ config.base_url }}/download"},
+  "server": {"version": "{{ v }}", "download": "{{ config.base_url }}/download/server"}
+}
+{% else -%}
+{#- The JSON Feed (jsonfeed.org, version 1.1) of the blog. -#}
+{
+"version": "https://jsonfeed.org/version/1.1",
+"title": "Readwyn blog",
+"home_page_url": {{ (config.base_url ~ section.path) | json_encode | safe }},
+"feed_url": {{ feed_url | json_encode | safe }},
+"language": "en",
+"items": [
+{%- for page in pages %}
+{%- if "T" in page.date %}{% set stamp = page.date %}{% else %}{% set stamp = page.date ~ "T00:00:00Z" %}{% endif %}
+{{ {"id": page.permalink, "url": page.permalink, "title": page.title, "summary": page.description, "content_html": page.content, "date_published": stamp, "authors": [{"name": page.authors[0] | default(value="Siddharth Venu")}]} | json_encode | safe }}{% if not loop.last %},{% endif %}
+{%- endfor %}
+]
+}
+{%- endif -%}

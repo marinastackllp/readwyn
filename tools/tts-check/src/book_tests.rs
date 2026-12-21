@@ -1,0 +1,160 @@
+use super::*;
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(str::to_owned).collect()
+}
+
+#[test]
+fn the_marks_of_notes_in_brackets_are_not_expected() {
+    assert_eq!(
+        without_note_marks("He went home.[12] Then [A] he slept [*]."),
+        "He went home. Then  he slept ."
+    );
+    assert_eq!(
+        without_note_marks("[Exit] a [long note]"),
+        "[Exit] a [long note]"
+    );
+}
+
+#[test]
+fn each_heard_word_goes_to_the_unit_of_its_expected_word() {
+    let expected = vec![words("one two three"), words("four five")];
+    let heard = words("one too three extra four five");
+    let out = split(&expected, &heard);
+    assert_eq!(out[0].1, words("one too three extra"));
+    assert_eq!(
+        out[0].2,
+        vec![
+            Edit::Substituted("two".into(), "too".into()),
+            Edit::Inserted("extra".into())
+        ]
+    );
+    assert_eq!(out[1].1, words("four five"));
+    assert!(out[1].2.is_empty());
+}
+
+#[test]
+fn a_unit_that_whisper_does_not_hear_has_its_words_deleted() {
+    let expected = vec![words("a b"), words("c d")];
+    let out = split(&expected, &words("a b"));
+    assert!(out[0].2.is_empty());
+    assert_eq!(
+        out[1].2,
+        vec![Edit::Deleted("c".into()), Edit::Deleted("d".into())]
+    );
+}
+
+#[test]
+fn the_marks_of_project_gutenberg_are_found() {
+    assert!(gutenberg_start(
+        "*** START OF THE PROJECT GUTENBERG EBOOK PRIDE AND PREJUDICE ***"
+    ));
+    assert!(gutenberg_end(
+        "*** END OF THE PROJECT GUTENBERG EBOOK 1342 ***"
+    ));
+    assert!(!gutenberg_start("The start of the day."));
+}
+
+#[test]
+fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
+    let dir = std::env::temp_dir().join(format!("tts-check-earlier-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("units.json");
+    let json = serde_json::json!({"units": [
+        {"book": "pg1", "chapter": 3, "text": "Chapter IV.", "input": "Chapter 4.",
+         "heard": "chapter four", "seconds": 1.25, "error": null},
+        {"book": "pg1", "chapter": 3, "text": "Gone.", "input": "Gone.",
+         "heard": "", "seconds": 0.0, "error": "the voice failed"},
+        // pg10481: the name of a speaker before each of the speeches of a play.
+        {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
+         "heard": "juhani", "seconds": 0.5, "error": null},
+        {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
+         "heard": "tuomas", "seconds": 0.75, "error": null},
+    ]});
+    std::fs::write(&path, json.to_string()).unwrap();
+    let out = earlier(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let key = (
+        "pg1".to_owned(),
+        3,
+        "Chapter IV.".to_owned(),
+        "Chapter 4.".to_owned(),
+    );
+    assert_eq!(
+        out.get(&key).map(|q| q.iter().cloned().collect::<Vec<_>>()),
+        Some(vec![(words("chapter four"), 1.25)])
+    );
+    // Each unit of a repeated key keeps its own heard words, in the order of the run.
+    let name = (
+        "pg1".to_owned(),
+        3,
+        "JUHANI.".to_owned(),
+        "Juhani.".to_owned(),
+    );
+    assert_eq!(
+        out.get(&name)
+            .map(|q| q.iter().cloned().collect::<Vec<_>>()),
+        Some(vec![(words("juhani"), 0.5), (words("tuomas"), 0.75)])
+    );
+    assert_eq!(out.len(), 2);
+}
+
+#[test]
+fn the_expected_words_follow_the_reading_of_a_book() {
+    // Pride and Prejudice, Project Gutenberg #1342.
+    assert_eq!(expected("en-GB", "CHAPTER II."), words("chapter 2"));
+    // Trafalgar, Project Gutenberg #16961.
+    assert_eq!(expected("es-ES", "D. Alonso"), words("don alonso"));
+    assert_eq!(
+        expected("en-GB", "He went home.[12]"),
+        words("he went home")
+    );
+}
+
+#[test]
+fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
+    let dir = std::env::temp_dir().join(format!("tts-check-rescore-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let units = dir.join("units.json");
+    let json = serde_json::json!({"voice": "standard-joe", "whisper": "large-v3-turbo", "units": [
+        {"book": "pg1342", "chapter": 1, "heading": true, "text": "CHAPTER II.",
+         "input": "CHAPTER II.", "heard": "chapter roman 2", "seconds": 1.5,
+         "edits": [], "error": null},
+    ]});
+    std::fs::write(&units, json.to_string()).unwrap();
+    let out = dir.join("out");
+    rescore(&units, &out).unwrap();
+    let again: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("units.json")).unwrap()).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        again["units"][0]["edits"],
+        serde_json::json!(["(none) → roman"])
+    );
+}
+
+#[test]
+fn the_lines_of_a_play_in_a_table_are_text_of_the_chapter() {
+    // R.U.R., Karel Čapek, Project Gutenberg #13083: the name and the line are cells.
+    let cell = |text: &str| {
+        vec![ryn_api::TextBlock {
+            role: BlockRole::Paragraph,
+            inlines: vec![ryn_api::Inline::Text(ryn_api::StyledRun {
+                text: text.to_owned(),
+                ..Default::default()
+            })],
+            ..Default::default()
+        }]
+    };
+    let line = "(sedí u velikého amerického psacího stolu na otáčivé lenošce) Diktujte.";
+    let chapter = RenderChapter {
+        blocks: vec![RenderBlock::Table {
+            rows: vec![vec![cell("Domin"), cell(line)]; 20],
+            headers: Vec::new(),
+            style: Default::default(),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(paragraph_words(&chapter), 20 * 11);
+    assert!(paragraph_words(&chapter) >= MIN_CHAPTER_WORDS);
+}

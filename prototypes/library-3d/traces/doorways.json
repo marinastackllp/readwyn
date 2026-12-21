@@ -1,0 +1,17 @@
+{"name": "doorways", "about": "Walks and runs through the doorways of the book rooms: into a room, to its back wall, out again, across the hall, and into the room opposite.", "scenes": ["hall:10000", "hall:60000"], "start": "door0",
+ "do": [
+  {"walkTo": "room0"},
+  {"walkTo": "back0"},
+  {"wait": 0.3},
+  {"walkTo": "room0", "run": true},
+  {"walkTo": "door0", "run": true},
+  {"walkTo": "door1R", "run": true},
+  {"walkTo": "room1R"},
+  {"wait": 0.3},
+  {"turn": 180, "over": 0.5},
+  {"press": ["KeyW", "ShiftLeft"]},
+  {"wait": 2.0},
+  {"release": "all"},
+  {"wait": 0.3}
+ ]
+}

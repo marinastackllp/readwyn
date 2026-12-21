@@ -1,0 +1,41 @@
+[package]
+name = "ryn-scene3d"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The scene assembly is part of the UI layer: it decides nothing about books. The order,
+# the sizes, the tiers, and the movement come from ryn-library3d; this crate only builds
+# meshes, book instances, and lights from them (docs/library/3d.md, "Scene assembly").
+[dependencies]
+# The names of the packed textures, and the table of `render -- publish`.
+ryn-hash.workspace = true
+# The knobs of the assets and of the look.
+ryn-knobs.workspace = true
+parking_lot.workspace = true
+ryn-api.workspace = true
+ryn-library3d.workspace = true
+ryn-parse.workspace = true
+ryn-render3d.workspace = true
+# The photo assets (docs/library/3d.md, "Assets"): JPEG and PNG textures, glTF models.
+image = { workspace = true, features = ["jpeg", "png"] }
+serde_json = { workspace = true }
+rayon = "1"
+
+[dev-dependencies]
+# The tests and the examples read the knobs in every profile: the examples run with
+# `--release`, for example with `READWYN_LIBRARY3D_ASSETS` (`docs/engine/render3d.md`).
+ryn-knobs = { workspace = true, features = ["on"] }
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
+# and the CPU time of the tests with a time budget ("Tests with a time budget").
+ryn-test-rules.workspace = true
+tempfile.workspace = true
+
+# The benchmark of the example: frames encoded on a queue of its own, with their GPU time.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+metal.workspace = true
+objc.workspace = true
+
+[lints]
+workspace = true

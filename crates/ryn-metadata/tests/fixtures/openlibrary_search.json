@@ -1,0 +1,9 @@
+{
+  "numFound": 3,
+  "start": 0,
+  "docs": [
+    { "key": "/works/OL1W", "title": "Dune Messiah", "cover_edition_key": "OL1M" },
+    { "key": "/works/OL893414W", "title": "Dune", "cover_edition_key": "OL22597282M", "cover_i": 11481354 },
+    { "key": "/works/OL3W", "title": "Dune", "cover_edition_key": "OL3M" }
+  ]
+}

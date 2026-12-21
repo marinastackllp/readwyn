@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Geist-Bold,Literata-Regular,Literata-Medium,Literata-SemiBold,Literata-Italic" />}}{% endblock fonts %}
+{#- The features page: each feature of the app in detail, in three parts. The ids of the features
+    (#library, #kobo, …) are the addresses that the blog links to (docs/website/site.md, "Links").
+    The layout and the motion are in site/static/css/story.css and site/static/js/story.js. -#}
+{% block head %}{{<head title={page.title} description={page.description} url={current_url} />}}{% endblock head %}
+{% block head_script %}{% include "story-motion.html" %}{% endblock head_script %}
+{% block styles %}{{ load_data(path="static/css/quire.css", format="plain") | safe }}
+{{ load_data(path="static/css/story.css", format="plain") | safe }}{% endblock styles %}
+{% block body_class %} class="story-page"{% endblock body_class %}
+{% block skip %}<a class="skip" href="#part-1">Skip to the features</a>{% endblock skip %}
+{% block page %}
+{% set here = "features" %}{% include "story-nav.html" %}
+{%- set posts = page.extra.posts -%}
+<main>
+
+<section class="f-hero" aria-labelledby="title">
+<p class="eyebrow rise" style="--i: 0">Features</p>
+<h1 id="title" class="display"><span class="rise" style="--i: 1">Everything</span> <span class="rise" style="--i: 2">Readwyn <em>does.</em></span></h1>
+<p class="hero-lede rise" style="--i: 3">A library manager, a reader, and a sync tool for your e-reader, made as one app. Here is each part in detail.</p>
+</section>
+
+<nav class="f-index" aria-label="All features">
+<div class="f-col rv" style="--i: 0">
+<p class="f-col-h"><span class="tn">01</span> The library</p>
+<ol>
+<li><a href="#library"><span class="rn">I</span>Browse and filter your books</a></li>
+<li><a href="#calibre"><span class="rn">II</span>Coming from calibre</a></li>
+<li><a href="#formats"><span class="rn">III</span>EPUB, MOBI, AZW3, and PDF</a></li>
+<li><a href="#comics"><span class="rn">IV</span>Comics and manga</a></li>
+<li><a href="#library3d"><span class="rn">V</span>Walk through your library</a></li>
+</ol>
+</div>
+<div class="f-col rv" style="--i: 1">
+<p class="f-col-h"><span class="tn">02</span> The reader</p>
+<ol>
+<li><a href="#reader"><span class="rn">VI</span>Books laid out as pages</a></li>
+<li><a href="#highlights"><span class="rn">VII</span>Highlights and notes</a></li>
+<li><a href="#lookup"><span class="rn">VIII</span>Look up a word</a></li>
+<li><a href="#listen"><span class="rn">IX</span>Listen and accessibility</a></li>
+<li><a href="#stats"><span class="rn">X</span>Reading stats</a></li>
+<li><a href="#appearance"><span class="rn">XI</span>Light, dark, and five accents</a></li>
+</ol>
+</div>
+<div class="f-col rv" style="--i: 2">
+<p class="f-col-h"><span class="tn">03</span> E-readers and other computers</p>
+<ol>
+<li><a href="#kobo"><span class="rn">XII</span>Sync with your e-reader</a></li>
+<li><a href="#devices"><span class="rn">XIII</span>Your libraries on another computer</a></li>
+<li><a href="#linux"><span class="rn">XIV</span>Also on Linux</a></li>
+</ol>
+</div>
+</nav>
+
+<div class="seg-wrap">
+<nav class="seg" aria-label="Parts" data-seg>
+<span class="seg-pill" aria-hidden="true"></span>
+<a href="#part-1">The library</a>
+<a href="#part-2">The reader</a>
+<a href="#part-3">E-readers and devices</a>
+</nav>
+</div>
+
+<section class="f-part" id="part-1" aria-labelledby="part-1-h">
+<header class="f-part-head rv">
+<p class="f-part-n" aria-hidden="true">01</p>
+<h2 id="part-1-h" class="display-2">The <em>library</em></h2>
+<p>Your ebooks and comics in one place, brought over from calibre or added as files.</p>
+</header>
+
+<article class="feat" id="library" aria-labelledby="library-h">
+<div class="feat-text rv">
+<p class="feat-num">I</p>
+<h3 id="library-h">Browse and filter your books</h3>
+<p>Show your books as covers or as a list. Filter by status, shelf, author, series, language, or format, and the search finds titles, authors, and series while you type.</p>
+{{<more slugs={posts.library} />}}
+</div>
+<div class="feat-media rv">
+{{<live_library w={900} h={600} n={12} lp="6" />}}
+</div>
+</article>
+
+<article class="feat" id="calibre" aria-labelledby="calibre-h">
+<div class="feat-text rv">
+<p class="feat-num">II</p>
+<h3 id="calibre-h">Coming from calibre</h3>
+<p>Choose your calibre library and Readwyn imports it once, with covers, files, ratings, reviews, identifiers, and your Kobo and Goodreads data. Before it starts, it tells you how many books it found and about how long the import will take. The import runs in the background, so you can keep reading while the books arrive.</p>
+{{<more slugs={posts.calibre} />}}
+</div>
+<div class="feat-media rv">
+{{<live_import w={900} h={600} lp="6" />}}
+</div>
+</article>
+
+<article class="feat" id="formats" aria-labelledby="formats-h">
+<div class="feat-text rv">
+<p class="feat-num">III</p>
+<h3 id="formats-h">EPUB, MOBI, AZW3, and PDF</h3>
+<p>Click “Add books” or drop the files on the window. Readwyn converts MOBI, AZW3, and PDF files to EPUB 3 when you add them, so they open in its reader, and it keeps the original file unchanged. A book with DRM is not converted.</p>
+<ul class="tags"><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>PDF</li></ul>
+{{<more slugs={posts.formats} />}}
+</div>
+<div class="feat-media rv">
+{{<live_formats w={900} h={600} lp="6" />}}
+</div>
+</article>
+
+<article class="feat" id="comics" aria-labelledby="comics-h">
+<div class="feat-text rv">
+<p class="feat-num">IV</p>
+<h3 id="comics-h">Comics and manga</h3>
+<p>Comics, manga, and graphic novels go in the same library as your ebooks, as CBZ, CB7, or CBT files. Read them a page at a time or as two-page spreads, and manga reads right to left.</p>
+<ul class="tags"><li>CBZ</li><li>CB7</li><li>CBT</li></ul>
+{{<more slugs={posts.comics} />}}
+</div>
+<div class="feat-media rv">
+{{<live_comic w={1040} h={660} lp="5" />}}
+</div>
+</article>
+
+<article class="feat feat-walk" id="library3d" aria-labelledby="library3d-h" data-walk>
+<div class="walk-stick">
+{{<library_still cls="walk-v" label="A book room of the 3D library: a wall of shelves full of books under a high window, a plant, and a reading desk" />}}
+<div class="walk-shade" aria-hidden="true"></div>
+<ol class="walk-caps" aria-hidden="true">
+<li data-at="0.02,0.31">10,000 books.<br><em>Nine rooms.</em></li>
+<li data-at="0.34,0.66">Shelved by genre,<br><em>then by author.</em></li>
+<li data-at="0.7,1.1">Every spine is<br><em>a book you own.</em></li>
+</ol>
+<div class="feat-text walk-text">
+<p class="feat-num">V</p>
+<h3 id="library3d-h">Walk through your library</h3>
+<p>Step into a 3D library with your own books on the shelves. Walk around, take a book out, and carry it to a reading table, where it opens in the reader. The room grows with your library, from a reading nook to a grand hall. On macOS and Linux.</p>
+{{<more slugs={posts.library3d} />}}
+</div>
+<p class="walk-note">Rendered by Readwyn’s own 3D library, with a library of 10,000 books.</p>
+</div>
+</article>
+</section>
+
+<section class="f-part" id="part-2" aria-labelledby="part-2-h">
+<header class="f-part-head rv">
+<p class="f-part-n" aria-hidden="true">02</p>
+<h2 id="part-2-h" class="display-2">The <em>reader</em></h2>
+<p>Readwyn’s own reader, with highlights, notes, and a dictionary that works offline.</p>
+</header>
+
+<article class="feat" id="reader" aria-labelledby="reader-h">
+<div class="feat-text rv">
+<p class="feat-num">VI</p>
+<h3 id="reader-h">Books laid out as pages</h3>
+<p>In a wide window you read two pages side by side, with running heads, page numbers, and hyphenation for English, set in Literata or another font you pick. “Continue reading” opens the book where you stopped, and the book screen shows how long the rest will take at your reading speed.</p>
+<h4>Private reading</h4>
+<p>Choose “Read privately” and Readwyn saves nothing for that session: no progress, no dates, no time read, and nothing goes to Goodreads.</p>
+{{<more slugs={posts.reader} />}}
+</div>
+<div class="feat-media rv">
+{{<live_reader w={1040} h={660} mode="read" lp="6" />}}
+</div>
+</article>
+
+<article class="feat" id="highlights" aria-labelledby="highlights-h">
+<div class="feat-text rv">
+<p class="feat-num">VII</p>
+<h3 id="highlights-h">Highlights and notes</h3>
+<p>Drag across words to <mark class="mk-y">highlight them</mark> in one of <mark class="mk-p">four colours</mark>, or <mark class="mk-b">add a note</mark>. The Notebook keeps every highlight <mark class="mk-g">in reading order</mark>, grouped by chapter. Highlights from your e-reader come in with a sync.</p>
+{{<more slugs={posts.highlights} />}}
+</div>
+<div class="feat-media rv">
+{{<live_reader w={1040} h={660} mode="mark" lp="7" />}}
+</div>
+</article>
+
+<article class="feat" id="lookup" aria-labelledby="lookup-h">
+<div class="feat-text rv">
+<p class="feat-num">VIII</p>
+<h3 id="lookup-h">Look up a word</h3>
+<p>Press and hold a word to see what it means, from the macOS Dictionary or from Open English WordNet, which Readwyn downloads so it works offline. The speaker button says the word aloud.</p>
+<h4>My Words</h4>
+<p>Save a word to My Words from the lookup. The Notebook lists your saved words, each with the book you found it in.</p>
+<h4>Find in the book</h4>
+<p>Search the open book for any text, also inside words. Each match shows its chapter, its page, and the words around it, and you can always go back to the page you started from.</p>
+{{<more slugs={posts.lookup} />}}
+</div>
+<div class="feat-media rv">
+{{<live_lookup w={1040} h={660} lp="6" />}}
+</div>
+</article>
+
+<article class="feat feat-dark" id="listen" aria-labelledby="listen-h">
+<div class="feat-text rv">
+<p class="feat-num">IX</p>
+<h3 id="listen-h">Listen and accessibility</h3>
+<p>Click “Listen” and a voice reads the book aloud from your page. The word it speaks is marked, and the page turns with the voice. The voices run on this computer with no network: download the ones you want, Natural or Standard, in English, Spanish, French, German, Chinese, or seven other languages. “Create audiobook” speaks a whole book in the background.</p>
+<h4>Screen readers</h4>
+<p>VoiceOver on the Mac and Orca on Linux read each control with its name and its state, and the page by line, word, and character. They find the headings, lists, tables, and images of a page. VoiceOver’s read-all and Orca’s Say All read a whole chapter, and the pages turn as they read.</p>
+<h4>Maths</h4>
+<p>Formulas are drawn in the reader font, with fractions, roots, sums, integrals, and matrices. A screen reader and Listen speak each one in words: “the fraction x plus 1, over 2, end fraction”.</p>
+{{<more slugs={posts.listen} />}}
+</div>
+<div class="feat-media rv">
+{{<live_reader w={1040} h={660} mode="listen" theme="dark" lp="9" />}}
+</div>
+</article>
+
+<article class="feat" id="stats" aria-labelledby="stats-h">
+<div class="feat-text rv">
+<p class="feat-num">X</p>
+<h3 id="stats-h">Reading stats</h3>
+<p>See how much you read by week, month, year, or all time: the time you read, the books you finished, your streak, and your reading speed.</p>
+{{<more slugs={posts.stats} />}}
+</div>
+<div class="feat-media rv">
+{{<live_stats w={900} h={600} lp="5" />}}
+</div>
+</article>
+
+<article class="feat" id="appearance" aria-labelledby="appearance-h">
+<div class="feat-text rv">
+<p class="feat-num">XI</p>
+<h3 id="appearance-h">Light, dark, and five accents</h3>
+<p>Choose Light, Dark, or “Match the Mac”, and one of five accent colours: Cobalt, Mint, Ember, Lime, or Magenta.</p>
+<ul class="swatches" aria-label="The five accent colours"><li data-sw-c style="--c: #2f5bff">Cobalt</li><li data-sw-c style="--c: #2dd4bf">Mint</li><li data-sw-c style="--c: #ff5a1f">Ember</li><li data-sw-c style="--c: #c8ff00">Lime</li><li data-sw-c style="--c: #ff2e88">Magenta</li></ul>
+{{<more slugs={posts.appearance} />}}
+</div>
+<div class="feat-media rv">
+{{<live_library w={900} h={600} n={8} kind="accent" theme="light" lp="9" />}}
+</div>
+</article>
+</section>
+
+<section class="f-part" id="part-3" aria-labelledby="part-3-h">
+<header class="f-part-head rv">
+<p class="f-part-n" aria-hidden="true">03</p>
+<h2 id="part-3-h" class="display-2">E-readers and <em>other computers</em></h2>
+<p>Sync with your e-reader and with Goodreads, and open your libraries from other computers and reader apps.</p>
+</header>
+
+<article class="feat" id="kobo" aria-labelledby="kobo-h">
+<div class="feat-text rv">
+<p class="feat-num">XII</p>
+<h3 id="kobo-h">Sync with your e-reader</h3>
+<p>Connect your e-reader and send it books; Readwyn converts them on the way to a format the device reads. Highlights, notes, and progress come back into your library. You see every change before it is applied, and Readwyn backs up the device’s reading data before a sync changes it.</p>
+<p>What syncs in each direction depends on the e-reader, and the Sync screen shows what yours supports. <a href="/e-readers/">See which e-readers and firmware versions work with Readwyn</a>.</p>
+<h4>Goodreads sync</h4>
+<p>Readwyn also syncs your shelves, ratings, reviews, progress, and dates read with Goodreads.</p>
+{{<more slugs={posts.kobo} />}}
+</div>
+<div class="feat-media rv has-dev">
+{{<live_sync w={900} h={600} lp="7" />}}
+<div class="lane deco"><i></i><i></i><i></i></div>
+<div class="ereader deco"><div class="ereader-screen"><p class="er-t">Middlemarch</p><p class="er-l"></p><p class="er-l"></p><p class="er-l s"></p><p class="er-l"></p><p class="er-l"></p><p class="er-l m"></p><p class="er-l"></p><p class="er-l s"></p><p class="er-f">38%</p></div></div>
+</div>
+</article>
+
+<article class="feat" id="devices" aria-labelledby="devices-h">
+<div class="feat-text rv">
+<p class="feat-num">XIII</p>
+<h3 id="devices-h">Your libraries on another computer</h3>
+<p>Keep your libraries on one Mac or on a Readwyn server, and open them from another computer on your home network. Pair them with a 6-digit code and choose what the other computer can do.</p>
+<h4>Reader apps</h4>
+<p>Turn on sharing with reader apps, and an OPDS app such as KOReader or Thorium on your phone, tablet, or e-reader can browse your libraries and download books over your home network.</p>
+{{<more slugs={posts.devices} />}}
+</div>
+<div class="feat-media rv">
+{{<live_devices w={900} h={600} lp="7" />}}
+</div>
+</article>
+
+<article class="feat" id="linux" aria-labelledby="linux-h">
+<div class="feat-text rv">
+<p class="feat-num">XIV</p>
+<h3 id="linux-h">Also on Linux</h3>
+<p>Readwyn runs on Linux, on x86_64 and arm64, with every feature of the Mac version. It installs from a deb or rpm package. To keep your libraries on a NAS or a home server, there is also a server that runs without a display.</p>
+<p>There is no apt or dnf repository. Instead, the app checks <span class="nw">readwyn.com</span> once a day and shows a card in the sidebar when a new version is out. The check sends nothing about you or your library.</p>
+{{<more slugs={posts.linux} />}}
+</div>
+<div class="feat-media rv">
+{{<live_library w={900} h={600} n={12} kind="linux" chrome="gnome" foot="update" lp="6" />}}
+</div>
+</article>
+</section>
+
+<section class="finale" aria-labelledby="finale-h">
+<h2 id="finale-h" class="display rv">Ready when <em>you are.</em></h2>
+<div class="hero-actions rv" style="--i: 1">
+<a class="cta cta-primary" href="/download/">Download Readwyn</a>
+<a class="cta" href="/download/#linux">Linux packages and the server</a>
+</div>
+<p class="hero-plat rv" style="--i: 2">For Mac, Windows, and Linux</p>
+</section>
+
+</main>
+{% include "story-foot.html" %}
+{#- The scripts are files, loaded with defer, not in the page: in the page they make the HTML
+    larger, and the simulated slow 4G network of Lighthouse gives the first paint only after
+    the whole HTML (docs/website/site.md, "Performance"). #}
+<script src="{{ get_url(path="js/live.js", cachebust=true) }}" defer></script>
+<script src="{{ get_url(path="js/story.js", cachebust=true) }}" defer></script>
+{% endblock page %}

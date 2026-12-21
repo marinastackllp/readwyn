@@ -1,0 +1,36 @@
+{#- The structured data of a page (schema.org JSON-LD, docs/website/site.md, "Search"): WebSite on
+    the landing page, SoftwareApplication on the landing page and the download page,
+    BlogPosting on each post, and BreadcrumbList on each page under the landing page
+    (/download/, /features/, /blog/, /acknowledgements/, /privacy/, /support/, /e-readers/, each post,
+    /help/, and each page of the manual). -#}
+{%- set v = get_env(name="READWYN_VERSION") -%}
+{%- set path = current_path | default(value="") -%}
+{%- set home = config.base_url ~ "/" -%}
+{%- set org = {"@type": "Organization", "name": "Readwyn", "url": home, "logo": get_url(path="brand/readwyn-cobalt-256.png")} -%}
+{%- set app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Readwyn", "applicationCategory": "ReferenceApplication", "operatingSystem": "macOS 12 or later (Apple silicon), Linux (x86_64 and arm64)", "softwareVersion": v, "url": home, "downloadUrl": home ~ "download/", "image": get_url(path="share/mac-library.jpg"), "description": "An ebook library and reader for Mac and Linux. It imports a calibre library, converts MOBI, AZW3, and PDF to EPUB 3, and syncs highlights and progress with an e-reader.", "publisher": org} -%}
+{%- set crumb_home = {"@type": "ListItem", "position": 1, "name": "Readwyn", "item": home} -%}
+{%- set crumb_blog = {"@type": "ListItem", "position": 2, "name": "Blog", "item": home ~ "blog/"} -%}
+{%- if path == "/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "WebSite", "name": "Readwyn", "url": home, "inLanguage": "en"}, app]} />}}
+{%- elif path == "/download/" -%}
+{{<ld data={[app, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Download", "item": current_url}]}]} />}}
+{%- elif path == "/features/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Features", "item": current_url}]}]} />}}
+{%- elif path == "/acknowledgements/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Acknowledgements", "item": current_url}]}]} />}}
+{%- elif path == "/privacy/" or path == "/support/" or path == "/e-readers/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": page.extra.heading, "item": current_url}]}]} />}}
+{%- elif path == "/help/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Help", "item": current_url}]}]} />}}
+{%- elif page and page.components[0] | default(value="") == "help" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Help", "item": home ~ "help/"}, {"@type": "ListItem", "position": 3, "name": page.extra.heading, "item": current_url}]}]} />}}
+{%- elif path == "/blog/" -%}
+{{<ld data={[{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, {"@type": "ListItem", "position": 2, "name": "Blog", "item": current_url}]}]} />}}
+{%- elif page and page.components[0] | default(value="") == "blog" -%}
+{%- set image = get_url(path="share/" ~ page.extra.share | default(value="mac-library") ~ ".jpg") -%}
+{#- page.updated | default(value=page.date) gives null when the front matter has no updated: the
+    field exists with the value null. So the test is an if. -#}
+{%- if page.updated %}{% set modified = page.updated %}{% else %}{% set modified = page.date %}{% endif -%}
+{%- set post = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": page.title, "description": page.description, "url": current_url, "mainEntityOfPage": current_url, "datePublished": page.date, "dateModified": modified, "inLanguage": "en", "image": image, "author": {"@type": "Person", "name": page.authors[0] | default(value="Siddharth Venu")}, "publisher": org} -%}
+{{<ld data={[post, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [crumb_home, crumb_blog, {"@type": "ListItem", "position": 3, "name": page.title, "item": current_url}]}]} />}}
+{%- endif -%}

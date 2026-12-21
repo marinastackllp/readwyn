@@ -1,0 +1,141 @@
+use super::*;
+
+#[test]
+fn a_title_folds_case_accents_punctuation_articles_and_the_subtitle() {
+    assert_eq!(
+        title_key("The Hobbit: or There and Back Again", None),
+        "hobbit"
+    );
+    assert_eq!(title_key("HOBBIT", None), "hobbit");
+    assert_eq!(title_key("Les Misérables", Some("fra")), "miserables");
+    assert_eq!(title_key("Les Misérables", None), "les miserables");
+    assert_eq!(title_key("Der Prozess", Some("deu")), "prozess");
+    assert_eq!(title_key("A", None), "a");
+    assert_eq!(title_key("Don’t Look Now", None), "dont look now");
+    assert_eq!(title_key("Don't look now!", None), "dont look now");
+}
+
+#[test]
+fn an_author_folds_the_order_and_the_initials() {
+    let key = author_key("J. R. R. Tolkien");
+    assert_eq!(key, "jrr tolkien");
+    assert_eq!(author_key("J.R.R. Tolkien"), key);
+    assert_eq!(author_key("Tolkien, J. R. R."), key);
+    assert_eq!(author_key("Tolkien, J.R.R."), key);
+    assert_eq!(author_key("Brontë, Charlotte"), "charlotte bronte");
+    assert_ne!(author_key("Anne Brontë"), author_key("Charlotte Brontë"));
+    assert!(authors_key(&["Unknown".into()]).is_empty());
+}
+
+#[test]
+fn a_bar_of_a_calibre_author_name_is_a_comma() {
+    assert_eq!(author_key("Miller| Madeline"), "madeline miller");
+    assert_eq!(
+        author_key("Miller| Madeline"),
+        author_key("Madeline Miller")
+    );
+}
+
+#[test]
+fn an_isbn_compares_as_isbn_13_and_a_wrong_check_digit_is_invalid() {
+    assert_eq!(isbn13("0-14-143954-8").as_deref(), Some("9780141439549"));
+    assert_eq!(
+        isbn13("978-0-14-143954-9").as_deref(),
+        Some("9780141439549")
+    );
+    assert_eq!(isbn13("080442957X").as_deref(), Some("9780804429573"));
+    assert_eq!(isbn13("9780141439548"), None, "wrong check digit");
+    assert_eq!(isbn13("12345"), None, "wrong length");
+}
+
+#[test]
+fn a_text_in_one_case_is_found_and_title_cased() {
+    assert_eq!(one_case("MIDDLEMARCH"), Some(OneCase::Upper));
+    assert_eq!(one_case("the remains of the day"), Some(OneCase::Lower));
+    assert_eq!(one_case("Middlemarch"), None);
+    assert_eq!(one_case("BBC"), None, "an acronym");
+    assert_eq!(one_case("1984"), None);
+    assert_eq!(one_case("பொன்னியின் செல்வன்"), None, "a script without case");
+    assert_eq!(
+        title_case("the remains of the day"),
+        "The Remains of the Day"
+    );
+    assert_eq!(title_case("A TALE OF TWO CITIES"), "A Tale of Two Cities");
+    assert_eq!(
+        title_case("dune: the graphic novel"),
+        "Dune: The Graphic Novel"
+    );
+    assert_eq!(name_case("KAZUO ISHIGURO"), "Kazuo Ishiguro");
+    assert_eq!(name_case("flann o'brien"), "Flann O'Brien");
+    assert_eq!(name_case("J.R.R. TOLKIEN"), "J.R.R. Tolkien");
+}
+
+#[test]
+fn a_series_name_whose_lowercase_has_another_length_is_found() {
+    assert_eq!(
+        series_in_title("Foo (İİİ book 2)"),
+        Some(TitleSeries {
+            title: "Foo".into(),
+            series: Some("İİİ".into()),
+            index: 2.0,
+        })
+    );
+    // The Kelvin sign: 3 bytes, and its lowercase form has 1 byte.
+    assert_eq!(
+        series_in_title("Foo (\u{212A}\u{212A} book 2)").map(|s| s.index),
+        Some(2.0)
+    );
+}
+
+#[test]
+fn series_information_in_a_title_is_found() {
+    assert_eq!(
+        series_in_title("Leviathan Wakes (The Expanse, Book 1)"),
+        Some(TitleSeries {
+            title: "Leviathan Wakes".into(),
+            series: Some("The Expanse".into()),
+            index: 1.0
+        })
+    );
+    assert_eq!(
+        series_in_title("Caliban's War (Book 2)"),
+        Some(TitleSeries {
+            title: "Caliban's War".into(),
+            series: None,
+            index: 2.0
+        })
+    );
+    assert_eq!(
+        series_in_title("Abaddon's Gate #3").map(|s| s.index),
+        Some(3.0)
+    );
+    assert_eq!(
+        series_in_title("Persepolis Rising, Book Seven").map(|s| s.index),
+        Some(7.0)
+    );
+    assert_eq!(series_in_title("Catch-22"), None);
+    assert_eq!(series_in_title("The Ministry for the Future"), None);
+    assert_eq!(
+        series_in_title("Fahrenheit 451 (Penguin Modern Classics)"),
+        None
+    );
+}
+
+#[test]
+fn a_title_like_a_file_name_is_not_a_title_in_one_case() {
+    for title in [
+        "the-first-six-books-of-the-elements-of-euclid-pg21076",
+        "middlemarch-pg145",
+        "the_remains_of_the_day",
+    ] {
+        assert!(file_name_like(title), "{title}");
+    }
+    for title in [
+        "spider-man",
+        "the remains of the day",
+        "Middlemarch",
+        "x-men: days of future past",
+    ] {
+        assert!(!file_name_like(title), "{title}");
+    }
+}

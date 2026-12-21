@@ -1,0 +1,188 @@
+//! Comics, the split of a book, the conversion of a library, audiobooks, dictionaries, the
+//! computers of Readwyn server, another computer, and the offline books through
+//! `readwyn-cli` (`docs/engine/cli.md`).
+
+mod common;
+
+use std::path::PathBuf;
+
+use common::{Home, moby, path};
+use serde_json::json;
+
+/// A comic of the corpus, a private file (`ryn_test_rules::private`). `None` after a skip
+/// if the private files are absent: the caller returns.
+fn lantern() -> Option<PathBuf> {
+    ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
+}
+
+/// Adds the comic and gives its id. `None` after a skip ([`lantern`]).
+fn add_comic(home: &Home) -> Option<String> {
+    let added = home.run(&["book", "add", path(&lantern()?)]).json();
+    Some(added["added"][0].as_u64().unwrap().to_string())
+}
+
+#[test]
+fn the_pages_of_a_comic_are_listed_and_a_page_is_written_to_a_file() {
+    let home = Home::new();
+    let Some(comic) = add_comic(&home) else {
+        return;
+    };
+    let pages = home.run(&["comic", "pages", &comic]).json();
+    assert_eq!(pages["count"], 10);
+    assert_eq!(pages["pages"][0]["page"], 0);
+    assert!(pages["pages"][0]["width"].as_u64().unwrap() > 0);
+
+    let out = home.dir.path().join("page-3.img");
+    let written = home
+        .run(&["comic", "page", &comic, "3", "--out", path(&out)])
+        .json();
+    assert_eq!(written["page"], 3);
+    assert_eq!(written["path"], json!(out));
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(written["bytes"], bytes.len());
+    assert!(written["format"].is_string(), "{written}");
+
+    // `--out -` writes the bytes of the image to the standard output.
+    let raw = home.run(&["comic", "page", &comic, "3", "--out", "-"]);
+    assert_eq!(raw.code, 0, "{}", raw.stderr);
+    assert_eq!(raw.bytes, bytes);
+
+    assert_eq!(
+        home.run(&["comic", "page", &comic, "10", "--out", "-"])
+            .code,
+        2
+    );
+    assert_eq!(home.run(&["comic", "page", &comic, "1"]).code, 2);
+}
+
+#[test]
+fn the_text_of_a_comic_is_a_usage_error_that_names_comic_page() {
+    let home = Home::new();
+    let Some(comic) = add_comic(&home) else {
+        return;
+    };
+    let run = home.run(&["book", "text", &comic, "--all"]);
+    assert_eq!(run.code, 2);
+    let message = run.error()["error"]["message"].as_str().unwrap().to_owned();
+    assert!(message.contains("comic page"), "{message}");
+    assert_eq!(home.run(&["book", "search", &comic, "lantern"]).code, 2);
+    // A book that is no comic has no pages.
+    let book = home.add(&moby()).to_string();
+    assert_eq!(home.run(&["comic", "pages", &book]).code, 2);
+}
+
+#[test]
+fn a_book_is_split_at_the_entries_of_its_outline() {
+    let home = Home::new();
+    let book = home.add(&moby()).to_string();
+    let outline = home.run(&["book", "split", &book]).json();
+    let entries: Vec<String> = outline["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["splittable"] == true)
+        .map(|e| e["entry"].to_string())
+        .collect();
+    assert!(entries.len() >= 2, "{outline}");
+    let mut args = vec!["book", "split", book.as_str()];
+    for entry in &entries {
+        args.push("--part");
+        args.push(entry);
+    }
+    let preview = home.run(&args).json();
+    assert_eq!(preview["applied"], false);
+    assert_eq!(preview["parts"][0]["title"], "Loomings");
+    assert_eq!(home.run(&["books"]).json()["total"], 1);
+
+    args.push("--apply");
+    let split = home.run(&args).json();
+    assert_eq!(
+        split["books"].as_array().unwrap().len(),
+        entries.len(),
+        "{split}"
+    );
+    assert_eq!(home.run(&["books"]).json()["total"], 1 + entries.len());
+    assert_eq!(home.run(&["book", "split", &book, "--apply"]).code, 2);
+    assert_eq!(home.run(&["book", "split", &book, "--part", "99"]).code, 2);
+}
+
+#[test]
+fn a_library_of_epub_books_converts_nothing() {
+    let home = Home::new();
+    home.add(&moby());
+    let converted = home.run(&["library", "convert"]).json();
+    assert_eq!(converted["converted"], json!([]));
+    assert_eq!(converted["failed"], json!([]));
+}
+
+#[test]
+fn the_audiobook_of_a_book_has_its_state() {
+    let home = Home::new();
+    let book = home.add(&moby()).to_string();
+    let state = home.run(&["audiobook", &book]).json();
+    assert!(state["audiobook"]["none"].is_object(), "{state}");
+    assert_eq!(home.run(&["audiobook", "remove", &book]).code, 2);
+}
+
+#[test]
+fn the_dictionaries_are_listed_and_a_missing_one_is_not_found() {
+    let home = Home::new();
+    let list = home.run(&["dictionaries"]).json();
+    assert!(list.is_array());
+    for args in [
+        &["dictionary", "download", "No Such Dictionary"][..],
+        &["dictionary", "remove", "No Such Dictionary", "--yes"],
+        &["dictionary", "order", "No Such Dictionary"],
+    ] {
+        assert_eq!(home.run(args).code, 3, "{args:?}");
+    }
+    let define = home.run(&["define", "zzqxvw"]);
+    assert_eq!(define.code, 3);
+    let message = define.error()["error"]["message"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(message.contains("dictionary download"), "{message}");
+}
+
+#[test]
+fn the_computers_of_the_server_are_listed_and_a_missing_request_is_not_found() {
+    let home = Home::new();
+    let computers = home.run(&["computers"]).json();
+    assert_eq!(computers["macs"], json!([]));
+    assert_eq!(computers["requests"], json!([]));
+    for args in [
+        &["computer", "allow", "nothing"][..],
+        &["computer", "deny", "nothing"],
+        &["computer", "level", "nothing", "admin"],
+        &["computer", "remove", "nothing", "--yes"],
+    ] {
+        assert_eq!(home.run(args).code, 3, "{args:?}");
+    }
+    assert_eq!(
+        home.run(&["computer", "allow", "x", "--level", "boss"])
+            .code,
+        2
+    );
+}
+
+#[test]
+fn another_computer_needs_its_address_and_yes() {
+    let home = Home::new();
+    assert_eq!(home.run(&["connect"]).code, 2);
+    assert_eq!(home.run(&["connect", "mac-b.local:47313"]).code, 2);
+    assert_eq!(
+        home.run(&["connect", "mac-b.local:47313", "--this-computer"])
+            .code,
+        2
+    );
+    assert_eq!(home.run(&["server", "forget", "abc"]).code, 2);
+}
+
+#[test]
+fn the_offline_books_are_listed_and_cleared_with_yes() {
+    let home = Home::new();
+    let offline = home.run(&["offline"]).json();
+    assert_eq!(offline["books"], json!([]));
+    assert_eq!(home.run(&["offline", "clear"]).code, 2);
+}

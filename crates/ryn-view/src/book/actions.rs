@@ -1,0 +1,255 @@
+//! The backend calls of the actions of the book screen and its highlights.
+
+use std::path::{Path, PathBuf};
+
+use ryn_api::{
+    Annotation, ApiResult, Backend, BookAccessibility, BookDetail, BookId, DeviceFile, ErrorKind,
+    SendReport,
+};
+
+use super::dialog::AnnotationsRequest;
+use super::pending::{BookChange, FieldChangeRequest};
+use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit};
+
+/// A book that is gone (removed here or on another Mac) gives `None`: it leaves its book
+/// screen.
+pub fn load_detail(
+    backend: &dyn Backend,
+    request: &DetailRequest,
+) -> ApiResult<Option<BookDetail>> {
+    let target = &request.target;
+    match backend.book(&target.library, target.book) {
+        Ok(detail) => Ok(Some(detail)),
+        Err(error) if error.kind == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Sends a change of the rating, the status, a shelf, or the progress of a book, which
+/// the view shows before the reply ([`ViewState::begin_field_change`]).
+///
+/// [`ViewState::begin_field_change`]: crate::state::ViewState::begin_field_change
+pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
+    let target = &request.target;
+    match &request.change {
+        BookChange::Rating(rating) => backend.set_rating(&target.library, target.book, *rating),
+        BookChange::Status(status) => backend.set_status(&target.library, target.book, *status),
+        BookChange::Shelf { name, on } => {
+            backend.set_shelf(&target.library, target.book, name, *on)
+        }
+        BookChange::Progress(percent) => {
+            backend.record_progress(&target.library, target.book, *percent)
+        }
+    }
+}
+
+pub fn fetch_metadata(backend: &dyn Backend, target: &BookTarget) -> ApiResult<String> {
+    let report = backend.fetch_metadata(&target.library, target.book)?;
+    Ok(if report.changed_fields.is_empty() {
+        ryn_text::text!(
+            "book-metadata-up-to-date",
+            sources = ryn_text::join_list(&report.sources_used)
+        )
+    } else {
+        let fields: Vec<String> = report
+            .changed_fields
+            .iter()
+            .map(|f| field_words(f))
+            .collect();
+        ryn_text::text!(
+            "book-metadata-updated",
+            fields = ryn_text::join_list(&fields)
+        )
+    })
+}
+
+/// The words of a changed field of an edit or a fetch (`ryn_api::FetchReport`): the core
+/// names each field with a key, for example "page count" or "isbn identifier".
+pub(crate) fn field_words(field: &str) -> String {
+    use ryn_text::text;
+    // Not UI text: the keys of the fields; each arm gives the words of its key.
+    let words = match field {
+        "title" => text!("book-field-title"),
+        "authors" => text!("book-field-authors"),
+        "series" => text!("book-field-series"),
+        "publisher" => text!("book-field-publisher"),
+        "published" => text!("book-field-published"),
+        "language" => text!("book-field-language"),
+        "voice" => text!("book-field-voice"),
+        "section" => text!("book-field-section"),
+        "pages" => text!("book-field-pages"),
+        "page count" => text!("book-field-page-count"),
+        "genres" => text!("book-field-genres"),
+        "tags" => text!("book-field-tags"),
+        "description" => text!("book-field-description"),
+        "cover" => text!("book-field-cover"),
+        other => {
+            return match other.strip_suffix(" identifier") {
+                Some(scheme) => text!("book-field-identifier", scheme = scheme),
+                None => other.to_owned(),
+            };
+        }
+    };
+    words.to_owned()
+}
+
+pub fn count_words(backend: &dyn Backend, target: &BookTarget) -> ApiResult<String> {
+    let report = backend.count_words(&target.library, target.book)?;
+    Ok(ryn_text::text!(
+        "book-words-counted-toast",
+        words = report.words,
+        pages = report.pages
+    ))
+}
+
+/// Removes the book: the change of the held toast of "Remove book", when the toast ends
+/// (`crate::library::removing`). The toast took the title from the state before.
+pub fn remove_book(backend: &dyn Backend, target: &BookTarget) -> ApiResult<()> {
+    backend.remove_book(&target.library, target.book)
+}
+
+pub fn send_to_device(backend: &dyn Backend, target: &BookTarget) -> ApiResult<SendReport> {
+    backend.send_to_device(&target.library, &[target.book])
+}
+
+/// Changes the offline copy of the book. Returns the offline books of the library.
+pub fn set_available_offline(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    on: bool,
+) -> ApiResult<Vec<BookId>> {
+    backend.set_available_offline(&target.library, target.book, on)?;
+    backend.offline_books(&target.library)
+}
+
+/// The file that the front end opens with the system.
+pub fn open_book(backend: &dyn Backend, target: &BookTarget) -> ApiResult<PathBuf> {
+    backend.book_file(&target.library, target.book)
+}
+
+/// The file that the front end shows in the file manager.
+pub fn reveal_book_file(backend: &dyn Backend, target: &BookTarget) -> ApiResult<PathBuf> {
+    backend.book_file(&target.library, target.book)
+}
+
+pub fn reload_annotations(
+    backend: &dyn Backend,
+    request: &AnnotationsRequest,
+) -> ApiResult<BookDetail> {
+    backend.book(&request.target.library, request.target.book)
+}
+
+pub fn save_annotation(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    edit: NoteEdit,
+) -> ApiResult<()> {
+    backend.update_highlight(&target.library, target.book, &edit.id, &edit.change)
+}
+
+pub fn delete_annotation(backend: &dyn Backend, target: &BookTarget, id: &str) -> ApiResult<()> {
+    backend.delete_highlight(&target.library, target.book, id)
+}
+
+pub fn undo_delete(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    annotation: &Annotation,
+) -> ApiResult<()> {
+    backend.restore_highlight(&target.library, target.book, annotation)
+}
+
+pub fn flush_review(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    review: Option<String>,
+) -> ApiResult<()> {
+    backend.set_review(&target.library, target.book, review)
+}
+
+pub fn set_review_spoilers(backend: &dyn Backend, target: &BookTarget, on: bool) -> ApiResult<()> {
+    backend.set_review_spoilers(&target.library, target.book, on)
+}
+
+/// The files of the book on the devices. With `remote`, the client asks the other Mac
+/// for the device paths of the book. While it cannot be reached, the banner of the
+/// library says so: the book shows no device files and no error.
+pub fn load_device_files(
+    backend: &dyn Backend,
+    request: &DeviceFilesRequest,
+) -> ApiResult<Vec<DeviceFile>> {
+    let target = &request.target;
+    match backend.device_files(&target.library, target.book) {
+        Err(error) if request.remote && error.kind == ErrorKind::Network => Ok(Vec::new()),
+        result => result,
+    }
+}
+
+pub fn remove_from_device(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    mount: &Path,
+) -> ApiResult<()> {
+    backend.remove_from_device(&target.library, target.book, mount)
+}
+
+/// The pages that the reader kept for the book of `target` in an earlier session. An
+/// error gives none: the Highlights tab then gives the estimate of the core, and says no
+/// error.
+pub fn load_page_starts(
+    backend: &dyn Backend,
+    target: &BookTarget,
+) -> ApiResult<Option<ryn_api::PageStarts>> {
+    Ok(backend
+        .reader_page_starts(&target.library, target.book)
+        .unwrap_or(None))
+}
+
+/// Keeps `starts` as the pages of the last layout of the reader for the book of `target`.
+/// An error changes nothing that the reader sees: the Highlights tab of a later session
+/// then gives the estimate of the core.
+pub fn keep_page_starts(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    starts: &ryn_api::PageStarts,
+) -> ApiResult<()> {
+    let _ = backend.set_reader_page_starts(&target.library, target.book, starts);
+    Ok(())
+}
+
+/// The accessibility metadata of the book. A file that does not read (it is gone, or it is
+/// not a good EPUB) gives no metadata: the tab then shows the display without information
+/// ("No information is available"). A network error stays an error: it goes to the status
+/// bar, and the next look at the tab asks again.
+pub fn load_accessibility(
+    backend: &dyn Backend,
+    target: &BookTarget,
+) -> ApiResult<BookAccessibility> {
+    match backend.book_accessibility(&target.library, target.book) {
+        Err(error)
+            if matches!(
+                error.kind,
+                ErrorKind::NotFound | ErrorKind::Invalid | ErrorKind::Io
+            ) =>
+        {
+            Ok(BookAccessibility::default())
+        }
+        answer => answer,
+    }
+}
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;
+
+/// "Send progress to …": the backend sends the progress of the book to the service.
+pub fn send_service_progress(
+    backend: &dyn Backend,
+    request: &super::send_progress::SendProgressRequest,
+) -> ApiResult<ryn_api::ServiceProgressSent> {
+    backend.send_service_progress(
+        &request.target.library,
+        &request.service,
+        request.target.book,
+    )
+}

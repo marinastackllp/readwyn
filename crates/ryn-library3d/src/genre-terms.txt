@@ -1,0 +1,382 @@
+# Readwyn's table from metadata genres and calibre tags to the genres of the 3D library.
+#
+# `docs/library/3d.md`, "Genres", gives the rules that use this table. Readwyn made the
+# table from the tags of real calibre libraries, the genre names of Goodreads and the
+# categories of Google Books (the BISAC subject headings), the subject headings of
+# libraries, and the sections of bookshops in each language.
+#
+# Format:
+#
+# - A line "[id]" starts a section. The ID is a genre ID (`ryn_api::Genre::id`), or
+#   `fiction` or `nonfiction`.
+# - Each other line holds terms, separated by " | ".
+# - A term matches without regard to case, accents, apostrophes, punctuation, and a
+#   plural "s". Write each term in its usual form; the matcher normalizes it.
+# - A term that starts with "=" matches only a whole tag, or a whole part of a tag. It
+#   does not match inside a longer tag. Use it for a short word that is also a word with
+#   another meaning, for example "barn" (Swedish: children).
+# - A normalized term is in one section only. A test checks it.
+#
+# The sections `young-adult` and `childrens` hold the terms of the audience. The section
+# `fiction` holds the terms that say only that a book is fiction ("Fiction", "Novels",
+# "Classics"): such a book goes to Literary fiction if nothing more specific maps. The
+# section `nonfiction` holds the terms that say only that a book is nonfiction.
+
+[literary-fiction]
+literary fiction | literary | literary novel | literary novels | upmarket fiction
+psychological fiction | domestic fiction | magical realism | magic realism | bildungsroman
+ficcion literaria | narrativa literaria | realismo magico | realisme magique
+roman litteraire | literarische fiktion | literarischer roman | narrativa letteraria
+ficcao literaria | literaire fictie | literaire roman | 純文学
+
+[historical-fiction]
+historical fiction | historical | historical novel | historical novels | fiction historical
+war fiction | war stories | historical fiction & sagas
+novela historica | ficcion historica | narrativa historica | roman historique
+historischer roman | historische romane | historischer kriminalroman
+romanzo storico | narrativa storica | romanzi storici | romance historico | ficcao historica
+historische roman | historische fictie | historisk roman | historiska romaner
+historiske romaner | 歴史小説 | 時代小説
+
+[mystery-thriller]
+mystery | mysteries | mystery thriller | mystery & thriller | mystery and suspense
+mystery & detective | mystery, thriller & suspense | thriller | thrillers & suspense
+suspense | crime | crime fiction | crime thriller | crime novel | detective
+detective fiction | detective and mystery stories | detective & mystery | whodunit
+cozy mystery | cosy mystery | police procedural | noir | psychological thriller
+legal thriller | spy | spies | espionage | spy thriller | spy stories | political thriller
+techno-thriller | domestic thriller | murder mystery | hardboiled | hard-boiled
+amateur sleuth | private investigator | private investigators | romantic suspense
+misterio | novela negra | novela policiaca | policiaca | policial | novela de misterio
+suspenso | intriga | novela criminal | genero negro
+policier | roman policier | polar | roman noir | mystere | enquete | espionnage
+krimi | kriminalroman | kriminalliteratur | psychothriller | detektivroman | spionageroman
+regionalkrimi | spannung
+giallo | gialli | poliziesco | romanzo poliziesco | mistero | gialli e thriller | spionaggio
+romance policial | literatura policial | misterio e suspense
+spanning | misdaad | misdaadroman | psychologische thriller
+deckare | spanningsroman | kriminalromaner | spaending | krimier | =krim | krimroman | spenning
+ミステリー | ミステリ | 推理小説 | 推理 | サスペンス | スリラー | 探偵小説 | 警察小説 | ハードボイルド
+
+[romance]
+romance | romance novel | romantic | love story | love stories | contemporary romance
+historical romance | paranormal romance | romantic comedy | romcom | rom-com
+regency romance | regency | chick lit | chick-lit | erotica | erotic romance | new adult
+sweet romance | clean romance | christian romance | inspirational romance | m m romance
+love & romance
+novela romantica | romantica | novela rosa | =amor | romantico
+roman damour | sentimental | roman sentimental | litterature sentimentale
+comedie romantique | romantique
+liebesroman | liebesromane | liebesgeschichte | liebe
+romanzo rosa | =rosa | romanzo damore | sentimentale
+romance de amor
+romantiek | romantisch | liefdesroman | feelgood | feel-good | chicklit
+karleksroman | kaerlighedsroman | kjaerlighetsroman
+恋愛小説 | 恋愛 | ロマンス | ラブストーリー
+
+[myth-legend]
+mythology | myth | myths | myths and legends | myths & legends | legends | legend
+folklore | folk tales | folktales | folk tale | fairy tales | fairy tale | fairytales
+fairy tale retellings | retellings | retelling | greek mythology | norse mythology
+classical mythology | arthurian | arthurian legends | fables | fable
+mythologie | mitologia | mythen | sagen | mythen und sagen | marchen | contes | conte
+contes et legendes | legendes | leyendas | cuentos de hadas | mitos | lendas
+mythen en sagen | sprookjes | myter | sagor | eventyr | myter og sagn | sagn
+神話 | 伝説 | 民話 | 昔話
+
+[science-fiction]
+science fiction | science-fiction | sci-fi | sci fi | scifi | sf | speculative fiction
+space opera | cyberpunk | steampunk | dystopia | dystopian | dystopias | utopia | utopian
+post apocalyptic | post-apocalyptic | apocalyptic | apocalyptic & post-apocalyptic
+time travel | aliens | alien invasion | hard science fiction | military science fiction
+military sf | robots | first contact | alternate history | alternative history
+climate fiction | cli-fi | biopunk | solarpunk | science fiction fantasy
+ciencia ficcion | ciencia-ficcion | novela de ciencia ficcion | distopia | ucronia
+ciberpunk | anticipation | dystopie | uchronie | voyage dans le temps | zukunftsroman | utopie
+fantascienza | ficcao cientifica | sciencefiction | dystopisch | dystopi
+サイエンス・フィクション | サイエンスフィクション | 空想科学小説 | ディストピア
+
+[fantasy]
+fantasy | fantasy fiction | epic fantasy | high fantasy | urban fantasy | dark fantasy
+magic | sword and sorcery | paranormal | supernatural | witches | dragons | fae | faerie
+grimdark | portal fantasy | litrpg | lit rpg | progression fantasy | cultivation | xianxia
+wuxia | romantasy | fairies | wizards | sorcery | fantasy & magic | isekai
+fantasia | fantastico | literatura fantastica | fantasia epica | magia
+fantastique | merveilleux | fantasy urbaine | magie | fantastik | fantasyroman
+ファンタジー | 異世界 | 魔法
+
+[horror]
+horror | horror fiction | ghost stories | ghost story | ghosts | gothic | gothic fiction
+gothic horror | supernatural horror | zombies | zombie | vampires | vampire | werewolves
+monsters | occult fiction | haunted houses | cosmic horror | lovecraftian | splatterpunk | slasher
+terror | novela de terror | miedo | gotico | horreur | epouvante | terreur | gothique
+grusel | gruselgeschichten | schauerroman | orrore | paura | griezel | griezelverhalen
+skrack | gys | gyser | grosser | skrekk
+ホラー | 怪談 | 怪奇
+
+[young-adult]
+young adult | young adults | young adult fiction | young adult nonfiction | ya | teen
+teens | teenage | teenagers | teen fiction | teen & young adult | teens & young adults
+=adolescent | young adult literature | ya fiction
+=juvenil | literatura juvenil | novela juvenil | adolescentes | jovenes adultos
+jeune adulte | jeunes adultes | ado | ados | roman ado | litterature ado
+jugendbuch | jugendbucher | jugendliteratur | jugendroman | junge erwachsene | =jugendliche
+giovani adulti | adolescenti | jovem adulto | jovens adultos
+jongvolwassenen | tieners | jongeren
+ungdomsbok | ungdomsbocker | =ungdom | unga vuxna | ungdomsbog | ungdomsboger | ungdomsroman
+unge voksne | ungdomsboker
+ヤングアダルト
+
+[childrens]
+=childrens | childrens books | childrens book | childrens fiction | childrens literature
+childrens stories | =children | kids | kids books | for children | =juvenile | juvenile fiction
+juvenile nonfiction | juvenile literature | middle grade | middle-grade | picture books
+picture book | board books | early readers | beginning readers | chapter books
+childrens classics | nursery rhymes | bedtime stories | preschool
+=infantil | literatura infantil | libros infantiles | cuentos infantiles | =ninos | para ninos
+infantil y juvenil
+jeunesse | litterature jeunesse | livres pour enfants | pour enfants | =enfants | album jeunesse
+albums jeunesse | premieres lectures
+kinderbuch | kinderbucher | kinderliteratur | =kinder | bilderbuch | bilderbucher
+kinder- und jugendbuch | kinder und jugendbuch | erstlesebuch
+libri per bambini | =bambini | per bambini | =ragazzi | libri per ragazzi
+narrativa per ragazzi | letteratura per linfanzia | =infanzia | albi illustrati
+literatura infantil e juvenil | criancas | livros infantis | infantojuvenil | infanto-juvenil
+kinderboeken | kinderboek | jeugdboeken | jeugdboek | prentenboek | prentenboeken | =kinderen
+barnbok | barnbocker | =barn | barnlitteratur | bilderbok | bilderbocker
+bornebog | borneboger | =born | bornelitteratur | billedbog
+barnebok | barneboker | barnelitteratur | bildebok
+児童書 | 児童文学 | 絵本 | 子供向け | 子ども | 童話
+
+[poetry]
+poetry | poems | poem | verse | sonnets | haiku | poetry collections
+poesia | poesie | poemes | gedichte | lyrik | gedicht | poezie | gedichten | dikter
+poesi | digte | =dikt | versos
+詩 | 詩集 | 和歌 | 俳句
+
+[drama]
+drama | plays | theatre | theater | stage plays | dramatic works | screenplays | scripts
+shakespeare | tragedy | tragedies
+teatro | theatre classique | obras de teatro | pieces de theatre | theaterstuck
+theaterstucke | dramen | toneel | toneelstuk | toneelstukken | dramatik | skuespil
+skuespill
+戯曲 | 脚本 | 演劇
+
+[comics]
+comics | comic | comic books | comic book | graphic novels | graphic novel
+comics & graphic novels | graphic novels & comics | superheroes | superhero | marvel
+dc comics | webcomic | webcomics | bande dessinee | bandes dessinees | =bd | comic strips
+historieta | historietas | novela grafica | fumetti | fumetto | romanzo grafico
+quadrinhos | historias em quadrinhos | =hq | banda desenhada | romance grafico
+=strips | stripboek | stripverhalen | tecknade serier | =serier | serietidning
+tegneserier | tegneserie
+
+[manga]
+manga | manhwa | manhua | webtoon | shonen | shounen | shojo | shoujo | seinen | josei
+yaoi | boys love
+漫画 | マンガ | まんが | コミック | コミックス | 少年漫画 | 少女漫画 | 青年漫画 | 劇画
+
+[biography-memoir]
+biography | biographies | autobiography | autobiographies | memoir | memoirs
+biography & autobiography | biography and memoir | biography memoir | personal memoirs
+letters | correspondence | diaries | diary | life writing | personal narratives
+biografia | autobiografia | memorias | biographie | autobiographie | memoires
+correspondance | lettres | journal intime | biografie | autobiografie | memoiren | briefe
+tagebuch | tagebucher | lettere | diari | diario | cartas | biografieen | brieven | dagboek
+biografi | sjalvbiografi | memoarer | =brev | dagbok | erindringer | selvbiografi | =breve
+dagbog
+伝記 | 自伝 | 回想録 | 日記 | 書簡
+
+[history]
+history | world history | military history | ancient history | medieval history
+modern history | european history | american history | world war ii | world war i
+world war 2 | world war 1 | wwii | ww2 | second world war | first world war | holocaust
+civil war | ancient rome | ancient greece | roman empire | archaeology | archeology
+historiography | historia | histoire | geschichte | storia | geschiedenis | historie
+arqueologia | archeologie | archaologie | archeologia
+歴史 | 日本史 | 世界史
+
+[science-technology]
+science | popular science | sciences | physics | chemistry | biology | astronomy
+astrophysics | cosmology | mathematics | maths | math | evolution | genetics
+neuroscience | ecology | environment | nature | natural history | earth sciences
+geology | zoology | botany | technology | computers | computer science | programming
+software | engineering | technology & engineering | artificial intelligence
+machine learning | space exploration | nature writing | internet | electronics | statistics | data science | climate change
+science & math | science & nature | transportation | aviation | space science
+ciencia | ciencias | divulgacion cientifica | fisica | quimica | biologia | matematicas
+astronomia | tecnologia | informatica | vulgarisation scientifique | physique | chimie
+biologie | mathematiques | astronomie | technologie | informatique | wissenschaft
+naturwissenschaften | naturwissenschaft | physik | chemie | mathematik | technik
+informatik | scienza | scienze | divulgazione scientifica | chimica | matematica
+ciencia popular | matematica aplicada | wetenschap | natuurkunde | scheikunde | wiskunde
+sterrenkunde | techniek | vetenskap | naturvetenskap | fysik | kemi | matematik | teknik
+videnskab | naturvidenskab | vitenskap | naturvitenskap
+科学 | 物理 | 化学 | 生物 | 数学 | 天文 | 技術 | コンピュータ | プログラミング | 工学 | 自然科学
+
+[mind-health]
+psychology | self help | self-help | self improvement | personal development
+personal growth | productivity | mindfulness | meditation | health | mental health
+wellness | health & fitness | fitness | nutrition | diet | diets | medicine | medical
+neurology | psychiatry | therapy | parenting | family & relationships | relationships
+addiction | recovery | happiness | motivation | motivational | success | habits | emotions
+health & wellness | yoga | exercise | cognitive science
+psicologia | autoayuda | superacion personal | desarrollo personal | salud | bienestar
+medicina | nutricion | psychologie | developpement personnel | bien-etre | sante
+medecine | psychanalyse | ratgeber | selbsthilfe | personlichkeitsentwicklung
+gesundheit | medizin | ernahrung | lebenshilfe | crescita personale | auto-aiuto
+salute | benessere | autoajuda | auto-ajuda | desenvolvimento pessoal | saude | bem-estar
+zelfhulp | persoonlijke ontwikkeling | gezondheid | geneeskunde | psykologi | sjalvhjalp
+personlig utveckling | halsa | medicin | selvhjaelp | personlig udvikling | sundhed
+selvhjelp | personlig utvikling | helse | medisin
+心理学 | 自己啓発 | 健康 | 医学 | 医療 | メンタルヘルス
+
+[philosophy-religion]
+philosophy | religion | religions | spirituality | spiritual | theology | christianity
+christian | christian living | catholic | catholicism | islam | judaism | buddhism
+hinduism | zen | taoism | bible | bibles | bible study | faith | prayer | church | atheism
+ethics | stoicism | existentialism | metaphysics | logic | new age | body, mind & spirit
+occult | astrology | inspirational | devotional | mysticism | religion & spirituality
+filosofia | religion | espiritualidad | teologia | cristianismo | budismo | etica
+philosophie | spiritualite | theologie | christianisme | bouddhisme | esoterisme | ethique
+spiritualitat | christentum | buddhismus | esoterik | ethik | religione | cristianesimo
+buddismo | esoterismo | religiao | espiritualidade | filosofie | religie | spiritualiteit
+christendom | boeddhisme | ethiek | levensbeschouwing | filosofi | andlighet | teologi
+kristendom | buddhism | etik | spiritualitet | buddhisme | etikk
+哲学 | 宗教 | 思想 | 仏教 | キリスト教 | 神学 | 倫理
+
+[society-politics]
+politics | political science | government | social science | social sciences
+sociology | economics | economy | anthropology | true crime | current affairs
+current events | journalism | law | feminism | gender studies | =race | racism
+social justice | social issues | immigration | human rights | geopolitics
+international relations | public policy | criminology | media studies | society
+womens studies | political
+politica | sociologia | economia | ciencias sociales | ciencia politica | sociedad
+actualidad | periodismo | derecho | feminismo | antropologia | crimen real
+politique | sociologie | economie | sciences sociales | sciences politiques | societe
+actualite | journalisme | droit | feminisme | anthropologie | faits divers
+politik | soziologie | gesellschaft | sozialwissenschaften | zeitgeschehen
+journalismus | recht | feminismus | volkswirtschaft | scienze sociali | societa
+attualita | giornalismo | diritto | femminismo | ciencias sociais | sociedade | atualidade
+jornalismo | direito | politiek | maatschappij | samenleving | journalistiek
+sociologi | ekonomi | samhalle | samhallsvetenskap | journalistik | juridik | antropologi
+okonomi | samfund | =jura | politikk | sosiologi | samfunn | journalistikk | =jus
+政治 | 社会 | 経済 | 社会学 | 法律 | 経済学 | 人類学 | ルポルタージュ
+
+[business-money]
+business | business & economics | management | leadership | entrepreneurship | startups
+marketing | sales | finance | personal finance | investing | investment | investments
+money | careers | career | accounting | negotiation | business & money
+money management | real estate
+negocios | empresa | economia y empresa | finanzas | finanzas personales | liderazgo
+emprendimiento | inversion | dinero | affaires | entreprise | finances personnelles
+entrepreneuriat | argent | gestion | economie dentreprise | wirtschaft | finanzen | geld
+fuhrung | unternehmertum | karriere | borse | wirtschaftsbuch | economia aziendale
+affari | finanza | finanza personale | imprenditoria | soldi | denaro | empreendedorismo
+financas | financas pessoais | lideranca | gestao | administracao | dinheiro
+investimentos | ondernemen | financien | leiderschap | zakelijk | bedrijfskunde
+foretagande | ledarskap | privatekonomi | pengar | marknadsforing | ledelse | erhverv
+privatokonomi | penge | ivaerksaetteri | markedsforing | naeringsliv | penger | grunder
+ビジネス | 経営 | 投資 | 金融 | マーケティング | お金
+
+[arts-culture]
+art | arts | art history | fine arts | music | film | films | movies | cinema
+photography | architecture | design | fashion | essays | essay | literary criticism
+criticism | literary essays | culture | popular culture | pop culture | performing arts
+dance | television | history and criticism | humanities | books about books | anime
+museums | painting | sculpture | opera | jazz | film noir
+arte | artes | historia del arte | musica | cine | fotografia | arquitectura | diseno
+moda | ensayo | ensayos | critica literaria | cultura | danza | beaux-arts
+histoire de lart | musique | photographie | essai | essais | critique litteraire
+danse | kunst | kunstgeschichte | musik | fotografie | architektur | =mode | essayistik
+literaturwissenschaft | kultur | tanz | storia dellarte | architettura | saggio | saggi
+critica letteraria | arquitetura | ensaio | ensaios | danca | kunstgeschiedenis | muziek
+architectuur | literatuurwetenschap | cultuur | =dans | konst | konsthistoria | fotografi
+arkitektur | essa | essaer | musikk | =mote
+芸術 | 美術 | 音楽 | 映画 | 写真 | 建築 | デザイン | エッセイ | 随筆 | 評論 | 文化 | アニメ
+
+[travel-places]
+travel | travel writing | travelogue | travel guides | travel guide | guidebooks
+adventure travel | exploration | voyages | journeys | maps | atlases | geography
+travel & tourism | travel narrative | tourism
+viajes | literatura de viajes | guias de viaje | geografia | turismo | voyage
+recit de voyage | recits de voyage | guides de voyage | geographie | tourisme | reise
+reisen | reisefuhrer | reiseliteratur | reiseberichte | reisebericht | geografie
+viaggi | viaggio | letteratura di viaggio | guide turistiche | viagem | viagens
+literatura de viagem | guias de viagem | reisverhalen | reisgids | reisgidsen
+aardrijkskunde | resor | reseskildringar | reseguider | geografi | rejser | rejseboger
+rejseskildringer | rejseguide | reiser | reiseskildringer | reiseguide
+旅行 | 紀行 | 旅 | ガイドブック | 地理 | 紀行文
+
+[home-food-hobbies]
+cooking | cookbooks | cookbook | cookery | food | food and drink | food & wine | recipes
+baking | wine | gardening | crafts | crafts & hobbies | hobbies | diy | do it yourself
+=home | house & home | home improvement | interior design | knitting | sewing | quilting
+woodworking | games | games & activities | puzzles | chess | sports | sports & recreation
+outdoors | hiking | fishing | hunting | pets | antiques & collectibles | collecting
+martial arts | arts & crafts | lifestyle | homesteading | cocktails | video games
+cocina | recetas | gastronomia | jardineria | manualidades | aficiones | deportes | hogar
+bricolaje | mascotas | juegos | vino | cuisine | recettes | gastronomie | jardinage
+loisirs | loisirs creatifs | bricolage | sport | maison | animaux de compagnie | jeux | vin
+decoration | kochen | kochbuch | kochbucher | rezepte | backen | garten | gartnern
+basteln | handarbeit | heimwerken | =haus | wohnen | haustiere | spiele | wein
+essen und trinken | freizeit | cucina | ricette | giardinaggio | fai da te | =casa
+animali domestici | giochi | tempo libero | culinaria | receitas | jardinagem | artesanato
+esportes | desporto | animais de estimacao | jogos | vinho | lazer | koken | kookboek
+kookboeken | recepten | tuinieren | tuin | handwerken | doe-het-zelf | huisdieren | spellen
+wijn | eten en drinken | matlagning | kokbocker | kokbok | recept | tradgard | handarbete
+=hem | husdjur | =spel | mat & dryck | madlavning | kogebog | kogeboger | opskrifter
+=have | haandarbejde | handarbejde | bolig | kaeledyr | =spil | mad og drikke | matlaging
+kokebok | kokeboker | oppskrifter | hage | handarbeid | kjaeledyr | =spill | mat og drikke
+料理 | レシピ | 趣味 | 園芸 | ガーデニング | 手芸 | スポーツ | ペット | ゲーム | 暮らし | インテリア | 釣り
+
+[reference-learning]
+reference | dictionaries | dictionary | encyclopedias | encyclopedia | language
+languages | language learning | foreign language study | foreign languages | linguistics
+grammar | writing | creative writing | education | teaching | study aids | study guides
+textbooks | textbook | test preparation | handbooks | manuals
+language arts & disciplines | language arts | etymology | vocabulary | english language
+thesaurus | quotations | trivia | teaching methods & materials | study and teaching
+referencia | diccionarios | diccionario | enciclopedia | idiomas | linguistica | gramatica
+educacion | ensenanza | escritura | libros de texto | pedagogia | dictionnaires
+dictionnaire | encyclopedie | langues | linguistique | grammaire | enseignement
+ecriture | manuels scolaires | parascolaire | nachschlagewerk | nachschlagewerke
+worterbuch | worterbucher | lexikon | enzyklopadie | sprache | sprachen
+sprachwissenschaft | linguistik | grammatik | bildung | padagogik | schreiben | lernen
+schulbuch | lehrbuch | fremdsprachen | consultazione | dizionari | dizionario | lingue
+grammatica | educazione | istruzione | scrittura | libri di testo | scolastica
+dicionarios | dicionario | enciclopedia | linguas | educacao | ensino | escrita
+didaticos | naslagwerk | naslagwerken | woordenboek | woordenboeken | taal | talen
+taalkunde | onderwijs | schrijven | studieboeken | leren | uppslagsverk | ordbok
+ordbocker | sprak | lingvistik | utbildning | skrivande | laromedel | opslagsvaerk
+ordbog | ordboger | sprog | uddannelse | paedagogik | undervisning | oppslagsverk
+ordboker | lingvistikk | grammatikk | utdanning | pedagogikk
+辞書 | 辞典 | 事典 | 語学 | 言語学 | 教育 | 参考書 | 学習 | 英語 | 文法 | 教科書
+
+[fiction]
+fiction | fiction general | general fiction | novel | novels | novella | novellas
+short stories | short story | stories | literature | literature & fiction | classics
+classic | classic literature | classic fiction | contemporary | contemporary fiction
+adult fiction | womens fiction | coming of age | sagas | family saga | adventure
+action & adventure | action | world literature | anthologies | anthology
+christian fiction | fiction & literature
+ficcion | novela | novelas | narrativa | cuentos | relatos | literatura | clasicos
+clasico | literatura universal | narrativa contemporanea | aventuras | aventura
+roman | romans | romans francais | litterature | litterature francaise
+litterature etrangere | nouvelles | classiques | classique | recit | litterature generale
+romane | belletristik | erzahlungen | kurzgeschichten | literatur | klassiker | erzahlung
+novelle | abenteuer | unterhaltungsliteratur | fiktion | gegenwartsliteratur
+romanzo | romanzi | racconti | letteratura | classici | classico | narrativa straniera
+narrativa italiana | avventura | ficcao | contos | literatura estrangeira
+literatura brasileira | literatura portuguesa | literatuur | fictie | verhalen
+korte verhalen | klassiekers | klassieker | avontuur | skonlitteratur | romaner | noveller
+novell | litteratur | aventyr | skjonnlitteratur | klassikere | fiksjon
+小説 | 文学 | 日本文学 | 海外文学 | 短編 | 短編集 | 名作 | 古典 | 文芸 | フィクション
+
+[nonfiction]
+nonfiction | non-fiction | non fiction | narrative nonfiction | creative nonfiction
+no ficcion | nao ficcao | documents | sachbuch | sachbucher | sachliteratur | saggistica
+non-fictie | faktabok | fackbok | facklitteratur | faglitteratur | fagbog | fagboger
+sakprosa | documentaire | true stories
+ノンフィクション | ルポ | ドキュメンタリー

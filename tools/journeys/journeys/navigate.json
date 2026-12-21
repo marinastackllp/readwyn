@@ -1,0 +1,773 @@
+{
+  "id": "navigate",
+  "about": "Go to a chapter from the contents, go to a page by its number, find words and stay at the match, add a bookmark, quit, and find the reading place and the bookmark again.",
+  "books": [
+    {
+      "file": "the-long-reach.epub",
+      "title": "The Long Reach",
+      "author": "Hal Brennan",
+      "chapters": 6,
+      "paragraphs": 24,
+      "headings": true
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-long-reach.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Long Reach",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Long Reach"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "open the contents",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "see chapter 4 in the contents",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents-row-page",
+          "args": {
+            "title": "Chapter 4",
+            "page": "#"
+          }
+        },
+        "keep": {
+          "page": "chapter-page"
+        }
+      }
+    },
+    {
+      "name": "go to chapter 4",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents-row-page",
+          "args": {
+            "title": "Chapter 4",
+            "page": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page of chapter 4",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "see the start of chapter 4",
+      "select": {
+        "keys": "shift-down",
+        "times": 1,
+        "text": {
+          "text": "Chapter 4",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "end the selection",
+      "key": {
+        "keys": "shift-up",
+        "times": 1
+      }
+    },
+    {
+      "name": "open the contents at chapter 4",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "see chapter 4 here in the contents",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents-row-page-here",
+          "args": {
+            "title": "Chapter 4",
+            "page": {
+              "saved": "chapter-page"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page that the row named",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": {
+              "saved": "chapter-page"
+            },
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "close the contents",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "open go to page",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the page field",
+      "see": {
+        "role": "textfield",
+        "name": {
+          "id": "reader-go-to-page-field"
+        }
+      }
+    },
+    {
+      "name": "type page 9",
+      "type": {
+        "text": "9"
+      }
+    },
+    {
+      "name": "go",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-go-to-page-go"
+        }
+      }
+    },
+    {
+      "name": "see page 9",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": "9",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": "9",
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": "#",
+                    "last": "9",
+                    "total": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open find",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "reader-find"
+            },
+            {
+              "id": "reader-find-tip",
+              "args": {
+                "shortcut": {
+                  "keys": "⌘F"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "type the words",
+      "type": {
+        "text": "shell the colour of a sunset"
+      }
+    },
+    {
+      "name": "go to a later match",
+      "key": {
+        "keys": "enter",
+        "times": 6
+      }
+    },
+    {
+      "name": "stay here",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-stay-here"
+        }
+      }
+    },
+    {
+      "name": "see the place stayed",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-stayed"
+        }
+      }
+    },
+    {
+      "name": "close find",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the page of the match",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "page-number"
+        },
+        "save": "page"
+      }
+    },
+    {
+      "name": "see the place of the match",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "see the chapter of the match",
+      "see": {
+        "role": "text",
+        "name": {
+          "text": "Chapter",
+          "part": true
+        },
+        "save": "chapter"
+      }
+    },
+    {
+      "name": "add a bookmark",
+      "key": {
+        "keys": "primary-d"
+      }
+    },
+    {
+      "name": "see the bookmark added",
+      "see": {
+        "role": "status",
+        "name": {
+          "any": [
+            {
+              "id": "reader-bookmark-added-page",
+              "args": {
+                "page": {
+                  "saved": "page-number"
+                }
+              }
+            },
+            {
+              "id": "reader-bookmark-added-spread",
+              "args": {
+                "page": {
+                  "saved": "page-number"
+                },
+                "last": "#"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/bookmarks",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "bookmarks",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/title",
+                "equals_saved": "chapter"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open the book again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Long Reach",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "continue reading",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-continue-spoken",
+          "args": {
+            "title": "The Long Reach"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the same page",
+      "see": {
+        "role": "button",
+        "name": {
+          "saved": "page"
+        }
+      }
+    },
+    {
+      "name": "see the same place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": {
+                  "saved": "percent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the contents again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "open the bookmarks",
+      "press": {
+        "role": "tab",
+        "name": {
+          "id": "reader-bookmarks-tab",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the bookmark",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-bookmark-row-spoken",
+          "args": {
+            "title": {
+              "saved": "chapter"
+            },
+            "page": {
+              "id": "reader-bookmark-page-here",
+              "args": {
+                "page": "#"
+              }
+            },
+            "date": "*"
+          }
+        },
+        "keep": {
+          "page": "bookmark-page"
+        }
+      }
+    },
+    {
+      "name": "see the page that the bookmark named",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": {
+              "saved": "bookmark-page"
+            },
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/bookmarks",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "bookmarks",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/title",
+                "equals_saved": "chapter"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "after": "see the bookmark added",
+      "recover": [
+        {
+          "name": "open the book after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Long Reach",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "continue after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "The Long Reach"
+              }
+            }
+          }
+        },
+        {
+          "name": "see the page after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "saved": "page"
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/bookmarks",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "bookmarks",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/title",
+                "equals_saved": "chapter"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

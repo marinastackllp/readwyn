@@ -1,0 +1,22 @@
+[package]
+name = "ryn-make-windows-packages"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ryn-make-windows-packages"
+path = "src/main.rs"
+
+[dependencies]
+ryn-api.workspace = true
+ryn-language-declarations.workspace = true
+ryn-parse.workspace = true
+ryn-text.workspace = true
+
+[dev-dependencies]
+roxmltree.workspace = true
+
+[lints]
+workspace = true

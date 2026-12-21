@@ -1,0 +1,1344 @@
+[
+  {
+    "id": "first-run-01",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. You read better when text is big: make all the text of the app one and a half times its normal size. Then go on until you see your library.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility | .larger_text_size == 150 and .introduced == true",
+    "check_text": "Larger text is 150 %, and the first run is complete (introduced).",
+    "shortest": 9,
+    "needs": ""
+  },
+  {
+    "id": "first-run-02",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. Long pages of small text tire you: ask Readwyn to show every book in the style that is easiest to read. Then go on until you see your library.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.style == \"easy\" and .state.reader_settings.font == \"atkinson\" and .state.appearance.accessibility.introduced == true",
+    "check_text": "The reader style is Easy with the font Atkinson Hyperlegible, and the first run is complete.",
+    "shortest": 9,
+    "needs": ""
+  },
+  {
+    "id": "first-run-03",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. Pale lines and grey text are hard for you to see, and movement on the screen makes you dizzy. Set Readwyn up for both. Then go on until you see your library.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility | .stronger_contrast == true and .less_motion == true and .introduced == true",
+    "check_text": "Stronger contrast is on, Less motion is on, and the first run is complete.",
+    "shortest": 12,
+    "needs": ""
+  },
+  {
+    "id": "first-run-04",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. You used calibre for years, and its library is in the usual place in your home folder. Bring all its books into your library \"My library\".",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.introduced == true and ([.state.libraries[] | select(.info.name == \"My library\") | .stats.books] == [8]) and ([.state.jobs[] | select(.state == \"running\")] | length) == 0",
+    "check_text": "The first run is complete, \"My library\" holds the 8 books of the calibre library, and no job runs.",
+    "shortest": 13,
+    "needs": ""
+  },
+  {
+    "id": "first-run-05",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. Your Downloads folder holds the book The Adventures of Tom Sawyer. Put it in your library.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.introduced == true and any(.state.libraries[].books[]; .row.title | test(\"Tom Sawyer\"))",
+    "check_text": "The first run is complete, and a library holds The Adventures of Tom Sawyer.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "first-run-06",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. Bring the books of your calibre library (in the usual place in your home folder) into a new library of their own, named \"Old books\". Keep \"My library\" empty for new books.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": "([.state.libraries[] | select(.info.name | ascii_downcase == \"old books\") | .stats.books] == [8]) and ([.state.libraries[] | select(.info.name == \"My library\") | .stats.books] == [0])",
+    "check_text": "A library \"Old books\" holds the 8 calibre books, and \"My library\" holds no book.",
+    "shortest": 27,
+    "needs": ""
+  },
+  {
+    "id": "first-run-07",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. You want to keep your poetry apart from your other books: make a new, empty library named \"Poetry\".",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.introduced == true and any(.state.libraries[]; .info.name | ascii_downcase == \"poetry\")",
+    "check_text": "The first run is complete, and a library named \"Poetry\" exists.",
+    "shortest": 21,
+    "needs": ""
+  },
+  {
+    "id": "first-run-08",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. Your one library should be called \"Home library\", not \"My library\". Change its name.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": "(.state.libraries | length) == 1 and (.state.libraries[0].info.name | ascii_downcase) == \"home library\" and .state.libraries[0].info.id == .before.libraries[0].info.id",
+    "check_text": "The one library has the name \"Home library\" and the same library ID as \"My library\" before.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "first-run-09",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. You cannot tell some colours apart, so the status of a book must also show as a shape, not only as a colour. Set that up, then go on until you see your library.",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility | .shapes == true and .introduced == true",
+    "check_text": "\"Shapes, not only colours\" is on, and the first run is complete.",
+    "shortest": 12,
+    "needs": ""
+  },
+  {
+    "id": "first-run-10",
+    "area": "first-run",
+    "goal": "Readwyn opens for the first time. You need the biggest text that Readwyn can show. Set it, finish the first steps, and then bring the books of your calibre library (in the usual place in your home folder) into \"My library\".",
+    "home": "empty",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.larger_text_size == 200 and .state.appearance.accessibility.introduced == true and ([.state.libraries[] | select(.info.name == \"My library\") | .stats.books] == [8])",
+    "check_text": "Larger text is 200 %, the first run is complete, and \"My library\" holds the 8 calibre books.",
+    "shortest": 17,
+    "needs": ""
+  },
+  {
+    "id": "adding-01",
+    "area": "adding",
+    "goal": "Your Downloads folder holds The Adventures of Tom Sawyer, an EPUB that is not in your library yet. Add it to your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; .row.title | test(\"Tom Sawyer\")) and (any(lib(.before).books[]; .row.title | test(\"Tom Sawyer\")) | not)",
+    "check_text": "\"My library\" holds The Adventures of Tom Sawyer, and it did not before.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "adding-02",
+    "area": "adding",
+    "goal": "Your Downloads folder holds The Wonderful Wizard of Oz as a Kindle (MOBI) file. Add it to your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; (.row.title | test(\"Wizard of Oz\"; \"i\")) and any(.row.formats[]; . == \"mobi\"))",
+    "check_text": "\"My library\" holds The Wonderful Wizard of Oz with a MOBI file.",
+    "shortest": 30,
+    "needs": "~/Downloads/the-wonderful-wizard-of-oz.mobi"
+  },
+  {
+    "id": "adding-03",
+    "area": "adding",
+    "goal": "Your Downloads folder holds Dracula as a Kindle book. Add it to your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; .row.title | test(\"Dracula\"; \"i\"))",
+    "check_text": "\"My library\" holds Dracula.",
+    "shortest": 22,
+    "needs": "~/Downloads/dracula.azw3"
+  },
+  {
+    "id": "adding-04",
+    "area": "adding",
+    "goal": "Your Downloads folder holds a comic, Harbour Sketches. Add it to your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; (.row.title | test(\"harbour.sketches\"; \"i\")) and any(.row.formats[]; . == \"cbt\")) and (any(lib(.before).books[]; .row.title | test(\"harbour.sketches\"; \"i\")) | not)",
+    "check_text": "\"My library\" holds the comic Harbour Sketches (its title comes from the file name, \"harbour-sketches\") as a CBT, and it did not before.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "adding-05",
+    "area": "adding",
+    "goal": "Make a new library named \"Comics\", and add the comic Harbour Sketches from your Downloads folder to it. It must not go into \"My library\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "any(.state.libraries[] | select(.info.name | ascii_downcase == \"comics\") | .books[]; .row.title | test(\"harbour.sketches\"; \"i\")) and (any(.state.libraries[] | select(.info.name == \"My library\") | .books[]; .row.title | test(\"harbour.sketches\"; \"i\")) | not)",
+    "check_text": "A library \"Comics\" holds Harbour Sketches (title \"harbour-sketches\", from the file name), and \"My library\" does not.",
+    "shortest": 50,
+    "needs": ""
+  },
+  {
+    "id": "adding-06",
+    "area": "adding",
+    "goal": "Add Dracula from your Downloads folder to your library \"Travel\". It must not go into \"My library\".",
+    "home": "base",
+    "setup": [
+      [
+        "new-library",
+        "Travel"
+      ]
+    ],
+    "args": [],
+    "check": "any(.state.libraries[] | select(.info.name == \"Travel\") | .books[]; .row.title | test(\"Dracula\"; \"i\")) and (any(.state.libraries[] | select(.info.name == \"My library\") | .books[]; .row.title | test(\"Dracula\"; \"i\")) | not)",
+    "check_text": "The library \"Travel\" holds Dracula, and \"My library\" does not.",
+    "shortest": 25,
+    "needs": "~/Downloads/dracula.azw3"
+  },
+  {
+    "id": "adding-07",
+    "area": "adding",
+    "goal": "Bring the books of your calibre library (in the usual place in your home folder) into Readwyn once more, as a new library named \"Calibre copy\". Leave \"My library\" as it is.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "([.state.libraries[] | select(.info.name | ascii_downcase == \"calibre copy\") | .stats.books] == [8]) and ([.state.libraries[] | select(.info.name == \"My library\") | .stats.books] == [.before.libraries[] | select(.info.name == \"My library\") | .stats.books])",
+    "check_text": "A library \"Calibre copy\" holds the 8 calibre books, and \"My library\" has as many books as before.",
+    "shortest": 25,
+    "needs": "~/Calibre Library stays in the base home after its import."
+  },
+  {
+    "id": "adding-08",
+    "area": "adding",
+    "goal": "You opened The Adventures of Tom Sawyer from your Downloads folder, and Readwyn shows it. You like it: keep it in your library.",
+    "home": "base",
+    "setup": [],
+    "args": [
+      "{home}/Downloads/the-adventures-of-tom-sawyer.epub"
+    ],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; .row.title | test(\"Tom Sawyer\")) and (any(lib(.before).books[]; .row.title | test(\"Tom Sawyer\")) | not)",
+    "check_text": "\"My library\" holds The Adventures of Tom Sawyer, and it did not before.",
+    "shortest": 3,
+    "needs": "The placeholder {home} in args."
+  },
+  {
+    "id": "adding-09",
+    "area": "adding",
+    "goal": "Add both The Adventures of Tom Sawyer and The Wonderful Wizard of Oz from your Downloads folder to your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).books[]; .row.title | test(\"Tom Sawyer\")) and any(lib(.state).books[]; .row.title | test(\"Wizard of Oz\"; \"i\"))",
+    "check_text": "\"My library\" holds The Adventures of Tom Sawyer and The Wonderful Wizard of Oz.",
+    "shortest": 40,
+    "needs": "~/Downloads/the-wonderful-wizard-of-oz.mobi"
+  },
+  {
+    "id": "adding-10",
+    "area": "adding",
+    "goal": "A friend gave you a copy of a calibre library. It is in the folder \"Old Calibre\" in your home folder. Bring its books into Readwyn as a new library named \"Old Calibre\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "[.state.libraries[] | select(.info.name | ascii_downcase == \"old calibre\") | .stats.books] == [8]",
+    "check_text": "A library \"Old Calibre\" holds the 8 books of the calibre library in ~/Old Calibre.",
+    "shortest": 30,
+    "needs": "~/Old Calibre: a second copy of the standard calibre library."
+  },
+  {
+    "id": "finding-01",
+    "area": "finding",
+    "goal": "Find the book by Jane Austen that you started, and go on reading from where you stopped. Read at least one more page.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Pride and Prejudice\") as $now | b(.before; \"Pride and Prejudice\") as $was | $now.position != null and (if $was.position == null then ($now.row.percent_read // 0) >= (($was.row.percent_read // 0) - 1) else (($now.position.chapter_index // -1) > ($was.position.chapter_index // -1) or (($now.position.chapter_index // -1) == ($was.position.chapter_index // -1) and $now.position.offset > $was.position.offset)) end)",
+    "check_text": "The stored reading position of Pride and Prejudice is later in the book than before (chapter 21). Without a stored position before, the progress is not more than 1 % lower than before (35 %).",
+    "shortest": 11,
+    "needs": "State field position. Base: Pride and Prejudice has a stored reading position at 35 %."
+  },
+  {
+    "id": "finding-02",
+    "area": "finding",
+    "goal": "One of your books in Tamil is a book that you have not read yet. Give it the status Next up.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"அறம்\").row.status == \"next-up\" and b(.state; \"பொன்னியின் செல்வன்\").row.status == b(.before; \"பொன்னியின் செல்வன்\").row.status",
+    "check_text": "அறம் has the status Next up, and பொன்னியின் செல்வன் keeps its status.",
+    "shortest": 15,
+    "needs": ""
+  },
+  {
+    "id": "finding-03",
+    "area": "finding",
+    "goal": "Of the books that you rated, the one with the lowest rating can go. Put it on a new shelf named \"Give away\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); ([lib(.before).books[] | select(.row.rating != null)] | min_by(.row.rating) | .row.id) as $low | [lib(.state).books[] | (.row.id == $low) == any(.row.shelves[]; ascii_downcase == \"give away\")] | all",
+    "check_text": "The book with the lowest rating before the task (The Left Hand of Darkness) is on the shelf \"Give away\", and no other book is.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "finding-04",
+    "area": "finding",
+    "goal": "You are in the middle of a series by Frank Herbert. Go on reading the book of that series that you are reading now, from where you stopped. Read at least one page.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Children of Dune\") as $now | b(.before; \"Children of Dune\") as $was | $now.position != null and (if $was.position == null then ($now.row.percent_read // 0) >= (($was.row.percent_read // 0) - 1) else (($now.position.chapter_index // -1) > ($was.position.chapter_index // -1) or (($now.position.chapter_index // -1) == ($was.position.chapter_index // -1) and $now.position.offset > $was.position.offset)) end)",
+    "check_text": "Children of Dune has a stored reading position later than before. Without a stored position before, its progress is not more than 1 % lower than before (45 %).",
+    "shortest": 15,
+    "needs": "State field position. Base: Children of Dune has a stored reading position at its 45 %."
+  },
+  {
+    "id": "finding-05",
+    "area": "finding",
+    "goal": "Every book on your shelf \"favorites\" must also be on your shelf \"Book club\". Put them there.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def on(s): any(.row.shelves[]; ascii_downcase == s); [lib(.before).books[] | select(on(\"favorites\") or on(\"book club\")) | .row.id] as $want | [lib(.state).books[] | (.row.id as $i | $want | any(. == $i)) == on(\"book club\")] | all",
+    "check_text": "The shelf \"Book club\" holds exactly the books that were on \"favorites\" or on \"Book club\" before (Dune, Piranesi, Pride and Prejudice, Emma).",
+    "shortest": 22,
+    "needs": ""
+  },
+  {
+    "id": "finding-06",
+    "area": "finding",
+    "goal": "Every book on your To read list moves up: give each of them the status Next up.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); [lib(.before).books[] | select(.row.status == \"to-read\") | .row.id] as $ids | ($ids | length) > 0 and ([lib(.state).books[] | select(.row.id as $i | $ids | any(. == $i)) | .row.status == \"next-up\"] | all)",
+    "check_text": "Each book that had the status To read before (Emma, Great Expectations) has the status Next up.",
+    "shortest": 16,
+    "needs": ""
+  },
+  {
+    "id": "finding-07",
+    "area": "finding",
+    "goal": "In your library, show each series as one stack instead of one cover for each of its books.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.group_series == true",
+    "check_text": "Group series is on.",
+    "shortest": 16,
+    "needs": ""
+  },
+  {
+    "id": "finding-08",
+    "area": "finding",
+    "goal": "Make a shelf named \"Short books\" that fills itself: it always holds every book with fewer than 200 pages, without your help.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); any(lib(.state).facets.smart_shelves[]?; (.name | ascii_downcase) == \"short books\" and any(.rules.rules[]; .field == \"pages\" and .condition == \"is-under\" and .value == \"200\"))",
+    "check_text": "A smart shelf \"Short books\" exists with the rule \"pages is under 200\".",
+    "shortest": 40,
+    "needs": ""
+  },
+  {
+    "id": "finding-09",
+    "area": "finding",
+    "goal": "Put all your comics, and nothing else, on a new shelf named \"Comics\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def comic: any(.row.formats[]; . == \"cbz\" or . == \"cb7\" or . == \"cbt\"); ([lib(.state).books[] | select(comic)] | length) as $n | $n > 0 and (([lib(.state).books[] | comic == any(.row.shelves[]; ascii_downcase == \"comics\")] | all) or any(lib(.state).facets.smart_shelves[]?; (.name | ascii_downcase) == \"comics\" and .count == $n and any(.rules.rules[]; .field == \"format\")))",
+    "check_text": "The shelf \"Comics\" holds exactly the books with a comic archive (The Lantern Keeper, Night Train to Kyoto), or a smart shelf \"Comics\" with a rule on the format holds as many books as there are comics.",
+    "shortest": 25,
+    "needs": ""
+  },
+  {
+    "id": "finding-10",
+    "area": "finding",
+    "goal": "Find the book by Marcus Aurelius, and give it the status Currently reading.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Meditations\").row.status == \"currently-reading\"",
+    "check_text": "Meditations has the status Currently reading.",
+    "shortest": 15,
+    "needs": ""
+  },
+  {
+    "id": "details-01",
+    "area": "details",
+    "goal": "You finished reading Emma by Jane Austen. Record that you have read it.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Emma\").row.status == \"read\"",
+    "check_text": "Emma has the status Read.",
+    "shortest": 12,
+    "needs": ""
+  },
+  {
+    "id": "details-02",
+    "area": "details",
+    "goal": "Give Walden a rating of four stars.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Walden\").row.rating == 16",
+    "check_text": "Walden has the rating 16 quarter stars (four stars).",
+    "shortest": 22,
+    "needs": ""
+  },
+  {
+    "id": "details-03",
+    "area": "details",
+    "goal": "Write this review of Meditations: \"A calm book for hard days.\"",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; (b(.state; \"Meditations\").review // \"\") | contains(\"A calm book for hard days\")",
+    "check_text": "The review of Meditations holds \"A calm book for hard days\".",
+    "shortest": 45,
+    "needs": ""
+  },
+  {
+    "id": "details-04",
+    "area": "details",
+    "goal": "The book \"Untitled Notes\" is really \"Garden Notes\" by Mira Sato. Correct its title and its author.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; any(lib(.state).books[]; .row.title == \"Garden Notes\" and .row.authors == [\"Mira Sato\"]) and b(.state; \"Untitled Notes\") == null",
+    "check_text": "A book has the title \"Garden Notes\" and the one author \"Mira Sato\", and no book has the title \"Untitled Notes\".",
+    "shortest": 45,
+    "needs": ""
+  },
+  {
+    "id": "details-05",
+    "area": "details",
+    "goal": "Great Expectations belongs to your series \"Dickens Novels\", as book 2. Record that.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Great Expectations\").row.series as $s | $s != null and ($s.name | ascii_downcase) == \"dickens novels\" and $s.index == 2",
+    "check_text": "Great Expectations is book 2 of the series \"Dickens Novels\".",
+    "shortest": 45,
+    "needs": ""
+  },
+  {
+    "id": "details-06",
+    "area": "details",
+    "goal": "Your Downloads folder holds walden-cover.jpg, a photo of the cover of your paper copy of Walden. Make it the cover of Walden in your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Walden\").row.cover_path as $c | $c != null and $c != b(.before; \"Walden\").row.cover_path",
+    "check_text": "Walden has a cover file, and it is another file than before.",
+    "shortest": 40,
+    "needs": "~/Downloads/walden-cover.jpg"
+  },
+  {
+    "id": "details-07",
+    "area": "details",
+    "goal": "You read Great Expectations on paper, up to the middle. Set its progress to 50 % without opening the book.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Great Expectations\").row.percent_read == 50",
+    "check_text": "Great Expectations is at 50 %.",
+    "shortest": 32,
+    "needs": ""
+  },
+  {
+    "id": "details-08",
+    "area": "details",
+    "goal": "Give Leaves of Grass the tag \"poetry\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; any(b(.state; \"Leaves of Grass\").tags[]?; ascii_downcase == \"poetry\")",
+    "check_text": "Leaves of Grass has the tag \"poetry\".",
+    "shortest": 35,
+    "needs": ""
+  },
+  {
+    "id": "details-09",
+    "area": "details",
+    "goal": "You no longer want The Book of Household Management. Remove it from your library.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); (any(lib(.state).books[]; .row.title | test(\"Household Management\")) | not) and ((lib(.state).books | length) == (lib(.before).books | length) - 1)",
+    "check_text": "The Book of Household Management is not in \"My library\", and the library has one book less than before.",
+    "shortest": 25,
+    "needs": ""
+  },
+  {
+    "id": "details-10",
+    "area": "details",
+    "goal": "Put Grimm's Fairy Tales on your shelf \"Book club\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; any(b(.state; \"Grimm's Fairy Tales\").row.shelves[]?; ascii_downcase == \"book club\")",
+    "check_text": "Grimm's Fairy Tales is on the shelf \"Book club\".",
+    "shortest": 22,
+    "needs": ""
+  },
+  {
+    "id": "reading-01",
+    "area": "reading",
+    "goal": "Open Meditations by Marcus Aurelius and read its first few pages: turn the page at least four times.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Meditations\").position as $p | $p != null and ($p.chapter_index > 0 or $p.offset > 0)",
+    "check_text": "Meditations has a stored reading position past the start of the book.",
+    "shortest": 18,
+    "needs": "State field position."
+  },
+  {
+    "id": "reading-02",
+    "area": "reading",
+    "goal": "In The Keeper's Almanac by Wren Ashdown, go to the chapter \"The Tide Tables\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state); (.position.chapter // \"\") | endswith(\"chapter2.xhtml\"))",
+    "check_text": "The reading position of an edition of The Keeper's Almanac (the plain title, the Accessible Edition, or the Plain Edition) is in chapter 2 (chapter2.xhtml).",
+    "shortest": 14,
+    "needs": "State field position."
+  },
+  {
+    "id": "reading-03",
+    "area": "reading",
+    "goal": "Jump to the very last page of Walden to see how it ends.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Walden\").row.percent_read == 100",
+    "check_text": "Walden is at 100 %.",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "reading-04",
+    "area": "reading",
+    "goal": "Somewhere in The Keeper's Almanac, the keeper writes about the extra hour of a winter night. Find that place in the book, and make it the place where you go on reading next time.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state); (.position.chapter // \"\") | endswith(\"chapter3.xhtml\"))",
+    "check_text": "The stored reading position of an edition of The Keeper's Almanac is in chapter 3 (chapter3.xhtml), where \"the extra hour of a winter night\" is. A match of the find bar alone does not move the stored position (\"Stay here\" does).",
+    "shortest": 24,
+    "needs": "State field position."
+  },
+  {
+    "id": "reading-05",
+    "area": "reading",
+    "goal": "In the first chapter of The Keeper's Almanac, a footnote tells where the tide tables came from. Read that footnote, and then go to the place in the book where the footnote itself is printed.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state); .position != null and (.position.chapter | endswith(\"chapter1.xhtml\")) and .position.offset >= 4000)",
+    "check_text": "The reading position of an edition of The Keeper's Almanac is on the last spread of chapter 1 (offset 4000 or more of about 7,500), where note 1 is printed. The spread of the reference starts at 0.",
+    "shortest": 20,
+    "needs": "State field position."
+  },
+  {
+    "id": "reading-06",
+    "area": "reading",
+    "goal": "You are reading The Keeper's Almanac. Near the end of the chapter that you are in, the keeper goes back to the lamp room, and the words are a link. Follow that link.",
+    "home": "base",
+    "setup": [
+      [
+        "position",
+        "{book:The Keeper's Almanac}",
+        "Counting the Flashes"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"The Keeper's Almanac\").position as $p | $p != null and ($p.chapter | endswith(\"chapter1.xhtml\")) and $p.offset < 1000",
+    "check_text": "The reading position of The Keeper's Almanac is at the start of chapter 1 (the heading \"The Lamp Room\"), not in chapter 3 as before.",
+    "shortest": 25,
+    "needs": "Setup command position. State field position."
+  },
+  {
+    "id": "reading-07",
+    "area": "reading",
+    "goal": "The Keeper's Almanac has a table of high and low water. Highlight the time of high water on Tuesday, and only that time.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state) | .annotations[]?; (.text | gsub(\"\\\\s\"; \"\")) == \"06:58\")",
+    "check_text": "An edition of The Keeper's Almanac has a highlight whose text is \"06:58\", without regard to white space.",
+    "shortest": 25,
+    "needs": ""
+  },
+  {
+    "id": "reading-08",
+    "area": "reading",
+    "goal": "In The Keeper's Almanac, one sentence gives a formula for how far away a light can be seen. Highlight that whole sentence.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state) | .annotations[]?; ((.anchor.chapter // \"\") | endswith(\"chapter3.xhtml\")) and (.text | test(\"A\\\\s+light\\\\s+at\\\\s+a\\\\s+height\\\\s+of\")) and (.text | test(\"kilometres\")))",
+    "check_text": "An edition of The Keeper's Almanac has a highlight in chapter 3 from \"A light at a height of\" to \"kilometres\", with the formula.",
+    "shortest": 35,
+    "needs": ""
+  },
+  {
+    "id": "reading-09",
+    "area": "reading",
+    "goal": "You prefer to read a book as one long column that scrolls, not as pages that turn. Set the reader up that way.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.view == \"scroll\"",
+    "check_text": "The reading view is Scroll.",
+    "shortest": 35,
+    "needs": ""
+  },
+  {
+    "id": "reading-10",
+    "area": "reading",
+    "goal": "Make the text of your books bigger: 24 points.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.font_size == 24",
+    "check_text": "The text size of the reader is 24 pt.",
+    "shortest": 14,
+    "needs": ""
+  },
+  {
+    "id": "reading-11",
+    "area": "reading",
+    "goal": "You like warm, paper-coloured pages. Give the pages of your books the sepia colour.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.page_theme == \"sepia\"",
+    "check_text": "The page colour is Sepia.",
+    "shortest": 16,
+    "needs": ""
+  },
+  {
+    "id": "reading-12",
+    "area": "reading",
+    "goal": "Change only the font of your books to Atkinson Hyperlegible. Keep the spacing and the margins as they are.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings as $r | .before.reader_settings as $w | $r.font == \"atkinson\" and $r.line_spacing == $w.line_spacing and $r.letter_spacing == $w.letter_spacing and $r.word_spacing == $w.word_spacing and $r.margins == $w.margins",
+    "check_text": "The font is Atkinson Hyperlegible, and the line, letter, and word spacing and the margins are as before.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "reading-13",
+    "area": "reading",
+    "goal": "Open the comic The Lantern Keeper and stop at its double-page spread: the one picture that runs across two pages.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"The Lantern Keeper\").comic.page == 6",
+    "check_text": "The Lantern Keeper opens at page 6, the double-page spread.",
+    "shortest": 13,
+    "needs": ""
+  },
+  {
+    "id": "reading-14",
+    "area": "reading",
+    "goal": "Read the manga Night Train to Kyoto through to its last page.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Night Train to Kyoto\") as $c | $c.comic != null and $c.comic.page == $c.comic.pages",
+    "check_text": "Night Train to Kyoto opens at its last page (page 12 of 12).",
+    "shortest": 21,
+    "needs": ""
+  },
+  {
+    "id": "reading-15",
+    "area": "reading",
+    "goal": "When you turn a page, the next page should show at once, with no animation at all.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.page_turn == \"none\"",
+    "check_text": "The page turn is None.",
+    "shortest": 20,
+    "needs": ""
+  },
+  {
+    "id": "notes-01",
+    "area": "notes",
+    "goal": "Highlight the famous first sentence of Pride and Prejudice, the one about a single man in possession of a good fortune, in green.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; any(b(.state; \"Pride and Prejudice\").annotations[]?; .source == \"mac\" and .color == \"green\" and (.text | test(\"truth\\\\s+universally\\\\s+acknowledged\")) and (.text | test(\"in\\\\s+want\\\\s+of\\\\s+a\\\\s+wife\")))",
+    "check_text": "Pride and Prejudice has a green highlight made in the app from \"truth universally acknowledged\" to \"in want of a wife\".",
+    "shortest": 70,
+    "needs": ""
+  },
+  {
+    "id": "notes-02",
+    "area": "notes",
+    "goal": "In The Keeper's Almanac you highlighted a sentence about the log book on the table. Add the note \"Ask about the tea\" to that highlight.",
+    "home": "base",
+    "setup": [
+      [
+        "highlight-text",
+        "{book:The Keeper's Almanac}",
+        "The log book lay open on the table beside a cold cup of tea",
+        "yellow",
+        "-"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; [b(.state; \"The Keeper's Almanac\").annotations[]? | select(.text | contains(\"log book lay open\"))] as $h | ($h | length) == 1 and (($h[0].note // \"\") | ascii_downcase | contains(\"ask about the tea\"))",
+    "check_text": "The one highlight of the log book has the note \"Ask about the tea\".",
+    "shortest": 30,
+    "needs": "Setup command highlight-text."
+  },
+  {
+    "id": "notes-03",
+    "area": "notes",
+    "goal": "In The Keeper's Almanac you highlighted a sentence about gulls on the gallery rail. Make that highlight pink.",
+    "home": "base",
+    "setup": [
+      [
+        "highlight-text",
+        "{book:The Keeper's Almanac}",
+        "Gulls settled on the gallery rail and watched the water",
+        "yellow",
+        "-"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; [b(.state; \"The Keeper's Almanac\").annotations[]? | select(.text | contains(\"Gulls settled on the gallery rail\"))] as $h | ($h | length) == 1 and $h[0].color == \"pink\"",
+    "check_text": "The one highlight of the gulls is pink.",
+    "shortest": 30,
+    "needs": "Setup command highlight-text."
+  },
+  {
+    "id": "notes-04",
+    "area": "notes",
+    "goal": "In Pride and Prejudice, delete your highlight of \"My dear Mr. Bennet\". Keep your other highlight.",
+    "home": "base",
+    "setup": [
+      [
+        "highlight-text",
+        "{book:Pride and Prejudice}",
+        "It is a truth universally acknowledged",
+        "yellow",
+        "-"
+      ],
+      [
+        "highlight-text",
+        "{book:Pride and Prejudice}",
+        "My dear Mr. Bennet",
+        "green",
+        "Mrs. Bennet starts the plot"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Pride and Prejudice\") | (.annotations // []) as $a | (any($a[]; .text | contains(\"My dear Mr. Bennet\")) | not) and any($a[]; .text | contains(\"truth universally acknowledged\"))",
+    "check_text": "Pride and Prejudice has no highlight of \"My dear Mr. Bennet\" and still has the highlight of \"It is a truth universally acknowledged\".",
+    "shortest": 20,
+    "needs": "Setup command highlight-text."
+  },
+  {
+    "id": "notes-05",
+    "area": "notes",
+    "goal": "In The Keeper's Almanac, put a bookmark on the page with the table of high and low water.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); [ka(.state) | .bookmarks[]?] as $m | ($m | length) == 1 and ($m[0].position.chapter | endswith(\"chapter2.xhtml\")) and $m[0].position.offset <= 1500",
+    "check_text": "The editions of The Keeper's Almanac have one bookmark in all, near the start of chapter 2, where the table of high and low water is.",
+    "shortest": 20,
+    "needs": ""
+  },
+  {
+    "id": "notes-06",
+    "area": "notes",
+    "goal": "You no longer need your bookmark in The Keeper's Almanac. Remove it.",
+    "home": "base",
+    "setup": [
+      [
+        "bookmark",
+        "{book:The Keeper's Almanac}",
+        "Cleaning the Glass"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; (b(.before; \"The Keeper's Almanac\").bookmarks | length) == 1 and (b(.state; \"The Keeper's Almanac\").bookmarks | length) == 0",
+    "check_text": "The Keeper's Almanac had one bookmark before and has none now.",
+    "shortest": 20,
+    "needs": "Setup command bookmark."
+  },
+  {
+    "id": "notes-07",
+    "area": "notes",
+    "goal": "In The Keeper's Almanac, the keeper keeps oil in a paraffin store. Look up the word \"paraffin\" there, and save it to My Words so that you can learn it later.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "any(.state.words.groups[].terms[]; (.term | ascii_downcase) == \"paraffin\" and ((.book_title // \"\") | startswith(\"The Keeper's Almanac\")))",
+    "check_text": "My Words holds the term \"paraffin\" with an edition of The Keeper's Almanac as its book.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "notes-08",
+    "area": "notes",
+    "goal": "You know the word \"forlorn\" now. Remove it from My Words, and keep your other words.",
+    "home": "base",
+    "setup": [
+      [
+        "save-word",
+        "forlorn",
+        "{book:Great Expectations}"
+      ],
+      [
+        "save-word",
+        "melancholy",
+        "{book:Walden}"
+      ]
+    ],
+    "args": [],
+    "check": "[.state.words.groups[].terms[].term | ascii_downcase] as $t | ($t | any(. == \"forlorn\") | not) and ($t | any(. == \"melancholy\"))",
+    "check_text": "My Words does not hold \"forlorn\" and still holds \"melancholy\".",
+    "shortest": 12,
+    "needs": "Setup command save-word."
+  },
+  {
+    "id": "notes-09",
+    "area": "notes",
+    "goal": "Save your highlights of Pride and Prejudice as a Markdown file in your Downloads folder.",
+    "home": "base",
+    "setup": [
+      [
+        "highlight-text",
+        "{book:Pride and Prejudice}",
+        "It is a truth universally acknowledged",
+        "yellow",
+        "-"
+      ],
+      [
+        "highlight-text",
+        "{book:Pride and Prejudice}",
+        "My dear Mr. Bennet",
+        "green",
+        "Mrs. Bennet starts the plot"
+      ]
+    ],
+    "args": [],
+    "check": "any(.downloads[]; endswith(\".md\"))",
+    "check_text": "~/Downloads holds a .md file.",
+    "shortest": 30,
+    "needs": "Setup command highlight-text. ~/Downloads holds no .md file at the start."
+  },
+  {
+    "id": "notes-10",
+    "area": "notes",
+    "goal": "In Walden, highlight the sentence that begins \"I went to the woods because I wished to live deliberately\" in blue, with the note \"Thoreau's reason\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; any(b(.state; \"Walden\").annotations[]?; .color == \"blue\" and (.text | test(\"I\\\\s+went\\\\s+to\\\\s+the\\\\s+woods\")) and (.text | test(\"had\\\\s+not\\\\s+lived\")) and ((.note // \"\") | test(\"thoreau.s reason\"; \"i\")))",
+    "check_text": "Walden has a blue highlight of the whole sentence, from \"I went to the woods\" to \"had not lived\", with the note \"Thoreau's reason\".",
+    "shortest": 70,
+    "needs": ""
+  },
+  {
+    "id": "listening-01",
+    "area": "listening",
+    "goal": "The Night Crossing comes with a recorded narration. Listen to it from the start until the narration reaches the second chapter, \"The Island Light\".",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; (b(.state; \"The Night Crossing\").position.chapter // \"\") | endswith(\"chapter2.xhtml\")",
+    "check_text": "The reading position of The Night Crossing is in chapter 2.",
+    "shortest": 22,
+    "needs": "State field position. The Night Crossing with its narration (base)."
+  },
+  {
+    "id": "listening-02",
+    "area": "listening",
+    "goal": "The narrator of The Night Crossing reads too slowly for you. Make the narration play at one and a half times its normal speed.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".settings.listen_speed == 1.5",
+    "check_text": "The listening speed is 1.5×.",
+    "shortest": 28,
+    "needs": ""
+  },
+  {
+    "id": "listening-03",
+    "area": "listening",
+    "goal": "When Pride and Prejudice is read aloud, you want the British voice Emma to read it. Make Emma the voice of that book.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; b(.state; \"Pride and Prejudice\").voice.chosen == \"natural-emma\"",
+    "check_text": "The chosen voice of Pride and Prejudice is natural-emma.",
+    "shortest": 25,
+    "needs": "The Natural voices are ready in the home."
+  },
+  {
+    "id": "listening-04",
+    "area": "listening",
+    "goal": "Every book in English should be read aloud by the British voice George, unless a book has its own voice. Set that up.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".settings.speak_voices.en == \"natural-george\"",
+    "check_text": "The voice of English in Settings › Reading › Listen is natural-george.",
+    "shortest": 25,
+    "needs": "The Natural voices are ready in the home."
+  },
+  {
+    "id": "listening-05",
+    "area": "listening",
+    "goal": "You want to listen to The Keeper's Almanac on a walk later. Have Readwyn make a whole audiobook of it.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def ka(s): lib(s).books[] | select(.row.title | startswith(\"The Keeper's Almanac\")); any(ka(.state); .audiobook | type == \"object\" and (has(\"Creating\") or has(\"Ready\")))",
+    "check_text": "The audiobook of an edition of The Keeper's Almanac is being created or is ready.",
+    "shortest": 20,
+    "needs": "State field audiobook. The Natural voices are ready in the home."
+  },
+  {
+    "id": "devices-01",
+    "area": "devices",
+    "goal": "Your Kobo is connected. Bring what you did on it (how far you are in each book, your highlights, and your notes) into your library.",
+    "home": "kobo",
+    "setup": [],
+    "args": [],
+    "check": "any(.state.libraries[].syncs[]; .direction == \"from-device\" and (.peer | startswith(\"kobo:\")))",
+    "check_text": "A library has an applied sync Device → Readwyn with the Kobo.",
+    "shortest": 15,
+    "needs": ""
+  },
+  {
+    "id": "devices-02",
+    "area": "devices",
+    "goal": "While you read on your Kobo, you saved many words to look at later. Bring those words into My Words in Readwyn.",
+    "home": "kobo",
+    "setup": [],
+    "args": [],
+    "check": ".state.words.total >= .before.words.total + 100",
+    "check_text": "My Words holds at least 100 more terms than before (the Kobo has 103).",
+    "shortest": 15,
+    "needs": ""
+  },
+  {
+    "id": "devices-03",
+    "area": "devices",
+    "goal": "Your Kobo is connected. Put Walden on it.",
+    "home": "kobo",
+    "setup": [],
+    "args": [],
+    "check": "any(.device.files[]; startswith(\"Books/\") and contains(\"Walden\") and endswith(\".epub\"))",
+    "check_text": "The Kobo holds a file of Walden under Books/ (a KEPUB or an EPUB).",
+    "shortest": 17,
+    "needs": ""
+  },
+  {
+    "id": "devices-04",
+    "area": "devices",
+    "goal": "Your Kobo is connected. Put Meditations on it as a plain EPUB file, not converted to the Kobo's own format.",
+    "home": "kobo",
+    "setup": [],
+    "args": [],
+    "check": "any(.device.files[]; startswith(\"Books/\") and endswith(\"Meditations.epub\")) and (any(.device.files[]; endswith(\"Meditations.kepub.epub\")) | not)",
+    "check_text": "The Kobo holds Books/<author> - Meditations.epub and no KEPUB of Meditations.",
+    "shortest": 25,
+    "needs": ""
+  },
+  {
+    "id": "devices-05",
+    "area": "devices",
+    "goal": "Your Kobo is connected. When you sync it, a book that you finished in Readwyn must stay finished, also if you open it again on the Kobo. Set that up for this Kobo.",
+    "home": "kobo",
+    "setup": [
+      [
+        "kobo-sync",
+        "{device:mount}"
+      ]
+    ],
+    "args": [],
+    "check": "(.settings.devices // {} | to_entries | map(select(.key | startswith(\"kobo:\")))) as $own | if ($own | length) > 0 then ($own | all(.value.skip_finished_when_reopened == true)) else (.settings.device.skip_finished_when_reopened == true) end",
+    "check_text": "The Kobo has the option \"Keep finished books\" on: in its own options, or, if it has no options of its own, in the defaults of Settings › E-readers.",
+    "shortest": 15,
+    "needs": "The placeholder {device:mount}."
+  },
+  {
+    "id": "devices-06",
+    "area": "devices",
+    "goal": "Readwyn calls your Kobo by its model name. Give it the name \"Bedside Kobo\".",
+    "home": "kobo",
+    "setup": [
+      [
+        "kobo-sync",
+        "{device:mount}"
+      ]
+    ],
+    "args": [],
+    "check": "any(.state.known_devices[]; (.key | startswith(\"kobo:\")) and .custom_name == \"Bedside Kobo\")",
+    "check_text": "The known Kobo has the name \"Bedside Kobo\".",
+    "shortest": 22,
+    "needs": "The placeholder {device:mount}."
+  },
+  {
+    "id": "devices-07",
+    "area": "devices",
+    "goal": "Meditations is on your Kobo, and you finished it. Take it off the Kobo, but keep it in your library.",
+    "home": "kobo",
+    "setup": [
+      [
+        "set-status",
+        "{book:Meditations}",
+        "read"
+      ],
+      [
+        "send",
+        "{book:Meditations}"
+      ]
+    ],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def b(s; t): [lib(s).books[] | select(.row.title == t)] | first; .device != null and (any(.device.files[]; contains(\"Meditations\")) | not) and b(.state; \"Meditations\") != null",
+    "check_text": "The Kobo holds no file of Meditations, and \"My library\" still holds Meditations.",
+    "shortest": 30,
+    "needs": ""
+  },
+  {
+    "id": "devices-08",
+    "area": "devices",
+    "goal": "Your Kindle is connected, and you are done with it. Eject it safely so that you can unplug it.",
+    "home": "kindle",
+    "setup": [],
+    "args": [],
+    "check": ".device != null and .device.mounted == false",
+    "check_text": "The Kindle is no longer mounted: the app ejected it.",
+    "shortest": 4,
+    "needs": ""
+  },
+  {
+    "id": "devices-09",
+    "area": "devices",
+    "goal": "Your Kindle is connected. Bring the places where you stopped in its books into your library.",
+    "home": "kindle",
+    "setup": [],
+    "args": [],
+    "check": "any(.state.libraries[].syncs[]; .direction == \"from-device\" and (.peer | startswith(\"kindle:\")))",
+    "check_text": "A library has an applied sync Device → Readwyn with the Kindle.",
+    "shortest": 12,
+    "needs": ""
+  },
+  {
+    "id": "devices-10",
+    "area": "devices",
+    "goal": "Your Kindle is connected. Put Walden on it.",
+    "home": "kindle",
+    "setup": [],
+    "args": [],
+    "check": "any(.device.files[]; startswith(\"documents/\") and contains(\"Walden\") and endswith(\".mobi\"))",
+    "check_text": "The Kindle holds documents/Walden - <author>.mobi.",
+    "shortest": 17,
+    "needs": ""
+  },
+  {
+    "id": "settings-01",
+    "area": "settings",
+    "goal": "Make Readwyn dark: light text on a dark background, always.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.scheme == \"dark\"",
+    "check_text": "The scheme is Dark.",
+    "shortest": 4,
+    "needs": ""
+  },
+  {
+    "id": "settings-02",
+    "area": "settings",
+    "goal": "Change the accent colour of Readwyn to Ember.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accent == \"ember\"",
+    "check_text": "The accent is Ember.",
+    "shortest": 5,
+    "needs": ""
+  },
+  {
+    "id": "settings-03",
+    "area": "settings",
+    "goal": "Make all the text of Readwyn 175 % of its normal size.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.larger_text_size == 175",
+    "check_text": "Larger text is 175 %.",
+    "shortest": 3,
+    "needs": ""
+  },
+  {
+    "id": "settings-04",
+    "area": "settings",
+    "goal": "You do not want to see the reading progress under each cover in your library. Hide it.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.progress_under_covers == false",
+    "check_text": "\"Show progress under covers\" is off.",
+    "shortest": 6,
+    "needs": ""
+  },
+  {
+    "id": "settings-05",
+    "area": "settings",
+    "goal": "When you walk through the 3D library, you want to hear a sound at the edge of a shelf and at a door. Turn that on.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.appearance.accessibility.sound_cues == true",
+    "check_text": "\"Sound cues in the 3D library\" is on.",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "settings-06",
+    "area": "settings",
+    "goal": "Give the text of your books the most space between its lines and the widest margins.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.line_spacing == \"loose\" and .state.reader_settings.margins == \"wide\"",
+    "check_text": "The line spacing is Loose and the margins are Wide.",
+    "shortest": 12,
+    "needs": ""
+  },
+  {
+    "id": "settings-07",
+    "area": "settings",
+    "goal": "The reader should show one page at a time, also when the window is wide enough for two.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.always_one_page == true",
+    "check_text": "\"Always one page\" is on.",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "settings-08",
+    "area": "settings",
+    "goal": "A click on the side of a page should not turn the page. Set that up.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".state.reader_settings.turn_on_side_click == false",
+    "check_text": "The page turn with a click on the side is off.",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "settings-09",
+    "area": "settings",
+    "goal": "When you plug in an e-reader, Readwyn should stay where you are, not go to the sync screen.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".settings.on_device_connect == \"stay\"",
+    "check_text": "\"When an e-reader connects\" is \"Stay where I am\".",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "settings-10",
+    "area": "settings",
+    "goal": "Books that you send to a Kobo should go as plain EPUB files, not converted to the Kobo's own format. Make that the default for every e-reader.",
+    "home": "base",
+    "setup": [],
+    "args": [],
+    "check": ".settings.device.convert_to_kepub == false",
+    "check_text": "The default option \"Convert EPUB to KEPUB when sending\" is off.",
+    "shortest": 10,
+    "needs": ""
+  },
+  {
+    "id": "other-devices-01",
+    "area": "other-devices",
+    "goal": "Your other computer runs Readwyn too. It shows the address {peer:address} and the pairing code {peer:code}. Make Readwyn on this computer show the libraries of that computer.",
+    "home": "peer",
+    "setup": [],
+    "args": [],
+    "check": ".state.connection.target.kind == \"another-mac\" and .state.connection.state == \"connected\"",
+    "check_text": "The app shows the libraries of another computer, and the connection is Connected.",
+    "shortest": 45,
+    "needs": "State field connection. Peer home with a pairing code."
+  },
+  {
+    "id": "other-devices-02",
+    "area": "other-devices",
+    "goal": "Readwyn shows the libraries of your other computer. The Iliad is one of its books: give it the status Currently reading.",
+    "home": "peer",
+    "setup": [
+      [
+        "connect",
+        "{peer:address}"
+      ],
+      [
+        "pair",
+        "{peer:code}"
+      ]
+    ],
+    "args": [],
+    "check": "any(.peer.state.libraries[].books[]; .row.title == \"The Iliad\" and .row.status == \"currently-reading\")",
+    "check_text": "On the other computer, The Iliad has the status Currently reading.",
+    "shortest": 15,
+    "needs": "Input field peer.state. Peer home with a pairing code."
+  },
+  {
+    "id": "other-devices-03",
+    "area": "other-devices",
+    "goal": "Readwyn shows the libraries of your other computer. You go on a trip without a network: keep The Odyssey on this computer so that you can read it without the other computer.",
+    "home": "peer",
+    "setup": [
+      [
+        "connect",
+        "{peer:address}"
+      ],
+      [
+        "pair",
+        "{peer:code}"
+      ]
+    ],
+    "args": [],
+    "check": "any(.state.offline[]?; .title | test(\"Odyssey\"))",
+    "check_text": "The Odyssey is available offline on this computer.",
+    "shortest": 15,
+    "needs": "State field offline. Peer home with a pairing code."
+  },
+  {
+    "id": "other-devices-04",
+    "area": "other-devices",
+    "goal": "Your other computer asks to pair with this computer, and it shows the pairing number {peer:number}. Allow it, but let it only open and read books, without saving anything.",
+    "home": "peer",
+    "setup": [
+      [
+        "server",
+        "on"
+      ],
+      [
+        "listen",
+        "this-mac",
+        "{port}"
+      ]
+    ],
+    "args": [],
+    "check": "any(.state.macs.macs[]; .level == \"guest\") and (any(.before.macs.macs[]?; .level == \"guest\") | not)",
+    "check_text": "A paired computer has the level Guest, and none had it before.",
+    "shortest": 12,
+    "needs": "State field macs. The placeholders {port} and {peer:number}, and the ask of the other computer.",
+    "after_start": [
+      [
+        "connect",
+        "127.0.0.1:{port}"
+      ],
+      [
+        "ask"
+      ]
+    ]
+  },
+  {
+    "id": "other-devices-05",
+    "area": "other-devices",
+    "goal": "Readwyn shows the libraries of your other computer. Go back to the libraries of this computer.",
+    "home": "peer",
+    "setup": [
+      [
+        "connect",
+        "{peer:address}"
+      ],
+      [
+        "pair",
+        "{peer:code}"
+      ]
+    ],
+    "args": [],
+    "check": ".state.connection.target.kind == \"this-mac\" and .before.connection.target.kind == \"another-mac\"",
+    "check_text": "The app shows the libraries of this computer, and it showed the other computer before.",
+    "shortest": 6,
+    "needs": "State field connection. Peer home with a pairing code."
+  },
+  {
+    "id": "stats-01",
+    "area": "stats",
+    "goal": "Of all the time that you spent reading, one author got the most. Put every book by that author on a new shelf named \"Most read\".",
+    "home": "stats",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); ([lib(.before).books[] | . as $b | $b.row.authors[] | {a: ., t: ($b.time_spent_seconds // 0)}] | group_by(.a) | map({a: .[0].a, t: (map(.t) | add)}) | max_by(.t) | .a) as $top | ([lib(.state).books[] | select(.row.authors | any(. == $top))] | length) as $n | $top != null and (([lib(.state).books[] | (.row.authors | any(. == $top)) == any(.row.shelves[]; ascii_downcase == \"most read\")] | all) or any(lib(.state).facets.smart_shelves[]?; (.name | ascii_downcase) == \"most read\" and any(.rules.rules[]; .field == \"author\") and .count == $n))",
+    "check_text": "The shelf \"Most read\" holds exactly the books of the author with the most time read of all time (by time_spent_seconds before the task), or a smart shelf \"Most read\" with a rule on the author holds as many books as that author has.",
+    "shortest": 40,
+    "needs": "Stats home: the reading time is in \"My library\", and one author and one series lead the time read."
+  },
+  {
+    "id": "stats-02",
+    "area": "stats",
+    "goal": "You want to rate the last book that you finished in 2025. Give it four and a half stars.",
+    "home": "stats",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def fin: [.reads[] | select(.finished != null and .finished >= 1735689600000 and .finished < 1767225600000) | .finished]; ([lib(.before).books[] | {id: .row.id, f: (fin | max)} | select(.f != null)] | max_by(.f) | .id) as $last | $last != null and ([lib(.state).books[] | select(.row.id == $last)][0].row.rating == 18) and ([lib(.state).books[] | select(.row.id != $last) | .row.rating] == [lib(.before).books[] | select(.row.id != $last) | .row.rating])",
+    "check_text": "Leaves of Grass (finished 20 Nov 2025) has 18 quarter stars (four and a half stars), and the ratings of Walden and Meditations did not change.",
+    "shortest": 30,
+    "needs": "Stats home: Grimm's Fairy Tales, Great Expectations, and Walden are finished in 2025 (in that order); Great Expectations has the most pages of the three."
+  },
+  {
+    "id": "stats-03",
+    "area": "stats",
+    "goal": "Of the books that you finished in 2025, put the longest one on a new shelf named \"Long reads\".",
+    "home": "stats",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def y2025: .finished != null and .finished >= 1735689600000 and .finished < 1767225600000; ([lib(.before).books[] | select(any(.reads[]; y2025)) | select(.page_count != null)] | max_by(.page_count) | .row.id) as $long | $long != null and ([lib(.state).books[] | (.row.id == $long) == any(.row.shelves[]; ascii_downcase == \"long reads\")] | all)",
+    "check_text": "The shelf \"Long reads\" holds exactly the book with the most pages of the books finished in 2025.",
+    "shortest": 35,
+    "needs": "Stats home: Grimm's Fairy Tales, Great Expectations, and Walden are finished in 2025 (in that order); Great Expectations has the most pages of the three."
+  },
+  {
+    "id": "stats-04",
+    "area": "stats",
+    "goal": "You want to read the first book that you finished in 2025 again. Start reading it again: make it a book that you are reading now.",
+    "home": "stats",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); def fin: [.reads[] | select(.finished != null and .finished >= 1735689600000 and .finished < 1767225600000) | .finished]; ([lib(.before).books[] | {id: .row.id, f: (fin | min)} | select(.f != null)] | min_by(.f) | .id) as $first | $first != null and ([lib(.state).books[] | select(.row.id == $first)][0] as $now | [lib(.before).books[] | select(.row.id == $first)][0] as $was | $now.row.status == \"currently-reading\" and ($now.reads | length) > ($was.reads | length))",
+    "check_text": "Grimm's Fairy Tales (finished 9 Feb 2025) has the status Currently reading and one more read than before.",
+    "shortest": 25,
+    "needs": "Stats home: Grimm's Fairy Tales, Great Expectations, and Walden are finished in 2025 (in that order); Great Expectations has the most pages of the three."
+  },
+  {
+    "id": "stats-05",
+    "area": "stats",
+    "goal": "Of all the time that you spent reading, one series got the most. Put every book of that series on a new shelf named \"Saga\".",
+    "home": "stats",
+    "setup": [],
+    "args": [],
+    "check": "def lib(s): s | .libraries[] | select(.info.name == \"My library\"); ([lib(.before).books[] | select(.row.series != null) | {s: .row.series.name, t: (.time_spent_seconds // 0)}] | group_by(.s) | map({s: .[0].s, t: (map(.t) | add)}) | max_by(.t) | .s) as $top | ([lib(.state).books[] | select((.row.series.name // \"\") == $top)] | length) as $n | $top != null and (([lib(.state).books[] | ((.row.series.name // \"\") == $top) == any(.row.shelves[]; ascii_downcase == \"saga\")] | all) or any(lib(.state).facets.smart_shelves[]?; (.name | ascii_downcase) == \"saga\" and any(.rules.rules[]; .field == \"series\") and .count == $n))",
+    "check_text": "The shelf \"Saga\" holds exactly the books of the series with the most time read of all time (by time_spent_seconds before the task), or a smart shelf \"Saga\" with a rule on the series holds as many books as that series has.",
+    "shortest": 40,
+    "needs": "Stats home: the reading time is in \"My library\", and one author and one series lead the time read."
+  }
+]

@@ -1,0 +1,416 @@
+//! The words of a formula (the speech style: the module doc of
+//! `crates/ryn-math/src/speech.rs`): one test for each rule, with MathML as a book has it and
+//! the words that a screen reader and Listen speak.
+
+use ryn_math::parse;
+
+/// The words of `<math>` with `inner` as its content.
+fn say(inner: &str) -> String {
+    let source = format!("<math xmlns=\"http://www.w3.org/1998/Math/MathML\">{inner}</math>");
+    parse(&source)
+        .unwrap_or_else(|error| panic!("{inner}: {error:?}"))
+        .words()
+}
+
+#[track_caller]
+fn check(inner: &str, words: &str) {
+    assert_eq!(say(inner), words, "{inner}");
+}
+
+#[test]
+fn tokens_and_operators_give_their_words() {
+    check("<mi>x</mi><mo>+</mo><mn>1</mn>", "x plus 1");
+    check("<mi>a</mi><mo>-</mo><mi>b</mi>", "a minus b");
+    check("<mi>a</mi><mo>&#x2212;</mo><mi>b</mi>", "a minus b");
+    check("<mi>a</mi><mo>&#xD7;</mo><mi>b</mi>", "a times b");
+    check("<mi>a</mi><mo>&#xF7;</mo><mi>b</mi>", "a divided by b");
+    check("<mi>a</mi><mo>=</mo><mi>b</mi>", "a equals b");
+    check("<mi>a</mi><mo>&ne;</mo><mi>b</mi>", "a is not equal to b");
+    check("<mi>x</mi><mo>&lt;</mo><mn>3</mn>", "x is less than 3");
+    check(
+        "<mi>x</mi><mo>&le;</mo><mi>y</mi>",
+        "x is less than or equal to y",
+    );
+    check(
+        "<mi>x</mi><mo>&#x2265;</mo><mn>0</mn>",
+        "x is greater than or equal to 0",
+    );
+    check("<mi>a</mi><mo>&pm;</mo><mi>b</mi>", "a plus or minus b");
+    check("<mi>n</mi><mo>!</mo>", "n factorial");
+    check("<mn>3.14</mn>", "3.14");
+    check(
+        "<mi>x</mi><mo>&isin;</mo><mi>A</mi>",
+        "x is an element of capital A",
+    );
+    check("<mi>x</mi><mo>&#x2192;</mo><mn>0</mn>", "x goes to 0");
+    check(
+        "<mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mo>&#x2026;</mo>",
+        "1, 2, dot dot dot",
+    );
+}
+
+#[test]
+fn invisible_operators_say_nothing_or_their_meaning() {
+    check("<mn>2</mn><mo>&InvisibleTimes;</mo><mi>x</mi>", "2 x");
+    check(
+        "<mn>2</mn><mo>&#x2064;</mo><mfrac><mn>1</mn><mn>4</mn></mfrac>",
+        "2 and one quarter",
+    );
+    check(
+        "<msub><mi>a</mi><mrow><mi>i</mi><mo>&#x2063;</mo><mi>j</mi></mrow></msub>",
+        "a with subscript i, j, end subscript",
+    );
+}
+
+#[test]
+fn letters_say_their_case_and_greek_letters_their_names() {
+    check(
+        "<mi>&alpha;</mi><mo>+</mo><mi>&beta;</mi>",
+        "alpha plus beta",
+    );
+    check("<mi>&Omega;</mi>", "capital omega");
+    check(
+        "<mi>A</mi><mo>=</mo><mi>&pi;</mi><msup><mi>r</mi><mn>2</mn></msup>",
+        "capital A equals pi r squared",
+    );
+    check("<mi>&#x211D;</mi>", "double-struck capital R");
+    check(
+        "<mi mathvariant=\"double-struck\">N</mi>",
+        "double-struck capital N",
+    );
+    check("<mi>speed</mi>", "speed");
+}
+
+#[test]
+fn a_simple_fraction_is_one_group_of_words() {
+    check("<mfrac><mi>x</mi><mi>y</mi></mfrac>", "x over y");
+    check("<mfrac><mn>12</mn><mn>7</mn></mfrac>", "12 over 7");
+    check(
+        "<mfrac><mi>a</mi><mi>b</mi></mfrac><mo>+</mo><mn>1</mn>",
+        "a over b plus 1",
+    );
+}
+
+#[test]
+fn a_common_fraction_of_small_numbers_says_its_name() {
+    check("<mfrac><mn>1</mn><mn>2</mn></mfrac>", "one half");
+    check("<mfrac><mn>2</mn><mn>3</mn></mfrac>", "two thirds");
+    check("<mfrac><mn>1</mn><mn>4</mn></mfrac>", "one quarter");
+    check("<mfrac><mn>3</mn><mn>4</mn></mfrac>", "three quarters");
+    check("<mfrac><mn>5</mn><mn>8</mn></mfrac>", "five eighths");
+    check("<mfrac><mn>9</mn><mn>10</mn></mfrac>", "nine tenths");
+    check("<mfrac><mn>1</mn><mn>11</mn></mfrac>", "1 over 11");
+}
+
+#[test]
+fn a_fraction_with_more_than_one_item_tells_where_it_starts_and_ends() {
+    check(
+        "<mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac>",
+        "the fraction x plus 1, over 2, end fraction",
+    );
+    check(
+        "<mfrac><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac><mo>+</mo><mn>3</mn>",
+        "the fraction x plus 1, over 2, end fraction, plus 3",
+    );
+    check(
+        "<mfrac><mn>1</mn><mrow><mi>x</mi><mo>+</mo><mi>y</mi></mrow></mfrac>",
+        "the fraction 1, over x plus y, end fraction",
+    );
+}
+
+#[test]
+fn a_fraction_inside_a_fraction_always_tells_where_it_ends() {
+    check(
+        "<mfrac><mfrac><mi>a</mi><mi>b</mi></mfrac><mi>c</mi></mfrac>",
+        "the fraction the fraction a, over b, end fraction, over c, end fraction",
+    );
+    check(
+        "<mfrac><mrow><mi>x</mi><mo>+</mo><mfrac><mi>a</mi><mi>b</mi></mfrac></mrow><mn>2</mn></mfrac>",
+        "the fraction x plus the fraction a, over b, end fraction, over 2, end fraction",
+    );
+    check(
+        "<mfrac><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>x</mi></mfrac>",
+        "one half over x",
+    );
+}
+
+#[test]
+fn scripts_say_squared_cubed_powers_and_subscripts() {
+    check("<msup><mi>x</mi><mn>2</mn></msup>", "x squared");
+    check("<msup><mi>x</mi><mn>3</mn></msup>", "x cubed");
+    check("<msup><mi>x</mi><mn>4</mn></msup>", "x to the fourth power");
+    check("<msup><mi>x</mi><mn>12</mn></msup>", "x to the 12");
+    check("<msup><mi>x</mi><mi>n</mi></msup>", "x to the n");
+    check(
+        "<msup><mi>x</mi><mrow><mo>&#x2212;</mo><mn>1</mn></mrow></msup>",
+        "x to the minus 1",
+    );
+    check(
+        "<msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup>",
+        "x to the power n plus 1, end power",
+    );
+    check("<msub><mi>x</mi><mi>i</mi></msub>", "x sub i");
+    check("<msub><mi>a</mi><mn>1</mn></msub>", "a sub 1");
+    check(
+        "<msub><mi>x</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub>",
+        "x with subscript i plus 1, end subscript",
+    );
+    check(
+        "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>",
+        "x sub i squared",
+    );
+    check(
+        "<msup><msub><mi>x</mi><mi>i</mi></msub><mn>2</mn></msup>",
+        "x sub i squared",
+    );
+}
+
+#[test]
+fn primes_and_degrees_in_a_superscript_say_their_names() {
+    check("<msup><mi>f</mi><mo>&#x2032;</mo></msup>", "f prime");
+    check("<msup><mi>f</mi><mo>&#x2033;</mo></msup>", "f double prime");
+    check("<mi>f</mi><mo>&#x2032;</mo>", "f prime");
+    check("<msup><mn>90</mn><mo>&#x2218;</mo></msup>", "90 degrees");
+}
+
+#[test]
+fn scripts_on_a_fenced_group_keep_the_fences() {
+    check(
+        "<msup><mrow><mo>(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mn>2</mn></msup>",
+        "open paren x plus 1 close paren squared",
+    );
+    check(
+        "<msup><mfenced><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow></mfenced><mi>n</mi></msup>",
+        "open paren a plus b close paren to the n",
+    );
+    check(
+        "<msup><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></msup>",
+        "the quantity a plus b, end quantity, squared",
+    );
+}
+
+#[test]
+fn fences_are_spoken_only_where_they_carry_meaning() {
+    check("<mo>(</mo><mi>x</mi><mo>)</mo>", "x");
+    check(
+        "<mn>2</mn><mo>(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>)</mo>",
+        "2 open paren x plus 1 close paren",
+    );
+    check(
+        "<mo>[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>)</mo>",
+        "open bracket 0, 1 close paren",
+    );
+    check(
+        "<mo>{</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo>}</mo>",
+        "open brace a, b close brace",
+    );
+    check("<mo>|</mo><mi>x</mi><mo>|</mo>", "absolute value of x");
+    check(
+        "<mo>|</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>|</mo><mo>+</mo><mn>2</mn>",
+        "the absolute value of x plus 1, end absolute value, plus 2",
+    );
+    check("<mo>(</mo><mi>x</mi>", "open paren x");
+    check("<mi>x</mi><mo>)</mo>", "x close paren");
+    check(
+        "<mfenced open=\"[\" close=\"]\"><mi>a</mi><mi>b</mi></mfenced>",
+        "open bracket a, b close bracket",
+    );
+}
+
+#[test]
+fn roots_say_their_kind_and_tell_where_a_long_one_ends() {
+    check("<msqrt><mi>x</mi></msqrt>", "square root of x");
+    check(
+        "<msqrt><mi>x</mi><mo>+</mo><mn>1</mn></msqrt>",
+        "the square root of x plus 1, end root",
+    );
+    check("<mroot><mi>x</mi><mn>3</mn></mroot>", "cube root of x");
+    check("<mroot><mi>x</mi><mn>4</mn></mroot>", "fourth root of x");
+    check("<mroot><mi>x</mi><mi>n</mi></mroot>", "n-th root of x");
+    check(
+        "<mroot><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>3</mn></mroot>",
+        "the cube root of x plus 1, end root",
+    );
+    check(
+        "<msqrt><mi>a</mi></msqrt><mo>+</mo><mn>1</mn>",
+        "square root of a plus 1",
+    );
+}
+
+#[test]
+fn functions_say_of_their_argument() {
+    check(
+        "<mi>sin</mi><mo>&ApplyFunction;</mo><mi>x</mi>",
+        "sine of x",
+    );
+    check("<mi>cos</mi><mi>&theta;</mi>", "cosine of theta");
+    check("<mi>sin</mi><mo>(</mo><mi>x</mi><mo>)</mo>", "sine of x");
+    check(
+        "<mi>sin</mi><mo>(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>)</mo>",
+        "sine of open paren x plus 1 close paren",
+    );
+    check(
+        "<mi>f</mi><mo>&af;</mo><mo>(</mo><mi>x</mi><mo>)</mo>",
+        "f of x",
+    );
+    check(
+        "<mi>f</mi><mo>(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>)</mo>",
+        "f of x, y",
+    );
+    check(
+        "<msup><mi>sin</mi><mn>2</mn></msup><mi>x</mi>",
+        "sine squared of x",
+    );
+    check(
+        "<msub><mi>log</mi><mn>2</mn></msub><mi>x</mi>",
+        "log base 2 of x",
+    );
+    check("<mi>ln</mi><mi>x</mi>", "natural log of x");
+    check("<mi>sin</mi><mo>=</mo><mi>y</mi>", "sine equals y");
+}
+
+#[test]
+fn large_operators_say_their_limits_and_of() {
+    check(
+        "<munderover><mo>&sum;</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msup><mi>i</mi><mn>2</mn></msup>",
+        "sum from i equals 1 to n of i squared",
+    );
+    check(
+        "<msubsup><mo>&int;</mo><mn>0</mn><mn>1</mn></msubsup><mi>x</mi><mi>d</mi><mi>x</mi>",
+        "integral from 0 to 1 of x d x",
+    );
+    check(
+        "<mo>&int;</mo><mi>f</mi><mi>d</mi><mi>x</mi>",
+        "integral of f d x",
+    );
+    check(
+        "<munder><mo>&sum;</mo><mi>i</mi></munder><msub><mi>x</mi><mi>i</mi></msub>",
+        "sum over i of x sub i",
+    );
+    check(
+        "<munder><mi>lim</mi><mrow><mi>x</mi><mo>&#x2192;</mo><mn>0</mn></mrow></munder><mfrac><mrow><mi>sin</mi><mi>x</mi></mrow><mi>x</mi></mfrac>",
+        "limit as x goes to 0 of the fraction sine of x, over x, end fraction",
+    );
+    check(
+        "<munderover><mo>&prod;</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><mi>k</mi>",
+        "product from k equals 1 to n of k",
+    );
+    check("<mo>&sum;</mo>", "sum");
+}
+
+#[test]
+fn accents_say_their_names_after_the_base() {
+    check(
+        "<mover accent=\"true\"><mi>x</mi><mo>^</mo></mover>",
+        "x hat",
+    );
+    check("<mover><mi>x</mi><mo>&#xAF;</mo></mover>", "x bar");
+    check("<mover><mi>v</mi><mo>&#x2192;</mo></mover>", "v vector");
+    check("<mover><mi>x</mi><mo>&#x2D9;</mo></mover>", "x dot");
+    check("<munder><mi>x</mi><mi>a</mi></munder>", "x with a below");
+    check("<mover><mi>x</mi><mi>a</mi></mover>", "x with a above");
+}
+
+#[test]
+fn a_matrix_says_its_size_and_each_row() {
+    let cells = "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable>";
+    check(
+        &format!("<mrow><mo>(</mo>{cells}<mo>)</mo></mrow>"),
+        "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix",
+    );
+    check(
+        &format!("<mfenced open=\"[\" close=\"]\">{cells}</mfenced>"),
+        "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix",
+    );
+    check(
+        &format!("<mo>|</mo>{cells}<mo>|</mo>"),
+        "the 2 by 2 determinant; row 1: a, b; row 2: c, d; end determinant",
+    );
+    check(
+        &format!("<mi>A</mi><mo>=</mo><mo>(</mo>{cells}<mo>)</mo>"),
+        "capital A equals the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix",
+    );
+    check(
+        "<mtable><mtr><mtd><mi>x</mi><mo>=</mo><mn>1</mn></mtd></mtr><mtr><mtd><mi>y</mi><mo>=</mo><mn>2</mn></mtd></mtr></mtable>",
+        "the 2 by 1 table; row 1: x equals 1; row 2: y equals 2; end table",
+    );
+    check(
+        "<mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo>",
+        "the 2 by 2 matrix; row 1: 1; row 2: 2, 3; end matrix",
+    );
+}
+
+#[test]
+fn the_quadratic_formula_reads_as_one_sentence() {
+    check(
+        "<mi>x</mi><mo>=</mo><mfrac><mrow><mo>&#x2212;</mo><mi>b</mi><mo>&#xB1;</mo><msqrt><msup><mi>b</mi><mn>2</mn></msup><mo>&#x2212;</mo><mn>4</mn><mi>a</mi><mi>c</mi></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac>",
+        "x equals the fraction minus b plus or minus the square root of b squared minus 4 a c, end root, over 2 a, end fraction",
+    );
+}
+
+#[test]
+fn text_space_and_phantom_elements() {
+    check(
+        "<mi>x</mi><mtext>  if  </mtext><mi>x</mi><mo>&gt;</mo><mn>0</mn>",
+        "x if x is greater than 0",
+    );
+    check("<mi>a</mi><mspace width=\"1em\"/><mi>b</mi>", "a b");
+    check("<mi>a</mi><mphantom><mi>b</mi></mphantom>", "a");
+    check("<mstyle displaystyle=\"true\"><mi>a</mi></mstyle>", "a");
+    check("<mpadded><mi>a</mi></mpadded>", "a");
+    check("<ms>abc</ms>", "abc");
+    check(
+        "<menclose notation=\"updiagonalstrike\"><mi>x</mi></menclose>",
+        "crossed out x, end crossed out",
+    );
+    check(
+        "<menclose notation=\"radical\"><mi>x</mi></menclose>",
+        "square root of x",
+    );
+    check("<menclose notation=\"box\"><mi>x</mi></menclose>", "x");
+}
+
+#[test]
+fn multiscripts_say_the_left_scripts_and_the_right_scripts() {
+    check(
+        "<mmultiscripts><mi>X</mi><mi>i</mi><mi>j</mi><mprescripts/><mi>a</mi><mi>b</mi></mmultiscripts>",
+        "capital X left sub a left super b sub i to the j",
+    );
+    check(
+        "<mmultiscripts><mi>R</mi><mi>i</mi><none/><none/><mi>j</mi></mmultiscripts>",
+        "capital R sub i to the j",
+    );
+}
+
+#[test]
+fn a_semantics_element_speaks_its_presentation_only() {
+    check(
+        "<semantics><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><annotation encoding=\"application/x-tex\">a+b</annotation></semantics>",
+        "a plus b",
+    );
+}
+
+#[test]
+fn an_intent_gives_the_words_of_its_concept_and_arguments() {
+    check(
+        "<mrow intent=\"binomial($n,$k)\"><mo>(</mo><mfrac linethickness=\"0\"><mi arg=\"n\">n</mi><mi arg=\"k\">k</mi></mfrac><mo>)</mo></mrow>",
+        "binomial of n, k",
+    );
+    check(
+        "<msup intent=\"transpose($m)\"><mi arg=\"m\">A</mi><mi>T</mi></msup>",
+        "transpose of capital A",
+    );
+    check("<mi intent=\"x-coordinate\">x</mi>", "x coordinate");
+    check("<mi intent=\"$missing\">x</mi>", "x");
+    check("<mi intent=\"((((\">x</mi>", "x");
+}
+
+#[test]
+fn entities_and_prefixed_names_read_as_their_characters() {
+    let source = "<m:math xmlns:m=\"http://www.w3.org/1998/Math/MathML\"><m:mi>&alpha;</m:mi><m:mo>&#x2264;</m:mo><m:mn>1</m:mn></m:math>";
+    assert_eq!(
+        parse(source).map(|formula| formula.words()),
+        Ok("alpha is less than or equal to 1".to_owned())
+    );
+    check("<mi><![CDATA[a&b]]></mi>", "a&b");
+}

@@ -1,0 +1,14 @@
+/target
+.env
+.DS_Store
+/.claude/worktrees
+/.tools
+/site/public/
+/site/static/processed_images/
+
+# The build of vendored GPUI tests (cargo test in vendor/gpui).
+/vendor/gpui/target/
+/site/config.live.toml
+
+# The seats and the records of the strangers (docs/platforms/vm-linux.md, "The strangers").
+/.strangers/

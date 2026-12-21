@@ -1,0 +1,47 @@
+use super::*;
+use ryn_convert::{ConvertError, SourceKind};
+
+#[test]
+fn a_classifier_that_panics_fails_the_file_only() {
+    let classify = |_: &[u8]| -> Result<SourceKind, ConvertError> {
+        panic!("a classifier panic on a bad file")
+    };
+    match convert_bytes(b"not a book", classify) {
+        Outcome::Failed(reason) => assert_eq!(reason, ConversionFailure::ConverterFailed),
+        _ => panic!("a panic of the classifier must fail the file"),
+    }
+}
+
+#[test]
+fn an_epub_3_needs_no_conversion() {
+    let classify = |_: &[u8]| -> Result<SourceKind, ConvertError> { Ok(SourceKind::Epub3) };
+    assert!(matches!(
+        convert_bytes(b"an EPUB 3", classify),
+        Outcome::NotNeeded
+    ));
+}
+
+#[test]
+fn a_damaged_file_is_damaged_and_other_failures_fail() {
+    let corrupt = |_: &[u8]| -> Result<SourceKind, ConvertError> {
+        Err(ConvertError::Corrupt("a phrase refers to itself".into()))
+    };
+    assert!(matches!(
+        convert_bytes(b"a book", corrupt),
+        Outcome::Damaged(_)
+    ));
+    let drm = |_: &[u8]| -> Result<SourceKind, ConvertError> { Err(ConvertError::Drm) };
+    assert!(matches!(convert_bytes(b"a book", drm), Outcome::Failed(_)));
+}
+
+/// A converter that reads an EPUB with an encrypted file that is not a font refuses it with
+/// the message of the health check, not with the words of the converter.
+#[test]
+fn drm_of_an_epub_names_the_message_of_the_health_check() {
+    assert_eq!(
+        epub_error_message(&ConvertError::Drm),
+        ryn_text::text!("core-health-drm")
+    );
+    let corrupt = ConvertError::Corrupt("a phrase refers to itself".into());
+    assert_eq!(epub_error_message(&corrupt), corrupt.to_string());
+}

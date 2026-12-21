@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Remove a reader app</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.ai{width:52px;height:52px;border-radius:13px;display:grid;place-items:center;margin-bottom:4px}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" style="min-height: 640px;" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Other devices</span></div>
+      <nav class="ptabs" aria-hidden="true"><span class="pt">Appearance</span><span class="pt">Language</span><span class="pt">Reading</span><span class="pt">Libraries</span><span class="pt">3D library</span><span class="pt">E-readers</span><span class="pt">Reading services</span><span class="pt on">Other devices</span></nav>
+    </div>
+    <div class="scrim mid" style="position: absolute; top: 0; border-radius: 12px;">
+      <div class="alert" role="alertdialog" aria-label="Remove a reader app">
+        <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+        <b style="font-weight: 600; font-size: 14px;">Remove “Kindle Scribe KOReader”?</b>
+        <span class="sm muted">It can’t open the catalogue any more. The books that it downloaded stay on the device.</span>
+        <div class="acts"><a class="btn" href="SettingsReaderApps.dc.html" style="color: var(--negative); font-weight: 600;">Remove reader app</a><a class="btn" href="SettingsReaderApps.dc.html">Cancel</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":1280,"height":800}}}}'>
+class Component extends DCLogic {{
+  renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>

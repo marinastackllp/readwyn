@@ -1,0 +1,532 @@
+//! A book file from the desktop through the Backend API: which library has the exact
+//! file, and a file outside every library, which leaves no trace in any library
+//! (`docs/reading/reader.md`, "A book file from the desktop").
+
+#[path = "../support/mod.rs"]
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use ryn_api::calls::*;
+use ryn_api::{
+    BookId, ErrorKind, FileContent, FileId, FileOpening, Format, LibraryId, OpenFile,
+    ReadingPosition,
+};
+use ryn_fixtures::{BookSpec, MobiCompression, books};
+use support::{Env, record_count};
+
+fn spec(title: &str) -> BookSpec {
+    BookSpec::new(title, "Mary Shelley")
+}
+
+fn epub_bytes(title: &str) -> Vec<u8> {
+    books::epub(&spec(title))
+}
+
+fn add(env: &Env, library: &LibraryId, path: &Path) -> BookId {
+    let report = env.core.add_books(library, &[path.to_owned()]).unwrap();
+    assert_eq!(report.failed, []);
+    report.added[0]
+}
+
+fn outside(opening: FileOpening) -> OpenFile {
+    match opening {
+        FileOpening::Outside(file) => *file,
+        other => panic!("the file should be outside the libraries: {other:?}"),
+    }
+}
+
+fn opened_files(env: &Env) -> PathBuf {
+    env.paths.cache_root.join("opened-files")
+}
+
+fn files_under(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if entry.path().is_dir() {
+                folders.push(entry.path());
+            } else {
+                found.push(entry.path());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn a_file_of_the_current_library_opens_that_book() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let path = env.file("frankenstein.epub", &epub_bytes("Frankenstein"));
+    let book = add(&env, &home, &path);
+    let opening = env.core.open_file(&path, Some(&home)).unwrap();
+    assert_eq!(
+        opening,
+        FileOpening::InLibrary {
+            library: home.clone(),
+            book
+        }
+    );
+    assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_copy_of_the_file_under_another_name_is_the_same_file() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let bytes = epub_bytes("Frankenstein");
+    let book = add(&env, &home, &env.file("frankenstein.epub", &bytes));
+    let copy = env.file("a copy from the desktop.epub", &bytes);
+    assert_eq!(
+        env.core.open_file(&copy, None).unwrap(),
+        FileOpening::InLibrary {
+            library: home,
+            book
+        }
+    );
+}
+
+#[test]
+fn a_file_of_one_other_library_opens_there() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let classics = env.core.create_library("Classics").unwrap().id;
+    let path = env.file("middlemarch.epub", &epub_bytes("Middlemarch"));
+    let book = add(&env, &classics, &path);
+    assert_eq!(
+        env.core.open_file(&path, Some(&home)).unwrap(),
+        FileOpening::InLibrary {
+            library: classics,
+            book
+        }
+    );
+}
+
+#[test]
+fn the_current_library_wins_over_a_library_where_the_reader_read_it_later() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let classics = env.core.create_library("Classics").unwrap().id;
+    let path = env.file("emma.epub", &epub_bytes("Emma"));
+    let at_home = add(&env, &home, &path);
+    let in_classics = add(&env, &classics, &path);
+    read_some(&env, &classics, in_classics, 50);
+    assert_eq!(
+        env.core.open_file(&path, Some(&home)).unwrap(),
+        FileOpening::InLibrary {
+            library: home,
+            book: at_home
+        }
+    );
+}
+
+fn read_some(env: &Env, library: &LibraryId, book: BookId, share: u32) {
+    let reader = env.core.open_reader(library, book).unwrap();
+    let position = ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: reader.chapter_lengths[0] * share / 100,
+    };
+    env.core
+        .set_reading_position(library, book, &position)
+        .unwrap();
+    env.core.close_reader(library, book).unwrap();
+    assert!(
+        env.core
+            .book(library, book)
+            .unwrap()
+            .row
+            .last_read
+            .is_some()
+    );
+}
+
+#[test]
+fn of_several_other_libraries_the_one_read_last_wins() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let classics = env.core.create_library("Classics").unwrap().id;
+    let work = env.core.create_library("Work").unwrap().id;
+    let path = env.file("emma.epub", &epub_bytes("Emma"));
+    let in_classics = add(&env, &classics, &path);
+    let at_work = add(&env, &work, &path);
+    read_some(&env, &work, at_work, 50);
+    read_some(&env, &classics, in_classics, 50);
+    assert_eq!(
+        env.core.open_file(&path, Some(&home)).unwrap(),
+        FileOpening::InLibrary {
+            library: classics.clone(),
+            book: in_classics
+        }
+    );
+    read_some(&env, &work, at_work, 80);
+    assert_eq!(
+        env.core.open_file(&path, Some(&home)).unwrap(),
+        FileOpening::InLibrary {
+            library: work,
+            book: at_work
+        }
+    );
+}
+
+#[test]
+fn of_several_libraries_that_never_read_it_the_first_of_the_list_wins() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let classics = env.core.create_library("Classics").unwrap().id;
+    let work = env.core.create_library("Work").unwrap().id;
+    let path = env.file("emma.epub", &epub_bytes("Emma"));
+    let in_classics = add(&env, &classics, &path);
+    let at_work = add(&env, &work, &path);
+    let list = env.core.libraries().unwrap();
+    let first = list
+        .iter()
+        .find(|l| l.id == classics || l.id == work)
+        .unwrap()
+        .id
+        .clone();
+    let book = if first == classics {
+        in_classics
+    } else {
+        at_work
+    };
+    for _ in 0..3 {
+        assert_eq!(
+            env.core.open_file(&path, Some(&home)).unwrap(),
+            FileOpening::InLibrary {
+                library: first.clone(),
+                book
+            }
+        );
+    }
+}
+
+#[test]
+fn another_edition_with_the_same_title_is_in_no_library() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let mut edition = spec("Frankenstein");
+    add(&env, &home, &env.file("1818.epub", &books::epub(&edition)));
+    edition.chapters[0].push("A preface of the later edition.".to_owned());
+    let other = env.file("1831.epub", &books::epub(&edition));
+    let file = outside(env.core.open_file(&other, Some(&home)).unwrap());
+    let FileContent::Book(book) = &file.content else {
+        panic!("an EPUB opens as a book");
+    };
+    assert_eq!(book.title, "Frankenstein");
+    assert_eq!(book.position, None);
+    assert_eq!(book.bookmarks, []);
+}
+
+#[test]
+fn a_removed_book_has_the_file_no_more() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let path = env.file("emma.epub", &epub_bytes("Emma"));
+    let book = add(&env, &home, &path);
+    env.core.remove_book(&home, book).unwrap();
+    outside(env.core.open_file(&path, Some(&home)).unwrap());
+}
+
+#[test]
+fn the_converted_epub_of_a_book_counts_as_its_file() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let mobi = books::mobi(&spec("Persuasion"), MobiCompression::None);
+    let book = add(&env, &home, &env.file("persuasion.mobi", &mobi));
+    let epub = env
+        .core
+        .book(&home, book)
+        .unwrap()
+        .reading_epub()
+        .unwrap()
+        .path
+        .clone();
+    assert_eq!(
+        env.core.open_file(&epub, None).unwrap(),
+        FileOpening::InLibrary {
+            library: home,
+            book
+        }
+    );
+}
+
+#[test]
+fn a_file_outside_the_libraries_reads_and_finds_and_saves_nothing() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let log_before = record_count(&data);
+    let path = env.file("loose.epub", &epub_bytes("Loose Leaves"));
+    let file = outside(env.core.open_file(&path, Some(&home)).unwrap());
+    let FileContent::Book(book) = &file.content else {
+        panic!("an EPUB opens as a book");
+    };
+    assert!(!book.chapters.is_empty());
+    let chapter = env.core.file_chapter(file.id, 0).unwrap();
+    assert_eq!(chapter.path, book.chapters[0]);
+    assert_eq!(chapter.highlights, []);
+    assert!(env.core.file_chapter(file.id, 999).is_err());
+    let found = env.core.search_file(file.id, "the").unwrap();
+    assert!(!found.matches.is_empty());
+    let contexts = env
+        .core
+        .file_contexts(file.id, &found.matches[..1])
+        .unwrap();
+    assert_eq!(contexts.len(), 1);
+    assert_eq!(record_count(&data), log_before, "no record");
+    assert_eq!(env.core.library_stats(&home).unwrap().books, 0);
+    assert_eq!(
+        files_under(&env.paths.cache_root.join(&home.0).join("reader")),
+        Vec::<PathBuf>::new(),
+        "no image of the file in the cache of a library"
+    );
+    // The copy has the name of the file, so that an add keeps the name.
+    assert_eq!(file.copy.file_name().unwrap(), "loose.epub");
+    assert!(file.copy.starts_with(opened_files(&env)));
+    assert!(file.copy.is_file());
+    env.core.close_file(file.id).unwrap();
+    assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+    assert!(env.core.file_chapter(file.id, 0).is_err());
+    env.core.close_file(file.id).unwrap();
+}
+
+#[test]
+fn the_same_file_again_opens_no_second_time() {
+    let env = Env::new();
+    let bytes = epub_bytes("Loose Leaves");
+    let path = env.file("loose.epub", &bytes);
+    let file = outside(env.core.open_file(&path, None).unwrap());
+    assert_eq!(
+        env.core.open_file(&path, None).unwrap(),
+        FileOpening::AlreadyOpen(file.id)
+    );
+    let copy = env.file("the same.epub", &bytes);
+    assert_eq!(
+        env.core.open_file(&copy, None).unwrap(),
+        FileOpening::AlreadyOpen(file.id)
+    );
+    let folders = std::fs::read_dir(opened_files(&env)).unwrap().count();
+    assert_eq!(folders, 1, "the second open keeps no copy");
+}
+
+#[test]
+fn two_files_stay_apart_while_the_next_one_opens() {
+    let env = Env::new();
+    let first = outside(
+        env.core
+            .open_file(&env.file("a.epub", &epub_bytes("One")), None)
+            .unwrap(),
+    );
+    let second = outside(
+        env.core
+            .open_file(&env.file("b.epub", &epub_bytes("Two")), None)
+            .unwrap(),
+    );
+    assert_ne!(first.id, second.id);
+    env.core.close_file(first.id).unwrap();
+    assert!(env.core.file_chapter(second.id, 0).is_ok());
+    assert!(second.copy.is_file());
+}
+
+#[test]
+fn a_mobi_and_a_pdf_open_through_a_conversion_in_the_cache() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let mobi = env.file(
+        "persuasion.mobi",
+        &books::mobi(&spec("Persuasion"), MobiCompression::None),
+    );
+    let pdf = env.file("persuasion.pdf", &books::pdf(&spec("Persuasion")));
+    for path in [mobi, pdf] {
+        let file = outside(env.core.open_file(&path, Some(&home)).unwrap());
+        let FileContent::Book(book) = &file.content else {
+            panic!("{} opens as a book", path.display());
+        };
+        assert!(!book.chapters.is_empty(), "{}", path.display());
+        assert!(env.core.file_chapter(file.id, 0).is_ok());
+        assert!(!files_under(&opened_files(&env)).is_empty());
+        env.core.close_file(file.id).unwrap();
+        assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+    }
+    assert_eq!(env.core.library_stats(&home).unwrap().books, 0);
+}
+
+#[test]
+fn a_comic_opens_in_the_page_reader_and_its_pages_stay_in_the_cache_folder() {
+    let Some(comics) = ryn_test_rules::private::file("corpus/comics") else {
+        return;
+    };
+    let env = Env::new();
+    for name in [
+        "the-lantern-keeper-1.cbz",
+        "night-train-to-kyoto-1.cb7",
+        "harbour-sketches.cbt",
+    ] {
+        let file = outside(env.core.open_file(&comics.join(name), None).unwrap());
+        let FileContent::Comic(comic) = &file.content else {
+            panic!("{name} opens as a comic");
+        };
+        assert!(!comic.pages.is_empty());
+        assert_eq!(comic.position, None);
+        let page = env.core.file_page(file.id, 0).unwrap();
+        assert!(page.is_file());
+        assert!(page.starts_with(opened_files(&env)), "{name}");
+        assert!(env.core.file_page(file.id, 9999).is_err());
+        env.core.close_file(file.id).unwrap();
+        assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+    }
+}
+
+#[test]
+fn a_file_that_does_not_read_gives_a_clear_error_and_leaves_nothing() {
+    let env = Env::new();
+    let damaged = env.file("damaged.epub", b"PK\x03\x04 this is no book at all");
+    let notes = env.file("notes.txt", b"just some notes");
+    let scan = env.file(
+        "scan.pdf",
+        b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+        2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n\
+        3 0 obj << /Type /Page /MediaBox [0 0 612 792] >> endobj\n\
+        trailer << /Root 1 0 R >>\n%%EOF",
+    );
+    for (path, name) in [
+        (&damaged, "damaged.epub"),
+        (&notes, "notes.txt"),
+        (&scan, "scan.pdf"),
+    ] {
+        let error = env.core.open_file(path, None).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Invalid, "{name}");
+        assert!(error.message.contains(name), "{}", error.message);
+        assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+    }
+}
+
+#[test]
+fn a_folder_a_pipe_and_a_missing_file_are_refused_at_once() {
+    let env = Env::new();
+    let folder = env.dir.path().join("a folder.epub");
+    std::fs::create_dir(&folder).unwrap();
+    let error = env.core.open_file(&folder, None).unwrap_err();
+    assert!(error.message.contains("folder"), "{}", error.message);
+
+    // A FIFO exists only on macOS and Linux.
+    #[cfg(unix)]
+    {
+        let pipe = env.dir.path().join("pipe.epub");
+        let name = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+        // SAFETY: `name` is a valid C string.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        let error = env.core.open_file(&pipe, None).unwrap_err();
+        assert!(
+            error.message.contains("not a book file"),
+            "{}",
+            error.message
+        );
+    }
+
+    let error = env
+        .core
+        .open_file(&env.dir.path().join("gone.epub"), None)
+        .unwrap_err();
+    assert!(error.message.contains("gone.epub"), "{}", error.message);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_opens_its_file_under_the_name_of_the_link() {
+    let env = Env::new();
+    let target = env.file("target.epub", &epub_bytes("Linked"));
+    let link = env.dir.path().join("link.epub");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let file = outside(env.core.open_file(&link, None).unwrap());
+    assert_eq!(file.copy.file_name().unwrap(), "link.epub");
+    let dangling = env.dir.path().join("dangling.epub");
+    std::os::unix::fs::symlink(env.dir.path().join("nothing"), &dangling).unwrap();
+    assert!(env.core.open_file(&dangling, None).is_err());
+}
+
+#[test]
+fn a_file_over_the_limit_is_refused_before_it_is_read() {
+    let env = Env::new();
+    let path = env.dir.path().join("huge.epub");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(ryn_core::MAX_OPENED_FILE + 1).unwrap();
+    let error = env.core.open_file(&path, None).unwrap_err();
+    assert!(error.message.contains("too large"), "{}", error.message);
+    assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn the_copy_of_an_open_file_adds_with_the_name_of_the_file() {
+    let env = Env::new();
+    let home = env.core.create_library("Home").unwrap().id;
+    let path = env.file("persuasion.epub", &epub_bytes("Persuasion"));
+    let file = outside(env.core.open_file(&path, Some(&home)).unwrap());
+    let report = env
+        .core
+        .add_books(&home, std::slice::from_ref(&file.copy))
+        .unwrap();
+    let book = report.added[0];
+    let detail = env.core.book(&home, book).unwrap();
+    assert_eq!(detail.files[0].format, Format::Epub);
+    assert_eq!(
+        detail.files[0].original_name.as_deref(),
+        Some("persuasion.epub")
+    );
+    env.core.close_file(file.id).unwrap();
+    assert_eq!(
+        env.core.open_file(&path, None).unwrap(),
+        FileOpening::InLibrary {
+            library: home,
+            book
+        }
+    );
+}
+
+#[test]
+fn the_files_of_an_earlier_run_go_at_the_start() {
+    let env = Env::new();
+    let path = env.file("loose.epub", &epub_bytes("Loose Leaves"));
+    let file = outside(env.core.open_file(&path, None).unwrap());
+    assert!(file.copy.is_file());
+    env.core.clear_opened_files();
+    assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_chapter_of_a_file_that_is_not_open_is_an_error() {
+    let env = Env::new();
+    assert_eq!(
+        env.core.file_chapter(FileId(77), 0).unwrap_err().kind,
+        ErrorKind::NotFound
+    );
+}
+
+/// A Palm database of the
+/// Plucker reader is no book file, whatever its extension.
+#[test]
+fn a_palm_database_of_another_reader_is_no_book_file() {
+    let env = Env::new();
+    let mut bytes = vec![0u8; 78];
+    bytes[..8].copy_from_slice(b"Zoo Book");
+    bytes[60..68].copy_from_slice(b"DataPlkr");
+    bytes[76..78].copy_from_slice(&1u16.to_be_bytes());
+    bytes.extend(86u32.to_be_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(b"Zoo text.");
+    let path = env.file("Zoo Book.pdb", &bytes);
+    let error = env.core.open_file(&path, None).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid);
+    assert!(
+        error.message.contains("is not a book file"),
+        "{}",
+        error.message
+    );
+    assert_eq!(files_under(&opened_files(&env)), Vec::<PathBuf>::new());
+}

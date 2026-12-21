@@ -1,0 +1,47 @@
+[package]
+name = "ryn-device"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# `files::test_faults`, the folders whose read fails, for the tests of faults. Only
+# `dev-dependencies` turn it on.
+test-support = []
+
+[dependencies]
+ryn-hash.workspace = true
+hex.workspace = true
+# The local time of an entry of `notes.txt` of an Android Tolino.
+jiff.workspace = true
+parking_lot.workspace = true
+roxmltree.workspace = true
+ryn-api.workspace = true
+ryn-parse.workspace = true
+# The read of the SQLite database of a device (`database`).
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The ID of an entry of `notes.txt` of an Android Tolino.
+sha1.workspace = true
+# The copy of a database of a device that a read reads (`database`).
+tempfile.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The space of a volume (`statvfs`).
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# The space of a volume (`GetDiskFreeSpaceExW`), and the drives and their bus (`drives`).
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+
+[dev-dependencies]
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
+# and the CPU time of the tests with a time budget ("Tests with a time budget").
+ryn-test-rules.workspace = true
+
+[lints]
+workspace = true

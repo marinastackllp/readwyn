@@ -1,0 +1,708 @@
+{
+  "id": "read-continue",
+  "about": "Open a book, make the text larger, turn 5 pages, quit, start again, and continue on the same page with the same text size.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 6,
+      "paragraphs": 24
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "open the text panel",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "reader-text"
+            },
+            {
+              "id": "reader-text-tip"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "see the text panel",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "see the text size",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-text-size",
+          "args": {
+            "size": "#"
+          }
+        },
+        "save": "size"
+      }
+    },
+    {
+      "name": "larger text",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-text-larger"
+        }
+      }
+    },
+    {
+      "name": "see the larger size",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-text-size",
+          "args": {
+            "size": "#"
+          }
+        },
+        "unlike": "size",
+        "save": "size",
+        "keep": {
+          "size": "size-number"
+        }
+      }
+    },
+    {
+      "name": "close the text panel",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the text panel closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "turn 1",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 1",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 2",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 2",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 3",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 3",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 4",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 4",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 5",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 5",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "see the place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/time_left",
+                "present": true
+              }
+            ]
+          }
+        },
+        {
+          "file": {
+            "path": "settings.json",
+            "expect": [
+              {
+                "pointer": "/reader/font_size",
+                "equals_saved": "size-number"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open the book again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "continue reading",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-continue-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the same page",
+      "see": {
+        "role": "button",
+        "name": {
+          "saved": "page"
+        }
+      }
+    },
+    {
+      "name": "see the same place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": {
+                  "saved": "percent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the text panel again",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "reader-text"
+            },
+            {
+              "id": "reader-text-tip"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "see the text panel again",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "see the same text size",
+      "see": {
+        "role": "text",
+        "name": {
+          "saved": "size"
+        }
+      }
+    },
+    {
+      "name": "close the text panel again",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the text panel closed again",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "file": {
+            "path": "settings.json",
+            "expect": [
+              {
+                "pointer": "/reader/font_size",
+                "equals_saved": "size-number"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "during": "turn 3",
+      "when": {
+        "write": {}
+      },
+      "recover": [
+        {
+          "name": "open the book after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Quiet Harbour",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "continue after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "The Quiet Harbour"
+              }
+            }
+          }
+        },
+        {
+          "name": "see a page after the first",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "reader-page-line",
+              "args": {
+                "page": "#",
+                "total": "#"
+              }
+            },
+            "unlike": {
+              "page": "first-page-number"
+            },
+            "keep": {
+              "page": "page-after-fault"
+            }
+          }
+        },
+        {
+          "name": "see the place after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "reader-spoken-place",
+              "args": {
+                "pages": {
+                  "any": [
+                    {
+                      "id": "reader-spoken-page-of",
+                      "args": {
+                        "page": {
+                          "saved": "page-after-fault"
+                        },
+                        "total": "#"
+                      }
+                    },
+                    {
+                      "id": "reader-spoken-page-counting",
+                      "args": {
+                        "page": {
+                          "saved": "page-after-fault"
+                        }
+                      }
+                    },
+                    {
+                      "id": "reader-spoken-pages-of",
+                      "args": {
+                        "first": {
+                          "saved": "page-after-fault"
+                        },
+                        "last": "#",
+                        "total": "#"
+                      }
+                    },
+                    {
+                      "id": "reader-spoken-pages-counting",
+                      "args": {
+                        "first": {
+                          "saved": "page-after-fault"
+                        },
+                        "last": "#"
+                      }
+                    }
+                  ]
+                },
+                "percent": {
+                  "id": "shared-percent",
+                  "args": {
+                    "percent": "#"
+                  }
+                }
+              }
+            },
+            "keep": {
+              "percent": "percent-after-fault"
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent-after-fault"
+              }
+            ]
+          }
+        },
+        {
+          "file": {
+            "path": "settings.json",
+            "expect": [
+              {
+                "pointer": "/reader/font_size",
+                "equals_saved": "size-number"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

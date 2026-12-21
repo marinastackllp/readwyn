@@ -1,0 +1,39 @@
++++
+title = "Rate and review a book · Readwyn Help"
+description = "Give a book stars and write what you thought of it. The review saves as you type, and the rating goes to one read of the book."
+weight = 30
+[extra]
+heading = "Rate and review a book"
+area = "book-page"
++++
+
+Give a book a rating and a review when you want to remember what you thought of it.
+
+1. Open the page of the book, and click the tab "Review". You can also click the stars next to "your rating".
+2. Click a star to give that many stars. For a half star, ⌥-click on a Mac, Alt-click on Windows and Linux.
+3. Type in "Your review". Readwyn saves the review about a second after you stop typing.
+4. If the review tells the story, turn on "Contains spoilers".
+5. To take the rating away, click "Clear rating".
+
+{{<plate screen="book-review" alt="The Review tab: four stars, Clear rating, the line about the read that the rating rates, the review, Saved as you type, and Contains spoilers." caption="The Review tab. The line under the stars says which read gets the rating." system="help" w={1280} h={800} />}}
+
+## Which read gets the rating
+
+Readwyn keeps a rating for each finished read of a book. The line under the stars says which read your rating goes to:
+
+- "Also the rating of your read finished 30 May 2019." The book is finished ("Read"), and the rating is also the rating of its last read.
+- "The read that you finish next gets this rating too." You read the book again, or the book is back on "Next up", "To read", or no status. The rating goes to the read that you finish next.
+
+Earlier reads keep their own ratings. A read that ends with "Did not finish" has no rating. The reading history on the tab "Overview" shows the rating of each finished read.
+
+## If the rating does not save
+
+The stars change as soon as you click. If the library cannot keep the rating, for example because the other computer whose libraries you use now gives this computer only the "Guest" level, the stars go back, and a message says why: "The rating of Middlemarch was not saved." with the reason. The same happens to a status, a shelf, and the progress.
+
+## There is no "Save" button
+
+The tab says "Saved as you type" and counts the words. The review goes to the book that you typed it for, also if you switch to another library before it saves.
+
+## A reading service
+
+If you connected a reading service, for example Goodreads, the review goes there with the next sync. The tab says so under the review. See [Sync your reading with Goodreads](@/help/sync-your-reading-with-goodreads.md).

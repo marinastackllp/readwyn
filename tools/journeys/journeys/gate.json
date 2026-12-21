@@ -1,0 +1,446 @@
+{
+  "id": "gate",
+  "about": "The journey of the gate of each landing: start with an empty library, add one book through the open dialog, open it, turn 3 pages, quit, start again, and continue on the same page. The book, its place, and its files are saved.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 6,
+      "paragraphs": 24
+    }
+  ],
+  "steps": [
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the introduction closed",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "add books",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-add-books"
+        }
+      }
+    },
+    {
+      "name": "choose the book",
+      "open_file": {
+        "file": "the-quiet-harbour.epub"
+      }
+    },
+    {
+      "name": "see 1 book",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 1",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 1",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 2",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 2",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 3",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 3",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "see the place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Quiet Harbour"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/time_left",
+                "present": true
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "see 1 book after the start",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the book again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "continue reading",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-continue-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the same page",
+      "see": {
+        "role": "button",
+        "name": {
+          "saved": "page"
+        }
+      }
+    },
+    {
+      "name": "see the same place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": {
+                  "saved": "percent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ]
+}

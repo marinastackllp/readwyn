@@ -1,0 +1,11 @@
+Readwyn needs no account and no sign-in.
+
+To try it: drag an EPUB, MOBI, PDF, or CBZ file onto the window, or choose Add books. Click a book, then Read.
+
+Downloads: dictionaries, voices, and artwork for some features are optional data files. Readwyn never downloads executable code.
+
+Background server: Settings > Other devices has the switch "Readwyn server". It is off by default. When the user turns it on, the user's paired devices can open the libraries, and Readwyn registers a login item so that this works while the window is closed. Turning the switch off removes the login item.
+
+E-readers: Readwyn syncs a Kobo or a Kindle that is connected over USB. The first time, Readwyn asks the user to select the device in a Finder dialog.
+
+Readwyn has no analytics and no tracking.

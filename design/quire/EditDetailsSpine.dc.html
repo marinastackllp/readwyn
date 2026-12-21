@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit details · spine in the 3D library</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.idr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.idr span:first-child{color:var(--ink-2);width:70px;flex:none}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+/* The preview of the spine image: 100 px high, as wide as the image at that height. */
+.spn{height:100px;border-radius:2px;overflow:hidden;background:var(--cover-blank);box-shadow:var(--sh-cover);flex:none}
+.spn img{width:100%;height:100%;display:block}
+/* The column of the cover is taller than the body: it keeps the size of each part, as the scrolled body of the app does. */
+.cvc > *{flex:none}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+  <div class="main" aria-hidden="true" style="max-height: 880px; overflow: hidden;">
+    <div class="tb" style="padding-left: 20px;">
+      <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+    </div>
+
+    <div style="padding: 20px 40px 48px; display: flex; flex-wrap: wrap; gap: 44px; align-items: flex-start;">
+      <div style="flex: 0 1 240px; min-width: 180px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"></div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 7px;"><span class="live"></span>On Kobo Clara 2E</span>
+      </div>
+      <div style="flex: 1 1 480px; min-width: 0; max-width: 720px; display: flex; flex-direction: column;">
+        <h1 class="btitle" style="margin: 4px 0 0; font-size: 42px; line-height: 48px;">Middlemarch (Norton Critical Edition)</h1>
+        <span style="margin-top: 6px; font-size: 16px; line-height: 22px; font-weight: 500; color: var(--accent-ink);">George Eliot</span>
+        <span class="sm muted tnum" style="margin-top: 6px;">1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB 3</span>
+        <div style="margin-top: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-primary btn-lg" href="Reader.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Continue reading</a>
+          <button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;">Status: Reading<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+          <a class="btn btn-lg" href="EditDetails.dc.html" style="font-size: 13.5px; font-weight: 500;">Edit details</a>
+          <button class="btn btn-lg btn-ic" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+        </div>
+        <div class="well" style="margin-top: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px;">
+          <div class="bar" style="height: 6px; border-radius: 3px;"><i style="width: 22%;"></i></div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 16px; align-items: end;">
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">22%</b><span class="sm muted">read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">~p. 196</b><span class="sm muted">of 880</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">7 h 40 min</b><span class="sm muted">time read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">about 27 h</b><span class="sm muted">left</span></div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end;"><b class="star" style="font-size: 18px; line-height: 26px;">★★★★<span class="e">★</span></b><span class="sm muted">your rating</span></div>
+          </div>
+        </div>
+        <nav class="tabs" style="margin-top: 28px;" aria-label="Book sections">
+          <a class="tab on" href="Book.dc.html">Overview</a><a class="tab" href="BookHighlights.dc.html">Highlights <span class="n">14</span></a><a class="tab" href="BookReview.dc.html">Review</a><a class="tab" href="BookDetails.dc.html">Details</a><a class="tab" href="BookAccessibility.dc.html">Accessibility</a>
+        </nav>
+
+        <p class="serif" style="margin: 20px 0 0; font-size: 16.5px; line-height: 28px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</p>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 10px;">
+          <span class="h3">Shelves</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="chip" href="LibraryFilter.dc.html">Favourites</a><a class="chip" href="LibraryFilter.dc.html">Book club</a>
+            <button class="chip add"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf</button>
+          </div>
+        </div>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column;">
+          <span class="h3" style="padding-bottom: 8px;">Reading history</span>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none;"></span><span>Reading now</span><span class="grow"></span><span class="sm muted tnum">Since 2 Oct 2026</span></div>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ctrl-line); flex: none;"></span><span>Finished</span><span class="grow"></span><span class="sm muted tnum">12 Mar – 30 May 2019 · <span class="star">★★★★</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" style="padding-top: 32px;">
+    <div class="sheet" style="width: 840px; overflow: visible; position: relative;" role="dialog" aria-modal="true" aria-label="Edit details">
+      <div class="sh-h" style="border-radius: 14px 14px 0 0;">
+        <div class="tx"><span class="sm muted">Middlemarch (Norton Critical Edition) · George Eliot</span><span class="sh-t">Edit details</span></div>
+        <a class="btn" href="EditDetailsFetched.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>Fetch details</a>
+      </div>
+      <div style="display: flex; gap: 28px; padding: 20px 24px; max-height: 560px; overflow: hidden;">
+        <div class="cvc" style="width: 170px; flex: none; display: flex; flex-direction: column; gap: 12px; margin-top: -466px;">
+          <div class="cover" style="flex: none;"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Current cover"></div>
+          <button class="btn btn-sm" style="width: 100%;">Change cover<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+        </div>
+
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; margin-top: -466px;">
+          <div class="fld"><span class="lbl"><span class="cd"></span>Title<span class="was">Was <s class="old">Middlemarch (Norton Critical Edition)</s><a>Undo</a></span></span><div class="inp chg">Middlemarch</div></div>
+          <div class="fld"><span class="lbl">Authors</span><div class="inp"><span class="tok">George Eliot<i aria-label="Remove George Eliot">×</i></span><span class="muted sm">Add author</span></div></div>
+          <div class="g2"><div class="fld"><span class="lbl">Series</span><div class="inp ph">Not set</div></div><div class="fld"><span class="lbl">Number in series</span><div class="inp ph">–</div></div></div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Genres</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">Classics<i>×</i></span><span class="tok">Fiction<i>×</i></span><span class="tok">Historical fiction<i>×</i></span></div></div>
+            <div class="fld"><span class="lbl">Tags</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">book club<i>×</i></span><span class="muted sm">Add tag</span></div></div>
+          </div>
+          <div class="fld"><span class="lbl">Description</span><div class="inp area serif" style="font-size: 14.5px; line-height: 23px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</div></div>
+          <div style="height: 1px; background: var(--line); flex: none;"></div>
+          <!-- "More details" is open, at the end of the scroll: the spine and the identifiers are side by side under the section (EditDetails.dc.html). -->
+          <div style="display: flex; margin-left: -10px;"><button class="btn btn-sm btn-plain" aria-expanded="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>More details</button></div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Publisher</span><div class="inp">W. W. Norton</div></div>
+            <div class="fld"><span class="lbl"><span class="cd"></span>Published<span class="was">Was <s class="old">2000</s><a>Undo</a></span></span><div class="inp chg tnum">1871</div></div>
+          </div>
+          <div class="g2">
+            <div class="fld"><span class="lbl">Language</span><button class="inp sel">English<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+            <div class="fld"><span class="lbl">Pages<span class="was">From the word count</span></span><div class="inp tnum">~880</div></div>
+          </div>
+          <div class="fld"><span class="lbl">Voice</span><button class="inp sel">Heart<span class="sm muted" style="margin-left: 8px;">Automatic · from Settings</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="was">Reads the book aloud and speaks looked-up words.</span></div>
+          <div class="fld"><span class="lbl">Section in the 3D library</span><button class="inp sel">Automatic (Literary fiction)<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+          <div class="g2" style="align-items: start;">
+            <div style="display: flex; gap: 12px;">
+              <div class="spn" style="width: 20px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent), var(--sh-cover);"><img src="data:image/png;base64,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" alt="New spine"></div>
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+                <span class="lbl" style="margin-bottom: 2px;">Spine</span>
+                <span class="sm" style="color: var(--ink);">Chosen image</span>
+                <span class="was" style="margin-top: 4px;"><span class="cd" style="width: 6px; height: 6px; border-radius: 50%; background: var(--accent);"></span>New spine<a>Undo</a></span>
+                <span class="grow"></span>
+                <button class="btn btn-sm" style="width: 100%; border-color: var(--ink-2); background: var(--press);" aria-expanded="true">Change spine<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column;">
+              <span class="lbl" style="margin-bottom: 4px;">Identifiers</span>
+              <div class="idr"><span>ISBN</span><span class="tnum">9780393974591</span></div>
+              <div class="idr"><span>Goodreads</span><span class="tnum">19089</span></div>
+              <div class="idr" style="border-bottom: 1px solid var(--line);"><span>calibre</span><span class="tnum">1207</span></div>
+              <button class="btn btn-sm btn-link" style="align-self: flex-start; margin: 6px 0 0 -6px;">Add identifier</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- The open Change spine menu hangs from the sheet, 34 px under the top of the button. "Use the spine in the book file" shows only if the book file has a spine image; "Remove spine" only if the book has a spine image. -->
+      <div class="menu grows" style="position: absolute; left: 254px; top: 565px; width: 260px; z-index: 6;" role="menu">
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.2"/><circle cx="6" cy="6.5" r="1.2"/><path d="M13.5 11l-3.5-3.5L3 13"/></svg>Choose an image…</button>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="8" height="11" rx="1.2"/><path d="M6.5 2h3v2h-3z"/></svg>Paste image</button>
+        <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></svg>Use the spine in the book file</button>
+        <div class="msep"></div>
+        <button class="mi danger" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg>Remove spine</button>
+      </div>
+      <div class="sh-f" style="border-radius: 0 0 14px 14px;">
+        <span class="sm muted"><b style="color: var(--ink); font-weight: 600;">3 changes.</b> Your Kobo keeps the old details until you send the book again.</span>
+        <span class="grow"></span>
+        <a class="btn" href="Book.dc.html">Cancel</a>
+        <a class="btn btn-primary" href="Book.dc.html">Save 3 changes</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

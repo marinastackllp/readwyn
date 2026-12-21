@@ -1,0 +1,715 @@
+{
+  "id": "comic-pdf",
+  "about": "Read a CBZ comic and a PDF: turn pages, zoom the comic, see the PDF pages side by side in a wide window, quit, and continue each book at its place.",
+  "books": [
+    {
+      "file": "lanterns.cbz",
+      "format": "cbz",
+      "title": "Lanterns",
+      "author": "Ada Pike",
+      "chapters": 12
+    },
+    {
+      "file": "field-notes.pdf",
+      "format": "pdf",
+      "title": "Field Notes",
+      "author": "Ola Berg",
+      "chapters": 4,
+      "paragraphs": 10
+    }
+  ],
+  "steps": [
+    {
+      "name": "add Lanterns",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/lanterns.cbz"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Field Notes",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/field-notes.pdf"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open Lanterns",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Lanterns",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read Lanterns",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "Lanterns"
+          }
+        }
+      }
+    },
+    {
+      "name": "see page 1 of the comic",
+      "see": {
+        "role": "image",
+        "name": {
+          "id": "comic-page-spoken",
+          "args": {
+            "page": "#"
+          }
+        },
+        "nth": 1,
+        "keep": {
+          "page": "comic-page-0"
+        }
+      }
+    },
+    {
+      "name": "turn the comic page 1",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next comic page 1",
+      "see": {
+        "role": "image",
+        "name": {
+          "id": "comic-page-spoken",
+          "args": {
+            "page": "#"
+          }
+        },
+        "nth": 1,
+        "unlike": {
+          "page": "comic-page-0"
+        },
+        "keep": {
+          "page": "comic-page-1"
+        }
+      }
+    },
+    {
+      "name": "turn the comic page 2",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next comic page 2",
+      "see": {
+        "role": "image",
+        "name": {
+          "id": "comic-page-spoken",
+          "args": {
+            "page": "#"
+          }
+        },
+        "nth": 1,
+        "unlike": {
+          "page": "comic-page-1"
+        },
+        "keep": {
+          "page": "comic-page-2"
+        }
+      }
+    },
+    {
+      "name": "turn the comic page 3",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next comic page 3",
+      "see": {
+        "role": "image",
+        "name": {
+          "id": "comic-page-spoken",
+          "args": {
+            "page": "#"
+          }
+        },
+        "nth": 1,
+        "unlike": {
+          "page": "comic-page-2"
+        },
+        "keep": {
+          "page": "comic-page"
+        }
+      }
+    },
+    {
+      "name": "see the place in the comic",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "comic-page"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "comic-page"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "comic-percent"
+        }
+      }
+    },
+    {
+      "name": "zoom in",
+      "key": {
+        "keys": "primary-="
+      }
+    },
+    {
+      "name": "see the zoom",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "shared-percent",
+          "args": {
+            "percent": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "back to fit",
+      "key": {
+        "keys": "primary-0"
+      }
+    },
+    {
+      "name": "see the zoom gone",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "shared-percent",
+          "args": {
+            "percent": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "close the comic",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "comic-back-spoken",
+          "args": {
+            "title": "Lanterns"
+          }
+        }
+      }
+    },
+    {
+      "name": "back to the library from the comic",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-back-library-spoken"
+        }
+      }
+    },
+    {
+      "name": "open Field Notes",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Field Notes",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read Field Notes",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "Field Notes"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page of the PDF",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "pdf-first-page"
+        }
+      }
+    },
+    {
+      "name": "turn the PDF page",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next page of the PDF",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "pdf-first-page"
+        },
+        "keep": {
+          "page": "pdf-page"
+        }
+      }
+    },
+    {
+      "name": "see the place of the PDF",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "pdf-page"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "pdf-page"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "pdf-percent"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "comic-percent"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "pdf-percent"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open Lanterns again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Lanterns",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "continue Lanterns",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-continue-spoken",
+          "args": {
+            "title": "Lanterns"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the same comic page",
+      "see": {
+        "role": "image",
+        "name": {
+          "id": "comic-page-spoken",
+          "args": {
+            "page": {
+              "saved": "comic-page"
+            }
+          }
+        },
+        "nth": 1
+      }
+    },
+    {
+      "name": "see the same place in the comic",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "comic-page"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "comic-page"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": {
+                  "saved": "comic-percent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "close the comic again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "comic-back-spoken",
+          "args": {
+            "title": "Lanterns"
+          }
+        }
+      }
+    },
+    {
+      "name": "back to the library again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-back-library-spoken"
+        }
+      }
+    },
+    {
+      "name": "open Field Notes again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Field Notes",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "continue Field Notes",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-continue-spoken",
+          "args": {
+            "title": "Field Notes"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the same PDF page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": {
+              "saved": "pdf-page"
+            },
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "comic-percent"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "pdf-percent"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "during": "turn the comic page 3",
+      "when": {
+        "write": {}
+      },
+      "recover": [
+        {
+          "name": "open Lanterns after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "Lanterns",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "continue Lanterns after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "Lanterns"
+              }
+            }
+          }
+        },
+        {
+          "name": "see a comic page after the fault",
+          "see": {
+            "role": "image",
+            "name": {
+              "id": "comic-page-spoken",
+              "args": {
+                "page": "#"
+              }
+            },
+            "nth": 1,
+            "keep": {
+              "page": "comic-page-after-fault"
+            }
+          }
+        },
+        {
+          "name": "see the place after the fault",
+          "see": {
+            "role": "status",
+            "name": {
+              "id": "reader-spoken-place",
+              "args": {
+                "pages": {
+                  "any": [
+                    {
+                      "id": "reader-spoken-page-of",
+                      "args": {
+                        "page": {
+                          "saved": "comic-page-after-fault"
+                        },
+                        "total": "#"
+                      }
+                    },
+                    {
+                      "id": "reader-spoken-pages-of",
+                      "args": {
+                        "first": {
+                          "saved": "comic-page-after-fault"
+                        },
+                        "last": "#",
+                        "total": "#"
+                      }
+                    }
+                  ]
+                },
+                "percent": {
+                  "id": "shared-percent",
+                  "args": {
+                    "percent": "#"
+                  }
+                }
+              }
+            },
+            "keep": {
+              "percent": "comic-percent-after-fault"
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "comic-percent-after-fault"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

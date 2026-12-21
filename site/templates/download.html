@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Literata-Regular,Literata-Medium,Literata-Italic" />}}{% endblock fonts %}
+{%- block head -%}{%- set v = get_env(name="READWYN_VERSION") -%}
+{{<head title={"Download Readwyn " ~ v ~ " for Mac, Windows, and Linux"} description={"Get Readwyn " ~ v ~ " from the Mac App Store, or download the deb and rpm packages for Linux and for the headless server. Readwyn for Windows is coming to the Microsoft Store."} url={current_url} share="linux-library" share_alt="The library of Readwyn on Linux" />}}
+{%- endblock head -%}
+{% block skip %}<a class="skip" href="#parts">Skip to the downloads</a>{% endblock skip %}
+{% block main %}
+{%- set v = get_env(name="READWYN_VERSION") -%}
+<section class="title-page dl-title" aria-labelledby="title">
+<div class="lockup-hero">
+{{<lockup w={216} h={46} />}}
+</div>
+<p class="label">Version <span class="num">{{ v }}</span></p>
+<h1 id="title">Download Readwyn</h1>
+</section>
+
+<section class="editions" id="parts" aria-labelledby="parts-h">
+<h2 class="vh" id="parts-h">Downloads</h2>
+<article class="card" id="mac" aria-labelledby="mac-h">
+<img class="card-icon" src="/brand/readwyn-cobalt-256.png" alt="The Readwyn app icon" width="256" height="256">
+<h2 id="mac-h">Readwyn for Mac</h2>
+<p class="card-meta">Version {{ v }} · macOS 12 or later · Apple silicon</p>
+{% if config.extra.mac_app_store %}<p class="card-text">Install it from the Mac App Store.</p>
+<a class="btn btn-primary" href="{{ config.extra.mac_app_store }}">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+Mac App Store</a>{% else %}<p class="btn soon">Not yet in the Mac App Store</p>{% endif %}
+</article>
+<article class="card" id="windows" aria-labelledby="windows-h">
+<img class="card-icon" src="/brand/readwyn-cobalt-256.png" alt="The Readwyn app icon" width="256" height="256">
+<h2 id="windows-h">Readwyn for Windows</h2>
+<p class="card-meta">Version {{ v }} · Windows 11, version 22H2 or later · x64</p>
+{% if config.extra.microsoft_store %}<p class="card-text">Install it from the Microsoft Store.</p>
+<a class="btn btn-primary" href="{{ config.extra.microsoft_store }}">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+Microsoft Store</a>{% else %}<p class="btn soon">Coming to the Microsoft Store</p>{% endif %}
+</article>
+<article class="card" aria-labelledby="ed-linux">
+<p class="card-formats" aria-hidden="true"><span>deb</span><span>rpm</span></p>
+<p class="card-title" id="ed-linux">Readwyn for Linux</p>
+<p class="card-meta">Version {{ v }} · x86_64 and arm64</p>
+<p class="card-text">Ubuntu 22.04 LTS or later, Debian 12 or later, and current Fedora releases.</p>
+<a class="btn" href="#linux">The packages</a>
+</article>
+<article class="card" aria-labelledby="ed-server">
+<p class="card-formats" aria-hidden="true"><span>deb</span><span>rpm</span><span>tar</span></p>
+<p class="card-title" id="ed-server">Readwyn server for Linux</p>
+<p class="card-meta">Version {{ v }} · x86_64 and arm64</p>
+<p class="card-text">Keeps your libraries on a machine without a display, such as a NAS or a home server.</p>
+<a class="btn" href="#server">The server packages</a>
+</article>
+</section>
+
+<section class="part" id="linux" aria-labelledby="linux-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="linux-h">Readwyn for Linux</h2>
+</header>
+<div class="text">
+<p class="drop"><span class="sc">Choose the package</span> for your system and your processor. The deb packages are for Ubuntu 22.04 LTS or later and Debian 12 or later. The rpm packages are for current Fedora releases.</p>
+</div>
+<div class="wide">
+<table class="files">
+<caption>The desktop app, version {{ v }}</caption>
+<thead>
+<tr><th scope="col">File</th><th scope="col">Format</th><th scope="col">Architecture</th><th scope="col"><span class="vh">Link</span></th></tr>
+</thead>
+<tbody>
+<tr class="grp"><th colspan="4" scope="rowgroup"><span class="g-fmt">deb</span> Ubuntu 22.04 LTS or later, Debian 12 or later</th></tr>
+<tr><td class="file">readwyn_{{ v }}-1_amd64.deb</td><td class="fmt">deb</td><td class="arch"><span class="tag">x86_64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn_{{ v }}-1_amd64.deb">Download<span class="vh"> readwyn_{{ v }}-1_amd64.deb</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+<tr><td class="file">readwyn_{{ v }}-1_arm64.deb</td><td class="fmt">deb</td><td class="arch"><span class="tag">arm64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn_{{ v }}-1_arm64.deb">Download<span class="vh"> readwyn_{{ v }}-1_arm64.deb</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+</tbody>
+<tbody>
+<tr class="grp"><th colspan="4" scope="rowgroup"><span class="g-fmt">rpm</span> Fedora</th></tr>
+<tr><td class="file">readwyn-{{ v }}-1.x86_64.rpm</td><td class="fmt">rpm</td><td class="arch"><span class="tag">x86_64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-{{ v }}-1.x86_64.rpm">Download<span class="vh"> readwyn-{{ v }}-1.x86_64.rpm</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+<tr><td class="file">readwyn-{{ v }}-1.aarch64.rpm</td><td class="fmt">rpm</td><td class="arch"><span class="tag">arm64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-{{ v }}-1.aarch64.rpm">Download<span class="vh"> readwyn-{{ v }}-1.aarch64.rpm</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+</tbody>
+</table>
+</div>
+<div class="wide">
+<h3>How to install</h3>
+<ol class="steps cols">
+<li>
+<p><span class="os">Ubuntu</span></p>
+<p>Double-click the <code>.deb</code> file. App Center installs it after a warning that the package does not come from App Center.</p>
+<p>App Center cannot install a new version over an installed one. To update, run:</p>
+<pre class="cmd"><code><span class="pr">$ </span>sudo apt install <span class="nw">./readwyn_{{ v }}-1_amd64.deb</span></code></pre>
+</li>
+<li>
+<p><span class="os">Debian 12</span></p>
+<p>On Debian 12, a double-click does not install a <code>.deb</code> file, so use this command for the first install too:</p>
+<pre class="cmd"><code><span class="pr">$ </span>sudo apt install <span class="nw">./readwyn_{{ v }}-1_amd64.deb</span></code></pre>
+</li>
+<li>
+<p><span class="os">Fedora</span></p>
+<p>Double-click the <code>.rpm</code> file, or run:</p>
+<pre class="cmd"><code><span class="pr">$ </span>sudo dnf install <span class="nw">./readwyn-{{ v }}-1.x86_64.rpm</span></code></pre>
+</li>
+</ol>
+<ul class="notes cols">
+<li>A new version installs over the old one and keeps your libraries and settings. Removing the package keeps them too.</li>
+<li>There is no apt or dnf repository, so a system update does not update Readwyn. The app checks readwyn.com once a day and shows a card when a new version is out.</li>
+<li>The 3D library needs a Vulkan driver, and hearing a word spoken needs speech-dispatcher. The package recommends both.</li>
+<li>The commands show the x86_64 file names. On arm64, use the name of the arm64 file.</li>
+</ul>
+</div>
+</section>
+
+<section class="part" id="server" aria-labelledby="server-h">
+<div class="orn" aria-hidden="true"><i></i></div>
+<header class="ch-head">
+<h2 id="server-h">Readwyn server for Linux</h2>
+</header>
+<div class="text">
+<p class="drop"><span class="sc">Run the server</span> on a machine without a display, such as a NAS or a home server, and keep your libraries there. The Readwyn app on a Mac, a Windows PC, or a Linux computer connects to it as it would to another computer.</p>
+</div>
+<div class="wide">
+<table class="files">
+<caption>The server, version {{ v }}</caption>
+<thead>
+<tr><th scope="col">File</th><th scope="col">Format</th><th scope="col">Architecture</th><th scope="col"><span class="vh">Link</span></th></tr>
+</thead>
+<tbody>
+<tr class="grp"><th colspan="4" scope="rowgroup"><span class="g-fmt">deb</span> Ubuntu and Debian</th></tr>
+<tr><td class="file">readwyn-server_{{ v }}-1_amd64.deb</td><td class="fmt">deb</td><td class="arch"><span class="tag">x86_64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server_{{ v }}-1_amd64.deb">Download<span class="vh"> readwyn-server_{{ v }}-1_amd64.deb</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+<tr><td class="file">readwyn-server_{{ v }}-1_arm64.deb</td><td class="fmt">deb</td><td class="arch"><span class="tag">arm64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server_{{ v }}-1_arm64.deb">Download<span class="vh"> readwyn-server_{{ v }}-1_arm64.deb</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+</tbody>
+<tbody>
+<tr class="grp"><th colspan="4" scope="rowgroup"><span class="g-fmt">rpm</span> Fedora</th></tr>
+<tr><td class="file">readwyn-server-{{ v }}-1.x86_64.rpm</td><td class="fmt">rpm</td><td class="arch"><span class="tag">x86_64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server-{{ v }}-1.x86_64.rpm">Download<span class="vh"> readwyn-server-{{ v }}-1.x86_64.rpm</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+<tr><td class="file">readwyn-server-{{ v }}-1.aarch64.rpm</td><td class="fmt">rpm</td><td class="arch"><span class="tag">arm64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server-{{ v }}-1.aarch64.rpm">Download<span class="vh"> readwyn-server-{{ v }}-1.aarch64.rpm</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+</tbody>
+<tbody>
+<tr class="grp"><th colspan="4" scope="rowgroup"><span class="g-fmt">tar</span> Other Linux systems</th></tr>
+<tr><td class="file">readwyn-server-{{ v }}-x86_64.tar.gz</td><td class="fmt">tar</td><td class="arch"><span class="tag">x86_64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server-{{ v }}-x86_64.tar.gz">Download<span class="vh"> readwyn-server-{{ v }}-x86_64.tar.gz</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+<tr><td class="file">readwyn-server-{{ v }}-aarch64.tar.gz</td><td class="fmt">tar</td><td class="arch"><span class="tag">arm64</span></td><td class="get">{% if config.extra.files_url %}<a href="{{ config.extra.files_url }}/readwyn-server-{{ v }}-aarch64.tar.gz">Download<span class="vh"> readwyn-server-{{ v }}-aarch64.tar.gz</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0-3.5-3.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>{% else %}<span class="soon">Not yet available</span>{% endif %}</td></tr>
+</tbody>
+</table>
+<p class="after-table">The tar file holds <code>ryn-server</code>, the systemd unit <code>readwyn-server@.service</code>, and a <code>README</code>.</p>
+</div>
+<div class="wide">
+<h3>Set it up</h3>
+<ol class="steps cols two">
+<li>
+<p><span class="os">Start the server</span></p>
+<p>Start the server for your user. It then starts with the system, even when nobody logs in. Replace USER with your user name:</p>
+<pre class="cmd"><code><span class="pr">$ </span>sudo systemctl enable --now <span class="nw">readwyn-server@USER</span></code></pre>
+</li>
+<li>
+<p><span class="os">Pair a device</span></p>
+<p>On the server, make a pairing code:</p>
+<pre class="cmd"><code><span class="pr">$ </span>ryn-server code</code></pre>
+<p>In Readwyn, open Settings › Other devices › Another device, and type the server’s address and the six digits.</p>
+</li>
+</ol>
+</div>
+</section>
+{% endblock main %}

@@ -1,0 +1,6 @@
+espeak-ng 1.52.0, under the GNU General Public License, version 3 (COPYING).
+Readwyn runs it as a separate program, without changes.
+Source: https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz
+SHA-256: bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23
+Build: the tool espeak-build of Readwyn compiles this source with clang,
+without audio output, MBROLA, and asynchronous speech.

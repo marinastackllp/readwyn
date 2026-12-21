@@ -1,0 +1,104 @@
+use super::*;
+
+#[test]
+fn authors_match_by_the_start_of_each_word() {
+    assert!(author_matches("Kalki Krishnamurthy", "Kal"));
+    assert!(author_matches("Kalki Krishnamurthy", "krish"));
+    assert!(author_matches("George Eliot", "Eliot, George"));
+    assert!(author_matches("பொன்னியின் செல்வன்", "செல்"));
+    assert!(!author_matches("George Eliot", "Geo Austen"));
+    assert!(!author_matches("George Eliot", "  "));
+}
+
+#[test]
+fn the_author_menu_lists_the_library_authors_then_a_new_author() {
+    let library = vec![
+        FacetValue {
+            value: "Kalki Krishnamurthy".into(),
+            count: 3,
+        },
+        FacetValue {
+            value: "Kalidasa".into(),
+            count: 1,
+        },
+        FacetValue {
+            value: "George Eliot".into(),
+            count: 5,
+        },
+    ];
+    let choices = author_choices(&library, &[], "Kal", 6);
+    assert_eq!(
+        choices,
+        [
+            AuthorChoice::Library {
+                name: "Kalki Krishnamurthy".into(),
+                books: 3
+            },
+            AuthorChoice::Library {
+                name: "Kalidasa".into(),
+                books: 1
+            },
+            AuthorChoice::New("Kal".into()),
+        ]
+    );
+    assert_eq!(
+        choices[0].second_line().as_deref(),
+        Some("3 books in this library")
+    );
+    assert_eq!(
+        choices[1].second_line().as_deref(),
+        Some("1 book in this library")
+    );
+    assert_eq!(choices[2].label(), "Add “Kal” as a new author");
+    assert_eq!(choices[2].second_line(), None);
+    // An author the book has is not offered again.
+    let chosen = ["Kalki Krishnamurthy".to_owned()];
+    assert_eq!(author_choices(&library, &chosen, "Kal", 6).len(), 2);
+    // A library author typed in full is not offered as a new author.
+    assert_eq!(
+        author_choices(&library, &[], "george eliot", 6),
+        [AuthorChoice::Library {
+            name: "George Eliot".into(),
+            books: 5
+        }]
+    );
+    assert!(author_choices(&library, &[], " ", 6).is_empty());
+}
+
+#[test]
+fn names_are_added_once() {
+    let mut list = vec!["Classics".to_owned()];
+    assert!(add_name(&mut list, " Fiction "));
+    assert!(!add_name(&mut list, "Classics"));
+    assert!(!add_name(&mut list, "  "));
+    assert_eq!(list, ["Classics", "Fiction"]);
+}
+
+#[test]
+fn identifiers_have_labels() {
+    assert_eq!(identifier_label("isbn"), "ISBN");
+    assert_eq!(identifier_label("goodreads"), "Goodreads");
+    // A fetch stores the work of an Open Library edition; the menu does not offer it.
+    assert_eq!(identifier_label("openlibrary_work"), "Open Library work");
+    assert!(IDENTIFIERS.iter().all(|(s, _)| *s != "openlibrary_work"));
+    assert_eq!(identifier_label("openlibrary"), "Open Library");
+    // The web address of a book (`dc:identifier` with the scheme "uri").
+    assert_eq!(identifier_label("uri"), "Web address");
+    assert!(IDENTIFIERS.iter().all(|(s, _)| *s != "uri"));
+    assert_eq!(identifier_label("doi"), "doi");
+}
+
+#[test]
+fn the_known_identifiers_show_first_and_the_uuid_does_not_show() {
+    let identifiers = BTreeMap::from([
+        ("uuid".to_owned(), "u".to_owned()),
+        ("doi".to_owned(), "d".to_owned()),
+        ("amazon".to_owned(), "a".to_owned()),
+        ("isbn".to_owned(), "i".to_owned()),
+    ]);
+    let shown: Vec<String> = shown_identifiers(&identifiers)
+        .into_iter()
+        .map(|(scheme, _)| scheme)
+        .collect();
+    assert_eq!(shown, ["isbn", "amazon", "doi"]);
+}

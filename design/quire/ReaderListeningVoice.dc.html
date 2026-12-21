@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · listening, the voice menu</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The word that is spoken: the accent wash, not a highlight colour and not stored. */
+.mk-say{background:var(--accent-wash);color:inherit;border-radius:2px;padding:1px 0;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* The player bar floats over the foot of the pages: it covers the page number, not the text. */
+.plr-at{position:absolute;left:0;right:0;bottom:70px;display:flex;justify-content:center;align-items:flex-end;padding:0 72px;z-index:4}
+.plr{display:flex;align-items:center;gap:4px;padding:6px 14px 6px 8px;border-radius:14px;background:var(--panel);box-shadow:var(--sh-pop);position:relative}
+.plr .pp{width:36px;height:36px;border-radius:50%;padding:0}
+/* The time left has a slot of its own width: a new text does not move the controls. */
+.plr .left{width:200px;flex:none;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
+.plr .spd{width:72px;justify-content:center}
+.plr .chip .chev{color:var(--icon)}
+.plr .menu .sub{margin-left:2px}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-pressed="true" title="Stop listening"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>Listen</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread">
+    <button class="turn" style="left: -56px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -56px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" aria-label="Page 195">
+      <div class="run">Middlemarch</div>
+      <div class="prose">
+        <p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above, and the red drapery which was being hung for Christmas spreading itself everywhere like a disease of the retina.</p>
+        <p>Not that this inward <span class="mk-say" aria-current="true">amazement</span> of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business. Nor can I suppose that when Mrs. Casaubon is discovered in a fit of weeping six weeks after her wedding, the situation will be regarded as tragic.</p>
+      </div>
+    </section>
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark> <mark class="mk-b">As it is, the quickest of us walk about well wadded with stupidity.</mark><svg class="nm" role="img" aria-label="Has a note" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg></p>
+        <p><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I have already used.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="plr-at">
+    <div class="plr" role="toolbar" aria-label="Listening">
+      <button class="btn btn-plain btn-ic" aria-label="Previous sentence" title="Previous sentence"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5v9" fill="none"/><path d="M12.5 3.8v8.4c0 .4-.4.6-.7.4L6.2 8.4c-.3-.2-.3-.6 0-.8l5.6-4.2c.3-.2.7 0 .7.4z" stroke="none"/></svg></button>
+      <button class="btn btn-primary btn-ic pp" aria-label="Pause" title="Pause · Space"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button>
+      <button class="btn btn-plain btn-ic" aria-label="Next sentence" title="Next sentence"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 3.5v9" fill="none"/><path d="M3.5 3.8v8.4c0 .4.4.6.7.4l5.6-4.2c.3-.2.3-.6 0-.8L4.2 3.4c-.3-.2-.7 0-.7.4z" stroke="none"/></svg></button>
+      <span class="vsep"></span>
+      <a class="chip tnum spd" href="ReaderListeningSpeed.dc.html" aria-label="Speed: 1×" title="Speed">1×<svg class="chev" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+      <span style="position: relative; display: inline-flex;">
+        <a class="chip" href="ReaderListening.dc.html" aria-expanded="true" aria-label="Voice: Heart, Natural" style="border-color: var(--ink-2); background: var(--press);">Heart · Natural<svg class="chev" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></a>
+        <div class="menu" style="position: absolute; left: 0; bottom: calc(100% + 8px); width: 248px; z-index: 5;" role="menu" aria-label="Voice">
+          <span class="mh">Natural</span>
+          <button class="mi" role="menuitemradio" aria-checked="true"><span>Heart</span><span class="sub">American</span><svg class="ck" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>Bella</span><span class="sub">American</span></button>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>Michael</span><span class="sub">American</span></button>
+          <button class="mi hl" role="menuitemradio" aria-checked="false"><span>Emma</span><span class="sub">British</span></button>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>George</span><span class="sub">British</span></button>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>Fable</span><span class="sub">British</span></button>
+          <div class="msep"></div>
+          <span class="mh">Standard</span>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>Cori</span><span class="sub">British</span></button>
+          <button class="mi" role="menuitemradio" aria-checked="false"><span>Jenny (Dioco)</span><span class="sub">British</span></button>
+          <div class="msep"></div>
+          <a class="mi" href="SettingsSpeak.dc.html" role="menuitem">Voices…</a>
+        </div>
+      </span>
+      <span class="vsep"></span>
+      <span class="left">14 min left in chapter</span>
+    </div>
+  </div>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="22" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 6%;"></span><span class="tick" style="left: 14%;"></span><span class="tick" style="left: 27%;"></span><span class="tick" style="left: 39%;"></span><span class="tick" style="left: 52%;"></span><span class="tick" style="left: 64%;"></span><span class="tick" style="left: 77%;"></span><span class="tick" style="left: 90%;"></span>
+      <i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 195 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><button class="btn btn-sm btn-plain" style="visibility: hidden; margin-right: -10px; font-weight: 400;" aria-hidden="true" tabindex="-1">p. 195 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+use super::*;
+use crate::reader::click::ClickTarget;
+use crate::reader::layout::tests::{FakeMeasure, paragraph, run};
+use crate::reader::layout::{LayoutConfig, Page, paginate};
+use ryn_api::{Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
+
+fn config() -> LayoutConfig {
+    // 10 px text: 5 px per character, 20 characters per line.
+    LayoutConfig {
+        width: 100.0,
+        height: 1000.0,
+        font_size: 10.0,
+        line_spacing: 1.5,
+        hyphenate: false,
+    }
+}
+
+fn target(chapter: u32, offset: u32, footnote: Option<&str>) -> LinkTarget {
+    LinkTarget {
+        chapter,
+        offset,
+        footnote: footnote.map(str::to_owned),
+        web: None,
+    }
+}
+
+/// A run of `text` from `start` that links to `link`.
+fn linked(text: &str, start: u32, link: LinkTarget) -> Inline {
+    let Inline::Text(run) = run(text, start) else {
+        unreachable!("`run` makes a text run");
+    };
+    Inline::Text(StyledRun {
+        link: Some(link.into()),
+        ..run
+    })
+}
+
+/// The first page of a chapter of one paragraph of `inlines`.
+fn page(inlines: Vec<Inline>) -> Page {
+    let chapter = RenderChapter {
+        length: 1000,
+        blocks: vec![RenderBlock::Text(TextBlock {
+            inlines,
+            ..paragraph("", 0)
+        })],
+        ..RenderChapter::default()
+    };
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    layout.pages[0].as_ref().clone()
+}
+
+#[test]
+fn a_page_gives_its_links_in_reading_order_with_their_text() {
+    // "Go to the lamp room and back.1"
+    let page = page(vec![
+        run("Go to ", 0),
+        linked("the lamp", 6, target(1, 40, None)),
+        run(" and back.", 14),
+        linked("1", 24, target(0, 900, Some("A note."))),
+    ]);
+    let links = page_links(&page);
+    let found: Vec<(&str, std::ops::Range<u32>, u32)> = links
+        .iter()
+        .map(|l| (l.text.as_str(), l.range.clone(), l.target.offset))
+        .collect();
+    assert_eq!(found, [("the lamp", 6..14, 40), ("1", 24..25, 900)]);
+    // Each link is on one line here: one box, as wide as its text.
+    assert_eq!(links[0].rects.len(), 1);
+    assert_eq!(links[0].rects[0].x, 30.0);
+    assert_eq!(links[0].rects[0].width, 40.0);
+}
+
+#[test]
+fn a_link_split_over_two_lines_is_one_link_with_a_box_on_each_line() {
+    // 20 characters a line: "the night watch" breaks after "night".
+    let page = page(vec![
+        run("Keeper to ", 0),
+        linked("the night watch", 10, target(0, 500, None)),
+        run(" again.", 25),
+    ]);
+    let links = page_links(&page);
+    assert_eq!(links.len(), 1, "{links:?}");
+    let link = &links[0];
+    assert_eq!(link.text, "the night watch");
+    assert_eq!(link.range, 10..25);
+    assert_eq!(link.rects.len(), 2);
+    assert!(link.rects[1].y > link.rects[0].y);
+}
+
+#[test]
+fn two_links_side_by_side_stay_two_links() {
+    let page = page(vec![
+        linked("one", 0, target(1, 0, None)),
+        run(" ", 3),
+        linked("two", 4, target(2, 0, None)),
+    ]);
+    let texts: Vec<String> = page_links(&page).into_iter().map(|l| l.text).collect();
+    assert_eq!(texts, ["one", "two"]);
+}
+
+#[test]
+fn return_on_a_footnote_reference_opens_its_note_at_the_reference() {
+    let page = page(vec![
+        run("Every morning", 0),
+        linked("1", 13, target(0, 900, Some("A note."))),
+    ]);
+    let links = page_links(&page);
+    match ClickTarget::of_link(&links[0], (100.0, 50.0)) {
+        ClickTarget::Footnote { link, label, at } => {
+            assert_eq!(link.footnote.as_deref(), Some("A note."));
+            assert_eq!(label, "1");
+            assert_eq!((at.x, at.y), (100.0 + 65.0, 50.0 + links[0].rects[0].y));
+        }
+        other => panic!("{other:?}"),
+    }
+    let page = self::page(vec![linked("the lamp", 0, target(1, 40, None))]);
+    assert_eq!(
+        ClickTarget::of_link(&page_links(&page)[0], (0.0, 0.0)),
+        ClickTarget::Link(target(1, 40, None))
+    );
+}
+
+/// A link that leaves the book: its address, and offset 0 (`LinkTarget::web`).
+fn web(address: &str) -> LinkTarget {
+    LinkTarget {
+        web: Some(address.to_owned()),
+        ..target(0, 0, None)
+    }
+}
+
+/// Two links that leave the book side by side, to the same address, are one link: one stop
+/// and one node, as a link that the lines split. Two links to other addresses stay two
+/// links, also side by side.
+#[test]
+fn adjacent_web_links_merge_only_with_the_same_address() {
+    let same = page(vec![
+        linked("Moby", 0, web("https://example.org/moby")),
+        linked(" Dick", 4, web("https://example.org/moby")),
+    ]);
+    let found: Vec<(String, std::ops::Range<u32>)> = page_links(&same)
+        .into_iter()
+        .map(|link| (link.text, link.range))
+        .collect();
+    assert_eq!(found, [("Moby Dick".to_owned(), 0..9)]);
+
+    let other = page(vec![
+        linked("Moby", 0, web("https://example.org/moby")),
+        linked(" Dick", 4, web("https://example.org/dick")),
+    ]);
+    let found: Vec<(String, std::ops::Range<u32>, Option<String>)> = page_links(&other)
+        .into_iter()
+        .map(|link| (link.text, link.range, link.target.web))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "Moby".to_owned(),
+                0..4,
+                Some("https://example.org/moby".to_owned())
+            ),
+            // The space is no part of the second link: the line gives it alone.
+            (
+                "Dick".to_owned(),
+                5..9,
+                Some("https://example.org/dick".to_owned())
+            ),
+        ]
+    );
+}

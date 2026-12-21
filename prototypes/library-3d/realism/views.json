@@ -1,0 +1,23 @@
+{
+ "_doc": "The fixed views of the realism checks (realism.mjs, README.md). Each view opens the page with its query, with hud=0 and dpr=1.5, in the Light and the Dark scheme. view=cam:x,y,z,yaw,pitch is a free camera (feet at y).",
+ "views": [
+  { "name": "nook-overview", "query": "scene=nook&books=150&view=overview" },
+  { "name": "nook-chair", "query": "scene=nook&books=150&view=chair" },
+  { "name": "nook-near", "query": "scene=nook&books=150&view=near" },
+  { "name": "home-overview", "query": "scene=home&books=600&view=overview" },
+  { "name": "home-chair", "query": "scene=home&books=600&view=chair" },
+  { "name": "home-near", "query": "scene=home&books=600&view=near" },
+  { "name": "gallery-overview", "query": "scene=gallery&books=3000&view=overview" },
+  { "name": "gallery-lounge", "query": "scene=gallery&books=3000&view=lounge" },
+  { "name": "gallery-table", "query": "scene=gallery&books=3000&view=table" },
+  { "name": "gallery-near", "query": "scene=gallery&books=3000&view=near" },
+  { "name": "hall-overview", "query": "scene=hall&books=10000&view=overview" },
+  { "name": "hall-inside", "query": "scene=hall&books=10000&view=inside" },
+  { "name": "hall-room", "query": "scene=hall&books=10000&view=room" },
+  { "name": "hall-near", "query": "scene=hall&books=10000&view=near" },
+  { "name": "hall-reading", "query": "scene=hall&books=10000&view=reading" },
+  { "name": "hall60k-upper", "query": "scene=hall&books=60000&view=upper" },
+  { "name": "hall60k-gallery", "query": "scene=hall&books=60000&view=gallery" },
+  { "name": "hall60k-stair", "query": "scene=hall&books=60000&view=stairfoot" }
+ ]
+}

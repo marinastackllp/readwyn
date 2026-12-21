@@ -1,0 +1,24 @@
+[package]
+name = "ryn-test-rules"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The check for deadlocks of the `parking_lot` locks (`deadlock`), for a test build only.
+deadlock = ["dep:parking_lot", "parking_lot/deadlock_detection"]
+
+[dependencies]
+parking_lot = { workspace = true, optional = true }
+
+[[bin]]
+name = "ryn-test-log"
+path = "src/main.rs"
+
+[[bin]]
+name = "ryn-private-files"
+path = "src/private_files.rs"
+
+[lints]
+workspace = true

@@ -1,0 +1,147 @@
+# The sample library of the live screens of the landing page and the features page
+# (site/templates/live.html). Public-domain books only. Each cover is drawn in CSS from
+# `p` (the pattern 1-6), `bg` (the ground), and `fg` (the ink): no picture of a real cover.
+# `bar` is the reading state under the cover: a percent, "read", "next", "dnf", or "none".
+
+[[books]]
+t = "Middlemarch"
+a = "George Eliot"
+p = 1
+bg = "#1f4d3a"
+fg = "#e2c26e"
+bar = "22"
+dev = true
+
+[[books]]
+t = "Moby-Dick"
+a = "Herman Melville"
+p = 3
+bg = "#0e3b52"
+fg = "#f2e6c9"
+bar = "62"
+
+[[books]]
+t = "The Odyssey"
+a = "Homer"
+p = 6
+bg = "#c4622d"
+fg = "#1d1a17"
+bar = "41"
+
+[[books]]
+t = "Persuasion"
+a = "Jane Austen"
+p = 5
+bg = "#2b3a67"
+fg = "#f0b6bc"
+bar = "next"
+
+[[books]]
+t = "Jane Eyre"
+a = "Charlotte Brontë"
+p = 2
+bg = "#5a1f2c"
+fg = "#f4ead8"
+bar = "read"
+
+[[books]]
+t = "Frankenstein"
+a = "Mary Shelley"
+p = 4
+bg = "#17181c"
+fg = "#a6d86e"
+bar = "dnf"
+
+[[books]]
+t = "Walden"
+a = "Henry David Thoreau"
+p = 0
+bar = "none"
+
+[[books]]
+t = "Pride and Prejudice"
+a = "Jane Austen"
+p = 1
+bg = "#8c2f39"
+fg = "#f6dcc6"
+bar = "read"
+
+[[books]]
+t = "Dracula"
+a = "Bram Stoker"
+p = 2
+bg = "#121214"
+fg = "#d4203a"
+bar = "read"
+
+[[books]]
+t = "Wuthering Heights"
+a = "Emily Brontë"
+p = 4
+bg = "#4a5a70"
+fg = "#e3e8ee"
+bar = "none"
+
+[[books]]
+t = "Anna Karenina"
+a = "Leo Tolstoy"
+p = 6
+bg = "#6e1530"
+fg = "#f3cfa8"
+bar = "read"
+
+[[books]]
+t = "The Time Machine"
+a = "H. G. Wells"
+p = 3
+bg = "#e9c46a"
+fg = "#1f3b47"
+bar = "read"
+
+[[books]]
+t = "Emma"
+a = "Jane Austen"
+p = 5
+bg = "#f3e3cf"
+fg = "#7b3f2a"
+bar = "next"
+
+[[books]]
+t = "Great Expectations"
+a = "Charles Dickens"
+p = 1
+bg = "#26323f"
+fg = "#e7b85b"
+bar = "read"
+
+[[books]]
+t = "Little Women"
+a = "Louisa May Alcott"
+p = 6
+bg = "#e7d3c2"
+fg = "#5b3a6b"
+bar = "none"
+
+[[books]]
+t = "Treasure Island"
+a = "Robert Louis Stevenson"
+p = 3
+bg = "#2f6b5e"
+fg = "#f5d58a"
+bar = "read"
+
+[[books]]
+t = "Dubliners"
+a = "James Joyce"
+p = 2
+bg = "#1d4e89"
+fg = "#f1efe8"
+bar = "none"
+
+[[books]]
+t = "Anne of Green Gables"
+a = "L. M. Montgomery"
+p = 5
+bg = "#d9653b"
+fg = "#fbeede"
+bar = "none"

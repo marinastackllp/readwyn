@@ -1,0 +1,29 @@
+[package]
+name = "ryn-importer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-text.workspace = true
+ryn-api.workspace = true
+# The check of a cover image (`checked_image_extension`).
+ryn-formats.workspace = true
+ryn-parse.workspace = true
+ryn-store.workspace = true
+# The authorizer that reads no generated column of `metadata.db` (`docs/security.md`).
+rusqlite = { workspace = true, features = ["hooks"] }
+serde_json.workspace = true
+thiserror.workspace = true
+# A name of the calibre library in its other Unicode form (a library copied from a Mac).
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+ryn-fixtures.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · One page, light, a footnote from the keyboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<!-- The footnote of ReaderLight.dc.html, opened with Return on its reference (docs/ui/accessibility.md, "Links and footnotes").
+ It is a dialog "Note 1" with the focus on its note: the note has the ring of FocusRing.dc.html with square corners, and a
+ screen reader reads it at once. Tab goes between the note and "Go to the note" and stays in the dialog. Escape closes it,
+ and the focus goes back to the reference "1", with its ring. "Go to the note" shows the note where the chapter prints it, after
+ its last paragraph (ReaderFootnoteEnd.dc.html). -->
+<div class="rd-win light">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain btn-ic" href="ReaderContents.dc.html" aria-label="Contents" title="Contents"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderFind.dc.html" aria-label="Find" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderTextSimple.dc.html" aria-label="Text and layout" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span></a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread one" style="margin: 0 64px 4px; padding: 40px 72px 20px;">
+    <button class="turn" style="left: -52px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -52px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" style="max-width: 560px;" aria-label="Page 193">
+      <div class="run">&#160;</div>
+      <div class="prose">
+        <h2>Chapter XX</h2>
+        <p class="carry" style="position: relative;">Two hours later, Dorothea was seated in an inner room or boudoir of a handsome apartment in the Via Sistina. I am sorry to add that she was sobbing bitterly, with such abandonment to this relief of an oppressed heart as a woman habitually controlled by pride on her own account and thoughtfulness for others will sometimes allow herself when she feels securely alone.<span class="fn" role="link" aria-label="Note 1">1</span>
+          <span class="pop" style="position: absolute; right: 0; top: 100%; margin-top: 8px; width: 340px; padding: 14px 16px; z-index: 4; text-indent: 0; text-align: left; font-family: Literata, Georgia, serif; font-size: 14.5px; line-height: 23px; color: var(--ink); display: flex; flex-direction: column; gap: 8px; hyphens: none;" role="dialog" aria-modal="true" aria-label="Note 1">
+            <span style="font-family: Geist, sans-serif; font-size: 12px; font-weight: 600; color: var(--ink-2);">Note 1</span>
+            <span class="focus-ring" tabindex="-1">The Via Sistina runs from the top of the Spanish Steps in Rome. The Casaubons spend their wedding journey in the city.</span>
+            <a class="btn btn-sm btn-link" href="ReaderFootnoteEnd.dc.html" style="align-self: flex-start; font-family: Geist, sans-serif; margin-left: -6px;">Go to the note</a>
+          </span>
+        </p>
+        <p>And Mr. Casaubon was certain to remain away for some time at the Vatican.</p>
+      </div>
+      <div class="folio">193</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span></div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 193 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>14 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

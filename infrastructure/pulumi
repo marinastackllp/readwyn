@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Runs pulumi with the Pulumi Cloud account of Readwyn, not with the login of the computer
+# (docs/website/site.md, "Hosting"): the stack prod is in a Pulumi Cloud account of its own
+# for Readwyn, not in the account that the computer is logged in to (the account of the
+# owner's employer). It stops if the keychain has no token. The access token is in the login keychain under the service
+# readwyn-pulumi; store it once with:
+#
+#   security add-generic-password -U -s readwyn-pulumi -a "$USER" -w
+#
+# Run it from a project folder (`../pulumi up`) or with -C (`infrastructure/pulumi -C
+# infrastructure/landing-page up`). The arguments go to pulumi unchanged.
+#
+# The stack file infrastructure/landing-page/Pulumi.prod.yaml is not in this repository: it
+# holds the ID of the Cloudflare account and the encrypted API token. It is in the clone of
+# the private repository (docs/build-and-test.md, "The private files"): the folder
+# readwyn-private beside the main checkout. Before pulumi runs, this script makes a symbolic
+# link to that file in the project folder. Git ignores the link. pulumi reads and writes
+# through the link, so `pulumi config set` changes the file of the clone: commit and push the
+# change there. The script does not use the read-only copy of the private files
+# (`tools/private-files path`), because a change of that copy is lost.
+set -euo pipefail
+
+if ! token="$(security find-generic-password -s readwyn-pulumi -w 2>/dev/null)" || [[ -z "$token" ]]; then
+    echo "infrastructure/pulumi: no token of the Readwyn Pulumi account in the keychain (service readwyn-pulumi)." >&2
+    echo "Store it with: security add-generic-password -U -s readwyn-pulumi -a \"\$USER\" -w" >&2
+    exit 1
+fi
+# PULUMI_ACCESS_TOKEN wins over the stored login, so the stacks of another account are
+# never touched from here.
+export PULUMI_ACCESS_TOKEN="$token"
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+stack=landing-page/Pulumi.prod.yaml
+# The common git folder is `<main checkout>/.git`, also in a worktree.
+common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
+private="$(dirname "$(dirname "$common")")/readwyn-private"
+if [[ ! -f "$private/infrastructure/$stack" ]]; then
+    echo "infrastructure/pulumi: no stack file $private/infrastructure/$stack." >&2
+    echo "Clone the private repository to $private (tools/private-files fetch makes the clone)." >&2
+    echo "For a new stack, make an empty file at that path first." >&2
+    exit 1
+fi
+if [[ -e "$here/$stack" && ! -L "$here/$stack" ]]; then
+    echo "infrastructure/pulumi: infrastructure/$stack is a file, not a link to the private repository." >&2
+    echo "Move its content to $private/infrastructure/$stack, and delete the file." >&2
+    exit 1
+fi
+ln -sfn "$private/infrastructure/$stack" "$here/$stack"
+exec pulumi "$@"

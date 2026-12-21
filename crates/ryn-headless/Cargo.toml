@@ -1,0 +1,59 @@
+[package]
+name = "ryn-headless"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ryn-server"
+path = "src/main.rs"
+
+[dependencies]
+ryn-api.workspace = true
+ryn-client.workspace = true
+ryn-core.workspace = true
+ryn-text.workspace = true
+ryn-server.workspace = true
+ryn-store.workspace = true
+
+# The packages of the headless server (`tools/make-linux-packages`, docs/engine/server.md, "The
+# headless server"). The tools write the scripts of the packages with the functions of
+# `linux/server/units.sh` into `target/linux-packages/server-scripts`.
+[package.metadata.deb]
+name = "readwyn-server"
+maintainer = "Readwyn <packages@readwyn.com>"
+copyright = "2026, Marina Stack LLP"
+extended-description = "It holds the libraries of a user and serves the Readwyn apps and the reader apps (OPDS) of the home network, without a display."
+section = "net"
+priority = "optional"
+depends = "libc6 (>= 2.35)"
+maintainer-scripts = "../../target/linux-packages/server-scripts/deb"
+assets = [
+    ["target/release/ryn-server", "usr/bin/", "755"],
+    ["../../linux/server/readwyn-server@.service", "usr/lib/systemd/system/", "644"],
+    ["../../linux/server/README", "usr/share/doc/readwyn-server/README", "644"],
+    ["../../LICENSE", "usr/share/doc/readwyn-server/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "readwyn-server"
+summary = "The headless Readwyn server"
+license = "GPL-3.0-only"
+# The C library is the only requirement (below); this Mac has no `ldd` to find more.
+auto-req = "no"
+post_install_script = "../../target/linux-packages/server-scripts/rpm/post"
+pre_uninstall_script = "../../target/linux-packages/server-scripts/rpm/preun"
+post_uninstall_script = "../../target/linux-packages/server-scripts/rpm/postun"
+assets = [
+    { source = "target/release/ryn-server", dest = "/usr/bin/ryn-server", mode = "755" },
+    { source = "../../linux/server/readwyn-server@.service", dest = "/usr/lib/systemd/system/readwyn-server@.service", mode = "644" },
+    { source = "../../linux/server/README", dest = "/usr/share/doc/readwyn-server/README", mode = "644", doc = true },
+    { source = "../../LICENSE", dest = "/usr/share/doc/readwyn-server/LICENSE", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+glibc = ">= 2.35"
+
+[lints]
+workspace = true

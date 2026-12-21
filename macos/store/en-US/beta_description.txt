@@ -1,0 +1,5 @@
+Readwyn is an ebook library and reader for the Mac. It keeps your books, comics, highlights, and reading history together, and it works with the e-reader you already own.
+
+This is a public beta. It has every feature of the first release. Readwyn needs no account and has no tracking.
+
+The sync with a Kobo, a Kindle, or a Tolino is experimental in this beta. Before Readwyn writes to an e-reader, it makes a backup, and Settings › E-readers can restore it.

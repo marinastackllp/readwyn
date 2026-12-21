@@ -1,0 +1,510 @@
+//! The e-readers that connect over MTP, layer 1 of the MTP checks (`docs/devices/kindle.md`,
+//! "The test devices"): a test device
+//! of each firmware band (`ryn_fixtures::mtp`) behind a real MTP session of the virtual
+//! device of `mtp-rs` (`ryn_mtp::testing`), with the rules of the band. The core finds the
+//! device, sends, removes, syncs, and writes back through its mirror
+//! (`docs/devices/kindle.md`, "Kindles that connect over MTP").
+
+#[path = "../support/mod.rs"]
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ryn_api::calls::*;
+use ryn_api::{
+    BookId, DeviceBlockReason, DeviceConnection, DeviceFeature, DeviceInfo, DeviceKind, ErrorKind,
+    SyncChoices, SyncDirection,
+};
+use ryn_fixtures::mtp::{self as fixtures, Band};
+use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
+use support::Env;
+
+const DUNE: BookId = BookId(1);
+const EMMA: BookId = BookId(3);
+const EMMA_PATH: &str = "documents/Emma - Jane Austen.mobi";
+/// The place of the test device on the bus.
+const PLACE: u64 = 1;
+
+/// A test device of `band` on a virtual bus of the core of `env`. The folder of the device
+/// is `device`.
+struct Plugged {
+    bus: VirtualBus,
+    device: PathBuf,
+}
+
+fn plug(env: &Env, band: Band) -> Plugged {
+    plug_with(env, band, |_| {})
+}
+
+fn plug_with(env: &Env, band: Band, change: impl FnOnce(&mut VirtualDevice)) -> Plugged {
+    let device = env.dir.path().join(format!("mtp-{}", band.name()));
+    fixtures::write_device(band, &device).unwrap();
+    let (usb, model) = if band.is_kindle() {
+        (ryn_mtp::KINDLE, "Kindle")
+    } else {
+        (ryn_mtp::ANDROID_TOLINO, "tolino")
+    };
+    let mut virtual_device = VirtualDevice::new(usb, PLACE, model, device.clone());
+    virtual_device.rules = Rules::new(band.hidden(), band.blocked_extensions());
+    change(&mut virtual_device);
+    let bus = VirtualBus::new();
+    bus.plug(virtual_device);
+    env.core.use_mtp_bus(Arc::new(bus.clone()));
+    Plugged { bus, device }
+}
+
+/// The one device that the core finds over MTP.
+fn found(env: &Env) -> DeviceInfo {
+    let devices = env.core.detect_devices().unwrap();
+    let mtp: Vec<DeviceInfo> = devices
+        .into_iter()
+        .filter(|d| d.connection == DeviceConnection::Mtp)
+        .collect();
+    assert_eq!(mtp.len(), 1, "{mtp:?}");
+    mtp.into_iter().next().unwrap()
+}
+
+fn sync(env: &Env, lib: &ryn_api::LibraryId, mount: &Path, direction: SyncDirection) {
+    env.sync_at(lib, mount, direction);
+}
+
+/// The names of the folder `folder` of the device that are temporary files of a write.
+fn temporary_files(folder: &Path) -> Vec<String> {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| ryn_api::fs_temp::temporary_process(n).is_some())
+        .collect()
+}
+
+#[test]
+fn an_mtp_kindle_of_each_band_is_found_with_what_it_lacks() {
+    for band in Band::KINDLE {
+        let env = Env::new();
+        plug(&env, band);
+        let device = found(&env);
+        let name = band.name();
+        assert_eq!(device.kind, DeviceKind::Kindle, "{name}");
+        assert_eq!(device.name, "Kindle", "{name}");
+        assert_eq!(device.model.as_deref(), Some("Kindle"), "{name}");
+        assert_eq!(device.art.as_deref(), Some("kindle"), "{name}");
+        assert_eq!(device.connection.label(), "USB (MTP)");
+        assert!(device.blocked.is_none(), "{name}");
+        assert!(!device.needs_access, "{name}");
+        assert_eq!(device.id, None, "{name}: no ID before the first sync");
+        // The space of the device, not of the disk of the mirror.
+        assert_eq!(device.capacity_bytes, Some(8 << 30), "{name}");
+        assert!(device.book_count.is_some_and(|n| n >= 2), "{name}");
+        assert!(
+            device
+                .mount_point
+                .starts_with(env.paths.app_support.join("MTP devices")),
+            "{name}: {}",
+            device.mount_point.display()
+        );
+        let lacks = |feature| device.unavailable.iter().find(|u| u.feature == feature);
+        assert!(
+            lacks(DeviceFeature::Model).is_none(),
+            "{name}: the MTP name gives it"
+        );
+        assert!(lacks(DeviceFeature::ProgressToDevice).is_some(), "{name}");
+        assert!(lacks(DeviceFeature::Collections).is_some(), "{name}");
+        if band.shows_system() {
+            assert_eq!(device.firmware.as_deref(), Some("5.16.6"), "{name}");
+            assert!(lacks(DeviceFeature::Firmware).is_none(), "{name}");
+            assert!(lacks(DeviceFeature::MyWords).is_none(), "{name}");
+        } else {
+            // Completion check 4 of the plan: the firmware version and My Words are not
+            // available, with the reason.
+            assert_eq!(device.firmware, None, "{name}");
+            for feature in [DeviceFeature::Firmware, DeviceFeature::MyWords] {
+                let reason = &lacks(feature).expect("listed").reason;
+                assert!(
+                    reason.contains("hides its system folder"),
+                    "{name}: {reason}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn device_to_readwyn_brings_the_progress_and_the_highlight_of_each_band_and_writes_the_id() {
+    for band in Band::KINDLE {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        let mount = found(&env).mount_point;
+        sync(&env, &lib, &mount, SyncDirection::FromDevice);
+        let name = band.name();
+        let detail = env.core.book(&lib, DUNE).unwrap();
+        let highlight = detail
+            .annotations
+            .iter()
+            .find(|a| a.text == fixtures::DUNE_HIGHLIGHT)
+            .unwrap_or_else(|| panic!("{name}: no highlight in {:?}", detail.annotations));
+        assert_eq!(highlight.source, "kindle", "{name}");
+        // A colour of firmware 5.18.1 and later comes in (the Kindles with a colour screen
+        // connect over MTP).
+        let colour = if band == Band::Kindle5_20 {
+            ryn_api::HighlightColor::Blue
+        } else {
+            ryn_api::HighlightColor::Yellow
+        };
+        assert_eq!(highlight.color, colour, "{name}");
+        // The progress of the last-read position of the KRDS files.
+        let percent = detail
+            .row
+            .percent_read
+            .unwrap_or_else(|| panic!("{name}: no progress"));
+        assert!((49.0..=51.0).contains(&percent), "{name}: {percent}");
+        // The ID went to the device, and the device keeps its identity by it.
+        let id = fs::read_to_string(plugged.device.join(".readwyn/device-id")).unwrap();
+        let device = found(&env);
+        assert_eq!(device.id.as_deref(), Some(id.trim()), "{name}");
+        let known = env.core.known_devices().unwrap();
+        assert_eq!(known.len(), 1, "{name}");
+        assert_eq!(known[0].key, format!("kindle:{}", id.trim()), "{name}");
+        // A second preview finds nothing new.
+        let again = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        assert!(again.rows.is_empty(), "{name}: {:?}", again.rows);
+    }
+}
+
+#[test]
+fn a_book_goes_to_an_mtp_kindle_of_each_band_and_leaves_it_with_its_files() {
+    for band in Band::KINDLE {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        found(&env);
+        let name = band.name();
+        let report = env.core.send_to_device(&lib, &[EMMA]).unwrap();
+        assert_eq!(report.copied, [EMMA], "{name}: {report:?}");
+        let sent = fs::read(plugged.device.join(EMMA_PATH)).unwrap();
+        let text = ryn_convert::mobi_text(&sent).unwrap();
+        assert_eq!(text.title.as_deref(), Some("Emma"), "{name}");
+        assert!(
+            temporary_files(&plugged.device.join("documents")).is_empty(),
+            "{name}"
+        );
+        assert!(
+            plugged.device.join(".readwyn/device-id").is_file(),
+            "{name}"
+        );
+
+        let mount = found(&env).mount_point;
+        env.core.remove_from_device(&lib, EMMA, &mount).unwrap();
+        assert!(!plugged.device.join(EMMA_PATH).exists(), "{name}");
+
+        // Dune leaves with the files of its `.sdr` folder, and the folder.
+        sync(&env, &lib, &mount, SyncDirection::FromDevice);
+        env.core.remove_from_device(&lib, DUNE, &mount).unwrap();
+        assert!(!plugged.device.join(fixtures::DUNE_PATH).exists(), "{name}");
+        assert!(
+            !plugged
+                .device
+                .join("documents/Dune - Frank Herbert.sdr")
+                .exists(),
+            "{name}"
+        );
+        // The highlights stay in the library.
+        let detail = env.core.book(&lib, DUNE).unwrap();
+        assert!(!detail.annotations.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn a_file_that_another_program_wrote_after_the_preview_is_not_overwritten_and_the_reason_is_named()
+{
+    for band in Band::KINDLE {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        let mount = found(&env).mount_point;
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        // Another computer gives the device its ID between the preview and the apply.
+        let id_file = plugged.device.join(".readwyn/device-id");
+        fs::create_dir_all(id_file.parent().unwrap()).unwrap();
+        fs::write(&id_file, "4f0c2d36-0000-4000-8000-000000000001\n").unwrap();
+        assert!(plugged.bus.rescan(PLACE));
+        let error = env
+            .core
+            .apply_device_sync(
+                &lib,
+                preview.id,
+                &SyncChoices {
+                    merge: true,
+                    unchecked: Vec::new(),
+                },
+            )
+            .unwrap_err();
+        let name = band.name();
+        assert!(
+            error.message.contains(".readwyn/device-id"),
+            "{name}: {}",
+            error.message
+        );
+        assert!(
+            error.message.contains("changed on the Kindle"),
+            "{name}: {}",
+            error.message
+        );
+        assert_eq!(
+            fs::read_to_string(&id_file).unwrap(),
+            "4f0c2d36-0000-4000-8000-000000000001\n",
+            "{name}: the file of the other program stays"
+        );
+    }
+}
+
+#[test]
+fn a_busy_kindle_of_each_band_says_so_and_a_new_try_works() {
+    for band in Band::KINDLE {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        found(&env);
+        let name = band.name();
+        assert!(plugged.bus.wedge(PLACE), "{name}");
+        let error = env.core.device_books(&lib).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::NotConnected, "{name}: {error:?}");
+        assert!(error.message.contains("busy"), "{name}: {}", error.message);
+        // "Try again": the next check finds the device ready, and the call works.
+        let device = found(&env);
+        assert!(device.blocked.is_none(), "{name}: {:?}", device.blocked);
+        let contents = env.core.device_books(&lib).unwrap();
+        assert_eq!(contents.in_library, [DUNE], "{name}");
+    }
+}
+
+/// A Kindle whose open fails as busy shows as busy, and the next check ("Try again") opens
+/// it again: the device works.
+#[test]
+fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug_with(&env, Band::Kindle5_17_1, |_| {});
+    plugged.bus.busy_at_open(PLACE, 1);
+    let device = found(&env);
+    assert_eq!(
+        device.blocked.as_ref().map(|b| b.reason),
+        Some(DeviceBlockReason::Busy),
+        "{device:?}"
+    );
+    let device = found(&env);
+    assert!(device.blocked.is_none(), "{:?}", device.blocked);
+    let contents = env.core.device_books(&lib).unwrap();
+    assert_eq!(contents.in_library, [DUNE]);
+}
+
+#[test]
+fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
+    let env = Env::new();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    plugged.bus.hold(PLACE, true);
+    let device = found(&env);
+    let blocked = device.blocked.expect("blocked");
+    assert_eq!(blocked.reason, DeviceBlockReason::HeldByAnotherProgram);
+    assert!(
+        blocked.message.contains("Another program"),
+        "{}",
+        blocked.message
+    );
+    #[cfg(target_os = "linux")]
+    assert!(
+        blocked.message.contains("file manager"),
+        "{}",
+        blocked.message
+    );
+    #[cfg(target_os = "macos")]
+    assert!(
+        blocked.message.contains("Image Capture"),
+        "{}",
+        blocked.message
+    );
+    // Readwyn stops no program: the other program lets go, and "Try again" finds the device.
+    plugged.bus.hold(PLACE, false);
+    let device = found(&env);
+    assert!(device.blocked.is_none(), "{:?}", device.blocked);
+    assert_eq!(device.kind, DeviceKind::Kindle);
+}
+
+#[test]
+fn a_kindle_of_each_band_that_leaves_during_a_write_gives_the_fault_of_a_device_that_left() {
+    for band in Band::KINDLE {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, band);
+        let mount = found(&env).mount_point;
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        plugged.bus.unplug_at_next_write(PLACE);
+        let error = env
+            .core
+            .apply_device_sync(
+                &lib,
+                preview.id,
+                &SyncChoices {
+                    merge: true,
+                    unchecked: Vec::new(),
+                },
+            )
+            .unwrap_err();
+        let name = band.name();
+        assert_eq!(
+            error.message,
+            ryn_api::fault::Fault::DeviceGone.message(),
+            "{name}"
+        );
+        assert!(
+            !plugged.device.join(".readwyn/device-id").exists(),
+            "{name}"
+        );
+        let devices = env.core.detect_devices().unwrap();
+        assert!(devices.is_empty(), "{name}: {devices:?}");
+    }
+}
+
+#[test]
+fn eject_ends_the_session_and_the_kindle_comes_back_when_it_connects_again() {
+    let env = Env::new();
+    let plugged = plug(&env, Band::Kindle5_20);
+    let mount = found(&env).mount_point;
+    env.core.eject_device(&mount).unwrap();
+    assert!(env.core.detect_devices().unwrap().is_empty());
+    let device = VirtualDevice::new(ryn_mtp::KINDLE, PLACE, "Kindle", plugged.device.clone());
+    plugged.bus.unplug(PLACE);
+    assert!(env.core.detect_devices().unwrap().is_empty());
+    plugged.bus.plug(device);
+    assert_eq!(found(&env).mount_point, mount);
+}
+
+/// "Eject device" of a Kindle that another program holds: Readwyn lets it go, and the Sync
+/// screen no longer shows it (`SyncMtpHeld.dc.html`).
+#[test]
+fn a_kindle_that_another_program_holds_ejects() {
+    let env = Env::new();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    plugged.bus.hold(PLACE, true);
+    let device = found(&env);
+    assert!(device.blocked.is_some());
+    env.core.eject_device(&device.mount_point).unwrap();
+    assert!(env.core.detect_devices().unwrap().is_empty());
+}
+
+/// An Android Tolino of line A4 over MTP is an e-reader as over USB mass storage
+/// (`docs/devices/kobo.md`, "The Android Tolinos"). Its mirror holds the package head of each
+/// EPUB, so the book of the device that only the title of its package names takes the
+/// highlight of `notes.txt`, once. A send of a book of a shelf makes the folder of the shelf
+/// on the device, and a removal deletes the file there.
+#[test]
+fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt() {
+    let env = Env::new();
+    let lib = env.imported();
+    for old in env.core.book(&lib, DUNE).unwrap().row.shelves {
+        env.core.set_shelf(&lib, DUNE, &old, false).unwrap();
+    }
+    env.core.set_shelf(&lib, DUNE, "Sci-Fi", true).unwrap();
+    let plugged = plug(&env, Band::TolinoA4);
+    let device = found(&env);
+    assert_eq!(device.kind, DeviceKind::AndroidTolino);
+    assert_eq!(device.firmware.as_deref(), Some("16.2.2"));
+    // The MTP device name gives the model, which the storage does not name.
+    assert_eq!(device.model.as_deref(), Some("tolino"));
+    assert!(
+        device
+            .unavailable
+            .iter()
+            .all(|u| u.feature != DeviceFeature::Model),
+        "{:?}",
+        device.unavailable
+    );
+    assert!(device.blocked.is_none());
+    assert!(!device.needs_access);
+    let mount = device.mount_point;
+
+    // The book of the device is the library's Emma, by the title of its package.
+    let contents = env.core.device_books(&lib).unwrap();
+    assert!(contents.in_library.contains(&EMMA), "{contents:?}");
+    let notes = fs::read(plugged.device.join("notes.txt")).unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    let added: Vec<&str> = preview
+        .rows
+        .iter()
+        .filter_map(|r| match &r.item {
+            ryn_api::SyncItem::AddHighlight { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(added, [fixtures::TOLINO_HIGHLIGHT], "{:?}", preview.rows);
+    sync(&env, &lib, &mount, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, EMMA).unwrap();
+    assert!(
+        detail
+            .annotations
+            .iter()
+            .any(|a| a.source == "tolino" && a.text == fixtures::TOLINO_HIGHLIGHT),
+        "{:?}",
+        detail.annotations
+    );
+    let again = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert!(
+        !again
+            .rows
+            .iter()
+            .any(|r| matches!(r.item, ryn_api::SyncItem::AddHighlight { .. })),
+        "{:?}",
+        again.rows
+    );
+    // Readwyn never writes `notes.txt`, and the book of the device stays whole.
+    assert_eq!(fs::read(plugged.device.join("notes.txt")).unwrap(), notes);
+    let book = ryn_formats::read_metadata(
+        &plugged.device.join(fixtures::TOLINO_BOOK),
+        ryn_api::Format::Epub,
+    )
+    .unwrap();
+    assert_eq!(book.title.as_deref(), Some("Emma"));
+    assert!(
+        fs::metadata(plugged.device.join(fixtures::TOLINO_BOOK))
+            .unwrap()
+            .len()
+            > fs::metadata(mount.join(fixtures::TOLINO_BOOK))
+                .unwrap()
+                .len()
+    );
+
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    let sent = plugged
+        .device
+        .join("Books/Sci-Fi/Frank Herbert - Dune.epub");
+    let meta = ryn_formats::read_metadata(&sent, ryn_api::Format::Epub).unwrap();
+    assert_eq!(meta.title.as_deref(), Some("Dune"));
+    assert!(plugged.device.join(".readwyn/device-id").is_file());
+    assert!(temporary_files(&plugged.device.join("Books/Sci-Fi")).is_empty());
+
+    env.core.remove_from_device(&lib, DUNE, &mount).unwrap();
+    assert!(!sent.exists());
+    assert_eq!(env.core.device_files(&lib, DUNE).unwrap(), []);
+    assert!(plugged.device.join(fixtures::TOLINO_BOOK).is_file());
+
+    env.core.eject_device(&mount).unwrap();
+    assert!(env.core.detect_devices().unwrap().is_empty());
+}

@@ -1,0 +1,1097 @@
+//! The sheets of the voices (`docs/reading/listening.md`): the voice picker of a language over
+//! Settings and over the reader (`SettingsSpeakPicker.dc.html`,
+//! `ReaderVoicePicker.dc.html`), and the sheet "Create audiobook" of the book screen
+//! (`BookAudiobookVoice.dc.html`).
+//!
+//! The keyboard and a screen reader on the voices, the player bar, and Listen.
+
+use crate::common;
+
+use std::sync::Arc;
+
+use common::*;
+use gpui::accesskit::{Role, Toggled};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+use ryn_ui::listen::picker::{READER_TOP, VoicePickerSheet};
+use ryn_view::state::BookTab;
+
+/// The width of "Natural" in `.h3` (13.5 px): 7 letters of 0.6 em in these tests.
+const NATURAL_H3: f32 = 7. * 0.6 * 13.5;
+
+fn voice(id: &str, name: &str, accent: &str, quality: VoiceQuality, ready: bool) -> VoiceOption {
+    VoiceOption {
+        id: id.into(),
+        name: name.into(),
+        tag: "en-US".into(),
+        accent: accent.into(),
+        quality,
+        pack: if quality == VoiceQuality::Natural {
+            "natural-en".into()
+        } else {
+            id.into()
+        },
+        ready,
+        prepares_ahead: false,
+    }
+}
+
+fn pack(id: &str, quality: VoiceQuality) -> VoicePack {
+    VoicePack {
+        id: id.into(),
+        quality,
+        languages: vec!["en".into()],
+        size: 64_000_000,
+        state: DictionaryState::Ready,
+        kept: 0,
+    }
+}
+
+/// English with a ready Natural voice and a ready Standard voice.
+struct Voices;
+
+impl PartialBackend for Voices {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        let heart = voice(
+            "natural-heart",
+            "Heart",
+            "American",
+            VoiceQuality::Natural,
+            true,
+        );
+        Ok(SpeakSettings {
+            languages: vec![SpeakLanguage {
+                language: "en".into(),
+                voice: Some(heart.clone()),
+                chosen: false,
+                voices: vec![
+                    heart,
+                    voice(
+                        "standard-cori",
+                        "Cori",
+                        "British",
+                        VoiceQuality::Standard,
+                        true,
+                    ),
+                ],
+                offer: None,
+            }],
+            packs: vec![
+                pack("natural-en", VoiceQuality::Natural),
+                pack("standard-cori", VoiceQuality::Standard),
+            ],
+            credits: Vec::new(),
+        })
+    }
+}
+
+/// The voice picker of English in a window of 1280 x 800, as Settings opens it, or as
+/// the reader opens it with `over_reader`.
+fn picker(cx: &mut TestAppContext, over_reader: bool) -> &mut VisualTestContext {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (_sheet, vcx) = cx.add_window_view(move |_, cx| {
+        let theme = ryn_ui::theme::active(cx);
+        let sheet = VoicePickerSheet::new(Arc::new(Voices), theme, "en", cx);
+        if over_reader {
+            sheet.over_reader(ryn_view::listen::picker::PickerBook {
+                title: "Middlemarch".into(),
+                own_voice: None,
+            })
+        } else {
+            sheet
+        }
+    });
+    vcx.simulate_resize(size(px(1280.), px(800.)));
+    settle(vcx);
+    vcx
+}
+
+/// Settings opens the sheet 40 px under the top of its window
+/// (`SettingsSpeakPicker.dc.html`), the reader 52 px under it, under its top bar
+/// (`ReaderVoicePicker.dc.html`: the padding of `.scrim`).
+#[test]
+fn the_picker_starts_40_px_down_in_settings_and_52_px_down_over_the_reader() {
+    let mut cx = TestAppContext::single();
+    let vcx = picker(&mut cx, false);
+    assert_eq!(f(bounds(vcx, "speak-picker").top()), 40.);
+    let mut cx = TestAppContext::single();
+    let vcx = picker(&mut cx, true);
+    assert_eq!(f(bounds(vcx, "speak-picker").top()), READER_TOP);
+    assert_eq!(READER_TOP, 52.);
+}
+
+/// The title of a group is `.h3` (13.5 px semibold, 20 px high), and the name and the
+/// accent of a voice share one line box, so that their baselines meet (`.vn`).
+#[test]
+fn the_picker_titles_its_groups_in_h3_and_a_name_and_its_accent_share_a_line() {
+    let mut cx = TestAppContext::single();
+    let vcx = picker(&mut cx, false);
+    let title = bounds(vcx, "speak-group-title-0");
+    assert!(
+        (f(title.size.width) - NATURAL_H3).abs() < 0.5,
+        "{title:?} is {NATURAL_H3} px wide in 13.5 px"
+    );
+    assert_eq!(f(title.size.height), 20., "{title:?}");
+    for (name, accent) in [
+        ("speak-voice-name-0-0", "speak-voice-accent-0-0"),
+        ("speak-voice-name-1-0", "speak-voice-accent-1-0"),
+    ] {
+        let name = bounds(vcx, name);
+        let accent = bounds(vcx, accent);
+        assert_eq!(
+            (f(name.top()), f(name.size.height)),
+            (f(accent.top()), f(accent.size.height)),
+            "{name:?} beside {accent:?}"
+        );
+    }
+}
+
+/// The book screen of Middlemarch with the sheet "Create audiobook" open: three ready
+/// voices of English, two of them Natural.
+fn audiobook_voice_sheet(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    let (view, vcx) = open(
+        cx,
+        Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Overview, w, cx)
+    });
+    let heart = voice(
+        "natural-heart",
+        "Heart",
+        "American",
+        VoiceQuality::Natural,
+        true,
+    );
+    let voices = vec![
+        heart.clone(),
+        voice(
+            "natural-emma",
+            "Emma",
+            "British",
+            VoiceQuality::Natural,
+            true,
+        ),
+        voice(
+            "standard-cori",
+            "Cori",
+            "British",
+            VoiceQuality::Standard,
+            true,
+        ),
+    ];
+    update(&view, vcx, |v, _, cx| {
+        let target = v.state.book_target().expect("the book is on screen");
+        v.state.apply_audiobook(
+            &target,
+            AudiobookState::None {
+                voice: Some(heart),
+                voices,
+                kept: None,
+                automatic: false,
+            },
+        );
+        assert!(v.state.book.ask_audiobook_voice(BookId(1)));
+        cx.notify();
+    });
+    settle(vcx);
+    vcx
+}
+
+/// `BookAudiobookVoice.dc.html`: the group titles are `.h3`, a name and its accent share
+/// one line box, and the note of the foot wraps, so that "Create audiobook" keeps the
+/// 24 px of `.sh-f` at the right of the sheet.
+#[test]
+fn the_audiobook_voice_sheet_has_h3_titles_one_line_for_a_voice_and_24_px_at_the_right() {
+    let mut cx = TestAppContext::single();
+    let vcx = audiobook_voice_sheet(&mut cx);
+    let title = bounds(vcx, "audiobook-voice-title-0");
+    assert!(
+        (f(title.size.width) - NATURAL_H3).abs() < 0.5,
+        "{title:?} is {NATURAL_H3} px wide in 13.5 px"
+    );
+    assert_eq!(f(title.size.height), 20., "{title:?}");
+    // `.gh`: 28 px high, 8 px over the list.
+    let group = bounds(vcx, "audiobook-voice-group-0");
+    assert_eq!(f(group.size.height), 28., "{group:?}");
+    for (name, accent) in [
+        ("audiobook-voice-name-0-0", "audiobook-voice-accent-0-0"),
+        ("audiobook-voice-name-1-0", "audiobook-voice-accent-1-0"),
+    ] {
+        let name = bounds(vcx, name);
+        let accent = bounds(vcx, accent);
+        assert_eq!(
+            (f(name.top()), f(name.size.height)),
+            (f(accent.top()), f(accent.size.height)),
+            "{name:?} beside {accent:?}"
+        );
+    }
+    let sheet = bounds(vcx, "audiobook-voice");
+    let create = bounds(vcx, "audiobook-voice-create");
+    assert_eq!(
+        f(sheet.right()) - f(create.right()),
+        24.,
+        "{create:?} in {sheet:?}"
+    );
+}
+
+/// `BookAudiobookVoice.dc.html`: the foot `.sh-f` has the note, an empty `.grow`, and the
+/// buttons, with gaps of 10 px. The `.grow` adds one more gap, so the note ends 20 px before
+/// "Cancel" and wraps where the board wraps it ("Other voices: Settings › Reading ›" /
+/// "Listen.").
+#[test]
+fn the_note_of_the_audiobook_voice_sheet_ends_20_px_before_cancel() {
+    let mut cx = TestAppContext::single();
+    let vcx = audiobook_voice_sheet(&mut cx);
+    let note = bounds(vcx, "audiobook-voice-other");
+    let cancel = bounds(vcx, "audiobook-voice-cancel");
+    assert_eq!(
+        f(cancel.left()) - f(note.right()),
+        20.,
+        "{note:?} before {cancel:?}"
+    );
+}
+
+/// `BookAudiobookReady.dc.html`: "Listen in the reader" has `margin-left: -6px`, so that
+/// the text of the link lines up with the text above it. Its box starts 6 px left of the
+/// block of the audiobook.
+#[test]
+fn listen_in_the_reader_starts_6_px_left_of_the_audiobook_block() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(
+        &mut cx,
+        Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Overview, w, cx)
+    });
+    update(&view, vcx, |v, _, cx| {
+        let target = v.state.book_target().expect("the book is on screen");
+        v.state.apply_audiobook(
+            &target,
+            AudiobookState::Ready {
+                bytes: 290_000_000,
+                voice: "natural-heart".into(),
+            },
+        );
+        cx.notify();
+    });
+    let block = bounds(vcx, "book-audiobook");
+    let link = bounds(vcx, "audiobook-listen");
+    assert_eq!(
+        f(link.left()) - f(block.left()),
+        -6.,
+        "{link:?} in {block:?}"
+    );
+}
+
+fn british_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
+    VoiceOption {
+        id: id.into(),
+        name: name.into(),
+        tag: "en-GB".into(),
+        accent: accent.into(),
+        quality: VoiceQuality::Natural,
+        pack: "natural".into(),
+        ready: true,
+        prepares_ahead: false,
+    }
+}
+
+/// While the voice of the book is Automatic, the item of the automatic voice in the voice
+/// menu says "(Automatic)", as the voice chip does, and what Return does.
+#[test]
+fn the_voice_menu_says_that_its_chosen_voice_is_automatic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    let emma = british_voice("natural-emma", "Emma", "British");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.open = true;
+        r.model.listen.voices = vec![
+            emma.clone(),
+            british_voice("natural-george", "George", "British"),
+        ];
+        r.model.listen.state = ListenState {
+            status: ListenStatus::Paused,
+            voice: Some(emma.clone()),
+            automatic: true,
+            ..ListenState::default()
+        };
+        r.popovers.listen_menu = Some(ryn_ui::reader::ListenMenu::Voice);
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    let item = labeled(
+        &nodes,
+        Role::MenuItemRadio,
+        "Emma, British, Natural (Automatic)",
+    );
+    assert_eq!(item.and_then(|n| n.toggled()), Some(Toggled::True));
+    let description = item.and_then(|n| n.description());
+    assert!(
+        description.is_some_and(|d| d.contains("Return makes Emma the voice of this book")),
+        "{description:?}"
+    );
+    // A voice that the book chose is said as before.
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.state.automatic = false;
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    assert!(
+        labeled(
+            &nodes,
+            Role::MenuItemRadio,
+            "Emma, British, Natural (Automatic)"
+        )
+        .is_none(),
+        "the chosen voice is no automatic one"
+    );
+}
+
+/// The controls of the player bar have names of their own: Listen, the play button (not the
+/// title of the chapter), and the speed (not only its value). Escape closes the speed menu.
+#[test]
+fn the_player_bar_names_its_controls_and_escape_closes_its_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_middlemarch(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.open = true;
+        cx.notify();
+    });
+    let nodes = tree(vcx);
+    let listen = labeled(&nodes, Role::Button, "Listen").and_then(|n| n.toggled());
+    assert_eq!(listen, Some(Toggled::True), "Listen is pressed");
+    assert!(labeled(&nodes, Role::Button, "Play").is_some());
+    let speed = labeled(&nodes, Role::Button, "Speed, 1×");
+    assert!(speed.is_some_and(|n| n.toggled().is_none() && n.is_expanded() == Some(false)));
+    assert!(
+        nodes
+            .values()
+            .any(|n| n.role() == Role::Toolbar && n.label() == Some("Listening"))
+    );
+    update_reader(&view, vcx, |r, _, cx| {
+        r.popovers.listen_menu = Some(ryn_ui::reader::ListenMenu::Speed);
+        cx.notify();
+    });
+    settle(vcx);
+    press(vcx, "escape");
+    let (menu, open) = update_reader(&view, vcx, |r, _, _| {
+        (r.popovers.listen_menu, r.model.listen.open)
+    });
+    assert_eq!(menu, None, "Escape closes the menu");
+    assert!(open, "the player bar stays");
+}
+
+/// A backend with the English voices of the voice picker: Heart (Natural, ready, with the
+/// check), Emma, whose accent is "British · Scottish" (Natural, ready), and Joe (Standard,
+/// not downloaded).
+struct VoicePicker;
+
+impl ryn_api::PartialBackend for VoicePicker {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        let heart = british_voice_of(
+            "natural-heart",
+            "Heart",
+            "American",
+            VoiceQuality::Natural,
+            true,
+        );
+        let pack = |id: &str, quality, size, state| VoicePack {
+            id: id.into(),
+            quality,
+            languages: vec!["en".into(), "es".into()],
+            size,
+            state,
+            kept: 0,
+        };
+        Ok(SpeakSettings {
+            languages: vec![SpeakLanguage {
+                language: "en".into(),
+                voice: Some(heart.clone()),
+                chosen: true,
+                voices: vec![
+                    heart,
+                    british_voice_of(
+                        "natural-emma",
+                        "Emma",
+                        "British · Scottish",
+                        VoiceQuality::Natural,
+                        true,
+                    ),
+                    british_voice_of(
+                        "standard-joe",
+                        "Joe",
+                        "American",
+                        VoiceQuality::Standard,
+                        false,
+                    ),
+                ],
+                offer: None,
+            }],
+            packs: vec![
+                pack(
+                    "natural",
+                    VoiceQuality::Natural,
+                    123_000_000,
+                    DictionaryState::Ready,
+                ),
+                pack(
+                    "standard-joe",
+                    VoiceQuality::Standard,
+                    63_000_000,
+                    DictionaryState::NotDownloaded,
+                ),
+            ],
+            credits: Vec::new(),
+        })
+    }
+}
+
+fn british_voice_of(
+    id: &str,
+    name: &str,
+    accent: &str,
+    quality: VoiceQuality,
+    ready: bool,
+) -> VoiceOption {
+    VoiceOption {
+        id: id.into(),
+        name: name.into(),
+        tag: "en-GB".into(),
+        accent: accent.into(),
+        quality,
+        pack: if quality == VoiceQuality::Natural {
+            "natural".into()
+        } else {
+            id.into()
+        },
+        ready,
+        prepares_ahead: false,
+    }
+}
+
+/// The drawn name and accent of each voice are hidden: each radio button says them, and the
+/// Download button of a voice says its size. As loose text of the dialog, Orca reads them
+/// in place of its description ("English voices dialog British · Scottish").
+#[test]
+fn the_voice_picker_holds_no_loose_text_of_its_voices() {
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend: std::sync::Arc<dyn Backend> = std::sync::Arc::new(VoicePicker);
+    let (_sheet, vcx) = cx.add_window_view(move |_, cx| {
+        let theme = ryn_ui::theme::active(cx);
+        ryn_ui::listen::picker::VoicePickerSheet::new(backend, theme, "en", cx)
+    });
+    vcx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(900.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let nodes = tree(vcx);
+    let dialog = nodes
+        .iter()
+        .find(|(_, n)| n.role() == Role::Dialog)
+        .map(|(id, _)| *id)
+        .expect("the dialog");
+    assert!(
+        nodes
+            .values()
+            .any(|n| n.role() == Role::RadioButton && n.label() == Some("Emma, British · Scottish")),
+        "the radio button says the voice and its accent"
+    );
+    let loose: Vec<String> = loose_texts_in(&nodes, dialog)
+        .into_iter()
+        .filter(|w| {
+            w.contains("Scottish")
+                || w.contains("63 MB")
+                || ["Heart", "Emma", "Joe", "American"].contains(&w.as_str())
+        })
+        .collect();
+    assert!(loose.is_empty(), "{loose:?}");
+}
+
+#[test]
+fn listen_says_that_it_plays_the_narration_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_laid_out(&mut cx);
+    let nodes = tree(vcx);
+    let description = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label() == Some("Listen"))
+        .and_then(|n| n.description());
+    assert!(
+        description.is_some_and(|d| d.contains("narration")),
+        "{description:?}"
+    );
+}
+
+/// The player bar says the chapter and the time left in its name, and the voice chip says
+/// what its menu sets: its choice becomes the voice of the book.
+#[test]
+fn the_player_bar_says_its_chapter_and_time_left_and_the_voice_chip_what_it_sets() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.open = true;
+        r.model.listen.state = ListenState {
+            status: ListenStatus::Paused,
+            chapter: 0,
+            start: 0,
+            end: 20,
+            chapter_seconds_left: Some(720),
+            ..ListenState::default()
+        };
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    let bar = nodes
+        .values()
+        .find(|n| {
+            n.role() == Role::Toolbar && n.label().is_some_and(|l| l.starts_with("Listening"))
+        })
+        .and_then(|n| n.label())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        bar.starts_with("Listening, Chapter ") && bar.ends_with(", 12 min left in chapter"),
+        "{bar:?}"
+    );
+    let voice = starting(&nodes, Role::Button, "Voice,").and_then(|n| n.description());
+    assert_eq!(
+        voice,
+        Some("The voice that you choose here becomes the voice of this book.")
+    );
+}
+
+/// The player bar of the reader, paused, read by Emma, which Automatic picked: the book has
+/// no voice of its own. The menu of the voice chip offers Emma and George.
+fn emma_automatic(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    let emma = british_voice("natural-emma", "Emma", "British");
+    update_reader(view, vcx, |r, _, cx| {
+        r.model.listen.open = true;
+        r.model.listen.voices = vec![
+            emma.clone(),
+            british_voice("natural-george", "George", "British"),
+        ];
+        r.model.listen.state = ListenState {
+            status: ListenStatus::Paused,
+            chapter: 0,
+            start: 0,
+            end: 20,
+            voice: Some(emma.clone()),
+            automatic: true,
+            ..ListenState::default()
+        };
+        cx.notify();
+    });
+    settle(vcx);
+}
+
+/// The Listen button says in one sentence what it plays. Orca says the description each
+/// time the focus passes the button, so a long description with the places of the voice is
+/// noise.
+#[test]
+fn listen_says_in_one_sentence_what_it_plays() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_laid_out(&mut cx);
+    let nodes = tree(vcx);
+    let description = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label() == Some("Listen"))
+        .and_then(|n| n.description())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(description.contains("narration"), "{description:?}");
+    assert!(!description.contains("Voice menu"), "{description:?}");
+    assert!(!description.contains("Edit details"), "{description:?}");
+    assert_eq!(
+        description.matches(". ").count(),
+        0,
+        "one sentence: {description:?}"
+    );
+}
+
+/// The voice chip and the item of the voice menu say one name for a voice, "Emma, British,
+/// Natural", so that the reader can match them. Every voice of the menu says its accent and
+/// its quality. The drawn labels stay.
+#[test]
+fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    emma_automatic(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.popovers.listen_menu = Some(ryn_ui::reader::ListenMenu::Voice);
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    let chip = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Voice, ")))
+        .and_then(|n| n.label());
+    assert_eq!(chip, Some("Voice, Emma, British, Natural (Automatic)"));
+    let items: Vec<&str> = nodes
+        .values()
+        .filter(|n| n.role() == Role::MenuItemRadio)
+        .filter_map(|n| n.label())
+        .collect();
+    assert!(
+        items.contains(&"Emma, British, Natural (Automatic)"),
+        "{items:?}"
+    );
+    assert!(items.contains(&"George, British, Natural"), "{items:?}");
+    // The voice chip of a voice that the book chose says no "(Automatic)".
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.state.automatic = false;
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    assert!(
+        nodes
+            .values()
+            .any(|n| n.role() == Role::Button && n.label() == Some("Voice, Emma, British, Natural")),
+        "the chip of a chosen voice"
+    );
+}
+
+// The voice picker and the sheet of an audiobook.
+/// A backend with the English voices of the voice picker: Heart, Emma, and George
+/// (Natural, ready; Heart has the check), and Joe (Standard, not downloaded). A choice
+/// changes the voice of English.
+struct ChoosableVoices {
+    speak: std::sync::Mutex<SpeakSettings>,
+}
+
+impl ryn_api::PartialBackend for ChoosableVoices {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(self.speak.lock().unwrap().clone())
+    }
+    fn set_language_voice(&self, _: &str, voice: Option<&str>) -> ApiResult<()> {
+        let mut speak = self.speak.lock().unwrap();
+        let english = &mut speak.languages[0];
+        english.voice = english
+            .voices
+            .iter()
+            .find(|v| Some(v.id.as_str()) == voice)
+            .cloned();
+        Ok(())
+    }
+}
+
+fn english_voices() -> SpeakSettings {
+    let heart = british_voice_of(
+        "natural-heart",
+        "Heart",
+        "American",
+        VoiceQuality::Natural,
+        true,
+    );
+    let pack = |id: &str, quality, size, state| VoicePack {
+        id: id.into(),
+        quality,
+        languages: vec!["en".into(), "es".into()],
+        size,
+        state,
+        kept: 0,
+    };
+    SpeakSettings {
+        languages: vec![SpeakLanguage {
+            language: "en".into(),
+            voice: Some(heart.clone()),
+            chosen: true,
+            voices: vec![
+                heart,
+                british_voice_of(
+                    "natural-emma",
+                    "Emma",
+                    "British",
+                    VoiceQuality::Natural,
+                    true,
+                ),
+                british_voice_of(
+                    "natural-george",
+                    "George",
+                    "British",
+                    VoiceQuality::Natural,
+                    true,
+                ),
+                british_voice_of(
+                    "standard-joe",
+                    "Joe",
+                    "American",
+                    VoiceQuality::Standard,
+                    false,
+                ),
+            ],
+            offer: None,
+        }],
+        packs: vec![
+            pack(
+                "natural",
+                VoiceQuality::Natural,
+                123_000_000,
+                DictionaryState::Ready,
+            ),
+            pack(
+                "standard-joe",
+                VoiceQuality::Standard,
+                63_000_000,
+                DictionaryState::NotDownloaded,
+            ),
+        ],
+        credits: Vec::new(),
+    }
+}
+
+/// The voice picker of English alone in a window, with the tree for screen readers.
+fn open_picker(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<ryn_ui::listen::picker::VoicePickerSheet>,
+    &mut VisualTestContext,
+) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend: std::sync::Arc<dyn Backend> = std::sync::Arc::new(ChoosableVoices {
+        speak: std::sync::Mutex::new(english_voices()),
+    });
+    let (sheet, vcx) = cx.add_window_view(move |_, cx| {
+        let theme = ryn_ui::theme::active(cx);
+        ryn_ui::listen::picker::VoicePickerSheet::new(backend, theme, "en", cx)
+    });
+    vcx.simulate_resize(gpui::size(gpui::px(900.), gpui::px(900.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    (sheet, vcx)
+}
+
+/// The window on the page of The Keeper's Almanac with the sheet "Create audiobook" open:
+/// three ready voices, Heart with the check.
+fn open_audiobook_sheet(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    open_audiobook_sheet_on(cx, false)
+}
+
+/// [`open_audiobook_sheet`] with a backend whose voice samples fail if `failing_sample`.
+fn open_audiobook_sheet_on(
+    cx: &mut TestAppContext,
+    failing_sample: bool,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let mut books = Fake::new(vec![detail(row(
+        1,
+        "The Keeper's Almanac",
+        &["Wren Ashdown"],
+    ))]);
+    books.failing_sample = failing_sample;
+    let (view, vcx) = open(cx, books, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| {
+        let target = v.state.book_target().expect("the book");
+        let heart = british_voice_of(
+            "natural-heart",
+            "Heart",
+            "American",
+            VoiceQuality::Natural,
+            true,
+        );
+        let voices = vec![
+            heart.clone(),
+            british_voice_of(
+                "natural-bella",
+                "Bella",
+                "American",
+                VoiceQuality::Natural,
+                true,
+            ),
+            british_voice_of(
+                "standard-fable",
+                "Fable",
+                "British",
+                VoiceQuality::Standard,
+                true,
+            ),
+        ];
+        v.state.apply_audiobook(
+            &target,
+            AudiobookState::None {
+                voice: Some(heart),
+                voices,
+                automatic: false,
+                kept: None,
+            },
+        );
+        assert!(v.state.book.ask_audiobook_voice(BookId(1)));
+        cx.notify();
+    });
+    settle(vcx);
+    (view, vcx)
+}
+
+/// The voices of the picker are one tab stop: the arrow keys move it, Space chooses and
+/// keeps the focus, Tab goes on to the end of the sheet, and the sample of the voice is the
+/// stop before it.
+#[test]
+fn the_voices_of_the_picker_are_one_tab_stop_and_a_choice_keeps_the_focus() {
+    let mut cx = TestAppContext::single();
+    let (_sheet, vcx) = open_picker(&mut cx);
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Heart, American".to_owned()))
+    );
+    press(vcx, "down");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Emma, British".to_owned()))
+    );
+    press(vcx, "space");
+    settle(vcx);
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Emma, British".to_owned())),
+        "the focus stays on the chosen voice"
+    );
+    let nodes = tree(vcx);
+    let emma = nodes
+        .values()
+        .find(|n| n.role() == Role::RadioButton && n.label() == Some("Emma, British"))
+        .expect("the radio button of Emma");
+    assert_eq!(emma.toggled(), Some(gpui::accesskit::Toggled::True));
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), Some((Role::Button, "Done".to_owned())));
+    press(vcx, "shift-tab");
+    press(vcx, "shift-tab");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Play a sample of Emma".to_owned()))
+    );
+}
+
+/// The radio button of a voice to download has the name of the voice and holds no button,
+/// and the Download button says its voice and its size.
+#[test]
+fn a_voice_to_download_says_its_name_and_its_download() {
+    let mut cx = TestAppContext::single();
+    let (_sheet, vcx) = open_picker(&mut cx);
+    for _ in 0..3 {
+        press(vcx, "down");
+    }
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Joe, American".to_owned()))
+    );
+    let nodes = tree(vcx);
+    let node = nodes
+        .values()
+        .find(|n| n.role() == Role::RadioButton && n.label() == Some("Joe, American"))
+        .expect("the radio button of Joe");
+    assert!(node.is_disabled());
+    assert_eq!(
+        node.description(),
+        Some(ryn_text::text!("listen-picker-voice-not-ready"))
+    );
+    for (id, radio) in nodes.iter().filter(|(_, n)| n.role() == Role::RadioButton) {
+        let buttons: Vec<String> = nodes_inside(&nodes, *id)
+            .into_iter()
+            .filter(|n| n.role() == Role::Button)
+            .map(|n| name(&nodes, n))
+            .collect();
+        assert!(buttons.is_empty(), "{:?} holds {buttons:?}", radio.label());
+    }
+    press(vcx, "tab");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Download Joe, 63 MB".to_owned()))
+    );
+    press(vcx, "shift-tab");
+    press(vcx, "shift-tab");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Play a sample of Joe".to_owned()))
+    );
+}
+
+/// The dialog has its title as its name and its note with the keys as its description. Each
+/// group is a radio group whose name says its voices and its download. Otherwise Orca reads
+/// the note of the picker and the notes of both groups as one run, without their voices.
+#[test]
+fn the_picker_and_its_groups_say_what_they_are() {
+    let mut cx = TestAppContext::single();
+    let (_sheet, vcx) = open_picker(&mut cx);
+    let nodes = tree(vcx);
+    let dialog = nodes
+        .values()
+        .find(|n| n.role() == Role::Dialog)
+        .expect("the dialog");
+    assert_eq!(dialog.label(), Some("English voices"));
+    assert!(
+        dialog.description().is_some_and(|d| d
+            .starts_with("English books use Heart, American, unless a book has its own voice.")
+            && d.ends_with(ryn_text::text!("listen-picker-keys-spoken"))),
+        "{:?}",
+        dialog.description()
+    );
+    let groups: Vec<&str> = nodes
+        .values()
+        .filter(|n| n.role() == Role::RadioGroup)
+        .filter_map(|n| n.label())
+        .collect();
+    // The pack of the natural voices is ready, so the group says no download.
+    assert!(groups.contains(&"Natural voices: ready"), "{groups:?}");
+    assert!(
+        groups.contains(&"Standard voices: 63 MB for each voice"),
+        "{groups:?}"
+    );
+    let loose: Vec<&str> = nodes
+        .values()
+        .filter(|n| !matches!(n.role(), Role::Dialog | Role::RadioGroup))
+        .filter_map(|n| n.label())
+        .filter(|l| l.contains("for each voice") || l.contains("also adds"))
+        .collect();
+    assert!(loose.is_empty(), "{loose:?}");
+}
+
+/// A sample that does not play ends: its button shows Play again, not Pause, and the error
+/// shows in the toast.
+#[test]
+fn a_sample_of_an_audiobook_voice_that_fails_ends() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_audiobook_sheet_on(&mut cx, true);
+    let play = "Play a sample of Heart";
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), Some((Role::Button, play.to_owned())));
+    press(vcx, "space");
+    settle(vcx);
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, play.to_owned())),
+        "the button of the failed sample shows Play again"
+    );
+    let toast = view.read_with(vcx, |v, _| {
+        (v.state.notices.message.clone(), v.state.notices.is_error)
+    });
+    assert_eq!(toast, (Some("the voice is gone".to_owned()), true));
+}
+
+/// The sheet is the dialog "Create audiobook", which says that the audiobook holds the
+/// whole book. The voices are one tab stop that the arrow keys choose, and Tab goes on from
+/// the sample to Cancel.
+#[test]
+fn the_voices_of_an_audiobook_are_one_tab_stop_that_the_arrows_choose() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_audiobook_sheet(&mut cx);
+    let nodes = tree(vcx);
+    let dialog = nodes
+        .values()
+        .find(|n| n.role() == Role::Dialog && n.label() == Some("Create audiobook"))
+        .expect("the dialog Create audiobook");
+    assert!(
+        dialog
+            .description()
+            .is_some_and(|d| d.starts_with("The Keeper's Almanac · Wren Ashdown.")
+                && d.contains("whole book")),
+        "{:?}",
+        dialog.description()
+    );
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Heart, American".to_owned()))
+    );
+    press(vcx, "down");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::RadioButton, "Bella, American".to_owned()))
+    );
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.book.audiobook_voice.clone())
+            .as_deref(),
+        Some("natural-bella")
+    );
+    let nodes = tree(vcx);
+    let sample = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label() == Some("Play a sample of Bella"))
+        .expect("the sample of Bella");
+    assert_eq!(sample.toggled(), None, "a sample is no choice");
+    press(vcx, "tab");
+    assert_eq!(
+        focused(vcx),
+        Some((Role::Button, "Play a sample of Bella".to_owned()))
+    );
+    press(vcx, "tab");
+    assert_eq!(focused(vcx), Some((Role::Button, "Cancel".to_owned())));
+    press(vcx, "tab");
+    let nodes = tree(vcx);
+    let create = nodes
+        .values()
+        .find(|n| n.role() == Role::Button && n.label() == Some("Create audiobook"))
+        .expect("the button Create audiobook");
+    assert_eq!(
+        create.description(),
+        Some(ryn_text::text!("listen-voice-sheet-create-spoken"))
+    );
+}
+
+/// The voice menu of the player bar is named "Voice", not by its first heading, and its
+/// description says that a voice of the menu becomes the voice of the book.
+#[test]
+fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 4, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, stats_fake(), book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.listen.open = true;
+        r.model.listen.voices = vec![british_voice_of(
+            "natural-emma",
+            "Emma",
+            "British",
+            VoiceQuality::Natural,
+            true,
+        )];
+        r.popovers.listen_menu = Some(ryn_ui::reader::ListenMenu::Voice);
+        cx.notify();
+    });
+    settle(vcx);
+    let nodes = tree(vcx);
+    let menu = nodes
+        .values()
+        .find(|n| n.role() == Role::Menu)
+        .expect("the voice menu");
+    assert_eq!(menu.label(), Some("Voice"));
+    assert_eq!(
+        menu.description(),
+        Some(ryn_text::text!("reader-listen-voice-menu-book"))
+    );
+}

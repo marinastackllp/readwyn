@@ -1,0 +1,574 @@
+{
+  "id": "home-seed",
+  "about": "The home that the release step saves (`--save-home`): five books of five formats, a rating, a shelf, a highlight with a note, a saved word, a finished book, a larger text, and a reading place.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 4,
+      "paragraphs": 24
+    },
+    {
+      "file": "salt-and-cedar.kepub.epub",
+      "format": "kepub",
+      "title": "Salt and Cedar",
+      "author": "Ines Varga",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "the-long-voyage.mobi",
+      "format": "mobi",
+      "title": "The Long Voyage",
+      "author": "Tomas Brandt",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "field-notes.pdf",
+      "format": "pdf",
+      "title": "Field Notes",
+      "author": "Ola Berg",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "harbour-lights.cbz",
+      "format": "cbz",
+      "title": "Harbour Lights",
+      "author": "Mara Ellison",
+      "chapters": 3
+    }
+  ],
+  "steps": [
+    {
+      "name": "add The Quiet Harbour",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Salt and Cedar",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/salt-and-cedar.kepub.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add The Long Voyage",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-long-voyage.mobi"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Field Notes",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/field-notes.pdf"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Harbour Lights",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/harbour-lights.cbz"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "rate Salt and Cedar",
+      "cli": {
+        "args": [
+          "book",
+          "rate",
+          "2",
+          "4"
+        ]
+      }
+    },
+    {
+      "name": "put two books on a shelf",
+      "cli": {
+        "args": [
+          "shelf",
+          "add",
+          "Favourites",
+          "1",
+          "2"
+        ]
+      }
+    },
+    {
+      "name": "highlight with a note",
+      "cli": {
+        "args": [
+          "highlight",
+          "add",
+          "1",
+          "--text",
+          "more halls than anyone had counted",
+          "--color",
+          "blue",
+          "--note",
+          "Count the halls one day"
+        ]
+      }
+    },
+    {
+      "name": "save a word",
+      "cli": {
+        "args": [
+          "word",
+          "save",
+          "halls",
+          "--book",
+          "1"
+        ]
+      }
+    },
+    {
+      "name": "finish The Long Voyage",
+      "cli": {
+        "args": [
+          "book",
+          "status",
+          "3",
+          "read"
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see 5 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "5",
+                "shown": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "shown": "books"
+        }
+      }
+    },
+    {
+      "name": "open The Quiet Harbour",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the read button",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "*"
+          }
+        },
+        "keep": {
+          "title": "title"
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": {
+              "saved": "title"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "open the text panel",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "reader-text"
+            },
+            {
+              "id": "reader-text-tip"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "see the text panel",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "see the text size",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-text-size",
+          "args": {
+            "size": "#"
+          }
+        },
+        "save": "size"
+      }
+    },
+    {
+      "name": "larger text",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-text-larger"
+        }
+      }
+    },
+    {
+      "name": "see the larger size",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-text-size",
+          "args": {
+            "size": "#"
+          }
+        },
+        "unlike": "size",
+        "save": "size",
+        "keep": {
+          "size": "size-number"
+        }
+      }
+    },
+    {
+      "name": "close the text panel",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the text panel closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-text-tip"
+        }
+      }
+    },
+    {
+      "name": "turn 1",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 1",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 2",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 2",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "turn 3",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the page after turn 3",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "see the place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              },
+              {
+                "pointer": "/highlights",
+                "equals": 1
+              },
+              {
+                "pointer": "/notes",
+                "equals": 1
+              },
+              {
+                "pointer": "/shelves/0",
+                "equals": "Favourites"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/stars",
+                "equals": 4.0
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "3"
+            ],
+            "expect": [
+              {
+                "pointer": "/status",
+                "equals": "read"
+              }
+            ]
+          }
+        },
+        {
+          "file": {
+            "path": "settings.json",
+            "expect": [
+              {
+                "pointer": "/reader/font_size",
+                "equals_saved": "size-number"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ]
+}

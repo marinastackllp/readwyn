@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · More fonts</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&amp;family=Lexend:wght@400&amp;display=swap">
+<style>
+body{margin:0}
+.ap{position:absolute;right:12px;top:48px;width:360px;z-index:5;padding:14px;display:flex;flex-direction:column;gap:14px}
+.fonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fo{height:52px;border-radius:9px;border:1px solid var(--ctrl-line);background:var(--ctrl);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:11.5px;color:var(--ink-2);cursor:pointer}
+.fo b{font-size:18px;line-height:22px;font-weight:400;color:var(--ink)}
+.fo.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.stp{display:flex;align-items:center;gap:0;border:1px solid var(--ctrl-line);border-radius:8px;overflow:hidden}
+.stp button{width:40px;height:30px;border:0;background:var(--ctrl);color:var(--ink);font:inherit;cursor:pointer}
+.stp span{flex:1;text-align:center;font-size:12.5px;color:var(--ink-2);border-left:1px solid var(--line);border-right:1px solid var(--line);line-height:30px;font-variant-numeric:tabular-nums}
+.ar{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:center}
+.rd-win .prose{font-family:"Atkinson Hyperlegible Next",Georgia,sans-serif;font-size:19px}
+.fo.add{border-style:dashed;background:transparent;color:var(--ink-2)}
+.fo.add b{color:var(--icon);display:grid;place-items:center;height:22px}
+.ap{gap:16px}
+.lb{font-size:12.5px;line-height:17px;color:var(--ink-2);margin-bottom:8px;display:block}
+.bigstp{display:flex;align-items:center;border:1px solid var(--ctrl-line);border-radius:9px;overflow:hidden;height:40px}
+.bigstp button{width:72px;height:100%;border:0;background:var(--ctrl);color:var(--ink);cursor:pointer;padding:0}
+.bigstp span{flex:1;text-align:center;font-size:13px;color:var(--ink-2);border-left:1px solid var(--line);border-right:1px solid var(--line);line-height:38px;font-variant-numeric:tabular-nums}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pg{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0;font:inherit;font-size:11.5px;line-height:15px;color:var(--ink-2);cursor:pointer}
+.pg i{display:flex;align-items:center;justify-content:center;font-weight:400;width:100%;height:44px;border-radius:9px;font-style:normal;font-family:Literata,Georgia,serif;font-size:17px;box-shadow:0 0 0 1px var(--ctrl-line)}
+.pg.on{color:var(--accent-ink);font-weight:600}
+.pg.on i{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+.st{min-height:58px;border-radius:9px;border:1px solid var(--ctrl-line);background:var(--ctrl);display:flex;flex-direction:column;align-items:center;justify-content:center;font:inherit;font-size:11.5px;line-height:15px;color:var(--ink-2);cursor:pointer;padding:0 4px;text-align:center}
+.st b{font-size:18px;line-height:24px;font-weight:400;color:var(--ink)}
+.st.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.more{display:flex;align-items:center;gap:8px;width:calc(100% + 12px);margin:-2px -6px -4px;padding:8px 6px;border:0;border-top:1px solid var(--line);background:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left;border-radius:0 0 6px 6px}
+.more .muted{margin-left:auto}
+.more svg{color:var(--icon);flex:none}
+.ch{display:flex;align-items:center;gap:6px;min-height:28px}
+.ch b{position:absolute;left:0;right:0;text-align:center;font-weight:600;pointer-events:none}
+.dz{border-top:1px solid var(--line)}
+.dz:last-of-type{border-bottom:1px solid var(--line)}
+.dh{display:flex;align-items:center;gap:8px;width:100%;height:40px;padding:0;border:0;background:none;font:inherit;font-weight:500;color:var(--ink);cursor:pointer;text-align:left}
+.dh .muted{margin-left:auto;font-weight:400}
+.dh .chev{color:var(--icon);flex:none}
+.db{display:flex;flex-direction:column;gap:10px;padding:2px 0 14px}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-expanded="true"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+
+    <div class="pop ap" role="dialog" aria-label="Customize text" style="gap: 10px;">
+      <div class="ch" style="position: relative;"><button class="btn btn-sm btn-plain" style="padding-left: 4px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg> Text</button><b>Customize</b><span class="grow"></span><button class="btn btn-sm btn-link">Reset to Classic</button></div>
+      <div>
+      <div class="dz"><button class="dh" aria-expanded="true"><span>Font</span><span class="sm muted">Atkinson</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10L8 6.5l3.5 3.5"/></svg></button>
+        <div class="db">
+          <div class="fonts" role="radiogroup">
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Literata, serif;">Aa</b>Literata</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Georgia, serif;">Aa</b>Georgia</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Palatino, 'Palatino Linotype', serif;">Aa</b>Palatino</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Charter, 'Bitstream Charter', serif;">Aa</b>Charter</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Avenir, 'Avenir Next', sans-serif;">Aa</b>Avenir</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Helvetica, Arial, sans-serif;">Aa</b>Helvetica</button>
+          <button class="fo on" role="radio" aria-checked="true"><b style="font-family: 'Atkinson Hyperlegible Next', sans-serif;">Aa</b>Atkinson</button>
+          <button class="fo" role="radio" aria-checked="false"><b style="font-family: Lexend, sans-serif;">Aa</b>Lexend</button>
+          <button class="fo add"><b><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></b>Add font…</button>
+        </div>
+        <span class="xs muted">Atkinson is made for low vision. Lexend is made for easier reading.</span>
+        </div></div>
+      <div class="dz"><button class="dh" aria-expanded="false"><span>Spacing</span><span class="sm muted">Normal</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+      <div class="dz"><button class="dh" aria-expanded="false"><span>Layout</span><span class="sm muted">Pages</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
+      </div>
+      <span class="xs muted">Applies to every book on this Mac.</span>
+    </div>
+  </div>
+
+  <div class="spread">
+    <section class="page" aria-label="Page 195">
+      <div class="run">Middlemarch</div>
+      <div class="prose">
+        <p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above, and the red drapery which was being hung for Christmas spreading itself everywhere like a disease of the retina.</p>
+        <p>Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business.</p>
+      </div>
+      <div class="folio">195</div>
+    </section>
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark></p>
+      </div>
+      <div class="folio">196</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span></div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 195 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>12 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

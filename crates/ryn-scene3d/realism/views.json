@@ -1,0 +1,23 @@
+{
+ "_doc": "The fixed views of the realism checks of the app (docs/library/3d.md, \"Realism checks\"). `cargo run --release -p ryn-scene3d --example render -- views crates/ryn-scene3d/realism/views.json OUT` renders each view in the Light and the Dark scheme into OUT/<name>-<light>.png. `books` is the size of the sample library of the example, `view` a fixed view of the layout (`Library3d::views`). `level`: the camera of a photograph: a pitch up to this many radians becomes a shift of the lens, so that the verticals stay vertical. `fov`: the vertical field of view of a view in degrees (default 55). `eye`: the height of the camera over the floor (default: the eye of the player, 1.65 m). `back`: metres that the camera steps back along the view.",
+ "size": [1600, 1000],
+ "level": 0.4,
+ "views": [
+  { "name": "nook22-overview", "books": 22, "view": "overview" },
+  { "name": "nook22-chair", "books": 22, "view": "chair" },
+  { "name": "nook200-shelf", "books": 200, "view": "shelf", "fov": 44, "eye": 1.3, "back": 0.3 },
+  { "name": "home600-overview", "books": 600, "view": "overview" },
+  { "name": "home600-chair", "books": 600, "view": "chair" },
+  { "name": "home1200-ladder", "books": 1200, "view": "ladder" },
+  { "name": "gallery3000-overview", "books": 3000, "view": "overview" },
+  { "name": "gallery3000-lounge", "books": 3000, "view": "lounge" },
+  { "name": "gallery3000-near", "books": 3000, "view": "near", "fov": 44, "eye": 1.3, "back": 0.3 },
+  { "name": "gallery5000-table", "books": 5000, "view": "table" },
+  { "name": "hall10000-overview", "books": 10000, "view": "overview" },
+  { "name": "hall10000-inside", "books": 10000, "view": "inside" },
+  { "name": "hall10000-reading", "books": 10000, "view": "reading" },
+  { "name": "hall10000-near", "books": 10000, "view": "near", "fov": 44, "eye": 1.3, "back": 0.3 },
+  { "name": "hall60000-upper", "books": 60000, "view": "upper" },
+  { "name": "hall60000-stairfoot", "books": 60000, "view": "stairfoot" }
+ ]
+}

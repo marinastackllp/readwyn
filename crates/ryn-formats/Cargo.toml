@@ -1,0 +1,48 @@
+[package]
+name = "ryn-formats"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-hash.workspace = true
+ryn-text.workspace = true
+ryn-api.workspace = true
+ryn-parse.workspace = true
+encoding_rs.workspace = true
+flate2.workspace = true
+parking_lot.workspace = true
+quick-xml.workspace = true
+sevenz-rust2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+zip.workspace = true
+# Checks an SVG image before the window draws it (`svg`).
+usvg.workspace = true
+# Draws an SVG cover to a PNG without its scripts and the files that it names
+# (`svg::svg_to_png`).
+resvg.workspace = true
+# Decodes the spine image of a book file (`read_spine`) and the raster images of
+# `raster`.
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+# Decodes a PNG without its colour profile and its text chunks, row by row (`raster`).
+png.workspace = true
+# Decodes the first frame of a GIF clipped to its logical screen (`raster`).
+gif.workspace = true
+# Decodes a JPEG at a scale (`raster`).
+jpeg-decoder.workspace = true
+# Reads a font file that the reader adds (`font`).
+skrifa.workspace = true
+# Decodes the MP3 and the AAC in MP4 of a narration (`audio`).
+symphonia.workspace = true
+
+[dev-dependencies]
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+ryn-fixtures.workspace = true
+
+[lints]
+workspace = true

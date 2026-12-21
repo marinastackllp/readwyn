@@ -1,0 +1,266 @@
+//! What a reader reads: a book of a library, or a book file outside every library
+//! (`docs/reading/reader.md`, "A book file from the desktop").
+//!
+//! A file is no library. The reader asks [`Source`] for what it reads; a change of
+//! reading data needs a library ([`Source::library`]), so that no such call exists for a
+//! file.
+
+use std::path::PathBuf;
+
+use ryn_api::{
+    ApiResult, Backend, BookId, BookMatch, BookSearch, FileId, LibraryId, MatchContext, ReaderBook,
+    RenderChapter,
+};
+
+use ryn_text::text;
+
+use super::model::{ReaderDoc, ReaderModel};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Library(LibraryId),
+    File(FileId),
+}
+
+impl Source {
+    /// The library of a book of a library. A file has none, and no call that changes
+    /// reading data.
+    pub fn library(&self) -> Option<&LibraryId> {
+        match self {
+            Source::Library(library) => Some(library),
+            Source::File(_) => None,
+        }
+    }
+
+    pub fn chapter(
+        &self,
+        backend: &dyn Backend,
+        book: BookId,
+        index: u32,
+    ) -> ApiResult<RenderChapter> {
+        match self {
+            Source::Library(library) => backend.reader_chapter(library, book, index),
+            Source::File(file) => backend.file_chapter(*file, index),
+        }
+    }
+
+    pub fn page(&self, backend: &dyn Backend, book: BookId, index: u32) -> ApiResult<PathBuf> {
+        match self {
+            Source::Library(library) => backend.comic_page(library, book, index),
+            Source::File(file) => backend.file_page(*file, index),
+        }
+    }
+
+    pub fn search(
+        &self,
+        backend: &dyn Backend,
+        book: BookId,
+        query: &str,
+    ) -> ApiResult<BookSearch> {
+        match self {
+            Source::Library(library) => backend.search_book(library, book, query),
+            Source::File(file) => backend.search_file(*file, query),
+        }
+    }
+
+    pub fn contexts(
+        &self,
+        backend: &dyn Backend,
+        book: BookId,
+        matches: &[BookMatch],
+    ) -> ApiResult<Vec<MatchContext>> {
+        match self {
+            Source::Library(library) => backend.match_contexts(library, book, matches),
+            Source::File(file) => backend.file_contexts(*file, matches),
+        }
+    }
+
+    /// Releases the book. A file goes with its copy.
+    pub fn close(&self, backend: &dyn Backend, book: BookId) -> ApiResult<()> {
+        match self {
+            Source::Library(library) => backend.close_reader(library, book),
+            Source::File(file) => backend.close_file(*file),
+        }
+    }
+}
+
+/// A library that can take a file: a line of the menu "Add to".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddTarget {
+    pub library: LibraryId,
+    pub name: String,
+    pub books: u32,
+    /// The library that the window shows. The button adds to it.
+    pub current: bool,
+}
+
+impl AddTarget {
+    /// The book count of the line: "1 book", "412 books". The menu does not group the
+    /// digits.
+    pub fn ungrouped_books_text(&self) -> String {
+        text!("reader-add-target-books", count = self.books)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutsideFile {
+    pub id: FileId,
+    /// The copy in the cache folder: the file that an add adds.
+    pub copy: PathBuf,
+    /// The libraries that can take the book. Without one, the bar has no add button.
+    pub targets: Vec<AddTarget>,
+    pub menu: bool,
+    /// An add runs: the button takes no click.
+    pub adding: bool,
+}
+
+impl OutsideFile {
+    pub fn new(id: FileId, copy: PathBuf, targets: Vec<AddTarget>) -> OutsideFile {
+        OutsideFile {
+            id,
+            copy,
+            targets,
+            menu: false,
+            adding: false,
+        }
+    }
+
+    /// The library of the button: the current library, else the first that can take it.
+    pub fn target(&self) -> Option<&AddTarget> {
+        self.targets
+            .iter()
+            .find(|t| t.current)
+            .or(self.targets.first())
+    }
+
+    pub fn button_text(&self) -> Option<String> {
+        self.target()
+            .map(|t| text!("reader-add-to-library", library = t.name.as_str()))
+    }
+
+    pub fn footer(&self) -> &'static str {
+        if self.targets.is_empty() {
+            text!("reader-file-place-not-saved")
+        } else {
+            text!("reader-file-place-not-saved-until-add")
+        }
+    }
+
+    /// The text of the selection popover in the place of the colours.
+    pub fn selection() -> &'static str {
+        text!("reader-file-no-highlights")
+    }
+
+    /// The tooltip of the bookmark button, which is off.
+    pub fn bookmark() -> &'static str {
+        text!("reader-file-no-bookmark-tip")
+    }
+
+    /// The empty list of bookmarks.
+    pub fn no_bookmarks() -> &'static str {
+        text!("reader-file-no-bookmarks")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub text: String,
+    pub error: bool,
+}
+
+impl Notice {
+    /// The toast of a step of the reader that stopped: a bookmark, a highlight, the place,
+    /// or Listen (`ReaderError.dc.html`, `ComicReaderError.dc.html`). `message` says what
+    /// happened and what to do (`docs/ui/text.md`, "Messages of failure").
+    pub fn failure(message: impl Into<String>) -> Self {
+        Notice {
+            text: message.into(),
+            error: true,
+        }
+    }
+}
+
+/// "Opened at your place from Kindle.": the notice of a book that opens at the progress of a
+/// sync of `device`, not at the place of the reader (`ReaderBook::opened_from_device`).
+pub fn device_place_notice(device: Option<ryn_api::DeviceKind>) -> Option<Notice> {
+    device.map(|device| Notice {
+        text: text!("reader-opened-at-device-place", device = device.maker()),
+        error: false,
+    })
+}
+
+/// "Opened from your Classics library." A library whose name says "library" keeps it
+/// once: "Opened from your Home library.", "Opened from My library."
+pub fn opened_from(library: &str) -> String {
+    // The sentence does not repeat a word of the name that the user gave the library.
+    if library.to_lowercase().starts_with("my ") {
+        return text!("reader-opened-from-own", library = library);
+    }
+    if library.to_lowercase().ends_with("library") {
+        return text!("reader-opened-from-named", library = library);
+    }
+    text!("reader-opened-from", library = library)
+}
+
+/// The sentence for the other files of a double click on several files.
+pub fn other_files(count: usize) -> Option<String> {
+    (count > 0).then(|| text!("reader-other-files", count = count))
+}
+
+impl ReaderDoc {
+    /// Marks the add of the file as running or not, and closes the menu "Add to". The
+    /// reader stays open while the review of matching books or an add runs.
+    pub fn set_adding(&mut self, adding: bool) {
+        if let Some(file) = &mut self.file {
+            file.adding = adding;
+            file.menu = false;
+        }
+    }
+
+    /// Starts the add of the file. It returns false while an add runs, and for a book of a
+    /// library: nothing changes then.
+    pub fn start_add(&mut self) -> bool {
+        if self.file.as_ref().is_none_or(|f| f.adding) {
+            return false;
+        }
+        self.set_adding(true);
+        true
+    }
+}
+
+impl ReaderModel {
+    pub fn shows_book(&self, library: &LibraryId, book: BookId) -> bool {
+        self.doc.source.library() == Some(library) && self.doc.book.book == book
+    }
+
+    pub fn shows_file(&self, file: FileId) -> bool {
+        self.doc.source == Source::File(file)
+    }
+
+    /// The file is now `book` of `library`: the bar becomes the bar of a book of a
+    /// library, the place stays, and it is saved from now on. It returns false if the book
+    /// reads another file than the file that shows, or if it has a stored place ("Add to
+    /// that book" of a book that the user read): nothing changes then, and the front end
+    /// opens the book anew at its stored place. The place of the file must not overwrite it.
+    pub fn attach(&mut self, library: LibraryId, book: ReaderBook, private: bool) -> bool {
+        if book.chapters != self.doc.book.chapters
+            || book.chapter_lengths != self.doc.book.chapter_lengths
+            || book.position.is_some()
+        {
+            return false;
+        }
+        self.doc.source = Source::Library(library);
+        self.doc.spent_file = self.doc.file.take().map(|file| file.id);
+        self.doc.private = private;
+        self.place.saved = book.position.clone();
+        self.doc.book.book = book.book;
+        self.doc.book.title = book.title;
+        self.doc.book.position = book.position;
+        self.doc.book.bookmarks = book.bookmarks;
+        true
+    }
+}
+
+#[cfg(test)]
+#[path = "source_tests.rs"]
+mod tests;

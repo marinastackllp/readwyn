@@ -1,0 +1,94 @@
+/* The shell of every page: the paper, the top bar, and the footer. The landing page and the
+   features page add their own layout (story.css). The other pages keep the sheet of site.css,
+   on the paper and without the card. */
+
+body, .topbar, .foot {
+  --bg: #f6f3ec;
+  --ink: #14161b;
+  --ink-2: #5d6270;
+  --ink-3: #676c76;
+  --hair: rgba(20, 22, 27, .1);
+  --wrap: 1240px;
+  --gut: clamp(16px, 4vw, 48px);
+}
+body { --reader-ground: #f6f3ec; --reader-page: #f6f3ec; background: var(--reader-ground); }
+@media (prefers-color-scheme: dark) {
+  body, .topbar, .foot {
+    --bg: #090c12;
+    --ink: #e9edf4;
+    --ink-2: #9ba5b8;
+    --ink-3: #808a9d;
+    --hair: rgba(255, 255, 255, .08);
+  }
+  body { --reader-ground: #090c12; --reader-page: #090c12; }
+}
+
+.sheet { box-shadow: none; margin-top: 96px; }
+.foot { font-family: var(--font-ui); line-height: 1.55; }
+.foot a { color: inherit; }
+
+/* The top bar */
+.topbar { position: fixed; inset: 12px 0 auto; z-index: 20; padding: 0 var(--gut); pointer-events: none; }
+.topbar-in {
+  pointer-events: auto;
+  max-width: var(--wrap);
+  margin: 0 auto;
+  height: 58px;
+  padding: 0 10px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: background .4s, border-color .4s, box-shadow .4s, backdrop-filter .4s;
+}
+.topbar.scrolled .topbar-in {
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  border-color: var(--hair);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: 0 10px 30px -18px rgba(20, 22, 27, .35);
+}
+.topbar-home { display: block; line-height: 0; }
+.topbar-in a.topbar-home, .topbar-in a.topbar-home:hover, .topbar-in a.topbar-home[aria-current] { padding: 8px 4px; background: none; }
+.topbar-home .lockup { display: block; height: 24px; width: auto; }
+.lk-mark { fill: #2f5bff; }
+.lk-word { fill: #0d1017; }
+@media (prefers-color-scheme: dark) { .lk-mark, .lk-word { fill: #fff; } }
+.topbar ul { display: flex; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.topbar a { display: block; padding: 9px 14px; border-radius: 999px; font: 500 14px/1 var(--font-ui); color: var(--ink-2); text-decoration: none; transition: color .2s, background .2s; }
+.topbar a:hover, .topbar a[aria-current] { color: var(--ink); background: var(--hair); text-decoration: none; }
+.topbar .pill { background: var(--ink); color: var(--bg); padding: 11px 18px; font-weight: 600; margin-left: 6px; }
+.topbar .pill:hover { background: var(--ink); color: var(--bg); opacity: .88; }
+.topbar .pill[aria-current] { background: var(--ink); color: var(--bg); }
+/* Without story.js the bar has its glass from the start. */
+body:not(.story-page) .topbar-in {
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  border-color: var(--hair);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+
+/* The footer */
+.foot { border-top: 1px solid var(--hair); padding: 64px var(--gut) 40px; font-size: 14px; color: var(--ink-2); }
+.foot-in { max-width: var(--wrap); margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 40px; }
+.foot-brand { max-width: 320px; }
+.foot-brand img { height: 26px; width: auto; }
+.foot-brand p { margin: 16px 0 0; }
+.foot-cols { display: flex; gap: clamp(40px, 7vw, 96px); flex-wrap: wrap; }
+.foot-h { margin: 0 0 14px; font-weight: 600; color: var(--ink); }
+.foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.foot a { text-decoration: none; }
+.foot a:hover { color: var(--ink); text-decoration: underline; }
+.foot-fine { max-width: var(--wrap); margin: 56px auto 0; font-size: 12px; color: var(--ink-3); }
+
+@media (max-width: 760px) {
+  .topbar { inset: 8px 0 auto; padding: 0 10px; }
+  .topbar-in { height: 52px; padding: 0 6px 0 14px; }
+  .topbar a { padding: 8px 10px; font-size: 13px; }
+  .topbar .pill { padding: 10px 14px; margin-left: 2px; }
+  .topbar .wide-only { display: none; }
+  .topbar-home .lockup { height: 20px; }
+  .foot-in { flex-direction: column; }
+  .sheet { margin-top: 76px; }
+}

@@ -1,0 +1,14 @@
+{
+  "key": "/books/OL22597282M",
+  "type": { "key": "/type/edition" },
+  "title": "Dune",
+  "authors": [{ "key": "/authors/OL79034A" }],
+  "publishers": ["Ace Books"],
+  "publish_date": "1987",
+  "isbn_10": ["0441172717", "0441172660"],
+  "isbn_13": ["9780441172719"],
+  "identifiers": { "goodreads": ["53732", "1022859"], "librarything": ["4041453"] },
+  "number_of_pages": 535,
+  "covers": [-1, 15166231],
+  "works": [{ "key": "/works/OL893414W" }]
+}

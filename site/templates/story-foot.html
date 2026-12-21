@@ -1,0 +1,16 @@
+{#- The footer of every page (site/static/css/shell.css). -#}
+{%- set v = get_env(name="READWYN_VERSION") -%}
+<footer class="foot">
+<div class="foot-in">
+<div class="foot-brand">
+{{<lockup w={122} h={26} />}}
+<p>The ebook library and reader, in one app. Version <span class="tn">{{ v }}</span>.</p>
+</div>
+<nav class="foot-cols" aria-label="More">
+<div><p class="foot-h">Readwyn</p><ul><li><a href="/features/">Features</a></li><li><a href="/download/">Download</a></li><li><a href="/e-readers/">E-readers</a></li></ul></div>
+<div><p class="foot-h">Read</p><ul><li><a href="/blog/">Blog</a></li><li><a href="/help/">Help</a></li><li><a href="/support/">Support</a></li></ul></div>
+<div><p class="foot-h">About</p><ul><li><a href="/privacy/">Privacy</a></li><li><a href="/acknowledgements/">Acknowledgements</a></li></ul></div>
+</nav>
+</div>
+<p class="foot-fine">Fonts: Geist and Literata (SIL Open Font License)</p>
+</footer>

@@ -1,0 +1,117 @@
+use super::*;
+
+fn span(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> TextSpan {
+    TextSpan {
+        text: text.into(),
+        x0,
+        x1,
+        baseline,
+        size,
+        face: Arc::new(FontFace::default()),
+        invisible: false,
+        rotation: 0,
+    }
+}
+
+fn texts(lines: &[Line]) -> Vec<String> {
+    lines.iter().map(Line::text).collect()
+}
+
+#[test]
+fn joins_spans_into_lines_with_superscripts() {
+    let content = PageContent {
+        width: 400.0,
+        height: 600.0,
+        spans: vec![
+            span("Hello", 50.0, 80.0, 100.0, 10.0),
+            span("world", 83.0, 110.0, 100.2, 10.0),
+            span("1", 110.5, 114.0, 96.0, 6.0),
+            span("Next line", 50.0, 100.0, 112.0, 10.0),
+        ],
+        ..PageContent::default()
+    };
+    let lines = page_lines(&content, 0);
+    assert_eq!(texts(&lines), ["Hello world1", "Next line"]);
+    assert_eq!(lines[0].pieces[2].script, Script::Super);
+}
+
+#[test]
+fn reads_two_columns_in_order() {
+    let mut spans = vec![span("Title over both", 100.0, 300.0, 50.0, 14.0)];
+    for i in 0..10 {
+        let y = 100.0 + 12.0 * f64::from(i);
+        spans.push(span(
+            &format!("left {i} running text of the column"),
+            40.0,
+            190.0,
+            y,
+            10.0,
+        ));
+        spans.push(span(
+            &format!("right {i} running text of the column"),
+            210.0,
+            360.0,
+            y,
+            10.0,
+        ));
+    }
+    let content = PageContent {
+        width: 400.0,
+        height: 600.0,
+        spans,
+        ..PageContent::default()
+    };
+    let lines = page_lines(&content, 0);
+    let t = texts(&lines);
+    assert_eq!(t[0], "Title over both");
+    assert!(t[1].starts_with("left 0"));
+    assert!(t[10].starts_with("left 9"));
+    assert!(t[11].starts_with("right 0"));
+    assert_eq!(lines[11].column, 1);
+}
+
+#[test]
+fn joins_a_drop_cap_to_its_word() {
+    let content = PageContent {
+        width: 400.0,
+        height: 600.0,
+        spans: vec![
+            span("T", 50.0, 70.0, 124.0, 36.0),
+            span("he first line of text", 74.0, 300.0, 100.0, 10.0),
+            span("the second line of text", 74.0, 300.0, 112.0, 10.0),
+            span("the third line of text", 74.0, 300.0, 124.0, 10.0),
+            span("the fourth line of text", 50.0, 300.0, 136.0, 10.0),
+        ],
+        ..PageContent::default()
+    };
+    let lines = page_lines(&content, 0);
+    assert_eq!(texts(&lines)[0], "The first line of text");
+    assert_eq!(lines.len(), 4);
+    assert!(lines.iter().all(|l| (l.x0 - 50.0).abs() < 1e-6));
+}
+
+#[test]
+fn expands_ligatures() {
+    assert_eq!(
+        expand_ligatures("\u{FB01}nd e\u{FB03}cient"),
+        "find efficient"
+    );
+}
+
+#[test]
+fn a_table_is_not_two_columns() {
+    let mut spans = Vec::new();
+    for i in 0..10 {
+        let y = 100.0 + 12.0 * f64::from(i);
+        spans.push(span("cell", 40.0, 60.0, y, 10.0));
+        spans.push(span("42", 210.0, 220.0, y, 10.0));
+    }
+    let content = PageContent {
+        width: 400.0,
+        height: 600.0,
+        spans,
+        ..PageContent::default()
+    };
+    let lines = page_lines(&content, 0);
+    assert_eq!(texts(&lines)[0], "cell 42");
+}

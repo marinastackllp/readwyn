@@ -1,0 +1,100 @@
+{
+  "id": "fault-disk",
+  "about": "Add a comic from the command line, start the app, and add a long MOBI book through Add books: the disk fills during its import. After the fault, the app adds the long book again, and the setting of the introduction stays.",
+  "books": [
+    {
+      "file": "harbour-lights.cbz",
+      "format": "cbz",
+      "title": "Harbour Lights",
+      "author": "Mara Ellison",
+      "chapters": 3
+    },
+    {
+      "file": "the-long-voyage.mobi",
+      "format": "mobi",
+      "title": "The Long Voyage",
+      "author": "Tomas Brandt",
+      "chapters": 300,
+      "paragraphs": 200
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the first book",
+      "cli": {
+        "args": ["book", "add", "{downloads}/harbour-lights.cbz"],
+        "expect": [{"pointer": "/added/0", "equals": 1}]
+      },
+      "checks": [
+        {"cli": {"args": ["book", "show", "1"], "expect": [{"pointer": "/title", "equals": "Harbour Lights"}]}},
+        {"files": {}}
+      ]
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {"role": "button", "name": {"id": "intro-choices-skip"}}
+    },
+    {
+      "name": "see the first book",
+      "see": {"role": "button", "name": {"text": "Harbour Lights", "part": true}}
+    },
+    {
+      "name": "open the dialog of Add books",
+      "press": {"role": "button", "name": {"id": "library-add-books"}}
+    },
+    {
+      "name": "choose the long book",
+      "open_file": {"file": "the-long-voyage.mobi"},
+      "limit": 60
+    },
+    {
+      "name": "see the long book",
+      "see": {"role": "button", "name": {"text": "The Long Voyage", "part": true}},
+      "limit": 60
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {"cli": {"args": ["book", "show", "2"], "expect": [{"pointer": "/title", "equals": "The Long Voyage"}]}},
+        {"files": {}}
+      ]
+    }
+  ],
+  "faults": {
+    "D": {
+      "kind": "D",
+      "during": "choose the long book",
+      "when": {"write": {}},
+      "message": "fault-disk-full",
+      "recover": [
+        {
+          "name": "see the first book after the fault",
+          "see": {"role": "button", "name": {"text": "Harbour Lights", "part": true}}
+        },
+        {
+          "name": "open the dialog of Add books after the fault",
+          "press": {"role": "button", "name": {"id": "library-add-books"}}
+        },
+        {
+          "name": "choose the long book again",
+          "open_file": {"file": "the-long-voyage.mobi"},
+          "limit": 60
+        },
+        {
+          "name": "see the long book after the fault",
+          "see": {"role": "button", "name": {"text": "The Long Voyage", "part": true}},
+          "limit": 60
+        }
+      ],
+      "checks": [
+        {"cli": {"args": ["book", "show", "2"], "expect": [{"pointer": "/title", "equals": "The Long Voyage"}]}},
+        {"file": {"path": "settings.json", "expect": [{"pointer": "/appearance/accessibility/introduced", "equals": true}]}}
+      ]
+    }
+  }
+}

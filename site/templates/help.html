@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{#- The index of the manual (docs/website/site.md, "The manual"): the tasks of a reader, grouped by
+    the areas of extra.areas of site/content/help/_index.md, each page in the order of its
+    weight. extra.areas gives the areas in their order, each with a slug and a name; the index
+    lists the pages of each area under a heading with the name of the area. -#}
+{%- block head -%}
+{{<head title={section.title} description={section.description} url={current_url} />}}
+{%- endblock head -%}
+{% block skip %}<a class="skip" href="#text">Skip to the text</a>{% endblock skip %}
+{% block main %}
+<article class="post" aria-labelledby="title">
+<header class="title-page post-title">
+<h1 id="title">{{ section.extra.heading }}</h1>
+</header>
+<div class="post-body" id="text">
+{{ section.content | safe }}
+{%- for area in section.extra.areas %}
+<h2 id="{{ area.slug }}">{{ area.name }}</h2>
+<ul>
+{%- for page in section.pages %}{% if page.extra.area == area.slug %}
+<li><a href="{{ page.permalink | safe }}">{{ page.extra.heading }}</a></li>
+{%- endif %}{% endfor %}
+</ul>
+{%- endfor %}
+</div>
+</article>
+{% endblock main %}

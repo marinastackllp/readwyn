@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings · Libraries · Command line</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- Settings › Libraries on a Mac outside the App Sandbox: the group "Command line" (docs/engine/cli.md, "On the PATH of a Mac"). Only a Mac has the group: the packages of Linux and Windows put readwyn-cli on the PATH. "Install…" (its spoken name "Install readwyn-cli…") makes the link /usr/local/bin/readwyn-cli with the password dialog of macOS. While the dialog is open, the button says "Installing…" and is dimmed. A cancel of the dialog changes nothing. An error shows in the message line of the window. After the install, the button and the note give way to the line "Installed. Type readwyn-cli help in Terminal to see the commands." in the muted small text. If /usr/local/bin/readwyn-cli leads to another copy of Readwyn or is another program, the note says "/usr/local/bin/readwyn-cli is another program. Install replaces it." The App Store build: SettingsLibrariesCommandLineStore.dc.html. -->
+<!-- Settings › Libraries holds the libraries and the note on storage only. The space of the 3D library of each
+     library is the first group of Settings › 3D library (Settings3d.dc.html), and Goodreads and its developer key
+     are in the tab Reading services (SettingsReadingServices.dc.html), after E-readers (decided 2026-12-05). -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.lgm{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;flex:none;font-size:11px;font-weight:700}
+.grip{width:24px;height:24px;margin:0 -6px;display:grid;place-items:center;border-radius:6px;flex:none;cursor:grab}
+</style>
+</helmet>
+<div class="desk light">
+  <div class="mwin" role="dialog" aria-label="Readwyn Settings">
+    <div class="tbar">
+      <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Libraries</span></div>
+      <nav class="ptabs" aria-label="Settings sections">
+        <a class="pt" href="Settings.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Appearance</a><a class="pt" href="SettingsLanguage.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.6 1.6 2.4 3.5 2.4 5.8S9.6 12.2 8 13.8M8 2.2C6.4 3.8 5.6 5.7 5.6 8s.8 4.2 2.4 5.8"/></svg>Language</a>
+        <a class="pt" href="SettingsReading.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h4a2 2 0 0 1 2 1.5v8.5a1.8 1.8 0 0 0-1.6-1H2zM14 3.5h-4a2 2 0 0 0-2 1.5v8.5a1.8 1.8 0 0 1 1.6-1H14z"/></svg>Reading</a>
+        <a class="pt" href="SettingsAccessibility.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="4.9" r=".9" fill="currentColor" stroke="none"/><path d="M4.9 6.6L8 7.3l3.1-.7M8 7.3v2.2M8 9.5l-1.6 2.6M8 9.5l1.6 2.6"/></svg>Accessibility</a>
+        <a class="pt on" href="SettingsLibraries.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Libraries</a>
+        <a class="pt" href="Settings3d.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.8L8 2.5l6 3.3"/><path d="M3.6 6.8v5.4M6.5 6.8v5.4M9.5 6.8v5.4M12.4 6.8v5.4"/><path d="M2 13.5h12"/></svg>3D library</a>
+        <a class="pt" href="SettingsDevices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="1.8" width="8" height="12.4" rx="1.4"/><path d="M6.2 4.5h3.6"/></svg>E-readers</a>
+        <a class="pt" href="SettingsReadingServices.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Reading services</a>
+        <a class="pt" href="SettingsMacs.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Other devices</a>
+      </nav>
+    </div>
+
+    <div class="form">
+      <div class="fr">
+        <span class="fl">Libraries<small>On this Mac</small></span>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="lst">
+            <div class="row"><span class="grip" role="button" tabindex="0" aria-label="Move Home library" aria-description="The up and down arrow keys move it in the list"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><circle cx="3.5" cy="3" r="1.2"/><circle cx="8.5" cy="3" r="1.2"/><circle cx="3.5" cy="8" r="1.2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="3.5" cy="13" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/></svg></span><span class="lgm" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="9" height="15" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><div class="tx"><span>Home library <span class="sm muted">· open now</span></span><span class="sm muted tnum">412 books · 18.4 GB</span><span class="sm muted tnum">140 MB to free · last freed 2 Sep</span></div><button class="btn btn-sm btn-plain">Rename…</button><button class="btn btn-sm btn-plain">Free space</button><button class="btn btn-sm btn-ic" title="Show in Finder" aria-label="Show in Finder"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.5 1.6h5.5a1 1 0 0 1 1 1v6.9a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg></button><button class="btn btn-sm btn-plain btn-danger">Delete…</button></div>
+            <div class="row"><span class="grip" role="button" tabindex="0" aria-label="Move Fiction archive" aria-description="The up and down arrow keys move it in the list"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><circle cx="3.5" cy="3" r="1.2"/><circle cx="8.5" cy="3" r="1.2"/><circle cx="3.5" cy="8" r="1.2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="3.5" cy="13" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/></svg></span><span class="lgm" style="background: var(--well); color: var(--ink-2);">FA</span><div class="tx"><span>Fiction archive</span><span class="sm muted tnum">1,206 books · 41.0 GB · on “Shelf”</span><span class="sm tnum" style="display: flex; align-items: center; gap: 8px; color: var(--ink-2);"><span class="bar" style="width: 72px;"><i style="width: 40%;"></i></span>Freeing space · 40%</span></div><button class="btn btn-sm" aria-label="Open Fiction archive">Open</button><button class="btn btn-sm btn-plain">Rename…</button><button class="btn btn-sm btn-plain">Stop</button><button class="btn btn-sm btn-ic" title="Show in Finder" aria-label="Show in Finder"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.5 1.6h5.5a1 1 0 0 1 1 1v6.9a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg></button><button class="btn btn-sm btn-plain btn-danger dis" disabled>Delete…</button></div>
+            <div class="row"><span class="grip" role="button" tabindex="0" aria-label="Move Kids" aria-description="The up and down arrow keys move it in the list"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><circle cx="3.5" cy="3" r="1.2"/><circle cx="8.5" cy="3" r="1.2"/><circle cx="3.5" cy="8" r="1.2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="3.5" cy="13" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/></svg></span><span class="lgm" style="background: var(--well); color: var(--ink-2);">K</span><div class="tx"><span>Kids</span><span class="sm muted tnum">58 books · 1.2 GB</span><span class="sm muted tnum">Nothing to free · last freed 14 Aug</span></div><button class="btn btn-sm" aria-label="Open Kids">Open</button><button class="btn btn-sm btn-plain">Rename…</button><button class="btn btn-sm btn-plain dis" disabled>Free space</button><button class="btn btn-sm btn-ic" title="Show in Finder" aria-label="Show in Finder"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.5 1.6h5.5a1 1 0 0 1 1 1v6.9a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg></button><a class="btn btn-sm btn-plain btn-danger" href="SettingsLibrariesDelete.dc.html">Delete…</a></div>
+          </div>
+          <div style="display: flex; gap: 8px;"><button class="btn btn-sm"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Create library…</button><a class="btn btn-sm" href="Import.dc.html">Import from calibre…</a></div>
+        </div>
+      </div>
+
+      <div class="fr">
+        <span class="fl">Storage</span>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <span>Readwyn keeps every change in a log, so other devices can catch up. A removed book stays in the log, with its files, until you free the space of its library.</span>
+          <span class="sm muted">Click Free space in the row of a library above. It deletes the removed books for good. The other books, highlights and notes stay.</span>
+        </div>
+      </div>
+
+      <div class="fr">
+        <span class="fl">Command line</span>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <span>Use your libraries from Terminal, or let an AI agent use them, with readwyn-cli.</span>
+          <div style="display: flex; align-items: center; gap: 10px;"><button class="btn btn-sm" aria-label="Install readwyn-cli…">Install…</button></div>
+          <span class="sm muted">Install puts readwyn-cli in /usr/local/bin, so Terminal finds it by its name. macOS asks for your password.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

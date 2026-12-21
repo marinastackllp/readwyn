@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Drives the USB gadget of an MTP e-reader in the Linux desktop VM of the build server, for
+# the end-to-end checks of layer 2 (docs/platforms/vm-linux.md, "The MTP gadget").
+#
+#   tools/mtp-gadget/vm prepare                 build umtprd, usbip, and usbipd in a work
+#                                               container, and copy them into the desktop VM
+#   tools/mtp-gadget/vm up kindle|tolino DIR [--export]
+#                                               copy the folder DIR of this machine to
+#                                               /srv/mtp-device of the VM, and plug the device in
+#   tools/mtp-gadget/vm tools                   build ryn-check and ryn-make-fixtures in the
+#                                               work container, and copy them to /opt/readwyn
+#                                               of the VM, for the library and the test devices
+#   tools/mtp-gadget/vm down                    unplug the device
+#   tools/mtp-gadget/vm pull DIR                copy /srv/mtp-device of the VM back to DIR
+#   tools/mtp-gadget/vm status                  the state of the gadget
+#
+# Each command runs under the leases of the checkout (a work container and a desktop VM),
+# as `tools/readwyn-linux box` does. Start it as a background task. The VM goes back to its
+# snapshot for a new holder, so run `prepare` again after the lease of the VM ended.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+GADGET="$REPO/tools/mtp-gadget/gadget.sh"
+DEVICE_DIR=/srv/mtp-device
+
+# Run this script again under both leases, once.
+if [[ -z "${READWYN_LINUX_BUILD:-}" || -z "${READWYN_LINUX_BOX:-}" ]] && command -v dc-lease >/dev/null; then
+    exec dc-lease run readwyn-linux -- dc-lease run readwyn-linux-desktop -- "$0" "$@"
+fi
+REMOTE="${READWYN_INCUS_REMOTE:-$(incus remote get-default)}"
+BUILD="$REMOTE:${READWYN_LINUX_BUILD:-readwyn-linux-build}"
+VM="$REMOTE:${READWYN_LINUX_BOX:-readwyn-linux-desktop}"
+
+vm_up() {
+    # A capture, not `| grep -q`: with pipefail, the early end of grep fails the pipe.
+    if [[ "$(incus info "$VM")" != *"Status: RUNNING"* ]]; then
+        incus start "$VM"
+    fi
+    for _ in $(seq 120); do
+        incus exec "$VM" -- true 2>/dev/null && return
+        sleep 1
+    done
+    echo "the VM $VM does not answer" >&2
+    exit 1
+}
+
+kernel_of_vm() { incus exec "$VM" -- uname -r; }
+
+prepare() {
+    vm_up
+    local kver tmp
+    kver="$(kernel_of_vm)"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    incus file push "$GADGET" "$BUILD/root/mtp-gadget.sh"
+    incus exec "$BUILD" -- bash -c "rm -rf /root/mtp-gadget-out && bash /root/mtp-gadget.sh build '$kver' /root/mtp-gadget-out"
+    for f in umtprd usbip usbipd; do
+        incus file pull "$BUILD/root/mtp-gadget-out/$f" "$tmp/$f"
+    done
+    # A running responder keeps its file busy.
+    incus exec "$VM" -- bash -c 'mkdir -p /root/mtp-gadget; [[ -x /root/mtp-gadget/gadget.sh ]] && /root/mtp-gadget/gadget.sh down >/dev/null || true'
+    incus file push "$tmp/umtprd" "$tmp/usbip" "$tmp/usbipd" "$GADGET" "$VM/root/mtp-gadget/"
+    incus exec "$VM" -- chmod 0755 /root/mtp-gadget/umtprd /root/mtp-gadget/usbip /root/mtp-gadget/usbipd /root/mtp-gadget/gadget.sh
+    echo "prepared: $VM (kernel $kver)"
+}
+
+tools() {
+    vm_up
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    "$REPO/tools/readwyn-linux" box cargo build -p ryn-client --bin ryn-check -p ryn-fixtures --bin ryn-make-fixtures
+    for b in ryn-check ryn-make-fixtures; do
+        incus file pull "$BUILD/work/readwyn/target/debug/$b" "$tmp/$b"
+    done
+    incus exec "$VM" -- mkdir -p /opt/readwyn
+    incus file push "$tmp/ryn-check" "$tmp/ryn-make-fixtures" "$VM/opt/readwyn/"
+    incus exec "$VM" -- chmod 0755 /opt/readwyn/ryn-check /opt/readwyn/ryn-make-fixtures
+    echo "tools: $VM:/opt/readwyn/ryn-check, ryn-make-fixtures"
+}
+
+up() {
+    local kind="$1" dir="$2" export="${3:-}"
+    [[ -d "$dir" ]] || { echo "no folder: $dir" >&2; exit 2; }
+    vm_up
+    incus exec "$VM" -- bash -c "/root/mtp-gadget/gadget.sh down >/dev/null 2>&1 || true; rm -rf '$DEVICE_DIR'; mkdir -p '$DEVICE_DIR'"
+    tar -C "$dir" -cf - . | incus exec "$VM" -- tar -C "$DEVICE_DIR" -xf -
+    incus exec "$VM" -- /root/mtp-gadget/gadget.sh up "$kind" "$DEVICE_DIR" $export
+}
+
+pull() {
+    local dir="$1"
+    mkdir -p "$dir"
+    incus exec "$VM" -- tar -C "$DEVICE_DIR" -cf - . | tar -C "$dir" -xf -
+}
+
+case "${1:-}" in
+prepare) prepare ;;
+tools) tools ;;
+up) up "${2:?kind}" "${3:?folder}" "${4:-}" ;;
+down) incus exec "$VM" -- /root/mtp-gadget/gadget.sh down ;;
+pull) pull "${2:?folder}" ;;
+status) incus exec "$VM" -- /root/mtp-gadget/gadget.sh status ;;
+*) sed -n '2,20p' "$0"; exit 2 ;;
+esac

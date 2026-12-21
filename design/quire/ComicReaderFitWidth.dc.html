@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comic · fit width</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.cpg{flex:1 1 auto;position:relative;min-height:0;overflow:hidden}
+.cfit{position:absolute;top:16px;bottom:16px;left:72px;right:72px;display:flex;justify-content:center;align-items:center}
+.cfit.one{left:24px;right:24px}
+.cpair{height:100%;display:flex;position:relative;box-shadow:var(--sh-page)}
+.cpair > svg{height:100%;width:auto;aspect-ratio:2/3;display:block;flex:none}
+.cpair > svg.wide{aspect-ratio:4/3}
+.cpair .spine{position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(50% - 16px),var(--spine) 50%,transparent calc(50% + 16px));pointer-events:none}
+.cblank{height:100%;aspect-ratio:2/3;flex:none;background:var(--well);box-shadow:inset 0 0 0 1px var(--ctrl-line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:24px}
+.cblank svg{color:var(--icon);margin-bottom:8px}
+.cwide{position:absolute;top:16px;left:72px;right:72px;box-shadow:var(--sh-page)}
+.cwide > svg{display:block;width:100%;height:auto}
+.czoom{position:absolute;top:16px;left:50%;height:calc((100% - 32px) * 1.5);transform:translateX(-50%);display:flex;box-shadow:var(--sh-page)}
+.czoom > svg{height:100%;width:auto;aspect-ratio:2/3;display:block;flex:none}
+.czoom .spine{position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(50% - 16px),var(--spine) 50%,transparent calc(50% + 16px));pointer-events:none}
+.sbar{position:absolute;border-radius:3px;background:var(--reader-ink-2);box-shadow:0 0 0 1px var(--reader-page);z-index:2}
+.sbar.v{right:3px;top:3px;width:6px}
+.sbar.h{bottom:3px;height:6px}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="ComicBook.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>The Lantern Keeper #1</a>
+    <div class="ttl"><span class="sm muted">The Lantern Keeper · #1</span></div>
+    <span class="grow"></span>
+    <div class="seg" role="group" aria-label="Fit" style="margin-left: 8px;"><a href="ComicReader.dc.html">Fit page</a><a class="on" aria-current="true" href="ComicReaderFitWidth.dc.html">Fit width</a></div>
+    <a class="btn btn-plain" href="ComicReaderBookmarks.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Bookmarks</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+  <div class="cpg">
+    <button class="turn" style="left: 16px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: 16px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <div class="cwide"><svg viewBox="0 0 400 600" role="img" aria-label="Page 16" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="lk16-p0"><rect width="360" height="260"/></clipPath><clipPath id="lk16-p1"><rect width="115" height="130"/></clipPath><clipPath id="lk16-p2"><rect width="115" height="130"/></clipPath><clipPath id="lk16-p3"><rect width="110" height="130"/></clipPath><clipPath id="lk16-p4"><rect width="360" height="140"/></clipPath></defs><rect width="400" height="600" fill="#ffffff"/><g transform="translate(20 20)"><g clip-path="url(#lk16-p0)"><rect width="360" height="260" fill="#cfdbe3"/><rect y="156.0" width="360" height="104.0" fill="#7f9fae"/><path d="M0 187.2q45.0 -6 90.0 0t90.0 0t90.0 0t90.0 0" fill="none" stroke="#668797" stroke-width="2"/><path d="M0 203.2q45.0 -6 90.0 0t90.0 0t90.0 0t90.0 0" fill="none" stroke="#668797" stroke-width="2"/><path d="M86.4 171.6H201.6L183.6 197.6H104.4z" fill="#a9805f"/><path d="M144.0 171.6V62.4L194.4 161.2z" fill="#f4f1ea"/><path d="M144.0 171.6V62.4" stroke="#5a4636" stroke-width="2"/></g><rect width="360" height="260" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(20 290)"><g clip-path="url(#lk16-p1)"><rect width="115" height="130" fill="#d79a7a"/><rect x="12.0" y="104.4" width="91.1" height="41.4" rx="16.6" fill="#5f6f86"/><circle cx="57.5" cy="75.4" r="41.4" fill="#e9c9a8"/><path d="M16.1 71.3a41.4 41.4 0 0 1 82.8 0q-20.7 -18.6 -41.4 -12.4q-20.7 6.2 -41.4 12.4z" fill="#4a3b33"/><circle cx="43.0" cy="80.4" r="3.3" fill="#141414"/><circle cx="72.0" cy="80.4" r="3.3" fill="#141414"/><path d="M49.2 96.1q8.3 5.0 16.6 0" fill="none" stroke="#141414" stroke-width="2"/></g><rect width="115" height="130" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(145 290)"><g clip-path="url(#lk16-p2)"><rect width="115" height="130" fill="#b9cad6"/><rect x="12.0" y="104.4" width="91.1" height="41.4" rx="16.6" fill="#5f6f86"/><circle cx="57.5" cy="75.4" r="41.4" fill="#e9c9a8"/><path d="M16.1 71.3a41.4 41.4 0 0 1 82.8 0q-20.7 -18.6 -41.4 -12.4q-20.7 6.2 -41.4 12.4z" fill="#4a3b33"/><circle cx="43.0" cy="80.4" r="3.3" fill="#141414"/><circle cx="72.0" cy="80.4" r="3.3" fill="#141414"/><path d="M49.2 96.1q8.3 5.0 16.6 0" fill="none" stroke="#141414" stroke-width="2"/></g><rect width="115" height="130" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(270 290)"><g clip-path="url(#lk16-p3)"><rect width="110" height="130" fill="#2f3a52"/><path d="M55.0 67.6L121.0 67.6" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L101.7 114.3" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L55.0 133.6" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L8.3 114.3" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L-11.0 67.6" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L8.3 20.9" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L55.0 1.6" stroke="#e8c46a" stroke-width="5" opacity=".7"/><path d="M55.0 67.6L101.7 20.9" stroke="#e8c46a" stroke-width="5" opacity=".7"/><circle cx="55.0" cy="67.6" r="28.6" fill="#e8c46a" opacity=".5"/><circle cx="55.0" cy="67.6" r="22.0" fill="#f6dc8e"/><rect x="30.8" y="34.6" width="48.4" height="6.6" fill="#3a3f4a"/><rect x="30.8" y="94.0" width="48.4" height="6.6" fill="#3a3f4a"/></g><rect width="110" height="130" fill="none" stroke="#141414" stroke-width="3"/></g><g transform="translate(20 430)"><g clip-path="url(#lk16-p4)"><rect width="360" height="140" fill="#cfdbe3"/><rect y="81.2" width="360" height="58.8" fill="#7f9fae"/><path d="M0 92.4q45.0 -6 90.0 0t90.0 0t90.0 0t90.0 0" fill="none" stroke="#668797" stroke-width="2"/><path d="M0 108.4q45.0 -6 90.0 0t90.0 0t90.0 0t90.0 0" fill="none" stroke="#668797" stroke-width="2"/><path d="M0 124.4q45.0 -6 90.0 0t90.0 0t90.0 0t90.0 0" fill="none" stroke="#668797" stroke-width="2"/><path d="M216.0 140L252.0 84.0H360V140z" fill="#8f8a82"/><path d="M283.7 86.8L287.8 12.7H302.6L306.7 86.8z" fill="#f4f1ea"/><path d="M285.0 62.1H305.4L304.8 49.7H285.6z" fill="#c0665a"/><path d="M286.5 35.7H303.9L303.4 25.0H287.0z" fill="#c0665a"/><rect x="288.6" y="1.2" width="13.2" height="11.5" fill="#b9cad6"/><path d="M286.1 1.2L295.2 -8.7L304.3 1.2z" fill="#2f3a52"/></g><rect width="360" height="140" fill="none" stroke="#141414" stroke-width="3"/></g><rect x="30" y="30" width="160" height="34" fill="#f3e7b9" stroke="#141414" stroke-width="2"/><text x="38" y="45" font-family="Geist, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing=".3" fill="#141414">THE STORM BROKE</text><text x="38" y="58" font-family="Geist, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing=".3" fill="#141414">BEFORE THE DAWN.</text><path d="M282.5 88.2L260.0 140.0L310.5 90.8z" fill="#ffffff" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><ellipse cx="300.0" cy="70.0" rx="70.0" ry="26.0" fill="#ffffff" stroke="#141414" stroke-width="2"/><path d="M284.5 87.2L308.5 89.8" stroke="#ffffff" stroke-width="4"/><text x="300.0" y="67.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">PULL! PULL</text><text x="300.0" y="81.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">FOR THE LIGHT!</text><path d="M78.5 332.0L80.0 350.0L100.1 334.0z" fill="#ffffff" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><ellipse cx="92.0" cy="318.0" rx="54.0" ry="20.0" fill="#ffffff" stroke="#141414" stroke-width="2"/><path d="M80.5 331.0L98.1 333.0" stroke="#ffffff" stroke-width="4"/><text x="92.0" y="322.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">NELL!</text><path d="M179.5 486.8L240.0 520.0L212.3 489.2z" fill="#ffffff" stroke="#141414" stroke-width="2" stroke-linejoin="round"/><ellipse cx="200.0" cy="470.0" rx="82.0" ry="24.0" fill="#ffffff" stroke="#141414" stroke-width="2"/><path d="M181.5 485.8L210.3 488.2" stroke="#ffffff" stroke-width="4"/><text x="200.0" y="474.0" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing=".4" fill="#141414">WE MADE IT HOME.</text><text x="200" y="589" text-anchor="middle" font-family="Geist, Helvetica, Arial, sans-serif" font-size="11" fill="#555555">16</text></svg></div>
+    <span class="sbar v" style="height: 40%;" aria-hidden="true"></span>
+  </div>
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in the comic" aria-valuenow="63" aria-valuemin="0" aria-valuemax="100"><i style="width: 63%;"></i><span class="thumb" style="left: 63%;"></span></div>
+    <div class="ln"><span>p. 16 of 24</span><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">63%</span><span class="grow"></span><span>5 min left</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

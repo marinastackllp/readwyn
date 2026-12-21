@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><mask id="check"><rect width="12" height="12" fill="#fff"/><path d="M3.4 6.2l1.8 1.7 3.4-3.6" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><circle cx="6" cy="6" r="6" fill="#000" mask="url(#check)"/></svg>

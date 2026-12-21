@@ -1,0 +1,4 @@
+# The opening of the 3D library (`tools/readwyn-vm 3d-open`): the app enters, waits for
+# the light, stands for a moment, and quits. The log gives the times of the opening.
+start entrance
+0.50 end

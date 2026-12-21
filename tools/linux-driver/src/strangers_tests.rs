@@ -1,0 +1,574 @@
+use super::*;
+
+/// The source tree of the run, or `None` after a skip (`ryn_test_rules::tree`).
+fn repo() -> Option<PathBuf> {
+    ryn_test_rules::tree::source_tree()
+}
+
+#[test]
+fn the_image_script_has_no_rm_and_fills_each_placeholder() {
+    assert!(!SETUP_IMAGE.contains("rm "), "the script deletes a file");
+    let script = SETUP_IMAGE
+        .replace("__USER__", "ubuntu")
+        .replace("__BIN_DIR__", BIN_DIR)
+        .replace("__PACKAGE__", "/tmp/p");
+    assert!(!script.contains("__"));
+    assert!(script.contains("0.0.0.0 $host"));
+}
+
+#[test]
+fn each_book_and_each_file_of_the_package_is_in_the_repository() {
+    let Some(repo) = repo() else { return };
+    for file in PACKAGE_FILES {
+        assert!(repo.join(file).is_file(), "{file}");
+    }
+    // A book is a private file: without the private files, this part skips.
+    let books = books().unwrap();
+    assert_eq!(books.len(), 22);
+    for (folder, file) in &books {
+        assert!(
+            ["Books", "Downloads"].contains(&folder.as_str()),
+            "{folder}"
+        );
+        let Some(book) = ryn_test_rules::private::file(file) else {
+            return;
+        };
+        assert!(book.is_file(), "{file}");
+    }
+}
+
+#[test]
+fn the_vms_of_the_seats_are_the_four_slots_of_the_pool() {
+    // A seat takes a VM of the pool `readwyn-strangers`; it never makes a VM.
+    assert_eq!(
+        slots(),
+        [
+            "readwyn-stranger-1",
+            "readwyn-stranger-2",
+            "readwyn-stranger-3",
+            "readwyn-stranger-4"
+        ]
+    );
+    assert!(pool_slot("readwyn-stranger-4").is_ok());
+    for other in [
+        "readwyn-stranger-5",
+        "readwyn-stranger-r1-first-1",
+        "readwyn-linux-desktop",
+        "",
+    ] {
+        assert!(pool_slot(other).is_err(), "{other}");
+    }
+}
+
+#[test]
+fn a_code_is_letters_digits_and_dashes() {
+    assert!(valid_code("r1-first-1").is_ok());
+    assert!(valid_code("").is_err());
+    assert!(valid_code("a b").is_err());
+    assert!(valid_code("../x").is_err());
+}
+
+#[test]
+fn the_areas_have_a_goal_and_more_personas_than_strangers() {
+    let Some(repo) = repo() else { return };
+    let text =
+        std::fs::read_to_string(repo.join("tools/linux-driver/strangers/areas.json")).unwrap();
+    let areas: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let areas = areas["areas"].as_array().unwrap();
+    assert_eq!(areas.len(), 13);
+    let total: u64 = areas.iter().map(|a| a["strangers"].as_u64().unwrap()).sum();
+    assert_eq!(total, 30);
+    for area in areas {
+        let personas = area["personas"].as_array().unwrap().len() as u64;
+        assert!(
+            personas > area["strangers"].as_u64().unwrap(),
+            "{}",
+            area["id"]
+        );
+        let goal = area["goal"].as_str().unwrap();
+        assert!(
+            goal.contains("write the chapter of the manual"),
+            "{}",
+            area["id"]
+        );
+    }
+}
+
+#[test]
+fn the_agent_of_the_process_is_the_body_of_the_agent_file_with_only_the_computer() {
+    let text =
+        "---\nname: stranger\ndescription: x\ntools: mcp__computer__*\n---\n\nYou are a person.\n";
+    let agents = agent_definition(text).unwrap();
+    assert_eq!(agents["stranger"]["prompt"], "You are a person.");
+    assert_eq!(agents["stranger"]["tools"], json!(["mcp__computer__*"]));
+    assert_eq!(agents["stranger"]["omitClaudeMd"], true);
+    assert!(agent_definition("no frontmatter").is_err());
+}
+
+#[test]
+fn the_process_loads_no_memory_no_user_settings_and_no_other_server() {
+    let args = claude_args(
+        Path::new("/d/agents.json"),
+        Path::new("/d/mcp.json"),
+        "Hello",
+    );
+    let joined = args.join(" ");
+    for needed in [
+        "-p",
+        "--agent stranger",
+        "--agents /d/agents.json",
+        "--setting-sources project",
+        "--strict-mcp-config",
+        "--mcp-config /d/mcp.json",
+        "--allowedTools mcp__computer__*",
+        "\"autoMemoryEnabled\":false",
+        "claudeMdExcludes",
+    ] {
+        assert!(joined.contains(needed), "{needed} in {joined}");
+    }
+    assert_eq!(args.last().map(String::as_str), Some("Hello"));
+}
+
+#[test]
+fn a_round_runs_each_code_of_its_order_without_a_record() {
+    let dir = std::env::temp_dir().join(format!("ryn-stranger-round-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("devices-1")).unwrap();
+    std::fs::write(dir.join("devices-1/state.json"), "{}").unwrap();
+    std::fs::write(
+        dir.join("order.txt"),
+        "r1-devices-1\n\nr1-devices-2\nr1-stats-1\n",
+    )
+    .unwrap();
+    assert_eq!(
+        code_folder(&dir, "r1", "r1-devices-2"),
+        dir.join("devices-2")
+    );
+    assert_eq!(pending(&dir, "r1").unwrap(), ["r1-devices-2", "r1-stats-1"]);
+}
+
+#[test]
+fn a_screen_of_one_dark_colour_is_dark_and_a_desktop_is_not() {
+    // The black screen of a seat had the mean 85.6667 (of 65535); a desktop has more
+    // than 10000.
+    assert!(dark("85.6667\n"));
+    assert!(dark("0"));
+    assert!(!dark("14234.7"));
+    // No answer is not a dark screen of the desktop: the check fails on its own.
+    assert!(!dark(""));
+}
+
+#[test]
+fn a_png_is_complete_only_with_its_end_chunk() {
+    let end = b"\0\0\0\0IEND\xaeB`\x82";
+    let mut png = b"\x89PNG\r\n\x1a\nbody".to_vec();
+    png.extend_from_slice(end);
+    assert!(complete_png(&png));
+    assert!(!complete_png(&png[..png.len() - 3]));
+    assert!(!complete_png(b"\x89PNG\r\n\x1a\n"));
+    assert!(!complete_png(b""));
+}
+
+#[test]
+fn the_strangers_never_take_the_default_remote_of_the_client() {
+    let some = |s: &str| Some(s.to_owned());
+    assert_eq!(remote_of(some("lease"), some("own")).unwrap(), "lease");
+    assert_eq!(remote_of(None, some("own")).unwrap(), "own");
+    assert_eq!(remote_of(some(""), some("own")).unwrap(), "own");
+    assert!(remote_of(None, None).is_err());
+    assert!(remote_of(some(""), some("")).is_err());
+}
+
+#[test]
+fn an_action_of_a_windows_seat_is_a_command_of_the_windows_driver_for_its_vm() {
+    let words: Vec<String> = ["move", "10", "20", "click", "1", "pause", "1.2"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(
+        windows_act_args("readwyn-win-2", Path::new("/tmp/s.png"), &words),
+        [
+            "strangers",
+            "act",
+            "readwyn-win-2",
+            "/tmp/s.png",
+            "move",
+            "10",
+            "20",
+            "click",
+            "1",
+            "pause",
+            "1.2"
+        ]
+    );
+    // A look sends no input: only the screenshot.
+    assert_eq!(
+        windows_act_args("readwyn-win-2", Path::new("/tmp/s.png"), &[]),
+        ["strangers", "act", "readwyn-win-2", "/tmp/s.png"]
+    );
+}
+
+#[test]
+fn the_seat_file_of_a_code_reads_its_kind() {
+    let repo = std::env::temp_dir().join(format!("ryn-stranger-seats-{}", std::process::id()));
+    let seats = folder(&repo).join("seats");
+    std::fs::create_dir_all(&seats).unwrap();
+    std::fs::write(
+        seats.join("w-1.json"),
+        r#"{"kind": "windows", "vm": "readwyn-win-1", "remote": "remote-a", "out": "/r"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        seats.join("l-1.json"),
+        r#"{"vm": "readwyn-stranger-l-1", "out": "/r"}"#,
+    )
+    .unwrap();
+    assert_eq!(read_seat(&repo, "w-1").unwrap().kind, Kind::Windows);
+    assert_eq!(read_seat(&repo, "l-1").unwrap().kind, Kind::Linux);
+    assert!(read_seat(&repo, "none").is_none());
+}
+
+#[test]
+fn two_running_strangers_never_share_a_holder() {
+    let taken = |codes: &[Option<&str>]| -> Vec<Option<String>> {
+        codes.iter().map(|c| c.map(str::to_owned)).collect()
+    };
+    // The first free holder.
+    assert_eq!(
+        holder_for("r2-a", &taken(&[None, None, None, None])),
+        Some(0)
+    );
+    assert_eq!(
+        holder_for("r2-b", &taken(&[Some("r2-a"), None, None, None])),
+        Some(1)
+    );
+    assert_eq!(
+        holder_for("r2-e", &taken(&[Some("r2-a"), None, Some("r2-c"), None])),
+        Some(1)
+    );
+    // A code keeps the holder that it has: a second seat of the same code, its agent, and
+    // its free use the same lease.
+    assert_eq!(
+        holder_for("r2-c", &taken(&[Some("r2-a"), None, Some("r2-c"), None])),
+        Some(2)
+    );
+    // A reservation that is being written (empty) is taken.
+    assert_eq!(
+        holder_for("r2-b", &taken(&[Some(""), None, None, None])),
+        Some(1)
+    );
+    // Four running strangers hold all four holders: a fifth waits for a free.
+    assert_eq!(
+        holder_for(
+            "r2-e",
+            &taken(&[Some("r2-a"), Some("r2-b"), Some("r2-c"), Some("r2-d")])
+        ),
+        None
+    );
+}
+
+#[test]
+fn a_code_reserves_a_holder_until_its_free() {
+    let repo = std::env::temp_dir().join(format!("ryn-stranger-holders-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&repo);
+    assert_eq!(reserve(&repo, "r2-a").unwrap(), "seat-1");
+    assert_eq!(reserve(&repo, "r2-b").unwrap(), "seat-2");
+    assert_eq!(reserve(&repo, "r2-a").unwrap(), "seat-1");
+    assert_eq!(reserved_holder(&repo, "r2-b").as_deref(), Some("seat-2"));
+    assert_eq!(reserved_holder(&repo, "r2-z"), None);
+    assert_eq!(reserved_codes(&repo), ["r2-a", "r2-b"]);
+    // The free of another code leaves the reservation.
+    unreserve(&repo, "seat-1", "r2-b");
+    assert_eq!(reserved_holder(&repo, "r2-a").as_deref(), Some("seat-1"));
+    unreserve(&repo, "seat-1", "r2-a");
+    assert_eq!(reserved_holder(&repo, "r2-a"), None);
+    assert_eq!(reserve(&repo, "r2-c").unwrap(), "seat-1");
+    assert_eq!(reserve(&repo, "r2-d").unwrap(), "seat-3");
+    assert_eq!(reserve(&repo, "r2-e").unwrap(), "seat-4");
+    assert!(reserve(&repo, "r2-f").is_err());
+    // The holders are folders of `.strangers/holders/`, which git ignores.
+    assert_eq!(
+        holder_dir(&repo, "seat-2"),
+        repo.join(".strangers/holders/seat-2")
+    );
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[test]
+fn without_the_lease_tool_a_holder_uses_the_slot_of_its_number() {
+    assert_eq!(
+        unleased_slot("seat-3").as_deref(),
+        Some("readwyn-stranger-3")
+    );
+    assert_eq!(unleased_slot("seat-5"), None);
+    assert_eq!(unleased_slot("other"), None);
+}
+
+#[test]
+fn a_seat_runs_under_the_lease_of_its_holder_and_a_free_ends_it() {
+    let dir = Path::new("/c/.strangers/holders/seat-2");
+    let me = Path::new("/c/target/release/ryn-linux-box");
+    let args: Vec<String> = ["seat", "r2-a", "/c/.strangers/rounds/r2/a"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(
+        lease_run_words(dir, me, &args),
+        [
+            "run",
+            "readwyn-strangers",
+            "--repo",
+            "/c/.strangers/holders/seat-2",
+            "--",
+            "/c/target/release/ryn-linux-box",
+            "strangers",
+            "seat",
+            "r2-a",
+            "/c/.strangers/rounds/r2/a"
+        ]
+    );
+    // `free` first keeps the slot of the holder without waiting in the queue, then ends
+    // the lease.
+    assert_eq!(
+        claim_words(dir),
+        [
+            "claim",
+            "readwyn-strangers",
+            "--no-wait",
+            "--repo",
+            "/c/.strangers/holders/seat-2"
+        ]
+    );
+    assert_eq!(
+        release_words(dir),
+        [
+            "release",
+            "readwyn-strangers",
+            "--repo",
+            "/c/.strangers/holders/seat-2"
+        ]
+    );
+}
+
+#[test]
+fn a_seat_restores_the_clean_snapshot_of_its_slot_and_plugs_in_clones_of_the_drives() {
+    let incus = Incus::named("remote-a");
+    assert_eq!(
+        restore_words(&incus, "readwyn-stranger-2"),
+        [
+            "snapshot",
+            "restore",
+            "remote-a:readwyn-stranger-2",
+            "clean"
+        ]
+    );
+    assert_eq!(
+        drive_clone("readwyn-stranger-2", "kobo"),
+        "readwyn-stranger-2-kobo"
+    );
+    let kobo = drive(&incus, "readwyn-stranger-2", "readwyn-kobo", "kobo");
+    assert_eq!(
+        kobo.copy_words(),
+        [
+            "storage",
+            "volume",
+            "copy",
+            "remote-a:default/readwyn-kobo",
+            "remote-a:default/readwyn-stranger-2-kobo"
+        ]
+    );
+    assert_eq!(
+        kobo.plug_words(),
+        [
+            "config",
+            "device",
+            "add",
+            "remote-a:readwyn-stranger-2",
+            "kobo",
+            "disk",
+            "pool=default",
+            "source=readwyn-stranger-2-kobo",
+            "io.bus=usb"
+        ]
+    );
+}
+
+#[test]
+fn a_free_stops_the_vm_and_deletes_the_clones_but_never_the_vm() {
+    let incus = Incus::named("remote-a");
+    let stop = stop_words(&incus, "readwyn-stranger-2");
+    assert_eq!(stop, ["stop", "remote-a:readwyn-stranger-2", "--force"]);
+    let kindle = drive(&incus, "readwyn-stranger-2", "readwyn-kindle", "kindle");
+    assert_eq!(
+        kindle.unplug_words(),
+        [
+            "config",
+            "device",
+            "remove",
+            "remote-a:readwyn-stranger-2",
+            "kindle"
+        ]
+    );
+    let delete = kindle.delete_words();
+    assert_eq!(
+        delete,
+        [
+            "storage",
+            "volume",
+            "delete",
+            "remote-a:default",
+            "readwyn-stranger-2-kindle"
+        ]
+    );
+    // Only a clone is deleted: the word list names the clone, never the VM alone.
+    assert!(!delete.contains(&"readwyn-stranger-2".to_owned()));
+    assert!(!stop.contains(&"delete".to_owned()));
+}
+
+#[test]
+fn the_image_of_a_slot_replaces_its_snapshot_clean() {
+    let incus = Incus::named("remote-a");
+    assert_eq!(
+        snapshot_words(&incus, "readwyn-stranger-4"),
+        [
+            "snapshot",
+            "create",
+            "remote-a:readwyn-stranger-4",
+            "clean",
+            "--reuse"
+        ]
+    );
+    assert!(has_snapshot_in("clean\nold\n", "clean"));
+    assert!(!has_snapshot_in("clean-2\n", "clean"));
+    assert!(!has_snapshot_in("", "clean"));
+}
+
+/// A folder of a test of the closed pool, new and empty.
+#[cfg(unix)]
+fn closed_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("ryn-strangers-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A stand-in `dc-lease` in `dir` for the pool closed by the owner: each call appends its
+/// verb to `dir/calls`, `status` shows the close, `claim` and `release` pass, and `run`
+/// ends with 69, except a seat if `seats`: then it writes the seat file in `repo`.
+#[cfg(unix)]
+fn closed_stand_in(dir: &Path, repo: &Path, seats: bool) -> Leases {
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\necho \"$1\" >> '{calls}'\n\
+             case \"$1\" in\n\
+             status) echo '{STRANGERS_POOL}:'; echo '  closed since 2026-12-19 08:00:00 UTC \
+             (1 min) by user@machine: a test'; exit 0;;\n\
+             claim|release) exit 0;;\n\
+             esac\n\
+             holder=$(basename \"$4\")\nshift 7\n\
+             if [ \"$1\" = seat ] && [ {seats} = true ]; then\n\
+             \x20 mkdir -p '{seats_dir}'\n\
+             \x20 printf '{{\"kind\":\"linux\",\"vm\":\"readwyn-stranger-1\",\"out\":\"%s\",\
+             \"holder\":\"%s\"}}\\n' \"$3\" \"$holder\" > '{seats_dir}'/\"$2\".json\n\
+             \x20 exit 0\nfi\n\
+             echo '{STRANGERS_POOL} is closed by the owner: a test. Do not retry.' >&2\nexit 69\n",
+            calls = dir.join("calls").display(),
+            seats_dir = folder(repo).join("seats").display(),
+        ),
+    );
+    Leases::of(Some(program.display().to_string()))
+}
+
+#[cfg(unix)]
+fn calls_in(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(unix)]
+fn config_in(repo: &Path) -> Config {
+    Config {
+        vm: "readwyn-linux-desktop".into(),
+        build: "readwyn-linux-build".into(),
+        user: crate::User {
+            name: "ubuntu".into(),
+            id: 1000,
+        },
+        repo: repo.to_owned(),
+    }
+}
+
+/// The note of a closed pool of the strangers.
+#[cfg(unix)]
+const CLOSED_NOTE: &str = "the owner closed the pool readwyn-strangers: do not retry (dc-lease status \
+     readwyn-strangers)";
+
+#[cfg(unix)]
+#[test]
+fn a_claim_of_a_closed_pool_gives_the_note_of_the_owner_at_once_and_marks_the_pool() {
+    let dir = closed_dir("claim");
+    let leases = closed_stand_in(&dir, &dir, false);
+    // `claim` passes in the stand-in: make it end with 69 too.
+    let program = dir.join("dc-lease");
+    let script = std::fs::read_to_string(&program).unwrap();
+    let claim_closed = script.replace("claim|release) exit 0", "claim) exit 69;;\nrelease) exit 0");
+    assert_ne!(claim_closed, script);
+    ryn_test_rules::script::write(&program, &claim_closed);
+    let start = std::time::Instant::now();
+    let error = claim_now(&leases, &dir).unwrap_err();
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert_eq!(error, CLOSED_NOTE);
+    // A round and a second seat read the mark and claim no more.
+    assert_eq!(leases.closed(), Some(error.clone()));
+    assert_eq!(claim_now(&leases, &dir), Err(error));
+    assert_eq!(calls_in(&dir), ["claim", "status"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_seat_of_a_closed_pool_ends_the_stranger_with_no_free_and_no_second_seat() {
+    let dir = closed_dir("seat");
+    let leases = closed_stand_in(&dir, &dir, false);
+    let error = run_stranger(&leases, &config_in(&dir), &dir, "r1", "r1-a").unwrap_err();
+    assert!(error.ends_with(CLOSED_NOTE), "{error}");
+    assert_eq!(calls_in(&dir), ["run", "status"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stranger_that_the_close_ends_frees_its_seat_with_no_claim() {
+    let dir = closed_dir("agent");
+    // The seat gets its VM; then the owner closes the pool, and the stranger ends with 69.
+    let leases = closed_stand_in(&dir, &dir, true);
+    let error = run_stranger(&leases, &config_in(&dir), &dir, "r1", "r1-a").unwrap_err();
+    assert_eq!(error, CLOSED_NOTE);
+    // The free ends the lease, and claims the pool no more.
+    assert_eq!(calls_in(&dir), ["run", "run", "status", "release"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_round_stops_before_the_next_code_after_a_close() {
+    let dir = closed_dir("round");
+    let leases = closed_stand_in(&dir, &dir, false);
+    let round = folder(&dir).join("rounds").join("r1");
+    std::fs::create_dir_all(&round).unwrap();
+    std::fs::write(round.join("order.txt"), "r1-a\nr1-b\n").unwrap();
+    std::fs::write(round.join("pool"), "1\n").unwrap();
+    let code = round_with(
+        &leases,
+        &config_in(&dir),
+        "r1",
+        Duration::ZERO,
+        Duration::from_millis(10),
+    );
+    assert_eq!(code, Ok(0));
+    assert_eq!(calls_in(&dir), ["run", "status"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

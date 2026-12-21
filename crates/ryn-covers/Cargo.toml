@@ -1,0 +1,36 @@
+[package]
+name = "ryn-covers"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-api.workspace = true
+# The header, the limits, and the decode of a cover (`ryn_formats::raster`).
+ryn-formats.workspace = true
+# The box of a thumbnail (`ThumbBox`) and the folders of the thumbnails.
+ryn-host.workspace = true
+# The read of a cover blob: only a regular file (`ryn_store::blob`).
+ryn-store.workspace = true
+# The refusal of an image that does not decode (`checked_image`).
+ryn-text.workspace = true
+# The scale and the encode of a thumbnail, and the encode of a checked cover (`checked_image`).
+image = { workspace = true, features = ["jpeg", "png"] }
+# The lock of the index of the thumbnails (`KnownThumbs`).
+parking_lot.workspace = true
+
+[dev-dependencies]
+# A JPEG cover of a given size.
+ryn-fixtures.workspace = true
+# The tests of the JPEG limits of a cover read the header of a JPEG.
+jpeg-decoder.workspace = true
+# The PNG files of the tests: 16 bits for each channel, and a compressed chunk.
+png.workspace = true
+flate2.workspace = true
+# The peak memory of the process (`getrusage`).
+libc.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

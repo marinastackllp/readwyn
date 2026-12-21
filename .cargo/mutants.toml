@@ -1,0 +1,740 @@
+# cargo-mutants (docs/fuzzing.md, "Mutation testing").
+# Each exclusion is a mutant that no test can tell from the original code, or a mutant that does not compile
+# (unviable). The reason is in the comment above it.
+exclude_re = [
+  # Without the arm the page falls back to list_books_in with the same LIMIT/OFFSET; its order 'b.sort_title IS NULL, b.sort_title ASC, b.sort_title ASC, b.id ASC' equals the indexed 'b.sort_title ASC, b.id ASC' because sort_title is NOT NULL, 
+  'delete match arm \(SortKey::Title, false\) in Cache::list_books_page',
+  # The comparison only chooses between a full pass over each list table ('1') and an IN list of the IDs; both passes filter by the index map and push the same values in the same ORDER BY book, pos. Only the speed changes.
+  'replace > with == in Cache::fill_lists',
+  # Same as the == mutant: full scan versus IN list gives the same lists; only the speed changes.
+  'replace > with < in Cache::fill_lists',
+  # Same as the == mutant: full scan versus IN list gives the same lists; only the speed changes.
+  'replace > with >= in Cache::fill_lists',
+  # CACHE_KIB is only the SQLite page cache size (PRAGMA cache_size). 8 + 1024 KiB instead of 8 * 1024 KiB changes only speed and memory, not any query result.
+  'ryn-store/src/cache\.rs.*: replace \* with \+$',
+  # CACHE_KIB is only the SQLite page cache size. 8 / 1024 = 0 gives cache_size 0 (the minimum cache), which changes only speed, not any query result.
+  'ryn-store/src/cache\.rs.*: replace \* with /$',
+  # unwrap_or(-1) becomes unwrap_or(1) for a file whose user_version cannot be read. Both values differ from SCHEMA_VERSION (20), so the cache is rebuilt in both cases. The same regex also matches the mutant at 342:48, which is equivalent too.
+  'ryn-store/src/cache\.rs.*: delete - in Cache::open$',
+  # ChapterText::quote (crates/ryn-formats/src/booktext.rs) returns None for start > end and for start == end (it needs start < end). So `from == to -> None` gives the same result as calling quote, and with from > to the mutant calls quote, whi
+  'kepub\.rs.*replace > with == in locate$',
+  # The mutant also returns None for from == to. ChapterText::quote returns None for an empty range (start < end is needed), so the original gives None too. Every input gives the same result.
+  'kepub\.rs.*replace > with >= in locate$',
+  # SQLITE_OPEN_READ_WRITE (0x2) and SQLITE_OPEN_NO_MUTEX (0x8000) share no bit, so a ^ b == a | b: the flags are identical.
+  'replace \| with \^ in KoboDevice::open_for_reading',
+  # Unviable: DeviceVersion does not implement Default, so the mutant does not compile.
+  'replace read_version -> Option<DeviceVersion> with Some\(Default::default\(\)\)',
+  # Unviable: KoboDevice does not implement Default, so the mutant does not compile.
+  'replace detect -> Vec<KoboDevice> with vec!\[Default::default\(\)\]',
+  # Unviable: KoboDevice does not implement Default, so the mutant does not compile.
+  'replace detect_in -> Vec<KoboDevice> with vec!\[Default::default\(\)\]',
+  # Unviable: ryn_api::Timestamp does not implement Default, so the mutant does not compile.
+  'replace parse_kobo_date -> Option<Timestamp> with Some\(Default::default\(\)\)',
+  # Unviable: rusqlite::Connection does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::open_for_reading -> Result<Connection, KoboError> with Ok\(Default::default\(\)\)',
+  # Unviable: DeviceBook does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::read_books -> Result<Vec<DeviceBook>, KoboError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: DeviceBook does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::list_books -> Result<Vec<DeviceBook>, KoboError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: CalibreEntry does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::calibre_books -> Vec<CalibreEntry> with vec!\[Default::default\(\)\]',
+  # sync_dir only flushes a folder entry to disk. Every caller runs it right after a create or a rename in the same folder succeeded, so File::open and sync_all of that folder cannot fail in a test; the difference is durability after a power lo
+  'replace sync_dir -> Result<\(\), StoreError> with Ok\(\(\)\)',
+  # Every caller (put_reader, compaction) calls keep() only after it renamed the temporary file away. Without keep, Drop removes the old temporary path, which no longer exists (names are unique per process and counter), and ignores the NotFound
+  'replace TempFile::keep with \(\)',
+  # The first chunk becomes 1088 bytes instead of 64 KiB. The loop grows the chunk by 4 until it finds a complete record or reaches the start of the file, and each pass looks at a suffix of complete lines, so the result (the last decodable reco
+  'replace \* with \+ in last_seq_in',
+  # start < 0 is never true for u64, so the first line of a chunk is never dropped. That line either starts mid-record (a JSON fragment that cannot parse as a full line with a valid checksum, since serde_json rejects the trailing outer braces) 
+  'replace > with < in last_seq_in',
+  # The chunk grows by 4 bytes instead of by a factor of 4. The loop still reaches the start of the file and returns the same last record; only the number of reads changes.
+  'replace \*= with \+= in last_seq_in',
+  # keep_removed compares Some(b), with b in purge, against max_kept, the largest book that is not in purge. The two are never equal, so > and >= give the same result for every input (Some(b) > None and Some(b) >= None are both true).
+  'replace > with >= in Store::compact_with',
+  # With len == 0 the arm takes record0.get(at..at), which is None or Some(""); an empty full name is filtered out on line 99, so the title is the Palm name in both cases. at + 0 cannot overflow. No input gives another result.
+  'header\.rs.*replace match guard len > 0 with true in parse_record0',
+  # len is a u32, so len >= 0 is always true: the same mutant as the guard replaced with true. An empty full name is filtered out on line 99, so the title is the same for every input.
+  'header\.rs.*replace > with >= in parse_record0',
+  # count is an i32 that is read only by `count == 0`. With -= it goes 0, -1, -2, ..., so it is 0 exactly when the page has no review, the same as with +=. A page holds at most 200 reviews, so the value cannot overflow.
+  'replace \+= with -= in <impl SyncService for GoodreadsService>::fetch_library',
+  # SQLITE_OPEN_READ_WRITE (0x2) and SQLITE_OPEN_NO_MUTEX (0x8000) have no common bit, so a ^ b == a | b: the flags are identical.
+  'ryn-kindle/src/vocab\.rs:.*: replace \| with \^ in open$',
+  # LOCK_EX (2) and LOCK_NB (4) have no common bit on macOS and Linux, so LOCK_EX ^ LOCK_NB == LOCK_EX | LOCK_NB == 6: flock gets the same operation.
+  'replace \| with \^ in LibraryLock::try_take',
+  # Unviable: ApiResult is a type alias of Result, which has no new(); the mutant does not compile.
+  'replace Macs::load -> ApiResult<Macs> with ApiResult::new\(\)',
+  # Unviable: Macs is not FromIterator and Result has no Default; the mutant does not compile.
+  'replace Macs::load -> ApiResult<Macs> with ApiResult::from_iter\(\[Default::default\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::load -> ApiResult<Macs> with ApiResult::new\(Default::default\(\)\)',
+  # Unviable: neither Result nor Macs implements Default; the mutant does not compile.
+  'replace Macs::load -> ApiResult<Macs> with ApiResult::from\(Default::default\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::save -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from an iterator of Result items, not of (); the mutant does not compile.
+  'replace Macs::save -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::save -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::save -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: MacRecord does not implement Default; the mutant does not compile.
+  'replace Macs::get -> Option<&MacRecord> with Some\(Box::leak\(Box::new\(Default::default\(\)\)\)\)',
+  # Unviable: MacStatus (crates/ryn-protocol/src/wire.rs) does not implement Default; the mutant does not compile.
+  'replace Macs::status -> MacStatus with Default::default\(\)',
+  # Unviable: Timestamp (crates/ryn-api/src/time_fmt.rs) does not implement Default; the mutant does not compile.
+  'replace Macs::new_code -> \(String, Timestamp\) with \(String::new\(\), Default::default\(\)\)',
+  # Unviable: Timestamp does not implement Default; the mutant does not compile.
+  'replace Macs::new_code -> \(String, Timestamp\) with \("xyzzy"\.into\(\), Default::default\(\)\)',
+  # Unviable: Level (crates/ryn-api/src/server.rs) does not implement Default; the mutant does not compile.
+  'replace Macs::pair_with_code -> Result<Level, PairError> with Ok\(Default::default\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::add -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::add -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::add -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::add -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: the condition is a let chain (`from_address >= ... && let Some(oldest) = ...`); Rust does not allow || in a let chain, so the mutant does not compile.
+  'replace && with \|\| in Macs::ask',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::answer -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::answer -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::answer -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::answer -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::set_level -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::set_level -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::set_level -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::set_level -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::remove -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::remove -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::remove -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::remove -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::ask_access -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::ask_access -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::ask_access -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::ask_access -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::answer_access -> ApiResult<\(\)> with ApiResult::new\(\)',
+  # Unviable: Result collects only from Result items; the mutant does not compile.
+  'replace Macs::answer_access -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)',
+  # Unviable: Result has no new(); the mutant does not compile.
+  'replace Macs::answer_access -> ApiResult<\(\)> with ApiResult::new\(\(\)\)',
+  # Unviable: Result does not implement From<()>; the mutant does not compile.
+  'replace Macs::answer_access -> ApiResult<\(\)> with ApiResult::from\(\(\)\)',
+  # Unviable: Standing (crates/ryn-protocol/src/wire.rs) does not implement Default; the mutant does not compile.
+  'replace Macs::standing -> Option<Standing> with Some\(Default::default\(\)\)',
+  # Unviable: Level does not implement Default; the mutant does not compile.
+  'replace Macs::verify -> Option<Level> with Some\(Default::default\(\)\)',
+  # Unviable: Level does not implement Default; the mutant does not compile.
+  'replace Macs::level -> Option<Level> with Some\(Default::default\(\)\)',
+  # Unviable: PairingCode (crates/ryn-api/src/server.rs) does not implement Default; the mutant does not compile.
+  'replace Macs::pairing_code -> PairingCode with Default::default\(\)',
+  # Precedence makes this READ_ONLY | (URI & NO_MUTEX), so the result is READ_ONLY without SQLITE_OPEN_URI. The bundled SQLite of libsqlite3-sys 0.38.2 is compiled with -DSQLITE_USE_URI, so sqlite3GlobalConfig.bOpenUri is 1. The "file:...?mode=
+  'replace \| with & in open_read_only',
+  # Precedence makes this READ_ONLY | (URI ^ NO_MUTEX). The flag bits do not overlap, so ^ gives the same value as |. The same regex also matches the line-170 ^ mutant, which is also equivalent.
+  'replace \| with \^ in open_read_only',
+  # If the column is not a series column, the query selects NULL as its third column, so number is always None and the guard is never reached. If the column is a series column, series is already true. The behaviour is the same in every case.
+  'replace match guard series with true in custom_values',
+  # The two operators differ only when abs == 1e15. For that whole number, format!("{}", n as i64) and f64::to_string both give "1000000000000000", because Rust's Display of f64 never uses exponent notation.
+  'replace < with <= in series_number',
+  # event_rank is used only by events[1..].sort_by_key. book_events pushes the only BookAdded record at index 0, so the sort never ranks a BookAdded record.
+  'delete match arm Event::BookAdded\{\.\.\} in event_rank',
+  # The Debug text of MacKey is read by nothing: no code or test formats it, and the empty text still leaks no secret.
+  'replace <impl std::fmt::Debug for MacKey>::fmt -> std::fmt::Result with Ok\(Default::default\(\)\)',
+  # The mutant differs only when the random u32 is exactly 4,294,000,000 (probability 2^-32 per draw): code 000000 then gets one extra chance in 4.29e9. No test can observe a bias that small.
+  'replace < with <= in random_code',
+  # getpwuid_r sets result to NULL on every error and on 'not found', and a found entry always has a non-NULL pw_dir. With these guarantees, every reachable combination of (status, result, pw_dir) gives the same condition value. A test cannot m
+  'replace \|\| with && in user_home',
+  # Line 170 is in #[cfg(not(target_os = "macos"))] mod mac, so it is not compiled on the macOS host of the mutation run, and no test there can reach it. On Linux the mutant does not compile, because ApiResult is an alias of Result. The regex a
+  'replace mac::create -> ApiResult<Vec<u8>> with ApiResult::',
+  # NSURLBookmarkResolutionWithSecurityScope (1 << 10) and NSURLBookmarkResolutionWithoutUI (1 << 8) have disjoint bits (NSURL.h), so a ^ b == a | b. If the options type has no BitXor, the mutant is unviable.
+  'replace \| with \^ in mac::open',
+  # Every selection that the original refuses at line 44 of crates/ryn-reading/src/highlights.rs (start >= end, or end > chapter.len()) gets an empty slice, because ChapterText::slice returns "" for a reversed or out-of-bounds range. The check at line 52 (leading == selected.len() ==
+  'ryn-reading/src/highlights\.rs.*: replace \|\| with && in .*make_highlight$',
+  # On the macOS host, cfg!(target_os = "macos") is the constant true, so the mutant is the same code. On Linux, crates/ryn-core/src/libraries.rs::tests::a_folder_under_a_removable_mount_point_names_its_volume and mut_the_mount_points_of_anothe
+  'replace match guard cfg!\(target_os = "macos"\) with true in volume_of_real',
+  # On the macOS host, cfg!(target_os = "linux") is the constant false, so the mutant is the same code. On Linux, crates/ryn-core/src/libraries.rs::tests::a_folder_under_a_removable_mount_point_names_its_volume kills it.
+  'replace match guard cfg!\(target_os = "linux"\) with false in volume_of_real',
+  # plan_book emits Change::TimeSpent only when from != Some(to), so for from = Some(f) the values differ and f < to equals f <= to. WARNING: the name without line numbers is identical to the mutant at 851:84 (progress), which is a real gap tha
+  "replace < with <= in BookPlanner<'_>::plan$",
+  # plan_book emits Change::TimeSpent only when from != Some(to), so f > to equals f >= to. WARNING: the name without line numbers is identical to the mutant at 852:83 (progress), which is a real gap that mut_the_same_percent_at_another_time_is
+  "replace > with >= in BookPlanner<'_>::plan$",
+  # words >= 0 is always true for u64, but SAMPLE_RANGE.contains(words / minutes) is false for 0 words (0.0 is not in 50..=1000), so the condition has the same value for every input.
+  'ryn-reading/src/reading_time\.rs.*: replace > with >= in .*turn_page$',
+  # pages >= 0 is always true for u64, but COMIC_SAMPLE_RANGE.contains(pages / minutes) is false for 0 pages (0.0 is not in 0.5..=30), so the condition has the same value for every input.
+  'ryn-reading/src/reading_time\.rs.*: replace > with >= in .*turn_comic_page$',
+  # Unviable: StoreError (enum with thiserror::Error) does not implement Default, so the mutant does not compile.
+  'replace StoreError::io -> StoreError with Default::default\(\)',
+  # Unviable: BlobRef derives Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord but not Default, so the mutant does not compile.
+  'replace <impl FromStr for BlobRef>::from_str -> Result<Self, Self::Err> with Ok\(Default::default\(\)\)',
+  # Unviable: the generic S::Ok has no Default bound, so the mutant does not compile.
+  'replace <impl Serialize for BlobRef>::serialize -> Result<S::Ok, S::Error> with Ok\(Default::default\(\)\)',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  "replace <impl Deserialize<'de> for BlobRef>::deserialize -> Result<Self, D::Error> with Ok\\(Default::default\\(\\)\\)",
+  # Unviable: Path is unsized (Box::new needs Sized) and has no Default, so the mutant does not compile.
+  'replace BlobStore::root -> &Path with Box::leak\(Box::new\(Default::default\(\)\)\)',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  'replace BlobStore::put_bytes -> Result<BlobRef, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  'replace BlobStore::put_file -> Result<BlobRef, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  'replace BlobStore::put_reader -> Result<BlobRef, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: TempFile has no derives (it holds a std::fs::File), so it has no Default and the mutant does not compile.
+  'replace tempfile_in -> Result<TempFile, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: ryn_api::BookId (crates/ryn-api/src/lib.rs) derives no Default, so the mutant does not compile.
+  'replace Event::book -> Option<BookId> with Some\(Default::default\(\)\)',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  'replace Event::blobs -> Vec<&BlobRef> with vec!\[Box::leak\(Box::new\(Default::default\(\)\)\)\]',
+  # Unviable: Event derives Debug, Clone, PartialEq, Serialize, Deserialize but not Default, so the mutant does not compile.
+  'replace decode -> Result<Event, String> with Ok\(Default::default\(\)\)',
+  # Unviable: LogRecord derives Debug, Clone, PartialEq but not Default (and its Event field has no Default), so the mutant does not compile.
+  'replace decode_line -> Result<LogRecord, String> with Ok\(Default::default\(\)\)',
+  # Unviable: Segment derives Debug, Clone but not Default, so the mutant does not compile.
+  'replace read_segment -> Result<Segment, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: Segment does not implement Default, so the mutant does not compile.
+  'replace read_all -> Result<Vec<Segment>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: LogRecord does not implement Default, so the mutant does not compile.
+  'replace in_order -> Vec<LogRecord> with vec!\[Default::default\(\)\]',
+  # Unviable: SegmentWriter has no derives (only the cfg(test) Faults field derives Default), so it has no Default and the mutant does not compile.
+  'replace SegmentWriter::open -> Result<SegmentWriter, StoreError> with Ok\(Default::default\(\)\)',
+  # Unviable: Path is unsized (Box::new needs Sized) and has no Default, so the mutant does not compile. If it compiled, log.rs::tests::each_launch_writes_a_new_segment_and_sequence_continues would catch it.
+  'replace SegmentWriter::segment_path -> &Path with Box::leak\(Box::new\(Default::default\(\)\)\)',
+  # Unviable: LogRecord does not implement Default, so the mutant does not compile.
+  'replace SegmentWriter::append -> Result<Vec<LogRecord>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: std::fs::File does not implement Default, so the mutant does not compile.
+  'replace SegmentWriter::file -> Result<&mut File, StoreError> with Ok\(Box::leak\(Box::new\(Default::default\(\)\)\)\)',
+  # Unviable: DeveloperKey derives only Clone, PartialEq, Eq and has no impl Default (crates/ryn-sync/src/lib.rs). The mutant does not compile, so no test can run it. The exclusion only saves a build.
+  'replace DeveloperKey::placeholder -> Self with Default::default\(\)',
+  # Unviable: GoodreadsService has no derive and no impl Default. The mutant does not compile.
+  'replace GoodreadsService::with_clock -> Self with Default::default\(\)',
+  # Unviable: ryn_http::Request derives Debug, Clone, PartialEq, Eq only and has no impl Default (crates/ryn-http/src/lib.rs). The mutant does not compile.
+  'replace GoodreadsService::signed -> Request with Default::default\(\)',
+  # Unviable: ryn_http::Request has no impl Default. The mutant does not compile.
+  'replace GoodreadsService::user_signed -> Request with Default::default\(\)',
+  # Unviable: ryn_http::Response derives Debug, Clone, PartialEq, Eq only and has no impl Default. The mutant does not compile.
+  'replace GoodreadsService::send_raw -> Result<Response, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: ryn_http::Response has no impl Default. The mutant does not compile.
+  'replace GoodreadsService::send -> Result<Response, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: ryn_http::Response has no impl Default. The mutant does not compile.
+  'replace GoodreadsService::check_status -> Result<Response, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: ryn_http::Response has no impl Default. The mutant does not compile.
+  'replace GoodreadsService::send_form -> Result<Response, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: the && at this place joins an `if let Some(..) = .. && *token == credentials.token` let chain; `||` is not allowed in a let chain, so the mutant does not parse. user_id has no other &&.
+  'replace && with \|\| in GoodreadsService::user_id',
+  # Unviable: ryn_api::Timestamp derives no Default and has no impl Default (crates/ryn-api/src/time_fmt.rs). The mutant does not compile.
+  'replace parse_goodreads_date -> Option<Timestamp> with Some\(Default::default\(\)\)',
+  # Unviable: ryn_api::ReadingStatus derives no Default and has no impl Default. The mutant does not compile.
+  'replace status_for_shelf -> Option<ReadingStatus> with Some\(Default::default\(\)\)',
+  # Unviable: RemoteBook derives Debug, Clone, PartialEq only and has no impl Default. The mutant does not compile.
+  'replace parse_review -> Result<RemoteBook, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: PendingAuth derives Clone, PartialEq, Eq, Serialize, Deserialize only and has no impl Default. The mutant does not compile.
+  'replace <impl SyncService for GoodreadsService>::begin_auth -> Result<PendingAuth, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: Credentials derives Clone, PartialEq, Eq, Serialize, Deserialize only and has no impl Default. The mutant does not compile.
+  'replace <impl SyncService for GoodreadsService>::finish_auth -> Result<Credentials, SyncError> with Ok\(Default::default\(\)\)',
+  # Unviable: RemoteBook has no impl Default. The mutant does not compile.
+  'replace <impl SyncService for GoodreadsService>::fetch_library -> Result<Vec<RemoteBook>, SyncError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: the && joins the let chain `if let Some(status) = local.status && local.status != remote_state.status`; `||` is not allowed in a let chain, so the mutant does not parse. The regex also matches the other && of push (line 525), whic
+  'replace && with \|\| in <impl SyncService for GoodreadsService>::push',
+  # Unviable, so no test can run it: SyncDirection (crates/ryn-api/src/lib.rs) derives Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, and Deserialize but not Default, and has no impl Default. The mutant does not compile.
+  'replace direction_from -> Option<ryn_api::SyncDirection> with Some\(Default::default\(\)\)',
+  # Unviable: Cache (crates/ryn-store/src/cache.rs) has no Default, and its field rusqlite::Connection has no Default either. The mutant does not compile.
+  'replace Cache::open -> Result<\(Cache, bool\), StoreError> with Ok\(\(Default::default\(\), true\)\)',
+  # Unviable: Cache has no Default (it holds a rusqlite::Connection). The mutant does not compile.
+  'replace Cache::open -> Result<\(Cache, bool\), StoreError> with Ok\(\(Default::default\(\), false\)\)',
+  # Unviable: Box::new needs a Sized type, but inference makes it Path, which is unsized and has no Default. The mutant does not compile.
+  'replace Cache::path -> &Path with Box::leak\(Box::new\(Default::default\(\)\)\)',
+  # Unviable: BookId (crates/ryn-api/src/lib.rs) does not derive or implement Default. The mutant does not compile.
+  'replace Cache::removed_books -> Result<Vec<BookId>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: BlobRef (crates/ryn-store/src/blob.rs) derives Debug, Clone, PartialEq, Eq, Hash, PartialOrd, and Ord but not Default. The mutant does not compile.
+  'replace Cache::blobs_of_removed_books -> Result<Vec<BlobRef>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::book_with_blob -> Result<Option<BookId>, StoreError> with Ok\(Some\(Default::default\(\)\)\)',
+  # Unviable: BookId, ryn_api::Format, and BlobRef have no Default. The mutant does not compile.
+  'replace Cache::files_to_convert -> Result<Vec<\(BookId, Format, BlobRef\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), Default::default\(\), Default::default\(\)\)\]\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::extra_values -> Result<HashMap<BookId, String>, StoreError> with Ok\(HashMap::from_iter\(\[\(Default::default\(\), String::new\(\)\)\]\)\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::extra_values -> Result<HashMap<BookId, String>, StoreError> with Ok\(HashMap::from_iter\(\[\(Default::default\(\), "xyzzy"\.into\(\)\)\]\)\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::book_at_device_path -> Result<Option<BookId>, StoreError> with Ok\(Some\(Default::default\(\)\)\)',
+  # Unviable: Timestamp has no Default. The mutant does not compile.
+  'replace Cache::annotation_times -> Result<HashMap<String, Option<Timestamp>>, StoreError> with Ok\(HashMap::from_iter\(\[\(String::new\(\), Some\(Default::default\(\)\)\)\]\)\)',
+  # Unviable: Timestamp has no Default. The mutant does not compile.
+  'replace Cache::annotation_times -> Result<HashMap<String, Option<Timestamp>>, StoreError> with Ok\(HashMap::from_iter\(\[\("xyzzy"\.into\(\), Some\(Default::default\(\)\)\)\]\)\)',
+  # Unviable: cache::RegisteredDevice derives Debug, Clone, PartialEq, and Eq but not Default. The mutant does not compile.
+  'replace Cache::registered_device -> Result<Option<RegisteredDevice>, StoreError> with Ok\(Some\(Default::default\(\)\)\)',
+  # Unviable: RegisteredDevice has no Default. The mutant does not compile.
+  'replace Cache::registered_devices -> Result<Vec<RegisteredDevice>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: Timestamp has no Default. The mutant does not compile.
+  'replace Cache::last_sync -> Result<Option<Timestamp>, StoreError> with Ok\(Some\(Default::default\(\)\)\)',
+  # Unviable: StoredSync derives Debug, Clone, PartialEq, and Eq but not Default. The mutant does not compile.
+  'replace Cache::recent_syncs -> Result<Vec<StoredSync>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::device_paths -> Result<Vec<\(BookId, String\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\)\)\]\)',
+  # Unviable: BookId has no Default. The mutant does not compile.
+  'replace Cache::device_paths -> Result<Vec<\(BookId, String\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\)\)\]\)',
+  # Unviable: ryn_api::Annotation derives Debug, Clone, PartialEq, Serialize, and Deserialize but not Default. The mutant does not compile.
+  'replace Cache::annotations -> Result<Vec<Annotation>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: Timestamp has no Default. The mutant does not compile.
+  'replace Cache::service_synced -> Result<Option<Timestamp>, StoreError> with Ok\(Some\(Default::default\(\)\)\)',
+  # Unviable: BookId and BlobRef have no Default. The mutant does not compile.
+  'replace Cache::reading_epubs -> Result<Vec<\(BookId, BlobRef\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), Default::default\(\)\)\]\)',
+  # Unviable: Membership (crates/ryn-device/src/lib.rs) derives Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash but not Default, and no impl Default exists in the crate; the mutant does not compile.
+  'replace read_memberships -> Result<Vec<Membership>, KoboError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: Membership does not implement Default; the mutant does not compile.
+  'replace KoboDevice::read_collections -> Result<Option<Vec<Membership>>, KoboError> with Ok\(Some\(vec!\[Default::default\(\)\]\)\)',
+  # Unviable: Space (crates/ryn-device/src/facts.rs) derives only Debug, Clone, Copy, PartialEq, Eq; it has no Default, so the mutant does not compile.
+  'replace space -> Option<Space> with Some\(Default::default\(\)\)',
+  # Unviable: the private struct Writes (crates/ryn-device/src/facts.rs) has no derive and no Default impl; the mutant does not compile.
+  "replace writes -> &'static Writes with Box::leak\\(Box::new\\(Default::default\\(\\)\\)\\)",
+  # Unviable: WriteGuard (crates/ryn-device/src/facts.rs) has no derive and no Default impl; the mutant does not compile.
+  'replace begin_write -> WriteGuard with Default::default\(\)',
+  # Unviable: the expression is Instant::now() + timeout; std has no Mul<Duration> for Instant, so the mutant does not compile. wait_until_idle has only this one + operator.
+  'replace \+ with \* in wait_until_idle',
+  # Unviable: the expression is deadline - now with two Instant values; std has no Add<Instant> for Instant, so the mutant does not compile. wait_until_idle has only this one - operator.
+  'replace - with \+ in wait_until_idle',
+  # Unviable: std has no Div<Instant> for Instant, so deadline / now does not compile.
+  'replace - with / in wait_until_idle',
+  # Unviable: Space does not implement Default; the mutant does not compile.
+  'replace KoboDevice::space -> Option<Space> with Some\(Default::default\(\)\)',
+  # Unviable: std::ops::Range has no associated function new; the mutant does not compile. The 'replace locate' prefix does not match the Kindle method ChapterLocator-style names, which carry a Type:: prefix.
+  'replace locate -> Option<Range<usize>> with Some\(Range::new\(\)\)',
+  # Unviable: Range<usize> does not implement FromIterator; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::from_iter\(\[0\]\)\)',
+  # Unviable: std::ops::Range has no associated function new; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::new\(0\)\)',
+  # Unviable: Range<usize> does not implement From<integer>; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::from\(0\)\)',
+  # Unviable: Range<usize> does not implement FromIterator; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::from_iter\(\[1\]\)\)',
+  # Unviable: std::ops::Range has no associated function new; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::new\(1\)\)',
+  # Unviable: Range<usize> does not implement From<integer>; the mutant does not compile.
+  'replace locate -> Option<Range<usize>> with Some\(Range::from\(1\)\)',
+  # Unviable: Capture (crates/ryn-device/src/lib.rs) derives only Debug, Clone, PartialEq and has no Default; the mutant does not compile. The regex also matches the same mutant of crates/ryn-kindle/src/capture.rs:385 (capture -> Option<Capt
+  'replace capture -> Option<Capture> with Some\(Default::default\(\)\)',
+  # Unviable: Timestamp (crates/ryn-api/src/time_fmt.rs) derives only Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, and Deserialize. It has no Default impl, so the mutant does not compile.
+  'replace <impl Clock for SystemClock>::now -> Timestamp with Default::default\(\)$',
+  # Unviable: Store (crates/ryn-store/src/store.rs) has no derive and no Default impl, so the mutant does not compile.
+  'replace Store::open -> Result<Store, StoreError> with Ok\(Default::default\(\)\)$',
+  # Unviable: Path is unsized and has no Default, so Box::new(Default::default()) for a &Path does not compile.
+  'replace Store::data_dir -> &Path with Box::leak\(Box::new\(Default::default\(\)\)\)$',
+  # Unviable: BlobStore (crates/ryn-store/src/blob.rs) derives only Debug and Clone. It has no Default, so the mutant does not compile.
+  'replace Store::blobs -> &BlobStore with Box::leak\(Box::new\(Default::default\(\)\)\)$',
+  # Unviable: Cache (crates/ryn-store/src/cache.rs) holds a rusqlite Connection and has no Default, so the mutant does not compile.
+  'replace Store::cache -> &Cache with Box::leak\(Box::new\(Default::default\(\)\)\)$',
+  # Unviable: Timestamp does not implement Default, so the mutant does not compile.
+  'replace Store::now -> Timestamp with Default::default\(\)$',
+  # Unviable: Path is unsized and has no Default, so the mutant does not compile.
+  'replace Store::current_segment -> &Path with Box::leak\(Box::new\(Default::default\(\)\)\)$',
+  # Unviable: BookId (crates/ryn-api/src/lib.rs) does not derive Default, so the mutant does not compile.
+  'replace Store::next_book_id -> Result<BookId, StoreError> with Ok\(Default::default\(\)\)$',
+  # Unviable: BlobRef (crates/ryn-store/src/blob.rs) does not derive Default, so the mutant does not compile.
+  'replace Store::put_blob_file -> Result<BlobRef, StoreError> with Ok\(Default::default\(\)\)$',
+  # Unviable: BlobRef does not implement Default, so the mutant does not compile.
+  'replace Store::put_blob_bytes -> Result<BlobRef, StoreError> with Ok\(Default::default\(\)\)$',
+  # Unviable: LogRecord (crates/ryn-store/src/log.rs) derives only Debug, Clone, and PartialEq. It has no Default, so the mutant does not compile.
+  'replace Store::append -> Result<Vec<LogRecord>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: LogRecord does not implement Default, so the mutant does not compile.
+  'replace merge -> Vec<LogRecord> with vec!\[Default::default\(\)\]$',
+  # Unviable: TempFile (crates/ryn-store/src/blob.rs) holds a std::fs::File and has no Default, so the mutant does not compile.
+  'replace write_rewritten -> Result<crate::blob::TempFile, StoreError> with Ok\(Default::default\(\)\)$',
+  # Unviable: StatsSession derives only Debug, Clone, Copy, PartialEq, and Eq. It has no Default, so the mutant does not compile.
+  'replace Cache::stats_sessions -> Result<Vec<StatsSession>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: StatsRead derives only Debug, Clone, Copy, PartialEq, and Eq. It has no Default, so the mutant does not compile.
+  'replace Cache::stats_reads -> Result<Vec<StatsRead>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: StatsHighlight derives only Debug, Clone, PartialEq, and Eq. It has no Default, so the mutant does not compile.
+  'replace Cache::stats_highlights -> Result<Vec<StatsHighlight>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: StatsBook derives only Debug, Clone, PartialEq, and Eq. It has no Default, so the mutant does not compile.
+  'replace Cache::stats_books -> Result<Vec<StatsBook>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: StatsBook does not implement Default, so the mutant does not compile.
+  'replace Cache::stats_books_of_ids -> Result<Vec<StatsBook>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: KindleError (crates/ryn-kindle/src/lib.rs, derive(Debug, thiserror::Error)) does not implement Default, so the mutant does not compile.
+  'replace <impl From<DeviceError> for (KindleError|KoboError)>::from -> (KindleError|KoboError) with Default::default\(\)',
+  # Unviable: FormatError and ConvertError derive only Debug and thiserror::Error, so the mutant does not compile.
+  'replace <impl From<PalmError> for (FormatError|ConvertError)>::from -> (FormatError|ConvertError) with Default::default\(\)',
+  # Unviable: Generation derives only Debug, Clone, Copy, PartialEq, Eq and has no Default impl, so the mutant does not compile.
+  'ryn-kindle/src/lib\.rs.*: replace generation -> Generation with Default::default\(\)$',
+  # Unviable: KindleDevice derives Debug, Clone, PartialEq, Eq only and has no Default impl, so the mutant does not compile.
+  'replace detect_in -> Vec<KindleDevice> with vec!\[Default::default\(\)\]',
+  # Unviable: KindleDevice has no Default impl, so the mutant does not compile.
+  'replace detect -> Vec<KindleDevice> with vec!\[Default::default\(\)\]',
+  # Unviable: ryn_api::Timestamp (crates/ryn-api/src/time_fmt.rs) derives no Default, so the mutant does not compile.
+  'ryn-kindle/src/lib\.rs.*: replace modified -> Option<Timestamp> with Some\(Default::default\(\)\)$',
+  # Unviable: KindleDevice has no Default impl, so the mutant does not compile.
+  'replace KindleDevice::at -> Option<KindleDevice> with Some\(Default::default\(\)\)',
+  # Unviable: ryn_api UnavailableFeature (crates/ryn-api/src/devices.rs) derives no Default, so the mutant does not compile.
+  'replace KindleDevice::unavailable -> Vec<UnavailableFeature> with vec!\[Default::default\(\)\]',
+  # Unviable: ryn_device::facts::Space derives Debug, Clone, Copy, PartialEq, Eq only, so the mutant does not compile.
+  'replace KindleDevice::space -> Option<ryn_device::facts::Space> with Some\(Default::default\(\)\)',
+  # Unviable: ryn_device CalibreEntry derives Debug, Clone, PartialEq, Eq only, so the mutant does not compile.
+  'replace KindleDevice::calibre_books -> Vec<CalibreEntry> with vec!\[Default::default\(\)\]',
+  # Unviable: clippings::Clipping derives Debug, Clone, PartialEq only and has no Default impl, so the mutant does not compile.
+  'replace KindleDevice::clippings -> HashMap<String, Vec<clippings::Clipping>> with HashMap::from_iter\(\[\(String::new\(\), vec!\[Default::default\(\)\]\)\]\)',
+  # Unviable: clippings::Clipping has no Default impl, so the mutant does not compile.
+  'replace KindleDevice::clippings -> HashMap<String, Vec<clippings::Clipping>> with HashMap::from_iter\(\[\("xyzzy"\.into\(\), vec!\[Default::default\(\)\]\)\]\)',
+  # Unviable: ryn_device DeviceBook derives Debug, Clone, PartialEq only, so the mutant does not compile.
+  'replace KindleDevice::list_books -> Vec<DeviceBook> with vec!\[Default::default\(\)\]',
+  # Unviable: ryn_device DeviceAnnotation derives Debug, Clone, PartialEq only, so the mutant does not compile.
+  'replace KindleDevice::read_annotations -> Vec<DeviceAnnotation> with vec!\[Default::default\(\)\]',
+  # Unviable: CalibreEntry has no Default impl, so the mutant does not compile. The regex uses '.' for the lifetime quote so that it fits in a TOML literal string.
+  'ryn-kindle/src/lib\.rs.*: replace calibre_entry -> Option<&.a CalibreEntry> with Some\(Box::leak\(Box::new\(Default::default\(\)\)\)\)$',
+  # Unviable: DeviceAnnotation has no Default impl, so the mutant does not compile.
+  'ryn-kindle/src/lib\.rs.*: replace merge -> Vec<DeviceAnnotation> with vec!\[Default::default\(\)\]$',
+  # Unviable: the && in place (now at crates/ryn-kindle/src/lib.rs:822-823) joins a let chain (`annotation.text.is_empty() && let Some(text) = book.text_at(start, end)`); `||` with a `let` expression does not compile.
+  'ryn-kindle/src/lib\.rs.*: replace && with \|\| in place$',
+  # Unviable: BookId (crates/ryn-api/src/lib.rs, derive without Default, no impl Default) has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::sort_titles -> Result<HashMap<BookId, String>, StoreError> with Ok\(HashMap::from_iter\(\[\(Default::default\(\), String::new\(\)\)\]\)\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::sort_titles -> Result<HashMap<BookId, String>, StoreError> with Ok\(HashMap::from_iter\(\[\(Default::default\(\), "xyzzy"\.into\(\)\)\]\)\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), String::new\(\), None\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), String::new\(\), Some\(String::new\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), String::new\(\), Some\("xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), "xyzzy"\.into\(\), None\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), "xyzzy"\.into\(\), Some\(String::new\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), String::new\(\), "xyzzy"\.into\(\), Some\("xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), String::new\(\), None\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), String::new\(\), Some\(String::new\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), String::new\(\), Some\("xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), "xyzzy"\.into\(\), None\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), "xyzzy"\.into\(\), Some\(String::new\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::annotation_texts -> Result<Vec<\(BookId, String, String, Option<String>\)>, StoreError> with Ok\(vec!\[\(Default::default\(\), "xyzzy"\.into\(\), "xyzzy"\.into\(\), Some\("xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: BookId has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::all_book_ids -> Result<Vec<BookId>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: ryn_api::BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::list_books -> Result<Vec<BookRow>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::list_books_page -> Result<\(Vec<BookRow>, u32\), StoreError> with Ok\(\(vec!\[Default::default\(\)\], 0\)\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::list_books_page -> Result<\(Vec<BookRow>, u32\), StoreError> with Ok\(\(vec!\[Default::default\(\)\], 1\)\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::list_books_in -> Result<Vec<BookRow>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: ryn_api::library3d::Genre has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::section_chosen -> Result<Option<Genre>, StoreError> with Ok\(Some\(Default::default\(\)\)\)$',
+  # Unviable: Library3dRow (crates/ryn-store/src/cache.rs) has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::library_3d_rows -> Result<Vec<Library3dRow>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: FacetValue has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::names -> Result<Vec<FacetValue>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: BookDetail has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::book -> Result<Option<BookDetail>, StoreError> with Ok\(Some\(Default::default\(\)\)\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::book_rows -> Result<Vec<BookRow>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::book_row -> Result<Option<BookRow>, StoreError> with Ok\(Some\(Default::default\(\)\)\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::list_books_by_id -> Result<Option<BookRow>, StoreError> with Ok\(Some\(Default::default\(\)\)\)$',
+  # Unviable: ReadRecord has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::reads -> Result<Vec<ReadRecord>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: rusqlite::Connection has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::connection -> &Connection with Box::leak\(Box::new\(Default::default\(\)\)\)$',
+  # Unviable: StoredWord (crates/ryn-store/src/cache.rs) has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::words -> Result<Vec<StoredWord>, StoreError> with Ok\(vec!\[Default::default\(\)\]\)$',
+  # Unviable: StoredWord has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace Cache::word -> Result<Option<StoredWord>, StoreError> with Ok\(Some\(Default::default\(\)\)\)$',
+  # Unviable: StoredWord has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace stored_word -> rusqlite::Result<StoredWord> with Ok\(Default::default\(\)\)$',
+  # Unviable: BookRow has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace book_row -> rusqlite::Result<BookRow> with Ok\(Default::default\(\)\)$',
+  # Unviable: SeriesRef has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace series_ref -> Option<SeriesRef> with Some\(Default::default\(\)\)$',
+  # Unviable: ReadOutcome has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace parse_outcome -> ReadOutcome with Default::default\(\)$',
+  # Unviable: ryn_api::voice::VoiceSource has no Default, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  'replace source_from_name -> Option<VoiceSource> with Some\(Default::default\(\)\)$',
+  # Unviable: the && joins a let chain (`keep(FacetKind::Series) && let Some(series) = &filter.series`, now at cache.rs:1984-1985); `||` with a `let` does not compile. The two let-chain && are the only && in filter_sql, so the regex matches onl
+  'replace && with \|\| in filter_sql$',
+  # Unviable: KindleText does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::open -> Option<KindleText> with Some\(Default::default\(\)\)$',
+  # Unviable: std::ops::Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::new\(\)\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::from_iter\(\[0\]\)\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::new\(0\)\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::from\(0\)\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::from_iter\(\[1\]\)\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::new\(1\)\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::section -> .* with Some\(\(Default::default\(\), Range::from\(1\)\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::new\(\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::from_iter\(\[0\]\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::new\(0\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::from\(0\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::from_iter\(\[1\]\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::new\(1\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace KindleText::locate -> Option<Range<usize>> with Some\(Range::from\(1\)\)$',
+  # Unviable: the only && in KindleText::locate is part of a let chain (`to <= chapter.len() && let Some(found) = chapter.quote(..)`); || is not allowed in a let chain, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace && with \|\| in KindleText::locate$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::new\(\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::from_iter\(\[0\]\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::new\(0\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::from\(0\)\)$',
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::from_iter\(\[1\]\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::new\(1\)\)$',
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace nearest -> Option<Range<usize>> with Some\(Range::from\(1\)\)$',
+  # Unviable: ryn_device::Capture derives only Debug, Clone, PartialEq and does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace capture -> Option<Capture> with Some\(Default::default\(\)\)$',
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it. (Squeezed::find is also gone from the current capture.rs.)
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::new\\(\\)\\]$",
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::from_iter\\(\\[0\\]\\)\\]$",
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::new\\(0\\)\\]$",
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::from\\(0\\)\\]$",
+  # Unviable: Range does not implement FromIterator, so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::from_iter\\(\\[1\\]\\)\\]$",
+  # Unviable: Range has no new(), so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::new\\(1\\)\\]$",
+  # Unviable: no From<integer> for Range, so the mutant does not compile; no test can run it.
+  "ryn-kindle/src/capture\\.rs.*: replace Squeezed<'_>::find -> Vec<Range<usize>> with vec!\\[Range::from\\(1\\)\\]$",
+  # Unviable: Capture does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace capture_by_text -> HashMap<String, \(Capture, String\)> with HashMap::from_iter\(\[\(String::new\(\), \(Default::default\(\), String::new\(\)\)\)\]\)$',
+  # Unviable: Capture does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace capture_by_text -> HashMap<String, \(Capture, String\)> with HashMap::from_iter\(\[\(String::new\(\), \(Default::default\(\), "xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: Capture does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace capture_by_text -> HashMap<String, \(Capture, String\)> with HashMap::from_iter\(\[\("xyzzy"\.into\(\), \(Default::default\(\), String::new\(\)\)\)\]\)$',
+  # Unviable: Capture does not implement Default, so the mutant does not compile; no test can run it.
+  'ryn-kindle/src/capture\.rs.*: replace capture_by_text -> HashMap<String, \(Capture, String\)> with HashMap::from_iter\(\[\("xyzzy"\.into\(\), \(Default::default\(\), "xyzzy"\.into\(\)\)\)\]\)$',
+  # Unviable: krds::Value (crates/ryn-kindle/src/krds.rs:24, derives Debug, Clone, PartialEq only) has no Default impl, so the mutant does not compile and no test can run against it. Excluding it saves a build.
+  "replace Reader<'_>::value -> Option<Value> with Some\\(Default::default\\(\\)\\)",
+  # Unviable: krds::Value has no Default impl; the mutant does not compile.
+  'replace parse -> Option<Vec<Value>> with Some\(vec!\[Default::default\(\)\]\)',
+  # Unviable: krds::Value has no Default impl; the mutant does not compile.
+  "replace entry -> Option<&'a\\[Value\\]> with Some\\(Vec::leak\\(vec!\\[Default::default\\(\\)\\]\\)\\)",
+  # Unviable: ryn_api::Timestamp (crates/ryn-api/src/time_fmt.rs:7, derives Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize) has no Default impl; the mutant does not compile.
+  'replace last_read -> Option<\(String, Option<Timestamp>\)> with Some\(\(String::new\(\), Some\(Default::default\(\)\)\)\)',
+  # Unviable: ryn_api::Timestamp has no Default impl; the mutant does not compile.
+  'replace last_read -> Option<\(String, Option<Timestamp>\)> with Some\(\("xyzzy"\.into\(\), Some\(Default::default\(\)\)\)\)',
+  # Unviable: KrdsAnnotation (crates/ryn-kindle/src/krds.rs:172, derives Debug, Clone, PartialEq only) has no Default impl; the mutant does not compile.
+  'replace annotations -> Vec<KrdsAnnotation> with vec!\[Default::default\(\)\]',
+  # Unviable: ryn_device::DeviceAnnotation (crates/ryn-device/src/lib.rs, derives Debug, Clone, PartialEq only) has no Default impl; the mutant does not compile.
+  'replace device_annotation -> DeviceAnnotation with Default::default\(\)',
+  # Unviable: ApiResult is an alias of Result<T, ApiError> (crates/ryn-api/src/lib.rs), and Result has no new(), so the mutant does not compile.
+  'replace ServerConfig::save -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable: Result<(), ApiError> implements FromIterator<Result<A, E>>, not FromIterator<()>, so the mutant does not compile.
+  'replace ServerConfig::save -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable: Result has no new(), so the mutant does not compile.
+  'replace ServerConfig::save -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable: Result<(), ApiError> does not implement From<()>, so the mutant does not compile.
+  'replace ServerConfig::save -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # Unviable: the && is part of a let chain (`if let Ok(out) = ... && out.status.success()`); `||` is not allowed after `if let`, so the mutant does not compile.
+  'replace && with \|\| in mac_name$',
+  # Unviable: ryn_api::Network (crates/ryn-api/src/server.rs) derives only Debug, Clone, PartialEq, Eq, Serialize, Deserialize and has no Default impl, so the mutant does not compile. The regex does not match the named_networks mutant (its text
+  'replace networks -> Vec<Network> with vec!\[Default::default\(\)\]$',
+  # Unviable: ryn_api::Network does not implement Default, so the mutant does not compile.
+  'replace named_networks -> Vec<Network> with vec!\[Default::default\(\)\]$',
+  # Unviable: MacKey derives only Clone and has no Default impl, so the mutant does not compile.
+  'replace MacKey::generate -> MacKey with Default::default\(\)$',
+  # Unviable: MacKey does not implement Default, so the mutant does not compile.
+  'replace MacKey::from_secret_hex -> Option<MacKey> with Some\(Default::default\(\)\)$',
+  # Unviable: std::net::IpAddr does not implement Default, so the mutant does not compile.
+  'replace Waiting::busiest -> Option<IpAddr> with Some\(Default::default\(\)\)$',
+  # Unviable: Ticket (fields Arc<Gate>, u64) has no Default derive or impl, so the mutant does not compile.
+  'replace Gate::admit -> Option<Ticket> with Some\(Default::default\(\)\)$',
+  # Unviable: Place (field Arc<AtomicUsize>) has no Default derive or impl, so the mutant does not compile.
+  'replace Place::take -> Option<Place> with Some\(Default::default\(\)\)$',
+  # Unviable, not testable: DeviceWord (crates/ryn-device/src/words.rs) derives only Debug, Clone, PartialEq, Eq and has no Default impl, so the mutant does not compile. No test can observe it; excluding it saves a failed build.
+  'replace KoboDevice::read_words -> Result<Option<Vec<DeviceWord>>, KoboError> with Ok\(Some\(vec!\[Default::default\(\)\]\)\)',
+  # Unviable, not testable: the private struct Columns (crates/ryn-kobo/src/write.rs) derives only Debug, Clone, Copy and has no Default impl, so the mutant does not compile.
+  'replace Columns::read -> rusqlite::Result<Columns> with Ok\(Default::default\(\)\)',
+  # Unviable, not testable: rusqlite::Connection does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::read_only -> Result<Connection, KoboError> with Ok\(Default::default\(\)\)',
+  # Unviable, not testable: WriteReport (crates/ryn-kobo/src/write.rs) derives only Debug, Clone, PartialEq and has no Default impl (only BookChange and DeviceWrite derive Default), so the mutant does not compile.
+  'replace KoboDevice::write_annotations -> Result<WriteReport, KoboError> with Ok\(Default::default\(\)\)',
+  # Unviable: DeviceAnnotation (crates/ryn-device/src/lib.rs, derive Debug, Clone, PartialEq only) does not implement Default, so the mutant does not compile.
+  'replace KoboDevice::read_annotations -> Result<Vec<DeviceAnnotation>, KoboError> with Ok\(vec!\[Default::default\(\)\]\)',
+  # Unviable: DeviceVersion derives Debug, Clone, PartialEq, Eq only and has no Default impl, so the mutant does not compile.
+  'replace KoboDevice::version -> Option<DeviceVersion> with Some\(Default::default\(\)\)',
+  # Unviable: ryn_device::Capture (crates/ryn-device/src/lib.rs, derive Debug, Clone, PartialEq) does not implement Default, so the mutant does not compile. The regex leaves the viable HashMap::new() mutant in.
+  'replace KoboDevice::capture -> HashMap<String, kepub::Capture> with HashMap::from_iter\(\[\(.*, Default::default\(\)\)\]\)',
+  # Unviable: CalibreEntry derives Debug, Clone, PartialEq, Eq only and has no Default impl, so the mutant does not compile (the same reason as the existing exclusion for KoboDevice::calibre_books).
+  'replace read_calibre_list -> Vec<CalibreEntry> with vec!\[Default::default\(\)\]',
+  # Unviable: BookId (crates/ryn-api/src/lib.rs, no Default derive) and DeviceBook (derive Debug, Clone, PartialEq) do not implement Default, so the mutant does not compile. The regex avoids the lifetime quote 'a because .cargo/mutants.toml use
+  'replace match_books -> Vec<.* with vec!\[\(Default::default\(\), Box::leak\(Box::new\(Default::default\(\)\)\)\)\]',
+  # Unviable: ReadState (crates/ryn-device/src/plan.rs) derives only Debug, Clone, Copy, PartialEq, Eq and has no impl Default, so the mutant does not compile.
+  'replace ReadState::from_device -> ReadState with Default::default\(\)',
+  # Unviable: ReadState does not implement Default, so the mutant does not compile.
+  'replace ReadState::from_library -> Option<ReadState> with Some\(Default::default\(\)\)',
+  # Unviable: ryn_api::ReadingStatus (crates/ryn-api/src/lib.rs) does not derive or implement Default, so the mutant does not compile.
+  'replace ReadState::to_library -> ReadingStatus with Default::default\(\)',
+  # Unviable: Change (crates/ryn-device/src/plan.rs) derives only Debug, Clone, PartialEq and has no impl Default, so the mutant does not compile.
+  'replace plan_book -> Vec<Change> with vec!\[Default::default\(\)\]',
+  # Unviable: Placer has no derive and no impl Default; it holds &KoboDevice and &DeviceBook, which do not implement Default either. The mutant does not compile.
+  "replace Placer<'a>::open -> Result<Placer<'a>, String> with Ok\\(Default::default\\(\\)\\)",
+  # Unviable: NewBookmark (crates/ryn-kobo/src/write.rs) derives only Debug, Clone, PartialEq and has no impl Default, so the mutant does not compile.
+  "replace Placer<'a>::bookmark -> Result<NewBookmark, String> with Ok\\(Default::default\\(\\)\\)",
+  # Unviable, not a behavioural mutant: Match (crates/ryn-search/src/matcher.rs:4) derives only Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord and has no Default impl (the only Default derive in crates/ryn-search/src/ is the struct at match
+  'replace find -> Vec<Match> with vec!\[Default::default\(\)\]',
+  # Unviable (the mutant does not compile: Instant has no Mul<Duration>). No test can run against it. The regex matches only this replacement in this function (checked against the full ryn-server mutant list).
+  'replace \+ with \* in Server::serve_with$',
+  # Unviable (the mutant does not compile: Session derives only Debug and Clone, so it has no Default). No test can run against it.
+  'replace Server::handshake -> Option<Session> with Some\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::answer -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[\]\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::answer -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[0\]\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::answer -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[1\]\)$',
+  # Unviable (the mutant does not compile: ControlFlow has no Default). No test can run against it.
+  'replace Server::answer_mac -> ControlFlow<\(Reply, Vec<u8>\), \(Call, Vec<u8>\)> with Default::default\(\)$',
+  # Unviable (the mutant does not compile: || is not allowed in the if-let chain `if let Some(device) = device && let Err(error) = self.check_device(..)`). No test can run against it. This is the only && to || mutant of answer_mac in the full l
+  'replace && with \|\| in Server::answer_mac$',
+  # Unviable (the mutant does not compile: ApiResult is an alias of Result, which has no new). No test can run against it.
+  'replace Server::check_device -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items, not ()). No test can run against it.
+  'replace Server::check_device -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::check_device -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable (the mutant does not compile: no From<()> for Result). No test can run against it.
+  'replace Server::check_device -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::dispatch -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[\]\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::dispatch -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[0\]\)$',
+  # Unviable (the mutant does not compile: Reply has no Default). No test can run against it.
+  'replace Server::dispatch -> \(Reply, Vec<u8>\) with \(Default::default\(\), vec!\[1\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from_iter\(\[vec!\[\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::new\(vec!\[\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from\(vec!\[\]\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from_iter\(\[vec!\[String::new\(\)\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::new\(vec!\[String::new\(\)\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from\(vec!\[String::new\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from_iter\(\[vec!\["xyzzy"\.into\(\)\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::new\(vec!\["xyzzy"\.into\(\)\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::device_changes -> ApiResult<Vec<String>> with ApiResult::from\(vec!\["xyzzy"\.into\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from_iter\(\[vec!\[\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::new\(vec!\[\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from\(vec!\[\]\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from_iter\(\[vec!\[0\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::new\(vec!\[0\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from\(vec!\[0\]\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from_iter\(\[vec!\[1\]\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::new\(vec!\[1\]\)$',
+  # Unviable (the mutant does not compile: no From<Vec> for Result). No test can run against it.
+  'replace Server::read_file -> ApiResult<Vec<u8>> with ApiResult::from\(vec!\[1\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::put_file -> ApiResult<PathBuf> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: the item must be a Result, and Result has no Default). No test can run against it.
+  'replace Server::put_file -> ApiResult<PathBuf> with ApiResult::from_iter\(\[Default::default\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::put_file -> ApiResult<PathBuf> with ApiResult::new\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: the only From impl is From<T> for T, and Result has no Default). No test can run against it.
+  'replace Server::put_file -> ApiResult<PathBuf> with ApiResult::from\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: SocketAddr has no Default). No test can run against it.
+  'replace Server::opds_address -> Option<SocketAddr> with Some\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: limits::Place has no Default). No test can run against it.
+  'replace Server::opds_place -> Option<crate::limits::Place> with Some\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: ReaderApp has no Default). No test can run against it.
+  'replace Server::sign_in_reader_app -> Option<ryn_api::ReaderApp> with Some\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: Timestamp has no Default). No test can run against it.
+  'replace Server::now -> ryn_api::Timestamp with Default::default\(\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_sharing -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::set_reader_app_sharing -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_sharing -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable (the mutant does not compile: no From<()> for Result). No test can run against it.
+  'replace Server::set_reader_app_sharing -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_port -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::set_reader_app_port -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_port -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable (the mutant does not compile: no From<()> for Result). No test can run against it.
+  'replace Server::set_reader_app_port -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::add_reader_app -> ApiResult<ryn_api::NewReaderApp> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: NewReaderApp is not FromIterator, and Result has no Default). No test can run against it.
+  'replace Server::add_reader_app -> ApiResult<ryn_api::NewReaderApp> with ApiResult::from_iter\(\[Default::default\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::add_reader_app -> ApiResult<ryn_api::NewReaderApp> with ApiResult::new\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: Result and NewReaderApp have no Default). No test can run against it.
+  'replace Server::add_reader_app -> ApiResult<ryn_api::NewReaderApp> with ApiResult::from\(Default::default\(\)\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_currently_reading -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::set_reader_app_currently_reading -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::set_reader_app_currently_reading -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable (the mutant does not compile: no From<()> for Result). No test can run against it.
+  'replace Server::set_reader_app_currently_reading -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::remove_reader_app -> ApiResult<\(\)> with ApiResult::new\(\)$',
+  # Unviable (the mutant does not compile: Result collects only Result items). No test can run against it.
+  'replace Server::remove_reader_app -> ApiResult<\(\)> with ApiResult::from_iter\(\[\(\)\]\)$',
+  # Unviable (the mutant does not compile: Result has no new). No test can run against it.
+  'replace Server::remove_reader_app -> ApiResult<\(\)> with ApiResult::new\(\(\)\)$',
+  # Unviable (the mutant does not compile: no From<()> for Result). No test can run against it.
+  'replace Server::remove_reader_app -> ApiResult<\(\)> with ApiResult::from\(\(\)\)$',
+  # WithSecurityScope (1 << 10) and WithoutUI (1 << 8) share no bits, so the mutant resolves the bookmark with no options. In a test process that is not sandboxed, macOS gives the same result. The bookmark resolves to the same path, and startAc
+  'replace \| with & in mac::open',
+]
+

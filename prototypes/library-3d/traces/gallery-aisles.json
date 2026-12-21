@@ -1,0 +1,18 @@
+{"name": "gallery-aisles", "about": "Runs along the aisle of the gallery, crosses the room between the tables, walks back along the other aisle, and strafes along the runs.", "scenes": ["gallery:1201", "gallery:3000", "gallery:5000"], "start": "aisle",
+ "do": [
+  {"walkTo": "aisleFar", "run": true},
+  {"walkTo": "crossLast"},
+  {"walkTo": "aisleRFar"},
+  {"walkTo": "aisleR"},
+  {"walkTo": "middle"},
+  {"walkTo": "aisle"},
+  {"turn": -90, "over": 0.4},
+  {"press": ["KeyA"]},
+  {"wait": 2.5},
+  {"release": "all"},
+  {"press": ["KeyW"]},
+  {"wait": 1.5},
+  {"release": "all"},
+  {"wait": 0.4}
+ ]
+}

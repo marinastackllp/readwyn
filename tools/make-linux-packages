@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Builds the Linux packages on this Mac, for x86_64 and arm64: make-linux-packages
+# [app] [server] [ARCH...]. The packages go to target/linux-packages/.
+#
+# - app: readwyn_<version>-1_<arch>.deb and readwyn-<version>-1.<arch>.rpm, the desktop
+#   app with its icons, its command-line program readwyn-cli (docs/engine/cli.md), and its menu
+#   entry and metadata in each language of locales/ (docs/platforms/linux.md, "Packages"),
+#   and the udev rule of the MTP e-readers (linux/app/60-readwyn-mtp.rules).
+# - server: readwyn-server_<version>-1_<arch>.deb, readwyn-server-<version>-1.<arch>.rpm,
+#   and readwyn-server-<version>-<arch>.tar.gz (docs/engine/server.md, "The headless server").
+#
+# The binaries link against the C library of Ubuntu 22.04 LTS (glibc 2.35), so the
+# packages install on Ubuntu 22.04 and later, Debian 12 and later, and the Fedora
+# releases that Fedora supports. It needs cargo-zigbuild, cargo-deb, and
+# cargo-generate-rpm (`cargo install cargo-zigbuild cargo-deb cargo-generate-rpm`), which
+# build the packages without dpkg and rpm. This Mac has no `ldd`, so the requirements are
+# written out in the manifest of crates/ryn-app (`auto-req = "no"` for rpm).
+#
+# PACKAGE_VERSION gives the packages another version than the crates, for the check of
+# an update: a package of a newer version that installs over the older one. The program
+# in it is the same. PACKAGE_OUT names another folder for the packages. PACKAGE_KNOBS=1 builds
+# the app with the developer knobs (the feature knobs), for the check of the update notice
+# with READWYN_UPDATE_URL (docs/platforms/linux.md, "Checks of the packages"), and writes the
+# packages into target/linux-packages-knobs/ unless PACKAGE_OUT names a folder. A package with
+# the knobs is never published.
+#
+# The files that go into a package are staged in target/linux-packages/ in every case: the
+# manifests of ryn-app and ryn-headless name these paths. Each build of an architecture stages
+# the files of that architecture again.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STAGE="$REPO/target/linux-packages"
+if [[ -n "${PACKAGE_KNOBS:-}" ]]; then
+    OUT="${PACKAGE_OUT:-$REPO/target/linux-packages-knobs}"
+else
+    OUT="${PACKAGE_OUT:-$REPO/target/linux-packages}"
+fi
+GLIBC=2.35
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+VERSION=$(cd "$REPO" && cargo metadata --format-version 1 --no-deps --offline |
+    jq -r 'first(.packages[] | select(.name == "ryn-headless") | .version)')
+
+kinds=()
+arches=()
+for arg in "$@"; do
+    case "$arg" in
+    app | server) kinds+=("$arg") ;;
+    x86_64 | amd64) arches+=(x86_64) ;;
+    aarch64 | arm64) arches+=(aarch64) ;;
+    *) echo "usage: make-linux-packages [app] [server] [x86_64] [aarch64]" >&2; exit 1 ;;
+    esac
+done
+[[ ${#kinds[@]} -gt 0 ]] || kinds=(app server)
+deb_version=()
+rpm_version=()
+if [[ -n "${PACKAGE_VERSION:-}" ]]; then
+    deb_version=(--deb-version "$PACKAGE_VERSION-1")
+    rpm_version=(--set-metadata "version = \"$PACKAGE_VERSION\"")
+    VERSION="$PACKAGE_VERSION"
+fi
+[[ ${#arches[@]} -gt 0 ]] || arches=(x86_64 aarch64)
+mkdir -p "$OUT" "$STAGE"
+
+# The scripts of the packages of KIND, with the functions of linux/KIND/units.sh in
+# place of the line #UNITS#.
+units_into() {
+    awk -v unitsfile="$2" '
+        BEGIN {
+            while ((getline line < unitsfile) > 0) units = units (n++ ? "\n" : "") line
+            sub(/^[ \t\n]+/, "", units); sub(/[ \t\n]+$/, "", units)
+        }
+        {
+            out = ""; rest = $0
+            while ((i = index(rest, "#UNITS#")) > 0) {
+                out = out substr(rest, 1, i - 1) units; rest = substr(rest, i + 7)
+            }
+            print out rest
+        }' "$1"
+}
+
+scripts() {
+    local kind="$1" dir="$STAGE/$1-scripts"
+    rm -rf "$dir"
+    mkdir -p "$dir/deb" "$dir/rpm"
+    local file
+    for file in "$REPO/linux/$kind"/deb/* "$REPO/linux/$kind"/rpm/*; do
+        local target="$dir/$(basename "$(dirname "$file")")/$(basename "$file")"
+        units_into "$file" "$REPO/linux/$kind/units.sh" >"$target"
+        chmod 755 "$target"
+    done
+}
+
+# Cross-compiles the release binary BIN of PACKAGE for ARCH, without its symbols, with
+# the environment of tools/readwyn-linux (the libraries of Linux in the sysroot, and no
+# cache wrapper).
+build() {
+    local arch="$1" package="$2" bin="$3" features=()
+    [[ -z "${PACKAGE_KNOBS:-}" || "$package" != ryn-app ]] || features=(--features knobs)
+    CARGO_PROFILE_RELEASE_STRIP=symbols "$REPO/tools/readwyn-linux" build "$arch" --release \
+        -p "$package" --bin "$bin" ${features[@]+"${features[@]}"} >&2
+}
+
+server() {
+    local arch="$1" triple="$1-unknown-linux-gnu"
+    build "$arch" ryn-headless ryn-server
+    (cd "$REPO" && cargo deb -p ryn-headless --target "$triple" --no-build --no-strip \
+        ${deb_version[@]+"${deb_version[@]}"} --output "$OUT/" >&2)
+    (cd "$REPO" && cargo generate-rpm -p crates/ryn-headless --target "$triple" \
+        ${rpm_version[@]+"${rpm_version[@]}"} --output "$OUT/" >&2)
+    # The tar file, for a system without deb or rpm (many NAS systems).
+    local name="readwyn-server-$VERSION-$arch" stage="$STAGE/stage/readwyn-server-$VERSION-$arch"
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp "$REPO/target/$triple/release/ryn-server" "$REPO/linux/server/readwyn-server@.service" \
+        "$REPO/linux/server/README" "$REPO/LICENSE" "$stage/"
+    COPYFILE_DISABLE=1 tar -C "$STAGE/stage" --no-xattrs -czf "$OUT/$name.tar.gz" "readwyn-server-$VERSION-$arch"
+}
+
+# ONNX Runtime for listening (docs/reading/listening.md, "Linux"): the library of ARCH from
+# .tools/linux-sysroot/ARCH/onnxruntime (tools/fetch-linux-sysroot), at
+# /usr/lib/readwyn/libonnxruntime.so.
+stage_onnxruntime() {
+    local from="$REPO/.tools/linux-sysroot/$1/onnxruntime" stage="$STAGE/onnxruntime"
+    if [[ ! -f "$from/libonnxruntime.so" ]]; then
+        echo "no $from/libonnxruntime.so: run tools/fetch-linux-sysroot $1" >&2
+        exit 1
+    fi
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp "$from/libonnxruntime.so" "$from/LICENSE" "$from/ThirdPartyNotices.txt" "$stage/"
+}
+
+# espeak-ng for listening (docs/reading/listening.md, "Text to sounds"): the program of ARCH,
+# built by tools/espeak-build with zig, at /usr/lib/readwyn/espeak-ng, with its licence and
+# the note of its source. The data comes with each download of voices.
+stage_espeak() {
+    local out="$REPO/.tools/espeak/out" stage="$STAGE/espeak-ng"
+    (cd "$REPO" && cargo run --release -p espeak-build -- linux "$1" "$REPO/.tools" >&2)
+    if [[ ! -f "$out/COPYING" ]]; then
+        (cd "$REPO" && cargo run --release -p espeak-build -- "$REPO/.tools" >&2)
+    fi
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp "$out/linux-$1/espeak-ng" "$out/COPYING" "$out/SOURCE.txt" "$stage/"
+}
+
+# The menu entry and the AppStream metadata, with the name, the comment, and the summary
+# of the app in each language of locales/ (docs/platforms/linux.md, "Packages"): tools/language-declarations
+# writes them from the templates of linux/app/ into target/linux-packages/app/.
+stage_menu_entry() {
+    local stage="$STAGE/app" file
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    for file in com.readwyn.Readwyn.desktop com.readwyn.Readwyn.metainfo.xml; do
+        (cd "$REPO" && cargo run --release -q -p ryn-language-declarations -- \
+            linux "linux/app/$file" "$stage/$file" >&2)
+    done
+}
+
+app() {
+    local arch="$1" triple="$1-unknown-linux-gnu"
+    build "$arch" ryn-app readwyn
+    # The command-line program (docs/engine/cli.md, "The program"): it runs `readwyn --cli`.
+    build "$arch" ryn-cli-launcher readwyn-cli
+    stage_onnxruntime "$arch"
+    stage_espeak "$arch"
+    stage_menu_entry
+    (cd "$REPO" && cargo deb -p ryn-app --target "$triple" --no-build --no-strip \
+        ${deb_version[@]+"${deb_version[@]}"} --output "$OUT/" >&2)
+    (cd "$REPO" && cargo generate-rpm -p crates/ryn-app --target "$triple" \
+        ${rpm_version[@]+"${rpm_version[@]}"} --output "$OUT/" >&2)
+}
+
+for kind in "${kinds[@]}"; do
+    [[ -d "$REPO/linux/$kind/deb" ]] && scripts "$kind"
+    for arch in "${arches[@]}"; do
+        "$kind" "$arch"
+    done
+done
+# The tar packages are only there after a build of the server.
+ls -1 "$OUT"/*.deb "$OUT"/*.rpm "$OUT"/*.tar.gz 2>/dev/null || true

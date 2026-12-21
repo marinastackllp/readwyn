@@ -1,0 +1,43 @@
++++
+title = "Find your way around the library window · Readwyn Help"
+description = "Learn what the sidebar and the top of the library hold, how to open a book and come back, and where Settings and your other libraries are."
+weight = 40
+[extra]
+heading = "Find your way around the library window"
+area = "getting-started"
++++
+
+The library window is the main window of Readwyn. Read this when you have your first books and want to know where each part of the app is.
+
+1. Click "Library" in the sidebar to see all the books of the library. The number next to it counts them.
+2. Click a tab above the books to see the books of one reading status: "All", "Reading", "Next up", "To read", "Read", or "Did not finish".
+3. Click a cover to open the page of its book. With the keyboard, move between the books with the arrow keys and press Return (Enter on Windows and Linux).
+4. To go back to your books from the page of a book, click "Library" at the top left, or press ⌘[ on a Mac, Alt+← on Windows and Linux.
+5. Use the other places of the sidebar: "Notebook" for your highlights and saved words, "Stats" for your reading in numbers, "Clean up" to clean up the library, and "Sync" for your e-reader.
+6. Click the name of the library at the top of the sidebar ("My library" at first) to switch to another library or to make a new one.
+7. Click "Settings" at the foot of the sidebar to open Settings, or press ⌘, on a Mac, Ctrl+, on Windows and Linux.
+
+{{<plate screen="library" alt="The library window: the sidebar with the library name, Library, Notebook, Stats, Clean up, Sync, the card of an e-reader, and Settings; at the right, the search field, Add books, the status tabs, Filter, Sort, and the covers." caption="The library window, with the sidebar at the left." system="help" w={1280} h={800} />}}
+
+## The top of the library
+
+The top bar holds the search field ("Search titles, authors, series", ⌘K on a Mac, Ctrl+K on Windows and Linux) and "Add books" (⌘O on a Mac, Ctrl+O on Windows and Linux). The small arrow next to "Add books" opens a menu with "Choose files…", "Import from calibre…", and "Import from Goodreads…". Under them are the status tabs, "Filter", "Sort", and the buttons that change the view: see [Show your books as a grid or a list](@/help/show-your-books-as-a-grid-or-a-list.md).
+
+## The foot of the sidebar
+
+Above "Settings", the device card shows your e-reader. Without one, it says "No device" and "Connect a Kobo or a Kindle with a USB cable". Other cards can show above it:
+
+- "Readwyn closed unexpectedly": Readwyn saved a report of the problem. "Show report" shows the report file, and "Dismiss" hides the card.
+- On Linux, "Readwyn 0.2.0 is out" (with the new number), when a new version is out: see [Update Readwyn to a new version](@/help/update-readwyn-to-a-new-version.md).
+
+## The menu bar on a Mac, and Windows and Linux
+
+On a Mac, the Go menu has the places of the sidebar (Library, Notebook, Stats, Clean Up, Sync), and File › Libraries lists your libraries (⌘1 to ⌘9). Windows and Linux have no menu bar: use the sidebar, and Ctrl+1 to Ctrl+9 for the libraries.
+
+## With larger text
+
+With a large size of "Larger text", the sidebar can turn into a narrow rail of icons: for example at "175 %" in a window 1,280 pixels wide. Hover over an icon to see the name of its place. "Show sidebar" on the rail opens the whole sidebar over the window, with the library name and the cards. A dot on "Show sidebar" says that a card waits there.
+
+## Settings
+
+Settings opens in a window of its own, with the tabs at the top. Each change applies at once. The checkbox "Show counts in the sidebar" of Settings › Appearance shows or hides the counts in the sidebar.

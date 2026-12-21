@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus ring</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The keyboard focus ring (docs/ui/accessibility.md, "The keyboard"). The class .focus-ring of quire.css draws it:
+     outline 2px solid var(--accent-line), outline-offset 2px. The ring follows the radius of the control
+     (radius + 4 px at its outer edge); a control with radius 0 keeps square corners. Rows of a clipping list
+     or table take .focus-ring.in (offset -2px). Fields keep .field.focus / .inp.focus. Menu items take .mi.hl. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.doc{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:#0d1017;background:#ffffff;-webkit-font-smoothing:antialiased;width:1440px;padding:88px 96px 80px;display:flex;flex-direction:column;gap:40px}
+.eyebrow{font-size:12.5px;line-height:16px;font-weight:500;color:#2448d8}
+.doc .h2t{margin:0;font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.025em}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;align-items:start}
+.col{font-family:Geist,"Helvetica Neue",sans-serif;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--win);border:1px solid var(--line);border-radius:14px;padding:24px 28px 8px;display:flex;flex-direction:column}
+.colh{display:flex;flex-direction:column;gap:2px;padding-bottom:16px}
+.colh b{font-weight:600;font-size:15px}
+.colh span{font-size:12.5px;line-height:17px;color:var(--ink-2)}
+.kind{display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px 20px;padding:18px 0;border-top:1px solid var(--line)}
+.kl{font-weight:600;font-size:13px;padding-top:6px}
+.ks{display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-width:0}
+.kn{grid-column:2;font-size:12px;line-height:16px;color:var(--ink-2)}
+.lab{display:inline-flex;align-items:center;gap:8px}
+.minis{width:236px;background:var(--side);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:2px}
+.tile.mini{width:92px}
+.tile.mini b{font-size:12.5px;line-height:16px}
+.tile.mini span.au{font-size:11.5px}
+.lv td{font-size:13px}
+.lv .bk{display:flex;align-items:center;gap:12px}
+.lv .bk b{font-weight:500}
+.lv .th{width:24px}
+</style>
+</helmet>
+<div class="doc">
+  <div style="display: flex; flex-direction: column; gap: 6px;"><span class="eyebrow">Accessibility</span><h2 class="h2t">You always see where the keyboard is</h2></div>
+  <div class="cols">
+    <section class="col light">
+      <div class="colh"><b>Light</b><span>The ring: 2 px of accent-line, 2 px outside the edge, the radius of the control plus 4 px.</span></div>
+      <div class="kind"><span class="kl">Buttons</span><div class="ks" style="gap: 10px;">
+        <button class="btn btn-primary focus-ring"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</button>
+        <button class="btn focus-ring">Filter</button>
+        <button class="btn btn-plain focus-ring"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</button>
+        <button class="btn btn-plain btn-ic focus-ring" aria-label="Add bookmark"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+        <button class="btn btn-ic focus-ring" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+      </div><span class="kn">Primary, normal, plain, and icon-only. Radius 8, ring radius 12.</span></div>
+
+      <div class="kind"><span class="kl">Fields</span><div class="ks" style="flex-direction: column; align-items: stretch;">
+        <div class="field focus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>ishiguro<span class="kbd">⌘K</span></div>
+        <div class="inp focus">Middlemarch</div>
+      </div><span class="kn">A field keeps its own focus look: the accent border and the wash. No ring.</span></div>
+
+      <div class="kind"><span class="kl">Switch, check box, radio</span><div class="ks" style="gap: 22px;">
+        <span class="lab"><button class="sw focus-ring" role="switch" aria-checked="true" aria-label="Larger text"><span></span></button>Larger text</span>
+        <span class="lab"><span class="cb focus-ring"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>Show counts</span>
+        <span class="lab"><span class="rd on focus-ring"></span>Always one page</span>
+      </div><span class="kn">The ring goes around the control, not its label.</span></div>
+
+      <div class="kind"><span class="kl">Tab, segmented control</span><div class="ks" style="flex-direction: column; align-items: stretch; gap: 18px;">
+        <div class="tabs"><span class="tab on">Overview</span><span class="tab focus-ring">Highlights <span class="n">14</span></span><span class="tab">Review</span><span class="tab">Details</span></div>
+        <div><div class="seg"><button class="on">All <span class="n">412</span></button><button class="focus-ring">Reading <span class="n">3</span></button><button>To read <span class="n">124</span></button><button>Read <span class="n">241</span></button></div></div>
+      </div><span class="kn">A tab has radius 0: square corners. A segment has radius 7, ring radius 11.</span></div>
+
+      <div class="kind"><span class="kl">Chip</span><div class="ks">
+        <span class="chip">Victorian</span><span class="chip focus-ring">Book club 2026</span><span class="chip add"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf</span>
+      </div><span class="kn">Radius 14, ring radius 18.</span></div>
+
+      <div class="kind"><span class="kl">Sidebar item</span><div class="ks"><div class="minis">
+        <a class="ni on"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+        <a class="ni focus-ring"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+        <a class="ni"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      </div></div><span class="kn">The current place keeps its wash. Radius 8, ring radius 12.</span></div>
+
+      <div class="kind"><span class="kl">Row of a list</span><div class="ks" style="flex-direction: column; align-items: stretch;"><div class="lst">
+        <div class="row"><div class="tx"><span>macOS Dictionary</span><span class="sm muted">On this Mac · New Oxford American Dictionary</span></div><span class="sm pos">Ready</span></div>
+        <div class="row focus-ring in"><div class="tx"><span>Open English WordNet</span><span class="sm muted">About 11 MB for offline use</span></div><button class="btn btn-sm">Download</button></div>
+      </div></div><span class="kn">A list clips its rows, so the ring sits just inside the row, with square corners. The row’s hover actions show while it has the focus.</span></div>
+
+      <div class="kind"><span class="kl">Library grid</span><div class="ks" style="align-items: flex-start; gap: 20px;">
+        <div class="tile mini"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div><div class="bar"><i style="width: 22%;"></i></div><b>Middlemarch</b><span class="au">George Eliot</span></div>
+        <div class="tile mini"><div class="cover focus-ring"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></div><div class="bar read"><i></i></div><b>Piranesi</b><span class="au">Susanna Clarke</span></div>
+        <div class="tile mini"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></div><div class="bar next"><i></i></div><b>Persuasion</b><span class="au">Jane Austen</span></div>
+      </div><span class="kn">The keyboard cursor of the grid: the ring around the cover (radius 4, ring radius 8). The cover does not lift.</span></div>
+
+      <div class="kind"><span class="kl">Library list</span><div class="ks" style="flex-direction: column; align-items: stretch;"><table class="tbl lv">
+        <tbody>
+          <tr><td><span class="bk"><span class="th"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><b>Middlemarch</b></span></td><td class="muted">Reading</td><td class="tnum muted">22%</td></tr>
+          <tr class="focus-ring in"><td><span class="bk"><span class="th"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><b>Piranesi</b></span></td><td class="muted">Read</td><td class="tnum muted">100%</td></tr>
+          <tr><td><span class="bk"><span class="th"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></span><b>Persuasion</b></span></td><td class="muted">Next up</td><td class="tnum muted">–</td></tr>
+        </tbody>
+      </table></div><span class="kn">The keyboard cursor of the list: the ring just inside the row, square corners.</span></div>
+
+      <div class="kind"><span class="kl">Menu item</span><div class="ks"><div class="menu" style="width: 220px;" role="menu">
+        <div class="mh">Status</div>
+        <button class="mi" role="menuitemradio">Reading</button>
+        <button class="mi hl" role="menuitemradio">Next up</button>
+        <button class="mi" role="menuitemradio">Read</button>
+        <div class="msep"></div>
+        <button class="mi">Edit details…<span class="k">⌘E</span></button>
+      </div></div><span class="kn">A menu item with the focus takes the highlight row, as on hover. No ring.</span></div>
+    </section>
+    <section class="col dark">
+      <div class="colh"><b>Dark</b><span>The ring: 2 px of accent-line, 2 px outside the edge, the radius of the control plus 4 px.</span></div>
+      <div class="kind"><span class="kl">Buttons</span><div class="ks" style="gap: 10px;">
+        <button class="btn btn-primary focus-ring"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add books</button>
+        <button class="btn focus-ring">Filter</button>
+        <button class="btn btn-plain focus-ring"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</button>
+        <button class="btn btn-plain btn-ic focus-ring" aria-label="Add bookmark"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+        <button class="btn btn-ic focus-ring" aria-label="More actions"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+      </div><span class="kn">Primary, normal, plain, and icon-only. Radius 8, ring radius 12.</span></div>
+
+      <div class="kind"><span class="kl">Fields</span><div class="ks" style="flex-direction: column; align-items: stretch;">
+        <div class="field focus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>ishiguro<span class="kbd">⌘K</span></div>
+        <div class="inp focus">Middlemarch</div>
+      </div><span class="kn">A field keeps its own focus look: the accent border and the wash. No ring.</span></div>
+
+      <div class="kind"><span class="kl">Switch, check box, radio</span><div class="ks" style="gap: 22px;">
+        <span class="lab"><button class="sw focus-ring" role="switch" aria-checked="true" aria-label="Larger text"><span></span></button>Larger text</span>
+        <span class="lab"><span class="cb focus-ring"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>Show counts</span>
+        <span class="lab"><span class="rd on focus-ring"></span>Always one page</span>
+      </div><span class="kn">The ring goes around the control, not its label.</span></div>
+
+      <div class="kind"><span class="kl">Tab, segmented control</span><div class="ks" style="flex-direction: column; align-items: stretch; gap: 18px;">
+        <div class="tabs"><span class="tab on">Overview</span><span class="tab focus-ring">Highlights <span class="n">14</span></span><span class="tab">Review</span><span class="tab">Details</span></div>
+        <div><div class="seg"><button class="on">All <span class="n">412</span></button><button class="focus-ring">Reading <span class="n">3</span></button><button>To read <span class="n">124</span></button><button>Read <span class="n">241</span></button></div></div>
+      </div><span class="kn">A tab has radius 0: square corners. A segment has radius 7, ring radius 11.</span></div>
+
+      <div class="kind"><span class="kl">Chip</span><div class="ks">
+        <span class="chip">Victorian</span><span class="chip focus-ring">Book club 2026</span><span class="chip add"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf</span>
+      </div><span class="kn">Radius 14, ring radius 18.</span></div>
+
+      <div class="kind"><span class="kl">Sidebar item</span><div class="ks"><div class="minis">
+        <a class="ni on"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+        <a class="ni focus-ring"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+        <a class="ni"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      </div></div><span class="kn">The current place keeps its wash. Radius 8, ring radius 12.</span></div>
+
+      <div class="kind"><span class="kl">Row of a list</span><div class="ks" style="flex-direction: column; align-items: stretch;"><div class="lst">
+        <div class="row"><div class="tx"><span>macOS Dictionary</span><span class="sm muted">On this Mac · New Oxford American Dictionary</span></div><span class="sm pos">Ready</span></div>
+        <div class="row focus-ring in"><div class="tx"><span>Open English WordNet</span><span class="sm muted">About 11 MB for offline use</span></div><button class="btn btn-sm">Download</button></div>
+      </div></div><span class="kn">A list clips its rows, so the ring sits just inside the row, with square corners. The row’s hover actions show while it has the focus.</span></div>
+
+      <div class="kind"><span class="kl">Library grid</span><div class="ks" style="align-items: flex-start; gap: 20px;">
+        <div class="tile mini"><div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></div><div class="bar"><i style="width: 22%;"></i></div><b>Middlemarch</b><span class="au">George Eliot</span></div>
+        <div class="tile mini"><div class="cover focus-ring"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></div><div class="bar read"><i></i></div><b>Piranesi</b><span class="au">Susanna Clarke</span></div>
+        <div class="tile mini"><div class="cover"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></div><div class="bar next"><i></i></div><b>Persuasion</b><span class="au">Jane Austen</span></div>
+      </div><span class="kn">The keyboard cursor of the grid: the ring around the cover (radius 4, ring radius 8). The cover does not lift.</span></div>
+
+      <div class="kind"><span class="kl">Library list</span><div class="ks" style="flex-direction: column; align-items: stretch;"><table class="tbl lv">
+        <tbody>
+          <tr><td><span class="bk"><span class="th"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><b>Middlemarch</b></span></td><td class="muted">Reading</td><td class="tnum muted">22%</td></tr>
+          <tr class="focus-ring in"><td><span class="bk"><span class="th"><img src="/_blob/97b2cddc4bb4dfee750585f69f7bd3b6" alt=""></span><b>Piranesi</b></span></td><td class="muted">Read</td><td class="tnum muted">100%</td></tr>
+          <tr><td><span class="bk"><span class="th"><img src="/_blob/ee11d266856f27904ffe479b32ef46e8" alt=""></span><b>Persuasion</b></span></td><td class="muted">Next up</td><td class="tnum muted">–</td></tr>
+        </tbody>
+      </table></div><span class="kn">The keyboard cursor of the list: the ring just inside the row, square corners.</span></div>
+
+      <div class="kind"><span class="kl">Menu item</span><div class="ks"><div class="menu" style="width: 220px;" role="menu">
+        <div class="mh">Status</div>
+        <button class="mi" role="menuitemradio">Reading</button>
+        <button class="mi hl" role="menuitemradio">Next up</button>
+        <button class="mi" role="menuitemradio">Read</button>
+        <div class="msep"></div>
+        <button class="mi">Edit details…<span class="k">⌘E</span></button>
+      </div></div><span class="kn">A menu item with the focus takes the highlight row, as on hover. No ring.</span></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2060}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

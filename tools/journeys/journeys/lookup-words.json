@@ -1,0 +1,472 @@
+{
+  "id": "lookup-words",
+  "about": "Look up a word of a book in a dictionary, save it to My Words, quit, and find the word with its entry in My Words again.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 3,
+      "paragraphs": 11
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open settings",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-settings"
+        }
+      }
+    },
+    {
+      "name": "open the reading settings",
+      "press": {
+        "role": "tab",
+        "name": {
+          "id": "settings-state-reading"
+        }
+      }
+    },
+    {
+      "name": "go to the dictionary",
+      "focus": {
+        "role": "button",
+        "name": {
+          "id": "settings-reading-download-spoken",
+          "args": {
+            "name": {
+              "text": "Open English WordNet"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "scroll to the end of the tab",
+      "key": {
+        "keys": "end"
+      }
+    },
+    {
+      "name": "download a dictionary",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-reading-download-spoken",
+          "args": {
+            "name": {
+              "text": "Open English WordNet"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the dictionary ready",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-reading-remove-spoken",
+          "args": {
+            "name": {
+              "text": "Open English WordNet"
+            }
+          }
+        }
+      },
+      "limit": 180
+    },
+    {
+      "name": "close settings",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see settings closed",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "settings-reading-remove-spoken",
+          "args": {
+            "name": {
+              "text": "Open English WordNet"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "open the contents",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "go to chapter 2",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Chapter 2",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see chapter 2",
+      "see": {
+        "role": "text",
+        "name": {
+          "text": "Chapter 2"
+        }
+      }
+    },
+    {
+      "name": "select a word",
+      "select": {
+        "keys": "shift-right",
+        "times": 5,
+        "text": {
+          "text": "Water"
+        }
+      }
+    },
+    {
+      "name": "open the menu of the selection",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "look up",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "reader-menu-look-up-spoken",
+          "args": {
+            "word": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the lookup",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-look-up-label",
+          "args": {
+            "text": "*"
+          }
+        },
+        "keep": {
+          "text": "word"
+        }
+      }
+    },
+    {
+      "name": "see the entry",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-lookup-spoken-sense",
+          "args": {
+            "number": "1",
+            "text": "*"
+          },
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "save to my words",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-lookup-save"
+        }
+      }
+    },
+    {
+      "name": "see the word in my words",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "reader-lookup-saved"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "words"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/words/0/term",
+                "equals_saved": "word"
+              },
+              {
+                "pointer": "/words/0/headword",
+                "equals": "water"
+              },
+              {
+                "pointer": "/words/0/book/title",
+                "equals": "The Quiet Harbour"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open the notebook",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-notebook-words-spoken",
+          "args": {
+            "notebook": {
+              "id": "window-place-notebook-spoken",
+              "args": {
+                "count": "0",
+                "shown": "0"
+              }
+            },
+            "count": "1",
+            "shown": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "open my words",
+      "press": {
+        "role": "tab",
+        "name": {
+          "id": "notebook-tab-words",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the saved word",
+      "see": {
+        "role": "text",
+        "name": {
+          "saved": "word"
+        }
+      }
+    },
+    {
+      "name": "see its entry",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "notebook-remove-words-name",
+          "args": {
+            "count": "1",
+            "word": "water"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "words"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/words/0/term",
+                "equals_saved": "word"
+              },
+              {
+                "pointer": "/words/0/headword",
+                "equals": "water"
+              },
+              {
+                "pointer": "/words/0/book/title",
+                "equals": "The Quiet Harbour"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "after": "see the word in my words",
+      "recover": [
+        {
+          "name": "open the notebook after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "id": "window-place-notebook-words-spoken",
+              "args": {
+                "notebook": {
+                  "id": "window-place-notebook-spoken",
+                  "args": {
+                    "count": "0",
+                    "shown": "0"
+                  }
+                },
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        },
+        {
+          "name": "open my words after the fault",
+          "press": {
+            "role": "tab",
+            "name": {
+              "id": "notebook-tab-words",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "see the saved word after the fault",
+          "see": {
+            "role": "text",
+            "name": {
+              "saved": "word"
+            }
+          }
+        },
+        {
+          "name": "see its entry after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "notebook-remove-words-name",
+              "args": {
+                "count": "1",
+                "word": "water"
+              }
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "words"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/words/0/term",
+                "equals_saved": "word"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+# Permanent redirects of Cloudflare Pages (docs/website/site.md, "Addresses"). An address that went
+# live never changes; if it must, add a 301 from the old address here. tools/site seo --live
+# checks that the host answers the redirects of /download/server with a permanent redirect
+# (301 or 308).
+/download/server /download/#server 301
+/download/server/ /download/#server 301
+
+# Blog posts merged into a stronger post on 2026-12-05 (docs/website/site.md, "Merged posts").
+/blog/convert-mobi-to-epub-on-mac /blog/open-mobi-file-on-mac/ 301
+/blog/convert-mobi-to-epub-on-mac/ /blog/open-mobi-file-on-mac/ 301
+/blog/mobi-kf8-combo-files /blog/open-mobi-file-on-mac/ 301
+/blog/mobi-kf8-combo-files/ /blog/open-mobi-file-on-mac/ 301
+/blog/open-azw3-files-on-mac /blog/azw-azw3-and-kfx-files/ 301
+/blog/open-azw3-files-on-mac/ /blog/azw-azw3-and-kfx-files/ 301
+/blog/oeb-package /blog/read-palmdoc-ebooks/ 301
+/blog/oeb-package/ /blog/read-palmdoc-ebooks/ 301
+/blog/convert-old-ebook-formats-keep-original /blog/read-palmdoc-ebooks/ 301
+/blog/convert-old-ebook-formats-keep-original/ /blog/read-palmdoc-ebooks/ 301
+/blog/ebook-page-count-from-word-count /blog/count-words-in-ebook/ 301
+/blog/ebook-page-count-from-word-count/ /blog/count-words-in-ebook/ 301
+/blog/read-pdf-as-reflowable-text-on-mac /blog/convert-pdf-to-epub-without-calibre/ 301
+/blog/read-pdf-as-reflowable-text-on-mac/ /blog/convert-pdf-to-epub-without-calibre/ 301
+/blog/what-is-inside-an-epub-file /blog/what-is-an-epub-file/ 301
+/blog/what-is-inside-an-epub-file/ /blog/what-is-an-epub-file/ 301
+/blog/epub-2-or-epub-3 /blog/what-is-an-epub-file/ 301
+/blog/epub-2-or-epub-3/ /blog/what-is-an-epub-file/ 301
+/blog/mobi-azw3-or-epub-for-kindle-usb /blog/put-epub-on-kindle-from-mac-usb/ 301
+/blog/mobi-azw3-or-epub-for-kindle-usb/ /blog/put-epub-on-kindle-from-mac-usb/ 301

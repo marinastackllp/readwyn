@@ -1,0 +1,97 @@
+{# The components of the pages. Zola 0.23 uses Tera 2: macros and the import tag are gone, and a
+   reusable piece of a page is a component of this file. A call gives a string in quotes and
+   any other value in braces (docs/website/site.md, "Known traps of Zola", "Tera 2"). Many
+   examples on the web are for Tera 1.
+   - A component sees only its parameters, not config or a variable that the template set.
+     Functions such as get_url work in it.
+   - An object in double braces as an argument opens an expression and fails: wrap the
+     object in a list, or set it to a variable first.
+   - An argument cannot be named loop, and true or false is no value of an argument: pass a
+     string (wide="1") and test it with an if.
+   - Each component has a call in a template or a page. Remove a component without a call,
+     with its assets and the code that makes them (tools/repo-rules,
+     each_component_of_the_site_has_a_call). #}
+
+{# A capture of the app in the scheme of the page. screen is a file of
+   static/captures/<system>/ without the theme and the extension. #}
+{% component capture(screen, alt, system="mac", w=1280, h=800, eager=false) %}<picture>
+  <source srcset="{{ get_url(path="captures/" ~ system ~ "/dark-" ~ screen ~ ".webp", cachebust=true) }}" media="(prefers-color-scheme: dark)">
+  <img src="{{ get_url(path="captures/" ~ system ~ "/light-" ~ screen ~ ".webp", cachebust=true) }}" alt="{{ alt }}" width="{{ w }}" height="{{ h }}" loading="{% if eager %}eager{% else %}lazy{% endif %}">
+</picture>{% endcomponent capture %}
+
+{# A plate: a capture with its caption. style holds the crop of the desktop (--pos)
+   and the crop of a phone (--cx, --cy, --cw, --ch, in capture pixels):
+   docs/website/site.md, "Captures". #}
+{% component plate(screen, alt, caption, class="", style="", system="mac", w=1280, h=800, eager=false) %}<figure class="plate{% if class %} {{ class }}{% endif %}"{% if style %} style="{{ style }}"{% endif %}>
+{{<capture screen={screen} alt={alt} system={system} w={w} h={h} eager={eager} />}}
+<figcaption>{{ caption }}</figcaption>
+</figure>{% endcomponent plate %}
+
+{# The lockup: the cobalt lockup on the white page, the white lockup on the dark page
+   (design/brand/README.md). #}
+{% component lockup(w, h) %}<picture>
+  <source srcset="{{ get_url(path="brand/readwyn-lockup-white.svg", cachebust=true) }}" media="(prefers-color-scheme: dark)">
+  <img src="{{ get_url(path="brand/readwyn-lockup-cobalt.svg", cachebust=true) }}" alt="Readwyn" width="{{ w }}" height="{{ h }}">
+</picture>{% endcomponent lockup %}
+
+{# The lockup in the page, for the top bar: it paints with the first frame, and no image of it
+   becomes the largest contentful paint. As an image, the logo was the LCP of the landing
+   page, because the headline rises from opacity 0 and Chrome does not count it. The file is
+   design/brand's cobalt lockup; shell.css gives its two colours (.lk-mark, .lk-word) in each
+   scheme. The landing page needs no title image for its LCP: the lockup paints first, and
+   the window of the story under the headline is HTML, not an image. #}
+{% component lockup_inline() %}{{ load_data(path="static/brand/readwyn-lockup-cobalt.svg", format="plain") | trim | replace(from="<svg ", to='<svg class="lockup" role="img" aria-label="Readwyn" ') | replace(from='fill="#2f5bff"', to='class="lk-mark"') | replace(from='fill="#0d1017"', to='class="lk-word"') | safe }}{% endcomponent lockup_inline %}
+
+{# The preloads of the web fonts of a page. names: faces of fonts.css, split by commas
+   ("Geist-Regular,Literata-Medium"). Each URL takes its hash from fonts.css, so that it is the
+   URL of the face. The low priority keeps the fonts out of the path of the first paint: the
+   text paints at once in the fallback faces, which have the metrics of the web fonts, and
+   the swap moves no line (docs/website/site.md, "Performance"). Without the preload, the
+   browser loads a face at the highest priority ("VeryHigh"), and Lighthouse counts each
+   request at that priority as render-blocking, so the faces make the simulated first paint
+   slower. #}
+{% component font_preload(names) %}{%- set css = load_data(path="static/css/fonts.css", format="plain") -%}
+{%- for n in names | split(pat=",") %}{% set h = css | split(pat="/fonts/" ~ n ~ ".woff2?h=") | nth(n=1) | truncate(length=10, end="") %}
+<link rel="preload" href="/fonts/{{ n }}.woff2?h={{ h }}" as="font" type="font/woff2" crossorigin fetchpriority="low">{% endfor %}{% endcomponent font_preload %}
+
+{# The head of a page for search and link previews (docs/website/site.md, "Search"): the title, the
+   description, the canonical address, and the Open Graph and Twitter card tags. share is a
+   file of static/share/ without the extension (tools/site share). #}
+{% component head(title, description, url, share="mac-library", share_alt="The library of Readwyn", kind="website") %}<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ url }}">
+<meta property="og:site_name" content="Readwyn">
+<meta property="og:type" content="{{ kind }}">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ url }}">
+<meta property="og:image" content="{{ get_url(path="share/" ~ share ~ ".jpg") }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ share_alt }}">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ title }}">
+<meta name="twitter:description" content="{{ description }}">
+<meta name="twitter:image" content="{{ get_url(path="share/" ~ share ~ ".jpg") }}">
+<meta name="twitter:image:alt" content="{{ share_alt }}">{% endcomponent head %}
+
+{# Structured data (schema.org JSON-LD). data is an object or a list of objects. "</" never
+   appears in the script. #}
+{% component ld(data) %}<script type="application/ld+json">{{ data | json_encode | replace(from="</", to="<\/") | safe }}</script>{% endcomponent ld %}
+
+{# The posts of the blog about a chapter of the landing page (docs/website/site.md, "Links"). slugs
+   are files of content/blog/ without ".md". A slug without its file fails the build
+   (load_data). A post that the build has not (a draft, or a post that is not live yet) is
+   left out, so a list can name a post before its go_live_at. #}
+{% component more(slugs) %}{%- set blog = get_section(path="blog/_index.md") -%}
+{%- set_global n = 0 %}{% for slug in slugs %}{% set file = load_data(path="content/blog/" ~ slug ~ ".md", format="plain") %}{% for post in blog.pages %}{% if post.slug == slug %}{% set_global n = n + 1 %}{% endif %}{% endfor %}{% endfor %}
+{%- if n > 0 %}<div class="text"><p class="more"><span class="more-h">On the blog:</span> {% set_global i = 0 %}{% for slug in slugs %}{% for post in blog.pages %}{% if post.slug == slug %}{% set_global i = i + 1 %}<a href="{{ post.path }}">{{ post.title }}</a>{% if i < n %}<span class="sep" aria-hidden="true"> · </span>{% endif %}{% endif %}{% endfor %}{% endfor %}</p></div>{% endif %}{% endcomponent more %}
+
+
+{# A row of a table of crates of /acknowledgements/ (acknowledgements.html). row is a record of
+   site/data/crates.csv or site/data/vendored.csv, headers the header of its file. The row has
+   the class of each system that uses the crate, and the mark "build" has the class of each
+   system where the crate is of the kind build. If another system links the crate, the mark is
+   hidden: without CSS it does not show, and site.css shows it on its systems. #}
+{% component system_row(row, headers) %}<tr class="{% for v in row %}{% if loop.index0 >= 4 and v %} {{ headers[loop.index0] | lower }}{% endif %}{% endfor %}"><td class="name">{% if row[3] %}<a href="{{ row[3] }}">{{ row[0] }}</a>{% else %}{{ row[0] }}{% endif %}{% if "build" in row %} <span class="build-tag{% for v in row %}{% if loop.index0 >= 4 and v == "build" %} {{ headers[loop.index0] | lower }}{% endif %}{% endfor %}"{% if "app" in row %} hidden{% endif %}>build</span>{% endif %}</td><td class="ver">{{ row[1] }}</td><td class="lic">{{ row[2] }}</td></tr>{% endcomponent system_row %}

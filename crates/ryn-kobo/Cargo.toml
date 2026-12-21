@@ -1,0 +1,30 @@
+[package]
+name = "ryn-kobo"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-text.workspace = true
+parking_lot.workspace = true
+ryn-api.workspace = true
+ryn-device.workspace = true
+ryn-formats.workspace = true
+ryn-parse.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+ryn-device = { workspace = true, features = ["test-support"] }
+libc.workspace = true
+unicode-normalization.workspace = true
+ryn-fixtures.workspace = true
+ryn-test-rules.workspace = true
+
+[lints]
+workspace = true

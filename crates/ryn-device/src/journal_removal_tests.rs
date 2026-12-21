@@ -1,0 +1,150 @@
+use super::*;
+
+/// An e-reader at `<root>/Reader` with the book `documents/Author/Book.mobi`, its `.mbp`
+/// file, and its `.sdr` folder, and another book in `documents/`. The app folder
+/// `<root>/app` exists; the backups go to `<root>/app/backups`.
+fn setup(root: &Path) -> (PathBuf, PathBuf, Removal) {
+    let mount = root.join("Reader");
+    fs::create_dir_all(mount.join("documents/Author/Book.sdr")).unwrap();
+    fs::write(mount.join("documents/Author/Book.mobi"), b"book").unwrap();
+    fs::write(mount.join("documents/Author/Book.mbp"), b"state").unwrap();
+    fs::write(mount.join("documents/Author/Book.sdr/x.mbs"), b"x").unwrap();
+    fs::write(mount.join("documents/Other.mobi"), b"other").unwrap();
+    fs::create_dir_all(root.join("app")).unwrap();
+    let removal = Removal {
+        book: "documents/Author/Book.mobi".into(),
+        beside: vec![
+            "documents/Author/Book.mbp".into(),
+            "documents/Author/Book.sdr".into(),
+        ],
+        folders: vec!["documents/Author".into()],
+    };
+    (mount, root.join("app/backups"), removal)
+}
+
+/// The journals under `backups`.
+fn journals(backups: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(backups) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.path().join(JOURNAL))
+        .filter(|p| p.is_file())
+        .collect()
+}
+
+#[test]
+fn a_removal_removes_the_book_the_files_beside_it_and_its_empty_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    remove_files(&mount, Some(&backups), &removal).unwrap();
+    assert!(!mount.join("documents/Author").exists());
+    assert!(mount.join("documents/Other.mobi").is_file());
+    assert!(journals(&backups).is_empty());
+}
+
+#[test]
+fn a_removal_without_a_journal_removes_the_same_files() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    remove_files(&mount, None, &removal).unwrap();
+    assert!(!mount.join("documents/Author").exists());
+    assert!(mount.join("documents/Other.mobi").is_file());
+    assert!(!backups.exists());
+}
+
+/// A removal that stopped after the book went (a kill, or an error of a file beside it):
+/// the next start removes the files beside the book, so the e-reader is as after the
+/// removal.
+#[test]
+fn a_removal_that_stopped_after_the_book_finishes() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    begin_removal(&mount, &backups, &removal).unwrap();
+    fs::remove_file(mount.join("documents/Author/Book.mobi")).unwrap();
+    assert_eq!(journals(&backups).len(), 1);
+    recover(&backups, &mount).unwrap();
+    assert!(!mount.join("documents/Author/Book.mbp").exists());
+    assert!(!mount.join("documents/Author/Book.sdr").exists());
+    assert!(!mount.join("documents/Author").exists());
+    assert!(mount.join("documents/Other.mobi").is_file());
+    assert!(journals(&backups).is_empty());
+}
+
+/// A removal that stopped before the book went changed nothing: the journal goes, and
+/// every file stays.
+#[test]
+fn a_removal_that_stopped_before_the_book_leaves_every_file() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    begin_removal(&mount, &backups, &removal).unwrap();
+    recover(&backups, &mount).unwrap();
+    assert_eq!(read(&mount, "documents/Author/Book.mobi"), b"book");
+    assert_eq!(read(&mount, "documents/Author/Book.mbp"), b"state");
+    assert_eq!(read(&mount, "documents/Author/Book.sdr/x.mbs"), b"x");
+    assert!(journals(&backups).is_empty());
+}
+
+/// The journal of a removal that runs in this process stays.
+#[test]
+fn the_journal_of_a_removal_that_runs_stays() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    begin_removal(&mount, &backups, &removal).unwrap();
+    fs::remove_file(mount.join("documents/Author/Book.mobi")).unwrap();
+    {
+        let _write = crate::facts::begin_write(&mount);
+        recover(&backups, &mount).unwrap();
+        assert_eq!(read(&mount, "documents/Author/Book.mbp"), b"state");
+        assert_eq!(journals(&backups).len(), 1);
+    }
+    recover(&backups, &mount).unwrap();
+    assert!(!mount.join("documents/Author").exists());
+}
+
+/// A path that leaves the e-reader is no removal: nothing goes, and no journal stays.
+#[test]
+fn a_removal_of_a_path_outside_the_e_reader_removes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, mut removal) = setup(root.path());
+    removal.beside.push("../app/precious".into());
+    fs::write(root.path().join("app/precious"), b"keep").unwrap();
+    assert!(remove_files(&mount, Some(&backups), &removal).is_err());
+    assert_eq!(read(&mount, "documents/Author/Book.mobi"), b"book");
+    assert_eq!(fs::read(root.path().join("app/precious")).unwrap(), b"keep");
+    assert!(journals(&backups).is_empty());
+}
+
+/// A link beside the book goes itself; the folder that it points at stays.
+#[cfg(unix)]
+#[test]
+fn a_link_beside_the_book_goes_without_what_it_points_at() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backups, removal) = setup(root.path());
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("keep"), b"keep").unwrap();
+    fs::remove_dir_all(mount.join("documents/Author/Book.sdr")).unwrap();
+    std::os::unix::fs::symlink(&outside, mount.join("documents/Author/Book.sdr")).unwrap();
+    remove_files(&mount, Some(&backups), &removal).unwrap();
+    assert!(fs::symlink_metadata(mount.join("documents/Author/Book.sdr")).is_err());
+    assert_eq!(fs::read(outside.join("keep")).unwrap(), b"keep");
+}
+
+#[test]
+fn the_journal_of_a_removal_reads_back_as_it_was_written() {
+    let (_, _, removal) = setup(tempfile::tempdir().unwrap().path());
+    let journal = Journal {
+        process: 42,
+        device: None,
+        mount: "/Volumes/Kindle".into(),
+        files: Vec::new(),
+        removal: Some(removal),
+    };
+    assert_eq!(Journal::parse(&journal.to_bytes().unwrap()), Some(journal));
+}
+
+fn read(mount: &Path, path: &str) -> Vec<u8> {
+    fs::read(mount.join(path)).unwrap()
+}

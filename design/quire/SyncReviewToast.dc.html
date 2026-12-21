@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sync review · a message over the sheet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.grp{display:flex;flex-direction:column;padding:12px 0 6px;border-top:1px solid var(--line)}
+.grp:first-child{border-top:0}
+.gh{display:flex;align-items:center;gap:12px;padding-bottom:4px}
+/* The kind column is 128 px wide, or as wide as the widest kind of the list (a longer translation), up to 200 px. */
+.chg{display:grid;grid-template-columns:28px 128px minmax(0,1fr);align-items:baseline;gap:0 10px;padding:6px 0 6px 38px}
+.chg .cb{align-self:start;margin-top:2px}
+.hlq span{align-self:baseline}
+.kind{font-size:12px;line-height:17px;font-weight:600}
+.k-add{color:var(--positive)}
+.k-upd{color:var(--accent-ink)}
+.k-keep{color:var(--ink-2)}
+.new{background:var(--accent-wash);border-radius:4px;padding:1px 5px}
+.hlq{display:flex;gap:10px;align-items:stretch}
+.hlq i{width:3px;border-radius:2px;flex:none}
+.hlq span{font-family:Literata,Georgia,serif;font-size:14.5px;line-height:23px}
+.hint{grid-column:3;font-size:12px;line-height:17px;color:var(--warn);display:flex;gap:6px;align-items:flex-start;margin-top:4px}
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="libsw"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span></div>
+    <div class="nav"><span class="ni">Library</span><span class="ni">Notebook</span><span class="ni">Stats</span><span class="ni">Clean up</span><span class="ni on">Sync</span></div>
+    <span class="grow"></span><span class="ni">Settings</span>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"><span class="h1">Sync</span></div>
+    <div class="body" style="max-width: 920px;"><div class="well" style="height: 132px;"></div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;"><div class="card" style="height: 180px;"></div><div class="card" style="height: 180px;"></div></div></div>
+  </div>
+
+  <div class="scrim">
+    <div class="sheet" style="width: 720px;" role="dialog" aria-modal="true" aria-label="Review the sync to the device">
+      <div class="sh-h" style="flex-direction: column; align-items: stretch; gap: 14px;">
+        <div style="display: flex; align-items: flex-start; gap: 12px;">
+          <div class="tx" style="flex: 1; display: flex; flex-direction: column; gap: 2px;"><span style="display: flex; align-items: center; gap: 8px;"><span class="sh-t">Review the sync</span><span class="pill" style="height: 20px; font-size: 11px;">Experimental</span></span><span class="sm muted">Kobo Clara 2E · tick what to change. Nothing is written until you apply.</span></div>
+          <div class="seg" role="tablist" aria-label="Direction"><a href="SyncReview.dc.html" role="tab">Device → Readwyn <span class="n">8</span></a><a class="on" href="SyncReviewTo.dc.html" role="tab" aria-selected="true">Readwyn → Device <span class="n">5</span></a></div>
+        </div>
+        <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+          <span class="opt" style="padding: 0;"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="sm">Merge highlights, notes and words</span></span>
+        </div>
+      </div>
+
+      <div style="padding: 4px 24px 8px; display: flex; flex-direction: column;">
+        <div class="grp">
+          <div class="gh"><span class="cb off" role="checkbox" aria-checked="false" aria-label="All changes in Middlemarch"></span><span class="th" style="width: 24px;"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><b style="font-weight: 600;">Middlemarch</b><span class="sm muted">1 change · not ticked</span></div>
+          <div class="chg"><span class="cb off"></span><span class="kind k-upd">Update · Progress</span><span class="tnum"><s class="old">22% · ~p. 196</s> → <span class="new">18%</span></span>
+            <span class="hint"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px;"><path d="M8 2.5l6 11H2z"/><path d="M8 6.8v3M8 11.8v.2"/></svg><span>The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%.</span></span>
+          </div>
+        </div>
+        <div class="grp">
+          <div class="gh"><span class="cb" role="checkbox" aria-checked="true" aria-label="All changes in Jane Eyre"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="th" style="width: 24px;"><img src="/_blob/ad9e50c620ef9c68d15cca9b55e53f9c" alt=""></span><b style="font-weight: 600;">Jane Eyre</b><span class="sm muted">2 changes</span></div>
+          <div class="chg"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="kind k-add">Add · Highlight</span><span class="hlq"><i style="background: #f2c230;"></i><span>I am no bird; and no net ensnares me: I am a free human being with an independent will.</span></span></div>
+          <div class="chg"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="kind k-add">Add · Note</span><span>“The line everyone remembers, and it earns it.”</span></div>
+        </div>
+        <div class="grp">
+          <div class="gh"><span class="cb" role="checkbox" aria-checked="true" aria-label="All changes in Klara and the Sun"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="th" style="width: 24px;"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></span><b style="font-weight: 600;">Klara and the Sun</b><span class="sm muted">1 change · 1 kept by merging</span></div>
+          <div class="chg"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="kind k-upd">Update · Rating</span><span><s class="old">None</s> → <span class="new star">★★★★<span class="e">★</span></span></span></div>
+          <div class="chg"><span></span><span class="kind k-keep">Keep · Word</span><span class="serif muted">“perfunctory” stays on the device; merging deletes nothing.</span></div>
+        </div>
+        <div class="grp">
+          <div class="gh"><span class="cb" role="checkbox" aria-checked="true" aria-label="All changes in Station Eleven"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="th" style="width: 24px;"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt=""></span><b style="font-weight: 600;">Station Eleven</b><span class="sm muted">1 change</span></div>
+          <div class="chg"><span class="cb"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="kind k-add">Add · Shelf</span><span>Favourites <span class="sm muted">· a collection on the Kobo</span></span></div>
+        </div>
+        <div class="grp">
+          <span class="sm muted" style="padding: 4px 0;"><b style="font-weight: 600; color: var(--ink);">Left out</b> · these don’t sync</span>
+          <div class="chg" style="padding-left: 0; grid-template-columns: 166px minmax(0, 1fr);"><span class="kind k-keep">Silas Marner</span><span class="sm muted">Not on the device. Send it from its book page first.</span></div>
+          <div class="chg" style="padding-left: 0; grid-template-columns: 166px minmax(0, 1fr);"><span class="kind k-keep">Highlight · Piranesi</span><span class="sm muted">Has no place in the copy on the device, which is an older edition.</span></div>
+        </div>
+      </div>
+
+      <div class="sh-f">
+        <span class="sm muted tnum">4 of 5 changes ticked</span>
+        <span class="grow"></span>
+        <a class="btn" href="Sync.dc.html">Cancel</a>
+        <a class="btn btn-primary" href="SyncDone.dc.html">Apply 4 changes</a>
+      </div>
+    </div>
+  </div>
+  <div class="toast-at" style="top: 4px; bottom: auto; left: 236px; z-index: 6;"><div class="toast" role="status"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--positive);"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span>Applied 8 changes from Kobo Clara 2E.</span><button class="btn btn-sm btn-plain">Dismiss</button></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

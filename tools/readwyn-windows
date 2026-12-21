@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The Windows builds and the Windows VMs of the build server (docs/platforms/vm-windows.md): builds the
+# driver ryn-windows (tools/windows-driver) for this machine and runs it with the arguments.
+# A Linux work container builds every program for Windows, and a Windows VM runs them. The
+# driver only sends commands to the instances through the incus client. `readwyn-windows`
+# without arguments prints the commands.
+#
+# The work containers and the Windows VMs are pools. If the lease tool `dc-lease` is on the
+# PATH, the driver runs itself under the leases of this checkout that its command needs: a
+# work container to build, a Windows VM to run (docs/platforms/vm-linux.md, "The build server: the connection and the leases").
+set -euo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+(cd "$REPO" && cargo build -q --release -p ryn-windows)
+exec "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-windows" "$@"

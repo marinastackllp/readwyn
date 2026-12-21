@@ -1,0 +1,314 @@
+//! A queued change that the server refuses for good leaves the queue, and the flush gives
+//! it back: the app loads its book again from the server and names the book in one toast
+//! (`docs/features.md`, "Optimistic changes"). A refused change of a flush that stops
+//! with a network error is not lost: the next flush gives it.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use ryn_api::calls::*;
+use ryn_api::*;
+use ryn_client::offline::{Offline, Queued};
+use ryn_client::{Client, Host, Identity, NoAgent};
+use ryn_core::config::Paths;
+use ryn_core::{Core, MemorySecrets, Services};
+use ryn_server::{LibraryLock, Server, ServerConfig};
+use ryn_store::StepClock;
+
+fn core(paths: &Paths) -> Arc<Core> {
+    let http = Arc::new(ryn_http::FakeHttp::new());
+    Arc::new(
+        Core::new(
+            paths.clone(),
+            Services {
+                clock: StepClock::at(1_800_000_000_000, 1000),
+                secrets: Arc::new(MemorySecrets::default()),
+                http: http.clone(),
+                metadata_sources: Vec::new(),
+                sync_services: ryn_core::default_sync_services(
+                    http,
+                    ryn_sync::DeveloperKey {
+                        key: "k".into(),
+                        secret: "s".into(),
+                    },
+                ),
+                dictionaries: ryn_dict::Dictionaries::default(),
+                speaker: Arc::new(ryn_speech::Silent),
+            },
+        )
+        .unwrap(),
+    )
+}
+
+/// The server, whose answer to one call is lost (a network error after the server did
+/// the call).
+struct Stopper {
+    core: Arc<Core>,
+    calls: AtomicUsize,
+    /// The call whose answer is lost; `None` loses no answer.
+    lose: Option<usize>,
+}
+
+impl Stopper {
+    fn new(core: Arc<Core>, lose: Option<usize>) -> Stopper {
+        Stopper {
+            core,
+            calls: AtomicUsize::new(0),
+            lose,
+        }
+    }
+
+    fn hook<T>(&self, f: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
+        let k = self.calls.fetch_add(1, Ordering::SeqCst);
+        let result = f();
+        if self.lose == Some(k) {
+            return Err(ApiError::new(ErrorKind::Network, "the answer is lost"));
+        }
+        result
+    }
+}
+
+fn logged<T>(_name: &str, f: impl FnOnce() -> T) -> T {
+    f()
+}
+
+include!("common/forward.rs");
+
+/// A server with the standard library, and two of its books.
+struct Setup {
+    _dir: tempfile::TempDir,
+    dir: PathBuf,
+    core: Arc<Core>,
+    library: LibraryId,
+    books: (BookId, BookId),
+}
+
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(&dir.path().join("home"));
+    let core = core(&paths);
+    ryn_fixtures::calibre::write_standard_library(&paths.home.join("Calibre Library"));
+    let library = core.import_calibre(None).unwrap().library.id;
+    let rows = core.list_books(&library, &BookQuery::default()).unwrap();
+    assert!(rows.len() >= 2, "the fixture has two books");
+    Setup {
+        dir: dir.path().to_owned(),
+        _dir: dir,
+        core,
+        books: (rows[0].id, rows[1].id),
+        library,
+    }
+}
+
+fn offline_at(dir: &Path) -> Offline {
+    let offline = Offline::new(dir.join("Offline"));
+    offline.set_server(Some("server"));
+    offline
+}
+
+fn status(library: &LibraryId, book: BookId) -> Queued {
+    Queued::Status {
+        library: library.clone(),
+        book,
+        status: Some(ReadingStatus::Read),
+    }
+}
+
+#[test]
+fn the_flush_gives_the_change_that_the_server_refused() {
+    let s = setup();
+    let (gone, kept) = s.books;
+    let offline = offline_at(&s.dir);
+    offline
+        .queue_status(&s.library, gone, Some(ReadingStatus::Read))
+        .unwrap();
+    offline
+        .queue_status(&s.library, kept, Some(ReadingStatus::Read))
+        .unwrap();
+    // Meanwhile the owner deletes one of the books on the server.
+    s.core.remove_book(&s.library, gone).unwrap();
+
+    let server: &dyn Backend = &*s.core;
+    let refused = offline.flush(server).unwrap();
+
+    assert_eq!(refused, vec![status(&s.library, gone)]);
+    assert!(
+        offline.queued().is_empty(),
+        "the refused change left the queue: {:?}",
+        offline.queued()
+    );
+    assert_eq!(
+        s.core.book(&s.library, kept).unwrap().row.status,
+        Some(ReadingStatus::Read),
+        "the change after the refused one reached the server"
+    );
+    assert!(
+        offline.flush(server).unwrap().is_empty(),
+        "a second flush gives the refused change again"
+    );
+}
+
+#[test]
+fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
+    let s = setup();
+    let (gone, kept) = s.books;
+    let offline = offline_at(&s.dir);
+    offline
+        .queue_status(&s.library, gone, Some(ReadingStatus::Read))
+        .unwrap();
+    offline
+        .queue_status(&s.library, kept, Some(ReadingStatus::Read))
+        .unwrap();
+    s.core.remove_book(&s.library, gone).unwrap();
+
+    // The server refuses the first change, then the answer of the second is lost.
+    let first = Stopper::new(s.core.clone(), Some(1));
+    assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
+    assert_eq!(offline.queued(), vec![status(&s.library, kept)]);
+
+    let second = Stopper::new(s.core.clone(), None);
+    assert_eq!(
+        offline.flush(&second).unwrap(),
+        vec![status(&s.library, gone)],
+        "the change that the server refused before the network error is lost"
+    );
+    assert!(offline.queued().is_empty());
+}
+
+struct Mac {
+    _dir: tempfile::TempDir,
+    paths: Paths,
+    server: Arc<Server>,
+    client: Client,
+}
+
+impl Mac {
+    fn new(name: &str) -> Mac {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Paths::for_home(&dir.path().join("home"));
+        paths.mount_roots = vec![dir.path().join("Volumes")];
+        std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
+        ServerConfig {
+            enabled: true,
+            port: 0,
+            ..ServerConfig::default()
+        }
+        .save(&paths.app_support)
+        .unwrap();
+        let core = core(&paths);
+        let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
+        let server = Server::with_lock(
+            core.clone(),
+            StepClock::at(1_800_000_000_000, 1000),
+            lock,
+            name.to_owned(),
+        )
+        .unwrap();
+        server.start().unwrap();
+        let client = Client::new(
+            core.clone(),
+            Host::InProcess(server.clone()),
+            Identity {
+                mac_id: core.device_id().to_owned(),
+                mac_name: name.to_owned(),
+            },
+            Arc::new(MemorySecrets::default()),
+            Arc::new(NoAgent),
+        );
+        Mac {
+            _dir: dir,
+            paths,
+            server,
+            client,
+        }
+    }
+
+    fn address(&self) -> String {
+        self.server.tcp_address().unwrap().to_string()
+    }
+
+    fn pair_with(&self, other: &Mac, level: Level) {
+        let code = other.client.new_pairing_code(level).unwrap();
+        self.client.connect_to(&other.address()).unwrap();
+        let connection = self.client.pair_with_code(&code.code).unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+/// Mac A runs again on the port of `address`, after `a.server.release()`.
+fn restart(a: &Mac, address: &str) -> Arc<Server> {
+    let lock = LibraryLock::try_take(&a.paths.app_support)
+        .unwrap()
+        .unwrap();
+    let port = address.rsplit_once(':').unwrap().1.parse().unwrap();
+    ServerConfig {
+        enabled: true,
+        port,
+        ..ServerConfig::default()
+    }
+    .save(&a.paths.app_support)
+    .unwrap();
+    let again = Server::with_lock(
+        a.server.core().clone(),
+        StepClock::at(1_900_000_000_000, 1000),
+        lock,
+        "Mac A".into(),
+    )
+    .unwrap();
+    again.start().unwrap();
+    again
+}
+
+#[test]
+fn the_client_names_each_refused_book_once_with_its_title() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    ryn_fixtures::calibre::write_standard_library(&a.paths.home.join("Calibre Library"));
+    let library = a.client.import_calibre(None).unwrap().library.id;
+    let book = a
+        .client
+        .list_books(&library, &BookQuery::default())
+        .unwrap()
+        .into_iter()
+        .find(|r| r.readable)
+        .expect("the standard library has a readable book")
+        .id;
+    b.pair_with(&a, Level::Reading);
+    // Mac B shows the book screen: it keeps the details of the book.
+    let title = b.client.book(&library, book).unwrap().row.title;
+    let address = a.address();
+    a.server.release();
+
+    // While Mac A is away: "Read" and 80 %, two changes of one book.
+    b.client
+        .set_status(&library, book, Some(ReadingStatus::Read))
+        .unwrap();
+    b.client.record_progress(&library, book, 80.0).unwrap();
+    assert!(!b.client.pending_changes().unwrap().is_empty());
+
+    // Mac A runs again, and its owner deletes the book before Mac B reaches it.
+    let again = restart(&a, &address);
+    again.core().remove_book(&library, book).unwrap();
+    assert_eq!(
+        b.client.check_connection().unwrap().state,
+        LinkState::Connected
+    );
+    assert_eq!(
+        b.client.pending_changes().unwrap(),
+        PendingChanges::default()
+    );
+
+    assert_eq!(
+        b.client.take_refused_books().unwrap(),
+        vec![RefusedBook {
+            library: library.clone(),
+            book,
+            title: Some(title),
+        }]
+    );
+    assert!(
+        b.client.take_refused_books().unwrap().is_empty(),
+        "a second call gives the refused book again"
+    );
+}

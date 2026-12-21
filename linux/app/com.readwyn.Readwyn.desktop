@@ -1,0 +1,18 @@
+# The menu entry. A value between two at signs is the id of a message of locales/:
+# tools/make-linux-packages writes its text in English and in each language of the app
+# (tools/language-declarations).
+# MimeType= offers Readwyn under Open With for each book format. It does not take a type
+# from the default app of the user: mimeapps.list decides.
+[Desktop Entry]
+Type=Application
+Name=@package-name@
+GenericName=@package-generic-name@
+Comment=@package-summary@
+Exec=readwyn %U
+Icon=com.readwyn.Readwyn
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.readwyn.Readwyn
+Categories=Office;Viewer;Education;Literature;
+Keywords=@package-keywords@
+MimeType=x-scheme-handler/readwyn;application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/vnd.amazon.ebook;application/pdf;application/vnd.comicbook+zip;application/x-cb7;application/x-cbt;application/x-readwyn-palm-book;application/x-readwyn-oeb-book;

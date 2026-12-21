@@ -1,0 +1,35 @@
+name: landing-page
+description: The Cloudflare resources of readwyn.com (docs/website/site.md, "Hosting").
+runtime:
+  name: nodejs
+  options:
+    packagemanager: npm
+    typescript: true
+config:
+  accountId:
+    type: string
+    description: The ID of the Cloudflare account that holds the zone of the domain.
+  domain:
+    type: string
+    default: readwyn.com
+    description: The domain of the site. Its zone must exist in the Cloudflare account.
+  projectName:
+    type: string
+    default: readwyn
+    description: The name of the Cloudflare Pages project.
+  downloadsHost:
+    type: string
+    default: downloads
+    description: The host name under the domain that serves the packages from R2.
+  repositoryOwner:
+    type: string
+    default: marinastackllp
+    description: The owner of the GitHub repository that Cloudflare builds the site from.
+  repository:
+    type: string
+    default: readwyn
+    description: The GitHub repository that Cloudflare builds the site from.
+  zolaVersion:
+    type: string
+    default: 0.23.6
+    description: The Zola of Cloudflare's builder (ZOLA_VERSION). Keep it at the version that docs/website/site.md names.

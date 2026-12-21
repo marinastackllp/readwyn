@@ -1,0 +1,41 @@
+[package]
+name = "ryn-metadata-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-metadata = { path = "../../crates/ryn-metadata" }
+ryn-http = { path = "../../crates/ryn-http" }
+
+[[bin]]
+name = "metadata_download_cover"
+path = "fuzz_targets/metadata_download_cover.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "metadata_fetch_all"
+path = "fuzz_targets/metadata_fetch_all.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "metadata_google_fetch"
+path = "fuzz_targets/metadata_google_fetch.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "metadata_open_library_fetch"
+path = "fuzz_targets/metadata_open_library_fetch.rs"
+test = false
+doc = false
+bench = false

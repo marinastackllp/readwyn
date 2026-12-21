@@ -1,0 +1,105 @@
+use super::*;
+
+fn apps(port: u16) -> ReaderApps {
+    ReaderApps {
+        port,
+        ..ReaderApps::default()
+    }
+}
+
+#[test]
+fn a_new_port_goes_to_the_field_once() {
+    let mut state = ReaderAppsState::default();
+    assert_eq!(state.apply_reader_apps(apps(7314)), Some("7314".to_owned()));
+    assert_eq!(state.port_shown, Some(7314));
+    assert_eq!(state.apply_reader_apps(apps(7314)), None);
+    assert_eq!(state.apply_reader_apps(apps(8000)), Some("8000".to_owned()));
+    assert_eq!(state.apps.as_ref().map(|a| a.port), Some(8000));
+}
+
+#[test]
+fn only_the_sheet_add_with_a_name_makes_a_request() {
+    let mut state = ReaderAppsState::default();
+    assert_eq!(state.add_request("Kindle"), None);
+    state.show_add(true);
+    assert_eq!(state.add_request("  \t "), None);
+    assert_eq!(
+        state.add_request("  Kindle  "),
+        Some(AddReaderApp {
+            name: "Kindle".to_owned(),
+            currently_reading: true,
+        })
+    );
+}
+
+#[test]
+fn close_leaves_no_sheet() {
+    let mut state = ReaderAppsState::default();
+    state.show_add(false);
+    state.close_sheet();
+    assert_eq!(state.sheet, None);
+}
+
+#[test]
+fn add_needs_the_sheet_add_and_a_name() {
+    let mut state = ReaderAppsState::default();
+    assert!(!state.can_add("Kindle"));
+    state.show_add(false);
+    assert!(!state.can_add("   "));
+    assert!(state.can_add(" Kindle "));
+}
+
+#[test]
+fn the_switch_shares_only_while_the_server_is_on() {
+    let mut apps = apps(7314);
+    apps.sharing = true;
+    let off = sharing_switch(&apps);
+    assert!(!off.on);
+    assert!(!off.enabled);
+    assert_eq!(
+        off.note,
+        "Turn on Readwyn server to share with reader apps."
+    );
+    apps.server_enabled = true;
+    let on = sharing_switch(&apps);
+    assert!(on.on);
+    assert!(on.enabled);
+    assert_eq!(
+        on.note,
+        ryn_api::system::text(
+            "Reader apps such as KOReader, Thorium or Moon+ Reader can browse the libraries of this Mac and download books. They change nothing."
+        )
+    );
+    apps.sharing = false;
+    let stopped = sharing_switch(&apps);
+    assert!(!stopped.on);
+    assert!(stopped.enabled);
+}
+
+fn with_names(names: &[&str]) -> ReaderApps {
+    ReaderApps {
+        names: names.iter().map(|n| (*n).to_owned()).collect(),
+        ..ReaderApps::default()
+    }
+}
+
+#[test]
+fn new_names_go_to_the_field_once() {
+    let mut state = ReaderAppsState::default();
+    state.apply_reader_apps(with_names(&[]));
+    assert_eq!(state.names_text(), Some(String::new()));
+    assert_eq!(state.names_text(), None);
+    state.apply_reader_apps(with_names(&["mac.home", "nas.lan"]));
+    assert_eq!(state.names_text(), Some("mac.home, nas.lan".to_owned()));
+    state.apply_reader_apps(with_names(&["mac.home", "nas.lan"]));
+    assert_eq!(state.names_text(), None);
+}
+
+#[test]
+fn typed_names_split_at_commas_and_spaces() {
+    assert_eq!(
+        typed_names(" mac.home,nas.lan  Office.Home ,, "),
+        vec!["mac.home", "nas.lan", "Office.Home"]
+    );
+    assert!(typed_names("  ").is_empty());
+}

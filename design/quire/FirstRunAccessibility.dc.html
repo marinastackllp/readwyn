@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run · Make Readwyn easy for you</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- The first-run sheet (docs/features.md, "The first run"), over the empty library. Left: as it opens
+     (each switch starts at its system setting; here all are off, and Larger text is Off). Right: Larger text at
+     200 %; the change applies at once, so the whole window, the sheet too, is drawn 2 times larger (.larger.z200: a
+     640 x 400 layout, zoom 2), and the sidebar is the rail.
+     - Larger text is the choice of Off, 125 %, 150 %, 175 %, and 200 % of SettingsAccessibility.dc.html, a radio
+       group: the arrow keys choose the size after or before at once.
+     - The sheet is never higher than the window less 24 px above and below it. The head and the foot stay; the
+       choices between them scroll (right).
+     - A switch that starts at a system setting has the note of Settings › Accessibility under it (.sysn): Stronger
+       contrast, Less motion, and on macOS Shapes, not only colours. The note says why a switch is on when the sheet
+       opens. The notes here are the words of macOS; Linux and Windows have their own (LinuxSettingsAccessibility.dc.html).
+     The foot has two buttons. "Next" is the default button (Return) and shows the slides (Introduction.dc.html).
+     "Skip introduction" is a quiet button (.btn-plain, as "Skip" on the slides) left of "Next", with the gap of the
+     foot. It keeps the choices made on the sheet (they apply at once), does not show the slides, and closes the
+     first run as "Skip" on a slide does: the introduction counts as seen, and the library or the welcome page shows.
+     Its label says what it skips and is also its name for a screen reader, so it has no tooltip. No close button;
+     Escape does nothing. The focus starts on the chosen size of Larger text. Tab order: the choices, "Skip
+     introduction", "Next". Return presses "Next", except on the focused "Skip introduction", which it presses. -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.pair{display:flex;gap:80px;align-items:flex-start;width:2640px}
+.pair > .win{width:1280px;flex:none;min-height:800px;height:800px;overflow:hidden}
+.larger.z200 .sh-b > *{flex:none}
+
+</style>
+</helmet>
+<div class="pair">
+<div class="win light">
+  <aside class="side" aria-hidden="true">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <span class="grow"></span>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 520px;" role="dialog" aria-modal="true" aria-labelledby="fr-t">
+      <div class="sh-h"><div class="tx"><span class="sh-t" id="fr-t">Make Readwyn easy for you</span><span class="sm muted">Turn on what helps you. Each change shows at once.</span></div></div>
+      <div class="sh-b" style="gap: 12px;">
+        <div class="lst">
+          <div class="swr size" role="radiogroup" aria-label="Larger text"><div class="tx" aria-hidden="true"><span>Larger text</span><span class="sm muted">Bigger text in the app and in books.</span></div><div class="seg choice"><button class="on" role="radio" aria-checked="true">Off</button><button role="radio" aria-checked="false">125 %</button><button role="radio" aria-checked="false">150 %</button><button role="radio" aria-checked="false">175 %</button><button role="radio" aria-checked="false">200 %</button></div></div>
+          <div class="swr"><div class="tx"><span>Easy-to-read books</span><span class="sm muted">Books open in a clear font with more space.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Easy-to-read books"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Stronger contrast</span><span class="sm muted">Stronger edges and lines, and a high-contrast page.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Increase contrast” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Stronger contrast"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Less motion</span><span class="sm muted">No page curl, no slides, and fades in the 3D library.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Reduce motion” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Less motion"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Shapes, not only colours</span><span class="sm muted">The reading status and errors show a shape or a word.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Differentiate without colour” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Shapes, not only colours"><span></span></button></div>
+        </div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 8px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon); flex: none;"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings › Accessibility has the same choices.</span>
+      </div>
+      <div class="sh-f"><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button">Skip introduction</a><a class="btn btn-primary" href="Introduction.dc.html">Next</a></div>
+    </div>
+  </div>
+</div>
+<div class="larger z200"><div class="win light">
+  <aside class="side rail" aria-hidden="true">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <span class="grow"></span>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb"></div>
+    <div style="display: flex; justify-content: center; padding: 40px;"><div style="width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 12px;"><span style="font-size: 30px; line-height: 36px; font-weight: 600;">Welcome to Readwyn</span><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div><div class="card" style="height: 76px;"></div></div></div>
+  </div>
+  <div class="scrim mid">
+    <div class="sheet" style="width: 520px; max-height: 100%; display: flex; flex-direction: column;" role="dialog" aria-modal="true" aria-labelledby="fr-t">
+      <div class="sh-h"><div class="tx"><span class="sh-t" id="fr-t">Make Readwyn easy for you</span><span class="sm muted">Turn on what helps you. Each change shows at once.</span></div></div>
+      <div class="sh-b" style="gap: 12px; min-height: 0; flex: 1 1 auto; overflow-y: auto;">
+        <div class="lst">
+          <div class="swr size" role="radiogroup" aria-label="Larger text"><div class="tx" aria-hidden="true"><span>Larger text</span><span class="sm muted">Bigger text in the app and in books.</span></div><div class="seg choice"><button role="radio" aria-checked="false">Off</button><button role="radio" aria-checked="false">125 %</button><button role="radio" aria-checked="false">150 %</button><button role="radio" aria-checked="false">175 %</button><button class="on" role="radio" aria-checked="true">200 %</button></div></div>
+          <div class="swr"><div class="tx"><span>Easy-to-read books</span><span class="sm muted">Books open in a clear font with more space.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Easy-to-read books"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Stronger contrast</span><span class="sm muted">Stronger edges and lines, and a high-contrast page.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Increase contrast” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Stronger contrast"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Less motion</span><span class="sm muted">No page curl, no slides, and fades in the 3D library.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Reduce motion” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Less motion"><span></span></button></div>
+          <div class="swr"><div class="tx"><span>Shapes, not only colours</span><span class="sm muted">The reading status and errors show a shape or a word.</span><span class="sysn"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8" rx="1.2"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>Starts as “Differentiate without colour” is set on this Mac.</span></div><button class="sw off" role="switch" aria-checked="false" aria-label="Shapes, not only colours"><span></span></button></div>
+        </div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 8px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--icon); flex: none;"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings › Accessibility has the same choices.</span>
+      </div>
+      <div class="sh-f"><span class="grow"></span><a class="btn btn-plain" href="Welcome.dc.html" role="button">Skip introduction</a><a class="btn btn-primary" href="Introduction.dc.html">Next</a></div>
+    </div>
+  </div>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2640,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

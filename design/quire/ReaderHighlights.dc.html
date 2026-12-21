@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · Highlights</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.toc{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 10px;border-radius:7px;color:var(--ink);text-decoration:none}
+.toc:hover{background:var(--hover)}
+.toc .p{margin-left:auto;font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.toc.sub{padding-left:30px;font-size:13px}
+.toc.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.toc.on .p{color:var(--accent-ink)}
+.toc .tw{width:12px;color:var(--icon);flex:none}
+.bmk{display:flex;flex-direction:column;gap:3px;padding:10px;border-radius:8px;color:var(--ink);text-decoration:none;position:relative}
+.bmk:hover{background:var(--hover)}
+.bmk.on{background:var(--accent-wash)}
+.bmk .t{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-weight:500}
+.bmk .t svg{color:var(--accent-ink);flex:none}
+.bmk .t .p{margin-left:auto;font-size:12px;font-weight:400;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.bmk .q{font-family:Literata,Georgia,serif;font-size:13.5px;line-height:20px;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bmk .d{font-size:11.5px;line-height:16px;color:var(--ink-2)}
+/* A highlight row: the dot of its colour, the chapter, the page; the text in the reader face; its note. */
+.bmk .t i{width:9px;height:9px;border-radius:50%;display:block;flex:none}
+.bmk .d{display:flex;align-items:flex-start;gap:6px}
+.bmk .d svg{flex:none;margin-top:2px;color:var(--icon)}
+.bmk .d span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hl-foot{margin-top:auto;display:flex;align-items:center;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+</style>
+</helmet>
+<!-- The tab Highlights of the panel of the reader: the way from the reader to the highlights of the book. The top bar
+ button Contents opens the panel; ⇧⌘H (Ctrl+Shift+H on Linux and Windows) opens it on this tab, with the focus on the row
+ of the first highlight at or after the reading place. The list is every highlight of the book in reading order, one row
+ each: the dot of its colour, its chapter, its page, its text (two lines at most), and its note (two lines at most).
+ Up and Down move between the rows; the row with the focus has the ring of FocusRing.dc.html inside its corners. Return
+ or a click shows the highlight in the book, closes the panel, and opens the popover of the highlight under it
+ (Reader.dc.html, ReaderNotePopover.dc.html) with the focus on its colour, so the colour, "Add note", Copy, and Delete
+ are one Tab away. Escape closes the panel and gives the focus back to the button Contents. "Export" saves the
+ highlights and notes of the book as in the Notebook; "Open in Notebook" shows the book in the Notebook. -->
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="Reader.dc.html" style="background: var(--hover);" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread one" style="margin-left: 392px;">
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. <mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark> <mark class="mk-b">As it is, the quickest of us walk about well wadded with stupidity.</mark></p>
+        <p><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I have already used.</p>
+      </div>
+      <div class="folio">196</div>
+    </section>
+  </div>
+
+  <aside class="side-panel" style="left: 0; width: 360px; border-radius: 0 12px 12px 0;" aria-label="Contents, bookmarks, and highlights">
+    <div style="padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line);">
+      <div style="display: flex; align-items: center;"><div class="seg" role="tablist" style="flex: 1;"><a href="ReaderContents.dc.html" role="tab" style="flex: 1; justify-content: center; padding: 0 8px;">Contents</a><a href="ReaderBookmarks.dc.html" role="tab" style="flex: 1; justify-content: center; padding: 0 8px;">Bookmarks <span class="n">4</span></a><button class="on" role="tab" aria-selected="true" style="flex: 1; justify-content: center; padding: 0 8px;" title="Highlights ⇧⌘H">Highlights <span class="n">14</span></button></div><a class="btn btn-sm btn-plain btn-ic" href="Reader.dc.html" aria-label="Close" style="margin-left: 8px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></a></div>
+    </div>
+    <nav aria-label="Highlights of this book" style="padding: 8px; display: flex; flex-direction: column; gap: 2px; overflow: hidden;">
+      <a class="bmk" href="Reader.dc.html" aria-label="Yellow highlight, Prelude, page 3: Here and there is born a Saint Theresa, foundress of nothing, whose loving heart-beats and sobs after an unattained goodness tremble off and are dispersed among hindrances. Note: The whole book in one sentence."><span class="t"><i style="background: #f2c230;"></i>Prelude<span class="p">p. 3</span></span><span class="q">Here and there is born a Saint Theresa, foundress of nothing, whose loving heart-beats and sobs after an unattained goodness tremble off and are dispersed among hindrances.</span><span class="d"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg><span>The whole book in one sentence.</span></span></a>
+      <a class="bmk" href="Reader.dc.html" aria-label="Pink highlight, Book I · Chapter I, page 7: Miss Brooke had that kind of beauty which seems to be thrown into relief by poor dress."><span class="t"><i style="background: #e8649e;"></i>Book I · Chapter I<span class="p">p. 7</span></span><span class="q">Miss Brooke had that kind of beauty which seems to be thrown into relief by poor dress.</span></a>
+      <a class="bmk focus-ring in" href="Reader.dc.html" aria-label="Yellow highlight, Book II · Chapter XX, page about 196: If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence."><span class="t"><i style="background: #f2c230;"></i>Book II · Chapter XX<span class="p">~p. 196</span></span><span class="q">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</span></a>
+      <a class="bmk" href="Reader.dc.html" aria-label="Blue highlight, Book II · Chapter XX, page about 196: As it is, the quickest of us walk about well wadded with stupidity. Note: The joke lands harder on the second read. Book club: start here."><span class="t"><i style="background: #3f8ae0;"></i>Book II · Chapter XX<span class="p">~p. 196</span></span><span class="q">As it is, the quickest of us walk about well wadded with stupidity.</span><span class="d"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg><span>The joke lands harder on the second read. Book club: start here.</span></span></a>
+      <a class="bmk" href="Reader.dc.html" aria-label="Pink highlight, Book II · Chapter XX, page about 196: However, Dorothea was crying, and if she had been required to state the cause,"><span class="t"><i style="background: #e8649e;"></i>Book II · Chapter XX<span class="p">~p. 196</span></span><span class="q">However, Dorothea was crying, and if she had been required to state the cause,</span></a>
+    </nav>
+    <div class="hl-foot">
+      <button class="btn btn-sm">Export</button>
+      <a class="btn btn-sm" href="Notebook.dc.html">Open in Notebook</a>
+    </div>
+  </aside>
+
+  <div class="rfoot">
+    <div class="track"><i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span></div>
+    <div class="ln"><span>p. 196 of 880</span><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>12 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

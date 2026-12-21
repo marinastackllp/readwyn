@@ -1,0 +1,120 @@
+[package]
+name = "ryn-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-hash.workspace = true
+log.workspace = true
+# "Add books", the conversion of the book files, and the word count (`hosts/add.rs`).
+ryn-add.workspace = true
+ryn-api.workspace = true
+# The downloads of the assets of the app: the fonts, the accent icons, and the 3D materials
+# (`calls/app.rs`, `calls/library3d.rs`).
+ryn-assets.workspace = true
+ryn-text.workspace = true
+# The cover thumbnails of the library grid (`covers`).
+ryn-covers.workspace = true
+# The details and the covers of a book: the edit of details, "Find better covers", and
+# "Fetch missing details" (`hosts/details.rs`).
+ryn-details.workspace = true
+ryn-dict.workspace = true
+ryn-formats.workspace = true
+ryn-http.workspace = true
+# Library health: the checks, the fixes, the merge, and the review of "Add books"
+# (`hosts/health.rs`).
+ryn-health.workspace = true
+# The folders, the settings, and the downloads of the app, and `Host` (`hosts`).
+ryn-host.workspace = true
+ryn-importer.workspace = true
+ryn-device.workspace = true
+# The e-readers: the detection, the send, the sync, and the eject (`hosts/device_sync.rs`).
+ryn-device-sync.workspace = true
+ryn-mtp.workspace = true
+ryn-library3d.workspace = true
+# The state of the library list: the kept rows, the counts of the filters, and the smart
+# shelves (`hosts/library_list.rs`).
+ryn-library-list.workspace = true
+# Listening on this computer (`hosts/listening.rs`).
+ryn-listening.workspace = true
+# The merge and the split of EPUB books (`hosts/omnibus.rs`).
+ryn-omnibus.workspace = true
+# The ties of the app to the system (`hosts/platform.rs`).
+ryn-platform.workspace = true
+ryn-metadata.workspace = true
+ryn-parse.workspace = true
+ryn-reader.workspace = true
+# The open books of the readers: the documents, the comics, the files outside the libraries,
+# the bookmarks, the highlights, the find, and the time read (`hosts/reading.rs`).
+ryn-reading.workspace = true
+# The secret store of the system (`SecretStore`, `system_secrets`).
+ryn-secrets.workspace = true
+ryn-speech.workspace = true
+# The books, the spine colours, and the spine images of the 3D library (`hosts/spines.rs`).
+ryn-spines.workspace = true
+# The reading stats and the year in review (`hosts/stats.rs`).
+ryn-stats.workspace = true
+ryn-tts.workspace = true
+ryn-store.workspace = true
+ryn-sync.workspace = true
+# The sync of the libraries with the reading services (`hosts/sync.rs`).
+ryn-sync-services.workspace = true
+# My Words and the dictionaries of this computer (`hosts/words.rs`).
+ryn-words.workspace = true
+# The locks of small state. The lock of a `Store` stays a `std` lock (`lock_store`).
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+# The NFC form of the name of a library (`libraries`).
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+# The run of "Add books" that `hosts/add_progress_tests.rs` watches, and the import that panics
+# at its first book (`ryn_add::doors`).
+ryn-add = { workspace = true, features = ["test-support"] }
+# The converted books of the tests (`ryn_convert`).
+ryn-convert.workspace = true
+# The clock of the tests (`ryn_store::StepClock`).
+ryn-store = { workspace = true, features = ["test-support"] }
+# `Settings::save` for the tests that write a file of the settings as it is.
+ryn-host = { workspace = true, features = ["test-support"] }
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
+# and the check for deadlocks of the `parking_lot` locks (`ryn_test_rules::deadlock`).
+ryn-test-rules = { workspace = true, features = ["deadlock"] }
+ryn-device = { workspace = true, features = ["test-support"] }
+ryn-mtp = { workspace = true, features = ["test-support"] }
+# The doors of the tests of the glue (`ryn_reading::reader::doors`, `ryn_reading::reading_time::doors`).
+ryn-reading = { workspace = true, features = ["test-support"] }
+# The find over the canonical text (`tests/checks/find_soft_hyphens.rs`).
+ryn-search.workspace = true
+# The Kindles and the Kobos of the device tests (`tests/checks`).
+ryn-kindle.workspace = true
+ryn-kobo.workspace = true
+# The pauses of a sync plan and of a send, and the state of the area, of the lock tests
+# (`ryn_device_sync::doors`).
+ryn-device-sync = { workspace = true, features = ["test-support"] }
+# The kept rows that `hosts/library_list_kept_rows_tests.rs` reads (`ryn_library_list::kept_rows::doors`).
+ryn-library-list = { workspace = true, features = ["test-support"] }
+# The kept facts of the stats that `hosts/stats_kept_tests.rs` reads (`ryn_stats::doors`).
+ryn-stats = { workspace = true, features = ["test-support"] }
+# The pipes and the user of the tests (`mkfifo`, `geteuid`).
+libc.workspace = true
+sha1.workspace = true
+# The SHA-1 of the path of a book on a Kindle, in hex (`tests/checks/kindle.rs`,
+# `tests/checks/kindle_image.rs`).
+hex.workspace = true
+zip.workspace = true
+rusqlite.workspace = true
+flate2.workspace = true
+ryn-fixtures.workspace = true
+# The images of the tests of the covers and the spine images (`tests/checks`).
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+# The actions of the view over a real core (`crates/ryn-core/tests/checks/show_in_book.rs`).
+ryn-view.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

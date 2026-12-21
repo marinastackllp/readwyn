@@ -1,0 +1,20 @@
+[package]
+name = "ryn-vnc"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ryn-vnc"
+path = "src/main.rs"
+
+[dependencies]
+des = "0.8"
+image = { workspace = true, features = ["png"] }
+
+[dev-dependencies]
+hex.workspace = true
+
+[lints]
+workspace = true

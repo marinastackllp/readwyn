@@ -1,0 +1,331 @@
+use super::super::tests::middlemarch;
+use super::*;
+use ryn_api::{AnnotationKind, HighlightChange, HighlightColor, LibraryId};
+
+fn highlight(id: &str, color: HighlightColor) -> Annotation {
+    Annotation {
+        id: id.into(),
+        source: "kobo".into(),
+        kind: AnnotationKind::Highlight,
+        color,
+        text: format!("text of {id}"),
+        note: None,
+        chapter_title: None,
+        chapter_index: None,
+        chapter_progress: 0.0,
+        created: None,
+        modified: None,
+        context: None,
+        anchor: None,
+        location: None,
+        page: None,
+    }
+}
+
+fn detail_of(book: BookId, annotations: Vec<Annotation>) -> BookDetail {
+    let mut detail = middlemarch();
+    detail.row.id = book;
+    detail.annotations = annotations;
+    detail
+}
+
+#[test]
+fn the_dialog_takes_the_book_title_authors_and_annotations() {
+    let detail = detail_of(BookId(1), vec![highlight("h1", HighlightColor::Pink)]);
+    assert_eq!(
+        HighlightsDialog::of(&detail),
+        HighlightsDialog {
+            book: BookId(1),
+            title: "Middlemarch".into(),
+            authors: vec!["George Eliot".into()],
+            annotations: vec![highlight("h1", HighlightColor::Pink)],
+        }
+    );
+}
+
+#[test]
+fn building_the_highlights_of_another_book_clears_the_colour_filter() {
+    let mut state = ViewState::default();
+    state.notebook.color = Some(HighlightColor::Blue);
+    state.build_highlights(&detail_of(BookId(1), vec![]));
+    assert_eq!(state.notebook.color, None);
+    assert_eq!(state.book.highlights_book(), Some(BookId(1)));
+
+    state.notebook.color = Some(HighlightColor::Blue);
+    state.build_highlights(&detail_of(BookId(1), vec![]));
+    assert_eq!(state.notebook.color, Some(HighlightColor::Blue));
+
+    state.build_highlights(&detail_of(BookId(2), vec![]));
+    assert_eq!(state.notebook.color, None);
+    assert_eq!(state.book.highlights_book(), Some(BookId(2)));
+}
+
+#[test]
+fn the_target_of_the_dialog_needs_a_library_and_an_open_dialog() {
+    let mut state = ViewState::default();
+    state.build_highlights(&detail_of(BookId(3), vec![]));
+    assert_eq!(state.highlight_target(), None);
+
+    state.library.current = Some(LibraryId("a".into()));
+    assert_eq!(
+        state.highlight_target(),
+        Some(BookTarget {
+            library: LibraryId("a".into()),
+            book: BookId(3),
+        })
+    );
+
+    state.book.drop_highlights();
+    assert_eq!(state.highlight_target(), None);
+}
+
+#[test]
+fn a_reload_rebuilds_the_dialog_only_if_it_shows_the_book() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("a".into()));
+    state.build_highlights(&detail_of(
+        BookId(1),
+        vec![highlight("h1", HighlightColor::Yellow)],
+    ));
+    let mut reloaded = detail_of(BookId(1), vec![highlight("h2", HighlightColor::Pink)]);
+    reloaded.row.title = "Renamed".into();
+
+    let asked = state.annotations_request().expect("the dialog is open");
+    assert_eq!(
+        state.apply_reloaded_annotations(reloaded, &asked),
+        AnnotationsReloaded {
+            rebuild: true,
+            notebook_books: false,
+            kept: vec![None],
+        }
+    );
+    let dialog = state.book.highlights.as_ref().expect("the dialog is open");
+    assert_eq!(
+        dialog.annotations,
+        vec![highlight("h2", HighlightColor::Pink)]
+    );
+    assert_eq!(dialog.title, "Renamed");
+
+    let other = detail_of(BookId(2), vec![highlight("h3", HighlightColor::Blue)]);
+    let mut asked = state.annotations_request().expect("the dialog is open");
+    asked.target.book = BookId(2);
+    assert_eq!(
+        state.apply_reloaded_annotations(other, &asked),
+        AnnotationsReloaded::default()
+    );
+    assert_eq!(
+        state.book.loaded_annotations(BookId(1)),
+        Some(&[highlight("h2", HighlightColor::Pink)][..])
+    );
+}
+
+#[test]
+fn a_reload_of_the_book_of_the_notebook_reloads_the_notebook_books() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("a".into()));
+    state.notebook.book = Some(BookId(4));
+    state.build_highlights(&detail_of(BookId(4), vec![]));
+    let asked = state.annotations_request().expect("the dialog is open");
+    state.book.drop_highlights();
+    let detail = detail_of(BookId(4), vec![highlight("h1", HighlightColor::Yellow)]);
+    assert_eq!(
+        state.apply_reloaded_annotations(detail, &asked),
+        AnnotationsReloaded {
+            rebuild: false,
+            notebook_books: true,
+            kept: Vec::new(),
+        }
+    );
+    assert_eq!(
+        state.notebook.detail.as_ref().map(|d| d.annotations.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn selecting_another_book_closes_the_dialog() {
+    let mut book = BookState::default();
+    assert!(!book.drop_highlights_of_other(BookId(1)));
+
+    book.highlights = Some(HighlightsDialog::of(&detail_of(BookId(1), vec![])));
+    assert!(!book.drop_highlights_of_other(BookId(1)));
+    assert_eq!(book.highlights_book(), Some(BookId(1)));
+
+    assert!(book.drop_highlights_of_other(BookId(2)));
+    assert_eq!(book.highlights_book(), None);
+}
+
+#[test]
+fn the_counts_use_the_annotations_of_the_dialog_only_for_its_book() {
+    let mut book = BookState::default();
+    assert_eq!(book.loaded_annotations(BookId(1)), None);
+    book.highlights = Some(HighlightsDialog::of(&detail_of(
+        BookId(1),
+        vec![highlight("h1", HighlightColor::Yellow)],
+    )));
+    assert_eq!(
+        book.loaded_annotations(BookId(1)).map(<[Annotation]>::len),
+        Some(1)
+    );
+    assert_eq!(book.loaded_annotations(BookId(2)), None);
+}
+
+#[test]
+fn a_note_edit_takes_the_id_and_only_the_note_and_an_empty_text_removes_the_note() {
+    let mut book = BookState::default();
+    assert_eq!(book.note_edit(0, "x".into()), None);
+    book.highlights = Some(HighlightsDialog::of(&detail_of(
+        BookId(1),
+        vec![highlight("h1", HighlightColor::Pink)],
+    )));
+    assert_eq!(
+        book.note_edit(0, "A note".into()),
+        Some(NoteEdit::note("h1".into(), "A note".into()))
+    );
+    assert_eq!(
+        book.note_edit(0, String::new()).map(|edit| edit.change),
+        Some(HighlightChange::note(None))
+    );
+    assert_eq!(book.note_edit(1, "A note".into()), None);
+}
+
+#[test]
+fn copy_all_takes_the_title_the_authors_and_each_annotation() {
+    let mut book = BookState::default();
+    assert_eq!(book.highlights_copy_text(), None);
+    let annotations = vec![
+        highlight("h1", HighlightColor::Yellow),
+        highlight("h2", HighlightColor::Pink),
+    ];
+    book.highlights = Some(HighlightsDialog::of(&detail_of(
+        BookId(1),
+        annotations.clone(),
+    )));
+    assert_eq!(
+        book.highlights_copy_text(),
+        Some(ryn_api::notebook::annotations_copy_text(
+            "Middlemarch",
+            &["George Eliot".to_owned()],
+            &annotations,
+        ))
+    );
+}
+
+#[test]
+fn choosing_a_library_closes_the_dialog_also_if_it_is_the_same_library() {
+    let mut state = ViewState::default();
+    state.build_highlights(&detail_of(BookId(1), vec![]));
+    state.choose_library(LibraryId("work".into()));
+    assert_eq!(state.book.highlights_book(), None);
+    state.build_highlights(&detail_of(BookId(1), vec![]));
+    state.choose_library(LibraryId("work".into()));
+    assert_eq!(state.book.highlights_book(), None);
+}
+
+#[test]
+fn an_older_reload_of_the_same_book_changes_nothing() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("a".into()));
+    state.notebook.book = Some(BookId(1));
+    state.build_highlights(&detail_of(BookId(1), vec![]));
+    let older = state.annotations_request().expect("the dialog is open");
+    let newer = state.annotations_request().expect("the dialog is open");
+    assert_eq!(newer.target.book, BookId(1));
+
+    let two = vec![
+        highlight("h1", HighlightColor::Yellow),
+        highlight("h2", HighlightColor::Pink),
+    ];
+    assert!(
+        state
+            .apply_reloaded_annotations(detail_of(BookId(1), two.clone()), &newer)
+            .rebuild
+    );
+    assert_eq!(
+        state.apply_reloaded_annotations(
+            detail_of(BookId(1), vec![highlight("h1", HighlightColor::Yellow)]),
+            &older,
+        ),
+        AnnotationsReloaded::default()
+    );
+    assert_eq!(state.book.loaded_annotations(BookId(1)), Some(&two[..]));
+    assert_eq!(
+        state.notebook.detail.as_ref().map(|d| d.annotations.len()),
+        Some(2)
+    );
+}
+
+#[test]
+fn a_reload_tells_where_each_kept_annotation_was() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("a".into()));
+    state.build_highlights(&detail_of(
+        BookId(1),
+        vec![
+            highlight("h1", HighlightColor::Yellow),
+            highlight("h2", HighlightColor::Pink),
+            highlight("h3", HighlightColor::Blue),
+        ],
+    ));
+    let asked = state.annotations_request().expect("the dialog is open");
+    // h2 was deleted, and h0 came in before h1.
+    let reloaded = detail_of(
+        BookId(1),
+        vec![
+            highlight("h0", HighlightColor::Yellow),
+            highlight("h1", HighlightColor::Yellow),
+            highlight("h3", HighlightColor::Blue),
+        ],
+    );
+    assert_eq!(
+        state.apply_reloaded_annotations(reloaded, &asked).kept,
+        vec![None, Some(0), Some(2)]
+    );
+}
+
+#[test]
+fn building_the_highlights_again_tells_where_each_kept_annotation_was() {
+    let mut state = ViewState::default();
+    let first = detail_of(
+        BookId(1),
+        vec![
+            highlight("h1", HighlightColor::Yellow),
+            highlight("h2", HighlightColor::Pink),
+        ],
+    );
+    assert_eq!(state.build_highlights(&first), vec![None, None]);
+    let again = detail_of(
+        BookId(1),
+        vec![
+            highlight("h2", HighlightColor::Pink),
+            highlight("h3", HighlightColor::Blue),
+        ],
+    );
+    assert_eq!(state.build_highlights(&again), vec![Some(1), None]);
+    let other = detail_of(BookId(2), vec![highlight("h2", HighlightColor::Pink)]);
+    assert_eq!(state.build_highlights(&other), vec![None]);
+}
+
+#[test]
+fn the_new_place_of_a_kept_annotation() {
+    let kept = vec![None, Some(0), Some(2)];
+    assert_eq!(moved_index(&kept, Some(2)), Some(2));
+    assert_eq!(moved_index(&kept, Some(0)), Some(1));
+    assert_eq!(moved_index(&kept, Some(1)), None);
+    assert_eq!(moved_index(&kept, None), None);
+}
+
+#[test]
+fn the_index_of_an_annotation_of_the_dialog_by_its_id() {
+    let mut book = BookState::default();
+    assert_eq!(book.dialog_index_of("h2"), None);
+    book.highlights = Some(HighlightsDialog::of(&detail_of(
+        BookId(1),
+        vec![
+            highlight("h1", HighlightColor::Yellow),
+            highlight("h2", HighlightColor::Pink),
+        ],
+    )));
+    assert_eq!(book.dialog_index_of("h2"), Some(1));
+    assert_eq!(book.dialog_index_of("h9"), None);
+}

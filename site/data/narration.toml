@@ -1,0 +1,13 @@
+# The narration of the story of the landing page (site/static/listen/middlemarch-xx.*): the
+# voice natural-heart of ryn-tts, made with crates/ryn-tts/examples/narrate.rs. Each sentence has
+# its time in the clip, in seconds.
+
+[[sentence]]
+text = "Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual."
+start = 0.0
+end = 11.27
+
+[[sentence]]
+text = "If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence."
+start = 11.52
+end = 23.03

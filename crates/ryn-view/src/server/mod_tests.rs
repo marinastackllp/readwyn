@@ -1,0 +1,530 @@
+use ryn_api::{
+    ApiError, ConnectedMacs, Connection, Level, LibraryId, LinkState, ServerStatus, ShowRequest,
+    Target, Timestamp,
+};
+
+use super::*;
+use crate::state::ViewState;
+
+fn another_mac(state: LinkState) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "host:1".to_owned(),
+        },
+        state,
+        ..Connection::this_mac("Other")
+    }
+}
+
+fn show(id: u64, at: i64) -> ShowRequest {
+    ShowRequest {
+        id,
+        url: "readwyn://server".to_owned(),
+        more: Vec::new(),
+        at: Timestamp(at),
+    }
+}
+
+#[test]
+fn the_same_connection_changes_nothing() {
+    let mut server = ServerState::default();
+    let same = server.connection.clone();
+    assert_eq!(server.apply_connection_change(same), None);
+}
+
+#[test]
+fn a_new_connection_gives_the_one_before_and_tells_if_the_server_is_another() {
+    let mut server = ServerState::default();
+    let before = server.connection.clone();
+    let new = another_mac(LinkState::Connected);
+    let change = server.apply_connection_change(new.clone());
+    assert_eq!(
+        change,
+        Some(ConnectionChange {
+            before,
+            other_server: true,
+        })
+    );
+    assert_eq!(server.connection, new);
+
+    let mut same_server = ServerState {
+        connection: another_mac(LinkState::Connected),
+        ..ServerState::default()
+    };
+    let with_message = Connection {
+        message: Some("Late".to_owned()),
+        ..another_mac(LinkState::Connected)
+    };
+    let change = same_server
+        .apply_connection_change(with_message)
+        .expect("the message changed");
+    assert!(!change.other_server);
+}
+
+#[test]
+fn pairing_opens_at_launch_and_when_the_other_mac_stops_letting_this_device_in() {
+    let server = ServerState {
+        connection: another_mac(LinkState::NeedsPairing),
+        ..ServerState::default()
+    };
+    let this_mac = Connection::this_mac("Mac");
+    let connected = another_mac(LinkState::Connected);
+    assert!(server.must_open_pairing(&this_mac, false));
+    assert!(server.must_open_pairing(&connected, true));
+    assert!(!server.must_open_pairing(&this_mac, true));
+
+    let no_pairing = ServerState::default();
+    assert!(!no_pairing.must_open_pairing(&connected, false));
+}
+
+#[test]
+fn the_level_of_an_answer_is_the_level_that_the_owner_chose() {
+    let mut server = ServerState::default();
+    server.request_levels.push(("a".to_owned(), Level::Admin));
+    let at = Timestamp(5);
+    assert_eq!(
+        server.pair_answer("a".to_owned(), at, true),
+        PairAnswer {
+            id: "a".to_owned(),
+            at,
+            allow: true,
+            level: Level::Admin,
+        }
+    );
+    assert_eq!(
+        server.pair_answer("b".to_owned(), at, false).level,
+        Level::OF_A_REQUEST
+    );
+}
+
+#[test]
+fn only_a_lower_level_can_ask_for_the_next_level() {
+    let reading = ServerState {
+        connection: Connection {
+            level: Some(Level::Reading),
+            ..another_mac(LinkState::Connected)
+        },
+        ..ServerState::default()
+    };
+    assert_eq!(reading.ask_for_next_level_request(), Some(Level::Admin));
+    let admin = ServerState {
+        connection: Connection {
+            level: Some(Level::Admin),
+            ..another_mac(LinkState::Connected)
+        },
+        ..ServerState::default()
+    };
+    assert_eq!(admin.ask_for_next_level_request(), None);
+}
+
+#[test]
+fn a_check_changes_the_status_and_the_macs_only_if_they_differ() {
+    let mut server = ServerState::default();
+    assert!(!server.apply_polled_status(None));
+    let status = ServerStatus {
+        requests: 1,
+        ..ServerStatus::default()
+    };
+    assert!(server.apply_polled_status(Some(status.clone())));
+    assert!(!server.apply_polled_status(Some(status)));
+
+    assert!(!server.apply_polled_macs(ConnectedMacs::default()));
+    let macs = ConnectedMacs {
+        codes_closed: true,
+        ..ConnectedMacs::default()
+    };
+    assert!(server.apply_polled_macs(macs.clone()));
+    assert_eq!(server.macs, macs);
+}
+
+#[test]
+fn the_load_gives_back_the_connection() {
+    let mut server = ServerState::default();
+    let connection = another_mac(LinkState::Connected);
+    let status = ServerStatus::default();
+    let back = server.apply_load(ServerLoad {
+        status: Some(status.clone()),
+        macs: ConnectedMacs::default(),
+        connection: connection.clone(),
+    });
+    assert_eq!(back, connection);
+    assert_eq!(server.status, Some(status));
+    assert_ne!(server.connection, connection, "the front end sets it");
+}
+
+#[test]
+fn a_check_reads_the_state_of_the_window() {
+    let mut state = ViewState::default();
+    let library = LibraryId("main".into());
+    state.library.current = Some(library.clone());
+    state.server.connection = another_mac(LinkState::Unreachable);
+    let request = state.poll_request(1, 2);
+    assert!(request.remote);
+    assert!(request.away);
+    assert!(!request.asks);
+    assert_eq!(request.library, Some(library));
+}
+
+#[test]
+fn try_again_tells_only_about_a_mac_that_cannot_be_reached() {
+    let mut state = ViewState::default();
+    state.apply_try_again(&another_mac(LinkState::Connected));
+    assert_eq!(state.notices.message, None);
+    state.apply_try_again(&another_mac(LinkState::Unreachable));
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Can’t reach Other. Check that Other is on, then try again.")
+    );
+    assert!(state.notices.is_error);
+}
+
+#[test]
+fn a_refused_answer_is_an_error_and_the_access_requests_still_change() {
+    let mut state = ViewState::default();
+    state.apply_pair_answer(Ok(()));
+    assert_eq!(state.notices.message, None);
+    state.apply_pair_answer(Err(ApiError::invalid("Another request")));
+    assert_eq!(state.notices.message.as_deref(), Some("Another request"));
+
+    let mut state = ViewState::default();
+    let macs = ConnectedMacs {
+        codes_closed: true,
+        ..ConnectedMacs::default()
+    };
+    state.apply_access_answer(AccessAnswered {
+        answer: Err(ApiError::invalid("Replaced")),
+        macs: macs.clone(),
+    });
+    assert_eq!(state.notices.message.as_deref(), Some("Replaced"));
+    assert_eq!(state.server.macs, macs);
+}
+
+#[test]
+fn the_first_status_opens_only_a_page_of_the_last_ten_seconds() {
+    let started = Timestamp(20_000);
+    let recent = show(3, 10_000);
+    let mut seen = None;
+    assert_eq!(takes_show(&mut seen, Some(&recent), started), Some(&recent));
+    assert_eq!(seen, Some(3));
+
+    let old = show(4, 9_999);
+    let mut seen = None;
+    assert_eq!(takes_show(&mut seen, Some(&old), started), None);
+    assert_eq!(seen, Some(4));
+
+    let mut seen = None;
+    assert_eq!(takes_show(&mut seen, None, started), None);
+    assert_eq!(seen, Some(0));
+}
+
+#[test]
+fn a_later_status_opens_a_page_with_a_new_id_only() {
+    let started = Timestamp(20_000);
+    let page = show(3, 0);
+    let mut seen = Some(3);
+    assert_eq!(takes_show(&mut seen, Some(&page), started), None);
+
+    let mut seen = Some(2);
+    assert_eq!(takes_show(&mut seen, Some(&page), started), Some(&page));
+    assert_eq!(seen, Some(3));
+
+    let mut seen = Some(3);
+    assert_eq!(takes_show(&mut seen, None, started), None);
+    assert_eq!(seen, Some(0));
+}
+
+#[test]
+fn a_new_version_reloads_only_for_the_current_library_and_if_nothing_waits() {
+    let mut state = ViewState::default();
+    let main = LibraryId("main".into());
+    let other = LibraryId("other".into());
+    state.library.current = Some(main.clone());
+    let version = (Some(main.clone()), 2);
+    let old = (Some(main.clone()), 1);
+    let of_other = (Some(other.clone()), 1);
+
+    assert_eq!(
+        state.version_step(Some(&old), &(Some(other), 2), false),
+        VersionStep::Ignore
+    );
+    assert_eq!(
+        state.version_step(None, &version, false),
+        VersionStep::Remember
+    );
+    assert_eq!(
+        state.version_step(Some(&version), &version, false),
+        VersionStep::Ignore
+    );
+    assert_eq!(
+        state.version_step(Some(&of_other), &version, false),
+        VersionStep::Remember
+    );
+    assert_eq!(
+        state.version_step(Some(&old), &version, true),
+        VersionStep::Ignore
+    );
+    assert_eq!(
+        state.version_step(Some(&old), &version, false),
+        VersionStep::Reload { load_detail: None }
+    );
+    state.book.selected = Some(ryn_api::BookId(3));
+    assert_eq!(
+        state.version_step(Some(&old), &version, false),
+        VersionStep::Reload { load_detail: None }
+    );
+    state.screen = crate::state::Screen::Book;
+    assert_eq!(
+        state.version_step(Some(&old), &version, false),
+        VersionStep::Reload {
+            load_detail: Some(ryn_api::BookId(3))
+        }
+    );
+}
+
+#[test]
+fn a_change_of_the_libraries_forgets_the_counts_of_books() {
+    let mut state = ViewState::default();
+    state
+        .library
+        .library_books
+        .insert(LibraryId("main".into()), 3);
+    state.apply_libraries_changed();
+    assert!(state.library.library_books.is_empty());
+}
+
+#[test]
+fn the_requests_to_pair_show_only_on_this_device() {
+    let mut server = ServerState::default();
+    assert!(!server.shows_requests());
+    server.macs.requests.push(ryn_api::PairRequest {
+        id: "r1".into(),
+        name: "Sid's MacBook Air".into(),
+        address: "192.168.1.21".into(),
+        number: "418203".into(),
+        at: Timestamp(0),
+    });
+    assert!(server.shows_requests());
+    server.connection = another_mac(LinkState::Connected);
+    assert!(!server.shows_requests());
+}
+
+#[test]
+fn the_ask_button_waits_for_the_other_device_and_needs_a_connection() {
+    let guest = ServerState {
+        connection: Connection {
+            level: Some(Level::Guest),
+            ..another_mac(LinkState::Connected)
+        },
+        ..ServerState::default()
+    };
+    assert_eq!(
+        guest.ask_button("Other", true),
+        Some(AskButton {
+            label: "Ask for Read access…".into(),
+            disabled: false,
+        })
+    );
+    assert_eq!(
+        guest.ask_button("Other", false),
+        Some(AskButton {
+            label: "Ask for Read access…".into(),
+            disabled: true,
+        })
+    );
+    let waiting = ServerState {
+        connection: Connection {
+            asked_for: Some(Level::Reading),
+            ..guest.connection.clone()
+        },
+        ..ServerState::default()
+    };
+    assert_eq!(
+        waiting.ask_button("Other", true),
+        Some(AskButton {
+            label: "Waiting for Other…".into(),
+            disabled: true,
+        })
+    );
+    let admin = ServerState {
+        connection: Connection {
+            level: Some(Level::Admin),
+            ..another_mac(LinkState::Connected)
+        },
+        ..ServerState::default()
+    };
+    assert_eq!(admin.ask_button("Other", true), None);
+}
+
+#[test]
+fn a_book_that_is_not_offline_is_named_by_its_title_or_as_this_book() {
+    assert_eq!(
+        not_available_offline(Some("Middlemarch")),
+        "Middlemarch is not available offline. It opens when its library is back."
+    );
+    assert_eq!(
+        not_available_offline(None),
+        "This book is not available offline. It opens when its library is back."
+    );
+    let mut state = ViewState::default();
+    state.note_book_away(ryn_api::BookId(9));
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("This book is not available offline. It opens when its library is back.")
+    );
+    assert!(!state.notices.is_error);
+}
+
+#[test]
+fn a_new_connection_opens_pairing_by_the_connection_seen_before_and_is_then_seen() {
+    let mut server = ServerState::default();
+    let same = server.connection.clone();
+    assert_eq!(server.apply_new_connection(same), None);
+    assert!(!server.connection_seen, "the same connection is not seen");
+    let follow_up = server.apply_new_connection(another_mac(LinkState::NeedsPairing));
+    assert_eq!(
+        follow_up,
+        Some(ConnectionFollowUp {
+            other_server: true,
+            open_pairing: true,
+        })
+    );
+    assert!(server.connection_seen);
+    let follow_up = server.apply_new_connection(Connection::this_mac("Mac"));
+    assert_eq!(
+        follow_up,
+        Some(ConnectionFollowUp {
+            other_server: true,
+            open_pairing: false,
+        })
+    );
+}
+
+fn poll(version: Option<SeenVersion>) -> ServerPoll {
+    ServerPoll {
+        connection: None,
+        status: None,
+        macs: None,
+        version,
+        refused: Vec::new(),
+    }
+}
+
+#[test]
+fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
+    let mut state = ViewState::default();
+    let main = LibraryId("main".into());
+    state.library.current = Some(main.clone());
+    let started = Timestamp(0);
+
+    let first = state.apply_poll(poll(Some((Some(main.clone()), 1))), false, started);
+    assert_eq!(first.version, VersionStep::Remember);
+    assert_eq!(state.server.seen_version, Some((Some(main.clone()), 1)));
+
+    let open = state.apply_poll(poll(Some((Some(main.clone()), 2))), true, started);
+    assert_eq!(open.version, VersionStep::Ignore, "a reader is open");
+    state.notices.pending = 1;
+    let busy = state.apply_poll(poll(Some((Some(main.clone()), 2))), false, started);
+    assert_eq!(busy.version, VersionStep::Ignore, "a call runs");
+    assert_eq!(state.server.seen_version, Some((Some(main.clone()), 1)));
+
+    state.notices.pending = 0;
+    let reload = state.apply_poll(poll(Some((Some(main.clone()), 2))), false, started);
+    assert_eq!(reload.version, VersionStep::Reload { load_detail: None });
+    assert_eq!(state.server.seen_version, Some((Some(main), 2)));
+
+    let none = state.apply_poll(poll(None), false, started);
+    assert_eq!(
+        none,
+        PollFollowUp {
+            version: VersionStep::Ignore,
+            connection: None,
+            show: None,
+            redraw: false,
+        }
+    );
+}
+
+#[test]
+fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
+    let mut state = ViewState::default();
+    let started = Timestamp(20_000);
+    let page = show(3, 15_000);
+    let status = ServerStatus {
+        show: Some(page.clone()),
+        ..ServerStatus::default()
+    };
+    let follow_up = state.apply_poll(
+        ServerPoll {
+            connection: Some(another_mac(LinkState::Connected)),
+            status: Some(status.clone()),
+            macs: None,
+            version: None,
+            refused: Vec::new(),
+        },
+        false,
+        started,
+    );
+    assert_eq!(
+        follow_up,
+        PollFollowUp {
+            version: VersionStep::Ignore,
+            connection: Some(ConnectionFollowUp {
+                other_server: true,
+                open_pairing: false,
+            }),
+            show: Some(page),
+            redraw: true,
+        }
+    );
+    assert_eq!(state.server.status, Some(status.clone()));
+    assert_eq!(state.server.seen_show, Some(3));
+
+    let again = state.apply_poll(
+        ServerPoll {
+            connection: None,
+            status: Some(status),
+            macs: None,
+            version: None,
+            refused: Vec::new(),
+        },
+        false,
+        started,
+    );
+    assert_eq!(again.show, None, "a page opens once");
+    assert!(!again.redraw);
+}
+
+#[test]
+fn a_file_waits_in_the_queue_until_the_libraries_are_loaded() {
+    let mut state = ViewState::default();
+    let files = vec![
+        std::path::PathBuf::from("/b/One.epub"),
+        std::path::PathBuf::from("/b/Two.epub"),
+    ];
+    assert_eq!(state.queued_files(Vec::new()), QueuedFiles::NoFile);
+    assert_eq!(
+        state.queued_files(files.clone()),
+        QueuedFiles::Wait(vec![
+            "file:///b/One.epub".to_owned(),
+            "file:///b/Two.epub".to_owned()
+        ])
+    );
+    state.library.loaded = true;
+    assert_eq!(state.queued_files(Vec::new()), QueuedFiles::NoFile);
+    assert_eq!(state.queued_files(files.clone()), QueuedFiles::Open(files));
+}
+
+/// use-this-computer-silent: "Use the libraries on this computer" changed only the name of
+/// the switcher, and a screen reader heard nothing. A change from another device to this one
+/// is said; other changes are not.
+#[test]
+fn a_change_back_to_this_device_is_said() {
+    let mut server = ServerState::default();
+    let remote = another_mac(LinkState::Connected);
+    let here = Connection::this_mac("Mac");
+    assert!(!server.leaves_another_device(&remote));
+    assert!(!server.leaves_another_device(&here));
+    server.apply_new_connection(remote.clone());
+    assert!(server.leaves_another_device(&here));
+    assert!(!server.leaves_another_device(&remote));
+}

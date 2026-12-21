@@ -1,0 +1,36 @@
+Readwyn is an ebook library and reader for the Mac. It keeps your books, your comics, your highlights, and your reading history together, and it works with the e-reader you already own.
+
+YOUR LIBRARY
+• Add EPUB, MOBI, AZW3, PDF, and older formats. Readwyn converts each one to EPUB 3 and keeps the original file unchanged.
+• Keep comics and manga (CBZ, CB7, CBT) next to your ebooks, with double-page spreads and right-to-left reading.
+• Import a calibre library in one step: books, covers, ratings, reviews, and identifiers come over.
+• Filter by status, shelf, genre, author, series, language, and format. Smart shelves fill themselves from rules.
+• Fetch covers, descriptions, and genres from Open Library and Google Books.
+• Library health finds duplicates and books with missing details.
+• Walk through your books in a 3D library and take one off the shelf.
+
+READING
+• Books are laid out as real pages, one or two at a time, with your choice of font, size, spacing, and margins.
+• Highlight in colours, add notes, and set bookmarks. The Notebook keeps every highlight from every book.
+• Press and hold a word to look it up in an offline dictionary, hear how it sounds, and save it to My Words.
+• Find text in the book, and see how long the chapter and the book will take you.
+• Read privately: nothing about a private session is saved.
+
+LISTENING
+• Have a book read aloud by a voice that runs on your Mac, with no network. The page follows the spoken word.
+• Create an audiobook of a whole book.
+
+E-READERS
+• Works with Kobo and Kindle e-readers over USB.
+• Review every change before a sync: highlights, notes, progress, ratings, and shelves, in either direction.
+• Send books to the device. Readwyn converts them to the format the device reads best.
+
+STATS
+• See your reading time, pages, and speed by week, month, and year, and a short story of your year in books.
+
+YOUR OTHER MACS AND DEVICES
+• Open the libraries of another Mac on your network, at the access level you choose.
+• Reader apps on a phone or a tablet can browse and download your books over your home network (OPDS).
+
+PRIVATE BY DESIGN
+Readwyn has no account and no tracking. Your libraries stay on your Mac. Readwyn connects to the internet only for what you ask for: a metadata fetch, a download of a dictionary or a voice, or another device of yours.

@@ -1,0 +1,1368 @@
+//! A fake backend and a headless library window for the layout tests.
+
+#![allow(dead_code)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use ryn_api::*;
+use ryn_ui::LibraryWindow;
+
+mod a11y;
+mod fixtures;
+mod keys;
+mod windows;
+
+pub use a11y::*;
+pub use fixtures::*;
+pub use keys::*;
+pub use windows::*;
+
+pub type Shared<T> = Arc<Mutex<Vec<T>>>;
+
+fn unsupported<T>() -> ApiResult<T> {
+    Err(ApiError::other("not in the layout data"))
+}
+
+pub fn row(id: u64, title: &str, authors: &[&str]) -> BookRow {
+    BookRow {
+        id: BookId(id),
+        title: title.into(),
+        authors: authors.iter().map(|a| a.to_string()).collect(),
+        series: None,
+        status: Some(ReadingStatus::CurrentlyReading),
+        shelves: vec![],
+        rating: Some(16),
+        percent_read: Some(22.0),
+        last_read: Some(Timestamp(1_790_000_000_000)),
+        date_added: Timestamp::parse_rfc3339("2024-01-15T10:00:00Z").unwrap(),
+        languages: vec!["eng".into()],
+        formats: vec![Format::Epub],
+        readable: true,
+        cover_path: None,
+        thumb_path: None,
+        highlights: 0,
+        notes: 0,
+        series_group: None,
+    }
+}
+
+pub fn detail(row: BookRow) -> BookDetail {
+    BookDetail {
+        spine: None,
+        file_spine: false,
+        narrated: false,
+        row,
+        description: Some("A short description.".into()),
+        publisher: Some("Blackwood".into()),
+        pubdate: Some("1871-12-01".into()),
+        identifiers: BTreeMap::from([("isbn".into(), "9780141439549".into())]),
+        genres: vec!["Fiction".into()],
+        tags: vec![],
+        page_count: Some(880),
+        page_count_estimated: true,
+        word_count: Some(316_000),
+        time_spent_seconds: Some(28_200),
+        rest_of_book_estimate_seconds: Some(97_200),
+        review: None,
+        reads: vec![],
+        annotations: vec![],
+        bookmarks: vec![],
+        files: vec![],
+        extra: BTreeMap::new(),
+        voice: BookVoice::default(),
+        review_spoilers: false,
+        service_reviews: Vec::new(),
+        service_progress: Vec::new(),
+        word_count_at: None,
+        metadata_fetched: None,
+        origin: Default::default(),
+        time_left_seconds: None,
+        comic: None,
+        section: Default::default(),
+    }
+}
+
+pub fn long_detail(row: BookRow) -> BookDetail {
+    let file = |format, name: &str, size| FileInfo {
+        format,
+        path: PathBuf::from(format!("/books/{name}")),
+        content_hash: "0".repeat(64),
+        size,
+        original_name: Some(name.into()),
+        converted_from: None,
+        added: None,
+    };
+    let read = |number, outcome| ReadRecord {
+        number,
+        started: Some(Timestamp(
+            1_700_000_000_000 + number as i64 * 10_000_000_000,
+        )),
+        finished: Some(Timestamp(
+            1_700_000_000_000 + number as i64 * 11_000_000_000,
+        )),
+        outcome,
+        rating: None,
+    };
+    BookDetail {
+        identifiers: BTreeMap::from([
+            ("isbn".into(), "9780141439549".into()),
+            ("google".into(), "aBcDeFgHiJkL".into()),
+            ("amazon".into(), "B00ABCDEFG".into()),
+            ("goodreads".into(), "19089".into()),
+            (
+                "uri".into(),
+                "urn:uuid:2f6c9a3e-1b2c-4d5e-8f9a-0b1c2d3e4f5a-and-a-long-tail".into(),
+            ),
+            ("mobi-asin".into(), "B000FC2L1Q".into()),
+        ]),
+        genres: vec![
+            "Classics".into(),
+            "Fiction / Literary".into(),
+            "Historical Fiction".into(),
+            "Literature".into(),
+            "Novels".into(),
+            "British Literature".into(),
+            "Fiction / Science Fiction / Action & Adventure".into(),
+        ],
+        tags: vec![
+            "classic".into(),
+            "favourite".into(),
+            "re-read".into(),
+            "19th century".into(),
+            "england".into(),
+            "marriage".into(),
+            "provincial life".into(),
+            "book club 2025".into(),
+        ],
+        reads: vec![
+            read(1, ReadOutcome::Finished),
+            read(2, ReadOutcome::Abandoned),
+            read(3, ReadOutcome::Finished),
+            read(4, ReadOutcome::InProgress),
+        ],
+        files: vec![
+            file(
+                Format::Epub,
+                "Middlemarch - George Eliot (Penguin Classics, annotated edition with notes).epub",
+                412_000,
+            ),
+            file(
+                Format::Pdf,
+                "Middlemarch_scan_from_the_library_2009_second_printing_with_plates.pdf",
+                12_000_000,
+            ),
+        ],
+        ..detail(row)
+    }
+}
+
+/// A save of a smart shelf: its ID, its name, and its rules.
+pub type SmartSave = (Option<String>, String, SmartRules);
+
+pub type Added = (LibraryId, Vec<PathBuf>);
+
+pub struct Fake {
+    pub libraries: Vec<LibraryInfo>,
+    pub rows: Vec<BookRow>,
+    pub details: Mutex<Vec<BookDetail>>,
+    pub facets: Facets,
+    pub sync: Option<SyncPreview>,
+    pub words: MyWords,
+    /// The terms that `remove_words` removed: `my_words` leaves out their groups.
+    pub removed_words: Shared<String>,
+    pub voice: BookVoice,
+    pub voices: Vec<String>,
+    /// The book that the reader opens, and its one chapter: every chapter of the book
+    /// gives it.
+    pub reader: Option<(ReaderBook, RenderChapter)>,
+    /// The matches that `search_book` gives for each query: none by default.
+    pub book_matches: Vec<BookMatch>,
+    pub failing_chapters: Vec<u32>,
+    /// True: `play_voice_sample` fails, as the sample of a voice whose files are gone.
+    pub failing_sample: bool,
+    pub lookup: Option<Lookup>,
+    pub stops: Arc<Mutex<usize>>,
+    pub opens: Arc<Mutex<usize>>,
+    pub closes: Arc<Mutex<usize>>,
+    pub device_files: Vec<DeviceFile>,
+    /// The book and the mount point of each `remove_from_device`.
+    pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
+    /// Each `remove_book` and `remove_books`: the name of the call and its books. The rows
+    /// stay: a list after a removal still has the books.
+    pub removals: Shared<(&'static str, Vec<BookId>)>,
+    pub dictionaries: Vec<DictionaryInfo>,
+    /// The Readwyn font of each script (`AppCalls::script_fonts`).
+    pub script_fonts: Vec<ScriptFont>,
+    pub series_page: SeriesPage,
+    pub smart_preview: SmartPreview,
+    pub smart_asked: Arc<Mutex<Vec<SmartRules>>>,
+    pub smart_saved: Arc<Mutex<Vec<SmartSave>>>,
+    pub smart_removed: Arc<Mutex<Vec<String>>>,
+    /// Each `rename_shelf` of a shelf by hand: the stored name and the new name.
+    pub shelves_renamed: Arc<Mutex<Vec<(String, String)>>>,
+    /// Each `remove_shelf` of a shelf by hand.
+    pub shelves_removed: Arc<Mutex<Vec<String>>>,
+    pub devices: Vec<DeviceInfo>,
+    pub contents: Option<DeviceContents>,
+    /// The books of each `send_to_device`, and the mount point of each `eject_device`.
+    pub sent: Arc<Mutex<Vec<BookId>>>,
+    pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
+    pub counts: Option<SyncCounts>,
+    pub opening: Arc<Mutex<Option<ApiResult<FileOpening>>>>,
+    pub add_answer: Arc<Mutex<Option<ApiResult<AddReport>>>>,
+    pub added: Arc<Mutex<Vec<Added>>>,
+    pub files_closed: Arc<Mutex<Vec<FileId>>>,
+    pub connection: Connection,
+    /// A connection that replaces `connection` once it is set: a change of Mac while
+    /// the window is open.
+    pub next_connection: Arc<Mutex<Option<Connection>>>,
+    pub books_3d: Vec<Library3dBook>,
+    /// The books of the 3D library do not load: the state "failed".
+    pub fail_books_3d: bool,
+    pub settings_3d: Arc<Mutex<Library3dSettings>>,
+    pub services_error: Option<String>,
+    pub services: Vec<ServiceInfo>,
+    pub book_edits: Shared<(Vec<BookId>, BooksEdit)>,
+    pub server: Option<ryn_api::ServerStatus>,
+    /// The accessibility metadata of every book (the tab Accessibility).
+    pub accessibility: BookAccessibility,
+    pub reader_apps: Arc<Mutex<Option<ryn_api::ReaderApps>>>,
+    /// The comic that the page reader opens. Its pages have no image file: each page
+    /// draws its placeholder or nothing.
+    pub comic: Option<ComicBook>,
+    pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
+    pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
+    pub reader_settings: ReaderSettings,
+    pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
+    /// True: `update_highlight` changes the annotations of `details`. False: it is not
+    /// supported. `delete_highlight` always removes the highlight from `details`.
+    pub stored_highlights: bool,
+    /// For each page index, the number of `comic_page` calls that fail before the page
+    /// extracts; and the number of calls of each page.
+    pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
+    pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
+    pub stats: Option<ReadingStats>,
+    /// Figures that replace `stats` once a test sets them: a new count.
+    pub next_stats: Arc<Mutex<Option<ReadingStats>>>,
+    pub review: Option<YearReview>,
+    pub card: Arc<Mutex<Option<ReviewTeaser>>>,
+    pub stats_queries: Arc<Mutex<Vec<StatsQuery>>>,
+    /// The library and the year of each card that the window closed.
+    pub closed_cards: Arc<Mutex<Vec<(LibraryId, i32)>>>,
+    /// The library of each card that the window asked for.
+    pub card_libraries: Arc<Mutex<Vec<LibraryId>>>,
+    /// The scope of each story that the window asked for.
+    pub story_scopes: Arc<Mutex<Vec<StatsScope>>>,
+    pub updates: Arc<Mutex<Vec<UpdateNotice>>>,
+    pub dismissed: Arc<Mutex<Vec<(UpdateKind, String)>>>,
+    pub outline: Option<SplitOutline>,
+    pub merges: Arc<Mutex<Vec<MergeRequest>>>,
+    pub splits: Arc<Mutex<Vec<SplitRequest>>>,
+    pub health: Option<ryn_api::health::LibraryHealth>,
+    /// The plan of the merge sheet of Library health. `None`: a plan with nothing to move.
+    pub merge_plan: Option<ryn_api::health::MergePlan>,
+    pub findings: Vec<ryn_api::health::Findings>,
+    pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
+    /// The findings of each "Show again" of Library health.
+    pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
+    /// The books of each Undo of "Not duplicates".
+    pub undone_not_duplicates: Arc<Mutex<Vec<Vec<BookId>>>>,
+    pub taller_cover: Option<CoverImage>,
+    pub taller_cover_asked: Arc<Mutex<Vec<BookId>>>,
+    pub health_loads: Arc<Mutex<usize>>,
+    pub edits: Arc<Mutex<Vec<(BookId, BookEdit)>>>,
+    pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
+    /// The books of each "Fetch missing details…" of the selection bar.
+    pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
+    /// The requests and the paired devices of the server of this Mac. A new pairing code
+    /// opens the code again, as the server does after too many wrong codes.
+    pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
+    pub codes_made: Arc<Mutex<usize>>,
+    pub forgotten: Arc<Mutex<Vec<String>>>,
+    /// The order of the `list_books` and `facets` calls: "list_books" or "facets".
+    pub call_order: Arc<Mutex<Vec<&'static str>>>,
+    /// The calls of the timers of the window, in their order: `detect_devices` (the check
+    /// for devices), `server_status` (the check of the server), and `jobs` (the watch of
+    /// the jobs).
+    pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
+    pub spine_preview: Option<SpinePreview>,
+    pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
+    pub cover_3d: Option<Vec<u8>>,
+    /// `library_3d_cover` fails, as a remote Mac that is offline does.
+    pub cover_3d_fails: bool,
+    pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
+    /// The scan of the calibre library, and the answer of `calibre_matches`. While it is
+    /// set, each library has 412 books (`ImportIntoLibrary.dc.html`).
+    pub calibre: Option<(CalibreScan, Vec<bool>)>,
+    /// True: the app runs in the App Sandbox (`AppCalls::sandboxed`), and the import sheet
+    /// waits for the user to pick the folder (`ImportSandbox.dc.html`).
+    pub sandboxed: bool,
+}
+
+impl Fake {
+    pub fn new(details: Vec<BookDetail>) -> Fake {
+        Fake {
+            libraries: vec![library("home", "Home library")],
+            rows: details.iter().map(|d| d.row.clone()).collect(),
+            details: Mutex::new(details),
+            facets: Facets::default(),
+            sync: None,
+            words: MyWords::default(),
+            removed_words: Arc::default(),
+            voice: BookVoice::default(),
+            voices: vec![],
+            reader: None,
+            book_matches: Vec::new(),
+            failing_chapters: Vec::new(),
+            failing_sample: false,
+            lookup: None,
+            stops: Arc::new(Mutex::new(0)),
+            opens: Arc::new(Mutex::new(0)),
+            closes: Arc::new(Mutex::new(0)),
+            device_files: vec![],
+            removed_from_device: Arc::default(),
+            removals: Arc::default(),
+            dictionaries: vec![],
+            script_fonts: vec![],
+            series_page: SeriesPage::default(),
+            smart_preview: SmartPreview::default(),
+            smart_asked: Arc::default(),
+            smart_saved: Arc::default(),
+            smart_removed: Arc::default(),
+            shelves_renamed: Arc::default(),
+            shelves_removed: Arc::default(),
+            devices: vec![],
+            contents: None,
+            sent: Arc::default(),
+            ejected: Arc::default(),
+            counts: None,
+            connection: Connection::this_mac("This Mac"),
+            next_connection: Arc::new(Mutex::new(None)),
+            books_3d: vec![],
+            fail_books_3d: false,
+            settings_3d: Arc::new(Mutex::new(Library3dSettings::default())),
+            services_error: None,
+            services: vec![],
+            book_edits: Arc::new(Mutex::new(Vec::new())),
+            server: None,
+            accessibility: BookAccessibility::default(),
+            reader_apps: Arc::new(Mutex::new(None)),
+            comic: None,
+            page_failures: Arc::default(),
+            page_calls: Arc::default(),
+            positions: Arc::new(Mutex::new(Vec::new())),
+            time_left_asked: Arc::new(Mutex::new(Vec::new())),
+            reader_settings: ReaderSettings::default(),
+            new_highlights: Arc::new(Mutex::new(Vec::new())),
+            stored_highlights: false,
+            stats: None,
+            next_stats: Arc::new(Mutex::new(None)),
+            review: None,
+            card: Arc::new(Mutex::new(None)),
+            stats_queries: Arc::new(Mutex::new(Vec::new())),
+            closed_cards: Arc::new(Mutex::new(Vec::new())),
+            card_libraries: Arc::default(),
+            story_scopes: Arc::default(),
+            updates: Arc::default(),
+            dismissed: Arc::default(),
+            outline: None,
+            merges: Arc::default(),
+            splits: Arc::default(),
+            health: None,
+            merge_plan: None,
+            findings: Vec::new(),
+            taller_cover: None,
+            taller_cover_asked: Arc::default(),
+            health_loads: Arc::default(),
+            edits: Arc::default(),
+            health_fetches: Arc::default(),
+            selection_fetches: Arc::default(),
+            ignored: Arc::default(),
+            shown_again: Arc::default(),
+            undone_not_duplicates: Arc::default(),
+            macs: Arc::default(),
+            codes_made: Arc::default(),
+            forgotten: Arc::default(),
+            call_order: Arc::default(),
+            timer_calls: Arc::default(),
+            spine_preview: None,
+            spine_sources: Arc::default(),
+            cover_3d: None,
+            cover_3d_fails: false,
+            covers_3d_asked: Arc::default(),
+            calibre: None,
+            sandboxed: false,
+            opening: Arc::default(),
+            add_answer: Arc::default(),
+            added: Arc::default(),
+            files_closed: Arc::default(),
+        }
+    }
+}
+
+pub fn library(id: &str, name: &str) -> LibraryInfo {
+    LibraryInfo {
+        id: LibraryId(id.into()),
+        name: name.into(),
+        data_folder: PathBuf::from(format!("/libraries/{id}")),
+    }
+}
+
+impl ryn_api::PartialBackend for Fake {
+    fn remove_from_device(
+        &self,
+        _: &LibraryId,
+        book: BookId,
+        device: &std::path::Path,
+    ) -> ApiResult<()> {
+        self.removed_from_device
+            .lock()
+            .unwrap()
+            .push((book, device.to_path_buf()));
+        Ok(())
+    }
+    fn set_available_offline(&self, _: &LibraryId, _: BookId, _: bool) -> ApiResult<()> {
+        Ok(())
+    }
+    fn preview_smart_shelf(&self, _: &LibraryId, rules: &SmartRules) -> ApiResult<SmartPreview> {
+        self.smart_asked.lock().unwrap().push(rules.clone());
+        Ok(self.smart_preview.clone())
+    }
+    fn save_smart_shelf(
+        &self,
+        _: &LibraryId,
+        id: Option<&str>,
+        name: &str,
+        rules: &SmartRules,
+    ) -> ApiResult<SmartShelf> {
+        let saved = (id.map(str::to_owned), name.to_owned(), rules.clone());
+        self.smart_saved.lock().unwrap().push(saved);
+        Ok(SmartShelf {
+            id: id.unwrap_or("a").to_owned(),
+            name: name.to_owned(),
+            rules: rules.clone(),
+            count: 0,
+        })
+    }
+    fn remove_smart_shelf(&self, _: &LibraryId, id: &str) -> ApiResult<()> {
+        self.smart_removed.lock().unwrap().push(id.to_owned());
+        Ok(())
+    }
+    fn rename_shelf(&self, _: &LibraryId, shelf: &str, name: &str) -> ApiResult<()> {
+        let renamed = (shelf.to_owned(), name.to_owned());
+        self.shelves_renamed.lock().unwrap().push(renamed);
+        Ok(())
+    }
+    fn remove_shelf(&self, _: &LibraryId, shelf: &str) -> ApiResult<()> {
+        self.shelves_removed.lock().unwrap().push(shelf.to_owned());
+        Ok(())
+    }
+    fn reading_stats(&self, query: &StatsQuery) -> ApiResult<ReadingStats> {
+        self.stats_queries.lock().unwrap().push(query.clone());
+        let next = self.next_stats.lock().unwrap().clone();
+        next.or_else(|| self.stats.clone())
+            .ok_or_else(|| ApiError::other("no stats"))
+    }
+    fn year_review(&self, query: &StatsQuery, _: i32) -> ApiResult<YearReview> {
+        self.story_scopes.lock().unwrap().push(query.scope.clone());
+        self.review
+            .clone()
+            .ok_or_else(|| ApiError::other("no review"))
+    }
+    fn year_review_card(&self, library: &LibraryId) -> ApiResult<Option<ReviewTeaser>> {
+        self.card_libraries.lock().unwrap().push(library.clone());
+        Ok(self.card.lock().unwrap().clone())
+    }
+    fn close_year_review_card(&self, library: &LibraryId, year: i32) -> ApiResult<()> {
+        self.closed_cards
+            .lock()
+            .unwrap()
+            .push((library.clone(), year));
+        if let Some(card) = self.card.lock().unwrap().as_mut() {
+            card.closed = true;
+        }
+        Ok(())
+    }
+    fn update_notices(&self) -> ApiResult<Vec<UpdateNotice>> {
+        Ok(self.updates.lock().unwrap().clone())
+    }
+    fn dismiss_update(&self, kind: UpdateKind, version: &str) -> ApiResult<()> {
+        self.dismissed
+            .lock()
+            .unwrap()
+            .push((kind, version.to_owned()));
+        self.updates
+            .lock()
+            .unwrap()
+            .retain(|n| n.kind != kind || n.version != version);
+        Ok(())
+    }
+    fn connection(&self) -> ApiResult<Connection> {
+        let next = self.next_connection.lock().unwrap().clone();
+        Ok(next.unwrap_or_else(|| self.connection.clone()))
+    }
+    fn connected_macs(&self) -> ApiResult<ryn_api::ConnectedMacs> {
+        Ok(self.macs.lock().unwrap().clone())
+    }
+    fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
+        let refused = self.connection()?;
+        if refused.refused_pin.as_deref() != Some(server_id) {
+            return Err(ryn_api::ApiError::invalid("no refused pin"));
+        }
+        self.forgotten.lock().unwrap().push(server_id.to_owned());
+        // As the client: the code entry, as for a Mac without its key.
+        let connection = Connection {
+            state: ryn_api::LinkState::NeedsPairing,
+            message: None,
+            sent_nothing: false,
+            refused_pin: None,
+            ..refused
+        };
+        *self.next_connection.lock().unwrap() = Some(connection.clone());
+        Ok(connection)
+    }
+    fn new_pairing_code(&self, level: Level) -> ApiResult<ryn_api::PairingCode> {
+        *self.codes_made.lock().unwrap() += 1;
+        self.macs.lock().unwrap().codes_closed = false;
+        Ok(ryn_api::PairingCode {
+            code: "482913".into(),
+            level,
+            expires: Timestamp(0),
+            name: "Sid’s iMac".into(),
+            addresses: vec!["192.168.1.20:7313".into()],
+        })
+    }
+    fn server_status(&self) -> ApiResult<ryn_api::ServerStatus> {
+        self.timer_calls.lock().unwrap().push("server_status");
+        self.server
+            .clone()
+            .ok_or_else(|| ApiError::other("no server"))
+    }
+    fn reader_apps(&self) -> ApiResult<ryn_api::ReaderApps> {
+        Ok(self.reader_apps.lock().unwrap().clone().unwrap_or_default())
+    }
+    fn add_reader_app(
+        &self,
+        name: &str,
+        currently_reading: bool,
+    ) -> ApiResult<ryn_api::NewReaderApp> {
+        let mut apps = self.reader_apps.lock().unwrap();
+        let apps = apps.get_or_insert_with(Default::default);
+        let app = ryn_api::ReaderApp {
+            id: format!("app{}", apps.apps.len()),
+            name: name.to_owned(),
+            user: name.to_lowercase().replace(' ', "-"),
+            added_at: Timestamp(0),
+            last_connected: None,
+            currently_reading,
+        };
+        apps.apps.push(app.clone());
+        Ok(ryn_api::NewReaderApp {
+            app,
+            address: apps.address().map(str::to_owned),
+            password: "k7mq-2xfp-9rtw-hb3n".into(),
+        })
+    }
+    fn set_reader_app_currently_reading(&self, id: &str, on: bool) -> ApiResult<()> {
+        let mut apps = self.reader_apps.lock().unwrap();
+        for app in apps.iter_mut().flat_map(|a| a.apps.iter_mut()) {
+            if app.id == id {
+                app.currently_reading = on;
+            }
+        }
+        Ok(())
+    }
+    fn set_reader_app_names(&self, names: &[String]) -> ApiResult<()> {
+        if let Some(apps) = self.reader_apps.lock().unwrap().as_mut() {
+            apps.names = names.iter().map(|n| n.to_lowercase()).collect();
+        }
+        Ok(())
+    }
+    fn remove_reader_app(&self, id: &str) -> ApiResult<()> {
+        let mut apps = self.reader_apps.lock().unwrap();
+        if let Some(apps) = apps.as_mut() {
+            apps.apps.retain(|a| a.id != id);
+        }
+        Ok(())
+    }
+    fn library_3d_books(&self, _: &LibraryId) -> ApiResult<Vec<Library3dBook>> {
+        if self.fail_books_3d {
+            return Err(ApiError::other("the books of the 3D library"));
+        }
+        Ok(self.books_3d.clone())
+    }
+    fn library_3d_cover(&self, _: &LibraryId, book: BookId) -> ApiResult<Option<Vec<u8>>> {
+        self.covers_3d_asked.lock().unwrap().push(book);
+        if self.cover_3d_fails {
+            return Err(ApiError::other("offline"));
+        }
+        Ok(self.cover_3d.clone())
+    }
+    fn spine_image(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        source: &SpineSource,
+    ) -> ApiResult<SpinePreview> {
+        self.spine_sources.lock().unwrap().push(source.clone());
+        self.spine_preview
+            .clone()
+            .ok_or_else(|| ApiError::other("no spine image"))
+    }
+    fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
+        Ok(self.settings_3d.lock().unwrap().clone())
+    }
+    fn set_library_3d_settings(&self, settings: &Library3dSettings) -> ApiResult<()> {
+        *self.settings_3d.lock().unwrap() = settings.clone();
+        Ok(())
+    }
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(self.libraries.clone())
+    }
+    fn create_library(&self, _: &str) -> ApiResult<LibraryInfo> {
+        unsupported()
+    }
+    fn default_calibre_library(&self) -> PathBuf {
+        PathBuf::from("/calibre")
+    }
+    fn sandboxed(&self) -> bool {
+        self.sandboxed
+    }
+    fn scan_calibre(&self, _: Option<PathBuf>) -> ApiResult<CalibreScan> {
+        match &self.calibre {
+            Some((scan, _)) => Ok(scan.clone()),
+            None => unsupported(),
+        }
+    }
+    fn calibre_matches(&self, _: &LibraryId, books: &[CalibreBook]) -> ApiResult<Vec<bool>> {
+        Ok(match &self.calibre {
+            Some((_, matches)) => matches.clone(),
+            None => vec![false; books.len()],
+        })
+    }
+    fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
+        let books = if self.calibre.is_some() { 412 } else { 0 };
+        Ok(LibraryStats {
+            books,
+            ..LibraryStats::default()
+        })
+    }
+    fn import_calibre(&self, _: Option<PathBuf>) -> ApiResult<ImportReport> {
+        unsupported()
+    }
+    fn compact(&self, _: &LibraryId) -> ApiResult<CompactReport> {
+        unsupported()
+    }
+    fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        self.call_order.lock().unwrap().push("list_books");
+        Ok(self.rows.clone())
+    }
+    fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
+        Ok(self.series_page.clone())
+    }
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        self.call_order.lock().unwrap().push("facets");
+        Ok(self.facets.clone())
+    }
+    fn book_accessibility(&self, _: &LibraryId, _: BookId) -> ApiResult<BookAccessibility> {
+        Ok(self.accessibility.clone())
+    }
+    fn book(&self, _: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        self.details
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|d| d.row.id == book)
+            .cloned()
+            .ok_or_else(|| ApiError::not_found("no book"))
+    }
+    fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
+        self.added
+            .lock()
+            .unwrap()
+            .push((library.clone(), files.to_vec()));
+        self.add_answer
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(unsupported)
+    }
+    fn add_reviewed(
+        &self,
+        _: &LibraryId,
+        _: &[ryn_api::health::AddChoice],
+    ) -> ApiResult<AddReport> {
+        self.add_answer
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(unsupported)
+    }
+    fn open_file(&self, _: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
+        self.opening
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(unsupported)
+    }
+    fn file_chapter(&self, _: FileId, _: u32) -> ApiResult<RenderChapter> {
+        self.reader
+            .as_ref()
+            .map(|(_, chapter)| chapter.clone())
+            .ok_or_else(|| ApiError::other("no reader book"))
+    }
+    fn close_file(&self, file: FileId) -> ApiResult<()> {
+        self.files_closed.lock().unwrap().push(file);
+        Ok(())
+    }
+    fn edit_books(
+        &self,
+        _: &LibraryId,
+        books: &[BookId],
+        edit: &BooksEdit,
+    ) -> ApiResult<BooksEditReport> {
+        self.book_edits
+            .lock()
+            .unwrap()
+            .push((books.to_vec(), edit.clone()));
+        Ok(BooksEditReport {
+            books_changed: books.len() as u32,
+            records: books.len() as u32,
+        })
+    }
+    fn remove_book(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.removals
+            .lock()
+            .unwrap()
+            .push(("remove_book", vec![book]));
+        Ok(())
+    }
+    fn remove_books(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.removals
+            .lock()
+            .unwrap()
+            .push(("remove_books", books.to_vec()));
+        Ok(())
+    }
+    fn book_file(&self, _: &LibraryId, _: BookId) -> ApiResult<PathBuf> {
+        unsupported()
+    }
+    fn set_status(&self, _: &LibraryId, _: BookId, _: Option<ReadingStatus>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+        Ok(())
+    }
+    fn fetch_metadata(&self, _: &LibraryId, _: BookId) -> ApiResult<FetchReport> {
+        unsupported()
+    }
+    fn count_words(&self, _: &LibraryId, _: BookId) -> ApiResult<WordCountReport> {
+        unsupported()
+    }
+    fn detect_device(&self) -> ApiResult<Option<DeviceInfo>> {
+        Ok(None)
+    }
+    fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
+        self.sent.lock().unwrap().extend_from_slice(books);
+        Ok(SendReport {
+            copied: books.to_vec(),
+            already_on_device: vec![],
+            skipped: vec![],
+        })
+    }
+    fn eject_device(&self, device: &std::path::Path) -> ApiResult<()> {
+        self.ejected.lock().unwrap().push(device.to_path_buf());
+        Ok(())
+    }
+    fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
+        self.timer_calls.lock().unwrap().push("detect_devices");
+        Ok(self.devices.clone())
+    }
+    fn jobs(&self) -> ApiResult<Vec<Job>> {
+        self.timer_calls.lock().unwrap().push("jobs");
+        Ok(Vec::new())
+    }
+    fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
+        self.counts.ok_or_else(|| ApiError::other("no counts"))
+    }
+    fn preview_device_sync(
+        &self,
+        _: &LibraryId,
+        _: &std::path::Path,
+        _: SyncDirection,
+    ) -> ApiResult<SyncPreview> {
+        self.sync.clone().ok_or_else(|| ApiError::other("no sync"))
+    }
+    fn apply_device_sync(&self, _: &LibraryId, _: u64, _: &SyncChoices) -> ApiResult<SyncReport> {
+        unsupported()
+    }
+    fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
+        self.contents.clone().map_or_else(unsupported, Ok)
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions {
+            skip_finished_when_reopened: true,
+            convert_to_kepub: true,
+            merge: true,
+            kindle_content_type: ryn_api::KindleContentType::Ebok,
+        })
+    }
+    fn set_device_options(&self, _: DeviceOptions) -> ApiResult<()> {
+        Ok(())
+    }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        match &self.services_error {
+            Some(message) => Err(ApiError::other(message.clone())),
+            None => Ok(self.services.clone()),
+        }
+    }
+    fn begin_connect(&self, _: &str) -> ApiResult<AuthStart> {
+        unsupported()
+    }
+    fn finish_connect(&self, _: &str) -> ApiResult<()> {
+        unsupported()
+    }
+    fn sync_service(
+        &self,
+        _: &LibraryId,
+        _: &str,
+        _: &[ServiceChange],
+    ) -> ApiResult<ServiceSyncReport> {
+        unsupported()
+    }
+    fn open_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<ReaderBook> {
+        *self.opens.lock().unwrap() += 1;
+        self.reader
+            .as_ref()
+            .map(|(book, _)| book.clone())
+            .ok_or_else(|| ApiError::other("no reader book"))
+    }
+    fn open_comic(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
+        self.comic
+            .clone()
+            .ok_or_else(|| ApiError::other("no comic"))
+    }
+    fn comic_page(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<PathBuf> {
+        *self.page_calls.lock().unwrap().entry(index).or_default() += 1;
+        if let Some(left) = self.page_failures.lock().unwrap().get_mut(&index)
+            && *left > 0
+        {
+            *left -= 1;
+            return Err(ApiError::other("the comic is not open"));
+        }
+        Ok(PathBuf::from(format!("/nonexistent/page-{index}.jpg")))
+    }
+    fn close_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        *self.closes.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {
+        if self.failing_chapters.contains(&index) {
+            return Err(ApiError::other("The chapter could not be read."));
+        }
+        self.reader
+            .as_ref()
+            .map(|(_, chapter)| chapter.clone())
+            .ok_or_else(|| ApiError::other("no reader book"))
+    }
+    fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
+        Ok(BookSearch {
+            query: query.to_owned(),
+            matches: self.book_matches.clone(),
+        })
+    }
+    fn look_up(&self, _: &str, _: u32) -> ApiResult<Option<Lookup>> {
+        Ok(self.lookup.clone())
+    }
+    fn look_up_in(&self, _: &str, _: u32, _: &str) -> ApiResult<Option<Lookup>> {
+        Ok(self.lookup.clone())
+    }
+    fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
+        Ok(self.dictionaries.clone())
+    }
+    fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
+        Ok(self.script_fonts.clone())
+    }
+    fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
+        Ok(())
+    }
+    fn stop_speaking(&self) -> ApiResult<()> {
+        *self.stops.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
+        if self.failing_sample {
+            return Err(ApiError::other("the voice is gone"));
+        }
+        Ok(())
+    }
+    fn set_reading_position(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        position: &ReadingPosition,
+    ) -> ApiResult<()> {
+        self.positions.lock().unwrap().push(position.clone());
+        Ok(())
+    }
+    fn reader_settings(&self) -> ApiResult<ReaderSettings> {
+        Ok(self.reader_settings)
+    }
+    fn reading_time_left(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        position: &ReadingPosition,
+    ) -> ApiResult<TimeLeft> {
+        self.time_left_asked.lock().unwrap().push(position.clone());
+        Ok(TimeLeft::default())
+    }
+    /// "booker.ttf" is a font; any other file fails as a file that is no font.
+    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<AddedFont> {
+        if file.ends_with("booker.ttf") {
+            return Ok(AddedFont {
+                id: 77,
+                family: "Booker".into(),
+                faces: vec![vec![0]],
+            });
+        }
+        Err(ApiError::invalid("This file is not a font."))
+    }
+    fn set_reader_settings(&self, _: ReaderSettings) -> ApiResult<()> {
+        Ok(())
+    }
+    fn appearance(&self) -> ApiResult<Appearance> {
+        Ok(Appearance::default())
+    }
+    fn set_appearance(&self, _: Appearance) -> ApiResult<()> {
+        Ok(())
+    }
+    fn create_highlight(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        new: &NewHighlight,
+    ) -> ApiResult<Annotation> {
+        self.new_highlights.lock().unwrap().push(new.clone());
+        Ok(highlight("made", "c.xhtml"))
+    }
+    fn update_highlight(
+        &self,
+        _: &LibraryId,
+        book: BookId,
+        id: &str,
+        change: &HighlightChange,
+    ) -> ApiResult<()> {
+        if !self.stored_highlights {
+            return unsupported();
+        }
+        let mut details = self.details.lock().unwrap();
+        for detail in details.iter_mut().filter(|d| d.row.id == book) {
+            for annotation in detail.annotations.iter_mut().filter(|a| a.id == id) {
+                if let Some(note) = &change.note {
+                    annotation.note = note.clone();
+                }
+                if let Some(color) = change.color {
+                    annotation.color = color;
+                }
+            }
+        }
+        Ok(())
+    }
+    /// Removes the highlight from the book, as the core does: the reload after the delete
+    /// no longer has it.
+    fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
+        let mut details = self.details.lock().unwrap();
+        let detail = details
+            .iter_mut()
+            .find(|d| d.row.id == book)
+            .ok_or_else(|| ApiError::not_found("no book"))?;
+        detail.annotations.retain(|a| a.id != id);
+        Ok(())
+    }
+    fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
+        let removed = self.removed_words.lock().unwrap();
+        let mut words = self.words.clone();
+        let count = |words: &MyWords| words.groups.iter().map(|g| g.terms.len()).sum::<usize>();
+        let before = count(&words);
+        words
+            .groups
+            .retain(|g| !g.terms.iter().any(|t| removed.contains(&t.term)));
+        let gone = u32::try_from(before - count(&words)).unwrap_or(u32::MAX);
+        words.total = words.total.saturating_sub(gone);
+        Ok(words)
+    }
+    fn remove_words(&self, terms: &[String]) -> ApiResult<()> {
+        self.removed_words
+            .lock()
+            .unwrap()
+            .extend(terms.iter().cloned());
+        Ok(())
+    }
+    /// "Save to My Words" of Look up: the store takes the word.
+    fn save_word(&self, _: &str, _: &LibraryId, _: BookId) -> ApiResult<()> {
+        Ok(())
+    }
+    fn book_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<BookVoice> {
+        Ok(self.voice.clone())
+    }
+    fn voices(&self, _: &str) -> ApiResult<Vec<String>> {
+        Ok(self.voices.clone())
+    }
+    fn device_files(&self, _: &LibraryId, _: BookId) -> ApiResult<Vec<DeviceFile>> {
+        // The client asks the other Mac for the paths of the book on a device.
+        if self.connection.is_unreachable() {
+            return Err(ApiError::new(
+                ErrorKind::Network,
+                "Can't reach 192.168.1.20:7313. Check that both devices are on the same network and that Readwyn server is on there.",
+            ));
+        }
+        Ok(self.device_files.clone())
+    }
+
+    fn merge_books(&self, _: &LibraryId, request: &MergeRequest) -> ApiResult<MergeReport> {
+        self.merges.lock().unwrap().push(request.clone());
+        Ok(MergeReport { book: BookId(900) })
+    }
+    fn split_outline(&self, _: &LibraryId, _: BookId) -> ApiResult<SplitOutline> {
+        Ok(self.outline.clone().unwrap_or_default())
+    }
+    fn split_book(&self, _: &LibraryId, request: &SplitRequest) -> ApiResult<SplitReport> {
+        self.splits.lock().unwrap().push(request.clone());
+        Ok(SplitReport {
+            books: (0..request.parts.len() as u64)
+                .map(|i| BookId(901 + i))
+                .collect(),
+        })
+    }
+
+    fn library_health(&self, _: &LibraryId) -> ApiResult<ryn_api::health::LibraryHealth> {
+        *self.health_loads.lock().unwrap() += 1;
+        Ok(self.health.clone().unwrap_or_default())
+    }
+    fn merge_plan(
+        &self,
+        _: &LibraryId,
+        keep: BookId,
+        _: &[BookId],
+    ) -> ApiResult<ryn_api::health::MergePlan> {
+        Ok(self
+            .merge_plan
+            .clone()
+            .unwrap_or(ryn_api::health::MergePlan {
+                keep,
+                formats: Vec::new(),
+                shelves: Vec::new(),
+                reads: 0,
+                highlights: 0,
+                identifiers: Vec::new(),
+            }))
+    }
+    fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
+        self.edits.lock().unwrap().push((book, edit.clone()));
+        Ok(EditReport {
+            changed_fields: vec!["title".into()],
+        })
+    }
+    fn start_health_fetch(
+        &self,
+        library: &LibraryId,
+        check: ryn_api::health::Check,
+    ) -> ApiResult<Job> {
+        self.health_fetches.lock().unwrap().push(check);
+        let kind = match check {
+            ryn_api::health::Check::SmallCover => JobKind::FindCovers,
+            _ => JobKind::FetchDetails,
+        };
+        Ok(Job {
+            id: JobId(7),
+            kind,
+            library: library.clone(),
+            state: JobState::Running,
+            done: 0,
+            total: 6,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+        })
+    }
+    fn start_fetch_details(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
+        self.selection_fetches.lock().unwrap().push(books.to_vec());
+        Ok(Job {
+            id: JobId(8),
+            kind: JobKind::FetchDetails,
+            library: library.clone(),
+            state: JobState::Running,
+            done: 0,
+            total: books.len() as u32,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+        })
+    }
+    fn health_findings(
+        &self,
+        _: &LibraryId,
+        check: ryn_api::health::Check,
+    ) -> ApiResult<ryn_api::health::Findings> {
+        Ok(self
+            .findings
+            .iter()
+            .find(|f| f.check == check)
+            .cloned()
+            .unwrap_or(ryn_api::health::Findings {
+                check,
+                findings: Vec::new(),
+                total: 0,
+                ignored: 0,
+                settled: 0,
+                ignored_findings: Vec::new(),
+            }))
+    }
+    fn ignore_finding(
+        &self,
+        _: &LibraryId,
+        book: BookId,
+        check: ryn_api::health::Check,
+        ignored: bool,
+    ) -> ApiResult<()> {
+        let list = if ignored {
+            &self.ignored
+        } else {
+            &self.shown_again
+        };
+        list.lock().unwrap().push((book, check));
+        Ok(())
+    }
+    fn set_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
+        Ok(())
+    }
+    fn undo_not_duplicates(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<()> {
+        self.undone_not_duplicates
+            .lock()
+            .unwrap()
+            .push(books.to_vec());
+        Ok(())
+    }
+    fn fetch_taller_cover(&self, _: &LibraryId, book: BookId) -> ApiResult<Option<CoverImage>> {
+        self.taller_cover_asked.lock().unwrap().push(book);
+        Ok(self.taller_cover.clone())
+    }
+}
+
+/// A library window over `backend` in the theme `theme`, `width` x `height` px, with
+/// its first list of books loaded.
+pub fn open(
+    cx: &mut TestAppContext,
+    backend: Fake,
+    appearance: Appearance,
+    width: f32,
+    height: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    // The 3D library draws no scene: its parts show the same with a GPU and without one
+    // (`docs/library/3d.md`, "When the 3D library cannot open").
+    ryn_ui::library3d::draw_no_scene();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(appearance, cx);
+    });
+    let backend = Arc::new(backend);
+    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
+    vcx.simulate_resize(size(px(width), px(height)));
+    settle(vcx);
+    (view, vcx)
+}
+
+/// Runs the backend calls and draws the window again. A turn back by one spread that the
+/// screen reader asks for animates, and `settle` does not end it: a headless test of the
+/// reach starts two spreads or more away.
+pub fn settle(vcx: &mut VisualTestContext) {
+    vcx.run_until_parked();
+    vcx.update(|window, _| window.refresh());
+    vcx.run_until_parked();
+}
+
+/// How many window controls (Minimize, Maximize, Close) the last frame drew. The test
+/// window of GPUI has server decorations on Linux and macOS: it draws none there. On
+/// Windows it draws the three caption buttons, and each is a Tab stop after the controls
+/// of the top bar (`docs/ui/accessibility.md`, `docs/platforms/windows.md`, "Windows"). A test that
+/// counts the Tab presses over a top bar adds this number.
+pub fn window_controls_drawn(vcx: &mut VisualTestContext) -> usize {
+    ["window-minimize", "window-maximize", "window-close"]
+        .into_iter()
+        .filter(|selector| vcx.debug_bounds(selector).is_some())
+        .count()
+}
+
+/// How much wider the library bar is here than with the real faces. The text of these
+/// tests is 0.6 em a letter, wider than Geist: at 1280 px the status tabs are 573 px and
+/// Sort 169 px here, 551 px and 141 px on `LibraryPairRequest.dc.html`. A window wider
+/// by this excess gives the bar the room that it has at 1280 px with the real faces
+/// (58 px left over on the board; the VM capture `library` shows the bar in one row).
+pub const FAKE_TEXT_EXCESS: f32 = (573. - 551.) + (169. - 141.);
+
+pub fn bounds(vcx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
+    vcx.debug_bounds(name)
+        .unwrap_or_else(|| panic!("no element `{name}` was drawn"))
+}
+
+pub fn f(p: Pixels) -> f32 {
+    f32::from(p)
+}
+
+pub fn update<R>(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    f: impl FnOnce(&mut LibraryWindow, &mut gpui::Window, &mut gpui::Context<LibraryWindow>) -> R,
+) -> R {
+    let r = view.update_in(vcx, f);
+    settle(vcx);
+    r
+}
+
+pub fn highlight(id: &str, chapter: &str) -> Annotation {
+    Annotation {
+        id: id.into(),
+        source: "kobo".into(),
+        kind: AnnotationKind::Highlight,
+        color: HighlightColor::Yellow,
+        text: "If we had a keen vision and feeling of all ordinary human life.".into(),
+        note: None,
+        chapter_title: Some(chapter.into()),
+        chapter_index: Some(0),
+        chapter_progress: 0.0,
+        created: None,
+        modified: None,
+        context: None,
+        anchor: None,
+        location: None,
+        page: None,
+    }
+}
+
+pub fn paragraph(text: &str, start: u32) -> RenderBlock {
+    RenderBlock::Text(TextBlock {
+        align: TextAlignment::Justify,
+        scale: 1.0,
+        inlines: vec![Inline::Text(StyledRun {
+            text: text.into(),
+            start,
+            style: RunStyle {
+                scale: 1.0,
+                ..RunStyle::default()
+            },
+            link: None,
+            ..Default::default()
+        })],
+        ..TextBlock::default()
+    })
+}
+
+pub fn chapter(text: &str, count: usize, highlights: Vec<PlacedHighlight>) -> RenderChapter {
+    let length = text.chars().count() as u32 + 1;
+    RenderChapter {
+        index: 0,
+        path: "c.xhtml".into(),
+        blocks: (0..count as u32)
+            .map(|i| paragraph(text, i * length))
+            .collect(),
+        highlights,
+        length: length * count as u32,
+        ..Default::default()
+    }
+}
+
+pub fn reader_book(title: &str, chapter: &RenderChapter, toc: usize) -> ReaderBook {
+    ReaderBook {
+        opened_from_device: None,
+        book: BookId(1),
+        title: title.into(),
+        chapters: vec![chapter.path.clone()],
+        chapter_lengths: vec![chapter.length],
+        toc: (0..toc)
+            .map(|i| TocEntry {
+                title: format!("Chapter {}", i + 1),
+                depth: 0,
+                chapter: 0,
+                offset: 0,
+            })
+            .collect(),
+        position: None,
+        language: None,
+        bookmarks: Vec::new(),
+    }
+}
+
+pub const PROSE: &str = "Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel's heart beat.";
+
+pub fn open_reader(
+    cx: &mut TestAppContext,
+    mut fake: Fake,
+    book: ReaderBook,
+    chapter: RenderChapter,
+    width: f32,
+    height: f32,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    fake.reader = Some((book, chapter));
+    let (view, vcx) = open(cx, fake, Appearance::default(), width, height);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    assert!(
+        view.read_with(vcx, |v, cx| v
+            .reader
+            .as_ref()
+            .is_some_and(|r| r.read(cx).layout(0).is_some())),
+        "the reader shows the chapter"
+    );
+    (view, vcx)
+}
+
+pub fn update_reader<R>(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    f: impl FnOnce(
+        &mut ryn_ui::reader::ReaderView,
+        &mut gpui::Window,
+        &mut gpui::Context<ryn_ui::reader::ReaderView>,
+    ) -> R,
+) -> R {
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    let r = reader.update_in(vcx, f);
+    settle(vcx);
+    r
+}
+
+pub fn read_reader<R>(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    f: impl FnOnce(&ryn_ui::reader::ReaderView) -> R,
+) -> R {
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    reader.read_with(vcx, |r, _| f(r))
+}
+
+/// The keystroke of this system for the macOS shortcut `mac` (`ryn_ui::keys`): Ctrl for ⌘
+/// on Linux and Windows, and the moves of the text fields of these systems.
+pub fn shortcut(mac: &str) -> String {
+    ryn_ui::keys::keystroke(mac).unwrap_or_else(|| mac.to_owned())
+}

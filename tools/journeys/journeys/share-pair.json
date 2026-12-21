@@ -1,0 +1,631 @@
+{
+  "id": "share-pair",
+  "about": "Pair with the other computer with its pairing code, see its library and its three books, set the status of one and read it; after a restart the app connects again with the key that it keeps.",
+  "server": {
+    "books": [
+      {
+        "file": "amber-coast.epub",
+        "title": "Amber Coast",
+        "author": "Lio Marsh",
+        "chapters": 6,
+        "paragraphs": 24
+      },
+      {
+        "file": "brook-hollow.epub",
+        "title": "Brook Hollow",
+        "author": "Ada Fenn",
+        "chapters": 2,
+        "paragraphs": 5
+      },
+      {
+        "file": "cedar-point.epub",
+        "title": "Cedar Point",
+        "author": "Tomas Reyes",
+        "chapters": 2,
+        "paragraphs": 5
+      }
+    ],
+    "code": "reading"
+  },
+  "steps": [
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "see the introduction closed: a press while it closes does nothing",
+      "gone": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open Settings",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-settings"
+        }
+      }
+    },
+    {
+      "name": "open Other devices",
+      "press": {
+        "role": "tab",
+        "name": {
+          "id": "settings-state-other-devices"
+        }
+      }
+    },
+    {
+      "name": "choose another device",
+      "press": {
+        "role": "radio",
+        "name": {
+          "id": "settings-devices-another-device"
+        }
+      }
+    },
+    {
+      "name": "go to the address",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-devices-address"
+        }
+      }
+    },
+    {
+      "name": "type the address of the other computer",
+      "type": {
+        "text": "{server}"
+      }
+    },
+    {
+      "name": "connect",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "settings-devices-connect"
+        }
+      }
+    },
+    {
+      "name": "go to the code field",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "settings-devices-pairing-code-spoken"
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "type the pairing code of the other computer",
+      "type": {
+        "text": "{server-code}",
+        "clears": true
+      }
+    },
+    {
+      "name": "see the pairing",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "settings-devices-disconnect-spoken",
+          "args": {
+            "name": "*"
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "close Settings",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see Settings closed",
+      "gone": {
+        "role": "tab",
+        "name": {
+          "id": "settings-state-other-devices"
+        }
+      }
+    },
+    {
+      "name": "go to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "#",
+            "shown": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the library of the other computer in the switcher",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken-remote",
+          "args": {
+            "name": "*",
+            "device": "*",
+            "level": {
+              "id": "server-level-read"
+            }
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see the first book of the other computer",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "see the second book of the other computer",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Brook Hollow",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the third book of the other computer",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Cedar Point",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open the first book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open the status menu",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-set-status-spoken"
+        }
+      }
+    },
+    {
+      "name": "choose Reading",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-status-reading"
+        }
+      }
+    },
+    {
+      "name": "see the status Reading",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-status-button",
+          "args": {
+            "status": {
+              "id": "book-status-reading"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "book-action-continue-spoken",
+              "args": {
+                "title": "Amber Coast"
+              }
+            },
+            {
+              "id": "book-action-read-spoken",
+              "args": {
+                "title": "Amber Coast"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "keep": {
+          "page": "first-page-number"
+        }
+      }
+    },
+    {
+      "name": "turn a page",
+      "key": {
+        "keys": "right"
+      }
+    },
+    {
+      "name": "see the next page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        },
+        "unlike": {
+          "page": "first-page-number"
+        },
+        "save": "page",
+        "keep": {
+          "page": "page-number"
+        }
+      }
+    },
+    {
+      "name": "see the place",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-spoken-place",
+          "args": {
+            "pages": {
+              "any": [
+                {
+                  "id": "reader-spoken-page-of",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    },
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-page-counting",
+                  "args": {
+                    "page": {
+                      "saved": "page-number"
+                    }
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-of",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#",
+                    "total": "#"
+                  }
+                },
+                {
+                  "id": "reader-spoken-pages-counting",
+                  "args": {
+                    "first": {
+                      "saved": "page-number"
+                    },
+                    "last": "#"
+                  }
+                }
+              ]
+            },
+            "percent": {
+              "id": "shared-percent",
+              "args": {
+                "percent": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "percent": "percent"
+        }
+      }
+    },
+    {
+      "name": "go back to the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-back-book-spoken",
+          "args": {
+            "title": "Amber Coast"
+          }
+        }
+      }
+    },
+    {
+      "name": "go back to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "#",
+            "shown": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the book in the library after the read",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Amber Coast",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "server": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/ok/0/title",
+                "equals": "Amber Coast"
+              },
+              {
+                "pointer": "/ok/0/status",
+                "equals": "currently-reading"
+              },
+              {
+                "pointer": "/ok/0/percent",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "see the connection without a new pairing",
+      "wait": {
+        "cli": {
+          "args": [
+            "status"
+          ],
+          "expect": [
+            {
+              "pointer": "/connection/state",
+              "equals": "connected"
+            },
+            {
+              "pointer": "/connection/level",
+              "equals": "reading"
+            }
+          ]
+        }
+      },
+      "limit": 60
+    },
+    {
+      "name": "see the library of the other computer after the restart",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "window-switcher-spoken-remote",
+          "args": {
+            "name": "*",
+            "device": "*",
+            "level": {
+              "id": "server-level-read"
+            }
+          }
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "server": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/ok/0/title",
+                "equals": "Amber Coast"
+              },
+              {
+                "pointer": "/ok/0/status",
+                "equals": "currently-reading"
+              },
+              {
+                "pointer": "/ok/0/percent",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "N": {
+      "kind": "N",
+      "after": "see the book in the library after the read",
+      "message": "library-unreachable",
+      "recover": [
+        {
+          "name": "see the connection after the fault",
+          "wait": {
+            "cli": {
+              "args": [
+                "status"
+              ],
+              "expect": [
+                {
+                  "pointer": "/connection/state",
+                  "equals": "connected"
+                },
+                {
+                  "pointer": "/connection/level",
+                  "equals": "reading"
+                }
+              ]
+            }
+          },
+          "limit": 60
+        },
+        {
+          "name": "open the first book after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "Amber Coast",
+              "part": true
+            }
+          },
+          "limit": 30
+        },
+        {
+          "name": "see the status Reading after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "book-status-button",
+              "args": {
+                "status": {
+                  "id": "book-status-reading"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "server": {
+            "args": [
+              "books"
+            ],
+            "expect": [
+              {
+                "pointer": "/ok/0/title",
+                "equals": "Amber Coast"
+              },
+              {
+                "pointer": "/ok/0/status",
+                "equals": "currently-reading"
+              },
+              {
+                "pointer": "/ok/0/percent",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "1"
+            ],
+            "expect": [
+              {
+                "pointer": "/progress",
+                "equals_saved": "percent"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

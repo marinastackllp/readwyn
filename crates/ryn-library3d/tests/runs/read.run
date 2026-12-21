@@ -1,0 +1,26 @@
+# "Read" (docs/library/3d.md, "Reading at a table"): a glide to a book in the middle of
+# the shelf order, then "Read": the book down to the carry position, the walk to the
+# nearest place to read, the sit down with the book laid down (or into the hands in an
+# armchair), its cover opened, and the colour of the reader. In a run the reader does not
+# open: "‹ Back" comes at once, and the return plays: the colour goes away, the cover
+# closes, the user stands up, walks back, and puts the book on its shelf. The clock does
+# not stop while the read and the return go on: the pictures show their moments (a stand
+# point 1.6 m away: the walk to about 2.2 s, the sit to 2.9 s, the cover open to 3.3 s,
+# the wash to 3.8 s; the return: the cover closed at 0.75 s, the stand up to 1.7 s, the
+# walk to about 3.6 s, the book on its shelf at about 4.1 s).
+start entrance
+0.00 glide 0.5
+0.80 snapshot read-0-hand
+0.80 read
+1.30 snapshot read-1-turn
+2.00 snapshot read-2-walk
+3.00 snapshot read-3-sit
+3.55 snapshot read-4-open
+4.40 snapshot read-5-enter
+4.75 snapshot read-6-back
+5.60 snapshot read-7-close
+6.40 snapshot read-8-stand
+7.40 snapshot read-9-walk
+8.40 snapshot read-10-put
+9.20 snapshot read-11-shelf
+9.80 end

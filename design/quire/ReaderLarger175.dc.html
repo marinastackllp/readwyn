@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · Larger text 175 %</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<!-- "Larger text" at 175 %: Reader.dc.html laid out at 731 x 457 and drawn with zoom 1.75 (.larger.z175). As
+     ReaderLarger150.dc.html, and:
+     - The reader area is narrower than 832 px: the ground beside the page is 24 px, without the turn buttons. The
+       arrow keys, a click at a side of the page, and a swipe turn the page.
+     - The default text size reads as 33.25 pt (19 pt drawn 1.75 times larger). -->
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>body{margin:0}
+.larger .spread.one{margin:0 24px 4px;padding:34px 72px 20px;min-height:0;overflow:hidden}
+.larger .spread.one .page{max-width:none}
+.larger .spread.one .prose{font-size:19px;line-height:1.62;overflow:hidden}</style>
+</helmet>
+<div class="larger z175">
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain btn-ic" href="ReaderContents.dc.html" aria-label="Contents" title="Contents"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderFind.dc.html" aria-label="Find" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg></a>
+    <a class="btn btn-plain btn-ic" href="ReaderTextSimple.dc.html" aria-label="Text and layout" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span></a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread one">
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence. As it is, the quickest of us walk about well wadded with stupidity.</p>
+        <p>However, Dorothea was crying, and if she had been required to state the cause, she could only have done so in some such general words as I have already used.</p>
+      </div>
+      <div class="folio">196</div>
+    </section>
+  </div>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="22" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 6%;"></span><span class="tick" style="left: 14%;"></span><span class="tick" style="left: 27%;"></span><span class="tick" style="left: 39%;"></span><span class="tick" style="left: 52%;"></span><span class="tick" style="left: 64%;"></span><span class="tick" style="left: 77%;"></span><span class="tick" style="left: 89%;"></span>
+      <i style="width: 22%;"></i><span class="thumb" style="left: 22%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 196 of 880<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>12 pages left in chapter</span></div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

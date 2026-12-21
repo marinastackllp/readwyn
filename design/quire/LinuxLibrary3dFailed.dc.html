@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linux · 3D library, could not open</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.win.l3d{display:block;overflow:hidden;height:max(800px,100vh);min-height:0;background:#cfc5b6}
+.win.l3d.dark{background:#141a26}
+.l3d .lights{position:absolute;left:20px;top:0;height:52px;padding-left:0;z-index:3}
+.hud{position:absolute;background:var(--panel);box-shadow:var(--sh-pop);z-index:2}
+.l3win{right:20px;top:9px;height:34px;display:flex;align-items:center;padding:0 5px;border-radius:10px}
+.l3win .wctl{position:static;margin:0}
+/* The state "failed": no scene, no top bar, no crosshair. The alert stands in the middle of the window, and its button has the focus. */
+.failed{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
+</style>
+</helmet>
+<div class="win light l3d">
+  <div class="failed">
+    <div class="alert" role="alert" aria-label="The 3D library could not open">
+      <span class="ai" style="background: var(--accent); color: var(--on-accent);"><svg viewBox="16 4 32 53" width="17" height="28" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <b style="font-weight: 600; font-size: 14px;">The 3D library could not open</b>
+      <span class="sm muted">The graphics of this computer could not draw it. Your books are all in the library.</span>
+      <div class="acts"><a class="btn btn-primary focus-ring" href="Library.dc.html">Back to the library</a></div>
+    </div>
+  </div>
+  <div class="hud l3win" role="group" aria-label="Window"><div class="wctl"><button aria-label="Minimize" title="Minimize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 11.5h8"/></svg></button><button aria-label="Maximize" title="Maximize"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg></button><button aria-label="Close" title="Close"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

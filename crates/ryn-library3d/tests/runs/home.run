@@ -1,0 +1,42 @@
+# The home library: walk, run, turn fast, jump, glide to books on the lower and the
+# upper tier, take books out, and read one at a table (docs/library/3d.md, "Recorded runs").
+start entrance
+0.00 down W
+2.00 up W
+2.00 sweep 1200 0 0.6
+2.70 sweep -1200 0 0.6
+3.40 down D Shift
+4.60 up D Shift
+4.60 down A Shift
+5.80 up A Shift
+5.90 down Space
+6.00 up Space
+6.80 down S
+8.00 up S
+8.00 down Left
+9.50 up Left
+9.50 down Right
+11.00 up Right
+11.20 glide 0.98
+12.00 back
+12.60 take
+13.40 back
+14.00 glide 0.01
+14.80 back
+15.40 glide 0.5
+16.20 back
+16.80 sweep 600 -150 0.5
+17.40 sweep -600 150 0.5
+18.00 down W Shift
+19.20 down Space
+19.30 up Space
+20.20 up W Shift
+21.00 down C
+21.05 up C
+22.00 down V
+22.05 up V
+23.00 down W
+23.20 up W
+23.80 glide 0.3
+24.60 read
+33.60 end

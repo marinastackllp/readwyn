@@ -1,0 +1,332 @@
+//! The text of a book, the search in it, the highlights, the bookmarks, and My Words through
+//! `readwyn-cli` (`docs/engine/cli.md`).
+
+mod common;
+
+use common::{Home, moby};
+use serde_json::json;
+
+#[test]
+fn the_contents_name_each_chapter_with_its_length() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let toc = home.run(&["book", "toc", &id]).json();
+    let chapters = toc["chapters"].as_array().unwrap();
+    assert!(chapters.len() >= 3, "{toc}");
+    assert!(chapters.iter().all(|c| c["length"].as_u64().is_some()));
+    let titles: Vec<&str> = toc["toc"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        vec!["Loomings", "The Carpet-Bag", "The Spouter-Inn"]
+    );
+    assert!(toc["toc"][0]["chapter"].as_u64().is_some());
+}
+
+#[test]
+fn the_text_of_a_chapter_prints_as_markdown() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let toc = home.run(&["book", "toc", &id]).json();
+    let first = toc["toc"][0]["chapter"].as_u64().unwrap().to_string();
+    let run = home.run(&["book", "text", &id, "--chapter", &first]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains("Call me Ishmael."), "{}", run.stdout);
+    assert!(run.stdout.contains("I went to sea."), "{}", run.stdout);
+    assert!(!run.stdout.contains("Carpet-Bag rested"), "{}", run.stdout);
+    // The paragraphs stay apart.
+    assert!(
+        run.stdout.contains("Ishmael.\n\nSome years"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn the_whole_text_holds_every_chapter_in_order() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let run = home.run(&["book", "text", &id, "--all"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    let a = run.stdout.find("Call me Ishmael.").unwrap();
+    let b = run.stdout.find("Carpet-Bag rested").unwrap();
+    let c = run.stdout.find("whale of a painting").unwrap();
+    assert!(a < b && b < c);
+}
+
+#[test]
+fn the_text_needs_a_chapter_or_all() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let run = home.run(&["book", "text", &id]);
+    assert_eq!(run.code, 2);
+    let message = run.error()["error"]["message"].as_str().unwrap().to_owned();
+    assert!(message.contains("book toc"), "{message}");
+    let past = home.run(&["book", "text", &id, "--chapter", "99"]);
+    assert_eq!(past.code, 2);
+}
+
+#[test]
+fn the_text_as_json_wraps_each_chapter() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let text = home.run(&["book", "text", &id, "--all", "--json"]).json();
+    let chapters = text["chapters"].as_array().unwrap();
+    assert!(
+        chapters
+            .iter()
+            .any(|c| c["text"].as_str().unwrap().contains("Ishmael"))
+    );
+    assert!(chapters[0]["index"].as_u64().is_some());
+}
+
+#[test]
+fn reading_the_text_records_no_reading_time_and_no_position() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["book", "text", &id, "--all"]);
+    home.run(&["book", "search", &id, "whale"]);
+    let detail = home.run(&["book", "show", &id]).json();
+    assert_eq!(detail["progress"], json!(null));
+    assert_eq!(detail["status"], json!(null));
+    assert!(detail["time_read_seconds"].is_null() || detail["time_read_seconds"] == 0);
+}
+
+#[test]
+fn a_search_finds_each_match_with_its_context() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let found = home.run(&["book", "search", &id, "the"]).json();
+    let matches = found["matches"].as_array().unwrap();
+    assert!(matches.len() >= 3, "{found}");
+    let first = &matches[0];
+    assert!(first["chapter"].as_u64().is_some());
+    assert!(first["text"].as_str().unwrap().eq_ignore_ascii_case("the"));
+    assert!(first["before"].is_string() && first["after"].is_string());
+    let limited = home
+        .run(&["book", "search", &id, "the", "--limit", "1"])
+        .json();
+    assert_eq!(limited["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(limited["total"], found["total"]);
+}
+
+#[test]
+fn a_highlight_is_made_on_the_text_listed_edited_and_deleted() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let made = home
+        .run(&[
+            "highlight",
+            "add",
+            &id,
+            "--text",
+            "Call me Ishmael",
+            "--color",
+            "blue",
+            "--note",
+            "Famous opening",
+        ])
+        .json();
+    assert_eq!(made["text"], "Call me Ishmael");
+    assert_eq!(made["color"], "blue");
+    assert_eq!(made["note"], "Famous opening");
+    let hid = made["id"].as_str().unwrap().to_owned();
+
+    let listed = home.run(&["highlights", "--book", &id]).json();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["book"]["id"].as_u64().unwrap().to_string(), id);
+    assert_eq!(listed[0]["highlights"][0]["id"], hid.as_str());
+
+    let all = home.run(&["highlights"]).json();
+    assert_eq!(all.as_array().unwrap().len(), 1);
+    let found = home.run(&["highlights", "--search", "opening"]).json();
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    let none = home
+        .run(&["highlights", "--search", "nothing-like-this"])
+        .json();
+    assert_eq!(none, json!([]));
+
+    home.run(&[
+        "highlight",
+        "edit",
+        &id,
+        &hid,
+        "--color",
+        "green",
+        "--no-note",
+    ])
+    .json();
+    let listed = home.run(&["highlights", "--book", &id]).json();
+    assert_eq!(listed[0]["highlights"][0]["color"], "green");
+    assert_eq!(listed[0]["highlights"][0]["note"], json!(null));
+
+    home.run(&["highlight", "delete", &id, &hid]).json();
+    assert_eq!(home.run(&["highlights", "--book", &id]).json(), json!([]));
+}
+
+#[test]
+fn a_highlight_of_text_that_is_not_in_the_book_is_not_found() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let run = home.run(&["highlight", "add", &id, "--text", "Call me Ahab"]);
+    assert_eq!(run.code, 3);
+    assert_eq!(run.error()["error"]["kind"], "not-found");
+}
+
+#[test]
+fn the_second_match_is_highlighted_with_occurrence() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let made = home
+        .run(&[
+            "highlight",
+            "add",
+            &id,
+            "--text",
+            "the",
+            "--occurrence",
+            "2",
+        ])
+        .json();
+    let first = home.run(&["book", "search", &id, "the"]).json();
+    let second = &first["matches"][1];
+    assert_eq!(made["chapter_index"], second["chapter"]);
+}
+
+#[test]
+fn the_highlights_of_a_book_export_as_markdown() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&[
+        "highlight",
+        "add",
+        &id,
+        "--text",
+        "Call me Ishmael",
+        "--note",
+        "Opening",
+    ])
+    .json();
+    let run = home.run(&["highlights", "export", &id]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains("Call me Ishmael"), "{}", run.stdout);
+    assert!(run.stdout.contains("Opening"), "{}", run.stdout);
+    let plain = home.run(&["highlights", "export", &id, "--format", "plain"]);
+    assert!(plain.stdout.contains("Call me Ishmael"));
+}
+
+#[test]
+fn a_bookmark_is_added_listed_and_removed() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let made = home
+        .run(&["bookmark", "add", &id, "--text", "Carpet-Bag rested"])
+        .json();
+    let bid = made["id"].as_str().unwrap().to_owned();
+    let listed = home.run(&["bookmarks", &id]).json();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["id"], bid.as_str());
+    home.run(&["bookmark", "remove", &id, &bid]).json();
+    assert_eq!(home.run(&["bookmarks", &id]).json(), json!([]));
+}
+
+#[test]
+fn a_word_is_saved_listed_and_removed() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["word", "save", "ishmael", "--book", &id]).json();
+    let words = home.run(&["words"]).json();
+    assert_eq!(words["total"], 1);
+    assert_eq!(words["words"][0]["term"], "ishmael");
+    assert_eq!(words["words"][0]["book"]["title"], "Moby-Dick");
+    let found = home.run(&["words", "--search", "ishm"]).json();
+    assert_eq!(found["total"], 1);
+    home.run(&["word", "remove", "ishmael"]).json();
+    assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+/// `highlight delete` prints the highlight in full, and `highlight restore` takes that output
+/// back: the highlight returns with its ID, text, color, and note.
+#[test]
+fn a_deleted_highlight_is_restored_from_the_output_of_the_deletion() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let made = home
+        .run(&[
+            "highlight",
+            "add",
+            &id,
+            "--text",
+            "Call me Ishmael",
+            "--note",
+            "Famous opening",
+        ])
+        .json();
+    let hid = made["id"].as_str().unwrap().to_owned();
+    let deleted = home.run(&["highlight", "delete", &id, &hid]).json();
+    assert_eq!(deleted["deleted"]["id"], hid.as_str());
+    assert_eq!(deleted["deleted"]["text"], "Call me Ishmael");
+    assert!(deleted["deleted"]["anchor"].is_object(), "{deleted}");
+    assert_eq!(home.run(&["highlights", "--book", &id]).json(), json!([]));
+
+    let env = ryn_cli::Env {
+        input: Some(deleted.to_string()),
+        ..ryn_cli::Env::default()
+    };
+    let restored = home
+        .run_with(&env, &["highlight", "restore", &id, "-"])
+        .json();
+    assert_eq!(restored["restored"]["id"], hid.as_str());
+    let listed = home.run(&["highlights", "--book", &id]).json();
+    assert_eq!(listed[0]["highlights"][0]["id"], hid.as_str());
+    assert_eq!(listed[0]["highlights"][0]["note"], "Famous opening");
+
+    // A highlight that is not there is not found, and an input that is no highlight is a
+    // usage error.
+    assert_eq!(
+        home.run(&["highlight", "delete", &id, "no-such-highlight"])
+            .code,
+        3
+    );
+    let env = ryn_cli::Env {
+        input: Some("{\"text\": 3}".into()),
+        ..ryn_cli::Env::default()
+    };
+    assert_eq!(
+        home.run_with(&env, &["highlight", "restore", &id, "-"])
+            .code,
+        2
+    );
+}
+
+/// `book progress --chapter N` puts the position at the start of chapter N of `book toc`;
+/// `book show` then gives the time left from that position.
+#[test]
+fn the_reading_position_goes_to_a_chapter_and_the_time_left_follows() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    let before = home.run(&["book", "show", &id]).json();
+    assert_eq!(before["time_left"], json!(null));
+
+    let toc = home.run(&["book", "toc", &id]).json();
+    let path = toc["chapters"][2]["path"].clone();
+    let moved = home
+        .run(&["book", "progress", &id, "--chapter", "2"])
+        .json();
+    assert_eq!(moved["chapter"], 2);
+    assert_eq!(moved["chapter_path"], path);
+    assert!(moved["progress"].as_f64().unwrap() > 0.0, "{moved}");
+
+    let after = home.run(&["book", "show", &id]).json();
+    assert!(after["time_left"].is_object(), "{after}");
+    assert!(after["time_left"]["words_per_minute"].is_u64());
+
+    let wrong = home.run(&["book", "progress", &id, "--chapter", "9"]);
+    assert_eq!(wrong.code, 2);
+    // Without --chapter, a percent is needed.
+    assert_eq!(home.run(&["book", "progress", &id]).code, 2);
+}

@@ -1,0 +1,23 @@
+[package]
+name = "ryn-fixtures"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+# The name of the knob `READWYN_ESPEAK`.
+ryn-knobs.workspace = true
+ryn-parse.workspace = true
+jpeg-encoder.workspace = true
+rusqlite.workspace = true
+zip.workspace = true
+# The temporary files of the encoders of the audio of the sample book of read-along audio.
+tempfile.workspace = true
+
+[[bin]]
+name = "ryn-make-fixtures"
+path = "src/main.rs"
+
+[lints]
+workspace = true

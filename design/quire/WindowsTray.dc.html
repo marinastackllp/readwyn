@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Windows · notification area icon and pairing request</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* Two moments at the bottom-right corner of a Windows 11 screen: the menu of the icon (left) and a toast (right). */
+.scr{position:relative;flex:1;min-width:0;height:520px;background:#c9ced6;overflow:hidden}
+.scr+.scr{border-left:1px solid rgba(13,16,23,.25)}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;background:rgba(243,243,243,.94);border-top:1px solid rgba(13,16,23,.08);display:flex;align-items:center;gap:2px;padding:0 8px 0 12px;font-size:12px;color:#1a1a1a}
+.tbi{height:40px;min-width:32px;padding:0 8px;border-radius:4px;display:flex;align-items:center;justify-content:center;gap:10px}
+.tbi.on{background:rgba(13,16,23,.07)}
+.clock{display:flex;flex-direction:column;align-items:flex-end;line-height:16px;font-variant-numeric:tabular-nums}
+.wmenu{position:absolute;bottom:56px;width:268px;background:#f9f9f9;border-radius:8px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 0 1px rgba(13,16,23,.1);padding:4px 0;font-size:13px;color:#1a1a1a;display:flex;flex-direction:column}
+.wmi{display:flex;align-items:center;height:30px;padding:0 12px;margin:0 4px;border-radius:4px;color:inherit;text-decoration:none}
+.wmi.hl{background:rgba(13,16,23,.06)}
+.wsep{height:1px;background:rgba(13,16,23,.1);margin:4px 0}
+.wtoast{position:absolute;right:12px;bottom:60px;width:364px;background:#f9f9f9;border-radius:8px;box-shadow:0 8px 16px rgba(0,0,0,.14),0 0 0 1px rgba(13,16,23,.1);padding:0 16px 16px;color:#1a1a1a;display:flex;flex-direction:column}
+.wtoast .hd{height:40px;display:flex;align-items:center;gap:8px;font-size:12px}
+.wtoast .hd .ib{width:28px;height:28px;display:grid;place-items:center;border-radius:4px;color:#5b6270}
+.ic{width:16px;height:16px;border-radius:4px;background:linear-gradient(165deg,#6f8dff 0%,#2f5bff 55%,#2448d8 100%);color:#ffffff;display:grid;place-items:center;flex:none}
+.wtoast .acts{display:flex;gap:8px;margin-top:16px}
+.wtoast .acts a{flex:1;height:32px;border-radius:4px;background:#fbfbfb;border:1px solid rgba(13,16,23,.1);border-bottom-color:rgba(13,16,23,.18);display:grid;place-items:center;font-size:13px;color:#1a1a1a;text-decoration:none}
+</style>
+</helmet>
+<div class="desk light" style="padding: 0; display: flex; min-height: 520px;">
+  <div class="scr" aria-label="The menu of the Readwyn icon">
+    <div class="wmenu" role="menu" aria-label="Readwyn menu" style="left: 200px;">
+      <div style="padding: 6px 16px 4px; display: flex; flex-direction: column; gap: 2px;"><span style="display: flex; align-items: center; gap: 7px; font-weight: 600;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #28c840;"></span>Readwyn server is running</span><span style="font-size: 12px; color: #5b6270; padding-left: 15px;">2 devices connected · 1 asks to connect</span></div>
+      <div class="wsep"></div>
+      <a class="wmi" href="WindowsLibrary.dc.html">Open Readwyn</a>
+      <a class="wmi hl" href="PairCode.dc.html">Pair a device…</a>
+      <a class="wmi" href="WindowsSettingsMacs.dc.html">Connected devices…</a>
+      <div class="wsep"></div>
+      <a class="wmi" href="WindowsSettingsMacs.dc.html">Turn off Readwyn server</a>
+      <span class="wmi">Don’t show this icon</span>
+    </div>
+    <div class="taskbar" role="toolbar" aria-label="Taskbar">
+      <span class="grow"></span>
+      <span class="tbi" aria-label="Show hidden icons"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#1a1a1a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10L8 5.5l4.5 4.5"/></svg></span>
+      <span class="tbi on" aria-label="Readwyn"><svg viewBox="16 4 32 53" width="10" height="16" aria-hidden="true"><path fill="#2f5bff" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <span class="tbi" aria-label="Network and volume"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round" d="M1.5 4.2a9.5 9.5 0 0 1 13 0M4 6.9a6 6 0 0 1 8 0M6.5 9.5a2.4 2.4 0 0 1 3 0"/></svg><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linejoin="round" d="M2 5h2.5L8 2v10L4.5 9H2z"/><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round" d="M10.5 4.5a3.5 3.5 0 0 1 0 5M12.5 2.8a6 6 0 0 1 0 8.4"/></svg></span>
+      <span class="tbi clock"><span>14:02</span><span>16/10/2026</span></span>
+    </div>
+  </div>
+
+  <div class="scr" aria-label="A request to connect">
+    <div class="wtoast" role="alert" aria-label="Notification">
+      <div class="hd">
+        <span class="ic"><svg viewBox="16 4 32 53" width="6" height="10" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+        <span>Readwyn</span>
+        <span class="grow"></span>
+        <span class="ib" aria-label="Settings for this notification"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="13" cy="8" r="1.1" fill="currentColor"/></svg></span>
+        <span class="ib" aria-label="Dismiss"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 20px;">
+        <b style="font-weight: 600;">Sid’s MacBook Air asks to connect</b>
+        <span style="color: #5b6270;">It gets the Read level. You can change it in Settings.</span>
+      </div>
+      <div class="acts"><a href="WindowsSettingsMacs.dc.html">Allow</a><a href="WindowsSettingsMacs.dc.html">Deny</a></div>
+    </div>
+    <div class="taskbar" role="toolbar" aria-label="Taskbar">
+      <span class="grow"></span>
+      <span class="tbi" aria-label="Show hidden icons"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#1a1a1a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10L8 5.5l4.5 4.5"/></svg></span>
+      <span class="tbi" aria-label="Readwyn"><svg viewBox="16 4 32 53" width="10" height="16" aria-hidden="true"><path fill="#2f5bff" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>
+      <span class="tbi" aria-label="Network and volume"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round" d="M1.5 4.2a9.5 9.5 0 0 1 13 0M4 6.9a6 6 0 0 1 8 0M6.5 9.5a2.4 2.4 0 0 1 3 0"/></svg><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linejoin="round" d="M2 5h2.5L8 2v10L4.5 9H2z"/><path fill="none" stroke="#1a1a1a" stroke-width="1.3" stroke-linecap="round" d="M10.5 4.5a3.5 3.5 0 0 1 0 5M12.5 2.8a6 6 0 0 1 0 8.4"/></svg></span>
+      <span class="tbi clock"><span>14:02</span><span>16/10/2026</span></span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":520}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

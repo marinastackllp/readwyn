@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Literata-Regular,Literata-Medium,Literata-Italic" />}}{% endblock fonts %}
+{% block head %}{{<head title={section.title} description={section.description} url={current_url} />}}{% endblock head %}
+{% block skip %}<a class="skip" href="#posts">Skip to the posts</a>{% endblock skip %}
+{% block main %}
+<section class="title-page blog-title" aria-labelledby="title">
+<p class="label crumbs"><a href="/">Readwyn</a></p>
+<h1 id="title">Blog</h1>
+<p class="lede">Guides to Readwyn, and how ebooks and <span class="nw">e-readers</span> work.</p>
+</section>
+
+{#- The filter (docs/website/site.md, "The blog"): a search field and one button for each tag. The
+   script at the end shows the posts that match and keeps the tag in the address
+   (/blog/?tag=kobo), so a tag on a post links here with its filter. Without the script,
+   the filter stays hidden and the index lists every post. -#}
+<div class="filter" id="filter" hidden>
+<label class="vh" for="q">Search titles and descriptions</label>
+<input class="search" id="q" type="search" placeholder="Search titles and descriptions" autocomplete="off" spellcheck="false">
+<details class="tags" id="tags">
+<summary>Tags</summary>
+<div class="chips" role="group" aria-label="Filter by tag">
+<button type="button" class="chip" data-tag="" aria-pressed="true">All <span class="n">{{ section.pages | length }}<span class="vh"> posts</span></span></button>
+{%- for tag in section.extra.tags %}
+{#- A set inside a for loop is local to the loop, so a counter that a loop changes needs
+    set_global, also for its first value inside an outer loop: with a local set before the
+    loop, the test after the loop reads the local value, and the index lists no topic. -#}
+{%- set_global n = 0 %}
+{%- for post in section.pages %}{% if tag.slug in post.extra.tags %}{% set_global n = n + 1 %}{% endif %}{% endfor %}
+{%- if n > 0 %}
+<button type="button" class="chip" data-tag="{{ tag.slug }}" aria-pressed="false">{{ tag.name }} <span class="n">{{ n }}<span class="vh"> posts</span></span></button>
+{%- endif %}
+{%- endfor %}
+</div>
+</details>
+<p class="count" id="count" aria-live="polite"></p>
+</div>
+
+<section class="blog-index" id="posts" aria-labelledby="posts-h">
+<h2 class="vh" id="posts-h">Posts</h2>
+{#- The posts by the day that they went live, the newest day first. In each day, the
+   posts by topic in the order of extra.topics, and in each topic by extra.order
+   (docs/website/site.md, "The blog"). The id of a group is <topic>-<day>: the breadcrumb of a
+   post links to the group of its own day. section.pages comes newest first (sort_by =
+   "date"), so a day starts where the day of a post changes. -#}
+{%- set_global last = "" %}
+{%- for first in section.pages %}
+{%- set day = first.date | date(format="%Y-%m-%d") %}
+{%- if day != last %}
+{%- set_global last = day %}
+<section class="day" id="d{{ day }}" aria-labelledby="d{{ day }}-h">
+<h3 class="day-h" id="d{{ day }}-h"><time datetime="{{ day }}">{{ day | date(format="%-d %B %Y") }}</time></h3>
+{%- for topic in section.extra.topics %}
+{%- set_global n = 0 %}
+{%- for post in section.pages %}{% if post.extra.topic == topic.slug and post.date | date(format="%Y-%m-%d") == day %}{% set_global n = n + 1 %}{% endif %}{% endfor %}
+{%- if n > 0 %}
+<section class="topic" id="{{ topic.slug }}-{{ day }}" aria-labelledby="{{ topic.slug }}-{{ day }}-h">
+<h4 class="topic-h" id="{{ topic.slug }}-{{ day }}-h">{{ topic.name }}</h4>
+<ul class="entries">
+{%- for post in section.pages | sort(attribute="extra.order") %}{% if post.extra.topic == topic.slug and post.date | date(format="%Y-%m-%d") == day %}
+{%- set_global text = post.title ~ " " ~ post.description %}
+{%- for tag in section.extra.tags %}{% if tag.slug in post.extra.tags %}{% set_global text = text ~ " " ~ tag.name %}{% endif %}{% endfor %}
+<li class="entry" data-tags="{{ post.extra.tags | join(sep=" ") }}" data-text="{{ text | lower }}">
+<a href="{{ post.path }}">
+<span class="entry-t">{{ post.title }}</span>
+<span class="entry-d">{{ post.description }}</span>
+<span class="entry-m">{{ post.reading_time }} min read</span>
+</a>
+</li>
+{%- endif %}{% endfor %}
+</ul>
+</section>
+{%- endif %}
+{%- endfor %}
+</section>
+{%- endif %}
+{%- endfor %}
+<p class="none" id="none" hidden>No post matches. <button type="button" class="linkish" id="reset">Show all posts</button></p>
+<p class="feeds"><a href="/blog/atom.xml">Atom feed</a> · <a href="/blog/latest.json">JSON Feed</a></p>
+</section>
+<script>
+(() => {
+  const filter = document.getElementById("filter"), q = document.getElementById("q");
+  const details = document.getElementById("tags"), count = document.getElementById("count");
+  const none = document.getElementById("none"), chips = [...filter.querySelectorAll(".chip")];
+  const topics = [...document.querySelectorAll(".topic")];
+  const days = [...document.querySelectorAll(".day")];
+  const names = new Set(chips.map(c => c.dataset.tag));
+  let tag = new URLSearchParams(location.search).get("tag") || "";
+  if (!names.has(tag)) tag = "";
+  filter.hidden = false;
+  if (tag) details.open = true;
+
+  function apply() {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const t of topics) {
+      let here = 0;
+      for (const e of t.querySelectorAll(".entry")) {
+        const ok = (!tag || e.dataset.tags.split(" ").includes(tag)) &&
+          words.every(w => e.dataset.text.includes(w));
+        e.hidden = !ok;
+        if (ok) here++;
+      }
+      t.hidden = here === 0;
+      shown += here;
+    }
+    for (const d of days) d.hidden = !d.querySelector(".topic:not([hidden])");
+    for (const c of chips) c.setAttribute("aria-pressed", String(c.dataset.tag === tag));
+    count.textContent = shown === 1 ? "1 post" : shown + " posts";
+    none.hidden = shown > 0;
+  }
+
+  function keep() {
+    const u = new URL(location.href);
+    if (tag) u.searchParams.set("tag", tag); else u.searchParams.delete("tag");
+    history.replaceState(null, "", u);
+  }
+
+  for (const c of chips) c.addEventListener("click", () => {
+    tag = c.dataset.tag === tag ? "" : c.dataset.tag;
+    keep();
+    apply();
+  });
+  q.addEventListener("input", apply);
+  document.getElementById("reset").addEventListener("click", () => {
+    tag = ""; q.value = ""; keep(); apply();
+  });
+  apply();
+})();
+</script>
+{% endblock main %}

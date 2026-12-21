@@ -1,0 +1,36 @@
+[package]
+name = "ryn-stats"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The doors of the tests of `ryn-core`: the private state of the kept facts that a test of
+# `Core` reads (`doors`). Only a [dev-dependencies] table turns it on (`tools/repo-rules`).
+test-support = []
+
+[dependencies]
+ryn-api.workspace = true
+# The grid thumbnails of the books of a card (`covers::add_thumbnails`).
+ryn-covers.workspace = true
+# The folders and the settings of the app, the store of a library, the time zones, and `Host`
+# (`StatsHost`).
+ryn-host.workspace = true
+# The primary genre of a book (`ryn_library3d::genre::Classifier`).
+ryn-library3d.workspace = true
+# The rows of the reading stats of a library.
+ryn-store.workspace = true
+# The locks of the kept facts, genres, and labels.
+parking_lot.workspace = true
+
+[dev-dependencies]
+# The clock of the tests (`ryn_store::StepClock`).
+ryn-store = { workspace = true, features = ["test-support"] }
+# The host of the tests: a temporary folder of the app and libraries with real stores (`TestHost`).
+ryn-host = { workspace = true, features = ["test-support"] }
+# The CPU time of a test with a time budget (`ryn_test_rules::cpu`).
+ryn-test-rules.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+{
+  "Books": [
+    "corpus/source-epubs/alices-adventures-in-wonderland-rackham-pg28885.epub",
+    "corpus/source-epubs/meditations-pg2680.epub",
+    "corpus/source-epubs/leaves-of-grass-pg1322.epub",
+    "corpus/source-epubs/the-wealth-of-nations-pg3300.epub",
+    "corpus/source-epubs/complete-works-of-shakespeare-pg100.epub",
+    "corpus/source-epubs/ponniyin-selvan-iaponniyinselvan202209.epub",
+    "corpus/epub2.0/great-expectations-pg1400wb20090325.epub",
+    "corpus/epub2.0/pride-and-prejudice-pg1342wb20090324.epub",
+    "corpus/epub2.0/grimms-fairy-tales-pg2591wb20090324.epub",
+    "corpus/epub2.0/walden-pg205wb20090324.epub",
+    "corpus/azw3/dracula-pg345.azw3",
+    "corpus/azw3/jane-eyre-pg1260.azw3",
+    "corpus/azw3/moby-dick-pg2701.azw3",
+    "corpus/mobi6/emma-pg158.mobi",
+    "corpus/mobi6/the-wonderful-wizard-of-oz-pg55.mobi",
+    "corpus/pdf/relativity-pg36114.pdf",
+    "corpus/pdf/the-first-six-books-of-the-elements-of-euclid-pg21076.pdf",
+    "corpus/pdf/rip-van-winkle-pg27552.pdf"
+  ],
+  "Downloads": [
+    "corpus/comics/the-lantern-keeper-1.cbz",
+    "corpus/comics/night-train-to-kyoto-1.cb7",
+    "corpus/comics/harbour-sketches.cbt",
+    "corpus/pdf/the-logic-of-chance-pg57359.pdf"
+  ]
+}

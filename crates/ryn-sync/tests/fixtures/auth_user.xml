@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GoodreadsResponse>
+  <Request>
+    <authentication>true</authentication>
+    <key><![CDATA[test-key]]></key>
+    <method><![CDATA[api_auth_user]]></method>
+  </Request>
+  <user id="4242">
+    <name>Test Reader</name>
+    <link><![CDATA[https://www.goodreads.com/user/show/4242-test-reader?utm_medium=api]]></link>
+  </user>
+</GoodreadsResponse>

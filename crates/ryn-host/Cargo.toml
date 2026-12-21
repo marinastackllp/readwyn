@@ -1,0 +1,69 @@
+[package]
+name = "ryn-host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The doors of the tests of other crates: `Settings::save` without the lock of the settings, and
+# `TestHost`. Only a [dev-dependencies] table turns it on (`tools/repo-rules`).
+test-support = ["dep:tempfile", "dep:ryn-test-rules", "ryn-test-rules/deadlock"]
+
+[dependencies]
+log.workspace = true
+ryn-api.workspace = true
+# The conversion of a book file to EPUB 3 (`convert`).
+ryn-convert.workspace = true
+# The probe of a fault of an e-reader (`fault_probe`).
+ryn-device.workspace = true
+# The embedded metadata of a book file that the automatic voice reads (`voice`).
+ryn-formats.workspace = true
+# The rules of the variety of English of the automatic voice (`voice`).
+ryn-speech.workspace = true
+ryn-text.workspace = true
+ryn-http.workspace = true
+ryn-parse.workspace = true
+ryn-store.workspace = true
+# The locks of the downloads and of the settings.
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The SHA-256 of the files of a download (`downloads`).
+sha2.workspace = true
+hex.workspace = true
+# The fold of a shelf name to one Unicode form (`reading::check_shelf_name`).
+unicode-normalization.workspace = true
+# The temporary folder and the check for deadlocks of `TestHost` (the feature `test-support`).
+tempfile = { workspace = true, optional = true }
+ryn-test-rules = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The time zones of the system (`zone`).
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSDate", "NSString", "NSTimeZone"] }
+
+[target.'cfg(windows)'.dependencies]
+# The Known Folders (`known_folders`).
+windows = { workspace = true, features = ["Win32_System_Com", "Win32_UI_Shell"] }
+# The time zones of the time zone database that jiff bundles (`zone`).
+jiff.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The time zones of the system time zone database, `/usr/share/zoneinfo` (`zone`).
+jiff.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+# The user of the process: root writes into a folder without permission (`fault_probe_tests.rs`).
+libc.workspace = true
+
+[dev-dependencies]
+# The SHA-256 of the files of a test download.
+ryn-hash.workspace = true
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
+# and the check for deadlocks that `TestHost` starts.
+ryn-test-rules = { workspace = true, features = ["deadlock"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,1197 @@
+#!/usr/bin/env bash
+# Runs Readwyn inside a tart VM, isolated from the host desktop.
+#
+# The host builds; the guest runs. Screen capture and input go through the VNC server of
+# the hypervisor, so nothing reaches the host desktop. See docs/platforms/vm-macos.md.
+# Bash reads this script while it runs: an edit of the script during a run breaks that run.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The VM `readwyn-vm` is a pool of one slot. If the lease tool `dc-lease` is on the PATH, this
+# script runs again under the lease of the slot, for this checkout (AGENTS.md, "Use of the
+# VMs"). `dc-lease` sets DC_LEASE_READWYN_MACOS, so the second run goes on. A READWYN_VM that
+# names another VM (the second VM of the server checks) runs without a lease.
+if [[ $# -gt 0 && -z "${DC_LEASE_READWYN_MACOS:-}" ]] && command -v dc-lease >/dev/null; then
+    exec dc-lease run readwyn-macos --repo "$REPO" -- "$0" "$@"
+fi
+VM="${READWYN_VM:-readwyn-vm}"
+IMAGE="ghcr.io/cirruslabs/macos-tahoe-xcode:latest"
+# Each VM has its own state folder: its tart log, VNC endpoint, and work files. The
+# Readwyn server checks run two VMs at once (READWYN_VM=readwyn-vm-b for Mac B).
+if [[ "$VM" == readwyn-vm ]]; then
+    STATE="${TMPDIR:-/tmp}/readwyn-vm"
+else
+    STATE="${TMPDIR:-/tmp}/readwyn-vm-$VM"
+fi
+# The memory of the VM in MB, set by `setup` and `memory`.
+MEMORY="${READWYN_VM_MEMORY:-8192}"
+LOG="$STATE/tart-run.log"
+PERF_HOME="${PERF_HOME:-/Users/admin/readwyn-perf}"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+mkdir -p "$STATE"
+
+guest() { tart exec "$VM" bash -lc "$1"; }
+
+# The folder of the private files of Readwyn on this Mac (docs/build-and-test.md, "The
+# private files"): the test books of corpus/ are there, not in the checkout. The fetch
+# brings the files of the commit that this checkout needs, if this Mac does not hold them.
+private_files() {
+    "$REPO/tools/private-files" fetch ||
+        { echo "tools/readwyn-vm: the test books of corpus/ are private files, and the fetch failed" >&2; exit 1; }
+}
+
+as_user() { guest "launchctl asuser \$(id -u admin) $1"; }
+
+# The keychain of a process is under $HOME/Library/Keychains. An app started with another
+# HOME (for example a test library home of tools/make-library) has no default keychain,
+# and every keychain call fails. Each HOME=PATH among the arguments gets a link to the
+# keychains of the guest user, unless it has its own.
+link_keychains() {
+    local setting home
+    for setting in "$@"; do
+        [[ "$setting" == HOME=* ]] || continue
+        home="${setting#HOME=}"
+        guest "h='$home'; [[ -e \"\$h/Library/Keychains\" || \"\$h\" -ef \"\$HOME\" ]] || { mkdir -p \"\$h/Library\" && ln -s \"\$HOME/Library/Keychains\" \"\$h/Library/Keychains\"; }"
+    done
+}
+
+# The VNC server and password of the VM, for ryn-vnc: "127.0.0.1:PORT PASSWORD".
+vnc_endpoint() {
+    local pw port
+    pw=$(grep -o 'vnc://:[^@]*@' "$LOG" | tail -1 | sed 's|vnc://:||; s|@||')
+    port=$(grep -o '127.0.0.1:[0-9]*' "$LOG" | tail -1 | cut -d: -f2)
+    [[ -n "$pw" && -n "$port" ]] || { echo "no VNC endpoint; run: tools/readwyn-vm up" >&2; exit 1; }
+    echo "127.0.0.1:$port $pw"
+}
+
+# Builds the VNC client (tools/vnc) once for each run of this script and sets VNC_CLIENT.
+vnc_client() {
+    [[ -n "${VNC_CLIENT:-}" ]] && return
+    (cd "$REPO" && cargo build -q --release -p ryn-vnc) >"$STATE/vnc-build.log" 2>&1 ||
+        { tail -20 "$STATE/vnc-build.log" >&2; exit 1; }
+    VNC_CLIENT="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-vnc"
+}
+
+# Builds `ryn-test-log` (tools/test-rules), the rule that reads the log of a test binary.
+test_log_tool() {
+    [[ -n "${TEST_LOG:-}" ]] && return
+    (cd "$REPO" && cargo build -q --release -p ryn-test-rules) >"$STATE/test-log-build.log" 2>&1 ||
+        { tail -20 "$STATE/test-log-build.log" >&2; exit 1; }
+    TEST_LOG="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-test-log"
+}
+
+HOLD_SOCKET="$STATE/vnc.sock"
+held() { [[ -S "$HOLD_SOCKET" && -f "$STATE/vnc-hold.pid" ]] && kill -0 "$(cat "$STATE/vnc-hold.pid")" 2>/dev/null; }
+
+# Runs ryn-vnc actions over the held connection, if `hold` keeps one, or over a new
+# connection. A new VNC connection can stop the VM (docs/platforms/vm-macos.md, "VNC crashes"), so one
+# call should hold several actions, and each new connection waits a little after it ends.
+vnc() {
+    vnc_client
+    local server pw endpoint answer status=0
+    if held; then
+        answer=$(timeout 600 "$VNC_CLIENT" send "$HOLD_SOCKET" "$@") || { echo "$answer" >&2; return 1; }
+        return 0
+    fi
+    endpoint=$(vnc_endpoint) || exit 1
+    read -r server pw <<<"$endpoint"
+    timeout 90 "$VNC_CLIENT" do "$server" "$pw" "$@" || status=$?
+    sleep 2
+    return $status
+}
+
+push() {
+    local source="$1" target="$2"
+    # A new file, not an overwrite: macOS kills a binary whose file changed in place
+    # under a cached code signature.
+    <"$source" tart exec -i "$VM" bash -lc "cat > '$target.new' && chmod +x '$target.new' && mv -f '$target.new' '$target'"
+    local host_sum guest_sum
+    host_sum=$(shasum -a 256 "$source" | cut -d' ' -f1)
+    guest_sum=$(guest "shasum -a 256 '$target' | cut -d' ' -f1" | tr -d '\r' | tail -1)
+    [[ "$host_sum" == "$guest_sum" ]] || { echo "copy mismatch for $target: $host_sum != $guest_sum" >&2; exit 1; }
+}
+
+# Builds Readwyn.app (tools/make-app; --debug unless the arguments have --release) and
+# installs it in the guest at /Applications/Readwyn.app, in the Dock. With --release --knobs,
+# tools/make-app builds into target/dist-knobs/ and prints that bundle.
+install_app() {
+    local args=() arg debug=--debug
+    for arg in "$@"; do
+        if [[ "$arg" == --release ]]; then debug=""; else args+=("$arg"); fi
+    done
+    [[ -n "$debug" ]] && args+=("$debug")
+    local bundle
+    bundle=$("$REPO/tools/make-app" ${args[@]+"${args[@]}"} 2>"$STATE/make-app.log") || { tail -20 "$STATE/make-app.log" >&2; exit 1; }
+    tar -C "$(dirname "$bundle")" -cf "$STATE/Readwyn.app.tar" Readwyn.app
+    guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+    push "$STATE/Readwyn.app.tar" /tmp/Readwyn.app.tar
+    guest 'rm -rf /Applications/Readwyn.app && tar -C /Applications -xf /tmp/Readwyn.app.tar && codesign --verify --deep --strict /Applications/Readwyn.app && echo "signature valid"'
+    guest 'while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done'
+    guest "defaults read com.apple.dock persistent-apps 2>/dev/null | grep -q /Applications/Readwyn.app/ || defaults write com.apple.dock persistent-apps -array-add '<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>file:///Applications/Readwyn.app/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>'"
+    # A new Dock loads the plug-in of every app that it keeps.
+    as_user "killall Dock" >/dev/null 2>&1 || true
+    echo "installed /Applications/Readwyn.app"
+}
+
+# The test homes of the 3D library in the guest: one home folder for each size, with the
+# library "<size> books" (see `3d-libraries`).
+L3D_HOME="${L3D_HOME:-/Users/admin/l3d}"
+
+# Plays a recorded run of the 3D library in the installed app (docs/library/3d.md,
+# "Recorded runs"): RUN SIZE OUT [VAR=VALUE...]. The app enters the 3D library of the
+# library of SIZE books, plays the run when the light is ready, writes OUT in the guest,
+# and quits. The app log goes to /tmp/readwyn.log. The binary starts without LaunchServices:
+# it gets the LSEnvironment of macos/Info.plist (MallocLargeCache=0) here.
+play_3d_run() {
+    local run="$1" size="$2" out="$3"
+    shift 3
+    local home="$L3D_HOME-$size" extra=""
+    local setting
+    for setting in "$@"; do extra+=" $(printf '%q' "$setting")"; done
+    link_keychains "HOME=$home"
+    guest 'pkill -x readwyn || true; sleep 1'
+    guest "rm -f '$out'; launchctl asuser \$(id -u admin) env MallocLargeCache=0 HOME='$home' READWYN_3D_LIBRARY='$size books' READWYN_3D_RUN='/Users/admin/l3d-runs/$run.run' READWYN_3D_RUN_OUT='$out' READWYN_LIBRARY3D_ASSETS=/Users/admin/l3d-assets$extra /Applications/Readwyn.app/Contents/MacOS/readwyn >/tmp/readwyn.log 2>&1 &"
+    # A run ends with the app; the long session takes its minutes.
+    local waited=0
+    sleep 5
+    while guest 'pgrep -x readwyn >/dev/null'; do
+        sleep 10
+        waited=$((waited + 10))
+        if [[ $waited -gt ${RUN_TIMEOUT:-3600} ]]; then
+            echo "the run $run ($size books) did not end" >&2
+            guest 'pkill -x readwyn || true'
+            break
+        fi
+    done
+}
+
+# The materials of the 3D library for the runs (docs/library/3d.md, "Assets"): the app carries
+# none, so the runs read the macOS set of `render -- publish` (made into
+# target/library3d-publish/ if it is not there) from /Users/admin/l3d-assets of the guest.
+push_l3d_assets() {
+    local set
+    set="$REPO/target/library3d-publish/sets/macos"
+    if [[ ! -d "$set" ]]; then
+        (cd "$REPO" && cargo run --release -q -p ryn-scene3d --example render -- publish "$REPO/target/library3d-publish" >&2)
+    fi
+    tar -C "$set" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /Users/admin/l3d-assets && mkdir -p /Users/admin/l3d-assets && tar -C /Users/admin/l3d-assets -xf -'
+}
+
+# Prints the path of a built test or binary target from cargo's JSON messages.
+executable() {
+    jq -rR --arg name "$1" 'fromjson? | select(.target.name? == $name and .executable) | .executable' | tail -1
+}
+
+running() { tart list | grep -q "^local  *$VM .*running"; }
+
+# Starts the VM unless it runs. Extra arguments go to `tart run`, for example disks.
+start_vm() {
+    if running; then
+        echo "already running"
+    else
+        # RYN_VM_LIBRARY shares a calibre library folder read-only with the guest, at
+        # "/Volumes/My Shared Files/calibre-library".
+        local share=()
+        if [[ -n "${RYN_VM_LIBRARY:-}" ]]; then
+            [[ -d "$RYN_VM_LIBRARY" ]] || { echo "no folder at $RYN_VM_LIBRARY" >&2; exit 1; }
+            share=("--dir=calibre-library:$RYN_VM_LIBRARY:ro")
+        fi
+        # READWYN_VM_NET holds extra network options of `tart run`. The default shared
+        # network isolates the VMs from each other; the Readwyn server checks need
+        # Mac B to reach Mac A, for example with
+        # READWYN_VM_NET=--net-softnet-allow=192.168.64.0/24.
+        local net=()
+        [[ -n "${READWYN_VM_NET:-}" ]] && net=("$READWYN_VM_NET")
+        # The guest plays no sound on the speakers of the host (VoiceOver, Listen, the cues):
+        # --no-audio, unless READWYN_VM_AUDIO=1 asks for a check of the sound.
+        local audio=(--no-audio)
+        [[ "${READWYN_VM_AUDIO:-}" == 1 ]] && audio=()
+        nohup tart run "$VM" --no-graphics --vnc-experimental ${audio[@]+"${audio[@]}"} ${share[@]+"${share[@]}"} ${net[@]+"${net[@]}"} "$@" >"$LOG" 2>&1 &
+        for _ in $(seq 1 100); do
+            sleep 3
+            tart exec "$VM" true 2>/dev/null && break
+        done
+        tart exec "$VM" true
+    fi
+    # tart set --display does not change the guest resolution; displayplacer does.
+    if guest 'command -v displayplacer' >/dev/null 2>&1; then
+        id=$(as_user "\$(command -v displayplacer) list" 2>/dev/null | grep -m1 'Persistent screen id:' | sed 's/.*: //' | tr -d '\r')
+        [[ -n "$id" ]] && as_user "\$(command -v displayplacer) 'id:$id res:1600x1200 hz:60 color_depth:7 origin:(0,0) degree:0'" >/dev/null 2>&1 || true
+    fi
+    # macOS shows banners (Tips, background activity) over the top right of the screen.
+    # Delete them, so they do not cover the app in captures.
+    # The Dock covers the bottom of the window; hide it.
+    as_user "defaults write com.apple.dock autohide -bool true" >/dev/null 2>&1 || true
+    as_user "killall Dock" >/dev/null 2>&1 || true
+    guest 'D="$HOME/Library/Group Containers/group.com.apple.usernoted/db2"; [[ -f "$D/db" ]] && sqlite3 "$D/db" "DELETE FROM record;"; killall usernoted NotificationCenter 2>/dev/null; true' >/dev/null 2>&1 || true
+    echo "up"
+}
+
+case "${1:-}" in
+setup)
+    tart list | grep -q "^local  *$VM " || tart clone "$IMAGE" "$VM"
+    tart set "$VM" --cpu 4 --memory "$MEMORY"
+    "$0" up
+    guest 'command -v displayplacer >/dev/null || brew install displayplacer'
+    ;;
+up)
+    start_vm
+    ;;
+memory)
+    # Sets the memory of the stopped VM: `READWYN_VM_MEMORY=6144 readwyn-vm memory`.
+    running && { echo "stop the VM first: readwyn-vm down" >&2; exit 1; }
+    tart set "$VM" --memory "$MEMORY"
+    ;;
+ip)
+    tart ip "$VM"
+    ;;
+relay)
+    # Makes PORT of the VM reachable from the other VMs at the host address of the tart
+    # network (tools/vm-relay, ryn-vm-relay), because the shared network isolates the
+    # VMs. Prints the address that the other VMs use. `relay stop` ends it.
+    port="${2:?usage: readwyn-vm relay PORT|stop}"
+    if [[ -f "$STATE/relay.pid" ]]; then
+        kill "$(cat "$STATE/relay.pid")" 2>/dev/null || true
+        rm -f "$STATE/relay.pid"
+    fi
+    [[ "$port" == stop ]] && { echo "relay stopped"; exit 0; }
+    (cd "$REPO" && cargo build -q --release -p ryn-vm-relay)
+    vm_ip=$(tart ip "$VM")
+    host_ip=$(ifconfig bridge100 | awk '/inet / {print $2}')
+    [[ -n "$host_ip" ]] || { echo "no bridge100 address" >&2; exit 1; }
+    nohup "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-vm-relay" "$host_ip" "$port" "$vm_ip" "$port" >"$STATE/relay.log" 2>&1 &
+    echo $! >"$STATE/relay.pid"
+    sleep 1
+    echo "$host_ip:$port"
+    ;;
+kobo)
+    # Restarts the VM with raw Kobo disk images attached as disks, so the guest mounts
+    # them as it mounts a plugged-in device. Each image is attached as an APFS clone in
+    # the state folder: the original is never written, and every run starts fresh.
+    shift
+    [[ $# -ge 1 ]] || { echo "usage: readwyn-vm kobo IMAGE [IMAGE...]" >&2; exit 2; }
+    disks=()
+    for image in "$@"; do
+        [[ -f "$image" ]] || { echo "no image at $image" >&2; exit 1; }
+        work="$STATE/kobo-disk-${#disks[@]}.img"
+        rm -f "$work"
+        cp -c "$image" "$work" 2>/dev/null || cp "$image" "$work"
+        chmod u+w "$work"
+        disks+=("--disk=$work")
+    done
+    if running; then
+        guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+        tart stop "$VM" >/dev/null
+    fi
+    start_vm "${disks[@]}"
+    # The guest disk daemon mounts the FAT volume like a USB device.
+    for _ in $(seq 1 20); do
+        mounted=$(guest 'ls -d /Volumes/*/.kobo/KoboReader.sqlite 2>/dev/null' | tr -d '\r')
+        [[ -n "$mounted" ]] && break
+        sleep 2
+    done
+    [[ -n "$mounted" ]] || { echo "the guest mounted no Kobo volume" >&2; guest 'diskutil list external' >&2; exit 1; }
+    # The automatic check at attach time sometimes fails although the volume is clean
+    # (fsck_msdos -n passes). macOS then mounts it read-only and shows a dialog. Mount
+    # it again read-write and close the dialog.
+    guest 'for v in /Volumes/*/.kobo/KoboReader.sqlite; do
+        volume="${v%/.kobo/KoboReader.sqlite}"
+        if mount | grep -F " on $volume (" | grep -q read-only; then
+            device=$(mount | grep -F " on $volume (" | cut -d" " -f1)
+            diskutil unmount "$volume" >/dev/null && diskutil mount "$device" >/dev/null
+        fi
+    done; killall UserNotificationCenter 2>/dev/null; true' || true
+    echo "$mounted" | sed 's|/.kobo/KoboReader.sqlite||'
+    guest 'mount | grep " on /Volumes/"' || true
+    ;;
+kindle)
+    # As `kobo`, for raw Kindle disk images (`~/kindle/kindle.img`): each image is attached
+    # as an APFS clone, so the original is never written and every run starts fresh. A
+    # Kindle volume has `documents/` and `system/`.
+    shift
+    [[ $# -ge 1 ]] || { echo "usage: readwyn-vm kindle IMAGE [IMAGE...]" >&2; exit 2; }
+    disks=()
+    for image in "$@"; do
+        [[ -f "$image" ]] || { echo "no image at $image" >&2; exit 1; }
+        work="$STATE/kindle-disk-${#disks[@]}.img"
+        rm -f "$work"
+        cp -c "$image" "$work" 2>/dev/null || cp "$image" "$work"
+        chmod u+w "$work"
+        disks+=("--disk=$work")
+    done
+    if running; then
+        guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+        tart stop "$VM" >/dev/null
+    fi
+    start_vm "${disks[@]}"
+    for _ in $(seq 1 20); do
+        mounted=$(guest 'for v in /Volumes/*; do [[ -d "$v/documents" && -d "$v/system" && ! -e "$v/.kobo" ]] && echo "$v"; done; true' | tr -d '\r')
+        [[ -n "$mounted" ]] && break
+        sleep 2
+    done
+    [[ -n "$mounted" ]] || { echo "the guest mounted no Kindle volume" >&2; guest 'diskutil list external' >&2; exit 1; }
+    # As for a Kobo: a volume that macOS mounted read-only after its check is mounted
+    # again read-write.
+    guest 'for volume in /Volumes/*; do
+        [[ -d "$volume/documents" && -d "$volume/system" ]] || continue
+        if mount | grep -F " on $volume (" | grep -q read-only; then
+            device=$(mount | grep -F " on $volume (" | cut -d" " -f1)
+            diskutil unmount "$volume" >/dev/null && diskutil mount "$device" >/dev/null
+        fi
+    done; killall UserNotificationCenter 2>/dev/null; true' || true
+    echo "$mounted"
+    guest 'mount | grep " on /Volumes/"' || true
+    ;;
+kobo-image)
+    # Builds the synthetic Kobo image: a 64 MB MBR disk with one FAT32 volume named
+    # KOBOeReader that holds `ryn-make-fixtures --kobo`. Attach it with `kobo IMAGE`.
+    out="${2:-$STATE/synthetic-kobo.img}"
+    (cd "$REPO" && cargo build -p ryn-fixtures 2>&1 | tail -1)
+    work="$STATE/kobo-image-work"
+    rm -rf "$work" && mkdir -p "$work"
+    hdiutil create -size 64m -fs "MS-DOS FAT32" -volname KOBOeReader -layout MBRSPUD -type UDIF "$work/kobo.dmg" >/dev/null
+    mount=$(hdiutil attach -nobrowse "$work/kobo.dmg" | awk -F'\t' '/Volumes/ {print $NF}' | tail -1)
+    [[ -d "$mount" ]] || { echo "the image did not mount" >&2; exit 1; }
+    "$REPO/target/debug/ryn-make-fixtures" --kobo "$mount"
+    hdiutil detach "$mount" >/dev/null
+    hdiutil convert "$work/kobo.dmg" -format UDTO -o "$work/kobo" >/dev/null
+    mv -f "$work/kobo.cdr" "$out"
+    rm -rf "$work"
+    echo "$out"
+    ;;
+deploy)
+    (cd "$REPO" && cargo build -p ryn-app -p ryn-fixtures -p ryn-client --bin readwyn --bin ryn-make-fixtures --bin ryn-check 2>&1 | tail -1)
+    guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+    push "$REPO/target/debug/readwyn" /tmp/readwyn
+    push "$REPO/target/debug/ryn-make-fixtures" /tmp/ryn-make-fixtures
+    push "$REPO/target/debug/ryn-check" /tmp/ryn-check
+    # An ad-hoc signature in the guest. Each re-sign changes the code directory hash,
+    # so Keychain items of the old binary become unreadable; delete them.
+    guest 'codesign -f -s - /tmp/readwyn >/dev/null 2>&1; codesign -f -s - /tmp/ryn-check >/dev/null 2>&1; codesign -v /tmp/readwyn && codesign -v /tmp/ryn-check && echo "signature valid"'
+    # One call deletes one item; delete them all.
+    guest 'while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done'
+    ;;
+app)
+    # Builds Readwyn.app on the host (tools/make-app --debug), installs it in the guest at
+    # /Applications/Readwyn.app, and keeps it in the Dock. The Dock then loads the Dock
+    # tile plug-in of the app. The bundle goes in as one tar file, checked by checksum.
+    # `app --sandbox` installs the Mac App Store build (the App Sandbox); `app --release`
+    # the release build, which reads no developer knob; `app --release --knobs` the release
+    # build that reads them (docs/build-and-test.md, "The developer knobs").
+    shift
+    install_app "$@"
+    ;;
+run-app)
+    # Starts /Applications/Readwyn.app (see `app`) as the logged-in user. Extra arguments
+    # are environment settings for the app, as for `run`, for example HOME=PATH.
+    shift
+    link_keychains "$@"
+    envs=""
+    for setting in "$@"; do envs+=" --env $(printf '%q' "$setting")"; done
+    guest 'pkill -x readwyn || true'
+    sleep 1
+    as_user "open$envs /Applications/Readwyn.app"
+    sleep 6
+    guest 'pgrep -x readwyn >/dev/null && echo RUNNING || exit 1'
+    ;;
+library)
+    # Puts the shared calibre library (RYN_VM_LIBRARY at start) at the guest default
+    # location as a link, so "Import default library" reads it from the read-only share.
+    guest 'rm -rf "$HOME/Calibre Library"; ln -s "/Volumes/My Shared Files/calibre-library" "$HOME/Calibre Library"; ls "$HOME/Calibre Library/metadata.db"'
+    ;;
+fixtures)
+    guest 'rm -rf "$HOME/Calibre Library"; /tmp/ryn-make-fixtures "$HOME/Calibre Library"'
+    ;;
+reset)
+    guest 'pkill -x readwyn || true; rm -rf "$HOME/Library/Application Support/readwyn" "$HOME/Library/Caches/readwyn"'
+    ;;
+run)
+    # Extra arguments are environment settings for the app, for example the knob
+    # RYN_PAGE_TURN_MS=8000 to slow the page turns down for a capture (the debug build of
+    # `deploy` reads the knobs), or HOME=PATH for the libraries of another home folder.
+    shift
+    link_keychains "$@"
+    guest 'pkill -x readwyn || true'
+    sleep 1
+    guest "launchctl asuser \$(id -u admin) env MallocLargeCache=0 $* /tmp/readwyn >/tmp/readwyn.log 2>&1 &"
+    sleep 6
+    guest 'pgrep -x readwyn >/dev/null && echo RUNNING || { tail -20 /tmp/readwyn.log; exit 1; }'
+    ;;
+test)
+    # The window-opening tests. They never run on the host. Each binary runs with
+    # RYN_REQUIRE_ALL=1, so a test that skips fails. `ryn-test-log target` judges each log:
+    # EXIT:0, a result line of libtest with at least 1 passed test, and no skip line
+    # (docs/build-and-test.md, "Checks that ran nothing"). The test windows of
+    # crates/ryn-ui/tests/window.rs and capture.rs share one VM desktop: a Readwyn that runs
+    # from an earlier check covers the capture, so stop it first (`tart exec readwyn-vm
+    # pkill -x readwyn`).
+    test_log_tool
+    status=0
+    for target in window; do
+        binary=$(cd "$REPO" && cargo test -p ryn-ui --test "$target" --no-run --message-format=json 2>/dev/null | executable "$target")
+        [[ -n "$binary" ]] || { echo "no test binary for $target" >&2; exit 1; }
+        push "$binary" /tmp/ryn-test-$target
+        echo "--- $target"
+        guest "launchctl asuser \$(id -u admin) env RYN_WINDOW_TESTS=1 RYN_REQUIRE_ALL=1 /tmp/ryn-test-$target 2>&1; echo EXIT:\$?" |
+            tr -d '\r' | tee "$STATE/test-$target.log"
+        "$TEST_LOG" target "$STATE/test-$target.log" || status=1
+    done
+    # The defect of the Metal driver of the VM. On a real GPU these tests skip, and
+    # RYN_REQUIRE_ALL turns the skip into a failure.
+    binary=$(cd "$REPO" && cargo test -p ryn-render3d --test frame_commands --no-run --message-format=json 2>/dev/null | executable frame_commands)
+    [[ -n "$binary" ]] || { echo "no test binary for frame_commands" >&2; exit 1; }
+    push "$binary" /tmp/ryn-test-frame-commands
+    echo "--- frame_commands"
+    guest "launchctl asuser \$(id -u admin) env RYN_REQUIRE_ALL=1 /tmp/ryn-test-frame-commands 2>&1; echo EXIT:\$?" |
+        tr -d '\r' | tee "$STATE/test-frame-commands.log"
+    "$TEST_LOG" target "$STATE/test-frame-commands.log" || status=1
+    if [[ $status -eq 0 ]]; then echo "guest tests passed"; else echo "guest tests failed" >&2; exit 1; fi
+    ;;
+capture)
+    # Shows each screen in each theme over the sample data of the design previews
+    # (crates/ryn-ui/tests/capture.rs), captures it, and crops the window content to
+    # OUT/<theme>-<screen>.png. The covers of the sample books are in the binary
+    # (design/quire/covers/, crates/ryn-ui/tests/capture/covers.rs). RYN_COMIC_PAGES names
+    # a host folder with the page images of the comic screens, one folder for each comic
+    # (lantern, kyoto, broken: the pages of corpus/comics/ of the private files). THEMES
+    # and SCREENS narrow the set.
+    # `ryn-vnc capture` (tools/vnc) captures every screen over one VNC connection. If
+    # the connection stops the VM, the VM starts again and the capture goes on.
+    out="${2:-$STATE/captures}"
+    mkdir -p "$out"
+    themes="${THEMES:-light dark}"
+    screens="${SCREENS:-library library-strips book book-menu book-menu-shelf book-menu-rating book-status-reread book-reread book-rating-refused library-book-menu library-book-menu-key library-list-book-menu stats-book-menu edit edit-authors edit-cover edit-spine edit-voice sync sync-no-key service-review service-review-from service-review-fetching service-review-none service-review-none-left-out service-review-none-left-out-long service-review-none-progress service-syncing service-done goodreads-import goodreads-import-not-export goodreads-import-review goodreads-import-nothing goodreads-import-done review notebook notebook-context notebook-edit notebook-search book-highlights book-highlights-export book-highlights-colour notebook-words words-empty reader reader-note reader-full-screen reader-full-screen-top reader-full-screen-bottom reader-scroll reader-scroll-contents reader-scroll-bookmark reader-bookmarks reader-bookmarks-empty reader-bookmarks-remove reader-bookmarks-private reader-bookmark-spread settings lookup lookup-phrase lookup-none lookup-menu drop drop-skip drop-refused dropped book-details-long book-long book-highlights-long review-long edit-voice-none edit-long edit-authors-many edit-description-end notebook-long notebook-words-long library-narrow library-add-menu library-filter library-filter-long library-filter-genre library-filter-smart library-filter-smart-guest library-filter-no-shelves smart-shelf smart-shelf-empty smart-shelf-incomplete smart-shelf-no-match smart-shelf-name-taken smart-shelf-rules smart-shelf-edit smart-shelf-newer-rule smart-shelf-delete smart-shelf-hand smart-shelf-hand-name-taken smart-shelf-hand-delete library-list library-sort-author library-on-device library-list-on-device group-series group-series-drawn group-series-list series series-start series-done libraries-many toast-long toast-stack library-remove-undo footnote-long footnote-long-end reader-note-long reader-head-long reader-title-long reader-settings reader-text-sepia reader-text-fonts reader-text-spacing reader-text-added reader-text-layout reader-error-long reader-wide reader-table reader-poetry reader-maths lookup-cjk lookup-end lookup-source-long find find-closed find-back reader-contents reader-highlights reader-light reader-footnote-end reader-select sync-access sync-none sync-device-only sync-done sync-eject library-device-menu book-sent-eject book-loading book-loading-skeleton library-add-progress sync-rename sync-kindle sync-kobo-unknown sync-kobo-unknown-end sync-tolino sync-android-tolino sync-kindle-mtp sync-mtp-busy sync-mtp-held review-kindle-collections sync-kindle-collections-done review-to review-to-shelf search welcome first-run introduction-1 introduction-2 introduction-3 introduction-4 introduction-5 introduction-6 intro-start-reading import import-sandbox import-progress import-progress-quit added offline switcher-remote status-stack pair-request remote-no-space library-offline-refused settings-reading settings-wordnet settings-wordnet-ready settings-wordnet-error settings-speak settings-speak-picker settings-speak-picker-downloading book-audiobook book-audiobook-voice book-audiobook-creating book-audiobook-ready book-audiobook-stopped reader-listen-offer reader-listen-offer-downloading reader-listening reader-listening-voice reader-listening-speed reader-listening-away reader-listening-preparing reader-voice-picker reader-narration reader-narration-voice settings-speak-picker-remove settings-accessibility library-larger book-larger reader-larger settings-larger settings-libraries settings-libraries-no-key settings-libraries-delete settings-reading-services settings-service-key settings-service-key-refused settings-libraries-command-line settings-libraries-command-line-store settings-libraries-command-line-damaged settings-libraries-command-line-reset settings-ereaders settings-ereaders-backups settings-ereaders-restore settings-ereaders-restore-no-library settings-ereaders-restored settings-devices settings-devices-end settings-devices-in-app settings-devices-paused settings-devices-off settings-devices-damaged settings-devices-reset settings-devices-key-damaged settings-devices-reset-key settings-remote-read settings-remote-guest settings-remote-admin pair-code pair-enter pair-headless pair-waiting pair-code-locked pair-wrong-server pair-forget-server alert-remove-device about book-review book-details book-accessibility book-accessibility-end book-accessibility-none book-status book-remove book-remove-device book-send-again book-menu-send-progress book-menu-send-progress-off book-send-progress edit-fetched edit-fetched-end edit-discard book-guest book-menu-reading reader-private reader-opened-file reader-opened-libraries reader-opened-noadd reader-opened-select reader-opened-bookmarks reader-opened-other comic-opened-file comic-opened-bookmarks library-file-error crash-report select select-list select-remove edit-many edit-many-series merge-bar merge split-menu split reader-apps reader-apps-off reader-apps-this-mac reader-apps-server-off reader-app-add reader-app-added alert-remove-reader-app comic comic-one@900 comic-spread comic-manga comic-fit-width comic-zoom comic-full-screen comic-corrupt comic-error comic-bookmarks comic-bookmarks-empty comic-bookmarks-remove comic-bookmarks-private comic-bookmark-manga comic-book comic-book-details comic-book-details-end comic-filter comic-import-error stats stats-end stats-week stats-week-end stats-year stats-year-end stats-all stats-all-end stats-empty stats-empty-end stats-week-past stats-all-kobo story-1 story-2 story-3 story-4 story-5 story-6 story-7 story-8 story-9 story-10 story-11 story-12 story-13 story-14 story-15 story-16 story-17 story-18 story-19 story-20 story-9-breath story-9-shelf story-1-music-open thin-1 thin-2 thin-3 thin-4 thin-5 thin-6 thin-7 thin-8 thin-9 story-9-covers story-25-covers story-27-covers story-3-5-covers story-3-8-covers story-7-12-covers library-card library-year-row health-duplicates health-merge health-checks health-checks-ignored health-checks-not-read health-small-cover-settled health-edit-details health-missing-fetch health-missing-running health-missing-found health-missing-none health-missing-review health-small-cover-fetch health-small-cover-running health-fix-case health-one-name import-duplicates covers-select covers-running covers-found covers-review covers-fetch covers-fetch-smaller}"
+    binary="${CAPTURE_BINARY:-}"
+    [[ -n "$binary" ]] || binary=$(cd "$REPO" && cargo test -p ryn-ui --test capture --no-run --message-format=json 2>/dev/null | executable capture)
+    [[ -n "$binary" ]] || { echo "no capture binary" >&2; exit 1; }
+    vnc_client
+    started="$STATE/capture-started"
+    touch "$started"
+    prepare() {
+        # A window of an earlier check (Finder of the Quick Look check, the installed
+        # app) stands in front of the capture window: Finder starts again without its
+        # windows, and the app quits. (Closing the windows through osascript asks for the
+        # permission to control Finder, and that prompt covers the captures.)
+        guest "launchctl asuser \$(id -u admin) defaults write com.apple.finder NSQuitAlwaysKeepsWindows -bool false; killall Finder 2>/dev/null; pkill -f 'Readwyn.app/Contents/MacOS' || true"
+        push "$binary" /tmp/ryn-capture
+        # The page images of the comic screens: one folder for each sample comic
+        # (crates/ryn-ui/tests/capture_parts/comics.rs). A copy overwrites the old one.
+        if [[ -n "${RYN_COMIC_PAGES:-}" ]]; then
+            for folder in "$RYN_COMIC_PAGES"/*/; do
+                name=$(basename "$folder")
+                guest "mkdir -p /tmp/comic-pages/$name"
+                for page in "$folder"*.jpg "$folder"*.png "$folder"*.gif "$folder"*.webp; do
+                    if [[ -f "$page" ]]; then
+                        push "$page" "/tmp/comic-pages/$name/$(basename "$page")"
+                    fi
+                done
+            done
+        fi
+    }
+    running || start_vm >/dev/null
+    prepare
+    for attempt in 1 2 3 4 5; do
+        pending=()
+        for theme in $themes; do
+            for screen in $screens; do
+                [[ "$out/$theme-$screen.png" -nt "$started" ]] || pending+=("$theme:$screen")
+            done
+        done
+        [[ ${#pending[@]} -eq 0 ]] && break
+        endpoint=$(vnc_endpoint) || exit 1
+        read -r server pw <<<"$endpoint"
+        status=0
+        timeout 1800 "$VNC_CLIENT" capture "$VM" "$server" "$pw" "$out" "${pending[@]}" || status=$?
+        # Status 3: the capture binary does not know a screen. It is older than the tree, and
+        # no new attempt changes that.
+        if [[ $status -eq 3 ]]; then
+            echo "the capture binary does not know a screen; build it again first" >&2
+            exit 3
+        fi
+        if ! running; then
+            echo "the VM stopped; starting it again" >&2
+            start_vm >/dev/null
+            prepare
+        fi
+    done
+    ;;
+read-capture)
+    # The readability check of docs/conversion/ebook.md section 4.1: opens the
+    # converted EPUB 3 of each run in the Readwyn reader and captures two spreads of it
+    # to OUT/<run>-15.png and OUT/<run>-55.png. The runs are the files that the corpus
+    # tests checked (target/ryn-convert-cache/runs; run `cargo test -p ryn-convert`
+    # first). The app in the guest adds each file to a library and converts it.
+    out="${2:-$STATE/read-captures}"
+    mkdir -p "$out"
+    runs="$REPO/target/ryn-convert-cache/runs"
+    [[ -d "$runs" ]] || { echo "no runs; run: cargo test -p ryn-convert" >&2; exit 1; }
+    binary=$(cd "$REPO" && cargo test --release -p ryn-app --test read_capture --no-run --message-format=json 2>/dev/null | executable read_capture)
+    [[ -n "$binary" ]] || { echo "no read_capture binary" >&2; exit 1; }
+    vnc_client
+    bundle="$STATE/read-books"
+    rm -rf "$bundle" && mkdir -p "$bundle/books"
+    : > "$bundle/list.tsv"
+    for run in "$runs"/*.tsv; do
+        IFS=$'\t' read -r name path < "$run"
+        ext="${path##*.}"
+        cp "$path" "$bundle/books/$name.$ext"
+        printf '%s\t/tmp/read-books/books/%s\n' "$name" "$name.$ext" >> "$bundle/list.tsv"
+    done
+    running || start_vm >/dev/null
+    push "$binary" /tmp/ryn-read-capture
+    tar -C "$bundle" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /tmp/read-books && mkdir -p /tmp/read-books && tar -C /tmp/read-books -xf -'
+    for attempt in 1 2 3 4 5; do
+        running || { start_vm >/dev/null; push "$binary" /tmp/ryn-read-capture; tar -C "$bundle" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /tmp/read-books && mkdir -p /tmp/read-books && tar -C /tmp/read-books -xf -'; }
+        guest 'pkill -f ryn-read-capture; rm -f /tmp/ryn-read-ack /tmp/read-capture.log; true'
+        guest "launchctl asuser \$(id -u admin) env RYN_CAPTURE=1 /tmp/ryn-read-capture /tmp/read-books/list.tsv >/tmp/read-capture.log 2>&1 &"
+        endpoint=$(vnc_endpoint) || exit 1
+        read -r server pw <<<"$endpoint"
+        timeout 14400 "$VNC_CLIENT" read-capture "$VM" "$server" "$pw" "$out" && break
+        if ! running; then
+            echo "the VM stopped; starting it again" >&2
+            start_vm >/dev/null
+            push "$binary" /tmp/ryn-read-capture
+            tar -C "$bundle" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /tmp/read-books && mkdir -p /tmp/read-books && tar -C /tmp/read-books -xf -'
+        fi
+    done
+    guest 'pkill -f ryn-read-capture; grep -v "^READY\|^DISPLAY" /tmp/read-capture.log | tail -20; true'
+    ls "$out" | wc -l
+    ;;
+perf-libraries)
+    # Makes the test libraries of docs/engine/performance-targets.md in the guest, at
+    # PERF_HOME, with tools/make-library from the books of corpus/. It takes about half an
+    # hour. The guest home keeps them across restarts. SIZES narrows the set.
+    sizes="${SIZES:-10,100,1000,10000}"
+    (cd "$REPO" && cargo build --release -p ryn-make-library 2>&1 | tail -1)
+    running || start_vm >/dev/null
+    push "$REPO/target/release/ryn-make-library" /tmp/ryn-make-library
+    private="$(private_files)"
+    tar -C "$private" -cf - corpus | tart exec -i "$VM" bash -lc 'rm -rf /tmp/ryn-corpus && mkdir -p /tmp/ryn-corpus && tar -C /tmp/ryn-corpus -xf -'
+    guest "rm -rf '$PERF_HOME' '$PERF_HOME-work'"
+    guest "nohup /tmp/ryn-make-library --home '$PERF_HOME' --work '$PERF_HOME-work' --sizes $sizes /tmp/ryn-corpus/corpus >/tmp/make-library.log 2>&1 &"
+    while guest 'pgrep -x ryn-make-library >/dev/null'; do
+        sleep 30
+        guest 'tail -1 /tmp/make-library.log' | tr -d '\r'
+    done
+    guest 'tail -8 /tmp/make-library.log'
+    guest "du -sh '$PERF_HOME'"
+    ;;
+perf)
+    # Measures every test library (see perf-libraries) with the release build of
+    # crates/ryn-app/tests/perf.rs, and writes OUT/<library>.json. LIBRARIES narrows the
+    # set. `cargo run --release -p ryn-perf-table -- OUT` (tools/perf-table) makes the table
+    # of docs/engine/performance.md from OUT. PERF_BINARY names a perf binary that is already
+    # built, for example a copy of an older build for a comparison
+    # (`ryn-perf-table compare A B`).
+    out="${2:-$STATE/perf}"
+    mkdir -p "$out"
+    binary="${PERF_BINARY:-}"
+    [[ -n "$binary" ]] || binary=$(cd "$REPO" && cargo test --release -p ryn-app --test perf --no-run --message-format=json 2>/dev/null | executable perf)
+    [[ -n "$binary" ]] || { echo "no perf binary" >&2; exit 1; }
+    running || start_vm >/dev/null
+    push "$binary" /tmp/ryn-perf
+    guest 'pkill -x readwyn || true; pkill -f ryn-perf || true; rm -f /tmp/perf-*.json' >/dev/null 2>&1 || true
+    run_perf() {
+        # MallocLargeCache=0 as the app has it from the LSEnvironment of macos/Info.plist:
+        # without it, the freed large blocks stay resident (MALLOC_LARGE (empty) in vmmap),
+        # so the RSS grows at each visit while the footprint stays flat
+        # (docs/engine/render3d.md).
+        # The server of the app reads its key from the Keychain. An item of another
+        # signature makes the guest show a prompt, and the run waits for it without end
+        # (docs/platforms/vm-macos.md, "A Keychain prompt in `perf`"). So each run first
+        # deletes the Keychain items of the service readwyn.
+        guest "while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done"
+        guest "launchctl asuser \$(id -u admin) env RYN_CAPTURE=1 ZED_MEASUREMENTS=1 MallocLargeCache=0 /tmp/ryn-perf '$PERF_HOME' '$1' '$2' >/tmp/perf.log 2>&1; echo EXIT:\$?" | tr -d '\r' | tail -1
+    }
+    # The first start of a new binary loads it and checks its signature: a warm-up run
+    # with the library "10 books" first. It stops after the cold start and writes no
+    # results.
+    run_perf "10 books" -
+    for library in ${LIBRARIES:-10 100 1000 10000}; do
+        echo "--- $library books"
+        status=$(run_perf "$library books" "/tmp/perf-$library.json")
+        guest 'cat /tmp/perf.log' | tr -d '\r' > "$out/$library.log"
+        grep -E "cold start|RSS after|scroll |turns |idle " "$out/$library.log" || true
+        # A run that stops early keeps the results that it saved.
+        [[ "$status" == "EXIT:0" ]] || echo "the run for $library books failed ($status); see $out/$library.log" >&2
+        guest "cat /tmp/perf-$library.json 2>/dev/null" | tr -d '\r' > "$out/$library.json"
+    done
+    echo "$out"
+    ;;
+3d-libraries)
+    # Makes the test libraries of the 3D library in the guest (docs/library/3d.md,
+    # "Recorded runs"): for each size, the home folder L3D_HOME-<size> with the library
+    # "<size> books", from the small books of corpus/ with `ryn-make-library --genres`
+    # (the books fill the sections). The home of 22 books also has the library "0 books"
+    # (the entry without books). The libraries of more than 3,000 books get covers of at
+    # most 200 px: covers of real size need 0.7 MB for each book. The guest home keeps
+    # them across restarts. SIZES narrows the set. All of them take about two hours and
+    # 25 GB. While they fill, do not connect to VNC: a VNC crash stops the VM and the
+    # generators with it.
+    sizes="${SIZES:-22 200 600 1200 1250 3000 5000 10000 60000}"
+    (cd "$REPO" && cargo build --release -p ryn-make-library 2>&1 | tail -1)
+    running || start_vm >/dev/null
+    push "$REPO/target/release/ryn-make-library" /Users/admin/ryn-make-library
+    guest 'codesign -f -s - /Users/admin/ryn-make-library >/dev/null 2>&1'
+    private="$(private_files)"
+    (cd "$private" && find corpus -name '*.epub' -size -150k | tar -cf - -T -) |
+        tart exec -i "$VM" bash -lc 'rm -rf /Users/admin/l3d-src && mkdir -p /Users/admin/l3d-src && tar -C /Users/admin/l3d-src -xf -'
+    for size in $sizes; do
+        home="$L3D_HOME-$size"
+        list="$size"
+        [[ "$size" == 22 ]] && list="0,22"
+        covers=""
+        [[ "$size" -gt 3000 ]] && covers="--cover-width 200"
+        guest "rm -rf '$home' '$home-work'; nohup /Users/admin/ryn-make-library --home '$home' --work '$home-work' --sizes $list --genres $covers /Users/admin/l3d-src >'$home.log' 2>&1 &"
+    done
+    while guest 'pgrep -x ryn-make-library >/dev/null'; do
+        sleep 60
+        guest "tail -qn1 $L3D_HOME-*.log" | tr -d '\r'
+    done
+    for size in $sizes; do guest "rm -rf '$L3D_HOME-$size-work'; tail -1 '$L3D_HOME-$size.log'"; done
+    guest "du -sh $L3D_HOME-*; df -h / | tail -1"
+    ;;
+3d-runs)
+    # Plays the recorded runs of the 3D library in the release app (docs/library/3d.md,
+    # "Recorded runs"), and writes OUT/<run>-<size>.txt: every frame (its interval, the
+    # GPU time of its 3D frame, and what the view did) and a summary that says PASS or
+    # FAIL. A run fails if one frame misses the refresh of the display. RUNS lists
+    # RUN:SIZE pairs (the files of crates/ryn-library3d/tests/runs/ and the libraries of
+    # `3d-libraries`); NO_BUILD=1 keeps the installed app. Nothing else may run in the
+    # guest meanwhile: a busy guest drops frames.
+    out="${2:-$STATE/3d-runs}"
+    mkdir -p "$out"
+    runs="${RUNS:-nook:200 home:1200 gallery:5000 hall:10000 hall:60000 hall-upper:60000}"
+    running || start_vm >/dev/null
+    [[ -n "${NO_BUILD:-}" ]] || install_app --release --knobs
+    tar -C "$REPO/crates/ryn-library3d/tests/runs" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /Users/admin/l3d-runs && mkdir -p /Users/admin/l3d-runs && tar -C /Users/admin/l3d-runs -xf -'
+    push_l3d_assets
+    for spec in $runs; do
+        run="${spec%%:*}"
+        size="${spec#*:}"
+        echo "--- $run, $size books"
+        play_3d_run "$run" "$size" "/tmp/3d-run.txt"
+        { guest 'cat /tmp/3d-run.txt 2>/dev/null' || true; } | tr -d '\r' >"$out/$run-$size.txt"
+        guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/$run-$size.log"
+        grep -E '^(run|pass)' "$out/$run-$size.txt" || echo "no result; see $out/$run-$size.log" >&2
+        grep '3D library: \(renderer\|first lit\|the scene shows\)' "$out/$run-$size.log" || true
+    done
+    echo "$out"
+    ;;
+3d-soak)
+    # The long session of the 3D library (docs/library/3d.md, "Recorded runs"): plays the
+    # run RUN (default hall) in the library of SIZE books (default 10,000) again and again
+    # for MINUTES (default 30), and writes OUT/soak-<run>-<size>.txt with the summary of
+    # each pass: the frame rate, the missed frames, the resident memory, the footprint,
+    # and the GPU memory. NO_BUILD=1 keeps the installed app.
+    out="${2:-$STATE/3d-runs}"
+    mkdir -p "$out"
+    run="${RUN:-hall}"
+    size="${SIZE:-10000}"
+    running || start_vm >/dev/null
+    [[ -n "${NO_BUILD:-}" ]] || install_app --release --knobs
+    tar -C "$REPO/crates/ryn-library3d/tests/runs" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /Users/admin/l3d-runs && mkdir -p /Users/admin/l3d-runs && tar -C /Users/admin/l3d-runs -xf -'
+    push_l3d_assets
+    RUN_TIMEOUT=$(( ${MINUTES:-30} * 60 + 900 )) play_3d_run "$run" "$size" /tmp/3d-soak.txt "READWYN_3D_RUN_MINUTES=${MINUTES:-30}"
+    { guest 'cat /tmp/3d-soak.txt 2>/dev/null' || true; } | tr -d '\r' >"$out/soak-$run-$size.txt"
+    guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/soak-$run-$size.log"
+    grep -E '^pass' "$out/soak-$run-$size.txt" | sed -n '1p;$p'
+    ;;
+3d-open)
+    # The opening of the 3D library (docs/library/3d.md, "The light"): enters the 3D
+    # library of SIZE books (default 10,000) three times with the run `open`: without the
+    # light cache, with it, and with it again. Prints the times of the log, from the
+    # request (the entry, as ⇧⌘L) to the renderer, to the first frame with the baked
+    # light, and to the scene without "Opening your library…". NO_BUILD=1 keeps the
+    # installed app.
+    out="${2:-$STATE/3d-runs}"
+    mkdir -p "$out"
+    size="${SIZE:-10000}"
+    running || start_vm >/dev/null
+    [[ -n "${NO_BUILD:-}" ]] || install_app --release --knobs
+    tar -C "$REPO/crates/ryn-library3d/tests/runs" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /Users/admin/l3d-runs && mkdir -p /Users/admin/l3d-runs && tar -C /Users/admin/l3d-runs -xf -'
+    push_l3d_assets
+    for pass in no-cache cache cache-again; do
+        [[ "$pass" == no-cache ]] && guest "rm -rf '$L3D_HOME-$size/Library/Caches/readwyn/3D light'"
+        play_3d_run open "$size" /tmp/3d-open.txt
+        guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/open-$size-$pass.log"
+        echo "--- $pass"
+        grep '3D library: \(renderer\|first lit\|the scene shows\)' "$out/open-$size-$pass.log" || true
+    done
+    ;;
+
+device-id)
+    # Shows the ID in `.readwyn/device-id` on each mounted Kobo or Kindle volume, and
+    # checks that the library logs in the guest hold a DeviceRegistered record with the
+    # same ID (`kobo:<id>` or `kindle:<id>`).
+    guest 'status=0
+    found=0
+    for f in /Volumes/*/.readwyn/device-id; do
+        [[ -f "$f" ]] || continue
+        found=1
+        id=$(tr -d "\r\n" < "$f")
+        echo "$f: $id"
+        kind=kobo
+        [[ -d "${f%/.readwyn/device-id}/documents" && ! -e "${f%/.readwyn/device-id}/.kobo" ]] && kind=kindle
+        if grep -rqF "\"type\":\"device_registered\",\"key\":\"$kind:$id\"" "$HOME/Library/Application Support/readwyn"; then
+            echo "DeviceRegistered $kind:$id: in the log"
+        else
+            echo "no DeviceRegistered record for $kind:$id"
+            status=1
+        fi
+    done
+    [[ $found == 1 ]] || { echo "no device ID on a mounted volume"; status=1; }
+    exit $status'
+    ;;
+ax)
+    # The accessibility client of `docs/ui/accessibility.md` (`tools/ax-probe`) in the
+    # guest. The first call copies it, signs it, and gives it and the guest agent the
+    # Accessibility permission (the guest runs without SIP). A probe of another build
+    # is copied again. The other arguments go to the probe, for example
+    # `tools/readwyn-vm ax walk` or `tools/readwyn-vm ax unnamed`.
+    shift
+    (cd "$REPO" && cargo build -q -p ryn-ax-probe) || exit 1
+    probe_sum=$(md5 -q "$REPO/target/debug/ryn-ax-probe")
+    if [[ "$(guest "cat /tmp/ryn-ax-probe.md5 2>/dev/null" | tr -d '\r' | tail -1)" != "$probe_sum" ]]; then
+        push "$REPO/target/debug/ryn-ax-probe" /tmp/ryn-ax-probe
+        agent=$(guest "readlink -f /opt/homebrew/bin/tart-guest-agent" | tr -d '\r' | tail -1)
+        guest "echo $probe_sum > /tmp/ryn-ax-probe.md5"
+        guest "sudo codesign -s - -f /tmp/ryn-ax-probe 2>/dev/null; for client in /tmp/ryn-ax-probe $agent; do sudo sqlite3 '/Library/Application Support/com.apple.TCC/TCC.db' \"insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags) values ('kTCCServiceAccessibility', '\$client', 1, 2, 4, 1, 0);\"; done; sudo killall tccd 2>/dev/null; true"
+    fi
+    as_user "/tmp/ryn-ax-probe $(printf '%q ' "$@")"
+    ;;
+assist)
+    # Turns an assistive technology of the guest on or off (docs/ui/accessibility.md, "Other
+    # assistive technology"): `assist braille|voice-control|fka|switch-control on|off`, or
+    # `assist status`. Each switch of System Settings goes through the probe (`ax switch`),
+    # so nothing reaches the host desktop. When macOS asks for the password of the guest
+    # to unlock the Accessibility settings, the probe types it as keys of the keyboard.
+    what="${2:-status}"
+    state="${3:-}"
+    vo_prefs='$HOME/Library/Group Containers/group.com.apple.VoiceOver/Library/Preferences/com.apple.VoiceOver4/default'
+    # The state of each feature. The setting of the braille panel is not in the defaults of
+    # the user: VoiceOver keeps it in its group container ($vo_prefs, key
+    # SCRDisplayBrailleEnabled, 1 for On; without the key, Automatic). Voice Control keeps
+    # "Overlay: Item Numbers" as DictationIMAlwaysShowOverlayKey NumberedElements in
+    # com.apple.speech.recognition.AppleSpeechRecognition.prefs. The switches are keys of
+    # com.apple.Accessibility: CommandAndControlEnabled (Voice Control),
+    # FullKeyboardAccessEnabled with keyboardAccessEnabled of com.apple.universalaccess (Full
+    # Keyboard Access, run by KeyboardAccessAgent), and AssistiveTouchScannerEnabled (Switch
+    # Control, run by Assistive Control.app). A write of these keys alone does not start the
+    # feature: `assist` turns the switch of System Settings.
+    current() {
+        case "$1" in
+        fka) guest 'defaults read com.apple.Accessibility FullKeyboardAccessEnabled 2>/dev/null || echo 0' ;;
+        voice-control) guest 'defaults read com.apple.Accessibility CommandAndControlEnabled 2>/dev/null || echo 0' ;;
+        switch-control) guest 'defaults read com.apple.Accessibility AssistiveTouchScannerEnabled 2>/dev/null || echo 0' ;;
+        braille) guest "[[ \"\$(defaults read \"$vo_prefs\" SCRDisplayBrailleEnabled 2>/dev/null)\" == 1 ]] && pgrep -x VoiceOver >/dev/null && echo 1 || echo 0" ;;
+        esac | tr -d '\r' | tail -1
+    }
+    if [[ "$what" == status ]]; then
+        for name in braille voice-control fka switch-control; do
+            if [[ "$(current "$name")" == 1 ]]; then echo "$name: on"; else echo "$name: off"; fi
+        done
+        exit 0
+    fi
+    if [[ "$what" == check ]]; then
+        # `assist check [OUT.png]`: the checks of the screen that the app shows now. Each
+        # control has a name and an action, so Voice Control numbers it and Switch Control
+        # scans to it (`ax unnamed`, `ax actionless`); with Full Keyboard Access on, Tab of
+        # the keyboard goes through every control and comes back (`ax syswalk`). OUT gets
+        # a shot of the screen, for the braille panel, the numbers, and the rings.
+        status=0
+        "$0" ax unnamed 2>/dev/null | tail -1 || status=1
+        "$0" ax actionless 2>/dev/null | tail -20 || status=1
+        if [[ "$(current fka)" == 1 ]]; then
+            "$0" ax syswalk 2>/dev/null | tail -3 || status=1
+        fi
+        [[ -n "$state" ]] && "$0" shot "$state" >/dev/null && echo "$state"
+        exit $status
+    fi
+    if [[ "$what" == size ]]; then
+        # `assist size off|125|150|175|200`: Larger text of the app that runs, through the
+        # item of View › Larger Text (the probe presses a menu item without opening it).
+        size="${state:?usage: readwyn-vm assist size off|125|150|175|200}"
+        label="$size %"
+        [[ "$size" == off ]] && label=Off
+        "$0" ax press "$label" AXMenuItem >/dev/null 2>&1 || { echo "no menu item $label" >&2; exit 1; }
+        sleep 2
+        echo "Larger text: $label"
+        exit 0
+    fi
+    if [[ "$what" == pass ]]; then
+        # `assist pass OUT`: `assist check` on each screen of the check, with a shot of each
+        # in OUT: the library, the page of the first book, the reader on its first spread,
+        # Settings › Accessibility, and the 3D library. The app runs in a home whose first
+        # library holds the sample book of the structure of a page (docs/build-and-test.md,
+        # "The sample books"), on the screen of the library.
+        # Voice Control numbers the controls of the front app only, and an app that
+        # `tools/readwyn-vm run` starts is not in front: a key of the probe (`ax key escape`)
+        # brings it to the front. Full Keyboard Access has a focus of its own: if the first
+        # Tab finds no focus in the content, its focus goes to the window buttons, and Tab
+        # then goes round the three of them only. So the pass presses Tab of the app first
+        # (`ax key tab`), and the focus is in the content. While the focus of Full Keyboard
+        # Access is on a window button, the focus of the app does not change.
+        # After a restart of a guest with Voice Control on, the dialog "Dictation is trying to
+        # unlock Accessibility settings" comes back and takes the keys of the system: the pass
+        # then said "repeated before the cycle ended" for the 3D library. Click its password
+        # field with `tools/readwyn-vm ax --name SecurityAgent click X Y` (its places are in
+        # `ax --name SecurityAgent tree`), then `ax --name SecurityAgent syskey a d m i n
+        # return`.
+        out="${state:?usage: readwyn-vm assist pass OUT}"
+        mkdir -p "$out"
+        status=0
+        step() { echo "--- $1"; "$0" assist check "$out/$1.png" || status=1; }
+        "$0" ax key escape >/dev/null 2>&1 || true
+        "$0" ax key tab >/dev/null 2>&1 || true
+        step library
+        "$0" ax press "The Keeper" AXButton >/dev/null 2>&1 || true
+        sleep 2
+        step book
+        "$0" ax press Read AXButton >/dev/null 2>&1 || "$0" ax press "Continue reading" AXButton >/dev/null 2>&1 || true
+        sleep 4
+        step reader
+        "$0" ax key escape >/dev/null 2>&1 || true
+        sleep 2
+        "$0" ax press Library AXButton >/dev/null 2>&1 || true
+        sleep 2
+        "$0" ax press Settings AXButton >/dev/null 2>&1 || true
+        sleep 2
+        "$0" ax press Accessibility AXRadioButton >/dev/null 2>&1 || true
+        "$0" ax key tab >/dev/null 2>&1 || true
+        sleep 1
+        step settings
+        "$0" ax key cmd-w >/dev/null 2>&1 || true
+        sleep 1
+        "$0" ax press "Enter the 3D library" AXButton >/dev/null 2>&1 || true
+        sleep 5
+        "$0" ax press "Not now" AXButton >/dev/null 2>&1 || true
+        sleep 2
+        step library3d
+        "$0" ax key escape >/dev/null 2>&1 || true
+        sleep 2
+        exit $status
+    fi
+    [[ "$state" == on || "$state" == off ]] || { echo "usage: readwyn-vm assist braille|voice-control|fka|switch-control on|off | assist status" >&2; exit 2; }
+    want=0
+    [[ "$state" == on ]] && want=1
+    case "$what" in
+    braille)
+        # The braille panel of VoiceOver (VoiceOver Utility › Visuals › Panels and Menus ›
+        # Show Braille Panel: On is 1). It shows while VoiceOver runs.
+        if [[ $want == 1 ]]; then
+            guest "defaults write \"$vo_prefs\" SCRDisplayBrailleEnabled -int 1; defaults write com.apple.VoiceOverTraining doNotShowSplashScreen -bool true"
+            # A job that `launchctl disable` stopped (docs/ui/accessibility.md, "Known traps")
+            # must be loaded again before VoiceOverStarter can start it: `launchctl enable` does
+            # not load VoiceOver again, so `launchctl bootstrap` loads its plist.
+            guest 'launchctl enable gui/$(id -u admin)/com.apple.VoiceOver; launchctl print gui/$(id -u admin)/com.apple.VoiceOver >/dev/null 2>&1 || launchctl bootstrap gui/$(id -u admin) /System/Library/LaunchAgents/com.apple.VoiceOver.plist; true'
+            guest 'pgrep -x VoiceOver >/dev/null' || as_user /System/Library/CoreServices/VoiceOver.app/Contents/MacOS/VoiceOverStarter >/dev/null 2>&1
+            sleep 4
+        else
+            guest "defaults delete \"$vo_prefs\" SCRDisplayBrailleEnabled 2>/dev/null; true"
+            # ⌘F5 stops VoiceOver as a user does. System Settings keeps Full Keyboard Access
+            # off, with its switch off, while VoiceOver is on, and VoiceOver turns it off when
+            # it starts. A VoiceOver that `killall` stopped keeps its flag
+            # `com.apple.Accessibility VoiceOverTouchEnabled` at 1, so the switch stays off,
+            # also after a restart of the guest, and launchd starts VoiceOver again. The key
+            # needs the flag of the Fn key (`fn-cmd-f5`): without it, the key does nothing.
+            if guest 'pgrep -x VoiceOver >/dev/null'; then
+                "$0" ax --name Finder syskey fn-cmd-f5 >/dev/null 2>&1 || true
+                sleep 4
+            fi
+            guest 'pgrep -x VoiceOver >/dev/null' && { echo "VoiceOver still runs" >&2; exit 1; }
+        fi
+        ;;
+    voice-control | fka | switch-control)
+        case "$what" in
+        voice-control)
+            pane=VoiceControl label="Voice Control"
+            # "Show numbers" stays on: Voice Control › Overlay › Item Numbers.
+            guest 'defaults write com.apple.speech.recognition.AppleSpeechRecognition.prefs DictationIMAlwaysShowOverlayKey NumberedElements'
+            ;;
+        fka) pane=Keyboard label="Full Keyboard Access" ;;
+        switch-control) pane=SwitchControl label="Switch Control" ;;
+        esac
+        if [[ "$(current "$what")" != "$want" ]]; then
+            as_user "open 'x-apple.systempreferences:com.apple.Accessibility-Settings.extension?$pane'"
+            "$0" ax --name "System Settings" wait "$label" 20 >/dev/null
+            "$0" ax --name "System Settings" switch "$label" "$state"
+            for try in 1 2 3 4 5 6; do
+                sleep 2
+                [[ "$(current "$what")" == "$want" ]] && break
+                # Voice Control and Switch Control ask for the password of the guest when they
+                # start ("Dictation is trying to unlock Accessibility settings",
+                # "Accessibility is trying to unlock …"), and the dialog writes no row of TCC:
+                # the probe types `admin` (the password of the Cirrus Labs image) and Return,
+                # once, with `ax syskey`, as the keyboard does.
+                [[ $try == 1 ]] && { "$0" ax --name "System Settings" syskey a d m i n return >/dev/null 2>&1 || true; }
+            done
+            guest 'pkill -x "System Settings"; true'
+        fi
+        ;;
+    *)
+        echo "usage: readwyn-vm assist braille|voice-control|fka|switch-control on|off | assist status" >&2
+        exit 2
+        ;;
+    esac
+    if [[ "$(current "$what")" == "$want" ]]; then echo "$what: $state"; else echo "$what: still not $state" >&2; exit 1; fi
+    ;;
+monkey)
+    # Random input (docs/platforms/vm-macos.md, "Random input"): drives the debug build of `deploy` with
+    # `ryn-vnc monkey` over the held connection, in rounds of ROUND_SECONDS (default 60),
+    # for MINUTES (default 30), on a new library of BOOKS books (default 100) from
+    # corpus/ in a test home of its own. Between rounds it checks that the app runs, that
+    # no crash report came, and that the log has no "panicked at". It starts an app that
+    # ended again. It stops with status 1 at a report or a panic, and copies the report,
+    # the log, and the action log to OUT. SEED gives the seed (default: the time), AREA
+    # the part of the screen for the pointer (X,Y,WIDTH,HEIGHT: the window of the app
+    # without its title strip and its edges). NO_BUILD=1 keeps the deployed app.
+    out="${2:-$STATE/monkey-$(date +%Y%m%d-%H%M%S)}"
+    mkdir -p "$out/shots"
+    seed="${SEED:-$(date +%s)}"
+    minutes="${MINUTES:-30}"
+    round_seconds="${ROUND_SECONDS:-60}"
+    area="${AREA:-166,236,1268,758}"
+    books="${BOOKS:-100}"
+    monkey_home="${MONKEY_HOME:-/Users/admin/readwyn-monkey}"
+    home="$monkey_home/run-$(date +%Y%m%d-%H%M%S)"
+    vnc_client
+    running || start_vm >/dev/null
+    [[ -n "${NO_BUILD:-}" ]] || "$0" deploy
+    guest 'test -x /tmp/readwyn' || { echo "no /tmp/readwyn; run: tools/readwyn-vm deploy" >&2; exit 1; }
+    # The library: BOOKS books of corpus/ in a home that the run may damage.
+    (cd "$REPO" && cargo build -q --release -p ryn-make-library)
+    push "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-make-library" /tmp/ryn-make-library
+    guest 'codesign -f -s - /tmp/ryn-make-library >/dev/null 2>&1'
+    private="$(private_files)"
+    guest 'test -d /tmp/ryn-corpus/corpus' ||
+        tar -C "$private" -cf - corpus | tart exec -i "$VM" bash -lc 'mkdir -p /tmp/ryn-corpus && tar -C /tmp/ryn-corpus -xf -'
+    guest "/tmp/ryn-make-library --home '$home' --work '$monkey_home/work' --sizes $books /tmp/ryn-corpus/corpus >/tmp/make-library.log 2>&1" ||
+        { guest 'tail -20 /tmp/make-library.log' >&2; exit 1; }
+    reports="$home/Library/Application Support/readwyn/Crash Reports"
+    echo "seed $seed, $minutes minutes, rounds of $round_seconds s, area $area, home $home" | tee "$out/summary.txt"
+    # The display must not sleep (docs/platforms/vm-macos.md, "A display that sleeps").
+    as_user "caffeinate -d -u -t $((minutes * 60 + 3600)) >/dev/null 2>&1 &" || true
+    held || "$0" hold >/dev/null
+    start_app() {
+        # Finder windows that keys or "Show in Finder" opened can cover the window: Finder
+        # starts again without them.
+        guest "launchctl asuser \$(id -u admin) defaults write com.apple.finder NSQuitAlwaysKeepsWindows -bool false; killall Finder 2>/dev/null; true" >/dev/null 2>&1 || true
+        "$0" run "HOME=$home" >/dev/null || { guest 'tail -20 /tmp/readwyn.log' >&2; return 1; }
+        # A marker: a report newer than it came during this start.
+        guest "mkdir -p '$reports'; touch /tmp/readwyn-monkey-start"
+    }
+    # The text of the guest clipboard for Cmd+V: the tart VNC server types only the keys
+    # of the US layout (docs/platforms/vm-macos.md, "Text outside the US layout").
+    clips=(
+        'Ünïcödé façade naïve — “quotes” ‘single’ … €£¥'
+        '中文書名 日本語のタイトル 한국어 제목 ไทย'
+        'עברית ومرحبا بالعالم mixed RTL ‏text‎'
+        '📚🔥👩‍👩‍👧‍👦 🇮🇳 é ä Z̵̶ x'
+        "$(printf 'line one\nline two\n\ttabbed\n')"
+        "$(printf 'A%.0s' $(seq 1 3000))"
+    )
+    set_clip() {
+        printf '%s' "$1" | tart exec -i "$VM" bash -lc 'cat > /tmp/monkey-clip.txt'
+        as_user "pbcopy < /tmp/monkey-clip.txt" >/dev/null 2>&1 || true
+    }
+    # Saves what OUT needs and stops with status 1 at a report or a panic.
+    check_panic() {
+        local found
+        found=$(guest "find '$reports' /Users/admin/Library/Application\\ Support/readwyn/Crash\\ Reports -name 'readwyn-*.txt' -newer /tmp/readwyn-monkey-start 2>/dev/null; true" | tr -d '\r')
+        if [[ -n "$found" ]] || guest 'grep -q "panicked at" /tmp/readwyn.log'; then
+            panics=$((panics + 1))
+            guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/readwyn-panic.log"
+            while IFS= read -r report; do
+                [[ -n "$report" ]] || continue
+                guest "cat '$report'" | tr -d '\r' >"$out/$(basename "$report")"
+                echo "--- $report"
+                cat "$out/$(basename "$report")"
+            done <<<"$found"
+            echo "--- panicked at:"
+            grep -n -A3 "panicked at" "$out/readwyn-panic.log" | head -40 || true
+            steps=$(grep -vc '^#' "$out/actions.log" || true)
+            echo "rounds $round, steps $steps, restarts $restarts, VM restarts $vm_restarts, panics $panics" | tee -a "$out/summary.txt"
+            echo "the actions: $out/actions.log (seed $seed, round $round)"
+            exit 1
+        fi
+    }
+    front_app() {
+        as_user 'lsappinfo info -only name "$(launchctl asuser $(id -u admin) lsappinfo front)"' 2>/dev/null | tr -d '\r' | sed 's/.*="//; s/"$//'
+    }
+    round=0 steps=0 restarts=0 vm_restarts=0 panics=0 refocus=0
+    start_app
+    started=$(date +%s)
+    while (( $(date +%s) - started < minutes * 60 )); do
+        set_clip "${clips[$((round % ${#clips[@]}))]}"
+        # Keys go to the app in front: a click on the title strip brings the window back.
+        front=$(front_app)
+        if [[ "$front" != readwyn ]]; then
+            refocus=$((refocus + 1))
+            echo "round $round: in front: ${front:-nothing}; a click on the window" >>"$out/summary.txt"
+            vnc key esc pause 0.3 move 800 214 click 1 pause 0.5 >/dev/null 2>&1 || true
+            # An app without a window (Cmd+W) stays behind the desktop: start it again.
+            if [[ "$(front_app)" != readwyn ]]; then
+                restarts=$((restarts + 1))
+                check_panic
+                guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/readwyn-ended-$restarts.log"
+                echo "round $round: no window in front; the app started again" >>"$out/summary.txt"
+                start_app
+            fi
+        fi
+        answer=$(timeout $((round_seconds + 300)) "$VNC_CLIENT" monkey "$HOLD_SOCKET" "$out/actions.log" \
+            --seed "$seed" --round "$round" --seconds "$round_seconds" --area "$area" --vm "$VM" 2>&1) || {
+            echo "round $round: $answer" | tee -a "$out/summary.txt"
+            # The held connection failed: the VM may have stopped (docs/platforms/vm-macos.md, "VNC crashes").
+            if ! running; then
+                vm_restarts=$((vm_restarts + 1))
+                (( vm_restarts <= 5 )) || { echo "the VM stopped 5 times" >&2; exit 1; }
+                start_vm >/dev/null
+                "$0" deploy >/dev/null
+                push "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-make-library" /tmp/ryn-make-library
+                as_user "caffeinate -d -u -t $((minutes * 60 + 3600)) >/dev/null 2>&1 &" || true
+            fi
+            "$0" hold stop >/dev/null
+            "$0" hold >/dev/null
+            guest 'test -f /tmp/readwyn.log' && check_panic
+            start_app
+        }
+        vnc capture "$out/shots/round-$round.png" >/dev/null 2>&1 || true
+        check_panic
+        if ! guest 'pgrep -x readwyn >/dev/null'; then
+            restarts=$((restarts + 1))
+            guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/readwyn-ended-$restarts.log"
+            echo "round $round: the app ended; started again" >>"$out/summary.txt"
+            start_app
+        fi
+        round=$((round + 1))
+    done
+    guest 'cat /tmp/readwyn.log' | tr -d '\r' >"$out/readwyn.log"
+    steps=$(grep -vc '^#' "$out/actions.log" || true)
+    echo "rounds $round, steps $steps, restarts $restarts, VM restarts $vm_restarts, window brought back $refocus, panics $panics" | tee -a "$out/summary.txt"
+    echo "$out"
+    ;;
+shot)
+    out="${2:-$STATE/shot.png}"
+    vnc capture "$out"
+    echo "$out"
+    ;;
+click)
+    # Move away first, so two probes at one point do not become a double click.
+    vnc move 1 1 pause 0.3 move "$2" "$3" click 1
+    ;;
+type)
+    vnc type "$2"
+    ;;
+key)
+    vnc key "$2"
+    ;;
+do)
+    # Several ryn-vnc actions over one connection, for example
+    # `do move 10 10 click 1 pause 1 capture shot.png`. Each VNC connection risks a
+    # VM crash, so one connection is better than several (see `hold`).
+    shift
+    vnc "$@"
+    ;;
+hold)
+    # hold: keeps one VNC connection (`ryn-vnc serve`) until `hold stop` or `down`. While
+    # it runs, `shot`, `click`, `type`, `key`, and `do` run over it instead of a new
+    # connection each. It ends by itself when the VM stops.
+    if [[ "${2:-}" == stop ]]; then
+        held && kill "$(cat "$STATE/vnc-hold.pid")"
+        rm -f "$STATE/vnc-hold.pid" "$HOLD_SOCKET"
+        echo "hold stopped"
+        exit 0
+    fi
+    held && { echo "already held"; exit 0; }
+    vnc_client
+    endpoint=$(vnc_endpoint) || exit 1
+    read -r server pw <<<"$endpoint"
+    rm -f "$HOLD_SOCKET"
+    nohup "$VNC_CLIENT" serve "$server" "$pw" "$HOLD_SOCKET" >"$STATE/vnc-hold.log" 2>&1 &
+    echo $! >"$STATE/vnc-hold.pid"
+    for _ in $(seq 1 60); do
+        grep -q "^ready" "$STATE/vnc-hold.log" && { echo "held"; exit 0; }
+        kill -0 "$(cat "$STATE/vnc-hold.pid")" 2>/dev/null || break
+        sleep 1
+    done
+    cat "$STATE/vnc-hold.log" >&2
+    exit 1
+    ;;
+check)
+    # Runs ryn-check (see `deploy`) in the guest as the logged-in user: the commands of
+    # crates/ryn-client/src/bin/ryn-check.rs, one JSON line each.
+    shift
+    as_user "/tmp/ryn-check $(printf '%q ' "$@")" | tr -d '\r'
+    ;;
+log)
+    guest 'tail -40 /tmp/readwyn.log'
+    ;;
+drive)
+    # Restarts the VM with a blank disk image attached as a second disk, and formats it in
+    # the guest: an external drive for the checks of a library on a drive. The image is a sparse file in the state folder. Each run
+    # of `drive apfs` or `drive exfat` starts with a blank image. `drive again` attaches
+    # the image of the last run as it is, for example after a restart of the VM.
+    shift
+    format="${1:-}"
+    work="$STATE/drive.img"
+    case "$format" in
+    apfs | exfat)
+        name="${2:-RYNDRIVE}"
+        [[ "$name" =~ ^[A-Za-z0-9]{1,11}$ ]] || { echo "the name of the drive is 1 to 11 letters and digits" >&2; exit 2; }
+        # A sparse file: the host stores only what the guest writes.
+        : >"$work"
+        mkfile -n "${READWYN_VM_DRIVE_SIZE:-4g}" "$work"
+        echo "$name" >"$STATE/drive.name"
+        ;;
+    again)
+        [[ -s "$work" && -s "$STATE/drive.name" ]] || { echo "no drive image at $work" >&2; exit 1; }
+        name="$(cat "$STATE/drive.name")"
+        ;;
+    *)
+        echo "usage: readwyn-vm drive apfs|exfat [NAME] | drive again" >&2
+        exit 2
+        ;;
+    esac
+    if running; then
+        guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+        tart stop "$VM" >/dev/null
+    fi
+    start_vm "--disk=$work"
+    if [[ "$format" != again ]]; then
+        # The blank disk is the whole disk of the guest that has the size of the image.
+        size=$(stat -f %z "$work")
+        disk=""
+        for _ in $(seq 1 20); do
+            disk=$(guest "for d in \$(diskutil list physical | awk '/^\\/dev\\/disk/ {print \$1}'); do [[ \"\$(diskutil info -plist \"\$d\" | plutil -extract TotalSize raw -)\" == $size ]] && echo \"\$d\"; done; true" | tr -d '\r' | tail -1)
+            [[ -n "$disk" ]] && break
+            sleep 2
+        done
+        [[ -n "$disk" ]] || { echo "the guest shows no disk of $size bytes" >&2; guest 'diskutil list physical' >&2; exit 1; }
+        # A drive from a shop: exFAT under a master boot record. APFS needs a GUID map.
+        if [[ "$format" == apfs ]]; then
+            guest "diskutil eraseDisk APFS '$name' GPT '$disk'" >/dev/null
+        else
+            guest "diskutil eraseDisk ExFAT '$name' MBR '$disk'" >/dev/null
+        fi
+        # macOS shows "The disk you attached was not readable by this computer" for the blank
+        # disk. Close the dialog, so that it does not cover the app in a capture.
+        guest 'killall UserNotificationCenter 2>/dev/null; true' || true
+    fi
+    for _ in $(seq 1 20); do
+        guest "[[ -d '/Volumes/$name' ]] && mount | grep -qF ' on /Volumes/$name ('" 2>/dev/null && break
+        sleep 2
+    done
+    guest "mount | grep -F ' on /Volumes/$name ('" || { echo "the guest mounted no volume $name" >&2; guest 'diskutil list physical' >&2; exit 1; }
+    echo "/Volumes/$name"
+    ;;
+down)
+    held && kill "$(cat "$STATE/vnc-hold.pid")"
+    guest 'pkill -x readwyn || true' >/dev/null 2>&1 || true
+    tart stop "$VM"
+    ;;
+*)
+    echo "usage: readwyn-vm {setup|up|kobo IMAGE...|kindle IMAGE...|kobo-image [OUT]|deploy|app [--sandbox] [--release]|run-app [VAR=VALUE...]|fixtures|library|reset|run [VAR=VALUE...]|test|capture [OUT]|read-capture [OUT]|perf-libraries|perf [OUT]|device-id|shot [path]|click X Y|type TEXT|key KEY|do ACTION...|hold [stop]|3d-libraries|3d-runs [OUT]|3d-soak [OUT]|3d-open [OUT]|log|down}" >&2
+    exit 2
+    ;;
+esac

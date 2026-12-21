@@ -1,0 +1,63 @@
+[package]
+name = "ryn-dict-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-dict = { path = "../../crates/ryn-dict" }
+flate2 = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+
+[[bin]]
+name = "parse_headword"
+path = "fuzz_targets/parse_headword.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_normalize"
+path = "fuzz_targets/parse_normalize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_parse"
+path = "fuzz_targets/parse_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_phrase_entry"
+path = "fuzz_targets/parse_phrase_entry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_recorded_load"
+path = "fuzz_targets/parse_recorded_load.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wordnet_install"
+path = "fuzz_targets/wordnet_install.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wordnet_record"
+path = "fuzz_targets/wordnet_record.rs"
+test = false
+doc = false
+bench = false

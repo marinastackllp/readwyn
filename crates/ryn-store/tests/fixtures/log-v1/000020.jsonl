@@ -1,0 +1,5 @@
+{"rec":{"seq":1100,"ts":1792000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"device_renamed","key":"kobo:6f1d2c3a-8b4e-4f5a-9c7d-0e1f2a3b4c5d","name":"Bedside Kobo"}},"sum":"1f079ef3"}
+{"rec":{"seq":1101,"ts":1792000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"device_renamed","key":"kobo:0e1f2a3b-4c5d-4f5a-9c7d-6f1d2c3a8b4e"}},"sum":"7aec4529"}
+{"rec":{"seq":1102,"ts":1792000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"device_forgotten","key":"kobo:0e1f2a3b-4c5d-4f5a-9c7d-6f1d2c3a8b4e"}},"sum":"fd4ed4dd"}
+{"rec":{"seq":1103,"ts":1792000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"sync_applied","peer":"kobo:6f1d2c3a-8b4e-4f5a-9c7d-0e1f2a3b4c5d","direction":"from-device","changes":4,"unticked":1,"left_out":1,"at":1792000000000}},"sum":"8483a596"}
+{"rec":{"seq":1104,"ts":1792000000000,"v":1,"by":"5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60","event":{"type":"sync_applied","peer":"service:goodreads","changes":3,"unticked":0,"left_out":0,"at":1792000100000}},"sum":"5372d56c"}

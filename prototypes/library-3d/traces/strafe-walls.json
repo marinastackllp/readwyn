@@ -1,0 +1,28 @@
+{"name": "strafe-walls", "about": "Strafes and walks diagonally into the walls and along them, at a walk and at a run, and into the corners.", "scenes": ["all"], "start": "spawn",
+ "do": [
+  {"press": ["KeyA"]},
+  {"wait": 2.0},
+  {"press": ["KeyW"]},
+  {"wait": 1.5},
+  {"release": ["KeyA"]},
+  {"press": ["KeyD", "ShiftLeft"]},
+  {"wait": 2.0},
+  {"release": "all"},
+  {"wait": 0.3},
+  {"turn": 35, "over": 0.3},
+  {"press": ["KeyW"]},
+  {"wait": 1.5},
+  {"press": ["KeyD"]},
+  {"wait": 1.5},
+  {"release": "all"},
+  {"turn": -100, "over": 0.4},
+  {"press": ["KeyS", "KeyA", "ShiftLeft"]},
+  {"wait": 1.6},
+  {"release": "all"},
+  {"wait": 0.2},
+  {"press": ["KeyD"]},
+  {"wait": 2.5},
+  {"release": "all"},
+  {"wait": 0.4}
+ ]
+}

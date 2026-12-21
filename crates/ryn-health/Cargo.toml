@@ -1,0 +1,27 @@
+[package]
+name = "ryn-health"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+log.workspace = true
+ryn-api.workspace = true
+# The cover thumbnails of the rows of the panel (`add_thumbnails`, `KnownThumbs`).
+ryn-covers.workspace = true
+# The version of the checks of an EPUB (`CHECK_RULES`).
+ryn-formats.workspace = true
+# The folders, the settings, and the store of a library, and `Host` (`HealthHost`).
+ryn-host.workspace = true
+# The keys of calibre that a merge does not copy (`merge`).
+ryn-importer.workspace = true
+# The keys of a book, the duplicates, and the names of the checks.
+ryn-match.workspace = true
+ryn-store.workspace = true
+ryn-text.workspace = true
+# The lock of the last count of each library (`KnownHealth`).
+parking_lot.workspace = true
+
+[lints]
+workspace = true

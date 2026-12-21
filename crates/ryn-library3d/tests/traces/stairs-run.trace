@@ -1,0 +1,16 @@
+# Runs up the stair and down the other side, turns, and walks back up.
+world test-room
+start 1 0 4 -90
+0.00 down W Shift
+2.10 up Shift
+4.00 up W
+4.00 down Left
+5.50 up Left
+5.50 down W
+8.00 up W
+8.50 end
+# expect rising 0 1.9
+# expect falling 2.3 4.0
+# expect eye-max 2.85
+# The steady climb: 1.5 m/s on average.
+# expect vy-band 0.5 1.0 1.0 1.7

@@ -1,0 +1,29 @@
+[package]
+name = "ryn-omnibus"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-api.workspace = true
+# The EPUB of a merged book and the parts of a split book (`ryn_convert::omnibus`).
+ryn-convert.workspace = true
+# The metadata, the text, the word count, and the page count of a new book.
+ryn-formats.workspace = true
+# The store of a library, its blobs, the message of an EPUB error, and the automatic voice
+# of a new book (`ryn_host::voice`), and `Host` (`OmnibusHost`).
+ryn-host.workspace = true
+# The blobs and the records of the new books.
+ryn-store.workspace = true
+# The errors of a merge and a split (`text!`).
+ryn-text.workspace = true
+# The unique ID of each new EPUB.
+uuid.workspace = true
+
+[dev-dependencies]
+# The named pipe and the link of the tests of the reads of a blob.
+tempfile.workspace = true
+
+[lints]
+workspace = true

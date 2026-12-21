@@ -1,0 +1,623 @@
+//! The merge of books ("Combine copies…" of Clean up). A merge is one append: the records
+//! that copy the files and the reading data of the other books to the kept book, the record
+//! `books_merged`, and a `book_removed` record for each other book. Every Mac of the server
+//! applies the same merge. The kept book has its own records after the merge, so compaction
+//! of the removed books loses nothing, and compaction frees their blobs later. The comments of
+//! `events` give the rule of each part of a book.
+
+use std::collections::{BTreeSet, HashSet};
+
+use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
+use ryn_api::{
+    ApiError, ApiResult, BookDetail, BookId, Format, ReadOutcome, ReadRecord, Timestamp,
+};
+use ryn_store::{Event, ReadingState, Store, StoredFormat};
+
+use ryn_host::Host;
+use ryn_host::store::reading_state;
+
+use crate::store_error;
+
+struct Part {
+    detail: BookDetail,
+    state: ReadingState,
+    formats: Vec<StoredFormat>,
+}
+
+fn part(host: &dyn Host, store: &Store, book: BookId) -> ApiResult<Part> {
+    let detail = host.detail(store, book)?;
+    let state = reading_state(store, book)?;
+    let formats = store.cache().formats_of(book).map_err(store_error)?;
+    Ok(Part {
+        detail,
+        state,
+        formats,
+    })
+}
+
+fn parts(
+    host: &dyn Host,
+    store: &Store,
+    keep: BookId,
+    others: &[BookId],
+) -> ApiResult<(Part, Vec<Part>)> {
+    if others.is_empty() {
+        // Not UI text: an error for developers: the app offers the action only with the books it needs.
+        return Err(ApiError::invalid("a merge needs two books"));
+    }
+    let mut seen = HashSet::from([keep]);
+    for other in others {
+        if !seen.insert(*other) {
+            // Not UI text: an error for developers: the app offers the action only with the books it needs.
+            return Err(ApiError::invalid("a book is twice in the merge"));
+        }
+    }
+    let kept = part(host, store, keep)?;
+    let others = others
+        .iter()
+        .map(|b| part(host, store, *b))
+        .collect::<ApiResult<Vec<_>>>()?;
+    Ok((kept, others))
+}
+
+/// The original of a book whose reading file the reader opens (`BookDetail::reading_epub`):
+/// the place, the bookmarks, and the highlights of the book belong to that file.
+fn reading_original(p: &Part) -> Option<&StoredFormat> {
+    let reading = p.detail.reading_epub()?;
+    let hash = reading
+        .converted_from
+        .as_deref()
+        .unwrap_or(&reading.content_hash);
+    p.formats.iter().find(|f| f.blob.hash == hash)
+}
+
+/// What makes two reads the same read: their start, their finish, and their outcome.
+fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOutcome) {
+    (read.started, read.finished, read.outcome)
+}
+
+/// The reads of the other books that the kept book does not have. The reads are looked up
+/// by their keys in a set, so the time grows with their count, not with its square
+/// (`docs/security.md`).
+fn new_reads<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ReadRecord> {
+    let mut seen: HashSet<_> = kept.state.reads.iter().map(read_key).collect();
+    let mut reads: Vec<&ReadRecord> = Vec::new();
+    for other in others {
+        for read in &other.state.reads {
+            if seen.insert(read_key(read)) {
+                reads.push(read);
+            }
+        }
+    }
+    reads
+}
+
+/// The shelves of the other books that the kept book is not on, in their order, each once.
+fn new_shelves(kept: &Part, others: &[Part]) -> Vec<String> {
+    let mut seen: HashSet<&str> = kept.state.shelves.iter().map(String::as_str).collect();
+    let mut shelves: Vec<String> = Vec::new();
+    for other in others {
+        for shelf in &other.state.shelves {
+            if seen.insert(shelf.as_str()) {
+                shelves.push(shelf.clone());
+            }
+        }
+    }
+    shelves
+}
+
+/// The identifiers of the other books whose scheme the kept book does not have, from the
+/// first other book that has it. This covers the links to reading services, for example
+/// `goodreads`. The kept book keeps its own reading-service review state.
+fn new_identifiers(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for other in others {
+        for (scheme, value) in &other.detail.identifiers {
+            if !kept.detail.identifiers.contains_key(scheme)
+                && !out.iter().any(|(s, _)| s == scheme)
+            {
+                out.push((scheme.clone(), value.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// The extra fields of the other books whose key the kept book does not have, from the first other
+/// book that has it: the calibre custom columns (`#<label>`), for example. A key that names one
+/// file or one calibre book stays out: `calibre:uuid`, `calibre:id`, and the reading direction of a
+/// comic.
+fn new_extras(kept: &Part, others: &[Part]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for other in others {
+        for (key, value) in &other.detail.extra {
+            if key != ryn_importer::CALIBRE_UUID
+                && key != ryn_importer::CALIBRE_ID
+                && key != ryn_api::comic::DIRECTION_KEY
+                && !kept.detail.extra.contains_key(key)
+                && !out.iter().any(|(k, _)| k == key)
+            {
+                out.push((key.clone(), value.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// The highlights and notes of the other books, with their IDs, unless the kept book has a
+/// highlight with that ID.
+fn new_annotations<'a>(kept: &Part, others: &'a [Part]) -> Vec<(BookId, &'a ryn_api::Annotation)> {
+    let mut ids: HashSet<&str> = kept
+        .detail
+        .annotations
+        .iter()
+        .map(|a| a.id.as_str())
+        .collect();
+    let mut out = Vec::new();
+    for other in others {
+        for annotation in &other.detail.annotations {
+            if ids.insert(annotation.id.as_str()) {
+                out.push((other.detail.row.id, annotation));
+            }
+        }
+    }
+    out
+}
+
+/// The bookmarks of the other books, with their IDs, places, and times, unless the kept book
+/// has a bookmark with that ID.
+fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ryn_api::Bookmark> {
+    let mut ids: HashSet<&str> = kept
+        .detail
+        .bookmarks
+        .iter()
+        .map(|b| b.id.as_str())
+        .collect();
+    let mut out = Vec::new();
+    for other in others {
+        for bookmark in &other.detail.bookmarks {
+            if ids.insert(bookmark.id.as_str()) {
+                out.push(bookmark);
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn plan(
+    host: &dyn Host,
+    store: &Store,
+    keep: BookId,
+    others: &[BookId],
+) -> ApiResult<MergePlan> {
+    let (kept, others) = parts(host, store, keep, others)?;
+    let mut formats: BTreeSet<Format> = BTreeSet::new();
+    for p in std::iter::once(&kept).chain(&others) {
+        formats.extend(p.formats.iter().map(|f| f.format));
+    }
+    let formats = formats
+        .into_iter()
+        .map(|format| MergeFormat {
+            format,
+            files: std::iter::once(&kept)
+                .chain(&others)
+                .filter_map(|p| {
+                    let file = p.formats.iter().find(|f| f.format == format)?;
+                    let added = p
+                        .detail
+                        .files
+                        .iter()
+                        .find(|f| f.content_hash == file.blob.hash)
+                        .and_then(|f| f.added);
+                    Some(MergeFile {
+                        book: p.detail.row.id,
+                        size: file.size,
+                        added,
+                    })
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(MergePlan {
+        keep,
+        formats,
+        shelves: new_shelves(&kept, &others),
+        reads: new_reads(&kept, &others).len() as u32,
+        highlights: new_annotations(&kept, &others).len() as u32,
+        identifiers: new_identifiers(&kept, &others)
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect(),
+    })
+}
+
+pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiResult<Vec<Event>> {
+    let keep = merge.keep;
+    let (kept, others) = parts(host, store, keep, &merge.others)?;
+    let now = store.now();
+    let mut events = Vec::new();
+    // Formats: the kept book keeps its own file of a format unless the user chose the
+    // file of another book in the sheet; it gets each format that it does not have. A
+    // chosen file replaces the file of the kept book (`format_removed`, then
+    // `format_added`). A file comes with its conversion record: the converted EPUB 3, the
+    // failure, or "not needed".
+    let mut formats: BTreeSet<Format> = BTreeSet::new();
+    for p in &others {
+        formats.extend(p.formats.iter().map(|f| f.format));
+    }
+    // Each format whose file the kept book gets from another book, with that book.
+    let mut moved: Vec<(Format, BookId)> = Vec::new();
+    for format in formats {
+        let chosen = merge
+            .files
+            .iter()
+            .find(|(f, _)| *f == format)
+            .map(|(_, b)| *b);
+        let from = match chosen {
+            Some(book) => book,
+            None if kept.formats.iter().any(|f| f.format == format) => keep,
+            None => others
+                .iter()
+                .find(|p| p.formats.iter().any(|f| f.format == format))
+                .map(|p| p.detail.row.id)
+                .expect("`formats` holds only the formats of `others`"),
+        };
+        if from == keep {
+            continue;
+        }
+        moved.push((format, from));
+        let source = others
+            .iter()
+            .find(|p| p.detail.row.id == from)
+            // Not UI text: an error for developers: the app offers the action only with the books it needs.
+            .ok_or_else(|| ApiError::invalid(format!("book {from} is not in the merge")))?;
+        let file = source
+            .formats
+            .iter()
+            .find(|f| f.format == format)
+            // Not UI text: an error for developers: the app offers the action only with the books it needs.
+            .ok_or_else(|| ApiError::invalid(format!("book {from} has no {format} file")))?;
+        if kept.formats.iter().any(|f| f.format == format) {
+            events.push(Event::FormatRemoved { book: keep, format });
+        }
+        events.push(Event::FormatAdded {
+            book: keep,
+            format,
+            blob: file.blob.clone(),
+            size: file.size,
+            original_name: file.original_name.clone(),
+        });
+        let conversions = store.cache().conversions_of(from).map_err(store_error)?;
+        if let Some(c) = conversions.into_iter().find(|c| c.source == file.blob) {
+            events.push(match (c.converted, c.failure) {
+                (Some((blob, size)), _) => Event::ConversionAdded {
+                    book: keep,
+                    source: c.source,
+                    blob,
+                    size,
+                    converter: c.converter,
+                    notes: c.notes,
+                },
+                (None, Some(reason)) => Event::ConversionFailed {
+                    book: keep,
+                    source: c.source,
+                    converter: c.converter,
+                    reason,
+                },
+                (None, None) => Event::ConversionNotNeeded {
+                    book: keep,
+                    source: c.source,
+                    converter: c.converter,
+                },
+            });
+        }
+    }
+    // The cover, if the kept book has none: the cover of the first other book that has one.
+    if store.cache().cover_of(keep).map_err(store_error)?.is_none() {
+        for p in &others {
+            if let Some(cover) = store
+                .cache()
+                .cover_of(p.detail.row.id)
+                .map_err(store_error)?
+            {
+                // The cover keeps its origin: a cover that the user chose stays chosen.
+                let origin = store
+                    .cache()
+                    .cover_origin(p.detail.row.id)
+                    .map_err(store_error)?;
+                events.push(Event::CoverSet {
+                    book: keep,
+                    cover: Some(cover),
+                    origin,
+                });
+                break;
+            }
+        }
+    }
+    // The spine image, if the kept book has none: of the first other book that has one. It
+    // keeps its origin, as the cover does.
+    let spine_of = |book: BookId| store.cache().spine_info(book, store.blobs());
+    if spine_of(keep).map_err(store_error)?.is_none() {
+        for p in &others {
+            let Some(spine) = spine_of(p.detail.row.id).map_err(store_error)? else {
+                continue;
+            };
+            let blob = spine
+                .thumb_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.parse::<ryn_store::BlobRef>().ok());
+            if let Some(blob) = blob {
+                events.push(Event::SpineSet {
+                    book: keep,
+                    spine: Some(blob),
+                    origin: Some(spine.origin),
+                    width: spine.width,
+                    height: spine.height,
+                });
+                break;
+            }
+        }
+    }
+    for shelf in new_shelves(&kept, &others) {
+        events.push(Event::ShelfAdded { book: keep, shelf });
+    }
+    // Status, progress, rating, and review (with "Contains spoilers"): the values of the kept
+    // book; a missing one comes from the first other book that has it.
+    let first = |f: &dyn Fn(&ReadingState) -> bool| others.iter().find(|p| f(&p.state));
+    if kept.state.status.is_none()
+        && let Some(p) = first(&|s| s.status.is_some())
+    {
+        events.push(Event::StatusSet {
+            book: keep,
+            status: p.state.status,
+        });
+    }
+    if kept.state.percent_read.is_none()
+        && let Some(p) = first(&|s| s.percent_read.is_some())
+    {
+        events.push(Event::ProgressRecorded {
+            book: keep,
+            percent: p.state.percent_read.unwrap_or_default(),
+            at: p.state.progress_at.unwrap_or(now),
+            source: p.state.progress_source.clone(),
+        });
+    }
+    // The reading place: the place of the kept book. Without one, the place of the book
+    // whose EPUB the kept book now reads, else of the first other book that has one, with
+    // the time of its record. The place belongs to the reading file of its book: the kept
+    // book takes it only if it gets the original of that file (the file moves to it, or the
+    // kept book has the same file). The kept book then reads that file, also if it has an
+    // older original: `books_merged` names the format of that original (`reads`). So the
+    // place, the bookmarks, and the highlights of the copy that the user read stay in the
+    // file that the kept book opens.
+    let mut reads = None;
+    if store
+        .cache()
+        .reading_position_at(keep)
+        .map_err(store_error)?
+        .is_none()
+    {
+        let epub_from = merge
+            .files
+            .iter()
+            .find(|(format, _)| *format == Format::Epub)
+            .map(|(_, book)| *book);
+        let mut from: Vec<BookId> = epub_from.into_iter().collect();
+        from.extend(others.iter().map(|p| p.detail.row.id));
+        for p in from
+            .into_iter()
+            .filter_map(|book| others.iter().find(|p| p.detail.row.id == book))
+        {
+            let Some(original) = reading_original(p) else {
+                continue;
+            };
+            let kept_gets_it = match moved.iter().find(|(f, _)| *f == original.format) {
+                Some((_, from)) => *from == p.detail.row.id,
+                None => kept.formats.iter().any(|f| f.blob == original.blob),
+            };
+            if !kept_gets_it {
+                continue;
+            }
+            if let Some((position, at)) = store
+                .cache()
+                .reading_position_at(p.detail.row.id)
+                .map_err(store_error)?
+            {
+                events.push(Event::ReadingPositionSet {
+                    book: keep,
+                    chapter: position.chapter,
+                    offset: position.offset,
+                    at,
+                });
+                reads = Some(original.format);
+                break;
+            }
+        }
+    }
+    if kept.state.rating.is_none()
+        && let Some(p) = first(&|s| s.rating.is_some())
+    {
+        events.push(Event::RatingSet {
+            book: keep,
+            rating: p.state.rating,
+            at: p.state.rating_at.unwrap_or(now),
+        });
+    }
+    if kept.state.review.is_none()
+        && let Some(p) = first(&|s| s.review.is_some())
+    {
+        events.push(Event::ReviewSet {
+            book: keep,
+            review: p.state.review.clone(),
+            at: p.state.review_at.unwrap_or(now),
+        });
+        if p.state.review_spoilers {
+            events.push(Event::ReviewSpoilersSet {
+                book: keep,
+                spoilers: true,
+                at: p.state.review_at.unwrap_or(now),
+            });
+        }
+    }
+    // Reads, dates, and time read: the union. The new reads get the numbers after the last
+    // read of the kept book. So a read of the kept book that is in progress can have a lower
+    // number than a finished read: the reading model finds the read in progress by its
+    // outcome, not by its number, and the last finished read by its finish date
+    // (`crates/ryn-host/src/reading.rs`).
+    let mut number = kept.state.reads.iter().map(|r| r.number).max().unwrap_or(0);
+    for read in new_reads(&kept, &others) {
+        // A read of a hostile log can have the largest number: the merge then has no
+        // number for the next read.
+        number = number
+            .checked_add(1)
+            // Not UI text: an error for developers: a merge keeps the read numbers.
+            .ok_or_else(|| ApiError::invalid("the kept book has no read number left"))?;
+        events.push(Event::ReadSet {
+            book: keep,
+            read: number,
+            started: read.started,
+            finished: read.finished,
+            outcome: read.outcome,
+            rating: read.rating,
+        });
+    }
+    let mut sessions = Vec::with_capacity(others.len());
+    for p in &others {
+        sessions.push(
+            store
+                .cache()
+                .reading_time_of(p.detail.row.id)
+                .map_err(store_error)?,
+        );
+    }
+    // The time read of the device: the time read of a book less its time in the reader,
+    // which each `reading_time_recorded` record already added to it. It comes over only
+    // if the kept book has none, from the first other book where it is above 0. So the time
+    // in the reader of the kept book does not stop it. The record replaces the time read of
+    // the kept book, so it holds the time in the reader of the kept book too; the copies of
+    // the records below add the time in the reader of the other books.
+    let device_time = |time_spent: Option<u64>, sessions: &[ryn_store::StatsSession]| {
+        let reader = sessions
+            .iter()
+            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
+        time_spent.unwrap_or(0).saturating_sub(reader)
+    };
+    let kept_sessions = store.cache().reading_time_of(keep).map_err(store_error)?;
+    if device_time(kept.state.time_spent, &kept_sessions) == 0 {
+        let device = others.iter().zip(&sessions).find_map(|(p, sessions)| {
+            let seconds = device_time(p.state.time_spent, sessions);
+            (seconds > 0).then_some((seconds, p.state.time_spent_at))
+        });
+        if let Some((seconds, at)) = device {
+            events.push(Event::TimeSpentRecorded {
+                book: keep,
+                seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
+                at: at.unwrap_or(now),
+            });
+        }
+    }
+    for sessions in sessions {
+        for session in sessions {
+            events.push(Event::ReadingTimeRecorded {
+                book: keep,
+                started: session.started,
+                seconds: session.seconds,
+                sample_words: session.sample_words,
+                sample_seconds: session.sample_seconds,
+                sample_pages: session.sample_pages,
+            });
+        }
+    }
+    // Highlights and notes: all of them move, with their anchors and their device
+    // positions. The placement rules place them in the kept book when it opens
+    // (`docs/storage.md`, "Highlight anchors"). A highlight that does not place shows under
+    // "Not found in this copy".
+    for (from, a) in new_annotations(&kept, &others) {
+        let position = store
+            .cache()
+            .annotation_position(from, &a.id)
+            .map_err(store_error)?
+            .unwrap_or_default();
+        events.push(Event::AnnotationSet {
+            book: keep,
+            id: a.id.clone(),
+            kind: a.kind,
+            text: a.text.clone(),
+            note: a.note.clone(),
+            chapter_title: a.chapter_title.clone(),
+            chapter_index: a.chapter_index,
+            chapter_progress: a.chapter_progress,
+            position,
+            created: a.created,
+            modified: a.modified,
+            source: a.source.clone(),
+            color: a.color,
+            context: a.context.clone(),
+            anchor: a.anchor.clone(),
+            location: a.location.clone(),
+        });
+    }
+    // Bookmarks move too. A place in a chapter that the kept book has not stays in the
+    // list, without a page (`docs/reading/reader.md`, "Bookmarks").
+    for b in new_bookmarks(&kept, &others) {
+        events.push(Event::BookmarkSet {
+            book: keep,
+            id: b.id.clone(),
+            chapter: b.position.chapter.clone(),
+            offset: b.position.offset,
+            title: b.title.clone(),
+            text: b.text.clone(),
+            created: b.created,
+        });
+    }
+    for (scheme, value) in new_identifiers(&kept, &others) {
+        events.push(Event::IdentifierSet {
+            book: keep,
+            scheme,
+            value: Some(value),
+        });
+    }
+    for (key, value) in new_extras(&kept, &others) {
+        events.push(Event::ExtraSet {
+            book: keep,
+            key,
+            value: Some(value),
+        });
+    }
+    // Device paths: a path of a removed book moves to the kept book on each device where
+    // the kept book has none. Otherwise the copy stays on the device as a file without a
+    // library book. The removed book loses each path.
+    let mut devices: HashSet<String> = store
+        .cache()
+        .book_device_paths(keep)
+        .map_err(store_error)?
+        .into_iter()
+        .map(|(device, _)| device)
+        .collect();
+    for p in &others {
+        let id = p.detail.row.id;
+        for (device, path) in store.cache().book_device_paths(id).map_err(store_error)? {
+            if devices.insert(device.clone()) {
+                events.push(Event::DevicePathSet {
+                    book: keep,
+                    device: device.clone(),
+                    path: Some(path),
+                });
+            }
+            events.push(Event::DevicePathSet {
+                book: id,
+                device,
+                path: None,
+            });
+        }
+    }
+    let removed: Vec<BookId> = others.iter().map(|p| p.detail.row.id).collect();
+    events.push(Event::BooksMerged {
+        kept: keep,
+        removed: removed.clone(),
+        reads,
+    });
+    events.extend(removed.into_iter().map(|book| Event::BookRemoved { book }));
+    Ok(events)
+}

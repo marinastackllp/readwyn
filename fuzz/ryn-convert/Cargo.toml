@@ -1,0 +1,216 @@
+[package]
+name = "ryn-convert-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ryn-convert = { path = "../../crates/ryn-convert" }
+ryn-formats = { path = "../../crates/ryn-formats" }
+
+[[bin]]
+name = "css_clean"
+path = "fuzz_targets/css_clean.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css_clean_with"
+path = "fuzz_targets/css_clean_with.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css_urls"
+path = "fuzz_targets/css_urls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css_xml_parse"
+path = "fuzz_targets/css_xml_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "huff_decompress"
+path = "fuzz_targets/huff_decompress.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "huff_index_read"
+path = "fuzz_targets/huff_index_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kf8_base32"
+path = "fuzz_targets/kf8_base32.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kf8_convert"
+path = "fuzz_targets/kf8_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kf8_decode_font"
+path = "fuzz_targets/kf8_decode_font.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kf8_parts_for_inspection"
+path = "fuzz_targets/kf8_parts_for_inspection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kf8_resource_files"
+path = "fuzz_targets/kf8_resource_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_convert"
+path = "fuzz_targets/mobi_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_header_parse"
+path = "fuzz_targets/mobi_header_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_insert_anchors"
+path = "fuzz_targets/mobi_insert_anchors.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_inspect"
+path = "fuzz_targets/mobi_inspect.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mobi_read_ncx"
+path = "fuzz_targets/mobi_read_ncx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opf_classify"
+path = "fuzz_targets/opf_classify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opf_convert"
+path = "fuzz_targets/opf_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opf_oeb_version"
+path = "fuzz_targets/opf_oeb_version.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_classify"
+path = "fuzz_targets/pdb_classify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_dump"
+path = "fuzz_targets/pdb_dump.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_mobi_text"
+path = "fuzz_targets/pdb_mobi_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_palmdoc_convert"
+path = "fuzz_targets/pdb_palmdoc_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_palmdoc_inspect"
+path = "fuzz_targets/pdb_palmdoc_inspect.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdb_split_combo"
+path = "fuzz_targets/pdb_split_combo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_convert"
+path = "fuzz_targets/pdf_convert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_dump_lines"
+path = "fuzz_targets/pdf_dump_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_page_lines"
+path = "fuzz_targets/pdf_page_lines.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_png_encode"
+path = "fuzz_targets/pdf_png_encode.rs"
+test = false
+doc = false
+bench = false

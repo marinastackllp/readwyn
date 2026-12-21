@@ -1,0 +1,96 @@
+use super::*;
+
+fn font(source: &str) -> Font {
+    let doc = Document::load(source.as_bytes()).unwrap();
+    let dict = doc.resolve(&Object::Ref(1, 0)).as_dict().unwrap();
+    Font::load(&doc, dict)
+}
+
+#[test]
+fn reads_simple_font_widths_and_text() {
+    let f = font(
+        "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Minion-BoldIt \
+             /FirstChar 65 /Widths [600 700] /Encoding /WinAnsiEncoding >> endobj",
+    );
+    assert_eq!(f.face.name, "Minion-BoldIt");
+    assert!(f.face.bold && f.face.italic && !f.face.monospace);
+    let chars = f.decode(b"AB ");
+    assert_eq!(chars[0].text, "A");
+    assert!((chars[0].width - 0.6).abs() < 1e-9);
+    assert!((chars[1].width - 0.7).abs() < 1e-9);
+    assert!(chars[2].word_space);
+}
+
+#[test]
+fn reads_tex_font_styles() {
+    assert_eq!(style_from_name("CMBX12"), (true, false, false));
+    assert_eq!(style_from_name("CMTI10"), (false, true, false));
+    assert_eq!(style_from_name("CMTT10"), (false, false, true));
+    assert_eq!(style_from_name("CMR10"), (false, false, false));
+    assert_eq!(
+        style_from_name("NimbusRomNo9L-MediItal"),
+        (true, true, false)
+    );
+    assert_eq!(
+        style_from_name("TimesNewRomanPS-ItalicMT"),
+        (false, true, false)
+    );
+}
+
+#[test]
+fn reads_the_builtin_encoding_of_a_type1_program() {
+    let program = b"%!PS-AdobeFont-1.0: CMR10\n/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\n\
+            dup 12 /fi put\ndup 65 /A put\nreadonly def\ncurrentfile eexec\x80\x81";
+    let table = type1_builtin_encoding(program).unwrap();
+    assert_eq!(table[12].as_deref(), Some(&b"fi"[..]));
+    assert_eq!(table[65].as_deref(), Some(&b"A"[..]));
+    assert_eq!(table[66], None);
+    assert!(type1_builtin_encoding(b"/Encoding StandardEncoding def eexec").is_none());
+}
+
+#[test]
+fn reads_composite_font_widths() {
+    let f = font(
+        "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+             /DescendantFonts [2 0 R] >> endobj\n\
+             2 0 obj << /Subtype /CIDFontType2 /DW 500 /W [3 [250 260] 10 12 700] >> endobj",
+    );
+    let chars = f.decode(b"\x00\x03\x00\x04\x00\x0b\x00\x20");
+    let widths: Vec<f64> = chars.iter().map(|c| (c.width * 1000.0).round()).collect();
+    assert_eq!(widths, [250.0, 260.0, 700.0, 500.0]);
+}
+
+#[test]
+fn fonts_of_one_document_share_their_streams() {
+    let doc = Document::load(
+        b"%PDF-1.4\n1 0 obj << /Subtype /Type1 /ToUnicode 3 0 R >> endobj\n\
+              2 0 obj << /Subtype /Type1 /ToUnicode 3 0 R >> endobj\n\
+              3 0 obj << /Length 0 >>\nstream\n\nendstream endobj",
+    )
+    .unwrap();
+    let streams = FontStreams::default();
+    let load = |id: u32| {
+        let reference = Object::Ref(id, 0);
+        let dict = doc.resolve(&reference).as_dict().unwrap();
+        Font::load_with(&doc, dict, &streams)
+    };
+    let (a, b) = (load(1), load(2));
+    // The one ToUnicode stream decodes and parses once: both fonts hold its CMap.
+    assert!(Arc::ptr_eq(
+        a.to_unicode.as_ref().unwrap(),
+        b.to_unicode.as_ref().unwrap()
+    ));
+    assert_eq!(streams.cmaps.lock().len(), 1);
+}
+
+#[test]
+fn type3_widths_use_the_font_matrix() {
+    let f = font(
+        "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 /FontMatrix [0.01 0 0 0.01 0 0] \
+             /FirstChar 97 /Widths [50] /Encoding << /Differences [97 /a] >> >> endobj",
+    );
+    let chars = f.decode(b"a");
+    assert_eq!(chars[0].text, "a");
+    assert!((chars[0].width - 0.5).abs() < 1e-9);
+    assert!((f.size_scale - 10.0).abs() < 1e-9);
+}

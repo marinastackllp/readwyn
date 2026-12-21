@@ -1,0 +1,8 @@
+# Walks into the wall at 30° (a row of small boxes) at 20° and runs along it.
+world test-room
+start 2.5 0 -4.2 -80
+0.00 down W
+1.00 down Shift
+3.00 up W Shift
+3.50 end
+# expect x> 5.0

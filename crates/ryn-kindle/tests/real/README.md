@@ -1,0 +1,7 @@
+# Real files of a Kindle of firmware 5 or later
+
+`the-tempest.yjf` and `the-tempest.yjr` are the sidecar files that a Kindle of firmware 5 or later made for a KFX book of "The Tempest". They come from the test data of krdsrw (https://github.com/midrare/krdsrw, commit `55f7eef3d23003f79dd55b17d3e78b6a663789bb`, `tests/`), under the MIT licence in `LICENSE-krdsrw.md`. They are data files, not source code: the clean-room rule (`docs/clean-room/README.md`) lets an implementer use real files. `crates/ryn-kindle/tests/real_krds.rs` reads them.
+
+`red-rising-start.azw3f` and `red-rising-after-sleep.azw3f` are the first sidecar file of an AZW3 book ("Red Rising", sideloaded with calibre) that a Kindle of firmware 5.17.1 wrote: when the book opened (position 22929), and when the Kindle went to sleep after some pages (position 50343). They come from Endpaper (https://github.com/ipkstef/Endpaper, commit `9bd6f07ccfbea9d59151ac97ae81711ad32191bd`, `internal/sidecar/testdata/start.azw3f` and `after-sleep.azw3f`), under the MIT licence in `LICENSE-Endpaper.txt`. The book itself is not here. `crates/ryn-kindle/tests/real_krds.rs` reads them.
+
+The files of a Kindle that hold the text of books in copyright or the data of a real person are not in this repository: `vocab.db`, `red-rising-clippings.txt`, `kintrospect-clippings.txt`, and `kintrospect-sdr-names.txt`. They are private files (`docs/build-and-test.md`, "The private files"), at the same paths. `crates/ryn-kindle/tests/real_vocab.rs` and `crates/ryn-kindle/tests/real_clippings.rs` read them.

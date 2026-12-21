@@ -1,0 +1,20 @@
+{"name": "spin", "about": "Spins in place with the arrow keys and fast with the mouse, then jumps while it turns.", "scenes": ["all"], "start": "spawn",
+ "do": [
+  {"press": ["ArrowLeft"]},
+  {"wait": 3.0},
+  {"release": ["ArrowLeft"]},
+  {"wait": 0.3},
+  {"turn": 720, "over": 1.0},
+  {"turn": -360, "over": 0.35},
+  {"press": ["ArrowRight"]},
+  {"turn": 200, "over": 0.8},
+  {"release": ["ArrowRight"]},
+  {"press": ["ArrowLeft"]},
+  {"jump": true},
+  {"wait": 0.7},
+  {"release": ["ArrowLeft"]},
+  {"turn": 90, "over": 0.15, "pitch": 40},
+  {"turn": 0, "over": 0.3, "pitch": -80},
+  {"wait": 0.5}
+ ]
+}

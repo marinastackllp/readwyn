@@ -1,0 +1,10 @@
+# Walks into the south-east corner and holds the key, then turns out of it with the
+# arrow key and walks along the east wall.
+world test-room
+start 8.5 0 8.5 -135
+0.00 down W
+2.50 down Left
+3.00 up Left
+5.00 up W
+5.50 end
+# expect x> 9.7

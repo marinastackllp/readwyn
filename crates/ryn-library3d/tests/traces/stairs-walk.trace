@@ -1,0 +1,15 @@
+# Walks up the stair, across the landing, and down the other side to the east wall.
+world test-room
+start 1 0 4 -90
+0.00 down W
+7.00 up W
+7.50 end
+# expect rising 0 4.0
+# expect falling 4.6 7.5
+# expect eye-max 2.85
+# expect max-y= 1.2
+# expect y= 0
+# expect x> 9.7
+# The steady climb and the steady descent: 0.75 m/s on average.
+# expect vy-band 0.9 2.0 0.5 1.0
+# expect vy-band 4.8 5.6 -1.0 -0.5

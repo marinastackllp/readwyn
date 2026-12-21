@@ -1,0 +1,60 @@
+[package]
+name = "ryn-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-hash.workspace = true
+log.workspace = true
+ryn-api.workspace = true
+ryn-text.workspace = true
+ryn-core.workspace = true
+# The ISBN rule of the OPDS catalogue (`ryn_formats::checked_isbn`).
+ryn-formats.workspace = true
+ryn-parse.workspace = true
+ryn-protocol.workspace = true
+ryn-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+# The OPDS catalogue: Basic authentication and the dates of its feeds.
+base64.workspace = true
+time.workspace = true
+# The TLS config of the protocol port (`docs/engine/server.md`, "Protocol version 3").
+rustls.workspace = true
+hex.workspace = true
+parking_lot.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The names of the networks of this Mac ("Wi-Fi"), as System Settings shows them.
+system-configuration = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+# The space of a volume (`ryn_device::facts::space`).
+ryn-device.workspace = true
+# The name of this computer and its networks.
+windows = { workspace = true, features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_SystemInformation"] }
+
+[dev-dependencies]
+# The clock of the tests (`ryn_store::StepClock`).
+ryn-store = { workspace = true, features = ["test-support"] }
+# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+ryn-test-rules.workspace = true
+tempfile.workspace = true
+# The checks of the OPDS feeds parse them as XML.
+roxmltree.workspace = true
+zip.workspace = true
+ryn-fixtures.workspace = true
+ryn-http.workspace = true
+ryn-dict.workspace = true
+ryn-speech.workspace = true
+ryn-sync.workspace = true
+
+[lints]
+workspace = true

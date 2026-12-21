@@ -1,0 +1,165 @@
+{
+  "about": "The areas of the manual that the strangers write (docs/platforms/vm-linux.md, \"The strangers\"). Each area has its goal in the words of a reader, the number of strangers of a round, and personas. A round takes personas that no earlier stranger of the area had. A prompt names no screen, control, file, or document of the app.",
+  "areas": [
+    {
+      "id": "first-run",
+      "title": "The first run, the library, and the welcome page",
+      "strangers": 3,
+      "goal": "You just installed Readwyn, an app for your ebooks, and you open it for the first time. Find out how to get started and what the app shows you, and write the chapter of the manual for a new user who opens it for the first time.",
+      "personas": [
+        "You are 45. You just bought your first e-reader, a Kobo, and a friend told you to try Readwyn on your computer. You are not technical, and you have about twenty ebooks that you downloaded.",
+        "You are 72, a retired teacher. Small text is hard for you to read, so you make the text larger on every computer that you use. You click slowly and read each word on the screen.",
+        "You are a university student. Most of what you read are PDFs for your courses, and some novels as EPUB files. You want one place for all of them.",
+        "You are 30 and read a novel a week on your phone. You never used an app for a library of books on a computer before.",
+        "You are 58 and you switched from Windows to Linux last year. You are careful with new apps and read every message before you click."
+      ]
+    },
+    {
+      "id": "adding-books",
+      "title": "Adding books and importing a calibre library",
+      "strangers": 3,
+      "goal": "You want to get your books into Readwyn: the ebook files on your computer, and, if you have one, your calibre library. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You have used calibre for ten years. Your calibre library is in the folder \"Calibre Library\" of your home folder, and you want everything from it, with your tags, series, and covers, without losing anything.",
+        "You download free classics from Project Gutenberg. Your ebooks are in the folders Books and Downloads of your home folder, in several formats: EPUB, MOBI, AZW3, and PDF.",
+        "You read manga and comics. Your comics are archives (CBZ, CB7, CBT) in the folder Downloads of your home folder.",
+        "You are 66 and not sure what file formats are. Your grandson put some ebooks in the folder Books of your home folder.",
+        "You are a librarian. You want to know exactly what happens to your files when an app takes them: are they copied, moved, or changed?"
+      ]
+    },
+    {
+      "id": "finding",
+      "title": "Finding a book: search, filters, sort, series, collections, shelves",
+      "strangers": 2,
+      "goal": "Your ebooks are on your computer, and you want to use Readwyn for them. You want to find a book quickly and organize your books your way: by author, series, what you want to read next, and your own groups. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You have a calibre library of many books in the folder \"Calibre Library\" of your home folder, organized by series and tags. You want the same order in a new app.",
+        "You read for fun and you always ask yourself what to read next. You like lists: to read, favourites, books for the holidays.",
+        "You are a teacher. You keep books for each class you teach and want to find the books of one class quickly.",
+        "You read fantasy series of ten books each and always lose track of which one comes next."
+      ]
+    },
+    {
+      "id": "book-page",
+      "title": "The page of a book: its details, editing, the cover, the status, the history of reads",
+      "strangers": 2,
+      "goal": "You want to see everything about one book, correct its details when they are wrong, give it a better cover, and keep track of whether and when you read it. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You are meticulous: a wrong author name or a missing cover annoys you. Your ebooks are in the folder Books of your home folder.",
+        "You keep a diary of every book you read and when. You reread your favourite books every few years.",
+        "You are 70. You want to mark which books you finished, because you forget.",
+        "You buy many books and read few. You want to know which books you started and never finished."
+      ]
+    },
+    {
+      "id": "reading",
+      "title": "Reading: pages, chapters, contents, find, footnotes, links, text size, themes, comics, PDFs",
+      "strangers": 3,
+      "goal": "You want to read your books on your computer in comfort: move through a book, find a passage, and make the page look the way you like. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You read novels in bed late at night, so you like dark pages and big text. Your ebooks are in the folder Books of your home folder.",
+        "You are a student. You read textbooks and PDFs with many footnotes, and you often search for a word in a book.",
+        "You read manga and comics. Your comics are in the folder Downloads of your home folder.",
+        "You read classics with long chapters and often jump back to the table of contents.",
+        "You have tired eyes after work and want the page to look like paper."
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Highlights, notes, bookmarks, the lookup of a word, My Words, the notebook",
+      "strangers": 2,
+      "goal": "While you read, you want to mark passages, write your thoughts, find your place again, and understand words that you do not know, and later see all of it in one place. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "English is your second language. You read English novels and look up many words, and you want to learn the words that you looked up.",
+        "You are in a book club. You mark quotes to discuss and write short notes for the next meeting.",
+        "You are a researcher. You collect quotes from many books and need them all together later.",
+        "You often stop reading in the middle of a chapter and want to find exact places again."
+      ]
+    },
+    {
+      "id": "listening",
+      "title": "Listening to a book",
+      "strangers": 2,
+      "goal": "You want to listen to your books instead of reading them, at times when you cannot look at a screen. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You walk to work for an hour each day and want to listen to your ebooks on the way, like an audiobook.",
+        "You have dyslexia. Reading is easier for you when you hear the words at the same time.",
+        "You are 75 and your eyes get tired after a few pages. You want the computer to read to you.",
+        "You are learning English and want to hear how the sentences sound."
+      ]
+    },
+    {
+      "id": "devices",
+      "title": "Kobo and Kindle",
+      "strangers": 3,
+      "goal": "You have an e-reader, and it is connected to your computer with a USB cable now. You want to read your books on it, and get back what you did on it. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You just bought your first Kobo. You have never put a book on an e-reader yourself.",
+        "You have had a Kindle for years. You want the highlights that you made on it on your computer.",
+        "You used calibre to send books to your Kobo for years, and you want to know if the new app does the same, or better.",
+        "You have a Kobo and a Kindle and want your progress on both.",
+        "You are not technical and are afraid to break your e-reader or lose the books on it."
+      ]
+    },
+    {
+      "id": "services",
+      "title": "Goodreads and the metadata sources",
+      "strangers": 2,
+      "goal": "You want your books to have correct titles, covers, and descriptions without typing them yourself, and you want your reading to show on Goodreads. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You log every book that you read on Goodreads and rate it there. Typing it all twice is tiresome.",
+        "Many of your ebooks have wrong titles, odd author names, and no covers. Your ebooks are in the folders Books and Downloads of your home folder.",
+        "You care about privacy and want to know what the app sends over the internet.",
+        "You like to read the description of a book before you start it."
+      ]
+    },
+    {
+      "id": "libraries",
+      "title": "Several libraries, a server, and other devices",
+      "strangers": 2,
+      "goal": "You want to keep different groups of books apart, and to reach your books from your other computers and from a reading app on your tablet. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You are a parent. You want a library for the children and one for yourself, and you want the books on the family desktop and on your laptop.",
+        "You read with KOReader on an Android tablet and want to download books from your computer to the tablet over your home Wi-Fi.",
+        "You keep work books and fun books apart, and want to switch between them quickly.",
+        "You have a computer at home and one at work and want the same books on both."
+      ]
+    },
+    {
+      "id": "stats",
+      "title": "Stats and the year in review",
+      "strangers": 2,
+      "goal": "You want to know how much you read: how much time, how many books, which authors, and how your year in books looked. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You set yourself a goal of 50 books a year, and you love numbers and charts about your reading.",
+        "You are curious how much time you really spend reading each week.",
+        "You want to share a summary of your year in books with friends.",
+        "You read in many short sessions on the bus and want to see them add up."
+      ]
+    },
+    {
+      "id": "health",
+      "title": "Library Health, conversion, merge and split",
+      "strangers": 2,
+      "goal": "Your library is messy: some books are there twice, some files are in old formats or broken, and some books should be joined or cut apart. You want to clean it up. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "Your calibre library in the folder \"Calibre Library\" of your home folder grew for years, with duplicates and odd files. You want it clean.",
+        "You have short stories as separate ebooks that you want as one book, and a big collection that you want as separate books. Your ebooks are in the folder Books of your home folder.",
+        "You have many old MOBI and AZW3 files and wonder if they still work everywhere.",
+        "You care about the quality of your files and want to find the broken ones."
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings, accessibility, and Larger text",
+      "strangers": 2,
+      "goal": "You want the app to suit you: how it looks, how big its text is, and how it works with your needs. Find out how Readwyn helps you, and write the chapter of the manual for a new user.",
+      "personas": [
+        "You are 80 and have low vision. You need large text and strong contrast everywhere, not only in books.",
+        "You have pain in your wrist and use only the keyboard when you can. You know the keyboard shortcuts of your desktop well.",
+        "Moving pictures and animations make you dizzy.",
+        "You like an app to look exactly the way you want, with your favourite colour."
+      ]
+    }
+  ]
+}

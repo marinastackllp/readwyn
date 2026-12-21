@@ -1,0 +1,18 @@
+# The stair of a grand hall of two floors: from the view at its foot, the user turns to
+# the stair, steps to flight A, walks up to the landing, turns back, steps to flight B,
+# and walks up to the bridge of the upper floor. The summary gives the eye at the end:
+# 6.45 m high on the upper floor (4.8 m + 1.65 m). The snapshot shows the view from the
+# top of the stair.
+start view stairfoot
+0.00 look 113.6 100
+0.10 down A
+1.10 up A
+1.20 down W
+9.60 up W
+9.80 look 1428 0
+10.00 down D
+11.90 up D
+12.00 down W
+16.50 up W
+16.90 snapshot stair-top
+17.00 end

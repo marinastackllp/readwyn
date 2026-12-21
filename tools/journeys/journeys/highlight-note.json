@@ -1,0 +1,511 @@
+{
+  "id": "highlight-note",
+  "about": "Select text with Shift and the arrow keys, highlight it, change its colour, write a note, find the note in the Notebook, export the highlights, quit, and find the highlight and its note again.",
+  "books": [
+    {
+      "file": "the-quiet-harbour.epub",
+      "title": "The Quiet Harbour",
+      "author": "Mara Ellison",
+      "chapters": 4,
+      "paragraphs": 12
+    }
+  ],
+  "steps": [
+    {
+      "name": "add the book",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-quiet-harbour.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "equals": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open the book",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Quiet Harbour",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "read",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-action-read-spoken",
+          "args": {
+            "title": "The Quiet Harbour"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the first page",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-page-line",
+          "args": {
+            "page": "#",
+            "total": "#"
+          }
+        }
+      }
+    },
+    {
+      "name": "select the first words",
+      "select": {
+        "keys": "shift-right",
+        "times": 24,
+        "text": {
+          "text": "The house had more halls"
+        }
+      }
+    },
+    {
+      "name": "open the menu of the selection",
+      "key": {
+        "keys": "shift-f10"
+      }
+    },
+    {
+      "name": "highlight",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "reader-menu-highlight"
+        }
+      }
+    },
+    {
+      "name": "see the highlight",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "choose blue",
+      "press": {
+        "role": "radio",
+        "name": {
+          "id": "annotation-blue"
+        }
+      }
+    },
+    {
+      "name": "see the colour saved",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-highlight-colour-saved",
+          "args": {
+            "colour": {
+              "id": "annotation-blue"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "add a note",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-highlight-add-note"
+        }
+      }
+    },
+    {
+      "name": "go to the note field",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "reader-note-placeholder"
+        }
+      }
+    },
+    {
+      "name": "write the note",
+      "type": {
+        "text": "Ask the harbour master about the tide"
+      }
+    },
+    {
+      "name": "save the note",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-note-save"
+        }
+      }
+    },
+    {
+      "name": "see the note saved",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "reader-note-saved"
+        }
+      }
+    },
+    {
+      "name": "see the highlight closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "reader-highlight-popover"
+        }
+      }
+    },
+    {
+      "name": "open the highlights of the book",
+      "key": {
+        "keys": "primary-shift-h"
+      }
+    },
+    {
+      "name": "see the highlight and its note",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "reader-highlight-row-spoken-note",
+          "args": {
+            "row": {
+              "id": "reader-highlight-row-spoken",
+              "args": {
+                "colour": {
+                  "id": "annotation-blue"
+                },
+                "chapter": "*",
+                "page": "#",
+                "text": "*"
+              }
+            },
+            "note": "*"
+          }
+        },
+        "keep": {
+          "text": "highlight-text",
+          "note": "note"
+        }
+      }
+    },
+    {
+      "name": "open the notebook",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-highlights-open-in-notebook"
+        }
+      }
+    },
+    {
+      "name": "go to the search",
+      "focus": {
+        "role": "textfield",
+        "name": {
+          "id": "notebook-search-highlights"
+        }
+      }
+    },
+    {
+      "name": "search the note",
+      "type": {
+        "text": "harbour master"
+      }
+    },
+    {
+      "name": "see one match",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "notebook-matches",
+          "args": {
+            "count": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "export",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "notebook-export"
+        }
+      }
+    },
+    {
+      "name": "choose markdown",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "notebook-export-format",
+          "args": {
+            "format": {
+              "id": "notebook-format-markdown"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "save the export",
+      "open_file": {
+        "file": "harbour-notes"
+      }
+    },
+    {
+      "name": "see the export saved",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "notebook-exported-spoken",
+          "args": {
+            "file": "harbour-notes.md",
+            "folder": "*"
+          }
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/text",
+                "equals_saved": "highlight-text"
+              },
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals_saved": "note"
+              },
+              {
+                "pointer": "/0/highlights/0/color",
+                "equals": "blue"
+              },
+              {
+                "pointer": "/0/highlights/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "highlights",
+              "--search",
+              "harbour master"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals_saved": "note"
+              },
+              {
+                "pointer": "/1",
+                "present": false
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "open the notebook again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-notebook-words-spoken",
+          "args": {
+            "notebook": {
+              "id": "window-place-notebook-spoken",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            },
+            "count": "0",
+            "shown": "0"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the note in the notebook",
+      "see": {
+        "role": "text",
+        "name": {
+          "saved": "note"
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals_saved": "note"
+              },
+              {
+                "pointer": "/0/highlights/0/color",
+                "equals": "blue"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "after": "see the note saved",
+      "recover": [
+        {
+          "name": "open the book after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Quiet Harbour",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "continue after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "any": [
+                {
+                  "id": "book-action-continue-spoken",
+                  "args": {
+                    "title": "The Quiet Harbour"
+                  }
+                },
+                {
+                  "id": "book-action-read-spoken",
+                  "args": {
+                    "title": "The Quiet Harbour"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "see the page after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "reader-page-line",
+              "args": {
+                "page": "#",
+                "total": "#"
+              }
+            }
+          }
+        },
+        {
+          "name": "open the highlights after the fault",
+          "key": {
+            "keys": "primary-shift-h"
+          }
+        },
+        {
+          "name": "see the note after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "reader-highlight-row-spoken-note",
+              "args": {
+                "row": {
+                  "id": "reader-highlight-row-spoken",
+                  "args": {
+                    "colour": {
+                      "id": "annotation-blue"
+                    },
+                    "chapter": "*",
+                    "page": "#",
+                    "text": "*"
+                  }
+                },
+                "note": "Ask the harbour master about the tide"
+              }
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "highlights"
+            ],
+            "expect": [
+              {
+                "pointer": "/0/highlights/0/note",
+                "equals": "Ask the harbour master about the tide"
+              },
+              {
+                "pointer": "/0/highlights/0/color",
+                "equals": "blue"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

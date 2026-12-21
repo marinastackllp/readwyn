@@ -1,0 +1,10 @@
+# The files that search skips: data, copies, and translations, not code. rg reads this
+# file, and so does each search tool that runs rg. To search a skipped folder, run
+# `rg --no-ignore-dot PATTERN <folder>` (docs/map.md, "The search").
+vendor/
+site/static/voices/
+Cargo.lock
+locales/*/
+!locales/en/
+crates/*/tests/fixtures/
+fuzz/*/seeds/

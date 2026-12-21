@@ -1,0 +1,1018 @@
+{
+  "id": "organize",
+  "about": "Give a book a status, a rating, and a shelf, make a smart shelf, search, filter, and sort the library, then quit and find each choice saved.",
+  "books": [
+    {
+      "file": "morning-tide.epub",
+      "title": "Morning Tide",
+      "author": "Ana Ruiz",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "the-lamp-keeper.epub",
+      "title": "The Lamp Keeper",
+      "author": "Pell Morrow",
+      "chapters": 2,
+      "paragraphs": 5
+    },
+    {
+      "file": "copper-hill.epub",
+      "title": "Copper Hill",
+      "author": "Dara Quinn",
+      "chapters": 2,
+      "paragraphs": 5
+    }
+  ],
+  "steps": [
+    {
+      "name": "add Morning Tide",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/morning-tide.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add The Lamp Keeper",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/the-lamp-keeper.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "add Copper Hill",
+      "cli": {
+        "args": [
+          "book",
+          "add",
+          "{downloads}/copper-hill.epub"
+        ],
+        "expect": [
+          {
+            "pointer": "/added/0",
+            "above": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "start",
+      "start": {}
+    },
+    {
+      "name": "skip the introduction",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "intro-choices-skip"
+        }
+      }
+    },
+    {
+      "name": "open The Lamp Keeper",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Lamp Keeper",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "open the status menu",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-set-status-spoken"
+        }
+      }
+    },
+    {
+      "name": "choose Reading",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-status-reading"
+        }
+      }
+    },
+    {
+      "name": "see the status Reading",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-status-button",
+          "args": {
+            "status": {
+              "id": "book-status-reading"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open more actions",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-more-actions"
+        }
+      }
+    },
+    {
+      "name": "open the rating choices",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-menu-rating",
+          "args": {
+            "rating": {
+              "id": "book-not-rated"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "choose 4 stars",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-menu-stars",
+          "args": {
+            "count": "4"
+          }
+        }
+      }
+    },
+    {
+      "name": "see the rating",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-well-rating-spoken",
+          "args": {
+            "rating": {
+              "id": "format-rating-stars",
+              "args": {
+                "stars": "#"
+              }
+            }
+          }
+        },
+        "keep": {
+          "stars": "stars"
+        }
+      }
+    },
+    {
+      "name": "add to a shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-add-to-shelf"
+        }
+      }
+    },
+    {
+      "name": "name the shelf",
+      "type": {
+        "text": "Evening"
+      }
+    },
+    {
+      "name": "make the shelf",
+      "key": {
+        "keys": "enter"
+      }
+    },
+    {
+      "name": "see the shelf of the book",
+      "see": {
+        "role": "button",
+        "name": {
+          "text": "Evening"
+        }
+      }
+    },
+    {
+      "name": "back to the library",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "book-back-library-spoken"
+        }
+      }
+    },
+    {
+      "name": "see the Reading tab",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-reading"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the filter",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-filter"
+        }
+      }
+    },
+    {
+      "name": "choose the shelf Evening",
+      "press": {
+        "role": "checkbox",
+        "name": {
+          "text": "Evening",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "close the filter",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the shelf filter",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken-filtered",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the filter again",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-filter-spoken",
+          "args": {
+            "count": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "clear the shelf Evening",
+      "press": {
+        "role": "checkbox",
+        "name": {
+          "text": "Evening",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "close the filter again",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see all 3 books",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the filter for a smart shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-filter"
+        }
+      }
+    },
+    {
+      "name": "new smart shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-new-smart-shelf"
+        }
+      }
+    },
+    {
+      "name": "see the smart shelf sheet",
+      "see": {
+        "role": "dialog",
+        "name": {
+          "id": "smart-title-new"
+        }
+      }
+    },
+    {
+      "name": "name the smart shelf",
+      "type": {
+        "text": "Now reading"
+      }
+    },
+    {
+      "name": "add a rule",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "smart-add-rule"
+        }
+      }
+    },
+    {
+      "name": "open the status values",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "smart-rule-value-spoken",
+          "args": {
+            "number": "1",
+            "value": {
+              "id": "smart-placeholder-status"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "choose the status Reading",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "book-status-reading"
+        }
+      }
+    },
+    {
+      "name": "see the smart shelf count",
+      "see": {
+        "role": "status",
+        "name": {
+          "id": "smart-panel-match",
+          "args": {
+            "count": "1",
+            "shown": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "create the smart shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "smart-create"
+        }
+      }
+    },
+    {
+      "name": "see the smart shelf sheet closed",
+      "gone": {
+        "role": "dialog",
+        "name": {
+          "id": "smart-title-new"
+        }
+      }
+    },
+    {
+      "name": "see the smart shelf filter",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken-filtered",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the filter of the smart shelf",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-filter-spoken",
+          "args": {
+            "count": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "clear the smart shelf",
+      "press": {
+        "role": "checkbox",
+        "name": {
+          "text": "Now reading",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "close the filter of the smart shelf",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see all 3 books again",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "go to the search",
+      "key": {
+        "keys": "primary-k"
+      }
+    },
+    {
+      "name": "search Copper",
+      "type": {
+        "text": "Copper"
+      }
+    },
+    {
+      "name": "see the search line",
+      "see": {
+        "role": "text",
+        "name": {
+          "id": "library-search-line",
+          "args": {
+            "count": "1",
+            "shown": "1",
+            "query": "Copper"
+          }
+        }
+      }
+    },
+    {
+      "name": "clear the search",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-clear-search"
+        }
+      }
+    },
+    {
+      "name": "see all 3 books after the search",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-all"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "3",
+                "shown": "3"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open the sort",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "library-sort-button",
+          "args": {
+            "key": {
+              "id": "query-sort-recent"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sort by title",
+      "press": {
+        "role": "menuitem",
+        "name": {
+          "id": "query-sort-title"
+        }
+      }
+    },
+    {
+      "name": "see the sort by title",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "library-sort-button",
+          "args": {
+            "key": {
+              "id": "query-sort-title"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "close the sort",
+      "key": {
+        "keys": "escape"
+      }
+    },
+    {
+      "name": "see the first book of the sort",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "format-book-spoken-by",
+          "args": {
+            "title": "*",
+            "authors": "*"
+          },
+          "part": true
+        },
+        "nth": 1,
+        "keep": {
+          "title": "first-title"
+        }
+      }
+    },
+    {
+      "name": "quit",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--status",
+              "currently-reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Lamp Keeper"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/stars",
+                "equals_saved": "stars"
+              },
+              {
+                "pointer": "/status",
+                "equals": "currently-reading"
+              },
+              {
+                "pointer": "/shelves",
+                "equals": [
+                  "Evening"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "shelves"
+            ],
+            "expect": [
+              {
+                "pointer": "/shelves",
+                "equals": [
+                  {
+                    "name": "Evening",
+                    "books": 1
+                  }
+                ]
+              },
+              {
+                "pointer": "/smart_shelves/0/name",
+                "equals": "Now reading"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "smart-shelf",
+              "show",
+              "Now reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/rules",
+                "equals": {
+                  "matching": "all",
+                  "rules": [
+                    {
+                      "field": "status",
+                      "condition": "is",
+                      "value": "currently-reading"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--smart-shelf",
+              "Now reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Lamp Keeper"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--sort",
+              "title",
+              "--asc"
+            ],
+            "expect": [
+              {
+                "pointer": "/books/0/title",
+                "equals_saved": "first-title"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "start again",
+      "start": {}
+    },
+    {
+      "name": "see the Reading tab after the start",
+      "see": {
+        "role": "tab",
+        "name": {
+          "id": "library-status-tab-spoken",
+          "args": {
+            "label": {
+              "id": "library-tab-reading"
+            },
+            "books": {
+              "id": "format-books",
+              "args": {
+                "count": "1",
+                "shown": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "open The Lamp Keeper again",
+      "press": {
+        "role": "button",
+        "name": {
+          "text": "The Lamp Keeper",
+          "part": true
+        }
+      }
+    },
+    {
+      "name": "see the status after the start",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-status-button",
+          "args": {
+            "status": {
+              "id": "book-status-reading"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "see the rating after the start",
+      "see": {
+        "role": "button",
+        "name": {
+          "id": "book-well-rating-spoken",
+          "args": {
+            "rating": {
+              "id": "format-rating-stars",
+              "args": {
+                "stars": {
+                  "saved": "stars"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "quit again",
+      "quit": {},
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--status",
+              "currently-reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Lamp Keeper"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/stars",
+                "equals_saved": "stars"
+              },
+              {
+                "pointer": "/status",
+                "equals": "currently-reading"
+              },
+              {
+                "pointer": "/shelves",
+                "equals": [
+                  "Evening"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "shelves"
+            ],
+            "expect": [
+              {
+                "pointer": "/shelves",
+                "equals": [
+                  {
+                    "name": "Evening",
+                    "books": 1
+                  }
+                ]
+              },
+              {
+                "pointer": "/smart_shelves/0/name",
+                "equals": "Now reading"
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "smart-shelf",
+              "show",
+              "Now reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/rules",
+                "equals": {
+                  "matching": "all",
+                  "rules": [
+                    {
+                      "field": "status",
+                      "condition": "is",
+                      "value": "currently-reading"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "cli": {
+            "args": [
+              "books",
+              "--smart-shelf",
+              "Now reading"
+            ],
+            "expect": [
+              {
+                "pointer": "/total",
+                "equals": 1
+              },
+              {
+                "pointer": "/books/0/title",
+                "equals": "The Lamp Keeper"
+              }
+            ]
+          }
+        },
+        {
+          "files": {}
+        }
+      ]
+    }
+  ],
+  "faults": {
+    "K": {
+      "kind": "K",
+      "after": "see the rating",
+      "recover": [
+        {
+          "name": "open The Lamp Keeper after the fault",
+          "press": {
+            "role": "button",
+            "name": {
+              "text": "The Lamp Keeper",
+              "part": true
+            }
+          }
+        },
+        {
+          "name": "see the status after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "book-status-button",
+              "args": {
+                "status": {
+                  "id": "book-status-reading"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "see the rating after the fault",
+          "see": {
+            "role": "button",
+            "name": {
+              "id": "book-well-rating-spoken",
+              "args": {
+                "rating": {
+                  "id": "format-rating-stars",
+                  "args": {
+                    "stars": {
+                      "saved": "stars"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "checks": [
+        {
+          "cli": {
+            "args": [
+              "book",
+              "show",
+              "2"
+            ],
+            "expect": [
+              {
+                "pointer": "/stars",
+                "equals_saved": "stars"
+              },
+              {
+                "pointer": "/status",
+                "equals": "currently-reading"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

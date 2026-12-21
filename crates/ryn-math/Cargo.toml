@@ -1,0 +1,19 @@
+[package]
+name = "ryn-math"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+ryn-parse.workspace = true
+# The words of a formula: the messages of `locales/en/math.ftl` (`docs/ui/text.md`).
+ryn-text.workspace = true
+quick-xml.workspace = true
+
+[dev-dependencies]
+# The CPU time of the tests with a time budget (docs/build-and-test.md, "Tests with a time budget").
+ryn-test-rules.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,53 @@
+Readwyn server
+==============
+
+ryn-server holds the libraries of one user and serves the Readwyn apps of the home
+network. It needs no display.
+
+Start
+-----
+
+The packages install the service readwyn-server@.service. Start the server of a user,
+also after each restart of the system:
+
+    sudo systemctl enable --now readwyn-server@USER
+
+Without the packages (the tar file), copy ryn-server to /usr/bin and
+readwyn-server@.service to /etc/systemd/system, then run `sudo systemctl daemon-reload`
+and the command above. On a system without systemd, run `ryn-server` as the user from
+the service manager of the system.
+
+At the first start, the server listens on every network on port 7313.
+
+Pair a device
+-------------
+
+On the server, as its user:
+
+    ryn-server code
+
+In the Readwyn app: Settings › Other devices › Another device. Type the address of the
+server and the six digits of the code.
+
+Commands
+--------
+
+    ryn-server status          the addresses and the devices
+    ryn-server devices         the paired devices and the requests to pair
+    ryn-server allow DEVICE    allows a request to pair
+    ryn-server listen local    listens on this machine only
+    ryn-server version         the version
+
+Files
+-----
+
+The libraries and the settings are in ~/.local/share/readwyn, the caches in
+~/.cache/readwyn. The secrets of the reading services are in
+~/.local/share/readwyn/secrets.json, which only the user can read. The removal of the
+package keeps these files.
+
+Updates
+-------
+
+Download the new package from https://readwyn.com and install it over the old one.
+The libraries and the settings stay.

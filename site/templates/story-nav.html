@@ -1,0 +1,15 @@
+{#- The top bar of every page (site/static/css/shell.css). Set `here` to "home", "features",
+    "blog", "help", or "download" before the include. -#}
+<header class="topbar" data-topbar>
+<div class="topbar-in">
+<a class="topbar-home" href="/"{% if here == "home" %} aria-current="page"{% endif %}>{{<lockup_inline />}}</a>
+<nav aria-label="Site">
+<ul>
+<li><a href="/features/"{% if here == "features" %} aria-current="page"{% endif %}>Features</a></li>
+<li><a href="/blog/"{% if here == "blog" %} aria-current="page"{% endif %}>Blog</a></li>
+<li class="wide-only"><a href="/help/"{% if here == "help" %} aria-current="page"{% endif %}>Help</a></li>
+<li><a class="pill" href="/download/"{% if here == "download" %} aria-current="page"{% endif %}>Download</a></li>
+</ul>
+</nav>
+</div>
+</header>

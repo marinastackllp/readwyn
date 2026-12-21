@@ -1,0 +1,17 @@
+# Spins in place with the arrow keys and the mouse, and jumps while it spins.
+world test-room
+start 5 0 8 0
+0.00 down Left
+1.00 down Space
+1.05 up Space
+2.00 up Left
+2.00 look 500 -100
+2.50 look -500 100
+2.50 down Right
+3.50 down Space
+3.55 up Space
+4.00 up Right
+5.00 end
+# expect y= 0
+# expect x> 4.999
+# expect x< 5.001

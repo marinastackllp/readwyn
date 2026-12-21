@@ -1,0 +1,48 @@
+# The reading nook: walk, run, turn fast, jump, glide to books, take books out, crouch
+# and stand on tiptoe to take out a low and a high book, and read one at a table
+# (docs/library/3d.md, "Recorded runs"). The clock stops while a glide, a take-out, or a
+# put-back goes on. A sweep of 1,200 points turns the view by about 150° at the default
+# look speed.
+start entrance
+0.00 down W
+1.20 up W
+1.30 sweep 1200 0 0.6
+2.00 sweep -1200 0 0.6
+2.80 down D
+3.60 up D
+3.60 down A
+4.40 up A
+4.50 down S Shift
+5.30 up S Shift
+5.40 down Space
+5.50 up Space
+6.40 down Left
+7.60 up Left
+7.60 down Right
+8.80 up Right
+9.00 glide 0.95
+9.80 back
+10.40 take
+11.20 back
+11.80 glide 0.02
+12.60 back
+13.20 sweep 400 -200 0.8
+14.20 sweep -400 200 0.8
+15.20 down W Shift Space
+15.40 up Space
+16.20 up W Shift
+16.80 glide 0.5
+17.60 back
+18.20 down C
+18.25 up C
+19.20 take
+19.80 back
+20.40 down V
+20.45 up V
+21.40 take
+22.00 back
+22.60 down W
+22.80 up W
+23.40 glide 0.3
+24.20 read
+33.20 end

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book · … menu, Create audiobook</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni on" href="Library.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Stats.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni" href="HealthDuplicates.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up</a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: var(--ctrl); stroke: var(--ink-2); stroke-width: 1.5;"/><rect x="4" y="4.5" width="14" height="19" rx="1" style="fill: var(--well);"/></svg><div><b>Kobo Clara 2E</b><small><span class="live"></span>Connected · 13 changes to review</small></div><button class="btn btn-sm btn-ic btn-plain ej" aria-label="Eject Kobo Clara 2E" title="Eject Kobo Clara 2E"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5L8 4l5 5.5z"/><path d="M3 12.5h10"/></svg></button></div>
+      <a class="btn btn-sm" href="Sync.dc.html" style="width: 100%;">Review changes</a>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+
+  <div class="main">
+    <div class="tb" style="padding-left: 20px;">
+      <a class="btn btn-plain" href="Library.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Library</a>
+      <span class="grow"></span>
+      <a class="field" href="LibrarySearch.dc.html" style="width: 300px; text-decoration: none;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Search titles, authors, series<span class="kbd">⌘K</span></a>
+    </div>
+
+    <div style="padding: 20px 40px 48px; display: flex; flex-wrap: wrap; gap: 44px; align-items: flex-start;">
+      <div style="flex: 0 1 240px; min-width: 180px; display: flex; flex-direction: column; gap: 14px;">
+        <div class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt="Middlemarch cover"></div>
+        <span class="sm muted" style="display: flex; align-items: center; gap: 7px;"><span class="live"></span>On Kobo Clara 2E</span>
+      </div>
+      <div style="flex: 1 1 480px; min-width: 0; max-width: 720px; display: flex; flex-direction: column;">
+        <h1 class="btitle" style="margin: 4px 0 0; font-size: 42px; line-height: 48px;">Middlemarch</h1>
+        <span style="margin-top: 6px; font-size: 16px; line-height: 22px; font-weight: 500; color: var(--accent-ink);">George Eliot</span>
+        <span class="sm muted tnum" style="margin-top: 6px;">1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB 3</span>
+        <div style="margin-top: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <a class="btn btn-primary btn-lg" href="Reader.dc.html"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg>Continue reading</a>
+          <button class="btn btn-lg" style="font-size: 13.5px; font-weight: 500;">Status: Reading<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
+          <a class="btn btn-lg" href="EditDetails.dc.html" style="font-size: 13.5px; font-weight: 500;">Edit details</a>
+          <div style="position: relative;">
+            <button class="btn btn-lg btn-ic" style="border-color: var(--ink-2); background: var(--press);" aria-label="More actions" aria-expanded="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+            <div class="menu grows" style="position: absolute; right: 0; top: 46px; width: 260px; z-index: 5;" role="menu">
+              <a class="mi" href="ReaderPrivate.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="2"/><path d="M2.5 2.5l11 11"/></svg>Read privately<span class="k">⌥⌘R</span></a>
+              <div class="msep"></div>
+              <a class="mi" href="Book.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf…</a>
+              <a class="mi" href="EditDetails.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z"/></svg>Edit details…<span class="k">⌘E</span></a>
+              <a class="mi" href="EditDetailsFetched.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg><span class="tx"><span>Fetch details</span><span class="sub">From Open Library and Google Books</span></span></a>
+              <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6"/></svg>Count words</button>
+              <a class="mi" href="EpubSplit.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v3c0 2.5-4 3-4 5.5v2.5M8 5.5c0 2.5 4 3 4 5.5v2.5"/></svg><span class="tx"><span>Split into books…</span><span class="sub">A new book for each part</span></span></a>
+              <a class="mi" href="EpubMergeStart.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5v2.5c0 2.5 4 3 4 5.5v3M12 2.5v2.5c0 2.5-4 3-4 5.5"/></svg>Merge with other books…</a>
+              <a class="mi hl" href="BookAudiobookVoice.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg><span class="tx"><span>Create audiobook…</span><span class="sub">Read by Heart · Natural</span></span></a>
+              <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="5.5" height="12" rx="1"/><path d="M1.5 8h5M4.5 5.5L7 8l-2.5 2.5"/></svg><span class="tx"><span>Send to device again</span><span class="sub">Kobo Clara 2E</span></span></button>
+              <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2" width="5.5" height="12" rx="1"/><path d="M6.5 8h-5M4 5.5L1.5 8 4 10.5"/></svg><span class="tx"><span>Remove from device</span><span class="sub">Kobo Clara 2E · stays in the library</span></span></button>
+              <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2a1 1 0 0 1 1-1h3.4l1.4 1.5h5.6a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z"/></svg>Show in Finder</button>
+              <button class="mi" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5h4.5V7"/><path d="M13.5 2.5L7.5 8.5"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg><span class="tx"><span>Open in Books</span><span class="sub">The default app for EPUB files</span></span></button>
+              <div class="msep"></div>
+              <a class="mi danger" href="Alerts.dc.html" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg>Remove from library…</a>
+            </div>
+          </div>
+        </div>
+        <div class="well" style="margin-top: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px;">
+          <div class="bar" style="height: 6px; border-radius: 3px;"><i style="width: 22%;"></i></div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 16px; align-items: end;">
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">22%</b><span class="sm muted">read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">~p. 196</b><span class="sm muted">of 880</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">7 h 40 min</b><span class="sm muted">time read</span></div>
+            <div style="display: flex; flex-direction: column;"><b class="tnum" style="font-size: 20px; line-height: 26px; font-weight: 600;">about 27 h</b><span class="sm muted">left</span></div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end;"><b class="star" style="font-size: 18px; line-height: 26px;">★★★★<span class="e">★</span></b><span class="sm muted">your rating</span></div>
+          </div>
+        </div>
+        <nav class="tabs" style="margin-top: 28px;" aria-label="Book sections">
+          <a class="tab on" href="Book.dc.html">Overview</a><a class="tab" href="BookHighlights.dc.html">Highlights <span class="n">14</span></a><a class="tab" href="BookReview.dc.html">Review</a><a class="tab" href="BookDetails.dc.html">Details</a><a class="tab" href="BookAccessibility.dc.html">Accessibility</a>
+        </nav>
+
+        <p class="serif" style="margin: 20px 0 0; font-size: 16.5px; line-height: 28px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</p>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 10px;">
+          <span class="h3">Shelves</span>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="chip" href="LibraryFilter.dc.html">Favourites</a><a class="chip" href="LibraryFilter.dc.html">Book club</a>
+            <button class="chip add"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add to shelf</button>
+          </div>
+        </div>
+
+        <div style="margin-top: 24px; display: flex; flex-direction: column;">
+          <span class="h3" style="padding-bottom: 8px;">Reading history</span>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none;"></span><span>Reading now</span><span class="grow"></span><span class="sm muted tnum">Since 2 Oct 2026</span></div>
+          <div style="display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ctrl-line); flex: none;"></span><span>Finished</span><span class="grow"></span><span class="sm muted tnum">12 Mar – 30 May 2019 · <span class="star">★★★★</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

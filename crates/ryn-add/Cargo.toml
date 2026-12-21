@@ -1,0 +1,49 @@
+[package]
+name = "ryn-add"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# The doors of the tests of `ryn-core` (`doors`). Only a [dev-dependencies] table turns it on
+# (`tools/repo-rules`).
+test-support = []
+
+[dependencies]
+log.workspace = true
+ryn-api.workspace = true
+# The version of the converter in the conversion records (`CONVERTER_VERSION`).
+ryn-convert.workspace = true
+# The format, the metadata, the text, the word count, and the comic scan of a book file.
+ryn-formats.workspace = true
+# The store of a library, the conversion of a book file, the automatic voice, the facts that
+# Library health reads from a file (`files`), and `Host` (`AddHost`).
+ryn-host.workspace = true
+# The calibre library of an import (`import`).
+ryn-importer.workspace = true
+# The keys of a book, the match to the books of a library, and the text fingerprint.
+ryn-match.workspace = true
+# The clean text rule of the stored texts (`ryn_parse::clean`).
+ryn-parse.workspace = true
+# The blobs and the records of the new books.
+ryn-store.workspace = true
+ryn-text.workspace = true
+# The lock of the progress of the runs (`AddRuns`) and of the conversion checks.
+parking_lot.workspace = true
+# The plan of an import in the list of the handed jobs of `ryn-core` (`ImportPlan`).
+serde.workspace = true
+
+[dev-dependencies]
+# The test host of the area (`TestHost`, `forward_host!`).
+ryn-host = { workspace = true, features = ["test-support"] }
+# The book files of the tests.
+ryn-fixtures.workspace = true
+# The identity files of a library in the tests of the import marks.
+serde_json.workspace = true
+# The private files: the comic of the test of a source file that is gone.
+ryn-test-rules.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
