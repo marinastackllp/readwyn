@@ -19,7 +19,7 @@ You can keep several libraries in Readwyn. “Create library…” in Settings �
 
 ## Creating and naming a library
 
-Every install starts with one library, “My library”, and no books. While it's empty it shows the “Welcome to Readwyn” page, with “Add books”, “Import from calibre” and “Use the libraries on another device”.
+Every install starts with one library, “My library”, and no books. While it's empty it shows the “Welcome to Readwyn” page, with “Add books”, “Import from calibre” and “Use the libraries on another computer”.
 
 A name needs at least one character that isn't a space. Names ignore case, so “Fiction” and “fiction” can't both exist: “Create” stays dimmed until the name is new. “Rename…” changes the name later and leaves the data folder where it is. Renaming a library to its own name in different case is fine.
 

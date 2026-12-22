@@ -108,7 +108,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Nothing is saved
 reader-private-saved-page = Your saved place stays at p. { $page }
 reader-private-saved-place = Your saved place stays where it was
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Back to { $place }
 
@@ -401,7 +401,7 @@ reader-find-done = Done
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Back to where you were reading { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Goes back to where you were reading before the search
+reader-back-spoken-tip = Goes back to where you were reading
 reader-stay-here = Stay here
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Makes this page your reading place, where the book opens next time
@@ -409,6 +409,10 @@ reader-stay-spoken-tip = Makes this page your reading place, where the book open
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Your reading place stays at { $place }. Press Escape, then Tab, to reach Back to { $place } and Stay here in the footer.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = You were at { $place }. Press { $shortcut } to go back there.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Your reading place is now here
 # What a screen reader hears of the search: the current match and the text around it.

@@ -500,16 +500,25 @@ pub fn name_remove(t: &Theme, id: impl Into<SharedString>, tip: Option<String>) 
 /// The narrowest that the field of [`name_input`] gets beside the names.
 pub const NAME_INPUT_LEAST: f32 = 70.;
 
-pub fn name_input(input: impl IntoElement) -> Div {
+/// The size of the text of [`name_input`].
+pub fn name_input_size(empty: bool) -> f32 {
+    if empty { 13.5 } else { 12.5 }
+}
+
+/// The field that adds a name, after the names of its well. An `empty` well has the text
+/// and the height of a text field (`.inp`: "Mixed values"); beside names the text is as
+/// small as they are.
+pub fn name_input(input: impl IntoElement, empty: bool) -> Div {
+    let (line, height) = if empty { (20., 20.) } else { (17., 22.) };
     div()
         .flex_1()
         .min_w(px(NAME_INPUT_LEAST))
-        .h(px(22.))
+        .h(px(height))
         .overflow_hidden()
         .flex()
         .items_center()
-        .text_size(px(12.5))
-        .line_height(px(17.))
+        .text_size(px(name_input_size(empty)))
+        .line_height(px(line))
         .child(input)
 }
 

@@ -20,6 +20,8 @@ The sync with an e-reader is experimental in the beta: the Sync screen and the r
 
 {{<plate screen="review" alt="The sheet Review the sync for Device → Readwyn, with changes of progress, time read, highlights, notes, and words, each with a check box." caption="Each change has its own box. Nothing is written until you apply." system="help" w={1280} h={840} />}}
 
+If the cards say "No book is on both sides yet", there is nothing to sync: a sync does not copy books. Click "Open library" and [send a book to the e-reader](@/help/send-a-book-to-your-kobo-or-kindle.md) first.
+
 You can run only one direction, or start with either. If you read on both sides, run "Device → Readwyn" first: [Choose what a sync keeps on each side](@/help/choose-what-a-sync-keeps-on-each-side.md) tells why.
 
 ## What a sync carries

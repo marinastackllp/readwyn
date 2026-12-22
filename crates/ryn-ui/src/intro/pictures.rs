@@ -27,6 +27,8 @@ const PIRANESI: &str = "Piranesi"; // Not UI text: a title of a book.
 
 const PIC_HEIGHT: f32 = 262.;
 const SHOT_HEIGHT: f32 = 260.;
+/// The soft shadow of the crop: `rgba(13,16,23,.3)`, light and dark.
+const SHOT_SHADOW: crate::theme::Rgba = 0x0d10174d;
 
 /// The picture area of a slide: the crop of `picture` on `well`, cut at the bottom.
 pub fn picture(t: &Theme, picture: Picture) -> Div {
@@ -59,13 +61,11 @@ pub fn picture(t: &Theme, picture: Picture) -> Div {
                 .overflow_hidden()
                 .rounded_t(px(12.))
                 .bg(c(t.colors.win))
-                .shadow(shadows(&[crate::theme::Shadow::new(
-                    0.,
-                    0.,
-                    0.,
-                    1.,
-                    t.colors.line,
-                )]))
+                // GPUI draws the last shadow on top, CSS the first (`.shot`).
+                .shadow(shadows(&[
+                    crate::theme::Shadow::new(0., 12., 30., -14., SHOT_SHADOW),
+                    crate::theme::Shadow::new(0., 0., 0., 1., t.colors.line),
+                ]))
                 .text_color(c(t.colors.ink))
                 .face(t.text.body.family, 13.5, 400.)
                 .child(shot),
@@ -108,16 +108,18 @@ fn blank_cover(t: &Theme, width: f32, title: &str, author: &str) -> Div {
         .w(px(width))
         .h(px(width * 1.5))
         .rounded(px(t.shape.cover))
+        .shadow(shadows(t.shadow.cover))
         .bg(c(t.colors.cover_blank))
         .overflow_hidden()
         .child(ui::blank_cover_words(t, width, title, author))
 }
 
 fn search(t: &Theme) -> AnyElement {
-    let field = ui::inp(t, false, true)
+    let field = ui::field(t, false)
         .w(px(300.))
-        .child(icon(Icon::Search, 14., c(t.colors.icon)))
-        .child(div().text_color(c(t.colors.ink)).child(MIDDLEMARCH));
+        .text_color(c(t.colors.ink))
+        .child(icon(Icon::Search, 14., c(t.colors.ink)))
+        .child(MIDDLEMARCH);
     div()
         .flex()
         .flex_col()
@@ -440,8 +442,12 @@ fn start(t: &Theme) -> AnyElement {
                     .items_center()
                     .justify_center()
                     .rounded(px(10.))
-                    .bg(c(colors.well))
-                    .child(icon(glyph, 18., c(colors.ink_2))),
+                    .bg(c(if lit { colors.accent } else { colors.well }))
+                    .child(icon(
+                        glyph,
+                        18.,
+                        c(if lit { colors.on_accent } else { colors.ink_2 }),
+                    )),
             )
             .child(
                 // The text wraps inside the card (`.way .tx`: `min-width: 0`).
@@ -466,8 +472,8 @@ fn start(t: &Theme) -> AnyElement {
         .p(px(24.))
         .flex()
         .flex_col()
-        .gap(px(12.))
-        .child(ui::h2(t, text!("intro-picture-welcome")))
+        .gap(px(10.))
+        .child(ui::h1(t, text!("intro-picture-welcome")).mb(px(6.)))
         .child(way(
             Icon::Plus,
             text!("intro-picture-add-books"),

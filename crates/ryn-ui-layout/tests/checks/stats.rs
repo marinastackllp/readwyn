@@ -2313,3 +2313,90 @@ fn the_card_of_the_story_is_no_tab_stop_and_no_button() {
     press(vcx, "tab");
     assert_eq!(focused(vcx), Some((Role::Button, "Next card".to_owned())));
 }
+
+/// A card of the story is as high as its room, and a taller content makes it only as tall
+/// as the content. Before, the layout counted the padding of the card twice, and "Your
+/// fastest finish" was 21 px taller than the other cards (`YearReviewFastest.dc.html`).
+#[test]
+fn a_full_card_of_the_story_has_no_room_of_its_own() {
+    let mut cx = TestAppContext::single();
+    let mut fake = fake();
+    fake.review = Some(YearReview {
+        cards: vec![
+            ReviewCard::FastestFinish {
+                book: review_books(1).remove(0),
+                days: 4,
+                started: Day::new(2025, 9, 11),
+                pages: Some(476),
+            },
+            ReviewCard::WordsSaved {
+                count: 2,
+                first: "forlorn".into(),
+                first_book: None,
+                sample: vec!["forlorn".into(), "liminal".into()],
+            },
+        ],
+        ..review()
+    });
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 660.);
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    show_card(&view, vcx, |card| {
+        matches!(
+            card,
+            ryn_view::stats::StoryCard::Review(ReviewCard::FastestFinish { .. })
+        )
+    });
+    let card = bounds(vcx, "story-card-body");
+    let spacer = bounds(vcx, "story-card-room");
+    // A card over its least height has no free room.
+    assert!(f(card.size.height) > 480., "{card:?}");
+    assert_eq!(f(spacer.size.height), 0., "{spacer:?} in {card:?}");
+    let place = bounds(vcx, "story-card-place");
+    assert_eq!(f(card.bottom()) - f(place.bottom()), 30., "{place:?}");
+    show_card(&view, vcx, |card| {
+        matches!(
+            card,
+            ryn_view::stats::StoryCard::Review(ReviewCard::WordsSaved { .. })
+        )
+    });
+    // A word: a line of 24 px, 6 px at its top and its bottom, and its edge
+    // (`YearReviewWords.dc.html`).
+    let word = bounds(vcx, "story-word");
+    assert_eq!(f(word.size.height), 38., "{word:?}");
+}
+
+/// The covers of the finished books fill their row (`.fin`: `1fr`): the last cover ends at
+/// the edge of the pane. Before, a width in whole pixels left up to 6 px.
+#[test]
+fn a_full_row_of_finished_books_ends_at_the_edge() {
+    for width in [1280., 1281., 1300., 1337.] {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        let mut stats = finished_2025();
+        let first = stats.finished[0].clone();
+        stats.finished = (1..=20)
+            .map(|id| FinishedBook {
+                row: row(id, "Walden", &["Henry David Thoreau"]),
+                ..first.clone()
+            })
+            .collect();
+        stats.finished_count = 20;
+        fake.stats = Some(stats);
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), width, 1600.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        settle(vcx);
+        let pane = bounds(vcx, "stats-finished");
+        let tile = |vcx: &mut VisualTestContext, i: usize| {
+            bounds(vcx, Box::leak(format!("stats-tile {i}").into_boxed_str()))
+        };
+        let top = tile(vcx, 0).top();
+        let count = (0..20).take_while(|&i| tile(vcx, i).top() == top).count();
+        assert!((2..20).contains(&count), "{count} covers in the first row");
+        let last = tile(vcx, count - 1);
+        // The padding of the pane (18 px) and its edge.
+        assert!(
+            (f(pane.right()) - f(last.right()) - 19.).abs() < 0.6,
+            "{width} px: {last:?} in {pane:?}"
+        );
+    }
+}

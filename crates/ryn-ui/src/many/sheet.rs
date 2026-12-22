@@ -1303,10 +1303,10 @@ impl LibraryWindow {
                         .child(old),
                 )
                 .child(undo),
-            // The note wraps in its column, and Undo stays at the end of the row, in the
-            // middle of the lines (`EditDetailsManySeries.dc.html`).
+            // Undo stands right after the note. A long note wraps in its column, and Undo
+            // stands after it, in the middle of the lines (`EditDetailsManySeries.dc.html`).
             Was::Note(note) => line
-                .child(div().flex_1().min_w_0().a11y_hidden().child(note))
+                .child(div().flex_initial().min_w_0().a11y_hidden().child(note))
                 .child(undo),
         })
     }
@@ -1532,7 +1532,7 @@ impl LibraryWindow {
                     .child(remove),
             );
         }
-        well = well.child(sheet::name_input(input));
+        well = well.child(sheet::name_input(input, count == 0));
         div()
             .flex()
             .flex_col()

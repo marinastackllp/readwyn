@@ -20,7 +20,8 @@ pub(crate) fn chapter() -> RenderChapter {
 /// and 196 of 880 at 22 %, with the running head "Middlemarch" on the left page, the
 /// turn buttons, the ticks of the chapters on the track, and the pink highlight
 /// (`Reader.dc.html`, `ReaderFullScreen*.dc.html`, `ReaderSelect.dc.html`, `ReaderFind.dc.html`,
-/// `ReaderListen*.dc.html`, `ReaderVoicePicker.dc.html`, `ReaderHighlightDeleted.dc.html`). The spread is the last one of
+/// `ReaderListen*.dc.html`, `ReaderVoicePicker.dc.html`, `ReaderHighlightDeleted.dc.html`,
+/// `ReaderBackAfterJump.dc.html`). The spread is the last one of
 /// Chapter XX: one round of the four paragraphs, from "Our moods are apt…" at the top of
 /// the left page to the pink highlight on the right page.
 pub(crate) fn mid_book(screen: &str) -> bool {
@@ -32,6 +33,7 @@ pub(crate) fn mid_book(screen: &str) -> bool {
             | "reader-full-screen-bottom"
             | "reader-select"
             | "reader-highlight-deleted"
+            | "reader-back-after-jump"
             | "reader-voice-picker"
             | "reader-listen-offer"
             | "reader-listen-offer-downloading"
@@ -404,10 +406,10 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
         blocks.push(RenderBlock::Text(TextBlock {
             align: TextAlignment::Start,
             margin_left: 1.4,
-            scale: 14.5 / 18.5,
+            scale: 14.5 / 19.0,
             marker: Some("1".into()),
             // The block has the small size of the note, as `ryn-reader` gives it: the run
-            // keeps the size of its block. A run of 14.5 / 18.5 too made the note smaller
+            // keeps the size of its block. A run of 14.5 / 19.0 too made the note smaller
             // than the board.
             inlines: vec![Inline::Text(StyledRun {
                 text: READER_FOOTNOTE.into(),

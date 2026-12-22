@@ -1050,9 +1050,9 @@ fn printed_notes_start_with_a_short_rule_at_the_left_and_the_heading_notes() {
     ]);
     // The size of the text of the board: 1 px of the board is 1 px.
     let config = LayoutConfig {
-        width: 185.0,
+        width: 190.0,
         height: 2000.0,
-        font_size: 18.5,
+        font_size: 19.0,
         line_spacing: 1.5,
         hyphenate: false,
     };

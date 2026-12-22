@@ -13,6 +13,7 @@ A bookmark marks a page that you want to find again. You do not need one for you
 2. Click the bookmark button, the last button of the top bar of the reader (before the window buttons on Windows and Linux), or press ⌘D on a Mac, Ctrl+D on Windows and Linux. A ribbon shows at the top of the page, and the button is filled.
 3. To go back later, click "Contents" in the top bar, then the tab "Bookmarks".
 4. Click a row. The reader goes to the bookmark and closes the panel.
+5. To return to the page where you were, click "Back to" at the bottom left, for example "Back to p. 19". Or press ⌘[ on a Mac, Alt+← on Windows and Linux.
 
 {{<plate screen="reader" alt="The reader with its top bar: Contents, Find, Text, Listen, and the bookmark button after Listen." caption="The bookmark button is the last button of the top bar, before the window buttons on Windows and Linux." system="help" w={1280} h={800} />}}
 
@@ -41,4 +42,4 @@ Readwyn asks no question, because you can set the bookmark again.
 
 ## Bookmarks in a comic
 
-In a comic, the bookmark button and ⌘D or Ctrl+D work the same way. To see the list, click "Bookmarks" in the top bar of the comic. Each row shows a small picture of the page and its number, for example "Page 12". With two pages side by side, a bookmark marks the page that comes first in reading order.
+In a comic, the bookmark button and ⌘D or Ctrl+D work the same way. To see the list, click "Bookmarks" in the top bar of the comic. Each row shows a small picture of the page and its number, for example "Page 12". A comic does not show "Back to" after you click a row. With two pages side by side, a bookmark marks the page that comes first in reading order.

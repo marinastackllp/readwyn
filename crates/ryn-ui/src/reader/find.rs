@@ -6,7 +6,8 @@
 //!
 //! A search never loses the user's place (`BackToReading`): the first move to a match
 //! keeps the place the user was reading, and the bottom line offers the way back to it
-//! until the user goes back or stays.
+//! until the user goes back or stays. A link and a jump from the contents panel offer the
+//! same way back.
 
 use std::ops::Range;
 
@@ -17,6 +18,7 @@ use super::*;
 
 use ryn_view::reader::find::FindStart;
 pub use ryn_view::reader::find::{Find, chunks};
+use ryn_view::reader::model::KeptFor;
 
 /// The height of a row of the result list (`.frw`) without its lines of context: its
 /// padding of 8 px, the chapter line, and the 2 px under it.
@@ -37,6 +39,17 @@ const FIELD_WIDTH: f32 = 300.0;
 const FIELD_MIN: f32 = 120.0;
 /// The tallest the result list gets (`.fl-list`).
 const LIST_MAX: f32 = 470.0;
+/// The left edge of the result list in a window `window_width` wide: its middle is
+/// `bar_middle`, the middle of the find bar. The window controls of Linux push the find bar
+/// off the middle of the window. The list stays 8 px inside the window. Before the first
+/// layout of the find bar, the list takes the middle of the window.
+fn list_left(bar_middle: Option<f32>, window_width: f32) -> f32 {
+    (bar_middle.unwrap_or(window_width / 2.0) - LIST_WIDTH / 2.0)
+        .min(window_width - LIST_WIDTH - 8.0)
+        .max(8.0)
+        .round()
+}
+
 /// The key of the node of the live result of the find bar (`gpui::A11y::key`), with the
 /// serial of its words (`Find::said_serial`).
 const FIND_STATUS_KEY: u64 = 0x7265_6164_6572_6664;
@@ -275,30 +288,31 @@ impl ReaderView {
     }
 
     /// Keeps the place the user is reading before a search or a link inside the book moves
-    /// the page to `offset` of `chapter`, unless a place is kept already. A match on the
-    /// spread that shows moves no page: no place is kept, and nothing is said of it. It
-    /// gives what a screen reader hears of a place that is newly kept: that the search
-    /// keeps the reading place, and the keys that reach the way back and the stay (the two
-    /// buttons of the footer).
+    /// the page to `offset` of `chapter` (`ReaderModel::keep_place`). It gives what a screen
+    /// reader hears of a place that is newly kept: that the search keeps the reading place,
+    /// and the keys that reach the way back and the stay (the two buttons of the footer).
     pub(super) fn keep_place(&mut self, chapter: u32, offset: u32) -> Option<String> {
-        let kept = self.model.place.back_to.is_some();
-        if !kept
-            && self
-                .model
-                .spread_holds(chapter, offset, self.model.pages.pages_per_spread())
-        {
-            return None;
-        }
-        self.model.place.back_to = self.model.place.kept_place(|| self.current_offset());
-        if kept {
-            return None;
-        }
-        let back = self.model.back_item()?;
+        let back = self.model.keep_place(KeptFor::Look, chapter, offset)?;
         Some(text!("reader-back-kept", place = back.place.as_str()))
     }
 
-    /// The place the user was reading before a search moved the page: a chapter and an
-    /// offset.
+    /// A jump from the contents, to a bookmark, or to a highlight: keeps the place, then
+    /// shows `offset` of `chapter` (`ReaderBackAfterJump.dc.html`). A screen reader hears
+    /// the place before, and the key that goes back. The page has the focus after the jump,
+    /// where Escape closes the book: the words do not name the way through the footer.
+    pub(super) fn jump_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+        if let Some(back) = self.model.keep_place(KeptFor::Jump, chapter, offset) {
+            self.model.say(text!(
+                "reader-back-offered",
+                place = back.place.as_str(),
+                shortcut = crate::keys::label("⌘[")
+            ));
+        }
+        self.go_to(chapter, offset, cx);
+    }
+
+    /// The place the user was reading before a search or a jump moved the page: a chapter
+    /// and an offset.
     pub fn back_place(&self) -> Option<(u32, u32)> {
         self.model.place.back_to
     }
@@ -500,6 +514,8 @@ impl ReaderView {
         let position = find.position_text();
         let spoken = find.status_words().map(str::to_owned);
         let said_serial = find.said_serial;
+        let list_open = find.list_open;
+        let bar_middle = self.find_ui.bar_middle.clone();
         let field = ui::field(t, focused)
             .debug_selector(|| "find-field".into())
             // The field gets narrower in a narrow top bar (200 %, `docs/ui/accessibility.md`).
@@ -549,6 +565,17 @@ impl ReaderView {
         Some(
             div()
                 .debug_selector(|| "find-bar".into())
+                .on_children_prepainted(move |parts, window, _| {
+                    let Some((first, last)) = parts.first().zip(parts.last()) else {
+                        return;
+                    };
+                    let middle = f32::from(first.left() + last.right()) / 2.0;
+                    // The window ignores a refresh while it draws, so the next frame asks
+                    // for it.
+                    if bar_middle.replace(Some(middle)) != Some(middle) && list_open {
+                        window.on_next_frame(|window, _| window.refresh());
+                    }
+                })
                 .flex()
                 .flex_shrink()
                 .min_w_0()
@@ -585,8 +612,8 @@ impl ReaderView {
         )
     }
 
-    /// The result list under the find bar, in the middle of the window, 4 px into the
-    /// top of the sheet (`.fl-list`).
+    /// The result list under the middle of the find bar, 4 px into the top of the sheet
+    /// (`.fl-list`).
     pub(super) fn render_find_results(
         &mut self,
         window_width: f32,
@@ -602,7 +629,7 @@ impl ReaderView {
             div()
                 .absolute()
                 .top(px(TOOLBAR_HEIGHT - 4.0))
-                .left(px(((window_width - LIST_WIDTH) / 2.0).max(8.0).round()))
+                .left(px(list_left(self.find_ui.bar_middle.get(), window_width)))
                 .child(self.render_find_list(rows, cx))
                 .into_any_element(),
         )
@@ -654,7 +681,8 @@ impl ReaderView {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(4.))
+            // The gap of the footer line (`.rfoot .ln`).
+            .gap(px(12.))
             .child(back)
             .child(stay)
     }

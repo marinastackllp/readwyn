@@ -905,22 +905,27 @@ impl ComicView {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(10.))
+            .gap(px(4.))
             .bg(color(t.colors.well))
             .border_1()
             .border_color(color(t.colors.ctrl_line))
             .face(t.text.body.family, 13.5, 400.)
-            .child(icon(Icon::BrokenImage, 40., color(t.colors.icon)))
+            .line_height(px(20.))
             .child(
                 div()
+                    .mb(px(8.))
+                    .child(icon(Icon::BrokenImage, 40., color(t.colors.icon))),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "comic-placeholder-text".into())
                     .text_color(color(t.colors.ink))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .child(ryn_text::text!("comic-page-cant-be-shown")),
             )
             .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(color(t.colors.ink_2))
+                ui::sm(t)
+                    .debug_selector(|| "comic-placeholder-name".into())
                     .child(name),
             )
     }
@@ -1025,13 +1030,19 @@ impl ComicView {
     fn render_indicators(&self, frame: &layout::Frame) -> Vec<AnyElement> {
         let t = self.theme;
         let (w, h) = self.state.area;
+        // The dark edge stands round the 6 px of the mark (`.sbar`: `box-shadow: 0 0 0 1px`).
         let bar = || {
             div()
                 .absolute()
                 .rounded(px(3.))
                 .bg(color(t.colors.reader_ink_2))
-                .border_1()
-                .border_color(color(t.colors.reader_page))
+                .shadow(crate::theme::shadows(&[crate::theme::Shadow::new(
+                    0.,
+                    0.,
+                    0.,
+                    1.,
+                    t.colors.reader_page,
+                )]))
         };
         let mut out = Vec::new();
         if frame.max_scroll.1 > 0.0 {

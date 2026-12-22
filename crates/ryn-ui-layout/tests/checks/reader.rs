@@ -1380,6 +1380,36 @@ fn the_speed_and_the_voice_of_the_player_stand_4_px_apart() {
         4.,
         "{speed:?} {voice:?}"
     );
+    // The thin lines of the bar (`.vsep`): 18 px high, with 4 px at each side besides the
+    // gap of 4 px. The last one stands after the voice.
+    let line = bounds(vcx, "vsep");
+    let left = bounds(vcx, "listen-left");
+    assert_eq!((f(line.size.width), f(line.size.height)), (1., 18.));
+    assert_eq!(f(line.left()) - f(voice.right()), 8., "{voice:?} {line:?}");
+    assert_eq!(f(left.left()) - f(line.right()), 8., "{line:?} {left:?}");
+}
+
+/// The bar over marked text in private reading (`ReaderPrivate.dc.html`): the thin line
+/// stands 8 px after the text of 12.5 px. Before, it stood 14 px after a text of 12 px.
+#[test]
+fn the_line_of_the_private_bar_stands_8_px_after_its_text() {
+    let mut cx = TestAppContext::single();
+    let (book, chapter) = book("Middlemarch");
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.doc.private = true;
+        r.model.marks.selection = Some(4..8);
+        r.popovers.selection_open = true;
+        cx.notify();
+    });
+    settle(vcx);
+    let card = bounds(vcx, "selection-popover");
+    let text = bounds(vcx, "selection-private");
+    let line = bounds(vcx, "vsep");
+    assert_eq!(f(text.size.height), 17., "{text:?}");
+    assert_eq!(f(line.left()) - f(text.right()), 8., "{text:?} {line:?}");
+    // The text starts 12 px in the bar: 5 px of the bar, and 7 px of its own.
+    assert_eq!(f(text.left()) - f(card.left()), 5., "{text:?} in {card:?}");
 }
 
 /// The selection toolbar stays over the text column of its page, 6 px past its edges at
@@ -1715,4 +1745,19 @@ fn the_tile_of_a_font_that_the_computer_lacks_says_so() {
             );
         }
     }
+}
+
+/// The menu of a right click on the page is 270 px wide (`ReaderMenu.dc.html`). Before, it
+/// was 300 px.
+#[test]
+fn the_menu_of_a_right_click_is_270_px_wide() {
+    let mut cx = TestAppContext::single();
+    let (book, chapter) = book("Middlemarch");
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.open_word_menu_at(4, (300., 200.), cx)
+    });
+    settle(vcx);
+    let menu = bounds(vcx, "word-menu");
+    assert_eq!(f(menu.size.width), 270., "{menu:?}");
 }

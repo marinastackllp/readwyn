@@ -145,7 +145,7 @@ The canonical text gives an image the offset of the text after it (`ImageBlock::
 `ClickTarget` (`crates/ryn-view/src/reader/click.rs`), `LinkAction::of` (`crates/ryn-view/src/reader/place.rs`), and `ReaderView::follow_link` (`crates/ryn-ui/src/reader/place.rs`) give what a click on a link does. `ReaderModel::footer_end_text` (`crates/ryn-view/src/reader/footer.rs`) and the footer of `crates/ryn-ui/src/reader/bar.rs` give the address in the footer. `open_note` and `NOTE_SCALE` (`crates/ryn-reader/src/tree.rs`) give the printed footnote, and `Marker::note`, `NOTE_LABEL_SIZE`, and `NOTE_LABEL_ROOM` (`crates/ryn-view/src/reader/layout.rs`) give its label. `ReaderModel::wash_note` (`crates/ryn-view/src/reader/place.rs`) gives the wash of "Go to the note".
 
 - The colour of a link of the book: `Palette::link` (`crates/ryn-ui/src/reader/mod.rs`).
-- A link inside the book and "Go to the note" of a footnote keep the place before the jump, as a search does (`docs/reading/search.md`, §3, "A search never loses the place of the user"): the footer offers "Back to p. 196" and "Stay here", ⌘[ (Alt+← on Linux and Windows) goes back to the place and closes nothing, and the stored reading position stays at the place until the user goes back, clicks "Stay here", or turns back onto it. A place that is kept already stays: after a search and then a link, "Back to" names the place before the search.
+- A link inside the book and "Go to the note" of a footnote keep the place before the jump, as a search does (`docs/reading/search.md`, §3, "A search never loses the place of the user"). A place that is kept already stays: after a search and then a link, "Back to" names the place before the search.
 - A link that leaves the book (`ryn_api::web_link_address`, `LinkTarget::web`) looks and works as the other links: the link colour, a Tab stop, and a link node for a screen reader, with the address as its description (`ReaderWebLink.dc.html`). Another scheme gives no link: the text stays plain.
 - `ryn_view::reader::links::page_links` gives the links of a page. Return on a link that has the focus does what a click does. `docs/ui/accessibility.md`, "Links and footnotes", gives the keyboard and the screen reader.
 - The layout draws the head of a group of notes: the doc comment of `place_notes_head` (`crates/ryn-view/src/reader/layout.rs`).
@@ -278,17 +278,19 @@ A bookmark marks a place in a book. The bookmark button is the last control of t
 - A bookmark keeps a `ReadingPosition`: the chapter path and the canonical-text offset. So a new font, size, spacing, margin, window, or view moves no bookmark. Each layout finds the page that holds the offset. `docs/storage.md`, "Bookmarks", gives the record.
 - In the view Pages, a bookmark marks the start of the page. In a spread of two pages, it marks the left page: the page of the stored reading position and of the page number in the footer.
 - In the view Scroll, a bookmark marks the first line at the top of the view (`mark_place`, `crates/ryn-view/src/reader/bookmarks.rs`).
-- A bookmark keeps no page number, because a page number belongs to a layout. The row shows the page of the current layout, as the rows of Contents do. Until the page counts reach it, the row shows no page. So the rows of the two views show the same bookmarks, with the page numbers of the view that shows.
+- A bookmark keeps no page number, because a page number belongs to a layout. The row shows the page of the current layout, as the rows of Contents do, or no page until the page counts reach it.
 
 ### What shows
 
-- A page shows the ribbon (`ReaderBookmarks`) if it holds the offset of a bookmark. The first page of a chapter also holds an offset before its first line. A bookmark on the right page of a spread (from another layout) shows there. The ribbon turns with its page, also in a curl turn (`PageArt::ribbon`). A print shows no ribbon.
+- A page shows the ribbon (`ReaderBookmarks`) if it holds the offset of a bookmark. The first page of a chapter also holds an offset before its first line. A bookmark on the right page of a spread shows there. The ribbon turns with its page (`PageArt::ribbon`). A print shows no ribbon.
 - The ribbon in the view Scroll: the doc comment of `column_ribbon_right` (`crates/ryn-view/src/reader/bookmarks.rs`).
 - The button and the rows of a bookmark that shows: the doc comment of `shown_bookmarks` (`crates/ryn-ui/src/reader/bookmarks.rs`).
 
 ### The contents panel
 
 The contents panel (`ryn_view::reader::geometry::CONTENTS_WIDTH`) has the tabs Contents and Bookmarks, and Highlights (`ReaderModel::has_highlights_tab`). The count follows "Bookmarks" and "Highlights" while the list has an item. "Find a chapter" belongs to the tab Contents. The panel opens at the last tab of the book that is open. ← and → go round all the tabs.
+
+A row of each tab goes to its place (`ReaderView::jump_to`). The footer then offers the way back, as after a search (`ReaderBackAfterJump.dc.html`, `docs/reading/search.md`, §3), but the stored reading position goes with the page (`KeptFor`, `crates/ryn-view/src/reader/model.rs`). "Go to page", the progress track, and the bookmarks of a comic offer no way back.
 
 The tab Highlights (`ReaderHighlights.dc.html`): `ReaderModel::highlight_rows` (`crates/ryn-view/src/reader/contents.rs`) gives its rows and their pages, and `ReaderView::toggle_highlights` (`crates/ryn-ui/src/reader/contents.rs`) gives its keys.
 
@@ -298,7 +300,7 @@ The tab Highlights (`ReaderHighlights.dc.html`): `ReaderModel::highlight_rows` (
 
 The tab Bookmarks lists the bookmarks in reading order (`ReaderBook::set_bookmarks`).
 
-- A row shows the chapter path (the book title before the first entry of the table of contents), the page, two lines of the text (a place without text has none), and the date (`ReaderBookmarks`). The date is "Today", "Yesterday", "2 Oct", or "2 Dec 2025" in another year, in the time zone of this computer (on Linux and Windows too).
+- A row shows the chapter path (the book title before the first entry of the table of contents), the page, two lines of the text (a place without text has none), and the date (`ReaderBookmarks`). The date is "Today", "Yesterday", "2 Oct", or "2 Dec 2025" in another year, in the time zone of this computer.
 - Each row has a quiet remove button at all times (`ReaderBookmarks`, `ReaderBookmarksRemove`): a click removes the bookmark. Private reading shows none.
 - The empty list is `ReaderBookmarksEmpty`. In the view Scroll, it says "this place" in place of "this page".
 - A book can have a bookmark in a chapter that it does not have. A merge of duplicates moves the bookmarks of the other book (`docs/library/health.md`), and a new file of the book can have other chapters. The row shows no page, and a click goes nowhere. The user can remove the bookmark.

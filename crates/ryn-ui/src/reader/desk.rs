@@ -2,7 +2,7 @@
 //! note editor, the popovers, the panels, the find field, the tasks, and the paint
 //! state. The plain state of the reader is in `ryn_view::reader::model`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -155,6 +155,9 @@ pub struct ReaderFindUi {
     /// the whole rows from it that fit (`find::rows_height`), and keeps that height while
     /// it scrolls.
     pub(super) list_top: usize,
+    /// The middle of the find bar as it last drew, in window coordinates: the list stands
+    /// under it (`find::list_left`).
+    pub(super) bar_middle: Rc<Cell<Option<f32>>>,
     /// The wait after the last change of the query: while it runs, the live status of the
     /// find bar keeps its words (`Find::update_status`).
     pub(super) typing: Option<Task<()>>,

@@ -17,8 +17,8 @@ use ryn_text::text;
 use ryn_view::download_line::DownloadLine;
 use ryn_view::reader::layout::Rect;
 use ryn_view::reader::lookup::{
-    self as actions, Offer, OfferProgress, no_dictionary, phrase_mark, sense_label, sense_mark,
-    speaking_text, turn_on_more, with_stop,
+    self as actions, Offer, OfferProgress, phrase_mark, sense_label, sense_mark, speaking_text,
+    turn_on_more, with_stop,
 };
 use ryn_view::reader::selection::{MenuItem, MenuTarget};
 
@@ -39,7 +39,8 @@ const ESTIMATE: f32 = 420.0;
 const GAP: f32 = 8.0;
 /// The popover starts this far left of the term.
 const INSET: f32 = 18.0;
-pub const MENU_WIDTH: f32 = 300.0;
+/// The width of the menu of a right click (`ReaderMenu.dc.html`).
+pub const MENU_WIDTH: f32 = 270.0;
 /// The element id of the button of the popover without a ready dictionary. While the app
 /// gets the dictionary ready, and once it is ready, no button shows: the progress bar or
 /// the title takes this id, and with it the focus handle of the button, so the focus stays
@@ -207,8 +208,10 @@ struct Run {
 }
 
 const TEXT_WIDTH: f32 = WIDTH - 2.0 * 18.0;
-/// The number column of a sense and the gap after it.
-const NUMBER_WIDTH: f32 = 16.0 + 6.0;
+/// The number column of a sense and the gap after it (`.lk-s`).
+const NUMBER_COLUMN: f32 = 12.0;
+const NUMBER_GAP: f32 = 8.0;
+const NUMBER_WIDTH: f32 = NUMBER_COLUMN + NUMBER_GAP;
 const SUB_INDENT: f32 = 22.0;
 
 /// Draws the parts of a dictionary entry (`.lk-pos`, `.lk-s`, `.lk-ex`, `.lk-sec`) in
@@ -357,19 +360,23 @@ impl EntryDrawer<'_> {
         });
         div()
             .flex()
-            .gap(px(6.))
+            .gap(px(NUMBER_GAP))
             .mb(px(8.))
             .when(sub, |d| d.ml(px(SUB_INDENT)))
             .children(mark.map(|mark| {
-                ui::number(t, 12.)
-                    .w(px(16.))
+                ui::number(t, 13.5)
+                    .debug_selector(|| "sense-number".into())
+                    .w(px(NUMBER_COLUMN))
                     .flex_none()
+                    .whitespace_nowrap()
+                    .font_weight(FontWeight(600.))
                     .line_height(px(20.))
                     .text_color(color(t.colors.ink_2))
                     .child(mark)
             }))
             .child(
                 div()
+                    .debug_selector(|| "sense-text".into())
                     .flex_1()
                     .min_w_0()
                     .child(self.paragraph(window, &runs, 13.5, width, 0.0))
@@ -667,11 +674,9 @@ impl ReaderView {
     /// button of the download (`LinuxReaderLookup.dc.html`).
     fn no_dictionary_body(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let view = no_dictionary(
-            &self.model.doc.dictionaries,
-            ryn_api::system::NAME,
-            Timestamp::now(),
-        );
+        let view = self
+            .model
+            .no_dictionary(ryn_api::system::NAME, Timestamp::now());
         // While no button shows, the progress bar holds the focus, else the title.
         let bar_holds = view.waiting && view.line.as_ref().is_some_and(DownloadLine::is_progress);
         let title_holds = view.waiting && !bar_holds;
@@ -760,10 +765,15 @@ impl ReaderView {
     /// The button of the popover without a ready dictionary: it starts, stops, or tries
     /// the download again, the same download as Settings › Reading › Look up.
     pub fn act_on_offer(&mut self, offer: Offer, name: String, cx: &mut Context<Self>) {
+        let acted = name.clone();
         self.call(
             cx,
             move |backend| actions::act_on_offer(backend, offer, &name),
-            |view, (), cx| view.load_dictionaries(cx),
+            move |view, (), cx| {
+                view.model.offer_acted(offer, &acted);
+                view.load_dictionaries(cx);
+                cx.notify();
+            },
         );
     }
 
@@ -1407,6 +1417,7 @@ impl ReaderView {
                 })
                 .child(
                     ui::menu(t, "word-menu")
+                        .debug_selector(|| "word-menu".into())
                         // The menu says the words that it acts on, so that a screen reader
                         // knows the target of its items.
                         .a11y(gpui::A11y::labeled(gpui::Role::Menu, spoken_menu))

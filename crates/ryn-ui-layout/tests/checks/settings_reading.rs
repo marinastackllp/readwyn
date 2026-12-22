@@ -678,6 +678,27 @@ fn turning_pages_says_both_of_its_parts() {
     assert!(read.is_empty(), "{read:?}");
 }
 
+/// The credit of a ready dictionary stands under a line of its own, 10 px under the list
+/// (`SettingsWordNet.dc.html`). Without a credit there is no line.
+#[test]
+fn the_credit_of_a_dictionary_stands_under_its_own_line() {
+    let mut cx = TestAppContext::single();
+    let mut backend = middlemarch();
+    let mut ready = dictionary("Open English WordNet", DictionaryState::Ready);
+    ready.attribution = Some(Attribution {
+        text: "Definitions from Open English WordNet.".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://creativecommons.org/licenses/by/4.0/".into(),
+        source_url: "https://en-word.net".into(),
+        notice: None,
+    });
+    backend.dictionaries = vec![ready];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    let credits = bounds(vcx, "dictionary-credits");
+    // The line of 1 px, 12 px, the credit, 4 px, and the links: 17 px each.
+    assert_eq!(f(credits.size.height), 51., "{credits:?}");
+}
+
 /// The button of a dictionary says what it downloads, not only "Download".
 #[test]
 fn the_download_button_of_a_dictionary_says_its_name() {
@@ -703,6 +724,42 @@ fn the_download_button_of_a_dictionary_says_its_name() {
             "no {wanted} in {buttons:?}"
         );
     }
+}
+
+/// "Try again" of a dictionary: the row and a live status say "Trying again…", and "Stop"
+/// takes the place of the button, also if the new try fails at once.
+#[test]
+fn try_again_of_a_dictionary_says_that_it_tries_again() {
+    let mut cx = TestAppContext::single();
+    let mut backend = middlemarch();
+    backend.dictionaries = vec![dictionary(
+        "WordNet",
+        DictionaryState::Failed {
+            message: "No network.".into(),
+        },
+    )];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    assert!(find_node(vcx, Role::Status, "Trying again…").is_none());
+    assert!(press_to(
+        vcx,
+        "tab",
+        60,
+        Role::Button,
+        "Try the download of WordNet again"
+    ));
+    press(vcx, "enter");
+    settle(vcx);
+    let nodes = tree(vcx);
+    assert!(find_node(vcx, Role::Status, "Trying again…").is_some());
+    assert_eq!(
+        description_of(&nodes, Role::Group, "WordNet"),
+        "Trying again…"
+    );
+    let buttons = names_of(&nodes, Role::Button);
+    assert!(
+        buttons.iter().any(|b| b == "Stop the download of WordNet"),
+        "{buttons:?}"
+    );
 }
 
 /// Each item of Pages says where the view Scroll is, which only a book has. The first item

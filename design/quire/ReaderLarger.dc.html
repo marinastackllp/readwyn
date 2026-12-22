@@ -9,7 +9,7 @@
 <body>
 <!-- "Larger text" on: Reader.dc.html laid out at 1024 x 640 and drawn with zoom 1.25 (.larger). Changes at 1024 px wide:
      - The layout of the reader does not change: 1024 px is still wide enough for two pages (from 1000 px). Each page
-       has fewer lines (13 in place of 17) and about 38 characters a line.
+       has fewer lines (12 in place of 17) and about 38 characters a line.
      - The text of the book is drawn 1.25 times larger with the rest: the default size (19 pt) reads as about 24 pt.
        That is the larger default of "Larger text". A size that the user set stays the size that the user sees: the
        reader divides it by 1.25 under the zoom.
@@ -19,7 +19,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
 <style>body{margin:0}
 .larger .spread{min-height:0}
-.larger .prose{flex:0 0 390px}
+.larger .prose{flex:0 0 372px}
+.larger .folio{margin-top:auto}
 .larger section.page:first-of-type .prose{overflow:hidden}</style>
 </helmet>
 <div class="larger">
@@ -32,6 +33,7 @@
     <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
     <a class="btn btn-plain" href="ReaderFind.dc.html" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
     <a class="btn btn-plain" href="ReaderTextSimple.dc.html" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <a class="btn btn-plain" href="ReaderListening.dc.html" title="Listen · select a word to start there"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>Listen</a>
     <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
     <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
   </div>
@@ -51,7 +53,7 @@
       <div class="run">Book II · Chapter XX</div>
       <div class="prose">
         <p class="carry"><mark class="mk-y">If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</mark> <mark class="mk-b">As it is, the quickest of us walk about well wadded with stupidity.</mark><svg class="nm" role="img" aria-label="Has a note" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg></p>
-        <p style="position: relative;"><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I have already used.
+        <p style="position: relative; text-align-last: justify;"><mark class="mk-p">However, Dorothea was crying, and if she had been required to state the cause,</mark> she could only have done so in some such general words as I
           <span class="hp" style="left: 0; top: 100%; margin-top: 8px;" role="dialog" aria-label="Highlight">
             <button class="dot" aria-label="Yellow"><span style="background: #f2c230;"></span></button>
             <button class="dot on" aria-label="Pink, current colour"><span style="background: #e8649e;"></span></button>

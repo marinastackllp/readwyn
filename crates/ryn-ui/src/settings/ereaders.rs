@@ -371,6 +371,7 @@ impl SettingsWindow {
                     .flex()
                     .items_start()
                     .gap(px(8.))
+                    .text_color(c(t.colors.ink))
                     .debug_selector(|| "backups-restored".into())
                     .child(div().flex_none().mt(px(2.)).child(icon(
                         Icon::Check,

@@ -713,11 +713,6 @@ impl ReaderView {
             } else {
                 t.colors.ink
             };
-            let glyph_ink = if accent {
-                t.colors.accent_ink
-            } else {
-                t.colors.icon
-            };
             div()
                 .id(id)
                 .debug_selector(move || id.into())
@@ -734,7 +729,7 @@ impl ReaderView {
                 .whitespace_nowrap()
                 .text_color(color(ink))
                 .hover(|s| s.bg(color(t.colors.hover)))
-                .child(icon(glyph, 12., color(glyph_ink)))
+                .child(icon(glyph, 12., color(ink)))
                 .child(label)
                 .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(tip.into())).into())
         };
@@ -995,13 +990,6 @@ impl ReaderView {
                 .into()
             })
             .on_click(cx.listener(|view, _, _, cx| view.play_pause(cx)));
-        let sep = || {
-            div()
-                .w(px(1.))
-                .h(px(20.))
-                .mx(px(6.))
-                .bg(color(t.colors.line))
-        };
         let menu = self.popovers.listen_menu;
         // A screen reader hears a chip as a button with the setting and its value ("Speed,
         // 1.5×"), and whether its menu is open, not a meaningless "not pressed" and only
@@ -1084,11 +1072,11 @@ impl ReaderView {
                         view.listen_control(ListenControl::Forward, cx)
                     })),
             )
-            .child(sep())
+            .child(ui::vsep(t))
             // The gap of the bar alone parts the two chips (`.plr`).
             .child(menu_anchor(speed, speed_menu))
             .child(menu_anchor(voice, voice_menu))
-            .child(sep())
+            .child(ui::vsep(t))
             // The time left has a slot of its own width: a new text ("Under 1 min left in
             // chapter") does not move the buttons. A longer text ends with an ellipsis, and
             // its tooltip has all of it.

@@ -108,7 +108,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Er wordt niets bewaard
 reader-private-saved-page = Je bewaarde leespositie blijft op p. { $page }
 reader-private-saved-place = Je bewaarde leespositie blijft ongewijzigd
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Terug naar { $place }
 
@@ -401,7 +401,7 @@ reader-find-done = Gereed
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Terug naar waar je las { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Gaat terug naar waar je las voordat je ging zoeken
+reader-back-spoken-tip = Gaat terug naar waar je las
 reader-stay-here = Blijf hier
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Maakt deze pagina je leespositie, waar het boek de volgende keer opent
@@ -409,6 +409,10 @@ reader-stay-spoken-tip = Maakt deze pagina je leespositie, waar het boek de volg
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Je leespositie blijft op { $place }. Druk op de Esc-toets en daarna op de Tab-toets om ‘Terug naar { $place }’ en ‘Blijf hier’ in de onderbalk te bereiken.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Je was bij { $place }. Druk op { $shortcut } om daarheen terug te gaan.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Je leespositie is nu hier
 # What a screen reader hears of the search: the current match and the text around it.

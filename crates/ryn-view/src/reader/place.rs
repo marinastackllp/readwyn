@@ -14,7 +14,7 @@ use ryn_text::text;
 use super::flow::{Column, Place};
 use super::folio;
 use super::layout::Measure;
-use super::model::{ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration};
+use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration};
 use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
@@ -721,8 +721,8 @@ impl ReaderModel {
     /// stored from now on.
     fn unsaved_position(&mut self) -> Option<ReadingPosition> {
         // A search never moves the user's place: while it is kept, the stored position
-        // stays there.
-        if self.place.back_to.is_some() {
+        // stays there. After a jump, the position goes with the page.
+        if self.place.back_to.is_some() && self.place.kept_for == KeptFor::Look {
             return None;
         }
         let position = self.spread_position()?;

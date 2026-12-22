@@ -449,3 +449,25 @@ fn home_and_end_show_the_first_and_the_last_tab_of_settings() {
         "Home shows the first tab and keeps the focus on the tab row"
     );
 }
+
+/// Each row of "Fonts for languages" is 58 px high (`SettingsLanguage.dc.html`, `.row.fo`).
+#[test]
+fn a_row_of_the_fonts_for_languages_is_58_px_high() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![]);
+    fake.script_fonts = Script::ALL
+        .into_iter()
+        .map(|script| ScriptFont {
+            script,
+            size: 800_000,
+            ready: false,
+            download: DictionaryState::NotDownloaded,
+            used: None,
+            families: vec![],
+            serif_families: vec![],
+        })
+        .collect();
+    let (_view, vcx) = open_settings(&mut cx, fake, Tab::Language);
+    let row = bounds(vcx, "font-row tamil");
+    assert_eq!(f(row.size.height), 58., "{row:?}");
+}

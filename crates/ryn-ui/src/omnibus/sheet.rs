@@ -570,8 +570,7 @@ impl LibraryWindow {
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .type_style(&crate::theme::ty::XS)
                     .text_color(c(colors.ink_2))
                     .child(form.cover_line()),
             )
@@ -699,7 +698,10 @@ impl LibraryWindow {
                 }));
             authors = authors.child(ui::removable_tok(t, name).child(remove));
         }
-        authors.child(sheet::name_input(sheet.authors.clone()))
+        authors.child(sheet::name_input(
+            sheet.authors.clone(),
+            form.authors.is_empty(),
+        ))
     }
 
     /// The column of the fields of the merge sheet: the books, the title, the authors, the
@@ -1023,8 +1025,7 @@ impl LibraryWindow {
             .when_some_child(form.before_line().map(|line| {
                 div()
                     .debug_selector(|| "split-before".into())
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .type_style(&crate::theme::ty::XS)
                     .text_color(c(colors.ink_2))
                     .child(line)
             }))

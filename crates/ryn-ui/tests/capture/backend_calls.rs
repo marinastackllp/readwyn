@@ -821,6 +821,8 @@ impl ryn_api::PartialBackend for DesignBackend {
             }
             device
         })
+        // `LibraryDeviceHints`: a Kindle too.
+        .chain((self.screen == "library-device-hints").then(kindle_info))
         .collect())
     }
     fn sandboxed(&self) -> bool {
@@ -871,6 +873,13 @@ impl ryn_api::PartialBackend for DesignBackend {
     /// from the Kindle.
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         let count = |changes, books| ChangeCount { changes, books };
+        // `LibraryDeviceHints`, `SyncNoneShared`: nothing to sync.
+        if matches!(
+            self.screen.as_str(),
+            "library-device-hints" | "sync-none-shared"
+        ) {
+            return Ok(SyncCounts::default());
+        }
         // Nothing goes to a Kobo whose database Readwyn does not know.
         if kobo_unknown_screen(&self.screen) {
             return Ok(SyncCounts {
@@ -1065,7 +1074,8 @@ impl ryn_api::PartialBackend for DesignBackend {
                 in_library: [1, 2, 3, 5, 9].map(BookId).to_vec(),
                 not_in_library: vec![],
                 registered: None,
-                not_yet_added: 0,
+                // `LibraryDeviceHints`: the Kobo adds one of them after the eject.
+                not_yet_added: u32::from(self.screen == "library-device-hints"),
             });
         }
         if kindle_screen(&self.screen) {
@@ -1133,11 +1143,12 @@ impl ryn_api::PartialBackend for DesignBackend {
         }
         Ok(DeviceContents {
             // `LibrarySortAuthor.dc.html`: Middlemarch is the book 4 of its sample.
-            in_library: vec![BookId(if self.screen == "library-sort-author" {
-                4
-            } else {
-                1
-            })],
+            in_library: match self.screen.as_str() {
+                "library-sort-author" => vec![BookId(4)],
+                // `SyncNoneShared`: no book is on both sides.
+                "sync-none-shared" => vec![],
+                _ => vec![BookId(1)],
+            },
             // `SyncDeviceOnly`: three books on the device are not in the library.
             not_in_library: vec![
                 device_book(

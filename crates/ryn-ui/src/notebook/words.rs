@@ -498,13 +498,15 @@ impl LibraryWindow {
 /// right. A term without a book shows the term and the date only.
 fn word_term(t: &Theme, term: &SavedWord, width: f32) -> Div {
     // Margins instead of a gap: GPUI misplaces the gap of a row aligned by baseline.
+    let selector = term.term.clone();
     let mut line = div()
+        .debug_selector(move || format!("word-term {selector}"))
         .flex()
         .items_baseline()
         .min_w_0()
         .max_w(px(width))
         .text_size(px(12.5))
-        .line_height(px(17.))
+        .line_height(px(20.))
         .text_color(c(t.colors.ink_2))
         // A long term or title ends with "…"; the date stays at the right. The box of
         // each is a flex row: in a block box of a row aligned by baseline, the text

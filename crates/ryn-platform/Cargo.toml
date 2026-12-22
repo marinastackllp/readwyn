@@ -37,6 +37,9 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalizati
 
 [dev-dependencies]
 tempfile.workspace = true
+# The text of an X11 input method (`tests/compound_text.rs`). GPUI uses it on Linux, and no
+# command of the workspace runs the tests of a crate of `vendor/`.
+xim-ctext.workspace = true
 
 [lints]
 workspace = true

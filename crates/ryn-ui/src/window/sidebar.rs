@@ -305,6 +305,7 @@ impl LibraryWindow {
                 title,
                 line,
                 needs_access,
+                hints,
             } => {
                 let button = self.device_card_button(t, &title, &line, needs_access, cx);
                 // A press on the name opens Sync too, with the focus on the Sync screen as
@@ -319,7 +320,9 @@ impl LibraryWindow {
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.open_place(Screen::Sync, window, cx)
                     }));
-                sec.child(head).child(
+                // The button says the hints with the line (`SyncState::card_spoken`).
+                let hints = device_hints(t, &hints).map(Div::a11y_hidden);
+                sec.child(head).children(hints).child(
                     div()
                         .flex()
                         .items_center()
@@ -330,9 +333,10 @@ impl LibraryWindow {
             }
             // An MTP device that Readwyn cannot read now: its name, the line, and
             // "Eject", without "Review changes" (`SyncMtpBusy.dc.html`).
-            CardSection::Blocked { title, line } => {
+            CardSection::Blocked { title, line, hints } => {
                 let eject = self.eject_button(t, window, &line, cx);
                 sec.child(device_head(t, &title, &line, true, false, eject))
+                    .children(device_hints(t, &hints))
                     .child(
                         div()
                             .flex()
@@ -447,18 +451,7 @@ impl LibraryWindow {
             // one direction.
             let spoken_line = self.state.sync.device().map_or_else(
                 || line.to_owned(),
-                |device| {
-                    ryn_view::sync::device_card_spoken(
-                        device.needs_access,
-                        self.state.sync.counts_of(&device.mount_point),
-                        self.state
-                            .sync
-                            .device_contents
-                            .as_ref()
-                            .map_or(0, |c| c.not_in_library.len()),
-                        &ryn_view::sync::maker_of(device),
-                    )
-                },
+                |device| self.state.sync.card_spoken(device),
             );
             let counts = self
                 .state
@@ -572,8 +565,6 @@ impl LibraryWindow {
     /// and "Eject device" (`LibraryDeviceMenu.dc.html`). Escape closes it and gives the
     /// focus back to "…".
     fn device_menu(&self, t: &Theme, device: &str, cx: &mut Context<Self>) -> AnyElement {
-        let sync = &self.state.sync;
-        let counts = sync.device().and_then(|d| sync.counts_of(&d.mount_point));
         ui::menu(t, "device-menu")
             .a11y(gpui::A11y::labeled(gpui::Role::Menu, device.to_owned()))
             .debug_selector(|| "device-menu".into())
@@ -591,7 +582,7 @@ impl LibraryWindow {
                     Icon::Sync,
                     text!("window-device-menu-sync"),
                 )
-                .second_line(ryn_view::sync::device_menu_sync_line(counts))
+                .second_line(self.state.sync.menu_sync_line())
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.close_menu(cx);
@@ -1099,6 +1090,20 @@ fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
                 .min_w_0()
                 .child(crate::fit::fit_text(text.to_owned(), usize::MAX).shrinks_long_words(10.)),
         )
+}
+
+/// The hints of the device card (`LibraryDeviceHints.dc.html`): one line each, under the
+/// head. `None` without a hint.
+fn device_hints(t: &Theme, hints: &[String]) -> Option<Div> {
+    (!hints.is_empty()).then(|| {
+        div()
+            .debug_selector(|| "device-hints".into())
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .mt(px(-4.))
+            .children(hints.iter().map(|hint| section_line(t, hint)))
+    })
 }
 
 /// The second line of a section of the status card (`.xs.muted`).

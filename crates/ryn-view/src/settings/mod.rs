@@ -5,5 +5,6 @@ pub mod devices;
 pub mod fonts;
 pub mod reader_apps;
 pub mod reading;
+pub mod retry;
 pub mod service_key;
 pub mod state;

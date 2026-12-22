@@ -909,6 +909,10 @@ impl ryn_api::PartialBackend for Fake {
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
         Ok(self.dictionaries.clone())
     }
+    /// Starts nothing: `dictionaries` keep their state.
+    fn download_dictionary(&self, _: &str) -> ApiResult<()> {
+        Ok(())
+    }
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
         Ok(self.script_fonts.clone())
     }

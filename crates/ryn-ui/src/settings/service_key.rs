@@ -193,10 +193,11 @@ impl SettingsWindow {
         let mut foot = sheet::foot(t);
         if sheet.saved {
             foot = foot.child(
-                ui::button("service-key-remove", Kind::Danger)
+                ui::button("service-key-remove", Kind::Ghost)
                     .label(ryn_text::text!("settings-service-key-remove"))
                     .disabled(sheet.busy)
                     .build(t)
+                    .text_color(c(colors.negative))
                     .debug_selector(|| "service-key-remove".into())
                     .on_click(
                         cx.listener(|this, _: &ClickEvent, _, cx| this.remove_service_key(cx)),

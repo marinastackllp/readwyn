@@ -61,7 +61,7 @@ pub fn footer_percent(share: f32) -> u64 {
     (f64::from(share) * 100.0 + 1e-4).floor() as u64
 }
 
-/// The item "Back to …" of the footer, while a search keeps the user's place.
+/// The item "Back to …" of the footer, while the place before a search or a jump is kept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackItem {
     /// The kept place: its page in the book, or its percent.
@@ -91,7 +91,7 @@ impl ReaderModel {
         )
     }
 
-    /// The item "Back to …": while a search keeps the user's place, once no place waits to
+    /// The item "Back to …": while a place is kept (`ReaderPlace::back_to`), once none waits to
     /// be found. The place is its page in the book, exact if its chapter is laid out and
     /// else estimated, or its percent until the pages before it are counted: the item does
     /// not say a page and then a percent for the same place when the layout of its chapter

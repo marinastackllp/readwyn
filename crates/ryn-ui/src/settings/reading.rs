@@ -721,7 +721,7 @@ impl SettingsWindow {
             // line would run on after the note of Look up as one sentence ("First one that
             // has the word About 11 MB for offline use"). The drawn line is hidden; a line
             // of a download keeps its bar and its text.
-            let line = state::dictionary_line(info, now);
+            let (line, action) = self.state.dictionary_row(info, now);
             let spoken = (!line.is_progress()).then(|| line.text().to_owned());
             let line = job_notice::download_line(t, &line, |percent, text| {
                 // The bar says what goes on, as the bar of Look Up does: "Downloading Open
@@ -775,10 +775,7 @@ impl SettingsWindow {
                         this.move_dictionary(index, to, cx);
                     }
                 }));
-            let ready_shown = matches!(
-                actions::dictionary_action(info),
-                DictionaryAction::Remove | DictionaryAction::Ready
-            );
+            let ready_shown = matches!(action, DictionaryAction::Remove | DictionaryAction::Ready);
             let spoken = match (spoken, ready_shown) {
                 (Some(line), true) => Some(ryn_text::text!(
                     "settings-reading-dictionary-ready-spoken",
@@ -803,7 +800,7 @@ impl SettingsWindow {
                     .child(ryn_text::text!("settings-reading-ready"))
             };
             let id = |what: &str| SharedString::from(format!("dictionary-{what}-{index}"));
-            match actions::dictionary_action(info) {
+            match action {
                 DictionaryAction::Remove => {
                     let (name, size) = (name.clone(), info.disk_size);
                     let spoken =
@@ -842,6 +839,7 @@ impl SettingsWindow {
                     } else {
                         ryn_text::text!("settings-reading-download-spoken", name = name.as_str())
                     };
+                    let again = matches!(info.state, ryn_api::DictionaryState::Failed { .. });
                     let name = name.clone();
                     row = row.child(
                         spoken_button(
@@ -851,7 +849,7 @@ impl SettingsWindow {
                         )
                         .on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
-                                this.download_dictionary(name.clone(), cx)
+                                this.download_dictionary(name.clone(), again, cx)
                             },
                         )),
                     );
@@ -880,7 +878,10 @@ impl SettingsWindow {
                                     move |backend| {
                                         actions::stop_dictionary_download(backend, &name)
                                     },
-                                    |view, (), cx| view.load_dictionaries(cx),
+                                    |view, (), cx| {
+                                        view.state.retry.end();
+                                        view.load_dictionaries(cx)
+                                    },
                                 );
                             },
                         )),
@@ -909,61 +910,33 @@ impl SettingsWindow {
                     .child(row),
             );
         }
-        let credits = actions::dictionary_credits(&self.state.dictionaries)
-            .into_iter()
-            .map(|credit| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(ui::sm(t).child(credit.text))
-                    .when(
-                        credit.licence.is_some() || credit.notice.is_some(),
-                        |links| {
-                            // The licence on the web, then the licence text on this computer,
-                            // which the system opens (`SettingsWordNet.dc.html`).
-                            links.child(
-                                div()
-                                    .flex()
-                                    .gap(px(12.))
-                                    .children(credit.licence.map(|(licence, url)| {
-                                        ui::sm(t)
-                                            .id(SharedString::from(format!("licence-{url}")))
-                                            .text_color(c(t.colors.accent_ink))
-                                            .cursor_pointer()
-                                            .child(licence)
-                                            .on_click(move |_, _, cx| cx.open_url(&url))
-                                    }))
-                                    .children(credit.notice.map(|(name, path)| {
-                                        ui::sm(t)
-                                            .id(SharedString::from(format!(
-                                                "notice-{}",
-                                                path.display()
-                                            )))
-                                            .text_color(c(t.colors.accent_ink))
-                                            .cursor_pointer()
-                                            .child(name)
-                                            .on_click(move |_, _, cx| cx.open_with_system(&path))
-                                    })),
-                            )
-                        },
-                    )
-            });
         div()
             .relative()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(rows)
-            .children(credits)
+            .children(dictionary_credits(t, &self.state.dictionaries))
             .child(self.dictionaries_drawn.recorder(&self.scroll))
     }
 
-    fn download_dictionary(&mut self, name: String, cx: &mut Context<Self>) {
+    /// Downloads the dictionary `name`. After a download that failed, `again` is true: the
+    /// row says "Trying again…".
+    fn download_dictionary(&mut self, name: String, again: bool, cx: &mut Context<Self>) {
+        let tried = name.clone();
         self.call(
             None,
             cx,
             move |backend| actions::download_dictionary(backend, &name),
-            |view, (), cx| view.load_dictionaries(cx),
+            move |view, (), cx| {
+                if again {
+                    let state = &mut view.state;
+                    let now = ryn_api::Timestamp::now();
+                    state.retry.start(&tried, &state.dictionaries, now);
+                }
+                view.load_dictionaries(cx);
+                cx.notify();
+            },
         );
     }
 
@@ -979,6 +952,67 @@ impl SettingsWindow {
         );
         cx.notify();
     }
+}
+
+/// The credits of the ready dictionaries, under a line of their own
+/// (`SettingsWordNet.dc.html`). `None` if no dictionary has one.
+fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Option<Div> {
+    let credits: Vec<Div> = actions::dictionary_credits(dictionaries)
+        .into_iter()
+        .map(|credit| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(ui::sm(t).child(credit.text))
+                .when(
+                    credit.licence.is_some() || credit.notice.is_some(),
+                    |links| {
+                        // The licence on the web, then the licence text on this computer,
+                        // which the system opens (`SettingsWordNet.dc.html`).
+                        links.child(
+                            div()
+                                .flex()
+                                .gap(px(12.))
+                                .children(credit.licence.map(|(licence, url)| {
+                                    ui::sm(t)
+                                        .id(SharedString::from(format!("licence-{url}")))
+                                        .font_weight(FontWeight(500.))
+                                        .text_color(c(t.colors.accent_ink))
+                                        .cursor_pointer()
+                                        .child(licence)
+                                        .on_click(move |_, _, cx| cx.open_url(&url))
+                                }))
+                                .children(credit.notice.map(|(name, path)| {
+                                    ui::sm(t)
+                                        .id(SharedString::from(format!(
+                                            "notice-{}",
+                                            path.display()
+                                        )))
+                                        .font_weight(FontWeight(500.))
+                                        .text_color(c(t.colors.accent_ink))
+                                        .cursor_pointer()
+                                        .child(name)
+                                        .on_click(move |_, _, cx| cx.open_with_system(&path))
+                                })),
+                        )
+                    },
+                )
+        })
+        .collect();
+    (!credits.is_empty()).then(|| {
+        div()
+            .debug_selector(|| "dictionary-credits".into())
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .mt(px(2.))
+            .pt(px(12.))
+            .px(px(4.))
+            .border_t_1()
+            .border_color(c(t.colors.line))
+            .children(credits)
+    })
 }
 
 /// The words of the step of the slider Look speed at `share` of its track, of `steps` + 1

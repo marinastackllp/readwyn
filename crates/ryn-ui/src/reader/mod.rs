@@ -556,6 +556,7 @@ impl ReaderView {
                 list: ListState::new(0, ListAlignment::Top, px(find::OVERDRAW)),
                 list_target: None,
                 list_top: 0,
+                bar_middle: Rc::default(),
                 typing: None,
             },
             panels: ReaderPanels {

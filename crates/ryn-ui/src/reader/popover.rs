@@ -135,6 +135,9 @@ pub fn place_at_gap(
 /// The padding of a popover row (`.hp`: `padding: 5px`) and the gap between its parts.
 const ROW_PAD: f32 = 5.0;
 const ROW_GAP: f32 = 4.0;
+/// The room before the text of private reading, besides [`ROW_PAD`]
+/// (`ReaderPrivate.dc.html`: `padding: 5px 5px 5px 12px`).
+const PRIVATE_PAD: f32 = 7.0;
 /// A square icon button of a popover (`.btn-sm.btn-ic`).
 const ICON_BUTTON: f32 = 28.0;
 /// The rule between the colours and the buttons: 1 px and 4 px at each side.
@@ -163,8 +166,7 @@ fn row_width(parts: &[f32]) -> f32 {
 /// or in private reading of the text before the rule; `look_up` adds the Look up button.
 fn selection_width(private: bool, look_up: bool, label: f32) -> f32 {
     let mut parts = if private {
-        // The text has 6 px at each side.
-        vec![label + 12.0, VSEP_WIDTH]
+        vec![label + PRIVATE_PAD, VSEP_WIDTH]
     } else {
         vec![dots_width(), VSEP_WIDTH, plain_width(label)]
     };
@@ -251,15 +253,6 @@ impl ReaderView {
             );
         }
         row
-    }
-
-    fn vsep(&self) -> Div {
-        div()
-            .flex_none()
-            .w(px(1.))
-            .h(px(18.))
-            .mx(px(4.))
-            .bg(color(self.theme.colors.line))
     }
 
     /// A small plain button of a popover (`.btn-sm.btn-plain`).
@@ -613,7 +606,7 @@ impl ReaderView {
                         .items_center()
                         .gap(px(4.))
                         .child(self.dots(popover.color, cx))
-                        .child(self.vsep())
+                        .child(ui::vsep(t))
                         .child(
                             self.plain("edit-note", text!("reader-highlight-edit-note"))
                                 .on_click(
@@ -633,7 +626,7 @@ impl ReaderView {
                 .gap(px(4.))
                 .p(px(5.))
                 .child(self.dots(popover.color, cx))
-                .child(self.vsep())
+                .child(ui::vsep(t))
                 .child(
                     self.plain("edit-note", text!("reader-highlight-add-note"))
                         .on_click(cx.listener(|view, _, window, cx| view.edit_note(window, cx))),
@@ -693,7 +686,7 @@ impl ReaderView {
             .p(px(5.))
             .when(!self.model.doc.private, |row| {
                 row.child(self.dots(self.model.marks.new_color, cx))
-                    .child(self.vsep())
+                    .child(ui::vsep(t))
                     .child(
                         self.plain("selection-note", text!("reader-selection-add-note"))
                             .on_click(
@@ -704,13 +697,15 @@ impl ReaderView {
             .when(self.model.doc.private, |row| {
                 row.child(
                     div()
-                        .px(px(6.))
-                        .text_size(px(12.))
+                        .debug_selector(|| "selection-private".into())
+                        .pl(px(PRIVATE_PAD))
+                        .text_size(px(12.5))
+                        .line_height(px(17.))
                         .text_color(color(t.colors.ink_2))
                         .whitespace_nowrap()
                         .child(private_label.clone()),
                 )
-                .child(self.vsep())
+                .child(ui::vsep(t))
             })
             .children(look_up.map(|offset| {
                 self.plain_icon(
@@ -753,7 +748,7 @@ impl ReaderView {
         let private = self.model.doc.private;
         let family = t.text.body.family;
         let label = if private {
-            ui::text_width(window, &private_label, family, 12.0, 400.0)
+            ui::text_width(window, &private_label, family, 12.5, 400.0)
         } else {
             let (size, weight) = BUTTON_TEXT;
             ui::text_width(
