@@ -1026,9 +1026,9 @@
   },
   "SettingsWordNet.dc.html": {
    "x": 2720,
-   "y": 2650,
+   "y": 2550,
    "w": 1280,
-   "h": 680,
+   "h": 960,
    "title": "Settings › Reading · Open English WordNet states",
    "page": "settings",
    "expand": "fill",
@@ -1741,7 +1741,7 @@
    "x": 1360,
    "y": 2460,
    "w": 1280,
-   "h": 800,
+   "h": 1080,
    "page": "linux",
    "title": "Linux · look up while Open English WordNet downloads"
   },

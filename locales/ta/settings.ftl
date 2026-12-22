@@ -890,6 +890,9 @@ settings-state-updated = { $date } புதுப்பிக்கப்பட
 settings-state-kept = { $size } வைக்கப்பட்டுள்ளது. பதிவிறக்கம் அங்கிருந்து தொடரும்.
 settings-state-offline-size = ஆஃப்லைன் பயன்பாட்டுக்குச் சுமார் { $size }
 settings-state-getting-ready = தயார்செய்கிறது · { $percent }%
+# A dictionary after a press on "Try again", until a server answers: the row of Settings, and
+# the title of the popover of Look up.
+settings-state-trying-again = மீண்டும் முயல்கிறது…
 # The state of a download that stopped, with "Try again" beside it. $reason is the message
 # of the stop: core-download-stopped or the message of a fault.
 settings-state-failed-kept = { $reason } இதுவரை பதிவிறக்கிய { $size } சேமித்து வைக்கப்பட்டுள்ளது.

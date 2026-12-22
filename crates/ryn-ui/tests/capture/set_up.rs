@@ -386,7 +386,8 @@ pub(crate) fn set_up_screen(
         | "lookup-no-dictionary"
         | "lookup-downloading"
         | "lookup-getting-ready"
-        | "lookup-download-error" => {
+        | "lookup-download-error"
+        | "lookup-trying-again" => {
             view.select_book(BookId(1), cx);
         }
         "offline" => {}

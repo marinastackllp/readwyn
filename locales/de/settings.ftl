@@ -890,6 +890,9 @@ settings-state-updated = aktualisiert: { $date }
 settings-state-kept = { $size } gespeichert. Der Download wird dort fortgesetzt.
 settings-state-offline-size = Etwa { $size } für die Offline-Nutzung
 settings-state-getting-ready = Wird vorbereitet · { $percent } %
+# A dictionary after a press on "Try again", until a server answers: the row of Settings, and
+# the title of the popover of Look up.
+settings-state-trying-again = Neuer Versuch …
 # The state of a download that stopped, with "Try again" beside it. $reason is the message
 # of the stop: core-download-stopped or the message of a fault.
 settings-state-failed-kept = { $reason } Die bisherigen { $size } bleiben erhalten.

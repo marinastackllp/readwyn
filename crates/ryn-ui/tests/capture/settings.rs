@@ -196,10 +196,11 @@ pub(crate) fn no_dictionary_screen(screen: &str) -> bool {
             | "lookup-downloading"
             | "lookup-getting-ready"
             | "lookup-download-error"
+            | "lookup-trying-again"
     )
 }
 
-/// The dictionaries of `SettingsReading` and the three states of `SettingsWordNet`.
+/// The dictionaries of `SettingsReading` and the states of `SettingsWordNet`.
 pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
     let (state, kept, installed) = match screen {
         "settings-wordnet" => (
@@ -250,6 +251,16 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
                     "core-download-stopped",
                     reason = ryn_text::text!("core-download-lost")
                 ),
+            },
+            7_900_000,
+            None,
+        ),
+        // The try has no answer of a server yet.
+        "lookup-trying-again" | "settings-wordnet-trying-again" => (
+            DictionaryState::Downloading {
+                done: 7_900_000,
+                total: None,
+                seconds_left: None,
             },
             7_900_000,
             None,
@@ -555,7 +566,7 @@ pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
 
 /// The tab of a screen of the Settings window, if SCREEN is one: settings (Appearance),
 /// settings-reading, settings-wordnet (the download), settings-wordnet-ready,
-/// settings-wordnet-error, settings-libraries, settings-libraries-delete
+/// settings-wordnet-error, settings-wordnet-trying-again, settings-libraries, settings-libraries-delete
 /// (`SettingsLibrariesDelete`), settings-3d (`Settings3d`, with the group Space),
 /// settings-reading-services (`SettingsReadingServices`), settings-libraries-no-key
 /// (`SettingsLibrariesServiceKey`, the tab Reading services), settings-service-key
@@ -588,7 +599,8 @@ pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Ta
         "settings-reading"
         | "settings-wordnet"
         | "settings-wordnet-ready"
-        | "settings-wordnet-error" => Tab::Reading,
+        | "settings-wordnet-error"
+        | "settings-wordnet-trying-again" => Tab::Reading,
         "settings-accessibility" => Tab::Accessibility,
         "settings-libraries" | "settings-libraries-delete" => Tab::Libraries,
         "settings-reading-services"
@@ -867,8 +879,24 @@ pub(crate) async fn open_settings(
     }
     if matches!(
         screen,
-        "settings-wordnet" | "settings-wordnet-ready" | "settings-wordnet-error"
+        "settings-wordnet"
+            | "settings-wordnet-ready"
+            | "settings-wordnet-error"
+            | "settings-wordnet-trying-again"
     ) {
+        if screen == "settings-wordnet-trying-again" {
+            // The press on "Try again" of `settings-wordnet-error`.
+            settings
+                .update(cx, |view, _, cx| {
+                    let state = &mut view.state;
+                    let now = Timestamp::now();
+                    state
+                        .retry
+                        .start("Open English WordNet", &state.dictionaries, now);
+                    cx.notify();
+                })
+                .unwrap();
+        }
         // The row of Open English WordNet shows its state: in a translation the tabs and the preview
         // can put it under the end of the window. English shows it without a scroll. The
         // scroll waits until the window keeps its height: the window takes the height of

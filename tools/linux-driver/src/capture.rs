@@ -17,11 +17,12 @@ use crate::{Config, ssh};
 
 /// The screens of Linux only (`tools/readwyn-linux capture`): the look-up without a ready
 /// dictionary and its download, and the card of a new version.
-const LINUX_SCREENS: [&str; 6] = [
+const LINUX_SCREENS: [&str; 7] = [
     "lookup-no-dictionary",
     "lookup-downloading",
     "lookup-getting-ready",
     "lookup-download-error",
+    "lookup-trying-again",
     "update-app",
     "update-server",
 ];

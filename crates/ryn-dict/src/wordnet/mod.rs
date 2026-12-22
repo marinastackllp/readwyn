@@ -52,8 +52,8 @@ pub const NAME: &str = "Open English WordNet";
 
 /// The file of the 2026 edition of Open English WordNet (WN-LMF XML, gzip) on the releases
 /// of the project, then the same file on the site of the project. Readwyn does not host
-/// the file. The download takes the first address that the server has: a 404 or 410 goes
-/// to the next one.
+/// the file. The download takes the first address that answers with the file: a server that
+/// the app cannot reach, a 404, or a 410 goes to the next one.
 ///
 /// 1. GitHub answers with a redirect to its storage of release files
 ///    (`storage_hosts` in `crates/ryn-host/src/downloads.rs`).

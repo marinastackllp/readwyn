@@ -539,7 +539,7 @@ The lookup finds the longest term at the position (`docs/reading/dictionaries.md
 
 ### Settings › Reading › Look up
 
-The list shows the dictionaries in the order of the lookup, "First one that has the word", with the state and the download of each (`crates/ryn-ui/src/settings/reading.rs`, `SettingsWordNet.dc.html`). The user sets the order with a drag of a row. A new dictionary source joins the list and needs no change to the lookup. After an error or a Stop, "Try again" goes on from the bytes that this Mac kept. While Open English WordNet is ready, its credit and the link "WordNet License" show under the list.
+The list shows the dictionaries in the order of the lookup, "First one that has the word", with the state and the download of each (`crates/ryn-ui/src/settings/reading.rs`, `SettingsWordNet.dc.html`). The user sets the order with a drag of a row. A new dictionary source joins the list and needs no change to the lookup. After an error, "Try again" says "Trying again…" and goes on from the bytes that this Mac kept. While Open English WordNet is ready, its credit and the link "WordNet License" show under the list.
 
 ### Linux
 

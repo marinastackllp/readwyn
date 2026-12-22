@@ -74,6 +74,8 @@ pub struct ReaderDoc {
     /// The dictionaries of this computer, for the popover without a ready dictionary: it
     /// offers the download of one (`lookup::no_dictionary`).
     pub dictionaries: Vec<DictionaryInfo>,
+    /// "Trying again…" of the popover without a ready dictionary.
+    pub retry: crate::settings::retry::Retry,
     /// The chapter of each chapter path, for the places of the bookmarks: the first
     /// chapter of a path that the spine lists twice.
     pub chapter_numbers: HashMap<String, u32>,
@@ -324,6 +326,7 @@ impl ReaderModel {
                 voice_asked: false,
                 credits: HashMap::new(),
                 dictionaries: Vec::new(),
+                retry: Default::default(),
                 chapter_numbers,
                 font_error: None,
             },

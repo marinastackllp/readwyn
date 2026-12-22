@@ -25,7 +25,8 @@ You can also start the download from the lookup itself. When it says "No diction
 
 - The download is about 11 MB, once. After it, Settings shows the space that Open English WordNet takes on this computer.
 - "Stop" keeps the part that is downloaded. The next download goes on from there.
-- If the download fails, the row shows the reason and "Try again". "Try again" goes on from the part that Readwyn kept.
+- If Readwyn cannot reach the first server, it tries a second one by itself.
+- If the download fails, the row shows the reason and "Try again". Click it: the row says "Trying again…", and the download goes on from the part that Readwyn kept.
 - If the disk gets full while Readwyn prepares the dictionary after the download, Readwyn keeps the download. Make space on the disk, and click "Try again": Readwyn prepares the dictionary from the file it has, and does not download it again.
 - "Remove…" deletes Open English WordNet from this computer, after a question. You can download it again.
 

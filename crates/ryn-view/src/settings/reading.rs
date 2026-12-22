@@ -2,10 +2,13 @@
 //! Look up.
 
 use ryn_api::{
-    ApiResult, Backend, DictionaryInfo, DictionaryState, LineSpacing, ReaderMargins, ReaderSettings,
+    ApiResult, Backend, DictionaryInfo, DictionaryState, LineSpacing, ReaderMargins,
+    ReaderSettings, Timestamp,
 };
 
-use super::state::{SettingsState, size_at, size_share, stop_at, stop_share};
+use crate::download_line::DownloadLine;
+
+use super::state::{SettingsState, dictionary_line, size_at, size_share, stop_at, stop_share};
 
 pub fn set_reader(backend: &dyn Backend, settings: ReaderSettings) -> ApiResult<()> {
     backend.set_reader_settings(settings)
@@ -96,6 +99,27 @@ pub fn dictionary_credits(dictionaries: &[DictionaryInfo]) -> Vec<DictionaryCred
 }
 
 impl SettingsState {
+    /// The line and the button of the row of `info`. After "Try again", the line says "Trying
+    /// again…" until a server answers ([`super::retry`]), and "Stop" stops the try.
+    pub fn dictionary_row(
+        &self,
+        info: &DictionaryInfo,
+        now: Timestamp,
+    ) -> (DownloadLine, DictionaryAction) {
+        if self.retry.shows(info) {
+            let line = ryn_text::text!("settings-state-trying-again").to_owned();
+            return (DownloadLine::Plain(line), DictionaryAction::Stop);
+        }
+        (dictionary_line(info, now), dictionary_action(info))
+    }
+
+    /// The live status of the dictionaries for a screen reader: "Trying again…".
+    pub fn retry_spoken(&self) -> Option<&'static str> {
+        self.retry
+            .goes_on()
+            .then(|| ryn_text::text!("settings-state-trying-again"))
+    }
+
     /// Moves the dictionary at `from` to `to`. Returns the names in the new order, for
     /// [`move_dictionary`]. A move to the same place, or from or to a row that does not
     /// exist, changes nothing and returns `None`.

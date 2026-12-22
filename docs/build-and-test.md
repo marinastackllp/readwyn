@@ -92,6 +92,8 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: with two e-readers, nothing said that the card shows one of them. Test: `the_card_says_that_more_e_readers_are_connected` (the same file). Before: each test had one device.
 - 2026-12-22: Sync said "Up to date" for a device without a book of the library. Test: `the_cards_say_that_no_book_is_on_both_sides` (`crates/ryn-view/src/sync/mod_tests.rs`). Before: each test shared a book.
 - 2026-12-22: the welcome page said "another device" for another computer. Test: `the_way_to_other_libraries_says_another_computer` (`crates/ryn-ui-layout/tests/checks/first_run.rs`). Before: no test read the words.
+- 2026-12-22: the dictionary download stopped at a server that it could not reach. Test: `the_second_address_serves_when_the_first_cannot_be_reached` (`crates/ryn-core/tests/checks/dictionaries.rs`). Before: only a missing file tested the second address.
+- 2026-12-22: "Try again" of the dictionary seemed to do nothing. Test: `try_again_says_that_it_tries_again` (`crates/ryn-view/src/reader/lookup_tests.rs`). Before: no test pressed it twice.
 
 ## The targets `window` and `capture`
 

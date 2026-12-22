@@ -1165,6 +1165,8 @@ pub struct SettingsState {
     /// Settings › Language: the language of the app and the fonts of the scripts.
     pub languages: crate::languages::LanguagesState,
     pub dictionaries: Vec<DictionaryInfo>,
+    /// "Trying again…" of a row of the dictionaries.
+    pub retry: super::retry::Retry,
     /// Settings › Reading › Listen.
     pub speak: ryn_api::SpeakSettings,
     /// The voice whose sample plays.
@@ -1227,6 +1229,7 @@ impl Default for SettingsState {
             materials: None,
             languages: crate::languages::LanguagesState::default(),
             dictionaries: Vec::new(),
+            retry: Default::default(),
             speak: ryn_api::SpeakSettings::default(),
             speak_sample: VoiceSample::default(),
             libraries: Vec::new(),
@@ -1410,6 +1413,7 @@ impl SettingsState {
     }
 
     pub fn apply_dictionaries(&mut self, dictionaries: Vec<DictionaryInfo>) {
+        self.retry.follow(&dictionaries, Timestamp::now());
         self.dictionaries = dictionaries;
     }
 
@@ -1609,12 +1613,13 @@ impl SettingsState {
         self.ticks += 1;
         match tab {
             Tab::Reading => {
-                let busy = self.dictionaries.iter().any(|d| {
-                    matches!(
-                        d.state,
-                        DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
-                    )
-                });
+                let busy = self.retry.goes_on()
+                    || self.dictionaries.iter().any(|d| {
+                        matches!(
+                            d.state,
+                            DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
+                        )
+                    });
                 let voices = self.speak.packs.iter().any(|p| {
                     matches!(
                         p.state,

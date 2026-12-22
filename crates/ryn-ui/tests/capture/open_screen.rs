@@ -1472,7 +1472,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "lookup-no-dictionary"
         | "lookup-downloading"
         | "lookup-getting-ready"
-        | "lookup-download-error" => {
+        | "lookup-download-error"
+        | "lookup-trying-again" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
                 .update(cx, |view, window, cx| view.open_reader(window, cx))
@@ -1528,6 +1529,17 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 })
             })
             .await;
+            if screen == "lookup-trying-again" {
+                // The press on "Try again" of `lookup-download-error`.
+                cx.update(|cx| {
+                    reader.update(cx, |r, cx| {
+                        let offer = ryn_view::reader::lookup::Offer::TryAgain;
+                        r.model.offer_acted(offer, "Open English WordNet");
+                        cx.notify();
+                    })
+                })
+                .unwrap();
+            }
             if screen == "lookup-end" {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))

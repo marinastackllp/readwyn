@@ -705,6 +705,42 @@ fn the_download_button_of_a_dictionary_says_its_name() {
     }
 }
 
+/// "Try again" of a dictionary: the row and a live status say "Trying again…", and "Stop"
+/// takes the place of the button, also if the new try fails at once.
+#[test]
+fn try_again_of_a_dictionary_says_that_it_tries_again() {
+    let mut cx = TestAppContext::single();
+    let mut backend = middlemarch();
+    backend.dictionaries = vec![dictionary(
+        "WordNet",
+        DictionaryState::Failed {
+            message: "No network.".into(),
+        },
+    )];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    assert!(find_node(vcx, Role::Status, "Trying again…").is_none());
+    assert!(press_to(
+        vcx,
+        "tab",
+        60,
+        Role::Button,
+        "Try the download of WordNet again"
+    ));
+    press(vcx, "enter");
+    settle(vcx);
+    let nodes = tree(vcx);
+    assert!(find_node(vcx, Role::Status, "Trying again…").is_some());
+    assert_eq!(
+        description_of(&nodes, Role::Group, "WordNet"),
+        "Trying again…"
+    );
+    let buttons = names_of(&nodes, Role::Button);
+    assert!(
+        buttons.iter().any(|b| b == "Stop the download of WordNet"),
+        "{buttons:?}"
+    );
+}
+
 /// Each item of Pages says where the view Scroll is, which only a book has. The first item
 /// says its line without its width in pixels.
 #[test]
