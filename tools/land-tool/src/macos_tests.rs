@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::{AFTER_THE_LAST_WAIT, Vm, WAIT, WAITS, Waited, came_in, wait_for_vm, waits_note};
 use crate::git::Git;
 use crate::record::{Check, Outcome};
-use crate::step::Logs;
+use crate::step::{Logs, Watch};
 
 /// The line of `dc-lease status readwyn-macos` of the stand-in: another session holds the
 /// VM, and the tree of the landings waits.
@@ -46,9 +46,15 @@ fn waits_of(vm: &Vm, dir: &Path) -> (Waited, Vec<String>) {
         dir: dir.join("logs"),
     };
     let mut lines = Vec::new();
-    let waited = wait_for_vm(vm, &tree, &logs, &AtomicBool::new(false), &mut |line| {
-        lines.push(line.to_owned())
-    })
+    let watch = Watch::start::<&str>(&[]).unwrap();
+    let waited = wait_for_vm(
+        vm,
+        &tree,
+        &logs,
+        &AtomicBool::new(false),
+        &watch,
+        &mut |line| lines.push(line.to_owned()),
+    )
     .unwrap();
     (waited, lines)
 }
@@ -214,7 +220,8 @@ fn a_stop_during_the_rest_of_a_wait_ends_the_waits_at_once() {
             std::thread::sleep(Duration::from_millis(500));
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
         });
-        wait_for_vm(&vm, &tree, &logs, &stop, &mut |_| {}).unwrap()
+        let watch = Watch::start::<&str>(&[]).unwrap();
+        wait_for_vm(&vm, &tree, &logs, &stop, &watch, &mut |_| {}).unwrap()
     });
     assert_eq!(waited, Waited::Stopped);
     assert!(
@@ -389,4 +396,97 @@ fn a_stop_during_the_waits_names_the_log_of_the_waits_and_no_log_of_an_earlier_c
     assert_eq!(check.note.as_deref(), Some("stopped"));
     assert_eq!(log, dir.path().join("logs/macos-wait.log"));
     assert!(log.exists());
+}
+
+/// The variable that makes [`killed_check_child`] run: the folder of its stand-in.
+const KILLED_CHECK: &str = "RYN_LAND_TEST_KILLED_CHECK";
+
+/// The body of the child process of
+/// [`a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease`]: a check whose claim
+/// waits in the queue. It runs only with [`KILLED_CHECK`].
+#[test]
+fn killed_check_child() {
+    let Some(dir) = std::env::var_os(KILLED_CHECK) else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let claim = format!(
+        "echo $$ > '{}'; exec sleep 60",
+        dir.join("claim.pid").display()
+    );
+    let vm = stand_in(&dir, &claim, Duration::from_secs(60));
+    let tree = Git { dir: dir.clone() };
+    let logs = Logs {
+        dir: dir.join("logs"),
+    };
+    let _ = super::check_in(
+        &vm,
+        &tree,
+        "tip",
+        &logs,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    );
+}
+
+/// Whether the process `pid` still runs.
+fn runs(pid: i32) -> bool {
+    // SAFETY: kill(2) with the signal 0 sends nothing: it asks whether `pid` lives.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// The fault of the owner `owner-land-tool-sigkill-leaves-an-orphan-claim-any`: a SIGKILL of
+/// `ryn-land` alone runs no drop, so no code ended the claim, and it kept its place in the
+/// queue of the VM until its idle limit. The watch of the check ends it and releases the
+/// lease.
+#[test]
+fn a_sigkill_of_ryn_land_ends_its_claim_and_releases_the_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "macos::tests::killed_check_child", "--nocapture"])
+        .env(KILLED_CHECK, dir.path())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid_file = dir.path().join("claim.pid");
+    let start = Instant::now();
+    let claim: i32 = loop {
+        if let Some(pid) = std::fs::read_to_string(&pid_file)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+        {
+            break pid;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the claim did not start"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    // SIGKILL of the check alone, as of the PID of `ryn-land`.
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let start = Instant::now();
+    while (runs(claim) || !calls_of(dir.path()).contains(&"release".to_owned()))
+        && start.elapsed() < Duration::from_secs(20)
+    {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let orphan = runs(claim);
+    if orphan {
+        // SAFETY: as in `runs`; the claim of this test, which no other process reaps.
+        unsafe {
+            libc::kill(claim, libc::SIGKILL);
+        }
+    }
+    assert!(
+        !orphan,
+        "the claim {claim} still runs after the SIGKILL of the check"
+    );
+    assert_eq!(
+        calls_of(dir.path()),
+        ["status", "claim", "release"],
+        "the lease went back once"
+    );
 }
