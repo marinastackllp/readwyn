@@ -549,7 +549,7 @@ impl ReaderView {
     }
 
     /// The footer (`.rfoot`): the progress track, then the page, the percent, and the
-    /// time left in the chapter. While a search keeps the user's place, the line starts
+    /// time left in the chapter. While a place is kept (`BackToReading`), the line starts
     /// with "Back to p. 196" and "Stay here", and the page goes to the right. A step that
     /// stopped shows its toast, not a line of the footer (`ReaderError.dc.html`). `place` is what a screen reader hears of the place
     /// ([`Self::footer_place`]).

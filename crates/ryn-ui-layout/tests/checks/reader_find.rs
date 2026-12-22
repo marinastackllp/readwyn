@@ -313,7 +313,7 @@ fn the_first_return_of_a_search_says_its_match_and_back_says_no_key() {
     });
     assert_eq!(
         back.and_then(|n| n.description()),
-        Some("Goes back to where you were reading before the search")
+        Some("Goes back to where you were reading")
     );
 }
 

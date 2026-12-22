@@ -104,7 +104,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = 何も保存されません
 reader-private-saved-page = 保存された読んだ位置は{ $page }ページのままです
 reader-private-saved-place = 保存された読んだ位置は変わりません
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = { $place }に戻る
 
@@ -395,7 +395,7 @@ reader-find-done = 完了
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = 読んでいた位置に戻る { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = 検索の前に読んでいた位置に戻ります
+reader-back-spoken-tip = 読んでいた位置に戻ります
 reader-stay-here = ここにとどまる
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = このページを読んだ位置にして、次回はここから本を開きます
@@ -403,6 +403,10 @@ reader-stay-spoken-tip = このページを読んだ位置にして、次回は�
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = 読んだ位置は{ $place }のままです。Escキー、Tabキーの順に押すと、フッターの「{ $place }に戻る」と「ここにとどまる」に移動します。
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = { $place }を読んでいました。{ $shortcut }を押すと、そこに戻ります。
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = 読んだ位置をここに変更しました
 # What a screen reader hears of the search: the current match and the text around it.

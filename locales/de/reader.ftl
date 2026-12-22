@@ -108,7 +108,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Nichts wird gespeichert
 reader-private-saved-page = Deine gespeicherte Lesestelle bleibt auf S. { $page }
 reader-private-saved-place = Deine gespeicherte Lesestelle bleibt, wo sie war
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Zurück zu { $place }
 
@@ -401,7 +401,7 @@ reader-find-done = Fertig
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Zurück zu deiner Lesestelle { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Führt dorthin zurück, wo du vor der Suche gelesen hast
+reader-back-spoken-tip = Führt dorthin zurück, wo du gelesen hast
 reader-stay-here = Hier bleiben
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Macht diese Seite zu deiner Lesestelle, an der sich das Buch beim nächsten Mal öffnet
@@ -409,6 +409,10 @@ reader-stay-spoken-tip = Macht diese Seite zu deiner Lesestelle, an der sich das
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Deine Lesestelle bleibt bei { $place }. Drücke Esc und dann Tab, um „Zurück zu { $place }“ und „Hier bleiben“ in der Fußzeile zu erreichen.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Du warst bei { $place }. Drücke { $shortcut }, um dorthin zurückzugehen.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Deine Lesestelle ist jetzt hier
 # What a screen reader hears of the search: the current match and the text around it.

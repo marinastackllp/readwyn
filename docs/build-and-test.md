@@ -87,6 +87,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: on the landing page of the website, the mark of Listen did not follow the voice: the page took the time of a word from the number of its letters, up to 0.8 s wrong. Test: `each_word_of_the_narration_has_its_time` (`tools/repo-rules/tests/documents.rs`). Before: the checks of the page looked at one mark, not at its time in the recording.
 - 2026-12-22: the Natural English voices read "child’s." as "child" and the letter "S". Test: `a_possessive_before_a_mark_is_one_word` (`crates/ryn-tts/src/phonemes_tests.rs`). Before: no test read the sounds of an apostrophe.
 - 2026-12-22: on X11 with a German input source, `ß`, `ä`, `€`, and the dead acute key closed the app, as did Korean: the decoder of the text of an input method gave an error, and `zed-xim` panics on it. Tests: `crates/ryn-platform/tests/compound_text.rs`. Before: no test gave the decoder the bytes of Xlib.
+- 2026-12-22: after a jump from the contents panel, the reader offered no way back. Test: `a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it` (`crates/ryn-ui-layout/tests/checks/reader_jump_back.rs`). Before: only a search and a link had a test of the way back.
 
 ## The targets `window` and `capture`
 

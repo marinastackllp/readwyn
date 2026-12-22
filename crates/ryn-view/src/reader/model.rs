@@ -134,6 +134,18 @@ pub struct ReaderPages {
     pub part_labels: Vec<Option<String>>,
 }
 
+/// What moved the page away from the kept place (`ReaderPlace::back_to`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptFor {
+    /// A search or a link inside the book: a look at another place. The kept place stays
+    /// the stored reading position until the user goes back or stays.
+    Look,
+    /// A jump from the contents, to a bookmark, or to a highlight: the user reads on there.
+    /// The stored reading position goes with the page, so a book that closes after an hour
+    /// in the chosen chapter opens there.
+    Jump,
+}
+
 /// The place in the book, the turn in progress, and the stored position.
 pub struct ReaderPlace {
     /// The spread that shows, or that shows when a turn ends. In the view Scroll: the page
@@ -160,9 +172,11 @@ pub struct ReaderPlace {
     /// Holds a turn at this progress, for tests.
     pub frozen_turn: Option<f32>,
     pub saved: Option<ReadingPosition>,
-    /// The place the user was reading before a search moved the page: a chapter and an
-    /// offset (`BackToReading`). While it is kept, it stays the stored reading position.
+    /// The place the user was reading before a search, a link, or a jump moved the page: a
+    /// chapter and an offset (`BackToReading`). `kept_for` says which.
     pub back_to: Option<(u32, u32)>,
+    /// What moved the page away from `back_to`.
+    pub kept_for: KeptFor,
     /// The time left in the chapter and in the book from the current spread, and the
     /// position that it is for. Private reading asks for none.
     pub time_left: Option<TimeLeft>,
@@ -345,6 +359,7 @@ impl ReaderModel {
                 frozen_turn: None,
                 saved,
                 back_to: None,
+                kept_for: KeptFor::Look,
                 time_left: None,
                 time_left_for: None,
                 // A book that opens at a place (its reading position, a highlight of "Show

@@ -380,6 +380,7 @@ pub(crate) fn set_up_screen(
         | "reader-footnote-end"
         | "reader-select"
         | "reader-highlight-deleted"
+        | "reader-back-after-jump"
         | "lookup-no-dictionary"
         | "lookup-downloading"
         | "lookup-getting-ready"

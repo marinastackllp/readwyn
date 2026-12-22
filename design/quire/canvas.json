@@ -4241,6 +4241,16 @@
    "is_interactive": true,
    "page": "reader"
   },
+  "ReaderBackAfterJump.dc.html": {
+   "x": 8160,
+   "y": 12840,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · the way back after a jump",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "reader"
+  },
   "ComicReaderError.dc.html": {
    "x": 4080,
    "y": 3680,
@@ -4599,6 +4609,7 @@
   "ReaderFullScreenBottom.dc.html",
   "ReaderError.dc.html",
   "ReaderHighlightDeleted.dc.html",
+  "ReaderBackAfterJump.dc.html",
   "ComicReaderError.dc.html",
   "ComicReaderFullScreen.dc.html"
  ],

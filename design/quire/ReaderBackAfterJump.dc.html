@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · the way back after a jump</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="rd-win light">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Middlemarch</a>
+    <div class="ttl"><span class="sm muted">Book II · Chapter XX</span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread">
+    <section class="page" aria-label="Page 195">
+      <div class="run">Middlemarch</div>
+      <div class="prose">
+        <p class="carry">Our moods are apt to bring with them images which succeed each other like the magic-lantern pictures of a doze; and in certain states of dull forlornness Dorothea all her life continued to see the vastness of St. Peter’s, the huge bronze canopy, the excited intention in the attitudes and garments of the prophets and evangelists in the mosaics above, and the red drapery which was being hung for Christmas spreading itself everywhere like a disease of the retina.</p>
+        <p>Not that this inward amazement of Dorothea’s was anything very exceptional: many souls in their young nudity are tumbled out among incongruities and left to “find their feet” among them, while their elders go about their business.</p>
+      </div>
+      <div class="folio">195</div>
+    </section>
+    <section class="page" aria-label="Page 196">
+      <div class="run">Book II · Chapter XX</div>
+      <div class="prose">
+        <p class="carry">Some discouragement, some faintness of heart at the new real future which replaces the imaginary, is not unusual, and we do not expect people to be deeply moved by what is not unusual. If we had a keen vision and feeling of all ordinary human life, it would be like hearing the grass grow and the squirrel’s heart beat, and we should die of that roar which lies on the other side of silence.</p>
+      </div>
+      <div class="folio">196</div>
+    </section>
+  </div>
+
+  <!-- A click on a chapter of the contents, on a bookmark, or on a highlight went from page 143 to this page. The footer
+       offers the way back, as after a search (ReaderFind.dc.html): "Back to p. 143", its key, "Stay here", and the mark of
+       page 143 on the track. Unlike after a search, this page is the reading place at once: a book closed here opens
+       here. "Stay here" only ends the offer. -->
+  <div class="rfoot">
+    <div class="track"><i style="width: 22%;"></i><span class="was" style="left: 16%;" title="Where you were reading"></span><span class="thumb" style="left: 22%;"></span></div>
+    <div class="ln">
+      <a class="btn btn-sm" href="Reader.dc.html" title="Back to where you were reading ⌘["><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4L2.5 7.5 6 11"/><path d="M2.5 7.5h7a4 4 0 0 1 4 4v1"/></svg>Back to p. 143<span class="xs muted">⌘[</span></a>
+      <a class="btn btn-sm btn-plain" href="Reader.dc.html">Stay here</a>
+      <span class="grow"></span><span style="color: var(--ink); font-weight: 500;">22%</span><span class="grow"></span><span>p. 195 of 880</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

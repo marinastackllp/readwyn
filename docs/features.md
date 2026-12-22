@@ -398,7 +398,7 @@ In the view Scroll, the book is one sheet with one column of text, with the chap
 
 ### The contents panel
 
-The contents panel docks at the left under the top bar (`ReaderContents.dc.html`, `crates/ryn-ui/src/reader/contents.rs`). The tab Contents lists the table of contents as a tree, with the page of each entry and the reading place, and finds a chapter by its title (`docs/reading/reader.md`, "The contents panel").
+The contents panel docks at the left under the top bar (`ReaderContents.dc.html`, `crates/ryn-ui/src/reader/contents.rs`). The tab Contents lists the table of contents as a tree, with the page of each entry and the reading place, and finds a chapter by its title. After a jump from a tab, the footer offers the way back (`ReaderBackAfterJump.dc.html`; `docs/reading/reader.md`, "The contents panel").
 
 ### Place and progress
 
