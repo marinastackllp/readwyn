@@ -147,6 +147,7 @@ impl LibraryWindow {
             lacks: &lacks,
             library: &library,
             adding: self.state.sync.device_adding_books(),
+            shares_no_book: self.state.sync.shares_no_book(),
         };
         let cards = ryn_view::sync::direction_cards(
             self.state.sync.counts_of(&mount),

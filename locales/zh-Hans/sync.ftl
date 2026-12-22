@@ -151,6 +151,16 @@ sync-screen-run-either-direction-first-only = 可以先运行任一方向，也�
 sync-screen-where-two-differ-target-takes = 两者不同时，目标采用源的值。
 sync-screen-so-order-matters-after-you = 因此顺序很重要：应用一个方向后，另一个方向会重新计算其更改。
 sync-screen-up-to-date = 已是最新
+# A direction card while no book of the library is on the device and there is nothing to sync
+# (SyncNoneShared.dc.html).
+sync-screen-none-shared = 还没有两边都有的书
+# The notice under the two cards then: a sync copies no books, so the user sends one first.
+# $maker is "Kobo", "Kindle", or sync-device, and $button is library-send-to or
+# library-send-to-device, the button over a cover.
+sync-screen-send-a-book-first = 请先将一本书发送到 { $maker }
+sync-screen-how-to-send = 同步不会复制图书。请在书库中将指针移到封面上，然后点击“{ $button }”。
+# The button of the notice: it shows the library.
+sync-screen-open-library = 打开书库
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = 无更改
 sync-screen-counting-changes = 正在计算更改…
@@ -262,6 +272,19 @@ sync-books-on-device = { $count ->
 sync-waiting-for-eject = { $count ->
    *[other] 已发送 { $count } 本，将在你弹出后添加
 }
+# A line of the device card of the sidebar after books were sent, until the eject
+# (LibraryDeviceHints.dc.html).
+sync-eject-to-add = { $count ->
+   *[other] 弹出后将添加 { $count } 本书
+}
+# A line of the device card of the sidebar while more e-readers than the one of the card are
+# connected (LibraryDeviceHints.dc.html).
+sync-more-devices = { $count ->
+   *[other] 还连接了 { $count } 台电子阅读器
+}
+# The device card for a screen reader: its line, then sync-eject-to-add or sync-more-devices,
+# "Connected. Eject to add 1 book".
+sync-card-with-hint = { $line }。{ $hint }
 sync-free = { $size } 可用
 sync-firmware = 固件 { $version }
 sync-since = 自 { $date } 起同步
@@ -402,6 +425,8 @@ sync-device-spoken = { $name }，{ $connection }。
 sync-device-spoken-facts = { $name }，{ $connection }。{ $facts }。
 # What a screen reader hears after the button of a direction card: its state and its text.
 sync-direction-spoken-done = 已是最新。{ $text }
+# The same button while no book of the library is on the device: sync-screen-none-shared.
+sync-direction-spoken-none-shared = 还没有两边都有的书。{ $text }
 sync-direction-spoken-count = { $changes }，{ $books }。{ $text }
 sync-direction-spoken-counting = 正在计算更改。{ $text }
 # A direction that carries nothing to the device: "No changes", and why.

@@ -25,6 +25,11 @@ While an e-reader is connected, a card near the foot of the sidebar shows its na
 - "Connected · 22 books not in this library": the device has books that your open library does not have, so a sync skips them. See [Bring the books on your e-reader into Readwyn](@/help/bring-the-books-on-your-e-reader-into-readwyn.md).
 - "Connected · needs access" (in the Mac App Store build): click "Give access…", then click "Allow" in the Finder window that opens at the device.
 
+Two more lines can show under the state:
+
+- "Eject to add 1 book": you sent a book, and the Kobo adds it after you [eject it](@/help/eject-your-kobo-or-kindle.md). The line stays until the eject.
+- "1 more e-reader is connected": the card shows one e-reader at a time. To use the other one, eject the first.
+
 "Review changes" (or "Open Sync" when there are no changes) and a click on the name of the device open the Sync screen. The button at the head of the card ejects the device. Without a device, the card names the e-reader that synced last, for example "Last: Kobo Clara 2E, 2 h ago".
 
 ## What Readwyn changes on your e-reader

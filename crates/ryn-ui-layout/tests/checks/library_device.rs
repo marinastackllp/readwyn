@@ -175,6 +175,42 @@ fn the_device_card_without_a_device_has_no_eject_button() {
     assert!(drawn(vcx, "device-eject").is_none());
 }
 
+// The hints of the device card (LibraryDeviceHints.dc.html).
+/// After a send, the card says "Eject to add 1 book" until the eject. With two e-readers it
+/// says that one more is connected. The button of the card says both to a screen reader.
+#[test]
+fn the_device_card_shows_and_says_its_hints() {
+    let mut cx = TestAppContext::single();
+    let (_, vcx) = open(&mut cx, device_fake(), Appearance::default(), 1280., 800.);
+    assert!(drawn(vcx, "device-hints").is_none(), "nothing to say");
+
+    let mut cx = TestAppContext::single();
+    let mut fake = device_fake();
+    fake.devices.push(DeviceInfo {
+        name: "Kindle".into(),
+        mount_point: PathBuf::from("/media/second"),
+        model: Some("Kindle".into()),
+        kind: DeviceKind::Kindle,
+        ..Default::default()
+    });
+    fake.contents.as_mut().expect("the contents").not_yet_added = 1;
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |_, _, cx| cx.notify());
+    let hints = drawn(vcx, "device-hints").expect("the hints");
+    let head = drawn(vcx, "device-card-head").expect("the head of the card");
+    assert!(hints.top() > head.top(), "{hints:?} {head:?}");
+    // Two hints of at least one line of 16 px, 2 px apart.
+    assert!(f(hints.size.height) >= 34., "{hints:?}");
+    let said = find_node(vcx, Role::Button, "Review changes")
+        .and_then(|button| button.description().map(str::to_owned))
+        .expect("the words of the button");
+    assert!(
+        said.contains("Eject to add 1 book. 1 more e-reader is connected"),
+        "{said:?}"
+    );
+}
+
 // The menu of the device card (LibraryDeviceMenu.dc.html).
 /// The card has "…" right after "Review changes": it names the device and says that its
 /// menu is closed.

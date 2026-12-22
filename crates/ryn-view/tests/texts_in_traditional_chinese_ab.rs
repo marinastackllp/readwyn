@@ -42,6 +42,7 @@ fn a_device_without_a_model_name_is_this_device() {
         ],
         library: "Home library",
         adding: false,
+        shares_no_book: false,
     };
     let [_, to] = sync::direction_cards(None, None, &facts, ryn_api::Timestamp(0));
     assert_eq!(

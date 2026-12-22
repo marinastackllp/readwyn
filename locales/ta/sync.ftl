@@ -151,6 +151,16 @@ sync-screen-run-either-direction-first-only = எந்தத் திசைய
 sync-screen-where-two-differ-target-takes = இரண்டும் வேறுபடும் இடத்தில், இலக்கு மூலத்தின் மதிப்பை எடுக்கும்.
 sync-screen-so-order-matters-after-you = எனவே வரிசை முக்கியம்: ஒரு திசையை நீங்கள் செயல்படுத்திய பிறகு, மற்றொன்று தன் மாற்றங்களை மீண்டும் கணக்கிடும்.
 sync-screen-up-to-date = புதுப்பித்த நிலையில் உள்ளது
+# A direction card while no book of the library is on the device and there is nothing to sync
+# (SyncNoneShared.dc.html).
+sync-screen-none-shared = இரு பக்கங்களிலும் உள்ள புத்தகம் இன்னும் எதுவும் இல்லை
+# The notice under the two cards then: a sync copies no books, so the user sends one first.
+# $maker is "Kobo", "Kindle", or sync-device, and $button is library-send-to or
+# library-send-to-device, the button over a cover.
+sync-screen-send-a-book-first = முதலில் ஒரு புத்தகத்தை { $maker }-க்கு அனுப்பவும்
+sync-screen-how-to-send = ஒத்திசைவு புத்தகங்களை நகலெடுக்காது. நூலகத்தில், ஒரு அட்டையின் மேல் சுட்டியை வைத்து, “{ $button }” என்பதைக் கிளிக் செய்யவும்.
+# The button of the notice: it shows the library.
+sync-screen-open-library = நூலகத்தைத் திற
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = மாற்றங்கள் இல்லை
 sync-screen-counting-changes = மாற்றங்களைக் கணக்கிடுகிறது…
@@ -266,6 +276,21 @@ sync-waiting-for-eject = { $count ->
     [one] 1 அனுப்பப்பட்டது, நீங்கள் வெளியேற்றிய பிறகு சேர்க்கப்படும்
    *[other] { $count } அனுப்பப்பட்டன, நீங்கள் வெளியேற்றிய பிறகு சேர்க்கப்படும்
 }
+# A line of the device card of the sidebar after books were sent, until the eject
+# (LibraryDeviceHints.dc.html).
+sync-eject-to-add = { $count ->
+    [one] 1 புத்தகத்தைச் சேர்க்க, வெளியேற்றவும்
+   *[other] { $count } புத்தகங்களைச் சேர்க்க, வெளியேற்றவும்
+}
+# A line of the device card of the sidebar while more e-readers than the one of the card are
+# connected (LibraryDeviceHints.dc.html).
+sync-more-devices = { $count ->
+    [one] மேலும் 1 இ-ரீடர் இணைக்கப்பட்டுள்ளது
+   *[other] மேலும் { $count } இ-ரீடர்கள் இணைக்கப்பட்டுள்ளன
+}
+# The device card for a screen reader: its line, then sync-eject-to-add or sync-more-devices,
+# "Connected. Eject to add 1 book".
+sync-card-with-hint = { $line }. { $hint }
 sync-free = { $size } காலி
 sync-firmware = ஃபர்ம்வேர் { $version }
 sync-since = { $date } முதல் ஒத்திசைக்கிறது
@@ -415,6 +440,8 @@ sync-device-spoken = { $name }, { $connection }.
 sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 # What a screen reader hears after the button of a direction card: its state and its text.
 sync-direction-spoken-done = புதுப்பித்த நிலையில் உள்ளது. { $text }
+# The same button while no book of the library is on the device: sync-screen-none-shared.
+sync-direction-spoken-none-shared = இரு பக்கங்களிலும் உள்ள புத்தகம் இன்னும் எதுவும் இல்லை. { $text }
 sync-direction-spoken-count = { $books } { $changes }. { $text }
 sync-direction-spoken-counting = மாற்றங்களைக் கணக்கிடுகிறது. { $text }
 # A direction that carries nothing to the device: "No changes", and why.

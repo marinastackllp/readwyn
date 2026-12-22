@@ -807,6 +807,57 @@ fn each_review_button_is_in_the_group_of_its_direction_and_says_its_changes() {
     assert!(to_said.starts_with("5 changes in 4 books. "), "{to_said:?}");
 }
 
+/// A Kobo without a book of the library: each card says that no book is on both sides, and
+/// "Open library" under them leads to the covers that send (`SyncNoneShared.dc.html`).
+#[test]
+fn a_device_that_shares_no_book_offers_the_library() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.counts = Some(SyncCounts::default());
+    fake.contents.as_mut().expect("the contents").in_library = vec![];
+    fake.facets.total = 1;
+    let (view, vcx) = open_sync(&mut cx, fake);
+    let nodes = tree(vcx);
+    let said: Vec<&str> = nodes
+        .values()
+        .filter(|n| n.role() == Role::Button && name(&nodes, n) == "Review")
+        .filter_map(|n| n.description())
+        .collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said.iter()
+            .all(|words| words.starts_with("No book is on both sides yet. ")),
+        "{said:?}"
+    );
+    let notice = bounds(vcx, "sync-first-send");
+    assert!(notice.top() >= bounds(vcx, "sync-from-device-card").bottom());
+    assert!(
+        press_to(vcx, "tab", 30, Role::Button, "Open library"),
+        "{:?}",
+        names_of(&nodes, Role::Button)
+    );
+    press(vcx, "enter");
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+/// The contents of the device did not load: the cards do not say that no book is shared.
+#[test]
+fn a_device_that_is_not_read_does_not_say_that_no_book_is_shared() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.counts = Some(SyncCounts::default());
+    fake.contents = None;
+    let (_view, vcx) = open_sync(&mut cx, fake);
+    assert!(find_node(vcx, Role::Button, "Open library").is_none());
+    let nodes = tree(vcx);
+    assert!(
+        nodes
+            .values()
+            .filter_map(|n| n.description())
+            .all(|words| !words.contains("No book is on both sides")),
+    );
+}
+
 /// "Show" says the books that only the device has, and whether their list is open.
 #[test]
 fn show_says_the_books_that_it_shows_and_whether_they_show() {

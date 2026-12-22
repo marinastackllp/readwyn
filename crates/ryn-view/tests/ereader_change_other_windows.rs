@@ -23,9 +23,9 @@ use std::path::PathBuf;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, ChangeCount, DeviceContents, DeviceInfo, DeviceKind, DeviceOptions,
-    KnownDevice, LibraryId, LibraryInfo, OnDeviceConnect, PartialBackend, RegisteredDevice,
-    SyncCounts, SyncDirection, SyncRecord, Timestamp,
+    ApiError, ApiResult, BookId, ChangeCount, DeviceContents, DeviceInfo, DeviceKind,
+    DeviceOptions, KnownDevice, LibraryId, LibraryInfo, OnDeviceConnect, PartialBackend,
+    RegisteredDevice, SyncCounts, SyncDirection, SyncRecord, Timestamp,
 };
 use ryn_view::library::card::{CardSection, card_sections};
 use ryn_view::settings::actions::{
@@ -174,6 +174,8 @@ impl PartialBackend for Records {
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
         self.read("device_books")?;
         Ok(DeviceContents {
+            // The finished book whose status, progress, and time the counts hold.
+            in_library: vec![BookId(1)],
             registered: self.registered.lock().clone(),
             ..Default::default()
         })

@@ -32,7 +32,7 @@ Send a book when you want to read it on your e-reader. A sync never puts books o
 
 ## The e-reader adds the book after the eject
 
-A Kobo adds a book to its list only when it leaves USB mode, after the eject. Until then, the Sync screen counts the book apart ("1 sent, added after you eject"), and Readwyn → Device waits. So if you also want to sync, sync first, then send the books, then eject.
+A Kobo adds a book to its list only when it leaves USB mode, after the eject. Until then, the card in the sidebar says "Eject to add 1 book", the Sync screen counts the book apart ("1 sent, added after you eject"), and Readwyn → Device waits. So if you also want to sync, sync first, then send the books, then eject.
 
 ## Send a book again
 

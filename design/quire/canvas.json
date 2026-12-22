@@ -4241,6 +4241,26 @@
    "is_interactive": true,
    "page": "reader"
   },
+  "SyncNoneShared.dc.html": {
+   "x": 6800,
+   "y": 4880,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · no book on both sides",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "LibraryDeviceHints.dc.html": {
+   "x": 4080,
+   "y": 4880,
+   "w": 1280,
+   "h": 800,
+   "title": "Device card · books that wait for the eject, more e-readers",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "ReaderBackAfterJump.dc.html": {
    "x": 8160,
    "y": 12840,
@@ -4609,6 +4629,8 @@
   "ReaderFullScreenBottom.dc.html",
   "ReaderError.dc.html",
   "ReaderHighlightDeleted.dc.html",
+  "SyncNoneShared.dc.html",
+  "LibraryDeviceHints.dc.html",
   "ReaderBackAfterJump.dc.html",
   "ComicReaderError.dc.html",
   "ComicReaderFullScreen.dc.html"

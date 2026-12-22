@@ -266,16 +266,7 @@ impl LibraryWindow {
             return;
         }
         let name = ryn_view::sync::device_name(device, sync.registered(), sync.known_of(device));
-        let not_in_library = sync
-            .device_contents
-            .as_ref()
-            .map_or(0, |c| c.not_in_library.len());
-        let line = ryn_view::sync::device_card_spoken(
-            device.needs_access,
-            counts,
-            not_in_library,
-            &ryn_view::sync::maker_of(device),
-        );
+        let line = sync.card_spoken(device);
         // The status names the button of the card and where it is: otherwise the reader
         // hears the device and looks for it after the search. The button says "Open Sync"
         // when no direction has changes.

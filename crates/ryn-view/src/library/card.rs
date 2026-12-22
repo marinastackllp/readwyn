@@ -43,12 +43,16 @@ pub enum CardSection {
         title: String,
         line: String,
         needs_access: bool,
+        /// [`crate::sync::state::SyncState::card_hints`].
+        hints: Vec<String>,
     },
     /// An MTP device that Readwyn cannot read now: its name and "Connected · busy", without
     /// a button (`SyncMtpBusy.dc.html`, `SyncMtpHeld.dc.html`).
     Blocked {
         title: String,
         line: String,
+        /// As for [`CardSection::Device`].
+        hints: Vec<String>,
     },
     NoDevice {
         line: String,
@@ -141,11 +145,7 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
         Some(device) => {
             let registered = state.sync.registered();
             let known = state.sync.known_of(device);
-            let not_in_library = state
-                .sync
-                .device_contents
-                .as_ref()
-                .map_or(0, |c| c.not_in_library.len());
+            let hints = state.sync.card_hints();
             let title = crate::sync::device_name(device, registered, known);
             match &device.blocked {
                 // An MTP device that Readwyn cannot read now: no review
@@ -153,15 +153,13 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
                 Some(blocked) => sections.push(CardSection::Blocked {
                     title,
                     line: crate::sync::blocked_card_line(blocked),
+                    hints,
                 }),
                 None => sections.push(CardSection::Device {
                     title,
-                    line: crate::sync::device_card_line(
-                        device.needs_access,
-                        state.sync.counts_of(&device.mount_point),
-                        not_in_library,
-                    ),
+                    line: state.sync.card_line(device),
                     needs_access: device.needs_access,
+                    hints,
                 }),
             }
         }

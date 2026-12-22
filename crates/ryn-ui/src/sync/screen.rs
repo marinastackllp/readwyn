@@ -582,6 +582,7 @@ impl LibraryWindow {
             lacks: &lacks,
             library: &library,
             adding: self.state.sync.device_adding_books(),
+            shares_no_book: self.state.sync.shares_no_book(),
         };
         let cards = view::direction_cards(
             self.state.sync.counts_of(mount),
@@ -589,6 +590,7 @@ impl LibraryWindow {
             &facts,
             Timestamp::now(),
         );
+        let first_send = view::offers_a_first_send(&cards, self.state.library.library_total());
         let mut grid = div().flex().flex_wrap().gap(px(16.));
         for card in cards {
             let holds = held == Some(card.direction);
@@ -603,13 +605,43 @@ impl LibraryWindow {
         )
         .gap(px(12.))
         .child(grid)
-        .child(ui::notice_of(
+        .child(if first_send {
+            self.first_send_notice(t, &maker, cx)
+        } else {
+            ui::notice_of(
+                t,
+                ui::NoticeKind::Info,
+                Icon::Info,
+                ryn_text::text!("sync-screen-where-two-differ-target-takes"),
+                ryn_text::text!("sync-screen-so-order-matters-after-you"),
+            )
+        })
+    }
+
+    /// The notice while no book is on both sides (`SyncNoneShared.dc.html`): how to send a
+    /// book, and "Open library", where the covers have the button that sends.
+    fn first_send_notice(&self, t: &Theme, maker: &str, cx: &mut Context<Self>) -> Div {
+        let send = self.state.sync.device_marks().map_or_else(
+            || ryn_text::text!("library-send-to-device").to_owned(),
+            |marks| marks.send_label,
+        );
+        ui::notice_of(
             t,
             ui::NoticeKind::Info,
             Icon::Info,
-            ryn_text::text!("sync-screen-where-two-differ-target-takes"),
-            ryn_text::text!("sync-screen-so-order-matters-after-you"),
-        ))
+            &ryn_text::text!("sync-screen-send-a-book-first", maker = maker),
+            &ryn_text::text!("sync-screen-how-to-send", button = send.as_str()),
+        )
+        .debug_selector(|| "sync-first-send".into())
+        .child(
+            ui::button("sync-open-library", Kind::Normal)
+                .size(Size::Small)
+                .label(ryn_text::text!("sync-screen-open-library"))
+                .build(t)
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.open_place(Screen::Library, window, cx)
+                })),
+        )
     }
 
     /// A direction card (`.dir`): the flow, the title, what it does, its count, and its
@@ -672,6 +704,10 @@ impl LibraryWindow {
                 .a11y_hidden()
                 .child(ryn_text::text!("sync-screen-no-changes"))
                 .into_any_element(),
+            _ if card.none_shared => ui::sm(t)
+                .a11y_hidden()
+                .child(ryn_text::text!("sync-screen-none-shared"))
+                .into_any_element(),
             (true, _) => ui::sm(t)
                 .a11y_hidden()
                 .text_color(c(colors.positive))
@@ -698,7 +734,7 @@ impl LibraryWindow {
                 .child(ryn_text::text!("sync-screen-counting-changes"))
                 .into_any_element(),
         };
-        let button = if card.done {
+        let button = if card.done || card.none_shared {
             ui::button(id, Kind::Ghost).size(Size::Small)
         } else if card.next {
             ui::button(id, Kind::Primary)

@@ -151,6 +151,16 @@ sync-screen-run-either-direction-first-only = Führe zuerst eine der beiden Rich
 sync-screen-where-two-differ-target-takes = Wo sich die beiden unterscheiden, übernimmt das Ziel den Wert der Quelle.
 sync-screen-so-order-matters-after-you = Die Reihenfolge ist also wichtig: Nachdem du eine Richtung angewendet hast, zählt die andere ihre Änderungen neu.
 sync-screen-up-to-date = Aktuell
+# A direction card while no book of the library is on the device and there is nothing to sync
+# (SyncNoneShared.dc.html).
+sync-screen-none-shared = Noch kein Buch ist auf beiden Seiten
+# The notice under the two cards then: a sync copies no books, so the user sends one first.
+# $maker is "Kobo", "Kindle", or sync-device, and $button is library-send-to or
+# library-send-to-device, the button over a cover.
+sync-screen-send-a-book-first = Sende zuerst ein Buch an: { $maker }
+sync-screen-how-to-send = Eine Synchronisierung kopiert keine Bücher. Zeige in der Bibliothek auf ein Cover und klicke auf „{ $button }“.
+# The button of the notice: it shows the library.
+sync-screen-open-library = Bibliothek öffnen
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = Keine Änderungen
 sync-screen-counting-changes = Änderungen werden gezählt …
@@ -266,6 +276,21 @@ sync-waiting-for-eject = { $count ->
     [one] 1 gesendet, wird nach dem Auswerfen hinzugefügt
    *[other] { $count } gesendet, werden nach dem Auswerfen hinzugefügt
 }
+# A line of the device card of the sidebar after books were sent, until the eject
+# (LibraryDeviceHints.dc.html).
+sync-eject-to-add = { $count ->
+    [one] Auswerfen, um 1 Buch hinzuzufügen
+   *[other] Auswerfen, um { $count } Bücher hinzuzufügen
+}
+# A line of the device card of the sidebar while more e-readers than the one of the card are
+# connected (LibraryDeviceHints.dc.html).
+sync-more-devices = { $count ->
+    [one] 1 weiterer E-⁠Reader ist verbunden
+   *[other] { $count } weitere E-⁠Reader sind verbunden
+}
+# The device card for a screen reader: its line, then sync-eject-to-add or sync-more-devices,
+# "Connected. Eject to add 1 book".
+sync-card-with-hint = { $line }. { $hint }
 sync-free = { $size } frei
 sync-firmware = Firmware { $version }
 sync-since = synchronisiert seit { $date }
@@ -415,6 +440,8 @@ sync-device-spoken = { $name }, { $connection }.
 sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 # What a screen reader hears after the button of a direction card: its state and its text.
 sync-direction-spoken-done = Aktuell. { $text }
+# The same button while no book of the library is on the device: sync-screen-none-shared.
+sync-direction-spoken-none-shared = Noch kein Buch ist auf beiden Seiten. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
 sync-direction-spoken-counting = Änderungen werden gezählt. { $text }
 # A direction that carries nothing to the device: "No changes", and why.

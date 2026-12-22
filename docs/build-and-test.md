@@ -88,6 +88,9 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: the Natural English voices read "child’s." as "child" and the letter "S". Test: `a_possessive_before_a_mark_is_one_word` (`crates/ryn-tts/src/phonemes_tests.rs`). Before: no test read the sounds of an apostrophe.
 - 2026-12-22: on X11 with a German input source, `ß`, `ä`, `€`, and the dead acute key closed the app, as did Korean: the decoder of the text of an input method gave an error, and `zed-xim` panics on it. Tests: `crates/ryn-platform/tests/compound_text.rs`. Before: no test gave the decoder the bytes of Xlib.
 - 2026-12-22: after a jump from the contents panel, the reader offered no way back. Test: `a_jump_from_the_contents_panel_offers_the_way_back_and_back_uses_it` (`crates/ryn-ui-layout/tests/checks/reader_jump_back.rs`). Before: only a search and a link had a test of the way back.
+- 2026-12-22: after a send, only a message of a few seconds said to eject the Kobo. Test: `the_card_says_how_many_books_the_eject_adds` (`crates/ryn-view/src/sync/state_card_hints_tests.rs`). Before: only the message had a test.
+- 2026-12-22: with two e-readers, nothing said that the card shows one of them. Test: `the_card_says_that_more_e_readers_are_connected` (the same file). Before: each test had one device.
+- 2026-12-22: Sync said "Up to date" for a device without a book of the library. Test: `the_cards_say_that_no_book_is_on_both_sides` (`crates/ryn-view/src/sync/mod_tests.rs`). Before: each test shared a book.
 
 ## The targets `window` and `capture`
 

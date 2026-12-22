@@ -178,7 +178,8 @@ pub(crate) fn set_up_screen(
         "library-list-book-menu" => view.set_layout(Layout::List, cx),
         // `LibraryDeviceMenu`: the library with the device card; the menu opens after the
         // counts come.
-        "library-device-menu" => {}
+        // `LibraryDeviceHints`: the same card after a send, with a second e-reader.
+        "library-device-menu" | "library-device-hints" => {}
         // `BookSentEject` and `SyncRename`.
         "book-sent-eject" => view.select_book(BookId(1), cx),
         // `BookLoading`: the page of Middlemarch before its detail, held before the
@@ -213,6 +214,7 @@ pub(crate) fn set_up_screen(
         "sync-rename" => view.go(Screen::Sync, cx),
         "sync"
         | "sync-no-key"
+        | "sync-none-shared"
         | "sync-access"
         | "sync-none"
         | "sync-eject"
