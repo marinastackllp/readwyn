@@ -23,6 +23,20 @@ body{margin:0}
 .segs{display:flex;gap:4px;flex:none}
 .segs i{flex:1 1 0;height:3px;border-radius:2px;background:currentColor;opacity:.25;display:block}
 .segs i.on{opacity:1}
+.ctl{position:absolute;top:45px;right:26px;display:flex;gap:4px}
+.ctl button{width:28px;height:28px;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+.ctl button:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+/* The music pill: closed, it shows four bars that move while the music plays. If the pointer is on it, it opens to the
+   left with the song and the button of mute (docs/reading/stats.md, "The story plays"). */
+.ctl .music{width:36px;height:28px;border-radius:14px;background:color-mix(in srgb,currentColor 16%,transparent);display:flex;align-items:center;padding-left:10px;box-sizing:border-box;flex:none}
+.ctl .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.ctl .bars i{width:3px;border-radius:1px;background:currentColor;display:block}
+/* The music pill: closed, it shows four bars that move while the music plays. If the pointer is on it, it opens to the
+   left with the song and the button of mute (docs/reading/stats.md, "The story plays"). */
+.ctl .music{width:36px;height:28px;border-radius:14px;background:color-mix(in srgb,currentColor 16%,transparent);display:flex;align-items:center;padding-left:10px;box-sizing:border-box;flex:none}
+.ctl .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.ctl .bars i{width:3px;border-radius:1px;background:currentColor;display:block}
+.yc .kick{padding-right:64px}
 .kick{font-size:12.5px;line-height:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:12px}
 .yc.yp .kick{color:var(--accent-ink);opacity:1}
 .hd{font-family:Literata,Georgia,serif;font-weight:500;font-size:34px;line-height:40px;letter-spacing:-.015em;margin:0}
@@ -35,7 +49,7 @@ body{margin:0}
 .covs .cover{width:96px;flex:none}
 .covs .cover.lg{width:150px}
 .sgrid{display:flex;flex-wrap:wrap;justify-content:center;align-self:center}
-.cover.blank.mini{padding:8px;display:block}
+.cover.blank.mini{padding:8px;display:block;height:auto}
 .cover.blank.mini .bt{font-family:Literata,Georgia,serif;font-weight:500;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
 .yc .cover{box-shadow:0 1px 2px rgba(13,16,23,.18),0 12px 28px -10px rgba(13,16,23,.45)}
 .cap{display:flex;flex-direction:column;gap:2px}
@@ -73,13 +87,13 @@ body{margin:0}
   <div class="yr-tb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Your 2026 in books</span><span class="grow"></span><button class="btn btn-plain btn-ic" aria-label="Close" title="Close · Esc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
   <div class="stage">
     <button class="turn" aria-label="Previous card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
-    <article class="yc yp" aria-label="Card 12 of 12"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    <article class="yc yp" aria-label="Card 20 of 20"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><div class="ctl"><span class="music" role="group" aria-label="Music: Bluebonnet by Kistol"><span class="bars" aria-hidden="true"><i style="height: 8px;"></i><i style="height: 12px;"></i><i style="height: 5px;"></i><i style="height: 10px;"></i></span></span></div>
 <span class="kick">2026 in books</span><p class="hd">Your year, in one card</p><div class="sum"><div><b>214 h</b><span>for an average reader</span></div><div><b>38</b><span>books finished</span></div><div><b>12,904</b><span>pages</span></div><div><b>23 days</b><span>longest streak</span></div><div><b>Kazuo Ishiguro</b><span>top author</span></div><div><b>Historical fiction</b><span>top genre</span></div></div><span class="fill"></span><div class="sgrid" style="width: 352px; gap: 8px;"><div class="cover blank mini" style="width: 64px;"><span class="bt" style="font-size: 8px; line-height: 10px; -webkit-line-clamp: 8;">Middlemarch</span></div><div class="cover blank mini" style="width: 64px;"><span class="bt" style="font-size: 11px; line-height: 14px; -webkit-line-clamp: 5;">Piranesi</span></div><div class="cover" style="width: 64px;"><img src="/_blob/201323320a97fa8b93ee7db4918d7c88" alt=""></div><div class="cover" style="width: 64px;"><img src="/_blob/62d184e5493d58aece6597d8d737633f" alt=""></div><div class="cover" style="width: 64px;"><img src="/_blob/47d662afef4b8d890b8c4fc2fc597db2" alt=""></div></div><div class="brand"><span class="lg"><svg viewBox="16 4 32 53" width="7" height="12" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span>Readwyn</div>
-      <span class="pg">12 of 12</span></article>
+      <span class="pg">20 of 20</span></article>
     <button class="turn" aria-label="Next card" disabled style="opacity: .42; cursor: default;"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
   </div>
   <div class="acts" style="display: flex; gap: 8px; margin-top: 18px;"><button class="btn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg>Copy image</button><button class="btn btn-primary"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.3L8 10.5l3.2-3.2"/><path d="M2.5 11v2.5h11V11"/></svg>Save as image…</button></div>
-  <span class="hint">← → or Space to move · Esc to close</span>
+  <span class="hint">← → to move · Space to pause · Esc to close</span>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
