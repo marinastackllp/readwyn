@@ -52,6 +52,15 @@ fn check_box(vcx: &mut VisualTestContext, name: &str) -> gpui::accesskit::Node {
     node_named(vcx, Role::CheckBox, name).unwrap_or_else(|| panic!("no check box {name}"))
 }
 
+fn button(vcx: &mut VisualTestContext, words: &str) -> gpui::accesskit::Node {
+    let nodes = tree(vcx);
+    with_role(&nodes, Role::Button)
+        .into_iter()
+        .find(|(_, name)| name == words)
+        .map(|(node, _)| node.clone())
+        .unwrap_or_else(|| panic!("no button {words}: {:?}", names_of(&nodes, Role::Button)))
+}
+
 #[test]
 fn the_welcome_page_offers_the_import_only_with_an_e_reader() {
     let mut cx = TestAppContext::single();
@@ -87,7 +96,7 @@ fn the_sheet_lists_the_books_and_says_why_a_book_cannot_come_in() {
         Some("by Jane Austen. Has copy protection")
     );
     assert_eq!(check_box(vcx, "All books").toggled(), Some(Toggled::True));
-    assert!(node_named(vcx, Role::Button, "Import 2 books").is_some());
+    assert!(!button(vcx, "Import 2 books").is_disabled());
     // The first focus is the list, on its first book.
     assert_eq!(focused(vcx), Some((Role::CheckBox, "Emma".to_owned())));
 }
@@ -142,11 +151,10 @@ fn all_books_clears_and_sets_every_tick() {
     click_on(vcx, "device-import-all");
     settle(vcx);
     assert_eq!(check_box(vcx, "Emma").toggled(), Some(Toggled::False));
-    let start = node_named(vcx, Role::Button, "Import").expect("the button Import");
-    assert!(start.is_disabled());
+    assert!(button(vcx, "Import").is_disabled());
     click_on(vcx, "device-import-all");
     settle(vcx);
-    assert!(node_named(vcx, Role::Button, "Import 2 books").is_some());
+    assert!(!button(vcx, "Import 2 books").is_disabled());
 }
 
 #[test]
@@ -158,12 +166,12 @@ fn a_library_that_has_every_book_says_so() {
         in_library: 30,
     };
     let (_, vcx) = open_sheet(&mut cx, fake);
-    let words = said(vcx).join(" ");
+    let words = loose_texts_of_dialog(&tree(vcx)).join(" ");
     assert!(
         words.contains("Every book on Kobo Clara 2E is in Home library already."),
         "{words}"
     );
-    assert!(node_named(vcx, Role::Button, "Done").is_some());
+    button(vcx, "Done");
     assert!(vcx.debug_bounds("device-import-start").is_none());
 }
 
@@ -200,7 +208,11 @@ fn open_from_the_menu(vcx: &mut VisualTestContext) {
     let (arrow, _) = find_with_id(&nodes, Role::Button, more).expect("the arrow");
     a11y_press(vcx, arrow);
     settle(vcx);
-    assert!(node_named(vcx, Role::MenuItem, "Import from Kobo Clara 2E…").is_some());
+    let items = names_of_role(vcx, Role::MenuItem);
+    assert!(
+        items.iter().any(|n| n == "Import from Kobo Clara 2E…"),
+        "{items:?}"
+    );
     click_on(vcx, "add-import-device 0");
     settle(vcx);
 }
