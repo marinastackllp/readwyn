@@ -40,11 +40,12 @@ body{margin:0}
 .ma-fr > .ma-den{padding-top:.1em}
 .ma-fr.ma-in{font-size:.8em;vertical-align:.6em;--rule:max(1px,.07em)}
 /* A radical: the sign grows with its content, and its bar is the rule thickness, .1 em
-   above the content. An index is 50 % of the base and sits in the notch of the sign. */
-.ma-rt{display:inline-flex;align-items:stretch;vertical-align:-.18em;margin:0 .06em}
+   above the content. The content sits on the baseline of the line around the radical. An
+   index is 50 % of the base and sits in the notch of the sign. */
+.ma-rt{display:inline-flex;align-items:stretch;vertical-align:baseline;margin:0 .06em}
 .ma-rt svg{width:.62em;flex:0 0 auto;overflow:visible;margin-right:-.02em}
 .ma-rt svg path{fill:none;stroke:currentColor;stroke-width:var(--rule);stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.ma-rt .ma-rad{border-top:var(--rule) solid currentColor;padding:.1em .08em 0 .06em;line-height:1.1}
+.ma-rt .ma-rad{align-self:baseline;border-top:var(--rule) solid currentColor;padding:.1em .08em 0 .06em;line-height:1.1}
 .ma-rt .ma-ix{font-size:.5em;align-self:flex-start;margin:-.05em -.95em 0 0;position:relative;z-index:1;line-height:1}
 .ma-rt.ma-ixd .ma-rad{margin-left:0}
 /* A display formula: a block of its own, centred in the text column, with .5 line

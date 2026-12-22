@@ -7,13 +7,14 @@
 <link rel="stylesheet" href="quire.css">
 </head>
 <body>
+<!-- Edit details after a cover came from the internet: the cover has the frame of a changed part, and under it stand
+     its source, its size, and the size of the cover of now. The other parts are those of
+     EditDetails.dc.html, with "More details" closed. -->
 <x-dc>
 <helmet>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
 <style>
 body{margin:0}
-.idr{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
-.idr span:first-child{color:var(--ink-2);width:70px;flex:none}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 </style>
 </helmet>
@@ -103,45 +104,20 @@ body{margin:0}
             <span class="sm tnum" style="padding-left: 12px;"><b style="font-weight: 600;">882&nbsp;×&nbsp;1,200</b><span class="muted">, now&nbsp;320&nbsp;×&nbsp;500</span></span>
           </div>
           <button class="btn btn-sm" style="width: 100%; flex: none;">Change cover<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
-          <!-- The spine image of the 3D library: the book has none, and the 3D library makes its spine from the cover (EditDetailsSpine.dc.html). -->
-          <div style="display: flex; gap: 12px; margin-top: 6px;">
-            <div style="width: 16px; height: 100px; border-radius: 2px; background: var(--cover-blank); box-shadow: var(--sh-cover); flex: none;"></div>
-            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
-              <span class="lbl" style="margin-bottom: 2px;">Spine</span>
-              <span class="sm" style="color: var(--ink);">Made from the cover</span>
-              <span class="grow"></span>
-              <button class="btn btn-sm" style="width: 100%;">Change spine<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button>
-            </div>
-          </div>
-          <div style="display: flex; flex-direction: column; margin-top: 6px;">
-            <span class="lbl" style="margin-bottom: 4px;">Identifiers</span>
-            <div class="idr"><span>ISBN</span><span class="tnum">9780393974591</span></div>
-            <div class="idr"><span>Goodreads</span><span class="tnum">19089</span></div>
-            <div class="idr" style="border-bottom: 1px solid var(--line);"><span>calibre</span><span class="tnum">1207</span></div>
-            <button class="btn btn-sm btn-link" style="align-self: flex-start; margin: 6px 0 0 -6px;">Add identifier</button>
-          </div>
         </div>
 
         <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
-          <div class="fld"><span class="lbl"><span class="cd"></span>Title<span class="was">Was <s class="old">Middlemarch (Norton Critical Edition)</s><a>Undo</a></span></span><div class="inp chg">Middlemarch</div></div>
+          <!-- The line "Was … Undo" of a changed field, and the note "From the word count" of Pages, show at the right of the label line of the field: a change moves no field under it. A long old value ends with "…". -->
+          <div class="fld"><span class="lbl"><span class="cd"></span>Title<span class="was">Was <s class="old">Middlemarch (Norton Critical Edition)</s><a>Undo</a></span></span><div class="inp chg focus">Middlemarch</div></div>
           <div class="fld"><span class="lbl">Authors</span><div class="inp"><span class="tok">George Eliot<i aria-label="Remove George Eliot">×</i></span><span class="muted sm">Add author</span></div></div>
           <div class="g2"><div class="fld"><span class="lbl">Series</span><div class="inp ph">Not set</div></div><div class="fld"><span class="lbl">Number in series</span><div class="inp ph">–</div></div></div>
-          <div style="height: 1px; background: var(--line); flex: none;"></div>
-          <div class="g2">
-            <div class="fld"><span class="lbl">Publisher</span><div class="inp">W. W. Norton</div></div>
-            <div class="fld"><span class="lbl"><span class="cd"></span>Published<span class="was">Was <s class="old">2000</s><a>Undo</a></span></span><div class="inp chg tnum">1871</div></div>
-          </div>
-          <div class="g2">
-            <div class="fld"><span class="lbl">Language</span><button class="inp sel">English<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
-            <div class="fld"><span class="lbl">Pages<span class="was">From the word count</span></span><div class="inp tnum">~880</div></div>
-          </div>
-          <div class="fld"><span class="lbl">Voice</span><button class="inp sel">Heart<span class="sm muted" style="margin-left: 8px;">Automatic · from Settings</span><svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="was">Reads the book aloud and speaks looked-up words.</span></div>
           <div class="g2">
             <div class="fld"><span class="lbl">Genres</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">Classics<i>×</i></span><span class="tok">Fiction<i>×</i></span><span class="tok">Historical fiction<i>×</i></span></div></div>
             <div class="fld"><span class="lbl">Tags</span><div class="inp" style="flex-wrap: wrap;"><span class="tok">book club<i>×</i></span><span class="muted sm">Add tag</span></div></div>
           </div>
-          <div class="fld"><span class="lbl">Section in the 3D library</span><button class="inp sel">Automatic (Literary fiction)<svg class="chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button></div>
           <div class="fld"><span class="lbl">Description</span><div class="inp area serif" style="font-size: 14.5px; line-height: 23px;">A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.</div></div>
+          <div style="height: 1px; background: var(--line); flex: none;"></div>
+          <div style="display: flex; margin-left: -10px;"><a class="btn btn-sm btn-plain" href="EditDetailsMore.dc.html" role="button" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5L10 8l-3.5 3.5"/></svg>More details · 1 change</a></div>
         </div>
       </div>
       <div class="sh-f">
