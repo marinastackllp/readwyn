@@ -1,6 +1,6 @@
 # Plan: `docs/information/` replaces the documents
 
-`docs/` has 197,860 words without `docs/clean-room/` (2026-12-22). Most of them repeat what the code says. This plan checks each paragraph, keeps only what the code does not give, and writes that again from scratch to `docs/information.md`. Then an agent splits that file into the folder `docs/information/`, with one file for each area of work. An agent loads only the files that its task needs.
+`docs/` has 197,860 words without `docs/clean-room/` (2026-12-22). Most of them repeat what the code says. This plan checks each paragraph, keeps only what the code does not give, and writes that again from scratch to one combined file, `information.md` in the folder `docs/`. Then an agent splits that file into the folder `docs/information/`, with one file for each area of work. An agent loads only the files that its task needs.
 
 The work has no manual step. It runs from the first stage to the landing without the owner.
 
@@ -19,6 +19,7 @@ Open questions: none.
 - A **block**: one paragraph, one list item, or one table row of a document.
 - A **fact**: one statement that passes the test of a fact, in new words, with its source block.
 - The **base commit**: the head of the current branch at the start. Each reader reads this commit.
+- The **combined file**: `information.md` in the folder `docs/`. It exists only from stage 4 to stage 5.
 - The **ledger**: the folder `~/.local/state/readwyn-information/`. It holds one record for each block, and the facts.
 
 ## The test of a fact
@@ -50,8 +51,8 @@ One exception: each area gets one short overview, also if the code gives the sam
 | 1. Cut | A script cuts the documents and the skill `repair` into blocks | 0 | `docs/`, `.claude/skills/repair/` | About 4,450 blocks of `docs/`, and the blocks of the skill |
 | 2. Judge | One agent for about 10 blocks of one section | 450 | The blocks, the section, the code | One verdict for each block |
 | 3. Check | One agent for about 30 verdicts. It did not make them. | 150 | The verdicts, the code | Confirmed or changed verdicts |
-| 4. Write | One writer for each area, then one editor | 25 | The facts only | `docs/information.md` |
-| 5. Split | One agent | 1 | `docs/information.md` | `docs/information/` |
+| 4. Write | One writer for each area, then one editor | 25 | The facts only | The combined file |
+| 5. Split | One agent | 1 | The combined file | `docs/information/` |
 | 6. Examine | Agents that never saw the old documents answer questions | 80 | `docs/information/`, the code | The corrected `docs/information/`, and no old documents |
 | 7. Links | One agent for each crate or folder | 90 | The comments that name the old documents | New or removed links |
 
@@ -73,19 +74,19 @@ The numbers of agents are estimates. A workflow runs at most 8 agents at one tim
 ### Stage 4: write
 
 - The script groups the facts by area. Each writer gets the facts of one area, and not the old documents. So no old sentence comes back.
-- The writers write chapters. No two agents write in one file. A script joins the chapters to `docs/information.md`.
+- The writers write chapters. No two agents write in one file. A script joins the chapters to the combined file.
 - The editor removes a fact that two chapters give, and uses one term for one concept. The editor records each fact that it removes in the ledger.
-- A script records the number of words of `docs/information.md` in the ledger.
-- The facts of the skill `repair` do not go into `docs/information.md`. One writer writes `.claude/skills/repair/` again from them. The skill keeps each step that the orchestrator of the repair run does, and names `tools/repair --help` and the code for the rest.
+- A script records the number of words of the combined file in the ledger.
+- The facts of the skill `repair` do not go into the combined file. One writer writes `.claude/skills/repair/` again from them. The skill keeps each step that the orchestrator of the repair run does, and names `tools/repair --help` and the code for the rest.
 
 ### Stage 5: split
 
 - Split by the task of a future agent, not by the folders of the old documents. Example: an agent that changes the Kobo sync needs one file, not the storage rules and the server rules too.
-- Make 15 to 25 files. Together they have at most 1.1 times the words of `docs/information.md`.
+- Make 15 to 25 files. Together they have at most 1.1 times the words of the combined file.
 - The first line of each file says when to read it: "Read this file if you change …".
 - `docs/README.md` becomes the index: one line for each file, with the work that needs it.
 - Change no fact in this stage. A second agent compares the facts of the ledger with the files.
-- Then delete `docs/information.md`: each fact has one home.
+- Then delete the combined file: each fact has one home.
 
 ### Stage 6: examine
 
@@ -124,7 +125,7 @@ Tests and tools read these documents. Stage 6 deletes the documents in the branc
 
 This list comes from a search on 2026-12-22. Before stage 7, search again for `docs/` in all tracked files.
 
-`tools/repo-rules/tests/documents.rs` keeps its checks of the references and of the index. Set `DOCS_WORD_BUDGET` to 1.1 times the words of `docs/information.md` plus the words of the generated files, and remove the old documents from `LONG_DOCUMENTS`.
+`tools/repo-rules/tests/documents.rs` keeps its checks of the references and of the index. Set `DOCS_WORD_BUDGET` to 1.1 times the words of the combined file plus the words of the generated files, and remove the old documents from `LONG_DOCUMENTS`.
 
 ## Stage 7: the links
 
@@ -140,7 +141,7 @@ This list comes from a search on 2026-12-22. Before stage 7, search again for `d
 
 ## The order with other work
 
-- Stages 1 to 6 can run at the same time as `docs/plan/full-code-audit.md`: they change no code, and the audit reads its own audit commit.
+- Stages 1 to 6 can run at the same time as the full code audit (its plan is also in `docs/plan/`): they change no code, and the audit reads its own audit commit.
 - If the audit runs, start stage 7 after its landing. If it does not run, start stage 7 after stage 6.
 - Stage 7 changes each file, also a file that an active branch changes. If a merge has a conflict in a comment, keep the text of `main`, and correct its link again.
 - `main` moves during the work. After each merge of `main`, give each block of an old document that changed after the base commit to stages 2 and 3. Write its facts into the file of its area in `docs/information/`, and keep the old document deleted.
@@ -158,8 +159,8 @@ At the end, send one report to the owner: the words before and after, the verdic
 
 1. The ledger has a confirmed verdict for each block of the base commit and for each block that changed later.
 2. Each verdict `in the code` has a file and a line.
-3. `docs/information/` has 15 to 25 files, with at most 1.1 times the words of `docs/information.md` that the ledger records.
-4. `docs/` holds only the files of "What stays in `docs/`". `docs/information.md` does not exist.
+3. `docs/information/` has 15 to 25 files, with at most 1.1 times the words of the combined file that the ledger records.
+4. `docs/` holds only the files of "What stays in `docs/`". The combined file does not exist.
 5. `docs/README.md` names each file of `docs/information/`. A test checks this.
 6. No tracked file names a document that does not exist. The test of the references checks this.
 7. The ledger has a correction for each wrong answer of stage 6. The report gives the number of wrong answers, and the words that an agent loaded for one question.
