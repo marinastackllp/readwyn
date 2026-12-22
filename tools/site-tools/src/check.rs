@@ -176,8 +176,9 @@ pub struct Cdp<W> {
     limit: Duration,
 }
 
-/// The longest wait for one reply or one event of Chrome, also while other messages come. A page of the site on the local
-/// server loads, gives its state, and gives each part of its screenshot in a few seconds.
+/// The longest wait for one reply or one event of Chrome, also while other messages come.
+/// A page of the site on the local server loads, gives its state, and gives each part of
+/// its screenshot in a few seconds.
 pub const LIMIT: Duration = Duration::from_secs(60);
 
 /// Reads each message of Chrome from `from` and sends it to `to`. Ends after the first
