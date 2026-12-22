@@ -711,7 +711,7 @@ impl LibraryWindow {
     /// The notice of an import that ended into this library (`ImportDone.dc.html`): what
     /// came in, the first problems, and a button that closes it. It stays until the user
     /// closes it.
-    fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let done = self.state.library.extras.import_done.as_ref()?;
         if self.state.library.current.as_ref() != Some(&done.library) {
             return None;

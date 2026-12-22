@@ -168,7 +168,12 @@ fn board_accessibility(screen: &str) -> ryn_api::Accessibility {
 fn empty_library(screen: &str) -> bool {
     matches!(
         screen,
-        "welcome" | "welcome-device" | "import" | "import-sandbox" | "first-run"
+        "welcome"
+            | "welcome-device"
+            | "welcome-import-stopped"
+            | "import"
+            | "import-sandbox"
+            | "first-run"
     ) || screen.starts_with("introduction-")
 }
 

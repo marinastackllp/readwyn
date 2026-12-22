@@ -143,6 +143,31 @@ fn escape_closes_the_sheet_and_nothing_comes_in() {
     assert!(imports.lock().unwrap().is_empty());
 }
 
+/// The disk is full at the first book: the library stays empty, and the welcome page says why.
+/// "Dismiss" closes the notice.
+#[test]
+fn an_import_that_brought_no_book_says_why_on_the_welcome_page() {
+    let mut cx = TestAppContext::single();
+    let mut fake = with_kobo(Fake::new(vec![]));
+    fake.import_report = DeviceImportReport {
+        total: 2,
+        fault: Some(ryn_api::fault::Fault::DiskFull.message()),
+        ..DeviceImportReport::default()
+    };
+    let (_, vcx) = open_sheet(&mut cx, fake);
+    click_on(vcx, "device-import-start");
+    settle(vcx);
+    let (welcome, notice) = (bounds(vcx, "welcome"), bounds(vcx, "import-done"));
+    assert!(notice.top() >= welcome.top() && notice.bottom() < welcome.bottom());
+    let words = said(vcx).join(" ");
+    assert!(words.contains("The disk is full."), "{words}");
+    let nodes = tree(vcx);
+    let (dismiss, _) = find_with_id(&nodes, Role::Button, "Dismiss").expect("Dismiss");
+    a11y_press(vcx, dismiss);
+    settle(vcx);
+    assert!(vcx.debug_bounds("import-done").is_none());
+}
+
 /// "All books" clears and sets every tick, and the import waits for one.
 #[test]
 fn all_books_clears_and_sets_every_tick() {

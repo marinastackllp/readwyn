@@ -154,6 +154,9 @@ impl LibraryWindow {
             .flex_col()
             .gap(px(28.))
             .children(language_offer)
+            // An import that brought no book leaves the library empty: its end shows here
+            // (`WelcomeImportStopped.dc.html`).
+            .children(self.render_import_done(t, cx))
             .child(head)
             .child(ways);
         if admin {

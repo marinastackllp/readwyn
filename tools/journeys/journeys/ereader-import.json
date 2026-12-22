@@ -1808,9 +1808,6 @@
                 ".kobo/version"
               ],
               [
-                ".readwyn/device-id"
-              ],
-              [
                 "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"
               ],
               [
@@ -1990,7 +1987,7 @@
           ],
           "expect": [
             {
-              "pointer": "/0/done",
+              "pointer": "/0/total",
               "above": 2
             }
           ]
@@ -2653,9 +2650,6 @@
               ],
               [
                 ".kobo/version"
-              ],
-              [
-                ".readwyn/device-id"
               ],
               [
                 "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"
@@ -3500,9 +3494,6 @@
               ],
               [
                 ".kobo/version"
-              ],
-              [
-                ".readwyn/device-id"
               ],
               [
                 "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"

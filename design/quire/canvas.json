@@ -4360,6 +4360,16 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "library"
+  },
+  "WelcomeImportStopped.dc.html": {
+   "x": 8160,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "First run · an import stopped before the first book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -4699,7 +4709,8 @@
   "ImportDeviceEmpty.dc.html",
   "ImportDeviceRunning.dc.html",
   "ImportDeviceDone.dc.html",
-  "ImportDeviceStopped.dc.html"
+  "ImportDeviceStopped.dc.html",
+  "WelcomeImportStopped.dc.html"
  ],
  "notes": {
   "foundations": {

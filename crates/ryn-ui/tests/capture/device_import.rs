@@ -81,6 +81,13 @@ fn report(screen: &str) -> DeviceImportReport {
         added: (1..=count).map(BookId).collect(),
         ..AddReport::default()
     };
+    if screen == "welcome-import-stopped" {
+        return DeviceImportReport {
+            total: 12,
+            fault: Some(ryn_api::fault::Fault::DiskFull.message()),
+            ..DeviceImportReport::default()
+        };
+    }
     if screen == "import-device-stopped" {
         return DeviceImportReport {
             report: added(5),

@@ -447,7 +447,7 @@ pub(crate) fn set_up_screen(
         }
         "import" | "import-sandbox" => view.import_calibre(None, cx),
         "import-device" | "import-device-empty" => view.open_device_import(None, cx),
-        "import-device-done" | "import-device-stopped" => {
+        "import-device-done" | "import-device-stopped" | "welcome-import-stopped" => {
             device_import::show_end(view, screen);
             cx.notify();
         }
