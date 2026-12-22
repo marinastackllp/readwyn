@@ -48,7 +48,7 @@ The guard `tools/agent-guard` holds the rule for `tools/site`. Only `tools/site`
 
 ## Text
 
-- Each claim on a page comes from `docs/features.md`, `docs/platforms/linux.md`, `docs/platforms/windows.md`, or `docs/engine/server.md`. Do not claim a feature, a platform, a price, a number of users, or a comparison that these documents do not give.
+- Each claim on a page comes from `docs/features.md`, `docs/platforms/linux.md`, `docs/platforms/windows.md`, `docs/engine/server.md`, or `README.md` (licence, issues, build command). Do not claim a feature, a platform, a price, a number of users, or a comparison that these documents do not give.
 - App strings, menu paths, file names, and commands are verbatim: "Continue reading", "Match the Mac", "Settings › Other devices › Another device".
 - The text is plain and concrete. Each feature says one thing that a user notices. Do not use slogans, decorative book words, or a list of three where one statement is enough.
 - A reviewer that did not write the text reviews each change of the text before it goes live. The reviewer checks each claim against the documents.

@@ -7,7 +7,7 @@
 {%- set path = current_path | default(value="") -%}
 {%- set home = config.base_url ~ "/" -%}
 {%- set org = {"@type": "Organization", "name": "Readwyn", "url": home, "logo": get_url(path="brand/readwyn-cobalt-256.png")} -%}
-{%- set app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Readwyn", "applicationCategory": "ReferenceApplication", "operatingSystem": "macOS 12 or later (Apple silicon), Linux (x86_64 and arm64)", "softwareVersion": v, "url": home, "downloadUrl": home ~ "download/", "image": get_url(path="share/mac-library.jpg"), "description": "An ebook library and reader for Mac and Linux. It imports a calibre library, converts MOBI, AZW3, and PDF to EPUB 3, and syncs highlights and progress with an e-reader.", "publisher": org} -%}
+{%- set app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Readwyn", "applicationCategory": "ReferenceApplication", "operatingSystem": "macOS 12 or later (Apple silicon), Linux (x86_64 and arm64)", "softwareVersion": v, "url": home, "downloadUrl": home ~ "download/", "image": get_url(path="share/mac-library.jpg"), "description": "An ebook library and reader for Mac and Linux. It imports a calibre library, converts MOBI, AZW3, and PDF to EPUB 3, and syncs highlights and progress with an e-reader.", "license": config.extra.github ~ "/blob/main/LICENSE", "sameAs": config.extra.github, "publisher": org} -%}
 {%- set crumb_home = {"@type": "ListItem", "position": 1, "name": "Readwyn", "item": home} -%}
 {%- set crumb_blog = {"@type": "ListItem", "position": 2, "name": "Blog", "item": home ~ "blog/"} -%}
 {%- if path == "/" -%}

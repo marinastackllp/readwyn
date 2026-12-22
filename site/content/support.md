@@ -3,7 +3,7 @@
 title = "Support · Readwyn"
 description = "How to get help with Readwyn: the manual, the guides on the blog, and how to write to us."
 template = "text.html"
-date = 2026-11-16
+date = 2026-12-22
 [extra]
 heading = "Support"
 +++
@@ -11,6 +11,12 @@ heading = "Support"
 [Readwyn Help](/help/) explains each task in Readwyn, step by step. In the app, choose Help › Readwyn Help on a Mac, or Settings › Appearance › Readwyn help on Windows and Linux.
 
 If the manual does not answer your question, write to [contact@marinastackllp.com](mailto:contact@marinastackllp.com).
+
+## Report a fault or suggest a feature
+
+Readwyn is open source, and [its code is on GitHub](https://github.com/marinastackllp/readwyn). If you find a fault or have an idea, [open an issue](https://github.com/marinastackllp/readwyn/issues). Everyone can read an issue, so leave out anything private, or write to us instead.
+
+We do not take pull requests at this time. If you have a fix in mind, describe it in an issue.
 
 ## What to put in your message
 
