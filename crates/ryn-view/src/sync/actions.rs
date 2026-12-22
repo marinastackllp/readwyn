@@ -309,6 +309,7 @@ pub fn toggle_device_option(
 }
 
 /// Gives the app access to the device at `mount`, through the `folder` that the user chose.
+/// The sync writes books and its files to the device: the access is read-write.
 pub fn choose_device_access(
     backend: &dyn Backend,
     folder: &Path,
@@ -323,6 +324,10 @@ pub fn choose_device_access(
             )
         )));
     }
-    backend.remember_folder(folder)?;
+    backend.remember_folder(folder, ryn_api::FolderUse::ReadWrite)?;
     backend.detect_devices()
 }
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;

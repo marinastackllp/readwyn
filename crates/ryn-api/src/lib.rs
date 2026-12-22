@@ -130,6 +130,7 @@ pub use dict::{
 pub use error::{ApiError, ApiResult, ErrorKind, ErrorMark};
 pub use facts::{BookOrigin, FetchReport, MetadataFetch, ServiceReview, identifier_link};
 pub use file_url::{file_url, file_url_path};
+pub use fs_open::FolderUse;
 pub use jobs::{ImportStep, Job, JobId, JobKind, JobState};
 pub use labels::{group_digits, language_name};
 pub use languages::{LanguageSetting, Script, ScriptFont, ScriptFontUse};

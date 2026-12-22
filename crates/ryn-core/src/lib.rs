@@ -486,8 +486,9 @@ impl Core {
         });
     }
 
-    /// In the App Sandbox: opens the selected folder that holds `path`. True outside the
-    /// sandbox, and if the process has access.
+    /// In the App Sandbox: opens each remembered bookmark that holds `path`, with the access
+    /// of its feature (`FolderAccess::open`). True outside the sandbox, and if the process has
+    /// access.
     pub(crate) fn open_access(&self, path: &std::path::Path) -> bool {
         self.access.as_ref().is_none_or(|access| access.open(path))
     }
