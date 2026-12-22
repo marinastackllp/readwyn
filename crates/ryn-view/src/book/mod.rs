@@ -20,7 +20,7 @@ pub use pending::{
 pub use state::{
     AudiobookApplied, BookState, BookTarget, DetailFields, DetailLoaded, DetailRequest,
     DeviceFilesRequest, NoteEdit, PendingUndo, RemovedFromDevice, ReviewField, ReviewSave,
-    UndoDelete,
+    UndoDelete, deleted_highlight_text,
 };
 
 use std::path::PathBuf;
@@ -1361,4 +1361,4 @@ mod panic_tests;
 mod review_reload_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
-mod tests;
+pub(crate) mod tests;

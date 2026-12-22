@@ -25,6 +25,10 @@ const OPENED_STATUS_KEY: u64 = 0x6f70_656e_6564_0000;
 /// ([`LibraryWindow::anchor_below_or_over`]).
 pub(crate) type Measured = std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>;
 
+/// How long a message shows that goes by itself: the toast of the window and the toast of the
+/// reader. It stays longer while the pointer or the focus is on it.
+pub(crate) const MESSAGE_SHOWN_FOR: Duration = Duration::from_secs(5);
+
 impl LibraryWindow {
     pub fn focus_search(&self, window: &mut Window, cx: &App) {
         window.focus(&self.inputs.search.focus_handle(cx));
@@ -367,14 +371,11 @@ impl LibraryWindow {
         self.hide_message_later(self.desk.message_seq, cx);
     }
 
-    /// Hides the message `seq` after 5 seconds, or later while the pointer or the focus
+    /// Hides the message `seq` after [`MESSAGE_SHOWN_FOR`], or later while the pointer or the focus
     /// is on the toast.
     fn hide_message_later(&mut self, seq: u64, cx: &mut Context<Self>) {
-        let wait = 5;
         self.watches._message_timer = cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_secs(wait))
-                .await;
+            cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
                 if view.desk.message_seq == seq {
                     if view.desk.toast_hovered || view.desk.toast_focused.get() {

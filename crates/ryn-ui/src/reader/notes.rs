@@ -4,6 +4,7 @@
 use ryn_view::book::NoteEdit;
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
+use ryn_view::reader::source::Notice;
 
 use super::*;
 
@@ -97,8 +98,7 @@ impl ReaderView {
                         if rolled.selection_back {
                             view.popovers.selection_open = true;
                         }
-                        view.model.doc.notice =
-                            Some(ryn_view::reader::source::Notice::failure(rolled.message));
+                        view.model.doc.notice = Some(Notice::failure(rolled.message));
                         return true;
                     }
                 };
@@ -176,7 +176,7 @@ impl ReaderView {
 
     /// Stores the note and the colour of a highlight, then loads its chapter again, and
     /// says `said` to a screen reader once the store answers.
-    fn store_highlight_saying(
+    pub(super) fn store_highlight_saying(
         &mut self,
         edit: NoteEdit,
         said: Option<String>,
@@ -185,7 +185,7 @@ impl ReaderView {
         let Some(target) = self.model.highlight_target() else {
             return;
         };
-        let chapter = self.text_chapter();
+        let chapter = self.chapter_of(&edit.id);
         self.call(
             cx,
             move |backend| highlights::store_highlight(backend, &target, edit),
@@ -193,7 +193,7 @@ impl ReaderView {
                 if let Some(words) = said {
                     view.model.say(words);
                 }
-                view.refresh_chapter(chapter, cx)
+                view.highlights_changed(chapter, cx)
             },
         );
     }
@@ -205,15 +205,57 @@ impl ReaderView {
         self.delete_highlight_id(id, cx);
     }
 
+    /// The chapter of the highlight `id`. The page can show another chapter by now.
+    fn chapter_of(&self, id: &str) -> u32 {
+        self.model
+            .chapter_of_highlight(id)
+            .unwrap_or_else(|| self.text_chapter())
+    }
+
+    /// Each way to delete a highlight of the reader ends here. The toast says the delete, and
+    /// its Undo brings the highlight back (`ReaderHighlightDeleted.dc.html`).
     pub(super) fn delete_highlight_id(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(target) = self.model.highlight_target() else {
             return;
         };
-        let chapter = self.text_chapter();
+        let chapter = self.chapter_of(&id);
         self.call(
             cx,
             move |backend| highlights::delete_highlight_id(backend, &target, &id),
-            move |view, (), cx| view.refresh_chapter(chapter, cx),
+            move |view, undo, cx| {
+                view.model.doc.notice = Some(Notice::highlight_deleted(undo, chapter));
+                view.hide_notice_later(cx);
+                view.highlights_changed(chapter, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
+    /// the toast says why and keeps Undo.
+    pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
+        let Some(undo) = self.model.doc.notice.as_mut().and_then(|n| n.undo.take()) else {
+            return;
+        };
+        self.model.doc.notice = None;
+        // Undo had the focus, and it goes.
+        self.note.focus_pages = true;
+        self.model.say(text!("book-restoring-highlight"));
+        let restore = undo.delete.clone();
+        self.call_result(
+            cx,
+            move |backend| {
+                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
+            },
+            move |view, result, cx| {
+                match result {
+                    Ok(()) => view.highlights_changed(undo.chapter, cx),
+                    Err(error) => {
+                        view.model.doc.notice = Some(Notice::undo_failed(error.message, undo));
+                    }
+                }
+                true
+            },
         );
         cx.notify();
     }

@@ -172,10 +172,7 @@ fn a_book_that_opens_at_the_place_of_a_device_says_so() {
     let model = ReaderModel::new(library(), synced, ReaderSettings::default());
     assert_eq!(
         model.doc.notice,
-        Some(Notice {
-            text: "Opened at your place from Kindle.".into(),
-            error: false,
-        })
+        Some(Notice::info("Opened at your place from Kindle."))
     );
     assert_eq!(
         device_place_notice(Some(ryn_api::DeviceKind::Kobo)).map(|n| n.text),

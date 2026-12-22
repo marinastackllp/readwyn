@@ -1,0 +1,203 @@
+//! The delete of a highlight in the reader with its Undo, and the close of a bar whose page
+//! goes.
+
+use parking_lot::Mutex;
+use ryn_api::{
+    Annotation, AnnotationKind, ApiError, ApiResult, BookDetail, BookId, HighlightColor, LibraryId,
+    PartialBackend, ReaderBook, ReaderSettings, Timestamp,
+};
+
+use super::*;
+use crate::reader::source::{Notice, Source};
+
+/// A library with one book. With `lost`, the library cannot be read.
+struct OneBook {
+    detail: Mutex<BookDetail>,
+    lost: bool,
+}
+
+impl PartialBackend for OneBook {
+    fn book(&self, _: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        if self.lost {
+            return Err(ApiError::other("The library cannot be read."));
+        }
+        Ok(self.detail.lock().clone())
+    }
+
+    fn delete_highlight(&self, _: &LibraryId, _: BookId, id: &str) -> ApiResult<()> {
+        self.detail.lock().annotations.retain(|a| a.id != id);
+        Ok(())
+    }
+
+    fn restore_highlight(&self, _: &LibraryId, _: BookId, put: &Annotation) -> ApiResult<()> {
+        self.detail.lock().annotations.push(put.clone());
+        Ok(())
+    }
+}
+
+fn annotation(id: &str, note: Option<&str>) -> Annotation {
+    Annotation {
+        id: id.into(),
+        source: "mac".into(),
+        kind: AnnotationKind::Highlight,
+        color: HighlightColor::Pink,
+        text: "the growing good of the world".into(),
+        note: note.map(str::to_owned),
+        chapter_title: None,
+        chapter_index: Some(2),
+        chapter_progress: 0.4,
+        created: Some(Timestamp(1_780_000_000_000)),
+        modified: Some(Timestamp(1_790_000_000_000)),
+        context: None,
+        anchor: None,
+        location: None,
+        page: None,
+    }
+}
+
+fn library(annotations: Vec<Annotation>, lost: bool) -> OneBook {
+    let mut detail = crate::book::tests::middlemarch();
+    detail.annotations = annotations;
+    OneBook {
+        detail: Mutex::new(detail),
+        lost,
+    }
+}
+
+fn target() -> BookTarget {
+    BookTarget {
+        library: LibraryId("home".into()),
+        book: BookId(1),
+    }
+}
+
+#[test]
+fn a_delete_gives_the_whole_highlight_to_its_undo() {
+    let noted = annotation("h", Some("Ask about the tea"));
+    let backend = library(vec![annotation("other", None), noted.clone()], false);
+    let undo = delete_highlight_id(&backend, &target(), "h").expect("the delete");
+    assert_eq!(backend.detail.lock().annotations.len(), 1);
+
+    let notice = Notice::highlight_deleted(undo, 2);
+    assert_eq!(notice.text, "Highlight and its note deleted.");
+    assert!(!notice.error);
+    let undo = notice.undo.expect("the Undo");
+    assert_eq!(undo.chapter, 2);
+    crate::book::actions::undo_delete(&backend, &undo.delete.target, &undo.delete.annotation)
+        .expect("the Undo");
+    assert_eq!(backend.detail.lock().annotations.last(), Some(&noted));
+
+    let failed = Notice::undo_failed("Offline.", undo.clone());
+    assert!(failed.error);
+    assert_eq!(failed.undo, Some(undo), "the user can try again");
+}
+
+/// Without the highlight there is no Undo to offer, so a library that cannot be read keeps it.
+#[test]
+fn a_library_that_cannot_be_read_deletes_nothing() {
+    let backend = library(vec![annotation("h", None)], true);
+    assert!(delete_highlight_id(&backend, &target(), "h").is_err());
+    assert_eq!(backend.detail.lock().annotations.len(), 1);
+}
+
+/// Another device deleted the highlight first: the message has no Undo.
+#[test]
+fn a_highlight_that_the_library_does_not_list_has_no_undo() {
+    let backend = library(vec![], false);
+    let undo = delete_highlight_id(&backend, &target(), "h").expect("the delete");
+    let notice = Notice::highlight_deleted(undo, 0);
+    assert_eq!(notice.text, "Highlight deleted.");
+    assert_eq!(notice.undo, None);
+}
+
+fn model() -> ReaderModel {
+    ReaderModel::new(
+        Source::Library(LibraryId("home".into())),
+        ReaderBook {
+            opened_from_device: None,
+            book: BookId(1),
+            title: "Book".into(),
+            chapters: vec!["a".into()],
+            chapter_lengths: vec![10],
+            toc: vec![],
+            position: None,
+            language: None,
+            bookmarks: vec![],
+        },
+        ReaderSettings::default(),
+    )
+}
+
+fn marks(note: Option<&str>, editing: bool) -> ReaderMarks {
+    let mut marks = model().marks;
+    marks.popover = Some(HighlightPopover {
+        id: "h".into(),
+        color: HighlightColor::Pink,
+        note: note.map(str::to_owned),
+        editing,
+    });
+    marks
+}
+
+/// The page goes under the bar: the bar closes, a typed note is stored, and no highlight is
+/// deleted.
+#[test]
+fn a_bar_whose_page_goes_keeps_the_typed_note_and_the_highlight() {
+    let mut first = marks(None, true);
+    first.made_for_note = Some("h".into());
+    assert_eq!(
+        first.leave_popover("Read this again"),
+        Some(NoteEdit::note("h".into(), "Read this again".into()))
+    );
+    assert_eq!(first.popover, None);
+    assert_eq!(first.close_popover(), None, "the highlight stays");
+
+    for (note, editing, typed) in [
+        (None, true, "  "),
+        (Some("Old"), true, "Old"),
+        (Some("Old"), true, ""),
+        (Some("Old"), false, "a text of an earlier editor"),
+    ] {
+        let mut marks = marks(note, editing);
+        assert_eq!(marks.leave_popover(typed), None, "{note:?} {typed:?}");
+        assert_eq!(marks.popover, None);
+    }
+}
+
+/// The bar and the delete of a highlight belong to its own chapter, not to the chapter of the
+/// place.
+#[test]
+fn a_highlight_is_found_in_its_own_chapter() {
+    let mut model = model();
+    let chapter = |id: &str| {
+        Arc::new(RenderChapter {
+            highlights: vec![PlacedHighlight {
+                id: id.into(),
+                start: 1,
+                end: 3,
+                color: HighlightColor::Pink,
+                note: None,
+            }],
+            ..RenderChapter::default()
+        })
+    };
+    model.pages.chapters.insert(0, chapter("here"));
+    model.pages.chapters.insert(1, chapter("next"));
+    assert_eq!(model.chapter_of_highlight("here"), Some(0));
+    assert_eq!(model.chapter_of_highlight("next"), Some(1));
+    assert_eq!(model.chapter_of_highlight("gone"), None);
+}
+
+#[test]
+fn a_range_is_on_each_page_that_has_a_part_of_it() {
+    let page = Page {
+        start: 10,
+        end: 20,
+        ..Page::default()
+    };
+    assert!(range_on(&(5..11), &page));
+    assert!(range_on(&(19..40), &page));
+    assert!(range_on(&(5..40), &page));
+    assert!(!range_on(&(5..10), &page));
+    assert!(!range_on(&(20..40), &page));
+}

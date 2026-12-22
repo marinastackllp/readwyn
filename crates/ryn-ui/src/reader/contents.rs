@@ -252,6 +252,15 @@ impl ReaderView {
         }
     }
 
+    /// The highlights of `chapter` changed in the library: the page reads the chapter again,
+    /// and an open contents panel loads its highlights and their count again.
+    pub(super) fn highlights_changed(&mut self, chapter: u32, cx: &mut Context<Self>) {
+        self.refresh_chapter(chapter, cx);
+        if self.panels.panel == Some(ReaderPanel::Contents) {
+            self.load_highlights(cx);
+        }
+    }
+
     /// ⇧⌘H (Ctrl+Shift+H on Linux and Windows) and "Show Highlights" of the Book menu
     /// (`ReaderHighlights.dc.html`): the panel opens on the tab Highlights, with the focus on
     /// the row of the first highlight at or after the reading place; or it closes if it
@@ -271,6 +280,9 @@ impl ReaderView {
             return;
         }
         if self.panels.panel == Some(ReaderPanel::Contents) {
+            // The keyboard goes to the panel: the bar over the page closes, as it does when
+            // the panel opens (`toggle_panel`).
+            self.leave_popovers(cx);
             self.show_contents_tab(ContentsTab::Highlights, cx);
         } else {
             self.panels.contents_tab = ContentsTab::Highlights;
@@ -278,6 +290,7 @@ impl ReaderView {
         }
         self.panels.highlights.focus_row = None;
         self.panels.focus_contents = true;
+        self.note.focus_pages = false;
         cx.notify();
     }
 
@@ -393,10 +406,7 @@ impl ReaderView {
                     match saved {
                         Ok(saved) => {
                             view.panels.highlights.last_export = saved.folder;
-                            view.model.doc.notice = Some(Notice {
-                                text: text!("notebook-exported").to_owned(),
-                                error: false,
-                            });
+                            view.model.doc.notice = Some(Notice::info(text!("notebook-exported")));
                             view.model.say(saved.said);
                         }
                         Err(message) => {

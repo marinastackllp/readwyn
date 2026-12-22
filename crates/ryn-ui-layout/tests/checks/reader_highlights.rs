@@ -5,46 +5,11 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{Modifiers, TestAppContext};
 use ryn_api::*;
-use ryn_ui::LibraryWindow;
 use ryn_ui::reader::ReaderPanel;
 use ryn_ui::reader::bookmarks::ContentsTab;
 use ryn_view::state::Screen;
-
-/// Middlemarch in the reader, with `annotations` in the library and placed in its chapter,
-/// and the tree for screen readers.
-fn open_book(
-    cx: &mut TestAppContext,
-    annotations: Vec<Annotation>,
-) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    let placed = annotations
-        .iter()
-        .filter_map(|a| {
-            let anchor = a.anchor.as_ref()?;
-            Some(PlacedHighlight {
-                id: a.id.clone(),
-                start: anchor.start,
-                end: anchor.end,
-                color: a.color,
-                note: a.note.clone(),
-            })
-        })
-        .collect();
-    let chapter = chapter(PROSE, 40, placed);
-    let book = reader_book("Middlemarch", &chapter, 1);
-    let (view, vcx) = open_reader(
-        cx,
-        annotated_middlemarch(annotations),
-        book,
-        chapter,
-        1280.,
-        800.,
-    );
-    vcx.update(|window, _| window.set_a11y_forced(true));
-    settle(vcx);
-    (view, vcx)
-}
 
 /// ⇧⌘H opens the contents panel on its tab Highlights, with the focus on the row of the
 /// first highlight at or after the reading place. Return shows the highlight and opens its
@@ -52,7 +17,7 @@ fn open_book(
 #[test]
 fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     vcx.simulate_keystrokes(&shortcut(ryn_ui::reader::contents::SHOW_HIGHLIGHTS_KEY));
     settle(vcx);
     let (panel, tab) = read_reader(&view, vcx, |r| (r.panels.panel, r.panels.contents_tab));
@@ -108,7 +73,7 @@ fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
 #[test]
 fn the_tab_opens_on_the_highlight_at_the_reading_place() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, 11000, cx));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     assert!(
@@ -132,7 +97,7 @@ fn the_tab_opens_on_the_highlight_at_the_reading_place() {
 #[test]
 fn the_empty_tab_says_how_to_make_a_highlight() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, Vec::new());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     settle(vcx);
     assert!(vcx.debug_bounds("highlight-none").is_some());
@@ -150,7 +115,7 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
 #[test]
 fn the_arrow_keys_reach_the_tab_highlights() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     assert!(
         key_to(vcx, "shift-tab", "Highlights", 4),
@@ -185,7 +150,7 @@ fn the_arrow_keys_reach_the_tab_highlights() {
 #[test]
 fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     assert!(
         key_to(vcx, "shift-tab", "Highlights", 4),
@@ -214,7 +179,7 @@ fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
 #[test]
 fn export_of_the_tab_opens_the_menu_of_the_formats() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     vcx.simulate_keystrokes(&shortcut(ryn_ui::reader::contents::SHOW_HIGHLIGHTS_KEY));
     settle(vcx);
     assert!(key_to(vcx, "tab", "Export", 6), "Tab reaches Export");
@@ -249,7 +214,7 @@ fn export_of_the_tab_opens_the_menu_of_the_formats() {
 #[test]
 fn open_in_notebook_of_the_tab_shows_the_book_in_the_notebook() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_book(&mut cx, two_highlights());
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(two_highlights()));
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     let at = bounds(vcx, "reader-highlights-open-in-notebook").center();
     vcx.simulate_click(at, Modifiers::none());
