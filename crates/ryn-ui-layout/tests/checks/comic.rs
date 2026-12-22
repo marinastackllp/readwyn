@@ -14,7 +14,7 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::comic::layout::Fit;
 use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
-use ryn_view::reader::geometry::{COMIC_FOOTER_HEIGHT, CONTENTS_WIDTH, TOOLBAR_HEIGHT};
+use ryn_view::reader::geometry::{COMIC_FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
 fn comic_detail() -> BookDetail {
     let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
@@ -108,6 +108,15 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
     assert_eq!(left.origin.y, right.origin.y);
     let placeholder = bounds(vcx, "comic-placeholder");
     assert!(right.contains(&placeholder.center()));
+    // The file name is 4 px under the message (`.cblank`: `gap: 4px`).
+    let message = bounds(vcx, "comic-placeholder-text");
+    let name = bounds(vcx, "comic-placeholder-name");
+    assert_eq!(f(message.size.height), 20., "{message:?}");
+    assert_eq!(
+        f(name.top()) - f(message.bottom()),
+        4.,
+        "{message:?} {name:?}"
+    );
     assert_eq!(
         update_comic(&view, vcx, |c, w, _| c.spread(f(w.viewport_size().width))),
         Some(ryn_view::comic::layout::Spread { first: 1, last: 2 })
@@ -357,7 +366,8 @@ fn the_list_shows_the_rows_in_page_order_and_a_click_goes_there(cx: &mut TestApp
     assert!(!list_open(&view, vcx));
     click_on(vcx, "comic-bookmarks");
     let panel = bounds(vcx, "comic-bookmark-panel");
-    assert_eq!(f(panel.size.width), CONTENTS_WIDTH);
+    // `.side-panel`: 320 px, not the 360 px of the panel of the reader.
+    assert_eq!(f(panel.size.width), 320.);
     assert_eq!(f(panel.origin.x), 0.);
     let rows: Vec<_> = (0..3)
         .map(|i| {
