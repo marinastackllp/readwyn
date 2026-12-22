@@ -85,6 +85,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: a delete of a highlight in the reader had no message and no Undo. Test: `each_way_to_delete_offers_the_undo` (`crates/ryn-ui-layout/tests/checks/reader_highlight_undo.rs`). Before: only the Notebook had a test.
 - 2026-12-22: the bar of a highlight stayed over another page and deleted a highlight that nobody saw. Tests: `a_panel_that_opens_closes_the_bar`, `the_bar_goes_with_the_page_of_its_highlight` (`crates/ryn-ui-layout/tests/checks/reader_highlight_bar.rs`). Before: no test changed the pages under an open bar.
 - 2026-12-22: on the landing page of the website, the mark of Listen did not follow the voice: the page took the time of a word from the number of its letters, up to 0.8 s wrong. Test: `each_word_of_the_narration_has_its_time` (`tools/repo-rules/tests/documents.rs`). Before: the checks of the page looked at one mark, not at its time in the recording.
+- 2026-12-22: the Natural English voices read "child’s." as "child" and the letter "S". Test: `a_possessive_before_a_mark_is_one_word` (`crates/ryn-tts/src/phonemes_tests.rs`). Before: no test read the sounds of an apostrophe.
 - 2026-12-22: on X11 with a German input source, `ß`, `ä`, `€`, and the dead acute key closed the app, as did Korean: the decoder of the text of an input method gave an error, and `zed-xim` panics on it. Tests: `crates/ryn-platform/tests/compound_text.rs`. Before: no test gave the decoder the bytes of Xlib.
 
 ## The targets `window` and `capture`
