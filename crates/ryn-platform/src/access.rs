@@ -91,8 +91,10 @@ pub struct FolderAccess {
     /// The folders that the user selected in this process: the Finder dialog gave the
     /// process the access to each one.
     selected: Mutex<HashSet<PathBuf>>,
-    /// The bookmarks (in base64) that this process opened. A bookmark opens once in a
-    /// process.
+    /// The bookmarks (in base64) that this process opened. An entry whose bookmark is here
+    /// does not open again. Two limits: after the renewal of a stale bookmark this set holds
+    /// the old text, so the new bookmark opens again once; and a bookmark that resolves to a
+    /// folder that does not hold the path never goes into the set, so it opens at each call.
     opened: Mutex<HashSet<String>>,
 }
 
@@ -300,7 +302,8 @@ impl FolderAccess {
 }
 
 /// The access of a process that is not the core, for example the command-line program: in
-/// the App Sandbox, it opens the remembered folder that holds `path` for this process. The
+/// the App Sandbox, it opens each remembered bookmark that holds `path` for this process,
+/// with the access of its feature ([`FolderAccess::open`]). The
 /// command-line program reads a book file of `book add`, which it uploads, and a file of
 /// `--rules`, and
 /// writes a file of `--out`, itself (`crates/ryn-cli/src/user_files.rs`). True outside the
