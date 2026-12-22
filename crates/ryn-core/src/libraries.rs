@@ -327,10 +327,7 @@ mod unfinished_import_tests;
 /// True if the `library.json` of `folder` names `library`: the folder is the data folder
 /// of that library, and its deletion deletes nothing else.
 fn names_library(folder: &Path, library: &LibraryId) -> bool {
-    fs::read(folder.join(crate::config::LIBRARY_FILE))
-        .ok()
-        .and_then(|bytes| crate::config::LibraryFile::parse(&bytes))
-        .is_some_and(|file| &file.id == library)
+    ryn_host::library_file::library_id(folder).is_ok_and(|id| id.as_ref() == Some(library))
 }
 
 /// Refuses the library in `folder` if its `library.json` has a higher format than

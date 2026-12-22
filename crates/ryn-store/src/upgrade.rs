@@ -17,14 +17,16 @@
 //! [`upgrade`] runs before the store opens a library. It copies the library to a backup folder
 //! first, and it always converts from that copy: a process that stops in the middle leaves the
 //! mark [`RUNNING`] in the copy, and the next open converts the same bytes again. So no rating
-//! is converted twice. The cache goes at the end: a library without an early cache and without
-//! an early value is a library of today.
+//! is converted twice. Two libraries can have a backup of one name ("Novels 2" is a library, or
+//! the second backup of "Novels"): only the library that a backup names goes on from it. The
+//! cache goes at the end: a library without an early cache and without an early value is a
+//! library of today.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use ryn_api::Timestamp;
+use ryn_api::{LibraryId, Timestamp};
 use serde_json::{Value, json};
 
 use crate::StoreError;
@@ -49,19 +51,28 @@ enum Build {
     Today,
 }
 
+/// Reads the ID in the identity file of a library folder or of its backup (`library_id` of
+/// `ryn-host`). Two folders with the same answer are of one library.
+type ReadId<'a> = &'a dyn Fn(&Path) -> io::Result<Option<LibraryId>>;
+
 /// Converts the library in `data_dir` if an early test build wrote it. The whole library goes
-/// to a new folder in `backups` first. Gives that folder, or `None` for a library that needs
-/// no upgrade: then no file changes. After an error, the library is not whole: the caller does
-/// not open it, and the next call goes on.
+/// to a new folder in `backups` first; `read_id` tells which backups are of this library. Gives
+/// that folder, or `None` for a library that needs no upgrade: then no file changes. After an
+/// error, the library is not whole: the caller does not open it, and the next call goes on.
 pub fn upgrade(
     data_dir: &Path,
     cache_path: &Path,
     backups: &Path,
+    read_id: ReadId,
 ) -> Result<Option<PathBuf>, StoreError> {
-    let (backup, runs) = backup_folder(data_dir, backups);
-    if !runs {
+    let (made, mut backup) = backup_folders(data_dir, backups);
+    let (running, ended): (Vec<_>, Vec<_>) =
+        made.into_iter().partition(|b| b.join(RUNNING).exists());
+    if let Some(running) = backup_of(data_dir, running, read_id)? {
+        backup = running;
+    } else {
         // A backup without the mark: the upgrade of this library ended before.
-        let upgraded = backups.join(backup_name(data_dir)).exists();
+        let upgraded = || Ok(backup_of(data_dir, ended, read_id)?.is_some());
         if !is_early(data_dir, cache_path, upgraded)? {
             return Ok(None);
         }
@@ -84,27 +95,35 @@ pub fn upgrade(
     Ok(Some(backup))
 }
 
-/// The backup of `data_dir` whose upgrade did not end, and `true`; else the folder of a new
-/// backup, and `false`. A folder that is there is never written again.
-fn backup_folder(data_dir: &Path, backups: &Path) -> (PathBuf, bool) {
-    let name = backup_name(data_dir);
-    let mut folder = backups.join(&name);
-    let mut n = 1;
+/// The backups with a name that the folder `data_dir` gives, also those of other libraries,
+/// and the folder of a new backup. A folder that is there is never written again.
+fn backup_folders(data_dir: &Path, backups: &Path) -> (Vec<PathBuf>, PathBuf) {
+    let name = data_dir
+        .file_name()
+        .map_or_else(|| "library".into(), |n| n.to_string_lossy());
+    let mut made = Vec::new();
+    let mut folder = backups.join(&*name);
     while folder.exists() {
-        if folder.join(RUNNING).exists() {
-            return (folder, true);
-        }
-        n += 1;
-        folder = backups.join(format!("{name} {n}"));
+        made.push(folder);
+        folder = backups.join(format!("{name} {}", made.len() + 1));
     }
-    (folder, false)
+    (made, folder)
 }
 
-/// The name of the first backup of `data_dir`: the name of its folder.
-fn backup_name(data_dir: &Path) -> String {
-    data_dir
-        .file_name()
-        .map_or_else(|| "library".into(), |n| n.to_string_lossy().into_owned())
+/// The first of `backups` that is a copy of the library in `data_dir`. An identity file that
+/// does not read is an error: the library of that backup is not known.
+fn backup_of(
+    data_dir: &Path,
+    backups: Vec<PathBuf>,
+    read_id: ReadId,
+) -> Result<Option<PathBuf>, StoreError> {
+    let id = |folder: &Path| read_id(folder).map_err(|e| StoreError::io(folder, e));
+    for backup in backups {
+        if id(&backup)? == id(data_dir)? {
+            return Ok(Some(backup));
+        }
+    }
+    Ok(None)
 }
 
 /// Copies `data_dir` to the new folder `backup`, with the mark of an upgrade that runs. The
@@ -141,8 +160,12 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), StoreError> {
             copy_folder(&path, &copy)?;
         } else if kind.is_file() {
             fs::copy(&path, &copy).map_err(|e| StoreError::io(&path, e))?;
-            // The conversion replaces the segments: their copies must be on the disk.
-            if path.extension().is_some_and(|ext| ext == "jsonl") {
+            // The conversion replaces the segments: their copies must be on the disk, and also
+            // the identity file, which tells the library of the backup.
+            if path
+                .extension()
+                .is_some_and(|ext| ext == "jsonl" || ext == "json")
+            {
                 sync_file(&copy).map_err(|e| StoreError::io(&copy, e))?;
             }
         }
@@ -159,7 +182,11 @@ fn sync_file(path: &Path) -> io::Result<()> {
 /// system can delete the cache: then the values of the log tell it. An import from calibre can
 /// have no such value, only ratings that read in both units: then the first date of the log
 /// tells it, if the library was not `upgraded` before.
-fn is_early(data_dir: &Path, cache_path: &Path, upgraded: bool) -> Result<bool, StoreError> {
+fn is_early(
+    data_dir: &Path,
+    cache_path: &Path,
+    upgraded: impl FnOnce() -> Result<bool, StoreError>,
+) -> Result<bool, StoreError> {
     if let Some(schema) = cache::schema_of(cache_path)? {
         return Ok(schema < FIRST_SCHEMA_OF_TODAY);
     }
@@ -176,7 +203,7 @@ fn is_early(data_dir: &Path, cache_path: &Path, upgraded: bool) -> Result<bool, 
             }
         }
     }
-    Ok(early || (!upgraded && first.is_some_and(|first| first < FORMATS_OF_TODAY)))
+    Ok(early || (first.is_some_and(|first| first < FORMATS_OF_TODAY) && !upgraded()?))
 }
 
 /// The lines of a segment that are text, each with its line break.

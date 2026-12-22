@@ -2,6 +2,8 @@
 //! the mark of an import that has not ended. The creation and the open of a library read and
 //! write it in `ryn-core`, and the import from calibre marks it (`ryn-add`).
 
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use ryn_api::{ApiError, ApiResult, LibraryId};
@@ -44,6 +46,16 @@ impl LibraryFile {
     /// UTF-8 in front of the text is not part of it. Each reader of the file reads it so.
     pub fn parse(bytes: &[u8]) -> Option<LibraryFile> {
         serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(bytes)).ok()
+    }
+}
+
+/// The ID in the identity file of `folder`. `None` if the folder has no identity file, or one
+/// that does not parse. A file that does not read is an error: the ID is not known then.
+pub fn library_id(folder: &Path) -> io::Result<Option<LibraryId>> {
+    match fs::read(folder.join(LIBRARY_FILE)) {
+        Ok(bytes) => Ok(LibraryFile::parse(&bytes).map(|file| file.id)),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 

@@ -11,14 +11,15 @@ use ryn_store::{Event, Store, StoreError};
 use ryn_text::text;
 
 use crate::config::Paths;
+use crate::library_file::library_id;
 
 /// Upgrades the library `id` in `data_folder` if an early test build wrote it
 /// (`ryn_store::upgrade`). `Core` calls it before each open of a store: the store would read
 /// the ratings of such a library as other ratings.
 pub fn upgrade(paths: &Paths, id: &LibraryId, data_folder: &Path) -> Result<(), StoreError> {
     let backups = paths.upgrade_backups_folder();
-    if let Some(backup) = ryn_store::upgrade::upgrade(data_folder, &paths.cache_file(id), &backups)?
-    {
+    let cache = paths.cache_file(id);
+    if let Some(backup) = ryn_store::upgrade::upgrade(data_folder, &cache, &backups, &library_id)? {
         log::info!("upgraded a library; its backup: {}", backup.display());
     }
     Ok(())
@@ -199,3 +200,7 @@ pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail
         // Not UI text: an error for developers: the app names only a book of the list.
         .ok_or_else(|| ApiError::not_found(format!("no book {book}")))
 }
+
+#[cfg(test)]
+#[path = "store_upgrade_of_two_libraries_tests.rs"]
+mod upgrade_of_two_libraries_tests;
