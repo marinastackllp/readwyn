@@ -641,19 +641,7 @@ impl Cache {
             // store rebuilds it from the log. Each other error fails the open and leaves the
             // files as they are: a write-ahead log that another program holds (Windows), or a
             // cache that another connection locks, is no cache to delete.
-            let version: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
-                Ok(version) => version,
-                Err(rusqlite::Error::SqliteFailure(error, _))
-                    if matches!(
-                        error.code,
-                        rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
-                    ) =>
-                {
-                    -1
-                }
-                Err(error) => return Err(error.into()),
-            };
-            if version != SCHEMA_VERSION {
+            if schema(&conn)? != Some(SCHEMA_VERSION) {
                 drop(conn);
                 remove_cache_files(path)?;
                 conn = Connection::open(path)?;
@@ -2485,7 +2473,33 @@ pub fn cache_files(path: &Path) -> [PathBuf; 3] {
     })
 }
 
-fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
+/// The schema version of an open cache. `None` for a file that is no database, or a damaged
+/// one.
+fn schema(conn: &Connection) -> Result<Option<i64>, StoreError> {
+    match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
+        Ok(version) => Ok(Some(version)),
+        Err(rusqlite::Error::SqliteFailure(error, _))
+            if matches!(
+                error.code,
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The schema version of the cache file `path`. `None` if there is no file, or if the file
+/// holds no cache ([`schema`]; a file that got no schema yet has version 0).
+pub(crate) fn schema_of(path: &Path) -> Result<Option<i64>, StoreError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    Ok(schema(&Connection::open(path)?)?.filter(|version| *version > 0))
+}
+
+pub(crate) fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
     for file in cache_files(path) {
         match std::fs::remove_file(&file) {
             Ok(()) => {}

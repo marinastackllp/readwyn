@@ -26,3 +26,33 @@ fn every_cell_that_overlaps_a_room_takes_its_probe() {
         assert_eq!(at(p), 1, "the cell of {p:?}");
     }
 }
+
+/// Two parts of one room meet at a border, where the shaders blend their probes: without the
+/// blend, the tone of a long floor changed at a hard line. The probe of another room is no
+/// neighbour.
+#[test]
+fn the_probes_of_one_room_know_their_borders() {
+    let room = ([0.0, 0.0, 0.0], [4.0, 3.0, 20.0]);
+    let part = |a: f32, b: f32| crate::ReflectionProbe {
+        capture: [2.0, 1.6, (a + b) / 2.0],
+        bounds: room,
+        influence: ([0.0, 0.0, a], [4.0, 3.0, b]),
+    };
+    let other = ([0.0, 0.0, 20.0], [4.0, 3.0, 24.0]);
+    let probes = [
+        part(0.0, 10.0),
+        part(10.0, 20.0),
+        crate::ReflectionProbe {
+            capture: [2.0, 1.6, 22.0],
+            bounds: other,
+            influence: other,
+        },
+    ];
+    let far = |b: f32| b.abs() > 1.0e5;
+    let [before, after] = blend_borders(&probes, 0);
+    assert!(far(before) && after == 10.0, "{before} {after}");
+    let [before, after] = blend_borders(&probes, 1);
+    assert!(before == 10.0 && far(after), "{before} {after}");
+    let [before, after] = blend_borders(&probes, 2);
+    assert!(far(before) && far(after), "{before} {after}");
+}

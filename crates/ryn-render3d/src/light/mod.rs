@@ -40,7 +40,7 @@ use crate::{BookInstance, ColorSpace, Lamp, Mesh, MeshLighting, Scene, Sun};
 
 /// The version of the bake: a change of the bake changes it, so that old cache files are
 /// not used.
-const BAKE_VERSION: u32 = 11;
+const BAKE_VERSION: u32 = 13;
 
 /// The samples of the baked light of one book (see `book_light` in `shaders/common.h`).
 pub const BOOK_SAMPLES: usize = 8;

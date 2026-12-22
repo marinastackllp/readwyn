@@ -39,8 +39,9 @@ pub(crate) use setup::{SolidKind, astc_levels, check_astc, check_rgba, mip_count
 /// The distance of the pixels where the occlusion depth pass draws nothing.
 pub(crate) const AO_FAR: f64 = 1.0e4;
 /// The reach of the screen-space occlusion in metres: the contact of objects, the backs of
-/// the shelves, the gaps between books. The bake gives the larger shapes of the light.
-pub(crate) const AO_RADIUS: f32 = 0.45;
+/// the shelves, the gaps between books. The bake gives the larger shapes of the light: with
+/// 0.45, dark outlines stood around the furniture and in the corners of the walls.
+pub(crate) const AO_RADIUS: f32 = 0.3;
 /// The largest reach in pixels, as a part of the height of the occlusion area.
 pub(crate) const AO_MAX_RADIUS: f32 = 0.06;
 /// The part of the reach over which a sample fades out.
@@ -222,7 +223,7 @@ pub(crate) fn ao_scale(height: u64) -> f32 {
 /// The strength of the screen-space occlusion: the power of the measured visibility (1: as
 /// measured). Above 1, it stands for the light that the half-resolution pass misses in
 /// the narrow gaps.
-pub(crate) const AO_STRENGTH: f32 = 2.0;
+pub(crate) const AO_STRENGTH: f32 = 1.8;
 
 pub(crate) const BLOOM_LEVELS: usize = 4;
 

@@ -87,8 +87,8 @@ struct FrameUniforms {
 // A reflection probe (docs/engine/render3d.md, "Reflection probes").
 struct ReflProbe {
   float4 capture; // w: 1 when its cube map is drawn
-  float4 lo;
-  float4 hi;
+  float4 lo;      // w: the border with the probe before it, along the room (or far away)
+  float4 hi;      // w: the border with the probe after it
 };
 
 struct MaterialUniforms {
@@ -644,11 +644,28 @@ inline float3 shade(SurfaceParams s, constant FrameUniforms &f, constant Lamp *l
   return c;
 }
 
-// The reflection of the probe of the room at `p` (docs/engine/render3d.md, "Reflection probes"):
-// the grid gives the probe of the point a little in front of the surface; the reflected ray
-// ends on the box of the room, and the cube map of the probe is sampled toward that end
-// (the parallax correction). A rough surface reflects a wide cone: its direction moves
-// toward the plain reflected ray. False if no drawn probe covers the point.
+// The reflection of one probe: rgb the reflected light, a the mean light around the normal.
+// The reflected ray ends on the box of the room, and the cube map of the probe is sampled
+// toward that end (the parallax correction). A rough surface reflects a wide cone: its
+// direction moves toward the plain reflected ray.
+inline float4 probe_reflection(thread const SurfaceParams &s, float3 r, ReflProbe pr, uint slice,
+                               float mips, texturecube_array<float> cubes) {
+  float3 inv = 1.0 / select(r, float3(1e-6), abs(r) < 1e-6);
+  float3 t = (select(pr.lo.xyz, pr.hi.xyz, r > 0.0) - s.position) * inv;
+  float hit = max(min(t.x, min(t.y, t.z)), 0.0);
+  float3 d = s.position + r * hit - pr.capture.xyz;
+  float roughness = clamp(s.roughness, 0.045, 1.0);
+  float3 dir = normalize(mix(d, r * max(length(d), 1e-3), roughness * roughness));
+  constexpr sampler cube(filter::linear, mip_filter::linear);
+  return float4(cubes.sample(cube, dir, slice, level(roughness * mips)).rgb,
+                luminance(cubes.sample(cube, s.normal, slice, level(mips)).rgb));
+}
+
+// The reflection of the probes of the room at `p` (docs/engine/render3d.md, "Reflection
+// probes"): the grid gives the probe of the point a little in front of the surface. Within
+// `PROBE_BLEND` of the border of two parts of one room, the two probes blend: else the floor
+// changed its tone at a hard line. False if no drawn probe covers the point.
+constant float PROBE_BLEND = 1.5;
 inline bool local_reflection(thread SurfaceParams &s, float3 v, constant FrameUniforms &f,
                              constant ReflProbe *probes, texture3d<ushort> grid,
                              texturecube_array<float> cubes) {
@@ -670,15 +687,20 @@ inline bool local_reflection(thread SurfaceParams &s, float3 v, constant FrameUn
     return false;
   }
   float3 r = reflect(-v, s.normal);
-  float3 inv = 1.0 / select(r, float3(1e-6), abs(r) < 1e-6);
-  float3 t = (select(pr.lo.xyz, pr.hi.xyz, r > 0.0) - s.position) * inv;
-  float hit = max(min(t.x, min(t.y, t.z)), 0.0);
-  float3 d = s.position + r * hit - pr.capture.xyz;
-  float roughness = clamp(s.roughness, 0.045, 1.0);
-  float3 dir = normalize(mix(d, r * max(length(d), 1e-3), roughness * roughness));
-  constexpr sampler cube(filter::linear, mip_filter::linear);
-  s.local_specular = cubes.sample(cube, dir, id - 1u, level(roughness * f.refl_dims.x)).rgb;
-  s.local_irradiance = luminance(cubes.sample(cube, s.normal, id - 1u, level(f.refl_dims.x)).rgb);
+  float4 l = probe_reflection(s, r, pr, id - 1u, f.refl_dims.x, cubes);
+  float3 size = pr.hi.xyz - pr.lo.xyz;
+  float along = size.x >= size.z ? s.position.x : s.position.z;
+  float before = 1.0 - smoothstep(-PROBE_BLEND, PROBE_BLEND, along - pr.lo.w);
+  float after = smoothstep(-PROBE_BLEND, PROBE_BLEND, along - pr.hi.w);
+  float other = max(before, after);
+  if (other > 0.0) {
+    uint next = before > after ? id - 2u : id;
+    if (probes[next].capture.w > 0.5) {
+      l = mix(l, probe_reflection(s, r, probes[next], next, f.refl_dims.x, cubes), other);
+    }
+  }
+  s.local_specular = l.rgb;
+  s.local_irradiance = l.a;
   s.local = true;
   return true;
 }

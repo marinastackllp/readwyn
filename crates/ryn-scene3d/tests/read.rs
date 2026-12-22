@@ -586,7 +586,7 @@ fn the_seated_view_has_no_black_band_at_the_bottom() {
             let scene = lib.scene(light);
             let mut r =
                 Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
-            r.set_light_bake(ryn_scene3d::light_bake(light, None));
+            r.set_light_bake(ryn_scene3d::light_bake(None));
             r.wait_for_light();
             let exposure = ryn_scene3d::exposure(light, r.light_level());
             r.set_settings(Settings {

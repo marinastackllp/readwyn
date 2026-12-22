@@ -18,6 +18,7 @@ pub mod log;
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_clock;
+pub mod upgrade;
 
 pub use author_sort::{author_sort_key, is_unknown_author};
 pub use blob::{BlobRef, BlobStore, copy_and_hash};

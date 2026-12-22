@@ -250,95 +250,25 @@ pub fn parse(tool: &str, args: &Value) -> Result<Action> {
     }
 }
 
-/// How long a modifier stays down around its key, in seconds. Readwyn on X11 loses a
-/// Shift that goes down and up within the same moment, as `xdotool key shift+x` sends
-/// it: "x", not "X" ([`PAUSE`]). A person holds it longer.
+/// How long the modifiers of a click stay down before and after the click, in seconds, as a
+/// person holds them.
 const HOLD: &str = "0.1";
 
-/// The pause before a modifier goes down and after it goes up, in seconds. Readwyn on X11
-/// applies a change of the modifiers late, probably at the next frame, and a frame of
-/// lavapipe is slow: without the pause, the key before a Shift or the key after it came out
-/// as a capital.
+/// The pause before the modifiers of a click go down and after they go up, in seconds.
 const PAUSE: &str = "0.3";
 
-/// The `xdotool` words of one key or combination ("ctrl+comma"): the modifiers go down,
-/// the key, and the modifiers go up, each [`HOLD`] apart.
-fn press(combo: &str) -> String {
-    let parts: Vec<&str> = combo.split('+').collect();
-    let (base, mods) = parts.split_last().unwrap_or((&combo, &[]));
-    if mods.is_empty() || !mods.iter().all(|m| MODIFIERS.contains(m)) {
-        return format!("key {combo}");
-    }
-    let mods = mods.join("+");
-    format!(
-        "sleep {PAUSE} keydown {mods} sleep {HOLD} key {base} sleep {HOLD} keyup {mods} sleep {PAUSE}"
-    )
-}
-
-/// The base key of a character that needs Shift on a US keyboard, or `None`.
-fn shifted(c: char) -> Option<String> {
-    const SYMBOLS: [(char, &str); 21] = [
-        ('!', "1"),
-        ('@', "2"),
-        ('#', "3"),
-        ('$', "4"),
-        ('%', "5"),
-        ('^', "6"),
-        ('&', "7"),
-        ('*', "8"),
-        ('(', "9"),
-        (')', "0"),
-        ('_', "minus"),
-        ('+', "equal"),
-        ('{', "bracketleft"),
-        ('}', "bracketright"),
-        ('|', "backslash"),
-        (':', "semicolon"),
-        ('"', "apostrophe"),
-        ('<', "comma"),
-        ('>', "period"),
-        ('?', "slash"),
-        ('~', "grave"),
-    ];
-    if c.is_ascii_uppercase() {
-        return Some(c.to_ascii_lowercase().to_string());
-    }
-    SYMBOLS
-        .iter()
-        .find(|(s, _)| *s == c)
-        .map(|(_, k)| (*k).to_owned())
-}
-
-/// The commands that type `text`: `xdotool type` for each run of characters without
-/// Shift, and a held Shift around the base key of each other character. `xdotool type`
-/// takes every later word as text, so each run is a command of its own.
+/// The commands that type `text`: `xdotool type` for each line, and the Return key between
+/// two lines. `xdotool type` takes every later word as text, so each line is a command of
+/// its own.
 fn typing(text: &str) -> String {
     let mut commands = Vec::new();
-    let mut run = String::new();
-    for c in text.chars() {
-        if c == '\n' {
-            if !run.is_empty() {
-                commands.push(format!("xdotool type --delay 40 -- {}", shell::quote(&run)));
-                run.clear();
-            }
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
             commands.push("xdotool key Return".to_owned());
-            continue;
         }
-        match shifted(c) {
-            Some(base) => {
-                if !run.is_empty() {
-                    commands.push(format!("xdotool type --delay 40 -- {}", shell::quote(&run)));
-                    run.clear();
-                }
-                commands.push(format!(
-                    "xdotool sleep {PAUSE} keydown shift sleep {HOLD} key {base} sleep {HOLD} keyup shift sleep {PAUSE}"
-                ));
-            }
-            None => run.push(c),
+        if !line.is_empty() {
+            commands.push(format!("xdotool type --delay 40 -- {}", shell::quote(line)));
         }
-    }
-    if !run.is_empty() {
-        commands.push(format!("xdotool type --delay 40 -- {}", shell::quote(&run)));
     }
     commands.join("; ")
 }
@@ -397,10 +327,7 @@ pub fn script(action: &Action) -> String {
             format!("xdotool mousemove {x} {y} click --repeat {amount} --delay 60 {button}")
         }
         Action::Key { keys } => {
-            let presses: Vec<String> = keys
-                .iter()
-                .map(|k| format!("{} sleep 0.08", press(k)))
-                .collect();
+            let presses: Vec<String> = keys.iter().map(|k| format!("key {k} sleep 0.08")).collect();
             format!("xdotool {}", presses.join(" "))
         }
         Action::Type { text } => typing(text),

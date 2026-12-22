@@ -40,6 +40,7 @@ mod devices;
 mod dictionaries;
 mod dictionary;
 mod dictionary_order_of_an_unknown_name;
+mod early_library_upgrade;
 mod ereader_kepub_send_stays_on_the_device;
 mod ereader_temporary_files;
 mod export_unplaced_highlights;

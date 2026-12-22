@@ -1,9 +1,9 @@
 [workspace]
 members = ["crates/*", "tools/make-library", "tools/serve", "tools/vm-relay", "tools/vnc", "tools/perf-table", "tools/site-tools", "tools/fuzz-tool", "tools/realism", "tools/uinput-mouse", "tools/make-fonts", "tools/make-brand", "tools/linux-sysroot", "tools/comic-corpus", "tools/calibre-baseline", "tools/tts-check", "tools/espeak-build", "tools/app-store", "tools/ort-build", "tools/ax-probe", "tools/incus", "tools/journeys", "tools/windows-driver", "tools/linux-driver", "tools/win-session", "tools/make-windows-packages", "tools/language-declarations", "tools/capture-diff-tool", "tools/test-rules", "tools/repo-rules", "tools/agent-guard", "tools/land-tool", "tools/repair-tool", "tools/book-styles"]
-# GPUI, gpui_media, taffy, misaki-rs, xattr, accesskit_macos, and accesskit_atspi_common with the Readwyn
-# patches: see the READWYN.md of each folder of vendor/. They are dependencies, not members:
-# the workspace commands do not test, lint, or format them.
-exclude = ["vendor/gpui", "vendor/taffy", "vendor/misaki-rs", "vendor/xattr", "vendor/accesskit_macos", "vendor/accesskit_atspi_common", "vendor/gpui_media"]
+# GPUI, gpui_media, taffy, misaki-rs, xattr, accesskit_macos, accesskit_atspi_common, and
+# xim-ctext with the Readwyn patches: see the READWYN.md of each folder of vendor/. They are
+# dependencies, not members: the workspace commands do not test, lint, or format them.
+exclude = ["vendor/gpui", "vendor/taffy", "vendor/misaki-rs", "vendor/xattr", "vendor/accesskit_macos", "vendor/accesskit_atspi_common", "vendor/gpui_media", "vendor/xim-ctext"]
 resolver = "3"
 
 [workspace.package]
@@ -190,6 +190,8 @@ uuid = { version = "1", features = ["v4"] }
 # The SVG parser of resvg 0.45, the renderer of GPUI: `ryn_formats::svg` checks an SVG page
 # with the tree that the renderer draws.
 usvg = { version = "0.45", default-features = false }
+# The text of an X11 input method, for the tests of its decoder (vendor/xim-ctext).
+xim-ctext = { version = "0.3.0", default-features = false }
 
 # The rules of every member (`[lints] workspace = true`). `cargo clippy --workspace
 # --all-targets` gives no warning.
@@ -286,3 +288,4 @@ xattr = { path = "vendor/xattr" }
 accesskit_macos = { path = "vendor/accesskit_macos" }
 accesskit_atspi_common = { path = "vendor/accesskit_atspi_common" }
 gpui_media = { path = "vendor/gpui_media" }
+xim-ctext = { path = "vendor/xim-ctext" }

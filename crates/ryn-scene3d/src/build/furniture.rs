@@ -293,7 +293,7 @@ impl Builder<'_> {
             }
             let mat = self.model_material(name, model, p.material, max);
             let density = if lighting == MeshLighting::LightMap {
-                DENSITY_OBJECTS
+                self.object_density
             } else {
                 0.0
             };
@@ -489,7 +489,8 @@ impl Builder<'_> {
                     &sf,
                     &[(0.2 * size, -0.04), (0.2 * size, 0.22)],
                     40,
-                    0.4,
+                    // The texture once from hem to hem (`shade_texture`).
+                    0.26,
                     [1.0; 3],
                 );
                 let mesh = self.mesh(glow, MeshLighting::Probes, 0.0, p);
@@ -521,7 +522,7 @@ impl Builder<'_> {
                     &sf,
                     &[(0.19 * size, 0.0), (0.11 * size, 0.22)],
                     40,
-                    0.4,
+                    (0.08 * size).hypot(0.22),
                     [1.0; 3],
                 );
                 let mesh = self.mesh(glow, MeshLighting::Probes, 0.0, p);

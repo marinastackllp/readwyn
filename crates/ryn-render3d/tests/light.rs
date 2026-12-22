@@ -950,3 +950,70 @@ fn the_sun_shadow_on_a_book_in_the_hand_is_soft_without_the_shadow_filter() {
         "without the filter {off}, with it {soft}"
     );
 }
+
+/// A flat thing on a wall does not darken the wall around it, also where a texel of the light
+/// map is as wide as in the largest halls: the texels behind it, which no eye sees, take the
+/// light of the wall beside them. Without this, a dark halo stood around the pictures.
+#[test]
+fn a_picture_on_a_wall_has_no_dark_halo_in_a_coarse_light_map() {
+    let camera = Camera {
+        position: [0.0, 1.0, 1.2],
+        fov_y: 60f32.to_radians(),
+        ..Camera::default()
+    };
+    let bake = LightBake {
+        texels_per_metre: 4.0,
+        ..quick()
+    };
+    let plain = open_box();
+    let mut hung = open_box();
+    hung.meshes
+        .push(Mesh::cuboid([0.0, 1.2, -1.48], [0.7, 0.5, 0.02], 0));
+    let (plain, _) = render_with(&plain, camera, bake.clone(), "picture-none");
+    let (hung, _) = render_with(&hung, camera, bake, "picture-hung");
+    for p in [[0.45, 1.2, -1.5], [-0.45, 1.2, -1.5], [0.0, 1.55, -1.5]] {
+        let (a, b) = (lum(at(&plain, &camera, p)), lum(at(&hung, &camera, p)));
+        assert!(b > 0.88 * a, "{p:?}: {b} beside the picture, {a} without");
+    }
+}
+
+/// The thin faces of a dark room stay dark: at the edge of a far, thin face, the middle of a
+/// pixel lies outside the face, and the light map there is that of another face, here of the
+/// bright outer side of the room. Without the rule, bright dots stood along a dark rail.
+#[test]
+fn a_thin_face_takes_no_light_from_its_neighbours_in_the_light_map() {
+    let mut room = Mesh::cuboid([0.0, -0.1, 0.0], [4.4, 0.2, 14.4], 0);
+    for (centre, size) in [
+        ([0.0, 3.1, 0.0], [4.4, 0.2, 14.4]),
+        ([-2.1, 1.5, 0.0], [0.2, 3.0, 14.4]),
+        ([2.1, 1.5, 0.0], [0.2, 3.0, 14.4]),
+        ([0.0, 1.5, -7.1], [4.0, 3.0, 0.2]),
+        ([0.0, 1.5, 7.1], [4.0, 3.0, 0.2]),
+    ] {
+        room.append(&Mesh::cuboid(centre, size, 0));
+    }
+    for k in 0..12 {
+        let y = 0.1 + 0.1 * k as f32;
+        room.append(&Mesh::cuboid([0.0, y, -6.99], [3.6, 0.03, 0.02], 0));
+        room.append(&Mesh::cuboid([-1.99, y, 0.0], [0.02, 0.03, 12.0], 0));
+    }
+    let scene = Scene {
+        meshes: vec![room],
+        ..open_box()
+    };
+    let camera = Camera {
+        position: [0.6, 1.6, 6.0],
+        yaw: 0.12,
+        pitch: -0.12,
+        ..Camera::default()
+    };
+    let bake = LightBake {
+        texels_per_metre: 4.0,
+        ..quick()
+    };
+    let (image, _) = render_with(&scene, camera, bake, "thin-faces");
+    let brightest = (image.rgba.chunks(4))
+        .map(|p| p[0].max(p[1]).max(p[2]))
+        .max();
+    assert!(brightest < Some(40), "a bright dot: {brightest:?}");
+}

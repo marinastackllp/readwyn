@@ -34,6 +34,7 @@ pub mod known_folders;
 pub mod library_file;
 pub mod network;
 pub mod reading;
+pub mod settings_upgrade;
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 mod test_host;

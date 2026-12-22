@@ -121,7 +121,7 @@ impl Builder<'_> {
         let f = Frame::yaw(p, facing, 1.0);
         let r = size.x * 0.32;
         let ceramic = self.c.ceramic;
-        let mesh = self.mesh(ceramic, lighting, DENSITY_OBJECTS, p);
+        let mesh = self.mesh(ceramic, lighting, self.object_density, p);
         lathe(
             mesh,
             &f,
@@ -211,7 +211,7 @@ impl Builder<'_> {
                 self.c.ceramic
             };
             let f = Frame::yaw(p, turn, 1.0);
-            let mesh = self.mesh(pot, lighting, DENSITY_OBJECTS, p);
+            let mesh = self.mesh(pot, lighting, self.object_density, p);
             lathe(
                 mesh,
                 &f,
@@ -234,7 +234,7 @@ impl Builder<'_> {
             );
         }
         let soil = self.c.soil;
-        let mesh = self.mesh(soil, lighting, DENSITY_OBJECTS, p);
+        let mesh = self.mesh(soil, lighting, self.object_density, p);
         disc(
             mesh,
             &Frame::yaw(p, turn, 1.0),
@@ -253,7 +253,7 @@ impl Builder<'_> {
         for q in tree {
             let mat = self.model_material("pachira_aquatica_01", model, q.material, 1024);
             let density = if tree_lighting == MeshLighting::LightMap {
-                DENSITY_OBJECTS
+                self.object_density
             } else {
                 0.0
             };
@@ -347,7 +347,7 @@ impl Builder<'_> {
         } else {
             self.c.ceramic
         };
-        let mesh = self.mesh(m, lighting, DENSITY_OBJECTS, p);
+        let mesh = self.mesh(m, lighting, self.object_density, p);
         lathe(
             mesh,
             &f,

@@ -793,7 +793,7 @@ const COMMIT_FILE: &str = "compaction.commit";
 /// The commit of a compaction: the time of the compaction, the renames of its temporary
 /// files over the segments, and the blobs that only removed books used.
 #[derive(serde::Serialize, serde::Deserialize)]
-struct Commit {
+pub(crate) struct Commit {
     at: Timestamp,
     renames: Vec<(String, String)>,
     blobs: Vec<BlobRef>,
@@ -804,7 +804,7 @@ struct Commit {
 /// that stays names ([`Store::delete_purged_blobs`]). The commit file stays until the core
 /// recorded the time ([`Store::end_compaction`]). Gives the commit, or `None` if there was
 /// none to finish (`docs/storage.md`, "Compaction").
-fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, StoreError> {
+pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, StoreError> {
     let file = log_root.join(COMMIT_FILE);
     let bytes = match fs::read(&file) {
         Ok(bytes) => bytes,

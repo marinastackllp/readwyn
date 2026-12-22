@@ -75,6 +75,19 @@ const BOOK_ARGS: [u32; 8] = [
     0,
 ];
 
+/// The largest radiance of a white surface in the sun, at the exposure of the frame.
+const SUN_PULL: f32 = 9.0;
+
+/// The light of the sun (rgb; colour × intensity) at `exposure`, scaled so that a white
+/// surface in the sun has at most the radiance [`SUN_PULL`]. The view meters a dark room up;
+/// its sun patches then burnt out to flat white, without the grain of the floor.
+fn pull_sun(sun: [f32; 4], exposure: f32) -> [f32; 4] {
+    let [r, g, b, w] = sun;
+    let white = (0.2126 * r + 0.7152 * g + 0.0722 * b) * exposure / std::f32::consts::PI;
+    let k = (SUN_PULL / white.max(1e-6)).min(1.0);
+    [r * k, g * k, b * k, w]
+}
+
 impl Renderer {
     /// Encodes `frame` as the final picture: it waits for the baked light.
     pub(crate) fn encode_offscreen(
@@ -154,6 +167,7 @@ impl Renderer {
         let room_exposure = self.active.exposure * self.metering_factor(&camera);
         let exposure = room_exposure * self.view_metering_factor(room_exposure);
         uniforms.env[3] = exposure;
+        uniforms.sun_color = pull_sun(uniforms.sun_color, exposure);
         let focal = height as f32 / (2.0 * (camera.fov_y * 0.5).tan());
         self.culling.last = None;
         let cull_slot = if self.active.occlusion_culling {
