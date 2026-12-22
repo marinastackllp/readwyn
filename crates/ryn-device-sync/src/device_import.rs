@@ -59,6 +59,10 @@ pub enum Work {}
 /// The job of an import, as the list of the host has it.
 pub type Slot = ryn_host::jobs::Slot<Work>;
 
+/// Finds the books of a library: for the key of an e-reader and the facts of its books, true
+/// for each book that the library has.
+pub type Matches<'a> = dyn Fn(&str, &[DeviceBookFacts]) -> ApiResult<Vec<bool>> + 'a;
+
 /// The box of the small picture of a cover in the list, at Retina scale.
 pub const COVER_BOX: ryn_host::config::ThumbBox = ryn_host::config::ThumbBox {
     width: 90,
@@ -267,7 +271,7 @@ impl DeviceSync<'_> {
     pub fn import_books(
         &self,
         mount: &Path,
-        matches: &dyn Fn(&str, &[DeviceBookFacts]) -> ApiResult<Vec<bool>>,
+        matches: &Matches<'_>,
     ) -> ApiResult<DeviceImportBooks> {
         let (device, found) = self.listed(mount)?;
         let (facts, books): (Vec<_>, Vec<_>) = found.into_iter().map(|l| (l.facts, l.book)).unzip();
