@@ -8,7 +8,6 @@ use ryn_view::book::{
 
 use crate::window::prelude::*;
 
-/// How long the live status of the highlights says a saved note, as a toast stays.
 /// The height of the box behind each row of a highlight of 29 px a line (`.quote mark`:
 /// the 25 px of the text and 2 px over and under it). The rows meet without a gap.
 pub(crate) const QUOTE_MARK_HEIGHT: f32 = 29.0;
@@ -16,6 +15,7 @@ pub(crate) const QUOTE_MARK_HEIGHT: f32 = 29.0;
 /// (`.ctx mark`: the 23 px of the text and 1 px over and under it).
 pub(crate) const CONTEXT_MARK_HEIGHT: f32 = 25.0;
 
+/// How long the live status of the highlights says a saved note, as a toast stays.
 const HIGHLIGHTS_SAID_FOR: Duration = Duration::from_secs(6);
 /// How long the status of the window says "Kept on this computer", as a toast stays.
 const OFFLINE_SAID_FOR: Duration = Duration::from_secs(6);
