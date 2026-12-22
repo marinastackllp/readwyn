@@ -13,8 +13,9 @@
 //!   journey again once. If the second run passes, the record says `journey pass N s
 //!   (passed at the second run; the first run: …)`, and the detector `landings` of
 //!   `tools/repair` makes a finding of an unstable journey from `landings.log`. If the
-//!   second run fails too, the step fails, and its note names the failed step of the
-//!   journey and the record folder (`target/journeys/…` of the tree of the landings).
+//!   second run fails too, the step fails. The note of a failed run names the failed step
+//!   of the journey, the record folder (`target/journeys/…` of the tree of the landings),
+//!   and the last lines of the error of a failed build (`ERROR_CHARS`).
 //! - The journey cannot run for a reason of `MACHINE_REASONS` (no free desktop slot within
 //!   `SLOT_WAIT`, the VM or its session does not start, the owner closed a pool), or the
 //!   run passes `LIMIT`: `journey not-checked N s (<reason>)`, and the landing goes on.
@@ -87,22 +88,40 @@ pub enum Verdict {
     NotRun,
 }
 
-/// One line of `ryn-journeys run`: `<label>: <verdict> <id> …`, and the folder of its
-/// record.
+/// One line of `ryn-journeys run`: `<label>: <verdict> <id> …`, the lines of its error,
+/// and the folder of its record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JourneyLine {
     pub id: String,
     pub verdict: Verdict,
     pub line: String,
+    /// The lines with two spaces before them right under the line: the rest of the error
+    /// of a failed build (`ryn-journeys`, `build_failure`).
+    pub error: Vec<String>,
     pub record: Option<String>,
 }
+
+/// The most characters of the lines of the error in the note of a failed run: its last
+/// lines name the cause, and the landing record keeps them after the logs of the step
+/// and the run folder are gone.
+const ERROR_CHARS: usize = 1000;
 
 /// The lines of the runs of the journeys in the output of `ryn-journeys run`
 /// (`docs/journeys.md`, "How to run a journey"): the one reader of that output
 /// (`tools/repair` uses it too).
 pub fn journey_lines(output: &str) -> Vec<JourneyLine> {
     let mut lines: Vec<JourneyLine> = Vec::new();
+    // The last line was a verdict line or a line under it.
+    let mut open = false;
     for line in output.lines() {
+        if let (true, Some(under), Some(last)) = (open, line.strip_prefix("  "), lines.last_mut()) {
+            last.error.push(under.to_owned());
+            continue;
+        }
+        if open {
+            close_block(lines.last_mut());
+            open = false;
+        }
         if let Some(record) = line.trim_start().strip_prefix("record: ") {
             if let Some(last) = lines.last_mut() {
                 last.record = Some(record.trim().to_owned());
@@ -132,10 +151,31 @@ pub fn journey_lines(output: &str) -> Vec<JourneyLine> {
             id: id.to_owned(),
             verdict,
             line: line.trim().to_owned(),
+            error: Vec::new(),
             record: None,
         });
+        open = true;
+    }
+    if open {
+        close_block(lines.last_mut());
     }
     lines
+}
+
+/// Ends the block of lines under a verdict line: its last line is the record line, if it is
+/// `record: <folder>`. The runner writes the record line last, so a line of the error that
+/// starts with `record: ` stays a line of the error.
+fn close_block(line: Option<&mut JourneyLine>) {
+    let Some(line) = line else { return };
+    let record = line
+        .error
+        .last()
+        .and_then(|last| last.trim_start().strip_prefix("record: "))
+        .map(|record| record.trim().to_owned());
+    if let Some(record) = record {
+        line.error.pop();
+        line.record = Some(record);
+    }
 }
 
 /// How one run of the journey ended.
@@ -391,8 +431,8 @@ fn not_run_reason(text: &str) -> String {
     }
 }
 
-/// The line of a failed run: its FAIL line (the step and the reason), and its record
-/// folder from the root of `tree`.
+/// The line of a failed run: its FAIL line (the step and the reason), its record folder from
+/// the root of `tree`, and the last lines of its error ([`error_tail`]).
 fn failure(text: &str, tree: &Path) -> String {
     let lines = journey_lines(text);
     let Some(line) = lines.iter().find(|l| l.verdict == Verdict::Fail) else {
@@ -401,7 +441,7 @@ fn failure(text: &str, tree: &Path) -> String {
             last_words(text)
         );
     };
-    match &line.record {
+    let head = match &line.record {
         Some(record) => {
             let real = tree.canonicalize().unwrap_or_else(|_| tree.to_path_buf());
             let path = Path::new(record);
@@ -415,7 +455,30 @@ fn failure(text: &str, tree: &Path) -> String {
             ))
         }
         None => one_line(&line.line),
+    };
+    match error_tail(&line.error) {
+        Some(tail) => format!("{head}; the error ends: {tail}"),
+        None => head,
     }
+}
+
+/// The last lines of `error` in at most [`ERROR_CHARS`] characters, each one trimmed, with
+/// ` | ` between them. At least the last line, as [`one_line`] gives it.
+fn error_tail(error: &[String]) -> Option<String> {
+    let mut kept: Vec<String> = Vec::new();
+    let mut chars = 0;
+    for line in error.iter().rev().map(|l| one_line(l.trim())) {
+        if line.is_empty() {
+            continue;
+        }
+        chars += line.chars().count() + 3;
+        if chars > ERROR_CHARS && !kept.is_empty() {
+            break;
+        }
+        kept.push(line);
+    }
+    kept.reverse();
+    (!kept.is_empty()).then(|| kept.join(" | "))
 }
 
 /// The last line of `text` that is not empty, as one line.
@@ -429,9 +492,20 @@ fn last_words(text: &str) -> String {
     )
 }
 
-/// `text` as one line of a record: no tab, no line break, and at most 400 characters.
+/// `text` as one line of a record and one argument of a command: a space in place of each
+/// control character (a tab, a line break, a NUL byte) and of each line or paragraph
+/// separator, and at most 400 characters.
 fn one_line(text: &str) -> String {
-    let flat = text.replace(['\t', '\n', '\r'], " ");
+    let flat: String = text
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
     if flat.chars().count() <= 400 {
         flat
     } else {
