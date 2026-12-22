@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use ryn_api::PartialBackend;
+use parking_lot::Mutex;
+use ryn_api::{FolderUse, PartialBackend};
 
 use super::*;
 
@@ -40,5 +41,34 @@ fn in_the_sandbox_the_form_waits_for_a_folder() {
     assert_eq!(
         form.default_source,
         PathBuf::from("/home/u/Calibre Library")
+    );
+}
+
+/// A backend in the App Sandbox that keeps each folder that the app remembers, with the
+/// access that the app asks for.
+#[derive(Default)]
+struct Remembered(Mutex<Vec<(PathBuf, FolderUse)>>);
+
+impl PartialBackend for Remembered {
+    fn sandboxed(&self) -> bool {
+        true
+    }
+
+    fn remember_folder(&self, folder: &Path, with: FolderUse) -> ApiResult<()> {
+        self.0.lock().push((folder.to_owned(), with));
+        Ok(())
+    }
+}
+
+/// The import only reads a calibre library, so the app keeps a read-only bookmark of it
+/// (`docs/security.md`, "Secrets and the sandbox": the least access that a feature needs).
+#[test]
+fn the_calibre_library_of_the_import_gets_read_only_access() {
+    let backend = Remembered::default();
+    let library = Path::new("/Users/me/Calibre Library");
+    choose_import_folder(&backend, library).unwrap();
+    assert_eq!(
+        *backend.0.lock(),
+        vec![(library.to_owned(), FolderUse::Read)]
     );
 }

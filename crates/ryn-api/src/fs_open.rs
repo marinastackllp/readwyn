@@ -13,6 +13,22 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
+/// What the app does in a folder or a file that the user selected, in the App Sandbox: the
+/// access of its security-scoped bookmark (`Backend::remember_folder`). The app asks for the
+/// least access that a feature needs (`docs/security.md`, "Secrets and the sandbox").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FolderUse {
+    /// The app only reads: a calibre library of the import, a book file that the system
+    /// gave.
+    #[default]
+    Read,
+    /// The app also writes: an e-reader volume, a folder of the command-line program.
+    ReadWrite,
+}
+
 /// `FILE_FLAG_OPEN_REPARSE_POINT` of the Windows SDK.
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;

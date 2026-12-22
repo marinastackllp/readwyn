@@ -2,17 +2,20 @@ use super::*;
 
 /// Bookmarks whose content is the folder path, and after a `|` the count of the bookmarks
 /// that this value made before it. A folder in `gone` does not resolve. A bookmark in
-/// `stale` opens and is stale.
+/// `stale` opens and is stale. `asked` holds the folder and the access of each bookmark that
+/// this value made.
 #[derive(Default)]
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
     stale: Mutex<HashSet<Vec<u8>>>,
     opened: Mutex<Vec<PathBuf>>,
     made: Mutex<u32>,
+    asked: Mutex<Vec<(PathBuf, FolderUse)>>,
 }
 
 impl Bookmarks for FakeBookmarks {
-    fn create(&self, folder: &Path) -> ApiResult<Vec<u8>> {
+    fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>> {
+        self.asked.lock().push((folder.to_owned(), with));
         let mut made = self.made.lock();
         let bookmark = format!("{}|{made}", folder.display());
         *made += 1;
@@ -57,7 +60,7 @@ fn a_stale_bookmark_is_made_again() {
     let file = dir.path().join("access.json");
     let app = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let books = Path::new("/Users/me/Books");
-    app.remember(books).unwrap();
+    app.remember(books, FolderUse::Read).unwrap();
     app.allow(books).unwrap();
     let old = saved_bookmark(&file, books);
 
@@ -87,7 +90,7 @@ fn a_bookmark_that_is_not_stale_stays() {
     let file = dir.path().join("access.json");
     let app = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let books = Path::new("/Users/me/Books");
-    app.remember(books).unwrap();
+    app.remember(books, FolderUse::Read).unwrap();
     let before = fs::read(&file).unwrap();
     let server = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     assert!(server.open(books));
@@ -105,7 +108,7 @@ fn a_remembered_folder_opens_in_another_process() {
     let file = dir.path().join("access.json");
     let app = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let kobo = Path::new("/Volumes/KOBOeReader");
-    app.remember(kobo).unwrap();
+    app.remember(kobo, FolderUse::ReadWrite).unwrap();
     assert!(app.open(&kobo.join(".kobo/KoboReader.sqlite")));
 
     // The background server reads the same file.
@@ -123,8 +126,8 @@ fn the_bookmark_of_a_file_goes_once_the_app_read_it() {
     let access = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let kobo = Path::new("/Volumes/KOBOeReader");
     let book = Path::new("/Users/me/Downloads/book.epub");
-    access.remember(kobo).unwrap();
-    access.remember(book).unwrap();
+    access.remember(kobo, FolderUse::ReadWrite).unwrap();
+    access.remember(book, FolderUse::Read).unwrap();
     // The app is another process than the background server that got the file.
     let app = FolderAccess::new(file, Arc::new(FakeBookmarks::default()));
     assert!(app.open(book));
@@ -144,7 +147,7 @@ fn a_folder_that_was_not_selected_stays_closed() {
         Arc::new(FakeBookmarks::default()),
     );
     access
-        .remember(Path::new("/Users/sid/Calibre Library"))
+        .remember(Path::new("/Users/sid/Calibre Library"), FolderUse::Read)
         .unwrap();
     assert!(!access.open(Path::new("/Volumes/KOBOeReader")));
     assert!(!access.open(Path::new("/Users/sid/Calibre Library 2")));
@@ -156,7 +159,7 @@ fn a_disconnected_kobo_does_not_open() {
     let file = dir.path().join("access.json");
     let kobo = Path::new("/Volumes/KOBOeReader");
     FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
-        .remember(kobo)
+        .remember(kobo, FolderUse::ReadWrite)
         .unwrap();
     let fake = Arc::new(FakeBookmarks::default());
     fake.gone.lock().insert(kobo.to_owned());
@@ -169,8 +172,8 @@ fn selecting_a_folder_again_keeps_one_bookmark() {
     let file = dir.path().join("access.json");
     let access = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let kobo = Path::new("/Volumes/KOBOeReader");
-    access.remember(kobo).unwrap();
-    access.remember(kobo).unwrap();
+    access.remember(kobo, FolderUse::ReadWrite).unwrap();
+    access.remember(kobo, FolderUse::ReadWrite).unwrap();
     let saved: AccessFile = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
     assert_eq!(saved.folders.len(), 1);
 }
@@ -182,7 +185,9 @@ fn the_folders_of_the_command_line_are_listed_apart_from_the_selected_ones() {
         dir.path().join("access.json"),
         Arc::new(FakeBookmarks::default()),
     );
-    access.remember(Path::new("/Volumes/KOBOeReader")).unwrap();
+    access
+        .remember(Path::new("/Volumes/KOBOeReader"), FolderUse::ReadWrite)
+        .unwrap();
     access.allow(Path::new("/Users/sid/Books")).unwrap();
     access.allow(Path::new("/Users/sid/Papers")).unwrap();
     access.allow(Path::new("/Users/sid/Books")).unwrap();
@@ -233,7 +238,7 @@ fn a_removed_folder_of_the_command_line_keeps_the_selection_of_the_same_folder()
     let file = dir.path().join("access.json");
     let access = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     let calibre = Path::new("/Users/sid/Calibre Library");
-    access.remember(calibre).unwrap();
+    access.remember(calibre, FolderUse::Read).unwrap();
     access.allow(calibre).unwrap();
     access.disallow(calibre).unwrap();
     let later = FolderAccess::new(file, Arc::new(FakeBookmarks::default()));
@@ -256,7 +261,10 @@ fn a_file_that_does_not_parse_stays() {
     let message = ryn_text::text!("core-file-unreadable", what = "access");
     let books = Path::new("/Users/sid/Books");
 
-    assert_eq!(access.remember(books).unwrap_err().message, message);
+    assert_eq!(
+        access.remember(books, FolderUse::Read).unwrap_err().message,
+        message
+    );
     assert_eq!(access.allow(books).unwrap_err().message, message);
     assert_eq!(access.disallow(books).unwrap_err().message, message);
     assert_eq!(access.allowed().unwrap_err().message, message);
@@ -328,7 +336,7 @@ fn a_rewrite_of_access_json_keeps_the_keys_of_a_newer_version() {
     let file = dir.path().join("access.json");
     let access = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
     access
-        .remember(Path::new("/Users/me/Calibre Library"))
+        .remember(Path::new("/Users/me/Calibre Library"), FolderUse::Read)
         .unwrap();
     let mut held: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     held["future"] = serde_json::json!(1);
@@ -342,5 +350,46 @@ fn a_rewrite_of_access_json_keeps_the_keys_of_a_newer_version() {
         after["command_line"].as_array().unwrap().len(),
         1,
         "{after}"
+    );
+}
+
+/// `FolderAccess` asks the system for a bookmark with the access that the feature gives: a
+/// read-only one for a folder that the app only reads (a calibre library), a read-write one
+/// for an e-reader and for a folder of the command-line program, where the app writes. A
+/// renewal of a stale bookmark keeps its access (`docs/security.md`, "Secrets and the
+/// sandbox").
+#[test]
+fn each_bookmark_keeps_the_access_of_its_feature() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let fake = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(file.clone(), fake.clone());
+    let calibre = Path::new("/Users/me/Calibre Library");
+    let reader = Path::new("/Volumes/READER");
+    let books = Path::new("/Users/me/Books");
+    app.remember(calibre, FolderUse::Read).unwrap();
+    app.remember(reader, FolderUse::ReadWrite).unwrap();
+    app.allow(books).unwrap();
+    assert_eq!(
+        *fake.asked.lock(),
+        vec![
+            (calibre.to_owned(), FolderUse::Read),
+            (reader.to_owned(), FolderUse::ReadWrite),
+            (books.to_owned(), FolderUse::ReadWrite),
+        ]
+    );
+
+    // The background server opens the calibre library, and the system says that the
+    // bookmark is stale: the new bookmark is read-only too.
+    let server_bookmarks = Arc::new(FakeBookmarks::default());
+    server_bookmarks
+        .stale
+        .lock()
+        .insert(saved_bookmark(&file, calibre).into_bytes());
+    let server = FolderAccess::new(file, server_bookmarks.clone());
+    assert!(server.open(&calibre.join("metadata.db")));
+    assert_eq!(
+        *server_bookmarks.asked.lock(),
+        vec![(calibre.to_owned(), FolderUse::Read)]
     );
 }

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+use ryn_api::FolderUse;
 use ryn_core::access::{Bookmarks, SystemBookmarks, sandboxed};
 
 const CHILD: &str = "RYN_ACCESS_SANDBOX_AND_BOOKMARKS_CHILD";
@@ -66,25 +67,27 @@ fn mut_a_bookmark_that_does_not_resolve_opens_nothing() {
     assert_eq!(SystemBookmarks.open(&[]), None);
 }
 
-/// A bookmark of macOS opens its own folder again. Outside the App Sandbox, macOS makes
-/// and resolves security-scoped bookmarks too.
+/// A bookmark of macOS opens its own folder again, a read-only one and a read-write one.
+/// Outside the App Sandbox, macOS makes and resolves security-scoped bookmarks too.
 #[cfg(target_os = "macos")]
 #[test]
 fn mut_a_system_bookmark_opens_its_folder() {
-    let dir = unique_folder("bookmark");
-    let bookmark = SystemBookmarks.create(&dir).unwrap();
-    assert!(bookmark.len() > 1, "a bookmark has content");
-    let opened = SystemBookmarks
-        .open(&bookmark)
-        .expect("the bookmark of a folder that exists opens");
-    assert_eq!(
-        std::fs::canonicalize(&opened.folder).unwrap(),
-        std::fs::canonicalize(&dir).unwrap()
-    );
-    assert!(
-        !opened.stale,
-        "a new bookmark of a folder that did not move is not stale"
-    );
+    for with in [FolderUse::Read, FolderUse::ReadWrite] {
+        let dir = unique_folder("bookmark");
+        let bookmark = SystemBookmarks.create(&dir, with).unwrap();
+        assert!(bookmark.len() > 1, "a bookmark has content ({with:?})");
+        let opened = SystemBookmarks
+            .open(&bookmark)
+            .expect("the bookmark of a folder that exists opens");
+        assert_eq!(
+            std::fs::canonicalize(&opened.folder).unwrap(),
+            std::fs::canonicalize(&dir).unwrap()
+        );
+        assert!(
+            !opened.stale,
+            "a new bookmark of a folder that did not move is not stale ({with:?})"
+        );
+    }
 }
 
 /// Linux has no security-scoped bookmarks: `create` refuses.
@@ -92,5 +95,5 @@ fn mut_a_system_bookmark_opens_its_folder() {
 #[test]
 fn mut_this_system_makes_no_bookmark() {
     let dir = unique_folder("bookmark");
-    assert!(SystemBookmarks.create(&dir).is_err());
+    assert!(SystemBookmarks.create(&dir, FolderUse::Read).is_err());
 }

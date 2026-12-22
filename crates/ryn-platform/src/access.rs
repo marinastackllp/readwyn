@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use parking_lot::Mutex;
-use ryn_api::{ApiError, ApiResult};
+use ryn_api::{ApiError, ApiResult, FolderUse};
 use ryn_host::kept_json;
 use serde::{Deserialize, Serialize};
 
@@ -40,8 +40,9 @@ pub fn user_home() -> Option<PathBuf> {
 }
 
 pub trait Bookmarks: Send + Sync {
-    /// A bookmark of `folder`. The process must have access to it now.
-    fn create(&self, folder: &Path) -> ApiResult<Vec<u8>>;
+    /// A bookmark of `folder` with the access of `with`. The process must have access to it
+    /// now.
+    fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>>;
     /// Opens a bookmark: the process gets access to its folder. The open never mounts a
     /// volume. `None` if the bookmark does not resolve, for example because the Kobo is not
     /// connected.
@@ -78,6 +79,9 @@ struct Entry {
     path: PathBuf,
     /// The bookmark, in base64.
     bookmark: String,
+    /// The access of the bookmark. A renewal of a stale bookmark keeps it.
+    #[serde(default)]
+    access: FolderUse,
 }
 
 pub struct FolderAccess {
@@ -113,10 +117,10 @@ impl FolderAccess {
         }
     }
 
-    /// Remembers `folder`, which the user just selected. A new bookmark of the same
-    /// folder replaces the old one.
-    pub fn remember(&self, folder: &Path) -> ApiResult<()> {
-        let entry = self.entry(folder)?;
+    /// Remembers `folder`, which the user just selected, with the access of `with`. A new
+    /// bookmark of the same folder replaces the old one.
+    pub fn remember(&self, folder: &Path, with: FolderUse) -> ApiResult<()> {
+        let entry = self.entry(folder, with)?;
         let mut file = self.read()?;
         file.folders.retain(|e| e.path != folder);
         file.folders.push(entry);
@@ -128,9 +132,10 @@ impl FolderAccess {
     /// Allows `folder`, which the user just selected, for the command-line program. Its
     /// security-scoped bookmark goes in the list `command_line` of `access.json`, apart from
     /// the folders of the tasks of the app (a calibre library, an e-reader). A folder that
-    /// the list has keeps its place, with a new bookmark.
+    /// the list has keeps its place, with a new bookmark. The bookmark is read-write: a
+    /// command writes the file of `--out` or `--cover-out` there.
     pub fn allow(&self, folder: &Path) -> ApiResult<()> {
-        let entry = self.entry(folder)?;
+        let entry = self.entry(folder, FolderUse::ReadWrite)?;
         let mut file = self.read()?;
         match file.command_line.iter_mut().find(|e| e.path == folder) {
             Some(old) => *old = entry,
@@ -187,12 +192,13 @@ impl FolderAccess {
         Ok(aside)
     }
 
-    /// The entry of `folder`, with a new bookmark of it.
-    fn entry(&self, folder: &Path) -> ApiResult<Entry> {
-        let bookmark = self.bookmarks.create(folder)?;
+    /// The entry of `folder`, with a new bookmark of it with the access of `with`.
+    fn entry(&self, folder: &Path, with: FolderUse) -> ApiResult<Entry> {
+        let bookmark = self.bookmarks.create(folder, with)?;
         Ok(Entry {
             path: folder.to_owned(),
             bookmark: base64::engine::general_purpose::STANDARD.encode(bookmark),
+            access: with,
         })
     }
 
@@ -245,7 +251,7 @@ impl FolderAccess {
                 && path.starts_with(&opened.folder)
             {
                 if opened.stale {
-                    self.renew(&entry.bookmark, &opened.folder);
+                    self.renew(&entry.bookmark, &opened.folder, entry.access);
                 }
                 self.open.lock().insert(opened.folder);
                 return true;
@@ -254,11 +260,12 @@ impl FolderAccess {
         false
     }
 
-    /// Makes the stale bookmark `old` (in base64) of `folder` again, while the process has
-    /// access to the folder, and saves the new bookmark in each entry that holds `old`. If
-    /// a step fails, the old bookmark stays: it opened now, and the next open tries again.
-    fn renew(&self, old: &str, folder: &Path) {
-        let Ok(new) = self.entry(folder) else {
+    /// Makes the stale bookmark `old` (in base64) of `folder` again with the access of
+    /// `with`, while the process has access to the folder, and saves the new bookmark in
+    /// each entry that holds `old`. If a step fails, the old bookmark stays: it opened now,
+    /// and the next open tries again.
+    fn renew(&self, old: &str, folder: &Path, with: FolderUse) {
+        let Ok(new) = self.entry(folder, with) else {
             return;
         };
         let Ok(mut file) = self.read() else {
@@ -310,8 +317,8 @@ pub fn no_access_message(folder: &Path) -> String {
 pub struct SystemBookmarks;
 
 impl Bookmarks for SystemBookmarks {
-    fn create(&self, folder: &Path) -> ApiResult<Vec<u8>> {
-        mac::create(folder)
+    fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>> {
+        mac::create(folder, with)
     }
 
     fn open(&self, bookmark: &[u8]) -> Option<Opened> {
@@ -325,9 +332,9 @@ impl Bookmarks for SystemBookmarks {
 mod mac {
     use std::path::Path;
 
-    use ryn_api::{ApiError, ApiResult};
+    use ryn_api::{ApiError, ApiResult, FolderUse};
 
-    pub fn create(folder: &Path) -> ApiResult<Vec<u8>> {
+    pub fn create(folder: &Path, _with: FolderUse) -> ApiResult<Vec<u8>> {
         Err(ApiError::other(format!(
             // Not UI text: an error for developers; only macOS keeps bookmarks of folders.
             "this system has no bookmark for {}",
@@ -349,35 +356,38 @@ mod mac {
     use objc2_foundation::{
         NSData, NSString, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions,
     };
-    use ryn_api::{ApiError, ApiResult};
+    use ryn_api::{ApiError, ApiResult, FolderUse};
 
-    pub fn create(folder: &Path) -> ApiResult<Vec<u8>> {
+    pub fn create(folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>> {
         let url = NSURL::fileURLWithPath(&NSString::from_str(&folder.to_string_lossy()));
-        // The system gives a viewer read access to a file that it opens: that file takes a
-        // read-only bookmark.
-        let with = |options| {
+        let bookmark = |options| {
             url.bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(
                 options, None, None,
             )
         };
-        let data = with(NSURLBookmarkCreationOptions::WithSecurityScope)
-            .or_else(|_| {
-                with(
-                    NSURLBookmarkCreationOptions::WithSecurityScope
-                        | NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess,
-                )
-            })
-            .map_err(|error| {
-                log::warn!(
-                    "a bookmark of {}: {}",
-                    folder.display(),
-                    error.localizedDescription()
-                );
-                ApiError::other(ryn_text::text!(
-                    "core-no-access",
-                    folder = folder.display().to_string()
-                ))
-            })?;
+        let read_only = NSURLBookmarkCreationOptions::WithSecurityScope
+            | NSURLBookmarkCreationOptions::SecurityScopeAllowOnlyReadAccess;
+        // A read-write bookmark only for a place that the app writes: with the entitlement
+        // `com.apple.security.files.user-selected.executable`, the app can make a file
+        // without `com.apple.quarantine` in each place with read-write access
+        // (`docs/security.md`, "Secrets and the sandbox"). If the system refuses a read-write
+        // bookmark, a read-only one keeps the reads of the feature.
+        let data = match with {
+            FolderUse::Read => bookmark(read_only),
+            FolderUse::ReadWrite => bookmark(NSURLBookmarkCreationOptions::WithSecurityScope)
+                .or_else(|_| bookmark(read_only)),
+        }
+        .map_err(|error| {
+            log::warn!(
+                "a bookmark of {}: {}",
+                folder.display(),
+                error.localizedDescription()
+            );
+            ApiError::other(ryn_text::text!(
+                "core-no-access",
+                folder = folder.display().to_string()
+            ))
+        })?;
         Ok(data.to_vec())
     }
 

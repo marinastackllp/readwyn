@@ -7,9 +7,9 @@ impl AppCalls for Core {
         self.access.is_some()
     }
 
-    fn remember_folder(&self, folder: &std::path::Path) -> ApiResult<()> {
+    fn remember_folder(&self, folder: &std::path::Path, with: ryn_api::FolderUse) -> ApiResult<()> {
         match &self.access {
-            Some(access) => access.remember(folder),
+            Some(access) => access.remember(folder, with),
             None => Ok(()),
         }
     }

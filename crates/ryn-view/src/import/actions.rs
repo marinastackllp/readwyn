@@ -58,9 +58,10 @@ pub fn compare_books(
     Ok(backend.calibre_matches(&request.library, &request.books))
 }
 
-/// In the App Sandbox, the app keeps access to the folder that the user selected.
+/// In the App Sandbox, the app keeps access to the folder that the user selected. The
+/// import only reads a calibre library: the access is read-only.
 pub fn choose_import_folder(backend: &dyn Backend, folder: &Path) -> ApiResult<()> {
-    backend.remember_folder(folder)
+    backend.remember_folder(folder, ryn_api::FolderUse::Read)
 }
 
 pub fn start_import(backend: &dyn Backend, request: ImportRequest) -> ApiResult<Job> {

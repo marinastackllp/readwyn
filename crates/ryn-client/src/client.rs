@@ -3248,9 +3248,9 @@ impl AppCalls for Client {
         self.local.sandboxed()
     }
 
-    fn remember_folder(&self, folder: &Path) -> ApiResult<()> {
+    fn remember_folder(&self, folder: &Path, with: ryn_api::FolderUse) -> ApiResult<()> {
         // The bookmark is in the container that the background server shares.
-        self.local.remember_folder(folder)
+        self.local.remember_folder(folder, with)
     }
 
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
