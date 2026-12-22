@@ -26,6 +26,11 @@ pub const PARTS: [&str; 8] = [
 pub const TARGET: f64 = 8.0;
 /// One screenshot moves by up to about 0.75 between two scores of the same picture.
 pub const TOLERANCE: f64 = 1.0;
+/// The judge: the exact model that scores the screenshots, not a family name. A family name
+/// such as `opus` changes its model with each release, and scores of two judges do not
+/// compare. A change of this constant records the baseline again in the same commit
+/// (`docs/library/3d.md`, "Realism checks").
+pub const MODEL: &str = "claude-opus-5-6";
 const USER_AGENT: &str = "Readwyn-dev/0.1 (realism references)";
 const ASK_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -216,7 +221,7 @@ pub fn parse_answer(stdout: &str) -> Result<Value> {
 /// Asks the vision model (the `claude` CLI, only with the Read tool) to score `shot_name` of
 /// `folder`.
 pub fn ask(folder: &Path, shot_name: &str) -> Result<Value> {
-    let model = std::env::var("REALISM_MODEL").unwrap_or_else(|_| "opus".into());
+    let model = std::env::var("REALISM_MODEL").unwrap_or_else(|_| MODEL.into());
     ask_with(OsStr::new("claude"), folder, shot_name, &model)
 }
 

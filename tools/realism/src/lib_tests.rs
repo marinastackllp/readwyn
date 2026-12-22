@@ -206,3 +206,11 @@ fn the_prompt_names_the_reference_sheet_and_the_shot() {
          Answer with the JSON object only."
     );
 }
+
+#[test]
+fn the_judge_is_one_exact_model_and_the_usage_names_it() {
+    // A family name (`opus`) changes its model with each release: the name has a version.
+    assert!(MODEL.starts_with("claude-") && MODEL.ends_with(|c: char| c.is_ascii_digit()));
+    let main = include_str!("main.rs");
+    assert!(main.contains(&format!("the pinned judge, {MODEL}")));
+}

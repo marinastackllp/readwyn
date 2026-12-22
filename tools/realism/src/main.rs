@@ -1,8 +1,9 @@
 //! Scores screenshots of the 3D library for realism with a vision model.
 //!
 //! The vision model is the `claude` CLI on this Mac (`claude -p` with only the Read tool).
-//! `REALISM_MODEL` chooses the model (default opus), and `REALISM_RUNS` chooses the number of
-//! runs (default 3). `docs/library/3d.md`, "Realism checks", tells how the checks use this tool.
+//! `REALISM_MODEL` chooses the model (default: the pinned judge, [`ryn_realism::MODEL`]), and
+//! `REALISM_RUNS` chooses the number of runs (default 3). `docs/library/3d.md`, "Realism
+//! checks", tells how the checks use this tool.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -22,8 +23,9 @@ Scores screenshots of the 3D library for realism with a vision model.
         of the model for one screenshot). Prints how many parts reach the target of 8.
 
 The vision model is the `claude` CLI on this Mac (`claude -p` with only the Read tool). Set
-REALISM_MODEL to choose the model (default opus) and REALISM_RUNS to choose the number of runs
-(default 3). docs/library/3d.md, \"Realism checks\", tells how the checks use this tool.";
+REALISM_MODEL to choose the model (default: the pinned judge, claude-opus-5-6) and REALISM_RUNS
+to choose the number of runs (default 3). docs/library/3d.md, \"Realism checks\", tells how the
+checks use this tool.";
 
 fn check(scores: &Path, baseline: &Path) -> ryn_realism::Result<ExitCode> {
     let scores = match ryn_realism::read_json(scores)? {
