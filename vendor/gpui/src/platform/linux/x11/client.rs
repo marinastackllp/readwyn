@@ -1599,6 +1599,12 @@ impl X11Client {
         let mut state = self.0.borrow_mut();
         state.composing = false;
         drop(state);
+        // Readwyn: a commit without a text changes nothing: the empty text would replace the
+        // selected text. The decoder gives no text for bytes that it cannot read
+        // (READWYN.md, "A commit without a text on X11").
+        if text.is_empty() {
+            return Some(());
+        }
         window.handle_ime_commit(text);
         Some(())
     }
