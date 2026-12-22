@@ -982,12 +982,14 @@ fn in_own_group(shell: &str, script: &str, limit: Duration) -> String {
 /// so that the lines of cargo and of the tests keep their order: at `limit`, the watchdog
 /// ends each process of the process group of the shell, also the commands that `script`
 /// started, and the status line does not come. Else the line `ryn-repair: status N` ends the
-/// output. The sleep of the watchdog writes to `/dev/null`, so it does not keep the
-/// connection open after the end. The status is in `code`: zsh reads `status` only.
+/// output. The watchdog writes to `/dev/null`, so it does not keep the connection open after
+/// the end. The watchdog is one process (`perl`, a part of macOS), so that `kill $watchdog`
+/// ends all of it: a subshell with a `sleep` lost only the subshell, and its `sleep` stayed
+/// until the limit. The status is in `code`: zsh reads `status` only.
 pub fn watched(script: &str, limit: Duration) -> String {
     format!(
-        "{{ sleep {} && kill -TERM 0; }} </dev/null >/dev/null 2>&1 & watchdog=$!; ( {script} ) 2>&1; \
-         code=$?; kill $watchdog 2>/dev/null; echo \"{}$code\"",
+        "perl -e 'sleep shift; kill TERM => 0' {} </dev/null >/dev/null 2>&1 & watchdog=$!; \
+         ( {script} ) 2>&1; code=$?; kill $watchdog 2>/dev/null; echo \"{}$code\"",
         limit.as_secs().max(1),
         parse::STATUS_LINE
     )
