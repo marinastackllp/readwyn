@@ -43,7 +43,7 @@ The guard `tools/agent-guard` checks each tool call of Claude Code against the s
 5. Three checks at the same time:
    - The gate in a Linux work container, loop E of `docs/build-and-test.md`: `box sync`, `box cargo clippy --workspace --all-targets -- -D warnings`, `box cargo build -p ryn-app --bin readwyn`, and `box cargo nextest run --profile container --workspace` without the daily set ("The gate and the daily set").
    - The journey step (`tools/land-tool/src/journey.rs`): the journey `gate` of `docs/journeys.md` once on Linux, with `cargo run -q -p ryn-journeys -- run linux gate --slot-wait 600` in the tree of the landings. It starts after `box sync`. It builds the app in release in the work container of the tree of the landings, and runs the journey in a slot of the pool `readwyn-linux-desktop` under the lease of the same tree. If the run fails, the step runs the journey again once:
-     - If the second run passes, the record says `journey pass N s (passed at the second run; the first run: …)`. The detector `landings` of the next repair run then gives the finding `journey-gate` of the kind `unstable`.
+     - If the second run passes, the record says `journey pass N s (passed at the second run; the first run: …)`.
      - If the second run fails too, the landing stops, and it does not wait for the macOS VM: the macOS check stops when the gate and the journey have both ended. The output names the failed step of the journey and its record folder (`target/journeys/<run>/linux/gate-1` in the tree of the landings).
      - The landing goes on with `journey not-checked N s (<reason>)` for a closed list of reasons only (`MACHINE_REASONS` of `tools/land-tool/src/journey.rs`): no free desktop slot within 10 minutes after the build, the VM or its session does not start, the owner closed a pool (the reason of the owner), or the run passes 45 minutes. Each other end is a failure: a failed release build or package, an app or a `readwyn-cli` that does not start, a `NOT RUN` for another reason. A run that ran and failed is never "not checked". The detector `journeys-linux` of the next repair run runs each journey, also `gate`, on the head of `main`. 3 landings or more without a journey of the last 20 give a finding.
      - The runner runs in its own process group: a stop or the time limit ends the group, and the step then releases the desktop slot of the tree of the landings. The tree keeps the run folders of the last 20 runs, without their builds. No option turns the journey step off.
@@ -115,7 +115,7 @@ A release is a commit of `main` whose builds go to the users: `tools/make-app --
 
 ## The repair run
 
-Each day at 02:30 UTC, a scheduled task of the T3 server runs the skill `repair` (`.claude/skills/repair/SKILL.md`). `tools/repair detect` writes each fault of `main` as one finding in `~/.local/state/readwyn-repair/` (`open/`, `closed/`, `escalated/`). Subagents repair each finding that a rule decides, and land with `tools/land`. A decision of the owner goes to `escalated/`.
+Each day at 02:30 UTC, a scheduled task of the T3 server runs the skill `repair` (`.claude/skills/repair/SKILL.md`). `tools/repair detect` writes each fault of `main` as one finding in `~/.local/state/readwyn-repair/`. Subagents repair each finding that a rule decides, and land with `tools/land`. A decision of the owner goes to `escalated/`.
 
 - To add a finding, write the fault in free text to a file in its `inbox/`.
 - To stop the repairs, create its file `STOP`. To stop the daily check, delete the scheduled task.
