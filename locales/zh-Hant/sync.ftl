@@ -166,13 +166,13 @@ sync-screen-no-changes = 沒有變更
 sync-screen-counting-changes = 正在計算變更⋯
 sync-screen-hide = 隱藏
 sync-screen-show = 顯示
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [1] 同步會略過它。同步絕不會在裝置上加入或移除書籍：請在書籍頁面上傳送或移除書籍。
-   *[other] 同步會略過它們。同步絕不會在裝置上加入或移除書籍：請在書籍頁面上傳送或移除書籍。
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [1] 同步會略過它。匯入後即可在這裡閱讀和同步。
+   *[other] 同步會略過它們。匯入後即可在這裡閱讀和同步。
 }
-sync-screen-keep-one-app-add-its = 若要在 { -brand-name } 中保留其中一本，請使用加入書籍功能加入它的檔案。下次同步就會包含它。
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = 匯入⋯
 sync-screen-app-leaves-these-out-every = { -brand-name } 與此裝置的每次同步都會排除這些項目。
 sync-screen-options-for-this-device = 此裝置的選項
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

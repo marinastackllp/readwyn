@@ -875,16 +875,34 @@ impl LibraryWindow {
                 this.state.sync.show_device_extras = !this.state.sync.show_device_extras;
                 cx.notify();
             }));
+        // A user who cannot add books has no "Import…".
+        let mount = device.mount_point.clone();
+        let import = self
+            .state
+            .import_sources()
+            .iter()
+            .any(|s| s.mount == mount)
+            .then(|| {
+                ui::button("device-only-import", Kind::Normal)
+                    .size(Size::Small)
+                    .label(ryn_text::text!("sync-device-only-import"))
+                    .build(t)
+                    .debug_selector(|| "device-only-import".into())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_device_import(Some(&mount), cx)
+                    }))
+            });
         let mut list = card(t).debug_selector(|| "sync-device-only".into()).child(
             card_row(t, true)
                 .child(row_text(
                     t,
                     div().child(head),
                     Some(ryn_text::text!(
-                        "sync-screen-sync-never-adds-or-removes",
+                        "sync-device-only-note",
                         count = contents.not_in_library.len()
                     )),
                 ))
+                .children(import)
                 .child(toggle),
         );
         if shown {
@@ -969,10 +987,7 @@ impl LibraryWindow {
                     );
                 books = books.child(ui::roving(item, i == at, &handle));
             }
-            list = list.child(books).child(
-                card_row(t, false)
-                    .child(ui::sm(t).child(ryn_text::text!("sync-screen-keep-one-app-add-its"))),
-            );
+            list = list.child(books);
         }
         // The card is the item of the column itself: in a plain `div()` around it, its
         // rows took the width of their longest line, and a long head pushed "Hide" out of

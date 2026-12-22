@@ -371,10 +371,11 @@ impl LibraryWindow {
                     }),
                 ),
             CardSection::Import {
+                title,
                 percent,
                 line,
                 note,
-            } => import_section(sec, t, only, percent, &line, &note),
+            } => import_section(sec, t, only, percent, [&title, &line, &note]),
             CardSection::Sending { title, line } => sec
                 .child(section_title(t, Icon::Upload, &title))
                 .child(section_line(t, &line).mt(px(-4.))),
@@ -992,7 +993,13 @@ fn request_section(
 
 /// The import that runs. Alone on the card, it shows its percent and the time left
 /// (`ImportProgress.dc.html`); in a stack, its icon and its counts.
-fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note: &str) -> Div {
+fn import_section(
+    sec: Div,
+    t: &Theme,
+    only: bool,
+    percent: u8,
+    [title, line, note]: [&str; 3],
+) -> Div {
     // One import has one progress bar for a screen reader: the notice of the library. The
     // button of the library says "Importing · 5 of 8", and a second bar makes Orca say each
     // change twice.
@@ -1015,13 +1022,7 @@ fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note
                             .text_size(px(13.))
                             .line_height(px(18.))
                             .font_weight(FontWeight(600.))
-                            .child(
-                                crate::fit::fit_text(
-                                    ryn_text::text!("window-importing-calibre"),
-                                    2,
-                                )
-                                .keeps_words(),
-                            ),
+                            .child(crate::fit::fit_text(title.to_owned(), 2).keeps_words()),
                     )
                     .child(
                         section_line(t, &ryn_text::percent(percent))
@@ -1032,13 +1033,9 @@ fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note
             .child(bar)
             .child(section_line(t, note))
     } else {
-        sec.child(section_title(
-            t,
-            Icon::Import,
-            ryn_text::text!("window-importing-calibre"),
-        ))
-        .child(bar)
-        .child(section_line(t, line).mt(px(-2.)))
+        sec.child(section_title(t, Icon::Import, title))
+            .child(bar)
+            .child(section_line(t, line).mt(px(-2.)))
     }
 }
 

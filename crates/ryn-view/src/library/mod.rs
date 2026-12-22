@@ -66,6 +66,19 @@ pub struct ImportDone {
     pub warnings: Vec<String>,
     /// "3 more books had problems.", if more warnings stay hidden.
     pub more: Option<String>,
+    /// What follows an import from an e-reader (`ImportDeviceDone.dc.html`).
+    pub follow_up: Option<ImportFollowUp>,
+}
+
+/// The buttons of the notice of an import from an e-reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportFollowUp {
+    /// True if a fault stopped the import: the notice is a warning.
+    pub warn: bool,
+    /// "Show the new books".
+    pub books: Vec<BookId>,
+    /// The folder of the e-reader whose sync brings the progress and the highlights.
+    pub sync: Option<PathBuf>,
 }
 
 /// The warnings that the notice of an import that ended lists.
@@ -920,6 +933,25 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
             .cloned()
             .collect(),
         more: (hidden > 0).then(|| text!("library-import-more-problems", count = hidden)),
+        follow_up: None,
+    }
+}
+
+/// The title of an import that runs, in the card of the sidebar.
+pub fn import_title(job: &Job) -> String {
+    match &job.device {
+        Some(device) => text!("import-device-running", device = device.name.as_str()),
+        None => text!("window-importing-calibre").to_owned(),
+    }
+}
+
+/// The line under the bar of an import that runs.
+pub fn import_note(job: &Job) -> String {
+    match &job.device {
+        Some(device) if device.here => {
+            text!("import-device-note", device = device.name.as_str())
+        }
+        _ => text!("library-import-note").to_owned(),
     }
 }
 
@@ -935,6 +967,7 @@ pub fn job_message(job: &Job, library: &str) -> (String, bool) {
                 .clone()
                 .unwrap_or_else(|| text!("core-job-stopped-unexpectedly").to_owned());
             let kind = match kind {
+                JobKind::Import if job.device.is_some() => return (reason, true),
                 JobKind::Import => "import",
                 JobKind::Compact => "compact",
                 JobKind::FindCovers => "covers",

@@ -166,13 +166,13 @@ sync-screen-no-changes = 変更なし
 sync-screen-counting-changes = 変更を集計中…
 sync-screen-hide = 非表示
 sync-screen-show = 表示
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [1] 同期ではこの本をスキップします。同期でデバイス上の本を追加したり取り除いたりすることはありません。本の送信や取り除きは、その本のページから行ってください。
-   *[other] 同期ではこれらをスキップします。同期でデバイス上の本を追加したり取り除いたりすることはありません。本の送信や取り除きは、その本のページから行ってください。
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [1] 同期ではこの本をスキップします。ここで読んだり同期したりするには、インポートしてください。
+   *[other] 同期ではこれらをスキップします。ここで読んだり同期したりするには、インポートしてください。
 }
-sync-screen-keep-one-app-add-its = { -brand-name }に残すには、「本を追加」でそのファイルを追加してください。次回の同期から、その本も同期の対象になります。
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = インポート…
 sync-screen-app-leaves-these-out-every = { -brand-name }は、このデバイスとのすべての同期でこれらを除外します。
 sync-screen-options-for-this-device = このデバイスのオプション
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

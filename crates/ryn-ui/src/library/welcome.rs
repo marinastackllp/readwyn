@@ -1,5 +1,5 @@
 //! The first run (`Welcome.dc.html`): the library has no books. The page offers the ways
-//! to fill it: add book files, import from calibre, or use the libraries of another
+//! to fill it: add book files, import from a connected e-reader or from calibre, or use the libraries of another
 //! computer. A drop of book files works on this page too.
 
 use ryn_view::settings::state::Tab;
@@ -106,6 +106,7 @@ impl LibraryWindow {
                     .when(add_focus, |row| row.track_focus(&self.focus.welcome))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_books(cx))),
                 )
+                .children(self.device_ways(t, cx))
                 .child(
                     way(
                         t,
@@ -186,13 +187,34 @@ impl LibraryWindow {
             )
             .into_any_element()
     }
+
+    /// The way "Import from Kobo Clara 2E" for each connected e-reader
+    /// (`WelcomeDevice.dc.html`).
+    fn device_ways(&self, t: &Theme, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let way_of = |(index, source): (usize, ryn_view::import::ImportSource)| {
+            way(
+                t,
+                ("welcome-device", index),
+                Icon::Device,
+                false,
+                &text!("import-device-title", device = source.name.as_str()),
+                text!("import-device-welcome-line"),
+            )
+            .child(icon(Icon::ChevronRight, 16., c(t.colors.icon)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.open_device_import(Some(&source.mount), cx)
+            }))
+        };
+        let sources = self.state.import_sources();
+        sources.into_iter().enumerate().map(way_of).collect()
+    }
 }
 
 /// A way to fill the library (`.way`): an icon tile, a title and a line, then the action
 /// at the right. The pointer over it fills it with `hover`.
 fn way(
     t: &Theme,
-    id: &'static str,
+    id: impl Into<gpui::ElementId>,
     glyph: Icon,
     accent: bool,
     title: &str,
@@ -205,9 +227,11 @@ fn way(
         (colors.well, colors.ink_2)
     };
     let (hover, hover_edge) = (colors.hover, colors.ctrl_line);
+    let id = id.into();
+    let selector = id.to_string();
     div()
         .id(id)
-        .debug_selector(move || id.into())
+        .debug_selector(move || selector)
         // The title is the name and the line is the description: a name of both is long,
         // and says the formats before the role at each Tab (`docs/ui/accessibility.md`, "The
         // robots").

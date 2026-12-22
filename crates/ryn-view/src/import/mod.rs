@@ -2,6 +2,7 @@
 
 pub mod actions;
 pub mod adding;
+pub mod device;
 pub mod drop;
 pub mod quit;
 pub mod state;
@@ -10,6 +11,10 @@ use ryn_api::AddReport;
 use ryn_text::text;
 
 pub use adding::{AddPoll, Adding, BusyProgress};
+pub use device::{
+    AllTicked, DeviceImportForm, DeviceImportItem, DeviceImportRequest, DeviceImportRow,
+    DeviceListRequest, ImportSource,
+};
 pub use quit::{QuitQuestion, QuitStep};
 pub use state::{
     AddApplied, AddThen, CompareRequest, DropAdd, ImportForm, ImportRequest, ImportRow,

@@ -166,14 +166,14 @@ sync-screen-no-changes = Sin cambios
 sync-screen-counting-changes = Contando los cambios…
 sync-screen-hide = Ocultar
 sync-screen-show = Mostrar
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [one] La sincronización lo omite. Una sincronización nunca agrega ni quita libros del dispositivo: envía o quita un libro desde su ficha.
-    [many] La sincronización los omite. Una sincronización nunca agrega ni quita libros del dispositivo: envía o quita un libro desde su ficha.
-   *[other] La sincronización los omite. Una sincronización nunca agrega ni quita libros del dispositivo: envía o quita un libro desde su ficha.
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [one] Una sincronización lo omite. Impórtalo para leerlo aquí y sincronizarlo.
+    [many] Una sincronización los omite. Impórtalos para leerlos aquí y sincronizarlos.
+   *[other] Una sincronización los omite. Impórtalos para leerlos aquí y sincronizarlos.
 }
-sync-screen-keep-one-app-add-its = Para conservar uno en { -brand-name }, agrega su archivo con Agregar libros. Así, la siguiente sincronización lo incluye.
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = Importar…
 sync-screen-app-leaves-these-out-every = { -brand-name } los excluye de cada sincronización con este dispositivo.
 sync-screen-options-for-this-device = Opciones de este dispositivo
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its
