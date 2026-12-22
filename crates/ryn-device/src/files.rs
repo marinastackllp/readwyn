@@ -532,7 +532,10 @@ pub const SYNCED_FILES: [&str; 2] = [".kobo/KoboReader.sqlite", "system/collecti
 ///
 /// - A mount that is gone, or that gives a disk error for a new file: the e-reader left
 ///   ([`Fault::DeviceGone`](ryn_api::fault::Fault::DeviceGone)).
-/// - A mount that takes no new file: the e-reader is read-only
+/// - A mount that takes no new file and gives no list of its entries: the e-reader left.
+///   On Linux, udisks removes the folder of the mount only after the unmount, and until
+///   then the folder is the bare folder of the system, which only root can open.
+/// - A mount that takes no new file but gives its list: the e-reader is read-only
 ///   ([`Fault::DeviceReadOnly`](ryn_api::fault::Fault::DeviceReadOnly)).
 /// - A mount that takes a new file: the e-reader did not leave. If `fault` says that it
 ///   left or that it is read-only, a file of `synced_files` that takes no change makes it
@@ -556,6 +559,9 @@ pub fn device_fault(
     }
     match probe_folder(mount) {
         Some(Fault::FolderGone | Fault::FileGone | Fault::DiskError) => Fault::DeviceGone,
+        Some(Fault::NoAccess | Fault::ReadOnly) if fs::read_dir(mount).is_err() => {
+            Fault::DeviceGone
+        }
         Some(Fault::NoAccess | Fault::ReadOnly) => Fault::DeviceReadOnly,
         Some(other) => other,
         None if fault == Fault::DiskError => Fault::DiskError,

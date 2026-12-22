@@ -77,6 +77,28 @@ fn an_e_reader_that_takes_no_new_file_is_read_only() {
     }
 }
 
+/// The eject of the file manager on Linux: udisks unmounts the e-reader, and its folder
+/// stays for a moment as the bare folder of the system, which only root can open. A read of
+/// the app in that moment fails: the e-reader left, it is not read-only. Root opens the
+/// folder anyway, so the test checks only as another user.
+#[cfg(unix)]
+#[test]
+fn the_folder_of_an_e_reader_that_udisks_just_unmounted_is_an_e_reader_that_left() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let mount = dir.path().join("Kindle");
+    fs::create_dir(&mount).unwrap();
+    fs::set_permissions(&mount, fs::Permissions::from_mode(0o000)).unwrap();
+    // SAFETY: a call without arguments.
+    let root = unsafe { libc::geteuid() } == 0;
+    let faults = [Fault::DeviceReadOnly, Fault::DeviceGone, Fault::DiskError]
+        .map(|fault| device_fault(&mount, fault, &SYNCED_FILES));
+    fs::set_permissions(&mount, fs::Permissions::from_mode(0o755)).unwrap();
+    if !root {
+        assert_eq!(faults, [Fault::DeviceGone; 3]);
+    }
+}
+
 /// A database of the Kobo that takes no change makes the e-reader read-only for the sync.
 /// Root writes anyway, so the test checks only as another user.
 #[cfg(unix)]

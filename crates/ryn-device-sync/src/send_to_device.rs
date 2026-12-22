@@ -189,6 +189,19 @@ impl DeviceSync<'_> {
             .map_err(ereader::device_error)
     }
 
+    /// The books on `device`, with the fault that a probe of the e-reader finds
+    /// ([`DeviceSync::on_device`]). The file manager can eject the e-reader while the app
+    /// lists it: on Linux, the folder of the mount is then for a moment a bare folder that
+    /// only root can open, and a read there fails with EACCES. The probe gives
+    /// `fault-device-gone` for it, which the app does not show, and keeps
+    /// `fault-device-read-only` for an e-reader that is still there.
+    pub(crate) fn books_on(
+        &self,
+        device: &ereader::Ereader,
+    ) -> ApiResult<Vec<ryn_device::DeviceBook>> {
+        self.on_device(device.mount(), device.list_books())
+    }
+
     /// What the device at `mount` holds, matched to the books of `library`.
     pub fn device_books_at(
         &self,
@@ -197,7 +210,7 @@ impl DeviceSync<'_> {
     ) -> ApiResult<DeviceContents> {
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
-        let device_books = device.list_books()?;
+        let device_books = self.books_on(&device)?;
         let calibre_books = device.calibre_books();
         let key = device.key();
         ryn_host::with_store(self.host, library, |store| {
@@ -516,3 +529,7 @@ fn still_to_record(store: &Store, key: &str, written: Vec<Written>) -> ApiResult
     }
     Ok(events)
 }
+
+#[cfg(all(test, unix))]
+#[path = "send_to_device_books_at_an_eject_tests.rs"]
+mod books_at_an_eject_tests;
