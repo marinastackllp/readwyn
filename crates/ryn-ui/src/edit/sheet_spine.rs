@@ -2,6 +2,7 @@
 //! library, where it comes from, and "Change spine" with its menu.
 
 use super::*;
+use crate::picture::PictureFile;
 
 impl LibraryWindow {
     /// The spine image of the 3D library (`EditDetailsSpine.dc.html`): its preview, where
@@ -10,24 +11,19 @@ impl LibraryWindow {
         let edit = self.edit_sheet();
         let form = &edit.form;
         let colors = &t.colors;
-        let source: Option<gpui::ImageSource> = match (&form.spine, &edit.spine) {
-            (Some(Some(_)), Some(image)) => Some(image.clone().into()),
+        let file: Option<PictureFile> = match (&form.spine, &edit.spine) {
+            (Some(Some(_)), Some(image)) => Some(PictureFile::Image(image.clone())),
             (Some(_), _) => None,
             (None, _) => form
                 .spine_stored
                 .as_ref()
-                .map(|s| s.thumb_path.clone().into()),
+                .map(|s| PictureFile::Path(s.thumb_path.clone())),
         };
         let changed = form.changed(&Field::Spine);
         let preview = div()
             .flex_none()
             .rounded(px(2.))
-            .child(ui::spine_preview(
-                t,
-                source,
-                form.spine_size(),
-                SPINE_HEIGHT,
-            ))
+            .child(ui::spine_preview(t, file, form.spine_size(), SPINE_HEIGHT))
             .when(changed, |d| d.shadow(new_image_ring(colors)));
         let mut about = div()
             .flex_1()

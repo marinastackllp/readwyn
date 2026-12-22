@@ -190,7 +190,7 @@ impl SettingsWindow {
                     .child(error),
             );
         }
-        let mut foot = sheet::foot(t).rounded_b(px(14.));
+        let mut foot = sheet::foot(t);
         if sheet.saved {
             foot = foot.child(
                 ui::button("service-key-remove", Kind::Ghost)

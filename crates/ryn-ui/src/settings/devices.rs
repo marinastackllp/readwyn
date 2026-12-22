@@ -1852,7 +1852,6 @@ impl SettingsWindow {
             )
             .child(
                 sheet::foot(t)
-                    .rounded_b(px(14.))
                     .child(footer_text)
                     .child(div().flex_1())
                     .child(

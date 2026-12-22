@@ -96,7 +96,7 @@ impl LibraryWindow {
                         .map(|spot| spot.bottom_0().left(px(MENU_AT_ROW))),
                 )
             })
-            .child(self.list_title_cell(t, row, title, second_line, picked, cx));
+            .child(self.list_title_cell(t, row, title, second_line, picked));
         // The column of the device (`LibraryListOnDevice.dc.html`): the check of a book on
         // the device, else the send button under the pointer or the keyboard focus. The row
         // of a series leaves it empty.
@@ -154,7 +154,6 @@ impl LibraryWindow {
         title: String,
         second_line: Option<String>,
         picked: bool,
-        cx: &mut Context<Self>,
     ) -> Div {
         let id = row.id;
         let colors = &t.colors;
@@ -168,7 +167,7 @@ impl LibraryWindow {
             .items_center()
             .gap(px(12.))
             .child(match series {
-                Some(group) => self.series_stack(t, group, 30., true, cx),
+                Some(group) => self.series_stack(t, group, 30., true),
                 None => div()
                     .relative()
                     .child(ui::cover_in(
@@ -177,7 +176,6 @@ impl LibraryWindow {
                         30.,
                         true,
                         &self.covers,
-                        cx,
                     ))
                     .when(row.thumb_path.is_none(), |d| {
                         d.child(ui::blank_cover_words(t, 30., &row.title, ""))

@@ -581,15 +581,25 @@ fn wrapping_label(text: Div) -> Div {
 /// another ground the label differs by 58 % of the difference of the grounds: a few
 /// levels between `well` and `win`.
 fn faded_primary(colors: &crate::theme::Colors) -> (Rgba, Rgba, Rgba) {
-    let alpha = (255. * DISABLED_OPACITY).round() as u32;
-    let fill = (colors.accent & !0xff) | alpha;
+    let label = over(faded(colors.on_accent), colors.well);
+    (faded(colors.accent), 0, label)
+}
+
+/// `color` at the opacity of a control that is off.
+pub(super) fn faded(color: Rgba) -> Rgba {
+    let alpha = (color & 0xff) as f32 * DISABLED_OPACITY;
+    (color & !0xff) | alpha.round() as u32
+}
+
+/// The opaque colour that `color` gives over the opaque `ground`.
+pub(super) fn over(color: Rgba, ground: Rgba) -> Rgba {
+    let alpha = (color & 0xff) as f32 / 255.;
     let channel = |shift: u32| {
-        let text = ((colors.on_accent >> shift) & 0xff) as f32;
-        let ground = ((colors.well >> shift) & 0xff) as f32;
-        ((text * DISABLED_OPACITY + ground * (1. - DISABLED_OPACITY)).round() as u32) << shift
+        let top = ((color >> shift) & 0xff) as f32;
+        let under = ((ground >> shift) & 0xff) as f32;
+        ((top * alpha + under * (1. - alpha)).round() as u32) << shift
     };
-    let label = channel(24) | channel(16) | channel(8) | 0xff;
-    (fill, 0, label)
+    channel(24) | channel(16) | channel(8) | 0xff
 }
 
 /// The side padding of a button of `kind` and `size`, whose size gives `pad`. `.btn-link`

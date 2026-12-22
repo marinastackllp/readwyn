@@ -123,6 +123,27 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
     );
 }
 
+/// `.cpair .spine`: the shade of the fold fades over 16 px on each side of it. The two sides
+/// meet at the fold and do not cover each other: the shade of the left side went on under the
+/// right side and showed as a grey stripe with a hard end (2026-12-22).
+#[gpui::test]
+fn the_shade_of_the_fold_fades_on_each_side_of_the_spine(cx: &mut TestAppContext) {
+    let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
+    update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
+    let fold = drawn(vcx, 2).expect("the right page shows").left();
+    let left = bounds(vcx, "comic-spine-left");
+    let right = bounds(vcx, "comic-spine-right");
+    assert!(
+        (f(left.right()) - f(fold)).abs() < 0.01,
+        "{left:?} {fold:?}"
+    );
+    assert!(
+        (f(right.left()) - f(fold)).abs() < 0.01,
+        "{right:?} {fold:?}"
+    );
+    assert_eq!((f(left.size.width), f(right.size.width)), (16., 16.));
+}
+
 #[gpui::test]
 fn a_wide_page_shows_alone_and_the_last_page_is_the_end(cx: &mut TestAppContext) {
     let (view, vcx, probe) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);

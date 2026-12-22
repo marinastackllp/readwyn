@@ -107,7 +107,7 @@ The library shows the books of the current library in a grid or a list, with sta
 
 - In the grid, a strip under each cover shows the reading status and the percent read (`Library.dc.html`, `LibraryStrips.dc.html`, `LibraryShapes.dc.html`). `ryn_api::CoverStrip` (`crates/ryn-api/src/book.rs`) and `cover_strip` and `shape_strip` (`crates/ryn-ui/src/library/grid.rs`) give the strip of each status. Every user sees the shape: "Shapes, not only colours" does not change the strip. A series tile has no strip and keeps the slot too.
 - "Show progress under covers" (row 13): `Appearance::progress_under_covers` (`crates/ryn-api/src/appearance.rs`).
-- `crates/ryn-ui/src/ui/cover.rs` gives the shape of a cover (`cover_with`) and the title of a drawn cover (`cover_title_size`).
+- `crates/ryn-ui/src/ui/cover.rs` gives the shape of a cover (`Cover`) and the title of a drawn cover (`cover_title_size`).
 
 ### The menu of a book
 

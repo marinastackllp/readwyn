@@ -850,7 +850,7 @@ impl LibraryWindow {
             )
     }
 
-    fn smart_thumbs(&self, t: &Theme, books: &[BookRow], cx: &mut Context<Self>) -> Div {
+    fn smart_thumbs(&self, t: &Theme, books: &[BookRow]) -> Div {
         let mut thumbs = div()
             .debug_selector(|| "smart-covers".into())
             .flex()
@@ -863,14 +863,13 @@ impl LibraryWindow {
                 THUMB_WIDTH,
                 true,
                 &self.covers,
-                cx,
             ));
         }
         thumbs
     }
 
     /// The panel with the count (`.notice`).
-    fn smart_panel(&self, t: &Theme, form: &SmartForm, cx: &mut Context<Self>) -> Div {
+    fn smart_panel(&self, t: &Theme, form: &SmartForm) -> Div {
         let colors = &t.colors;
         let panel = form.panel();
         let line = panel.line.clone();
@@ -927,7 +926,7 @@ impl LibraryWindow {
                     }),
             )
             .when(!panel.books.is_empty(), |d| {
-                d.child(self.smart_thumbs(t, panel.books, cx))
+                d.child(self.smart_thumbs(t, panel.books))
             })
     }
 
@@ -1047,7 +1046,7 @@ impl LibraryWindow {
         // The sheet of a shelf by hand has only the name (`LibraryShelfEdit.dc.html`).
         let hand = form.is_by_hand();
         let rules = (!hand).then_some(rules);
-        let panel = (!hand).then(|| self.smart_panel(t, form, cx));
+        let panel = (!hand).then(|| self.smart_panel(t, form));
         let body = div()
             .id("smart-body")
             .track_scroll(&sheet.scroll)
@@ -1075,15 +1074,7 @@ impl LibraryWindow {
                     this.ask_delete_smart_shelf(true, window, cx)
                 }))
         });
-        let foot = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .py(px(14.))
-            .px(px(24.))
-            .border_t_1()
-            .border_color(c(colors.line))
-            .bg(c(colors.well))
+        let foot = sheet::foot(t)
             .children(delete)
             .child(div().flex_1())
             .child(

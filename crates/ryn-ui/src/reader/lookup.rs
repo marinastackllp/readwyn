@@ -1002,9 +1002,51 @@ impl ReaderView {
                     0.0,
                 ))
         });
-        let speaking = popover
-            .speaking
-            .then(|| speaking_text(self.model.doc.voice.as_deref()));
+        let speaking = popover.speaking.then(|| {
+            div()
+                .debug_selector(|| "lookup-speaking".into())
+                .flex_none()
+                .text_size(px(11.5))
+                .line_height(px(16.))
+                .text_color(ink_2)
+                .child(speaking_text(self.model.doc.voice.as_deref()))
+        });
+        let word = div()
+            .debug_selector(|| "lookup-word".into())
+            .font_family(crate::theme::ty::PROSE.family)
+            .text_size(px(23.))
+            .line_height(px(30.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(color(t.colors.ink))
+            .child(headword);
+        let say = || {
+            ui::say(t, "lookup-say", popover.speaking)
+                .debug_selector(|| "lookup-say".into())
+                .on_click(cx.listener(|view, _, _, cx| view.toggle_speech(cx)))
+        };
+        let row = || div().flex().items_center().gap(px(6.));
+        let rows: Vec<Div> = match &reading.entry {
+            None => vec![word],
+            // The speak button follows the pronunciation, on a line of its own. The 24 px
+            // button stands 2 px out of the 20 px line above and below.
+            Some(entry) if entry.pronunciation.is_some() => vec![
+                word,
+                row()
+                    .h(px(20.))
+                    .children(entry.pronunciation.clone().map(|p| drawer.pron(p)))
+                    .child(say())
+                    .children(speaking),
+            ],
+            // Without a pronunciation (a phrase), the button follows the headword on its
+            // line (`ReaderLookup.dc.html`). A long headword wraps beside the button, and
+            // the words of the speech then take a line of their own.
+            Some(_) => vec![
+                row()
+                    .flex_wrap()
+                    .child(row().max_w_full().child(word.min_w_0()).child(say()))
+                    .children(speaking),
+            ],
+        };
         div().flex().flex_col().children(tabs).child(
             div()
                 .flex()
@@ -1013,38 +1055,7 @@ impl ReaderView {
                 // `.lk-b` of the popover without a dictionary: 16 px at the sides.
                 .px(px(if none { 16. } else { 18. }))
                 .pb(px(6.))
-                .child(
-                    div()
-                        .font_family(crate::theme::ty::PROSE.family)
-                        .text_size(px(23.))
-                        .line_height(px(30.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(color(t.colors.ink))
-                        .child(headword),
-                )
-                .children(reading.entry.as_ref().map(|entry| {
-                    // The pronunciation, then the speak button; the button alone
-                    // if the entry has none. The 24 px button stands 2 px out of the 20 px
-                    // line above and below.
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(20.))
-                        .children(entry.pronunciation.clone().map(|p| drawer.pron(p)))
-                        .child(
-                            ui::say(t, "lookup-say", popover.speaking)
-                                .on_click(cx.listener(|view, _, _, cx| view.toggle_speech(cx))),
-                        )
-                        .children(speaking.clone().map(|text| {
-                            div()
-                                .debug_selector(|| "lookup-speaking".into())
-                                .text_size(px(11.5))
-                                .line_height(px(16.))
-                                .text_color(color(t.colors.ink_2))
-                                .child(text)
-                        }))
-                }))
+                .children(rows)
                 .children(from),
         )
     }

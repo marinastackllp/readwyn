@@ -1,3 +1,4 @@
+use super::mark::{mark_overhang_after, mark_row};
 use super::*;
 
 #[test]
@@ -354,4 +355,24 @@ fn the_wash_of_a_highlight_ends_before_the_label_after_it() {
     assert_eq!(mark_overhang_after(24, &labels), px(0.));
     assert_eq!(mark_overhang_after(23, &labels), px(1.));
     assert_eq!(mark_overhang_after(24, &[]), px(1.));
+}
+
+/// The boxes of a highlight of several rows meet on a pixel of the screen (`.quote mark`, 29 px
+/// in lines of 29 px): the app drew white stripes between the rows (2026-12-22). A box that is
+/// lower than its line stays in the middle of it (`.ctx mark`, 25 px in lines of 26 px).
+#[test]
+fn the_rows_of_a_highlight_meet_without_a_stripe() {
+    use crate::book::actions::{CONTEXT_MARK_HEIGHT, QUOTE_MARK_HEIGHT};
+    for scale in [1., 1.25, 1.5, 1.7, 2.] {
+        let line = px(29.);
+        let row = |n: f32| mark_row(px(10.3) + line * n, line, px(QUOTE_MARK_HEIGHT), scale);
+        for n in 0..6 {
+            let (above, below) = (row(n as f32), row(n as f32 + 1.));
+            assert_eq!(above.1, below.0, "row {n} at the scale {scale}");
+            let pixel = f32::from(above.1) * scale;
+            assert!((pixel - pixel.round()).abs() < 0.001, "{pixel}");
+        }
+    }
+    let (top, bottom) = mark_row(px(0.), px(26.), px(CONTEXT_MARK_HEIGHT), 2.);
+    assert_eq!((top, bottom), (px(0.5), px(25.5)));
 }
