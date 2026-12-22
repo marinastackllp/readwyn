@@ -78,12 +78,12 @@ The gate, `windows-clippy`, and the Linux journeys run at the same time as the m
    - Never run `dc-lease open`: only the owner opens the pool.
    - Treat the finding `land-check-macos-check-macos-not-run` as `macos-closed-macos-not-run`.
 3. Run `tools/repair detect` as a background task with the longest time limit (2 hours), and read its output when it ends. If the task message says "repair only", do not run it.
-4. If the task message or the owner gives an answer to an escalated finding, record it first ("The answer of the owner"). Run `tools/repair list`, and group the open findings by cause ("One cause, one repair"). Take the open findings in this order: a fault of data loss (a finding whose id holds `data-loss`, "A fault outside the task"), unstable tests of the gate, failed checks of `main` (`land-check`, the steps of the gate), failed tests and failed journeys, the inbox of the owner (`owner`). Within a group, take the finding with the highest `found` first.
+4. If the task message or the owner gives an answer to an escalated finding, record it first ("The answer of the owner"). Run `tools/repair list`, and group the open findings by cause ("One cause, one repair"). Leave out each finding of the list for later ("A fault outside the task"). Take the other open findings in this order: a fault of data loss (a finding whose id holds `data-loss`, "A fault outside the task"), unstable tests of the gate, failed checks of `main` (`land-check`, the steps of the gate), failed tests and failed journeys, the inbox of the owner (`owner`). Within a group, take the finding with the highest `found` first.
 5. The finding `macos-closed-macos-not-run` is no repair, and you never escalate it: write "macOS not run: the owner closed the macOS VM" in the report. The next run with an open pool confirms it. The same holds for each other `not-run` finding whose text says "the owner closed" (a journey or a step of the gate that a closed pool stopped), and for `land-check-macos-check-macos-not-run` if each landing that it lists has the reason "the owner closed the macOS VM": the landings stay in the window of 20 after the pool opens. Read the field `cause` of each other finding of the kind `not-run`. If `cause` is `repository` (a build that fails, a copy step that leaves a file, a fault of a tool of `tools/`), the finding is of the class "repair", except a finding of `co-change`: escalate it. If `cause` is `machine` (the time limit of a part, a VM that did not answer, a full disk, no lease), the finding is no repair: name it in the report under "The detectors that did not run", and if its `found` is 3 or more, escalate it: the machine needs the owner. The exceptions: escalate the finding `land-check-vm-does-not-answer-macos-not-run` at once, also with `found` 1, because 3 landings or more in a row did not reach the macOS VM, and only the owner repairs the machine. Escalate `macos-disk-full-macos-not-run` at once too: the cleanup ran to its end, and only the owner removes the largest folders that its output names. Escalate `host-disk-free-space-any` at once too: only the owner frees a disk that the cleanup left under the limit.
 6. For each other open finding, read the record and decide its class (below).
 7. For a finding of the class "escalate": run `tools/repair escalate ID --question "..." --option "..." --option "..."`. Do not repair it.
 8. For a finding of the class "repair": run `tools/repair start ID --branch repair/ID`, then start the repair subagent ("The subagents"). For a group, do this only for the finding of the group with the highest `found`, and give the ids and the commands of the other findings of the group to the repair subagent and to the review subagent. If `start` refuses, follow its message. Obey the limit of the starts ("The limits").
-9. When the repair subagent or the review subagent reports other faults, record each one at once ("A fault outside the task"). When the repair subagent reports a diff, start the review subagent. If the review finds a fault, send the findings to the repair subagent, and start a new review subagent after its fix. When a review passes, tell the repair subagent to land with `tools/land`.
+9. When the repair subagent or the review subagent reports other faults, record each one at once ("A fault outside the task"). When the repair subagent reports a diff, start the review subagent. If the review finds a fault, send the findings to the repair subagent, and start a new review subagent after its fix. If the repair subagent shows with a rule or an output that a fault of the review is no fault, give the new review subagent both texts, and it decides. When a review passes, tell the repair subagent to land with `tools/land`.
 10. When a repair ends, first release each lease of its subagents: `dc-lease release POOL --repo <worktree of the subagent>` for each pool of `dc-lease status` that names the worktree. The cleanup keeps a worktree that holds a lease handle.
 11. After the landing, run `tools/repair landed ID <landing commit>`: it also removes the worktrees of the repair and of its review. If the repair ends without a landing, run `tools/repair failed ID --why "..."`: the worktrees stay for the next attempt. Release the leases of each other finished subagent too. If `landed` prints lines `carried: X: run tools/repair answer X ...`, the landing carries the answer of the owner to X: run each printed command at once ("The answer of the owner").
 12. Write the report as the last message of the session ("The report").
@@ -129,16 +129,30 @@ Many findings can have one cause: on 2026-12-20, 147 of 152 findings of `macos-t
 
 ## A fault outside the task
 
-A repair subagent or a review subagent names each fault that its task does not cover in its report, under "Other faults" (the task texts say how). Record each one in the same run, as a finding of the inbox of the owner:
+A repair subagent or a review subagent names each fault that its task does not cover in its report, under "Other faults", in the lists "Repair" and "Later" (the task texts say how). Check the list of each fault yourself. A fault is of the list "Repair" only if one of these holds:
+
+- It can lose or change the data of a user or of a device.
+- A user of the app can meet it.
+- It lets a check, a review, or a landing pass that must fail.
+
+Each other fault is of the list "Later". Reason: on 2026-12-22, 38 of 41 open findings came from subagents, and most of them were about the tools of the repair run itself.
+
+Record each fault of the list "Repair" in the same run, as a finding of the inbox of the owner:
 
 1. Write the fault in free text to a new file `~/.local/state/readwyn-repair/inbox/<name>.txt`: what is wrong, the file and the line, the command or the steps that show it, the rule that it breaks, and the subagent that found it. `<name>` is a few words of lowercase letters, digits, and `-`. If the fault can lose or change the data of a user or of a device, `<name>` starts with `data-loss-`.
 2. Run `tools/repair detect --only owner`. It needs no tree and no lease, and it records the finding `owner-<name>-any`.
+
+Add each fault of the list "Later" as one line to `~/.local/state/readwyn-repair/later.md`: the date, what is wrong, and the file and the line. Write no line for a fault that the file names already. Start no repair for it. If the owner asks for the repair of a line, record it as a finding with the two steps above, and remove the line.
+
+An open finding of `owner` that a subagent wrote (its text names the subagent) and that is of the list "Later" by the three conditions gets no repair either. It stays open, and item 6 of the report names it with the reason "for later". A finding that the owner wrote is never "for later".
 
 The finding then follows "The classes" like each finding of `owner`. A finding of data loss comes first in the order of step 4.
 
 ## The subagents
 
-Start each repair and each review as a subagent with the model `claude-opus-5-5` and the effort `high`. Set both explicitly: a subagent otherwise takes the model of the orchestrator. With the `Agent` tool of Claude Code: `model: "opus"` and `effort: "high"`. With T3 Code: `delegate_task` with the model `claude-opus-5-5` and the effort `high`. If Opus 5.5 is not available, start no repair, and say so in the report.
+The orchestrator runs with the model `claude-fable-5-2`: the thread of the scheduled task has this setting in T3 Code.
+
+Start each repair and each review as a subagent with the model `claude-opus-5-6`. The effort is `medium` for the first attempt of a finding, and `high` for the second attempt and for each finding of data loss. Set both explicitly: a subagent otherwise takes the model of the orchestrator. With T3 Code: `delegate_task` with the model `claude-opus-5-6` and the effort. With the `Agent` tool of Claude Code: `model: "opus"` and the effort; the name `opus` means the newest Opus, so check that it is Opus 5.6. If Opus 5.6 is not available, start no repair, and say so in the report.
 
 - The task text of a repair subagent is the output of `tools/repair task repair ID`. Give it unchanged.
 - The task text of a review subagent is the output of `tools/repair task review ID`, and the branch and the head commit of the repair.
@@ -147,7 +161,7 @@ Start each repair and each review as a subagent with the model `claude-opus-5-5`
 ## The limits
 
 - At most 3 repairs at one time.
-- At most 10 repair starts (`tools/repair start`) in one run. A group of findings with one cause is one start. Item 6 of the report names each open finding that the run did not start, with the reason: the limit, or its group.
+- At most 10 repair starts (`tools/repair start`) in one run. A group of findings with one cause is one start. Item 6 of the report names each open finding that the run did not start, with the reason: the limit, its group, or "for later".
 - At most 2 attempts for one finding after the last answer of the owner. Then escalate it with what was tried. `tools/repair start` refuses a third attempt.
 - Never more than one repair for one record. `tools/repair start` refuses a finding that is `in repair`.
 - If the account reports a usage limit, start no new repair. Let the running repairs end, and write the report.
@@ -168,12 +182,12 @@ Start each repair and each review as a subagent with the model `claude-opus-5-5`
 
 The report is the last message of the session. It has:
 
-1. A table of each finding that this run found, changed, or left open: id, detector, system, state, and the landing commit or the question. `tools/repair list --all` gives the rows.
+1. A table of each finding that this run found, changed, or left open: id, detector, system, state, and the landing commit or the question. For each repair also: the effort, the number of reviews that failed, and the time from the start to the landing. `tools/repair list --all` gives the rows.
 2. The detectors that did not run, with the reason of each.
 3. The leases that `tools/repair detect` released, and the leases of the subagents that you released.
 4. What `tools/repair clean`, `landed`, `escalate`, and `answer` removed, each worktree that they kept and why, and the free space of the host.
 5. The questions for the owner: each escalated finding with its question and options, and each answer of the owner that the run recorded. A carried finding whose carrier X is open, in repair, or landed is no question: list it as "answered, carried by X (state of X)".
-6. Each open finding that the run did not start: its id and the reason ("The limits").
+6. Each open finding that the run did not start: its id and the reason ("The limits"). Then the number of lines of `later.md`, and each line that this run added.
 7. Each `kept` finding that `tools/repair detect` found again with the same fault ("found again, kept by the owner"): one line each, not a question.
 
 ## The schedule

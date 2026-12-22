@@ -27,12 +27,15 @@ The orchestrator gives you the branch `{branch}` and its head commit.
    - If the diff writes or deletes the data of a device or of the library of a user, prove from the code that no path writes or deletes outside what the rule allows (`docs/process.md`, "The data of the user"): name each write and each delete that the diff can reach, and the check that limits it.
 4. Run the command of the record again on the head commit: `{command}`. Start a command of a wrapper, `dc-lease`, or `cargo run -p ryn-journeys` as a background task. It must pass. For an unstable test, run it 5 times.
 5. If the orchestrator names other findings of the same cause (a group), run the command of at least 3 findings of the group on the head commit, from different crates if the group has them. Each must pass. If the group has fewer than 3 findings, run each one.
-6. Run `cargo fmt --all --check`, and `cargo clippy` and the tests of each crate that the diff changes.
+6. Do not run `cargo fmt`, `cargo clippy`, or all the tests of a crate: the repair subagent ran them, and `tools/land` runs the full set.
 
 {person_found}## Other faults
 
-If you find a fault that your task does not cover (another test, another feature, another file of `main`), do not fix it. Name it in your report under the heading "Other faults": what is wrong, the file and the line, the command or the steps that show it, and the rule that it breaks. Write "data loss" first if the fault can lose or change the data of a user or of a device. The orchestrator records each one as a finding.
+If you find a fault that your task does not cover (another test, another feature, another file of `main`), do not fix it, and do not search for more. Name it in your report under the heading "Other faults", in one of two lists:
+
+- **Repair**: the fault can lose or change the data of a user or of a device (write "data loss" first), a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give what is wrong, the file and the line, the command or the steps that show it, and the rule that it breaks. The orchestrator records each one as a finding.
+- **Later**: each other fault, for example a wrong comment, an unclear message of a tool, or a tool that stops when it could go on. Give one line: what is wrong, and the file and the line. The orchestrator writes it into the list for the owner. No repair starts for it.
 
 ## Report
 
-Start with one line: `REVIEW PASSED` or `REVIEW FAILED`. Then each fault that you found, with the file, the line, and the rule that it breaks; the result of the command of the record and of each finding of the group; the other faults; and each check with its real result. Release each lease of your worktree (`dc-lease release POOL --repo <your worktree>`) and remove your worktree with `git cow remove --warm <your worktree>` from the main checkout.
+Start with one line: `REVIEW PASSED` or `REVIEW FAILED`. A review fails only for a fault that you can show: a rule that the diff breaks, an input that fails, or a command that fails. A wish for another form is no fault. Then each fault that you found, with the file, the line, and the rule that it breaks; the result of the command of the record and of each finding of the group; the other faults; and each check with its real result. Release each lease of your worktree (`dc-lease release POOL --repo <your worktree>`) and remove your worktree with `git cow remove --warm <your worktree>` from the main checkout.
