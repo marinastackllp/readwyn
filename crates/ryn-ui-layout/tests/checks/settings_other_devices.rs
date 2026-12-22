@@ -645,6 +645,8 @@ fn sharing_paused_says_the_note_and_its_button_comes_after_the_port() {
     let nodes = tree(vcx);
     let server = group_id(&nodes, "Readwyn server");
     let share = ryn_text::text!("settings-devices-share-here");
+    // A small button (`SettingsMacsPaused.dc.html`, `.btn-sm`).
+    assert_eq!(f(bounds(vcx, "share-here").size.height), 28.);
     assert_eq!(
         names_in(&nodes, server, Role::Button),
         ["Network: 192.168.1.20", share]

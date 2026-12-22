@@ -184,6 +184,7 @@ impl SettingsWindow {
                     .items_center()
                     .child(
                         ui::button("share-here", Kind::Normal)
+                            .size(Size::Small)
                             .label(ryn_text::text!("settings-devices-share-here"))
                             .build(t)
                             .flex_none()
