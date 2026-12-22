@@ -309,7 +309,7 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
             // machine: the run fails, and its line names the build.
             if let Err(e) = build_linux(&run) {
                 let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
-                println!("{}", build_failure(&ids, &e));
+                println!("{}", build_failure(&ids, &e, &run));
                 return Ok(Verdict::Fail);
             }
             eprintln!("build: {:.0} s", begin.elapsed().as_secs_f64());
@@ -429,8 +429,9 @@ fn keep_home(
 }
 
 /// The FAIL line of a failed release build or package of a Linux run: `build: FAIL <ids> at
-/// step "the release build and the package": <error>`, then the other lines of the error.
-fn build_failure(ids: &[&str], error: &str) -> String {
+/// step "the release build and the package": <error>`, then the other lines of the error,
+/// and the line `record: <run>` (the run folder holds [`BUILD_ERROR`]).
+fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
     let mut lines = error.lines();
     let first = lines.next().unwrap_or("no error");
     let mut out = format!(
@@ -441,8 +442,13 @@ fn build_failure(ids: &[&str], error: &str) -> String {
         out.push_str("\n  ");
         out.push_str(line);
     }
+    out.push_str(&format!("\n  record: {}", run.display()));
     out
 }
+
+/// The file of the run folder of a Linux run with the whole standard error of the failed
+/// step of its build: the error of the FAIL line keeps only its last lines.
+pub const BUILD_ERROR: &str = "build-error.log";
 
 /// A new record folder of a run: `target/journeys/<seconds since 1970>-<process id>/<os>/`.
 /// The process id keeps apart two runs that start in the same second: each has its own
@@ -551,18 +557,20 @@ fn call(
     limit: Duration,
     what: &str,
 ) -> Result<Vec<u8>> {
-    call_under(None, command, input, limit, what)
+    call_under(None, command, input, limit, what, None)
 }
 
 /// [`call`] of a command under the lease of a pool: `lease` is the program `dc-lease` and the
 /// pool (`dc-lease run`, or a wrapper that passes its status through). A close of the pool
-/// (`ryn_land::lease::closed_after`) gives [`closed_note`].
+/// (`ryn_land::lease::closed_after`) gives [`closed_note`]. With `keep`, a command that
+/// fails also writes its whole standard error into that file.
 fn call_under(
     lease: Option<(&str, &str)>,
     command: &mut Command,
     input: Option<&[u8]>,
     limit: Duration,
     what: &str,
+    keep: Option<&Path>,
 ) -> Result<Vec<u8>> {
     match run_child(command, input, limit) {
         Ok(done) if done.status.success() => Ok(done.stdout),
@@ -576,6 +584,11 @@ fn call_under(
         }
         Ok(done) => {
             let stderr = String::from_utf8_lossy(&done.stderr);
+            if let Some(file) = keep
+                && let Err(e) = std::fs::write(file, format!("{what}: {}\n{stderr}", done.status))
+            {
+                eprintln!("{}: {e}", file.display());
+            }
             let tail: Vec<&str> = stderr.lines().rev().take(20).collect();
             let tail: Vec<&str> = tail.into_iter().rev().collect();
             Err(format!("{what}: {}\n{}", done.status, tail.join("\n")))
@@ -603,9 +616,11 @@ const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
 /// Builds the release binaries in a work container (`tools/readwyn-linux box cargo`, which
 /// sends the tree first), stages the content of the deb there, and copies the archive of
-/// that content and the guest into `run/bin` under the lease of the work container.
+/// that content and the guest into `run/bin` under the lease of the work container. A
+/// failed step writes its whole standard error into [`BUILD_ERROR`] of `run`.
 fn build_linux(run: &Path) -> Result<()> {
     let repo = repo();
+    let keep = run.join(BUILD_ERROR);
     for (package, binary) in APP_BUILDS.iter().chain(&GUEST_PROGRAMS) {
         let mut cargo = Command::new(repo.join("tools/readwyn-linux"));
         cargo.args([
@@ -624,6 +639,7 @@ fn build_linux(run: &Path) -> Result<()> {
             None,
             BUILD_LIMIT,
             &format!("the build of {binary}"),
+            Some(&keep),
         )?;
     }
     let cargo_toml = std::fs::read_to_string(repo.join("crates/ryn-app/Cargo.toml"))
@@ -655,6 +671,7 @@ fn build_linux(run: &Path) -> Result<()> {
         None,
         BUILD_LIMIT,
         "the stage of the deb content",
+        Some(&keep),
     )?;
     Ok(())
 }

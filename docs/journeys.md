@@ -306,7 +306,7 @@ Each run writes `target/journeys/<run>/<os>/<id>[-<build>][-<fault>][-<language>
 
 - Always: `steps.md`, one row for each step with its result and its time. The row of a step with checks shows what each check read.
 - At a failure or a run that did not run, the whole record of the guest: `tree.txt` (the tree at the failure, or the last tree if the app ended), `screen.png`, `app.log` (and `app-2.log` for the second start), `cli-host.log`, `settings.json`, `cli.txt` (each call of `readwyn-cli` and its answer), `files.txt` (the checks of the files), the crash reports of the app folder, `guest.err`, and `outcome.txt`.
-- `target/journeys/<run>/linux/bin/` holds the archive of the deb content and the guest of a Linux run.
+- `target/journeys/<run>/linux/` holds `bin/` (the archive of the deb content and the guest) and, after a failed build, `build-error.log` (its whole error).
 
 ## Planted faults
 

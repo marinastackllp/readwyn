@@ -162,7 +162,10 @@ pub fn owner(context: &Context) -> Outcome {
 /// The detector `landings`: the log of the landings of the last 7 days. A test that failed
 /// in the gates of two branches or more is a finding of the kind `unstable`, and so are the
 /// landings whose journey passed only at its second run (`ryn_land::journey::SECOND_RUN`):
-/// one finding, `journey-gate`, with a line for each.
+/// one finding, `journey-gate`, with a line for each. For a finding with a landing that the
+/// checked commit holds ([`landing_of`]), it counts only the lines whose checked merge holds
+/// the landing and is not the landing ([`after_landing`]); with no such line yet, it gives no
+/// verdict on that finding.
 pub fn landings(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let path = context.state.join("landings.log");
@@ -176,9 +179,53 @@ pub fn landings(context: &Context) -> Outcome {
                 .is_ok_and(|t| t >= since)
         })
         .collect();
+    let command = format!("read {}", path.display());
+    let all: Vec<&parse::Landing> = lines.iter().collect();
+    let mut found = landings_found(&all, &command);
+    let mut no_verdict = Vec::new();
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
+    let tips: Vec<&str> = lines.iter().map(|l| l.tip.as_str()).collect();
+    for finding in store.all().unwrap_or_default() {
+        if finding.detector != "landings" || finding.system != "linux" {
+            continue;
+        }
+        let Some(landing) = landing_of(&context.tree, &finding, &context.commit) else {
+            continue;
+        };
+        found.retain(|seen| seen.name != finding.name);
+        let tips = after_landing(&context.tree, landing, &tips);
+        let after: Vec<&parse::Landing> = lines
+            .iter()
+            .filter(|l| tips.contains(l.tip.as_str()))
+            .collect();
+        if after.is_empty() {
+            let line = no_verdict_line("landings linux", &finding.name, landing);
+            outcome.lines.push(line);
+            no_verdict.push(finding.name.clone());
+            continue;
+        }
+        found.extend(
+            landings_found(&after, &command)
+                .into_iter()
+                .filter(|seen| seen.name == finding.name),
+        );
+    }
+    outcome.found.extend(found);
+    outcome
+        .passed
+        .push(Pass::except("landings", "linux", no_verdict));
+    outcome.ran("landings", "any", 0);
+    outcome
+}
+
+/// The findings of the detector `landings` in the lines `lines` of the log of the landings.
+fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> {
+    let mut found = Vec::new();
     let mut branches_of: std::collections::BTreeMap<&str, Vec<&parse::Landing>> =
         Default::default();
-    for landing in &lines {
+    for landing in lines {
         for test in &landing.failed_tests {
             let of = branches_of.entry(test.as_str()).or_default();
             if !of.iter().any(|l| l.branch == landing.branch) {
@@ -186,7 +233,6 @@ pub fn landings(context: &Context) -> Outcome {
             }
         }
     }
-    let command = format!("read {}", path.display());
     for (test, landings) in branches_of {
         if landings.len() < LANDING_BRANCHES {
             continue;
@@ -195,8 +241,8 @@ pub fn landings(context: &Context) -> Outcome {
             .iter()
             .map(|l| format!("{} {} {}: failed in the gate", l.time, l.branch, l.tip))
             .collect();
-        outcome.found.push(
-            Observation::new("landings", Kind::Unstable, "linux", test, &command)
+        found.push(
+            Observation::new("landings", Kind::Unstable, "linux", test, command)
                 .with_output(output),
         );
     }
@@ -208,14 +254,58 @@ pub fn landings(context: &Context) -> Outcome {
         .collect();
     if !late.is_empty() {
         let name = format!("journey-{}", ryn_land::journey::JOURNEY);
-        outcome.found.push(
-            Observation::new("landings", Kind::Unstable, "linux", &name, &command)
-                .with_output(late),
+        found.push(
+            Observation::new("landings", Kind::Unstable, "linux", &name, command).with_output(late),
         );
     }
-    outcome.passed.push(Pass::all("landings", "linux"));
-    outcome.ran("landings", "any", 0);
-    outcome
+    found
+}
+
+/// The landing commit of `finding` if it is `landed` or `confirmed` and the commit `head` of
+/// the window holds it (in `tree`). A detector that judges a window over the past
+/// (`landings`, and the macOS check, the VM, and the journey of `land-check`) counts only
+/// what came after it: the landings before it hold the fault that the landing fixed, and a
+/// landed repair fails only if its fault comes back after the landing
+/// (`.claude/skills/repair/SKILL.md`, "The detectors"). If `head` does not hold the landing
+/// (git does not know it, or it is not on `main`), the fix never reached the landings of the
+/// window: the detector counts the whole window.
+fn landing_of<'a>(
+    tree: &Path,
+    finding: &'a crate::finding::Finding,
+    head: &str,
+) -> Option<&'a str> {
+    let after_fix = matches!(
+        finding.state,
+        crate::finding::State::Landed | crate::finding::State::Confirmed
+    );
+    finding
+        .landing
+        .as_deref()
+        .filter(|landing| after_fix && holds(tree, landing, head))
+}
+
+/// True if the commit `new` holds the commit `old` in the repository `tree`.
+fn holds(tree: &Path, old: &str, new: &str) -> bool {
+    crate::detect::git(tree, &["merge-base", "--is-ancestor", old, new]).is_ok()
+}
+
+/// The commits of `commits` that hold the commit `landing` and are not `landing` itself.
+/// A commit that git in `tree` does not know is not one of them.
+fn after_landing<'a>(tree: &Path, landing: &str, commits: &[&'a str]) -> BTreeSet<&'a str> {
+    commits
+        .iter()
+        .copied()
+        .filter(|commit| holds(tree, landing, commit) && !holds(tree, commit, landing))
+        .collect()
+}
+
+/// The line of a detector `what` that gives no verdict on the name `name`: no landing came
+/// after the landing commit of its finding yet.
+fn no_verdict_line(what: &str, name: &str, landing: &str) -> String {
+    format!(
+        "{what}: no verdict on {name}: no landing after its landing {} yet",
+        short(landing)
+    )
 }
 
 /// The range of the last `LAND_CHECK_COMMITS` landings of `origin/main` in `tree`. A younger
@@ -237,7 +327,10 @@ fn land_check_range(tree: &Path) -> String {
 
 /// The detector `land-check`: `tools/land check` of the last 20 commits of `main`. A commit
 /// without a good record is a finding. Three landings or more without a macOS check are a
-/// finding of the kind `not-run`.
+/// finding of the kind `not-run`, and so are three without the journey, and three in a row
+/// whose macOS VM did not answer. For each of these three findings with a landing that
+/// `origin/main` holds ([`landing_of`]), it counts only the landings after the landing
+/// ([`window_after`]); with none yet, it gives no verdict on that finding.
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let range = land_check_range(&context.tree);
@@ -267,83 +360,146 @@ pub fn land_check(context: &Context) -> Outcome {
         );
     }
     outcome.passed.push(Pass::all("land-check", "any"));
-    // The landings whose macOS check did not run: the log of the landings
-    // (`landings.log`) gives the reason of each.
-    let unchecked: Vec<String> = ended
-        .text
-        .lines()
-        .filter(|l| l.starts_with("macOS not checked: "))
-        .map(str::to_owned)
-        .collect();
-    if let Some(vm) = vm_finding(&parse::vm_not_answering(&ended.text), &command) {
-        outcome.found.push(vm);
-    } else {
-        outcome.passed.push(Pass::these(
-            "land-check",
-            "macos",
-            vec!["vm-does-not-answer".into()],
-        ));
-    }
-    if unchecked.len() >= LANDINGS_WITHOUT_MACOS {
-        let mut output = vec![format!(
-            "{} of the last {LAND_CHECK_COMMITS} landings have no macOS check; the reasons are in {}",
-            unchecked.len(),
-            context.state.join("landings.log").display()
-        )];
-        output.extend(unchecked);
-        outcome.found.push(
-            Observation::not_run(
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
+    // The window of the finding `name` of `system`: the output, or its landings after the
+    // landing of the finding. None: no verdict.
+    let mut window = |system: &str, name: &str| -> Option<(String, String)> {
+        let id = crate::finding::id_of("land-check", name, system, Kind::NotRun);
+        let finding = store.get(&id).ok().flatten();
+        let cut = |f| landing_of(&context.tree, f, "origin/main");
+        let Some(landing) = finding.as_ref().and_then(cut) else {
+            let what = format!("of the last {LAND_CHECK_COMMITS} landings");
+            return Some((ended.text.clone(), what));
+        };
+        match window_after(&context.tree, &ended.text, landing) {
+            Some(text) => Some((text, format!("of the landings after {}", short(landing)))),
+            None => {
+                let line = no_verdict_line(&format!("land-check {system}"), name, landing);
+                outcome.lines.push(line);
+                None
+            }
+        }
+    };
+    let macos = window("macos", "macos-check");
+    let vm = window("macos", "vm-does-not-answer");
+    let journey = window("linux", "journey-check");
+    if let Some((text, _)) = vm {
+        if let Some(vm) = vm_finding(&parse::vm_not_answering(&text), &command) {
+            outcome.found.push(vm);
+        } else {
+            outcome.passed.push(Pass::these(
                 "land-check",
                 "macos",
-                "macos-check",
-                &command,
-                &Why::machine("landings without a macOS check"),
-            )
-            .with_output(output),
-        );
-    } else {
-        outcome.passed.push(Pass::these(
-            "land-check",
-            "macos",
-            vec!["macos-check".into()],
-        ));
+                vec!["vm-does-not-answer".into()],
+            ));
+        }
+    }
+    // The landings whose macOS check did not run: the log of the landings
+    // (`landings.log`) gives the reason of each.
+    if let Some((text, what)) = macos {
+        let unchecked: Vec<String> = text
+            .lines()
+            .filter(|l| l.starts_with("macOS not checked: "))
+            .map(str::to_owned)
+            .collect();
+        if unchecked.len() >= LANDINGS_WITHOUT_MACOS {
+            let mut output = vec![format!(
+                "{} {what} have no macOS check; the reasons are in {}",
+                unchecked.len(),
+                context.state.join("landings.log").display()
+            )];
+            output.extend(unchecked);
+            outcome.found.push(
+                Observation::not_run(
+                    "land-check",
+                    "macos",
+                    "macos-check",
+                    &command,
+                    &Why::machine("landings without a macOS check"),
+                )
+                .with_output(output),
+            );
+        } else {
+            outcome.passed.push(Pass::these(
+                "land-check",
+                "macos",
+                vec!["macos-check".into()],
+            ));
+        }
     }
     // The landings whose journey did not run (`tools/land`, the step `journey`): each run
     // of the detector `journeys-linux` runs the journey `gate` on the head of `main`, and 3
     // landings or more without it are a finding.
-    let journey_unchecked: Vec<String> = ended
-        .text
-        .lines()
-        .filter(|l| l.starts_with("journey not checked: "))
-        .map(str::to_owned)
-        .collect();
-    if journey_unchecked.len() >= LANDINGS_WITHOUT_JOURNEY {
-        let mut output = vec![format!(
-            "{} of the last {LAND_CHECK_COMMITS} landings have no journey {}; the reasons are in {}",
-            journey_unchecked.len(),
-            ryn_land::journey::JOURNEY,
-            context.state.join("landings.log").display()
-        )];
-        output.extend(journey_unchecked);
-        outcome.found.push(
-            Observation::not_run(
+    if let Some((text, what)) = journey {
+        let journey_unchecked: Vec<String> = text
+            .lines()
+            .filter(|l| l.starts_with("journey not checked: "))
+            .map(str::to_owned)
+            .collect();
+        if journey_unchecked.len() >= LANDINGS_WITHOUT_JOURNEY {
+            let mut output = vec![format!(
+                "{} {what} have no journey {}; the reasons are in {}",
+                journey_unchecked.len(),
+                ryn_land::journey::JOURNEY,
+                context.state.join("landings.log").display()
+            )];
+            output.extend(journey_unchecked);
+            outcome.found.push(
+                Observation::not_run(
+                    "land-check",
+                    "linux",
+                    "journey-check",
+                    &command,
+                    &Why::machine("landings without a journey"),
+                )
+                .with_output(output),
+            );
+        } else {
+            outcome.passed.push(Pass::these(
                 "land-check",
                 "linux",
-                "journey-check",
-                &command,
-                &Why::machine("landings without a journey"),
-            )
-            .with_output(output),
-        );
-    } else {
-        outcome.passed.push(Pass::these(
-            "land-check",
-            "linux",
-            vec!["journey-check".into()],
-        ));
+                vec!["journey-check".into()],
+            ));
+        }
     }
     outcome.ran("land-check", "any", ended.seconds);
     outcome
+}
+
+/// The output of `tools/land check` with only the lines of the landings after the commit
+/// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
+/// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
+/// after it yet.
+fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
+    let commit_of = |line: &str| -> Option<String> {
+        let rest = line
+            .strip_prefix("macOS not checked: ")
+            .or_else(|| line.strip_prefix("journey not checked: "))
+            .unwrap_or(line);
+        let (commit, _) = rest.split_once(' ')?;
+        let hex = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
+        hex.then(|| commit.to_owned())
+    };
+    let landed: Vec<String> = text
+        .lines()
+        .filter(|l| {
+            l.split_once(' ')
+                .is_some_and(|(_, rest)| rest.starts_with("landed"))
+        })
+        .filter_map(commit_of)
+        .collect();
+    let landed: Vec<&str> = landed.iter().map(String::as_str).collect();
+    let after = after_landing(tree, landing, &landed);
+    if after.is_empty() {
+        return None;
+    }
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| commit_of(l).is_some_and(|c| after.contains(c.as_str())))
+        .collect();
+    Some(lines.join("\n"))
 }
 
 /// The detector `co-change`: the share of wide commits (`docs/process.md`, "The repair
