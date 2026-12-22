@@ -8356,6 +8356,7 @@ dependencies = [
  "hex",
  "rusqlite",
  "ryn-api",
+ "ryn-hash",
  "ryn-parse",
  "ryn-search",
  "ryn-store",

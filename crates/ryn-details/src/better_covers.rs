@@ -168,7 +168,7 @@ pub(crate) fn keep_found(cache_root: &Path, bytes: &[u8], extension: &str) -> Ap
     crate::config::make_folders(&folder, 1)?;
     ryn_api::fs_temp::sweep(&folder);
     let path = folder.join(format!("{}.{extension}", ryn_hash::sha256_hex(bytes)));
-    if !path.is_file() {
+    if !ryn_api::fs_temp::holds(&path, bytes) {
         ryn_api::fs_temp::replace(&path, bytes).map_err(|e| io_error(&path, e))?;
     }
     Ok(path)
@@ -651,3 +651,7 @@ impl dyn DetailsHost + '_ {
 #[cfg(test)]
 #[path = "better_covers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "better_covers_damaged_found_cover_tests.rs"]
+mod damaged_found_cover_tests;

@@ -9,7 +9,7 @@
 //! app and its background server write at the same time).
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -108,6 +108,26 @@ pub fn sweep(dir: &Path) -> usize {
         }
     }
     removed
+}
+
+/// True if the file `path` is a regular file, not a link, that holds `contents`. A file that
+/// does not read holds nothing. A file whose name gives its content (a hash) needs no write
+/// if this is true. If it is false, a [`replace`] with `contents` loses no content.
+pub fn holds(path: &Path, contents: &[u8]) -> bool {
+    let read = || -> io::Result<bool> {
+        let mut options = crate::fs_open::no_follow();
+        options.read(true);
+        let file = crate::fs_open::open(&options, path)?;
+        let metadata = file.metadata()?;
+        let length = contents.len() as u64;
+        if !metadata.is_file() || metadata.len() != length {
+            return Ok(false);
+        }
+        let mut held = Vec::with_capacity(contents.len());
+        file.take(length).read_to_end(&mut held)?;
+        Ok(held == contents)
+    };
+    read().unwrap_or(false)
 }
 
 /// Replaces the file `path` with `contents` in one step: a temporary file beside it, its
@@ -385,3 +405,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fs_temp_remove_folder_tests.rs"]
 mod remove_folder_tests;
+
+#[cfg(test)]
+#[path = "fs_temp_holds_tests.rs"]
+mod holds_tests;

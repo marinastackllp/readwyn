@@ -149,7 +149,7 @@ To add a crate, add its row. To add or remove a dependency on a crate of the wor
 | `ryn-speech` | Speaks a looked-up term aloud: how it sounds. | `ryn-api` | – |
 | `ryn-spines` | The books of the 3D library as a library keeps them: their list with the genre and the spine colour of each book, their spine images, and the cover of a book that the user takes out. | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-library3d`, `ryn-store`, `ryn-text` | – |
 | `ryn-stats` | The reading stats and the year in review: the figures of a range and the cards of a year, counted from the sessions that `ryn-reading` records and `ryn-store` keeps. | `ryn-api`, `ryn-covers`, `ryn-host`, `ryn-library3d`, `ryn-store` | `ryn-test-rules` |
-| `ryn-store` | Library storage. | `ryn-api`, `ryn-parse`, `ryn-search` | `ryn-store`, `ryn-test-rules` |
+| `ryn-store` | Library storage. | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-search` | `ryn-store`, `ryn-test-rules` |
 | `ryn-sync` | Reading-service sync. | `ryn-api`, `ryn-http`, `ryn-parse` | `ryn-test-rules` |
 | `ryn-sync-services` | The sync of the libraries with the reading services, and its state: the developer keys and the accounts in the secret store, the copies of the shelves, and the import of a Goodreads export (`ryn-sync` is the protocol of the services and stores nothing). | `ryn-api`, `ryn-host`, `ryn-http`, `ryn-match`, `ryn-secrets`, `ryn-store`, `ryn-sync`, `ryn-text` | – |
 | `ryn-test-rules` | The rules of a test that the gate can trust: no check that ran nothing (`docs/build-and-test.md`, "Checks that ran nothing"), and a time budget that the load of the machine does not move ("Tests with a time budget"). | – | – |
