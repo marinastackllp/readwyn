@@ -591,6 +591,7 @@ These files of the app folder have no section of their own.
   settings.lock                    # the lock of each change of settings.json (Settings::update)
   config.json                      # the local configuration that the user edits: goodreads_key, goodreads_secret, google_books_api_key; a developer key that the user saves in the app goes to the secret store and wins
   fonts/                           # the fonts that the user added to the reader
+  Upgrade Backups/                 # the libraries of an early test build before their upgrade (ryn_store::upgrade)
 ```
 
 - The doc comments of `AppConfig`, `Settings`, `Settings::load`, and `Settings::update` (`crates/ryn-host/src/config.rs`) give the rules of `config.json` and of `settings.json`: no token in `config.json`, the lock `settings.lock`, a key or a value of a newer version, and a file that does not parse. The module doc of `crates/ryn-host/src/kept_json.rs` gives the same rule for the other JSON files of the app folder, and the doc comment of `ryn_api::ListenAddress` gives an address of `server.json` of a newer version.
@@ -599,7 +600,7 @@ These files of the app folder have no section of their own.
 
 ## Backup guidance for end users
 
-This section is guidance for end users who want to back up their libraries. The app does not run, schedule, or check backups.
+The app does not run, schedule, or check backups.
 
 - Back up the data folder of each library.
 - Back up `~/Library/Application Support/readwyn/My Words/`. It holds My Words, which belongs to the app and to no library.

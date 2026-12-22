@@ -426,6 +426,7 @@ impl Core {
         // A sync to an e-reader that stopped in the middle goes back before the app reads
         // the e-reader (`docs/devices/kindle.md`, "A sync that stops").
         device_sync::finish_stopped_writes_at_start(&paths);
+        ryn_host::settings_upgrade::upgrade_settings(&paths);
         let device = config::device_id(&paths)?;
         let owner = config::owner_id(&paths)?;
         let registry = Registry::load(&paths)?;
@@ -645,13 +646,16 @@ impl Core {
                 pause(id);
             }
         }
-        let mut store = Store::open(
-            &info.data_folder,
-            &self.paths.cache_file(id),
-            self.services.clock.clone(),
-            &self.owner,
-        )
-        .map_err(|e| self.refine_store_error(id, &info.data_folder, store_error(e)))?;
+        let mut store = ryn_host::store::upgrade(&self.paths, id, &info.data_folder)
+            .and_then(|()| {
+                Store::open(
+                    &info.data_folder,
+                    &self.paths.cache_file(id),
+                    self.services.clock.clone(),
+                    &self.owner,
+                )
+            })
+            .map_err(|e| self.refine_store_error(id, &info.data_folder, store_error(e)))?;
         // The open made the cache root if it was missing.
         self.cache_root_seen
             .store(true, std::sync::atomic::Ordering::Relaxed);
