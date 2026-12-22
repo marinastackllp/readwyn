@@ -45,7 +45,7 @@ fn keys_map_symbols_to_their_key_names() {
     let action = parse("key", &json!({"keys": "ctrl+, Tab shift+Tab Return"})).unwrap();
     assert_eq!(
         script(&action),
-        "xdotool sleep 0.3 keydown ctrl sleep 0.1 key comma sleep 0.1 keyup ctrl sleep 0.3 sleep 0.08 key Tab sleep 0.08 sleep 0.3 keydown shift sleep 0.1 key Tab sleep 0.1 keyup shift sleep 0.3 sleep 0.08 key Return sleep 0.08"
+        "xdotool key ctrl+comma sleep 0.08 key Tab sleep 0.08 key shift+Tab sleep 0.08 key Return sleep 0.08"
     );
 }
 
@@ -60,7 +60,7 @@ fn typed_text_is_quoted_for_the_shell() {
     let action = parse("type", &json!({"text": "it's $home"})).unwrap();
     assert_eq!(
         script(&action),
-        r#"xdotool type --delay 40 -- 'it'\''s '; xdotool sleep 0.3 keydown shift sleep 0.1 key 4 sleep 0.1 keyup shift sleep 0.3; xdotool type --delay 40 -- home"#
+        r"xdotool type --delay 40 -- 'it'\''s $home'"
     );
 }
 
@@ -112,17 +112,12 @@ fn an_unknown_tool_is_no_action() {
     assert!(parse("shell", &json!({})).is_err());
 }
 
+/// A pause around Shift would hide a key that takes the Shift of a later moment
+/// (`vendor/gpui/READWYN.md`, "The change: the state of a key on X11").
 #[test]
-fn a_typed_capital_or_shifted_symbol_holds_shift_as_a_person_does() {
-    // Readwyn on X11 loses a Shift that goes down and up within the same moment
-    // (`HOLD` and `PAUSE` of `input.rs`).
+fn a_typed_capital_has_no_pause_around_its_shift() {
     let action = parse("type", &json!({"text": "Hi: A"})).unwrap();
-    assert_eq!(
-        script(&action),
-        "xdotool sleep 0.3 keydown shift sleep 0.1 key h sleep 0.1 keyup shift sleep 0.3; xdotool type --delay 40 -- i; \
-         xdotool sleep 0.3 keydown shift sleep 0.1 key semicolon sleep 0.1 keyup shift sleep 0.3; \
-         xdotool type --delay 40 -- ' '; xdotool sleep 0.3 keydown shift sleep 0.1 key a sleep 0.1 keyup shift sleep 0.3"
-    );
+    assert_eq!(script(&action), "xdotool type --delay 40 -- 'Hi: A'");
 }
 
 #[test]

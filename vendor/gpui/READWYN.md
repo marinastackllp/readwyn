@@ -533,6 +533,19 @@ The changed file: `src/window.rs`.
 
 The changed file: `src/window.rs`.
 
+## The change: the state of a key on X11
+
+On X11, GPUI sends each key to the input method (IBus, over XIM), and the input method gives it back. GPUI 0.2.2 took the character of the key from the keyboard state of the client, which each `XkbStateNotify` changes at once. In a GNOME session of a VM that draws the window with its CPU, a key came back 200 ms after GPUI sent it (the median, at most 916 ms). A Shift that went down in that time made capitals of the letters before it, and a Shift that went up made small letters of the capitals: "Pip imagines his parents from their tombstones. Funny or sad?" came out as "pip imagines his parents from thEIR TOMbstones. funny or SAd/" (a newcomer test, 2026-12-22).
+
+A key event of X11 carries its own state: the effective modifiers and locks in its low byte, and the effective layout in bits 13 and 14. The input method gives this state back with the key.
+
+- `keystroke_of_event` (`src/platform/linux/x11/event.rs`) makes a new XKB state from the state of the event and the keymap of the client. The character, the symbol for the compose table, and the key of a shortcut come from that state, for a press and for a release.
+- The state of the client changes only with `XkbStateNotify` (and with a new keymap). `update_key` for each key is gone: the X server already sends the result of each key.
+
+The changed files: `src/platform/linux/x11/event.rs` (with the tests `readwyn_late_key_tests`: Shift, Caps Lock, Num Lock, AltGr, two layouts, dead keys, and shortcuts) and `src/platform/linux/x11/client.rs`.
+
+To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_late_key`. They need the keymaps of `xkb-data`, which `libxkbcommon0` installs.
+
 ## The change: an image on the clipboard of Linux
 
 GPUI 0.2.2 wrote only the text of a clipboard item on Linux, also for an item of an image. "Copy image" of year in review puts a PNG on the clipboard (`docs/reading/stats.md`, "The image").
