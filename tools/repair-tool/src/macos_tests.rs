@@ -776,6 +776,40 @@ ryn-repair: status 101
     );
 }
 
+/// The second review of the same repair: a part of a child test process joined the whole
+/// line `FAILED` of the parent (form A: the start of the result line of the child; form B: the
+/// `ok` of the child, after an ignored line of the parent that took the name of the child), so
+/// the run did not find `ryn_convert a::q` again. The binary gets no pass, and the finding
+/// stays `open`.
+#[test]
+fn a_test_that_fails_after_a_part_of_a_child_stays_open() {
+    let q = "ryn_convert a::q";
+    let form_a = format!(
+        "{CHILD_START}test a::c ... ok\n\ntest result: test a::q ... FAILED\n\
+         ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\ntest a::c ... ok\n\n\
+         failures:\n    a::q\n\n\
+         test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\
+         ryn-repair: status 101\n"
+    );
+    let form_b = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
+         running 4 tests\ntest a::first ... ok\n\nrunning 1 test\n\
+         test a::i ... ignoredtest a::c ... \noktest a::q ... FAILED\n\n\
+         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n\
+         test a::c ... ok\n\nfailures:\n    a::q\n\n\
+         test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out\n\
+         ryn-repair: status 101\n"
+        .to_owned();
+    let packages = ["ryn-convert", "ryn-pdf-eval"];
+    for log in [form_a, form_b] {
+        let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[q], &[], &log, 101);
+        assert!(tally.confirmed.is_empty(), "{:?}: {log}", tally.confirmed);
+        assert_eq!(
+            store.need(&id(q)).expect("record").state,
+            crate::finding::State::Open
+        );
+    }
+}
+
 #[test]
 fn a_script_with_single_quotes_runs_unchanged_under_the_watchdog() {
     // `ryn_land::macos::build_script` has single quotes.

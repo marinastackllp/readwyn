@@ -262,7 +262,8 @@ error: test failed, to rerun pass `-p ryn-convert --lib`
 "
     );
     assert!(ended_binaries(&crashed).is_empty());
-    // The parent ends after the child: its own result line is last, and it counts each test.
+    // The parent ends after the child: also then the run gives no pass, because the second
+    // line `running` shows a child, whose parts can join the lines of the parent.
     let whole = format!(
         "{CHILD_START}\
 test a::child ... ok
@@ -275,7 +276,120 @@ test a::third ... ok
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
 "
     );
-    assert_eq!(ended_binaries(&whole), ["ryn_convert"]);
+    assert!(ended_binaries(&whole).is_empty());
+}
+
+/// The start of a run of `ryn_convert` of 3 tests, without a child.
+const RUN_START: &str = "\
+     Running unittests src/lib.rs (/Users/admin/t/target/repair-tests/debug/deps/ryn_convert-0123abcd)
+
+running 3 tests
+test a::first ... ok
+";
+
+/// The end of a run of 3 tests in which `a::q` failed.
+const FAILED_END: &str = "
+failures:
+    a::q
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
+";
+
+/// The second review of the repair of the owner finding
+/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: in each of these
+/// forms, a part of a child joins the line `FAILED` of the parent, `failed_tests` does not
+/// name `ryn_convert a::q`, and the run must give no pass.
+#[test]
+fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
+    let forms = [
+        (
+            "A: the start of the result line of a child",
+            format!(
+                "{RUN_START}\nrunning 1 test\ntest a::c ... ok\n\ntest result: test a::q ... FAILED\n\
+                 ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\ntest a::c ... ok\n{FAILED_END}"
+            ),
+        ),
+        (
+            "E: the result line of a child up to its ok",
+            format!(
+                "{RUN_START}\nrunning 1 test\ntest a::c ... ok\n\ntest result: oktest a::q ... FAILED\n\
+                 . 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\ntest a::c ... ok\n{FAILED_END}"
+            ),
+        ),
+        (
+            "B: an ignored line joins a name of a child, and the ok of the child the line FAILED",
+            "     Running unittests src/lib.rs (target/debug/deps/ryn_convert-0123abcd)\n\n\
+             running 4 tests\ntest a::first ... ok\n\nrunning 1 test\n\
+             test a::i ... ignoredtest a::c ... \noktest a::q ... FAILED\n\n\
+             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n\
+             test a::c ... ok\n\nfailures:\n    a::q\n\n\
+             test result: FAILED. 2 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out\n"
+                .to_owned(),
+        ),
+        (
+            "a part of a line of a child that is no test process",
+            format!("{RUN_START}progress 50%test a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "a carriage return before the line",
+            format!("{RUN_START}x\rtest a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "a child with 0 filtered out and the count of the parent, then a crash",
+            format!(
+                "{RUN_START}\nrunning 1 test\ntest a::c ... ok\ntest a::d ... ok\ntest a::e ... ok\n\n\
+                 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n\
+                 thread 'a::deep' has overflowed its stack\nfatal runtime error: stack overflow, aborting\n"
+            ),
+        ),
+    ];
+    for (form, log) in &forms {
+        assert!(
+            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            "{form}: {:?}",
+            failed_tests(log)
+        );
+        assert!(ended_binaries(log).is_empty(), "{form}");
+    }
+}
+
+/// Whole runs whose test lines explain each count of the result line give a pass, also with a
+/// failed test (`failed_tests` names it), a reason of an ignored test, a test that should
+/// panic, a doc test, CRLF lines, and no test.
+#[test]
+fn a_run_whose_lines_explain_its_counts_ended() {
+    let runs = [
+        format!("{RUN_START}test a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}"),
+        format!(
+            "{RUN_START}test a::i ... ignored, APFS finds a name\ntest a::of_the_test - should panic ... ok\n\
+             test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n"
+        ),
+        format!(
+            "{RUN_START}test a::b ... ok\ntest a::c ... ok\n\
+             test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+        )
+        .replace('\n', "\r\n"),
+        "   Doc-tests ryn_convert\n\nrunning 2 tests\n\
+         test crates/x/src/lib.rs - f (line 3) ... ok\n\
+         test crates/x/src/lib.rs - g (line 9) - compile fail ... ok\n\n\
+         test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+            .to_owned(),
+        "     Running unittests src/lib.rs (target/debug/deps/ryn_convert-0123abcd)\n\n\
+         running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+            .to_owned(),
+    ];
+    for log in &runs {
+        let ended = ended_binaries(log);
+        assert_eq!(ended.len(), 1, "{ended:?}: {log}");
+    }
+    // The same run with a lost line, and with a bench line that its result line does not count.
+    let lost = format!("{RUN_START}test a::c ... ok\n{FAILED_END}");
+    assert!(ended_binaries(&lost).is_empty());
+    let bench = format!(
+        "{RUN_START}test a::b ... bench: 1 ns/iter (+/- 0)\ntest a::c ... ok\n\
+         test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+    );
+    assert!(ended_binaries(&bench).is_empty());
 }
 
 #[test]

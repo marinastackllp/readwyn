@@ -228,40 +228,69 @@ pub fn ended_binaries(log: &str) -> Vec<String> {
 }
 
 /// True if `lines`, the output of one run of a test binary after its line `Running …`, show
-/// that each test of the binary ran and that each test line is whole:
+/// that each test of the binary ran, and that the reader of the test lines ([`failed_tests`],
+/// [`passed_tests`]) read each of them. A test can start a child process that writes to the
+/// same output, and libtest writes each part of a line apart: a part of a child can join a
+/// line of the parent, and a child test process prints its own lines `running` and `test
+/// result:`. So the run ended only if each condition holds:
 ///
-/// - The last result line has `0 filtered out`, and its sums (passed, failed, ignored,
-///   measured) are the `N` of the first line `running N tests`. A test can start a child
-///   test process with a filter, whose result line is in the same output: a crash of the
-///   parent after it leaves the child line last, with a filter and a smaller sum.
-/// - Each line `test <name> ... <result>` has one ` ... ` and the result `ok`, `FAILED`, or
-///   `ignored`. A line of a child process can join a line of the parent (`test a ... test
-///   b ... FAILED`): then [`failed_tests`] gives a wrong name, and the run gives no pass.
+/// - The run has one line `running N tests`: a child test process prints a second one.
+/// - Its last result line has `0 filtered out`.
+/// - Each count of that line (passed, failed, ignored, measured) is the number of the test
+///   lines with that result (`ok`, `FAILED`, `ignored`, `bench:`), as [`failed_tests`] reads
+///   them (`test <name> ... <result>` at the start of the line), and their sum is `N`. A
+///   joined or lost line leaves a count that the lines do not explain.
+/// - Each test line is whole: its name has no ` ... ` and no `: ` (a test name has none; the
+///   result line of a child gives `result: `), and its result is `ok`, `FAILED`, `ignored`,
+///   `ignored, <reason>`, or `bench: …`.
 pub fn run_ended(lines: &[&str]) -> bool {
-    let running = lines.iter().find_map(|line| {
-        let rest = line.trim().strip_prefix("running ")?;
-        let (count, word) = rest.split_once(' ')?;
-        matches!(word, "test" | "tests")
-            .then(|| count.parse::<u64>().ok())
-            .flatten()
-    });
-    let whole = lines.iter().all(|raw| {
-        let Some(rest) = raw.strip_prefix("test ") else {
-            return true;
+    let mut running = Vec::new();
+    let (mut ok, mut failed, mut ignored, mut measured) = (0u64, 0u64, 0u64, 0u64);
+    let mut whole = true;
+    for raw in lines {
+        if let Some(count) = running_count(raw) {
+            running.push(count);
+            continue;
+        }
+        let Some((name, result)) = raw
+            .strip_prefix("test ")
+            .and_then(|rest| rest.rsplit_once(" ... "))
+        else {
+            continue;
         };
-        let Some((_, result)) = rest.split_once(" ... ") else {
-            return true;
-        };
-        let result = result.trim();
-        !result.contains(" ... ")
-            && (result == "ok" || result == "FAILED" || result.starts_with("ignored"))
-    });
-    let last = lines.iter().rev().find_map(|line| summary(line));
+        if name.contains(" ... ") || name.contains(": ") {
+            whole = false;
+        }
+        match result.trim_end() {
+            "ok" => ok += 1,
+            "FAILED" => failed += 1,
+            "ignored" => ignored += 1,
+            other if other.starts_with("ignored, ") => ignored += 1,
+            other if other.starts_with("bench:") => measured += 1,
+            _ => whole = false,
+        }
+    }
+    let [count] = running[..] else {
+        return false;
+    };
+    let Some(sums) = lines.iter().rev().find_map(|line| summary(line)) else {
+        return false;
+    };
     whole
-        && last.is_some_and(|sums| {
-            sums.filtered == 0
-                && Some(sums.passed + sums.failed + sums.ignored + sums.measured) == running
-        })
+        && sums.filtered == 0
+        && (sums.passed, sums.failed, sums.ignored, sums.measured)
+            == (ok, failed, ignored, measured)
+        && ok + failed + ignored + measured == count
+}
+
+/// The `N` of a line `running N tests` (or `running 1 test`) of libtest, else `None`.
+fn running_count(line: &str) -> Option<u64> {
+    let rest = line.trim().strip_prefix("running ")?;
+    let (count, word) = rest.split_once(' ')?;
+    if !matches!(word, "test" | "tests") {
+        return None;
+    }
+    count.parse().ok()
 }
 
 /// The binary of a test name of [`failed_tests`]: `ryn_core` of `ryn_core books::adds`, and
