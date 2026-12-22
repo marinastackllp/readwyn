@@ -21,6 +21,7 @@ navigate-1: NOT RUN navigate at step \"start\" in 1.0 s: the app did not start
     );
     assert_eq!(lines[2].id, "navigate");
     assert_eq!(lines[2].verdict, Verdict::NotRun);
+    assert!(lines.iter().all(|l| l.error.is_empty()));
 }
 
 #[test]
@@ -176,6 +177,51 @@ fn a_failed_release_build_is_a_failure_that_names_the_build() {
         why.starts_with("build: FAIL gate at step \"the release build and the package\""),
         "{why}"
     );
+}
+
+/// The note of a failed build keeps the last lines of its error and names the run folder
+/// with the whole error: the logs of the step go away with the worktree of the branch, and
+/// the tree of the landings keeps only the newest run folders. The owner found the fault
+/// owner-journey-build-failure-keeps-only-the-first-line-of-the-error-any.
+#[test]
+fn a_failed_build_keeps_the_last_lines_of_its_error_in_the_record() {
+    let text = "\
+build: FAIL gate at step \"the release build and the package\": the stage of the deb content: exit status: 1
+  dc-lease: readwyn-linux: the slot is back at its snapshot
+  curl: (6) Could not resolve host: archive.ubuntu.com
+  Error: the download of the sysroot failed
+  record: /t/target/journeys/1-2/linux
+1 runs: 0 PASS, 1 FAIL, 0 NOT RUN
+";
+    let run = run_of(End::Exit(Some(1)), text, Path::new("/t"), &open);
+    let Ended::Fail(why) = run.clone() else {
+        panic!("{run:?}");
+    };
+    assert_eq!(
+        why,
+        "build: FAIL gate at step \"the release build and the package\": the stage of the deb \
+         content: exit status: 1; record target/journeys/1-2/linux of the tree of the landings; \
+         the error ends: dc-lease: readwyn-linux: the slot is back at its snapshot | curl: (6) \
+         Could not resolve host: archive.ubuntu.com | Error: the download of the sysroot failed"
+    );
+    // The record of a landing whose second run passed keeps them.
+    let (outcome, note) = outcome_of(&run, Some(&Ended::Pass));
+    assert_eq!(outcome, Outcome::Pass);
+    assert!(
+        note.unwrap()
+            .ends_with("Error: the download of the sysroot failed"),
+    );
+    // A long error keeps its last lines.
+    let long: String = (1..=200)
+        .map(|n| format!("  line {n} of the error\n"))
+        .collect();
+    let text = format!("build: FAIL gate at step \"x\": the build of readwyn\n{long}");
+    let Ended::Fail(why) = run_of(End::Exit(Some(1)), &text, Path::new("/t"), &open) else {
+        panic!("{text}");
+    };
+    assert!(why.ends_with(" | line 200 of the error"), "{why}");
+    assert!(!why.contains("line 1 of the error"), "{why}");
+    assert!(why.chars().count() < 1200, "{why}");
 }
 
 #[test]

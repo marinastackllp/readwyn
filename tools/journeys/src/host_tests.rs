@@ -540,6 +540,7 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
         None,
         limit,
         "the build of readwyn",
+        None,
     )
     .unwrap_err();
     assert_eq!(
@@ -560,7 +561,7 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
             ryn_land::lease::CLOSED,
         ),
     ] {
-        let error = call_under(lease, &mut ends(code), None, limit, "x").unwrap_err();
+        let error = call_under(lease, &mut ends(code), None, limit, "x", None).unwrap_err();
         assert!(error.contains("the message of dc-lease"), "{error}");
         assert!(!error.contains("the owner closed"), "{error}");
     }
@@ -588,6 +589,61 @@ fn a_run_under_a_closed_pool_of_the_desktop_vm_gives_the_note_of_the_owner_after
     let program = sixty_nine(open.path(), false);
     let error = under_lease(&program, LINUX_DESKTOP_POOL, &[], &run, None).unwrap_err();
     assert!(error.contains("wrote no verdict"), "{error}");
+}
+
+/// A failed step of the build of a Linux run (a release build, or the stage of the deb
+/// content) writes its whole standard error into the run folder: the error of the FAIL
+/// line keeps only its last 20 lines. The owner found the fault
+/// owner-journey-build-failure-keeps-only-the-first-line-of-the-error-any.
+#[test]
+fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
+    let run = tempfile::tempdir().unwrap();
+    let keep = run.path().join(BUILD_ERROR);
+    let mut stage = Command::new("sh");
+    stage.args([
+        "-c",
+        "echo the cause of the failure >&2; for i in $(seq 1 30); do echo line $i >&2; done; \
+         exit 1",
+    ]);
+    let error = call_under(
+        None,
+        &mut stage,
+        None,
+        Duration::from_secs(10),
+        "the stage of the deb content",
+        Some(&keep),
+    )
+    .unwrap_err();
+    assert!(
+        error.starts_with("the stage of the deb content: exit status: 1\n"),
+        "{error}"
+    );
+    assert!(!error.contains("the cause of the failure"), "{error}");
+    assert!(error.ends_with("line 30"), "{error}");
+    let kept = std::fs::read_to_string(&keep).unwrap();
+    assert!(
+        kept.starts_with("the stage of the deb content: exit status: 1\n"),
+        "{kept}"
+    );
+    assert!(
+        kept.contains("the cause of the failure\nline 1\n"),
+        "{kept}"
+    );
+    assert!(kept.ends_with("line 30\n"), "{kept}");
+    // A step that passes writes no file.
+    let mut pass = Command::new("sh");
+    pass.args(["-c", "echo no error >&2"]);
+    let other = run.path().join("other.log");
+    call_under(
+        None,
+        &mut pass,
+        None,
+        Duration::from_secs(10),
+        "a build",
+        Some(&other),
+    )
+    .unwrap();
+    assert!(!other.exists());
 }
 
 /// Without a tree of another checkout, a new tree starts as a clone of the tree of the
@@ -696,9 +752,11 @@ fn the_slot_wait_is_a_number_of_seconds_for_linux() {
 /// `tools/land` reads it as a failure of the landing, never as "not checked".
 #[test]
 fn a_failed_release_build_is_a_fail_line_that_names_the_build() {
+    let run = Path::new("/tree/target/journeys/1-2/linux");
     let line = build_failure(
         &["gate"],
         "tools/readwyn-linux box cargo build: exit status: 101\nerror[E0425]: x",
+        run,
     );
     let lines = ryn_land::journey::journey_lines(&line);
     assert_eq!(lines.len(), 1, "{line}");
@@ -711,6 +769,13 @@ fn a_failed_release_build_is_a_fail_line_that_names_the_build() {
         "{line}"
     );
     assert!(line.contains("\n  error[E0425]: x"), "{line}");
+    // `tools/land` reads the lines of the error and the run folder (`BUILD_ERROR`) with the
+    // FAIL line.
+    assert_eq!(lines[0].error, ["error[E0425]: x"], "{line}");
+    assert_eq!(
+        lines[0].record.as_deref(),
+        Some("/tree/target/journeys/1-2/linux")
+    );
 }
 
 /// The words of the runner for a slot that did not come and a VM that did not start are
