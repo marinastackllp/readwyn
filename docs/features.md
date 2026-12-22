@@ -417,7 +417,7 @@ The user selects text in the reader and highlights it in one of four colours, wi
 - A colour highlights the selection in that colour, which becomes the current colour. "Add note" highlights the selection in the current colour and opens the note editor of the new highlight.
 - The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast of the reader says that the highlight was not saved, with the reason (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
 - Copy and ⌘C put the selected text on the clipboard, with a blank line between paragraphs. Find in the book opens the find bar of row 19 on the selected text.
-- Copy, Find, Escape, and a press outside end the selection without a highlight. A press that ends it can start a new selection, but a click that ends it does nothing else.
+- Copy, Find, Escape, and a press outside end the selection without a highlight. That click does nothing else, but a drag selects.
 
 ### The context menu
 
@@ -425,11 +425,11 @@ A right-click (or a Control-click) on text opens a menu at the pointer: "Look up
 
 ### The highlight popover
 
-A click on a highlight on the page opens the highlight popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button, which deletes the highlight. A colour recolours the highlight and becomes the current colour for the next highlight. A change of the colour stores only the colour, and a save of the note stores only the note: the stored value of the other field stays, also if another Mac changed it. Escape or a press outside closes the popover and keeps the highlight. A press that closes the popover can start a new selection, but a click that closes it does nothing else.
+A click on a highlight opens the highlight popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. Escape or a press outside closes the popover and keeps the highlight. The popover also closes when a panel opens or its highlight leaves the page (`ReaderView::close_lost_bar`): a typed note is then stored.
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight (`ReaderMarks` methods of the note editor in `crates/ryn-view/src/reader/highlights.rs`).
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight.
 
 ### What the log stores
 
@@ -531,7 +531,7 @@ The user looks up a word of the book in the reader. The dictionaries are the mac
 
 - A press and hold on a word opens the lookup popover while the mouse button is still down (`crates/ryn-ui/src/reader/mod.rs`, `HOLD` and `DRAG_DISTANCE`; `crates/ryn-ui/src/reader/pointer.rs`, the module doc). A movement with the button down turns the press into a drag that selects. A hold on a margin, on white space, or on an image does nothing.
 - The selection popover of a selection of one to four words has "Look up" too, and the right-click menu starts with one "Look up" item for each reading (row 12).
-- Only one popover or menu is open at a time: the selection popover, the highlight popover, the lookup, or the right-click menu. Escape or a click outside closes the popover. That click does nothing else.
+- Only one popover or menu is open at a time: the selection popover, the highlight popover, the lookup, or the right-click menu. Escape or a click outside closes the popover. That click does nothing else, but a drag selects.
 
 ### The popover
 

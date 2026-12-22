@@ -71,7 +71,7 @@ fn the_details_name_the_reading_direction_of_a_comic() {
     assert_eq!(direction_line(&middlemarch()), None);
 }
 
-pub(super) fn middlemarch() -> BookDetail {
+pub(crate) fn middlemarch() -> BookDetail {
     BookDetail {
         spine: None,
         file_spine: false,

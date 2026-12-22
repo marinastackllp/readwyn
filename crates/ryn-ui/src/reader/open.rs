@@ -123,6 +123,11 @@ impl LibraryWindow {
                     view.reader = None;
                     view.watches._reader_subscription = None;
                     view.reader_closed(close.lock().take(), cx);
+                    // The toast of the reader goes with it: the window offers its Undo.
+                    let notice = reader.read(cx).model.doc.notice.as_ref();
+                    if let Some(undo) = notice.and_then(|n| n.undo.clone()) {
+                        view.annotation_deleted(undo.delete.target, undo.delete.annotation, cx);
+                    }
                 }
             },
         ));

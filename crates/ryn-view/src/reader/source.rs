@@ -15,6 +15,7 @@ use ryn_api::{
 use ryn_text::text;
 
 use super::model::{ReaderDoc, ReaderModel};
+use crate::book::{UndoDelete, deleted_highlight_text};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -162,13 +163,50 @@ impl OutsideFile {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
     pub text: String,
     pub error: bool,
+    /// The highlight that Undo of the toast brings back (`ReaderHighlightDeleted.dc.html`).
+    pub undo: Option<Box<UndoHighlight>>,
+}
+
+/// What Undo of the toast of the reader restores after a delete of a highlight.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UndoHighlight {
+    pub delete: UndoDelete,
+    /// The chapter of the highlight: the reader reads it again after the Undo.
+    pub chapter: u32,
 }
 
 impl Notice {
+    /// The toast of a step that ended, or of a fact.
+    pub fn info(message: impl Into<String>) -> Self {
+        Notice {
+            text: message.into(),
+            error: false,
+            undo: None,
+        }
+    }
+
+    /// The toast after a delete of a highlight of `chapter`, with the words of the Notebook.
+    /// `undo` is `None` if the library did not list the highlight: the toast has no Undo then.
+    pub fn highlight_deleted(undo: Option<UndoDelete>, chapter: u32) -> Self {
+        let text = deleted_highlight_text(undo.as_ref().map(|undo| &undo.annotation));
+        Notice {
+            undo: undo.map(|delete| Box::new(UndoHighlight { delete, chapter })),
+            ..Notice::info(text)
+        }
+    }
+
+    /// The toast after an Undo that failed: it keeps the Undo, so that the user can try again.
+    pub fn undo_failed(message: impl Into<String>, undo: Box<UndoHighlight>) -> Self {
+        Notice {
+            undo: Some(undo),
+            ..Notice::failure(message)
+        }
+    }
+
     /// The toast of a step of the reader that stopped: a bookmark, a highlight, the place,
     /// or Listen (`ReaderError.dc.html`, `ComicReaderError.dc.html`). `message` says what
     /// happened and what to do (`docs/ui/text.md`, "Messages of failure").
@@ -176,6 +214,7 @@ impl Notice {
         Notice {
             text: message.into(),
             error: true,
+            undo: None,
         }
     }
 }
@@ -183,9 +222,11 @@ impl Notice {
 /// "Opened at your place from Kindle.": the notice of a book that opens at the progress of a
 /// sync of `device`, not at the place of the reader (`ReaderBook::opened_from_device`).
 pub fn device_place_notice(device: Option<ryn_api::DeviceKind>) -> Option<Notice> {
-    device.map(|device| Notice {
-        text: text!("reader-opened-at-device-place", device = device.maker()),
-        error: false,
+    device.map(|device| {
+        Notice::info(text!(
+            "reader-opened-at-device-place",
+            device = device.maker()
+        ))
     })
 }
 
