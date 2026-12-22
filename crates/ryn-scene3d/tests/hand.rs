@@ -126,7 +126,7 @@ fn a_book_taken_out_close_to_a_bay_shows_in_front_of_it() {
     let scene = library.scene(Light::Day);
     let mut renderer =
         Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
-    renderer.set_light_bake(ryn_scene3d::light_bake(Light::Day, None));
+    renderer.set_light_bake(ryn_scene3d::light_bake(None));
     renderer.wait_for_light();
     let exposure = ryn_scene3d::exposure(Light::Day, renderer.light_level());
     renderer.set_settings(Settings {

@@ -168,6 +168,25 @@ pub(crate) fn new_reflections(
     })
 }
 
+/// The borders of the probe `i` with the probes before and after it, along the longer side of
+/// their room, if they are parts of one room: there the shaders blend the two probes. A side
+/// without such a probe has a border far away.
+pub(crate) fn blend_borders(probes: &[crate::ReflectionProbe], i: usize) -> [f32; 2] {
+    const NONE: f32 = 1.0e6;
+    let p = &probes[i];
+    let size = |a: usize| p.bounds.1[a] - p.bounds.0[a];
+    let axis = if size(0) >= size(2) { 0 } else { 2 };
+    let meet = |a: &crate::ReflectionProbe, b: &crate::ReflectionProbe| {
+        a.bounds == b.bounds && (a.influence.1[axis] - b.influence.0[axis]).abs() < 0.01
+    };
+    let before = i.checked_sub(1).filter(|&k| meet(&probes[k], p));
+    let after = probes.get(i + 1).filter(|n| meet(p, n));
+    [
+        before.map_or(-NONE, |_| p.influence.0[axis]),
+        after.map_or(NONE, |_| p.influence.1[axis]),
+    ]
+}
+
 pub(crate) fn reflection_buffer(
     device: &Device,
     probes: &[crate::ReflectionProbe],
@@ -176,10 +195,14 @@ pub(crate) fn reflection_buffer(
     let data: Vec<ReflProbeGpu> = probes
         .iter()
         .zip(ready)
-        .map(|(p, &r)| ReflProbeGpu {
-            capture: [p.capture[0], p.capture[1], p.capture[2], r as u32 as f32],
-            min: [p.bounds.0[0], p.bounds.0[1], p.bounds.0[2], 0.0],
-            max: [p.bounds.1[0], p.bounds.1[1], p.bounds.1[2], 0.0],
+        .enumerate()
+        .map(|(i, (p, &r))| {
+            let [before, after] = blend_borders(probes, i);
+            ReflProbeGpu {
+                capture: [p.capture[0], p.capture[1], p.capture[2], r as u32 as f32],
+                min: [p.bounds.0[0], p.bounds.0[1], p.bounds.0[2], before],
+                max: [p.bounds.1[0], p.bounds.1[1], p.bounds.1[2], after],
+            }
         })
         .collect();
     buffer_with(device, &data)

@@ -34,6 +34,14 @@ const TABLE_LAMPS: [&str; 5] = [
 
 const BENCHES: [&str; 3] = ["bench panel", "bench turned", "bench slatted"];
 
+/// The height of the model of the stove, and the places of its round body and of its flue
+/// from the middle of its box (x, z), in metres.
+const STOVE_HEIGHT: f32 = 2.36;
+/// The height of the stone under the stove.
+const HEARTH: f32 = 0.012;
+const STOVE_BODY: [f32; 2] = [0.129, -0.191];
+const STOVE_FLUE: [f32; 2] = [0.104, -0.483];
+
 /// A frame at `foot` whose +y runs to `top` (a leg that splays), with +x as close to `x` as
 /// the leg allows.
 pub(super) fn leg_frame(foot: Vec3, top: Vec3, x: Vec3) -> Frame {
@@ -158,6 +166,8 @@ impl Builder<'_> {
         let oak = self.c.oak;
         let up = f.y.normalize();
         let x = f.x.normalize();
+        // The pieces of the curve of a chair back.
+        const BOW: usize = 16;
         match design {
             "chair spindle" => {
                 self.wood_part(&f, oak, [0.0, 0.43, 0.0], [0.215, 0.02, 0.2]);
@@ -178,36 +188,23 @@ impl Builder<'_> {
                         -0.19 + (1.0 - a.cos()) * 0.16 - (y - 0.45) * 0.12,
                     ]
                 };
-                // The bow is one bent board: its pieces take the wood one after the other
-                // along it (with an offset of their own, two pieces in a row showed the
-                // same part of the wood).
-                let bow = seed_of(f.point(back(0.5, 0.86)));
-                let mut run = 0.0;
-                for i in 0..6 {
-                    let (t0, t1) = (i as f32 / 6.0, (i + 1) as f32 / 6.0);
-                    let (a, b) = (f.point(back(t0, 0.86)), f.point(back(t1, 0.86)));
-                    let mid = (a + b) * 0.5;
-                    let along = (b - a).normalize();
-                    let side = along.cross(up).normalize();
-                    let s = seed_of(mid);
-                    let tint = self.board_tint(oak, s);
-                    let mesh = self.mesh(oak, MeshLighting::LightMap, DENSITY_FURNITURE, mid);
-                    oriented_box(
-                        mesh,
-                        mid,
-                        [along, up, side],
-                        [(b - a).length() / 2.0 + 0.004, 0.022, 0.014],
-                        Uv::Wood {
-                            size: 1.2,
-                            grain: 0,
-                            offset: [hash(bow, 1) * 5.0, hash(bow, 2) * 5.0 + run / 1.2],
-                        },
-                        tint,
-                        true,
-                        [0; 3],
-                    );
-                    run += (b - a).length();
-                }
+                // The bow is one bent board, so that no flat pieces show in its curve.
+                let path: Vec<Vec3> = (0..=BOW)
+                    .map(|i| f.point(back(i as f32 / BOW as f32, 0.86)))
+                    .collect();
+                let mid = path[BOW / 2];
+                let s = seed_of(mid);
+                let tint = self.board_tint(oak, s);
+                let mesh = self.mesh(oak, MeshLighting::LightMap, DENSITY_FURNITURE, mid);
+                geometry::bent_board(
+                    mesh,
+                    &path,
+                    up,
+                    [0.022, 0.014],
+                    1.2,
+                    [hash(s, 1) * 5.0, hash(s, 2) * 5.0],
+                    tint,
+                );
                 for i in 0..7 {
                     let t = (i as f32 + 0.5) / 7.0;
                     let r = if i == 0 || i == 6 { 0.012 } else { 0.007 };
@@ -380,13 +377,35 @@ impl Builder<'_> {
                 );
                 let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, p);
                 lathe(mesh, &f, &[(0.007, 0.02), (0.007, 0.25)], 8, 0.3, [1.0; 3]);
+                // The yoke: a bar on the stem, and an arm at each end that holds the shade.
+                for (at, half) in [
+                    ([0.0, 0.25, 0.0], [0.146, 0.004, 0.004]),
+                    ([-0.146, 0.275, 0.0], [0.003, 0.028, 0.006]),
+                    ([0.146, 0.275, 0.0], [0.003, 0.028, 0.006]),
+                ] {
+                    oriented_box(
+                        mesh,
+                        f.point(at),
+                        [f.x, f.y, f.z],
+                        half,
+                        Uv::Unit,
+                        [1.0; 3],
+                        true,
+                        [0; 3],
+                    );
+                }
                 let green = self.mats.add(
                     "green glass",
                     Material {
-                        base_color: [0.03, 0.16, 0.07],
+                        base_color: if self.light == Light::Dusk {
+                            [0.003, 0.014, 0.007]
+                        } else {
+                            [0.012, 0.075, 0.035]
+                        },
                         roughness: 0.12,
+                        glow_pull: Some(0.16),
                         emissive: if self.light == Light::Dusk {
-                            [0.015, 0.07, 0.03]
+                            [0.018, 0.07, 0.034]
                         } else {
                             [0.0; 3]
                         },
@@ -421,6 +440,29 @@ impl Builder<'_> {
                     let a = base_i + i * 2;
                     mesh.indices.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
                 }
+                // The closed ends of the shade: a fan from the middle of each end.
+                for x in [-half, half] {
+                    let first = mesh.positions.len() as u32;
+                    let rim = (0..=n).map(|i| {
+                        let (s, cs) = (PI * i as f32 / n as f32).sin_cos();
+                        [x, 0.29 + s * r * 0.8, cs * r]
+                    });
+                    for q in std::iter::once([x, 0.29, 0.0]).chain(rim) {
+                        mesh.positions.push(f.point(q).to_array());
+                        mesh.normals.push((f.x * x.signum()).to_array());
+                        mesh.uvs.push([0.5, 0.5]);
+                        if let Some(t) = &mut mesh.tints {
+                            t.push([1.0; 3]);
+                        }
+                        if let Some(e) = &mut mesh.edges {
+                            e.push([0.0; 4]);
+                        }
+                    }
+                    for i in 1..=n as u32 {
+                        let (a, b) = if x > 0.0 { (i + 1, i) } else { (i, i + 1) };
+                        mesh.indices.extend([first, first + a, first + b]);
+                    }
+                }
                 let mesh = self.mesh(glow, MeshLighting::Probes, 0.0, p);
                 quad(
                     mesh,
@@ -440,8 +482,13 @@ impl Builder<'_> {
                 let opal = self.mats.add(
                     "opal",
                     Material {
-                        base_color: [0.86, 0.85, 0.82],
+                        base_color: if self.light == Light::Dusk {
+                            [0.1, 0.1, 0.09]
+                        } else {
+                            [0.86, 0.85, 0.82]
+                        },
                         roughness: 0.35,
+                        glow_pull: Some(OPAL_PULL),
                         emissive: if self.light == Light::Dusk {
                             [3.2, 2.4, 1.5]
                         } else {
@@ -484,7 +531,7 @@ impl Builder<'_> {
                 lathe(mesh, &f, &[(0.006, 0.2), (0.006, 0.26)], 8, 0.3, [1.0; 3]);
                 let shade = self.c.shade;
                 let mesh = self.mesh(shade, MeshLighting::Probes, 0.0, p);
-                lathe(mesh, &f, &[(0.12, 0.25), (0.12, 0.4)], 32, 0.4, [1.0; 3]);
+                lathe(mesh, &f, &[(0.12, 0.25), (0.12, 0.4)], 32, 0.15, [1.0; 3]);
                 let mesh = self.mesh(glow, MeshLighting::Probes, 0.0, p);
                 disc(mesh, &f, 0.1, 0.27, 24, false, [1.0; 3]);
             }
@@ -1053,7 +1100,7 @@ impl Builder<'_> {
         );
         let f = Frame::yaw(p, turn, 1.0);
         let density = if lighting == MeshLighting::LightMap {
-            DENSITY_OBJECTS
+            self.object_density
         } else {
             0.0
         };
@@ -1481,7 +1528,8 @@ impl Builder<'_> {
             self.model(
                 "desk_lamp_arm_01",
                 at(-0.72, -0.55),
-                facing + 2.4,
+                // The elbow over the end of the table, not in the wall behind it.
+                facing - 1.9,
                 0.0,
                 0.95,
                 MeshLighting::Probes,
@@ -1796,16 +1844,9 @@ impl Builder<'_> {
                 MeshLighting::Probes,
                 Spot::Table,
             );
-        } else if self.photo {
-            self.model(
-                "desk_lamp_arm_01",
-                top(0.75),
-                facing + 2.6,
-                0.0,
-                0.9,
-                MeshLighting::Probes,
-                &|_| true,
-            );
+        } else {
+            // No desk lamp: the small tables of the same rooms have one.
+            self.book_stack(top(0.68), facing + 0.2, seed ^ 0x51);
         }
         self.vessel(
             top(-0.55),
@@ -1849,7 +1890,6 @@ impl Builder<'_> {
         back: f32,
         seed: u32,
     ) -> f32 {
-        let paper = self.c.paper;
         let facing = f.z.x.atan2(f.z.z);
         let mut x = x0;
         let mut i = 0u32;
@@ -1862,7 +1902,6 @@ impl Builder<'_> {
                 break;
             }
             let lean: f32 = if hh(4) < 0.06 { 0.25 } else { 0.0 };
-            let (cover, colour) = self.cover((hh(5) * 6.0) as usize % 6);
             let bf = Frame::yaw(f.point([x + t / 2.0, y0, back + d / 2.0]), facing, 1.0);
             let bf = Frame {
                 origin: bf.origin,
@@ -1871,28 +1910,14 @@ impl Builder<'_> {
                 z: bf.z,
             };
             let c = bf.point([0.0, bh / 2.0, 0.0]);
-            let tint = 0.75 + 0.5 * hh(6);
-            let mesh = self.mesh(cover, MeshLighting::LightMap, DENSITY_OBJECTS, c);
-            oriented_box(
-                mesh,
+            let size = [d, t, bh];
+            self.plain_book(
                 c,
-                [bf.x, bf.y, bf.z],
-                [t / 2.0, bh / 2.0, d / 2.0],
-                Uv::Unit,
-                colour.map(|c| c * tint),
-                true,
-                [0; 3],
-            );
-            let mesh = self.mesh(paper, MeshLighting::LightMap, DENSITY_OBJECTS, c);
-            oriented_box(
-                mesh,
-                c - bf.z * 0.002,
-                [bf.x, bf.y, bf.z],
-                [t / 2.0 - 0.002, bh / 2.0 - 0.004, d / 2.0 - 0.002],
-                Uv::Unit,
-                [1.0; 3],
-                false,
-                [0; 3],
+                bf.z,
+                bf.y,
+                size,
+                seed ^ (i * 131),
+                MeshLighting::LightMap,
             );
             x += t + 0.0015 + if lean > 0.0 { bh * 0.25 } else { 0.0 };
             i += 1;
@@ -1990,13 +2015,74 @@ impl Builder<'_> {
                 &|_| true,
             )
         {
+            let k = s.y / STOVE_HEIGHT;
+            let f = Frame::yaw(p, facing, 1.0);
+            // The stone under the stove and its hearth plate: on the bare floor, the black
+            // plate read as a stain beside the stove.
+            let stone = self.mats.add(
+                "hearth stone",
+                Material {
+                    base_color: [0.36, 0.345, 0.32],
+                    roughness: 0.7,
+                    bevel: 0.004,
+                    ..Material::default()
+                },
+            );
+            let mesh = self.mesh(stone, MeshLighting::LightMap, DENSITY_FURNITURE, p);
+            oriented_box(
+                mesh,
+                f.point([0.0, HEARTH / 2.0, 0.0]),
+                [f.x, f.y, f.z],
+                [half[0], HEARTH / 2.0, half[1]],
+                Uv::Unit,
+                [1.0; 3],
+                true,
+                [0; 3],
+            );
+            // The round body stands beside the middle of the model, which has a hearth plate
+            // and an iron arm: a patch as large as the model stood out from under it as a
+            // black corner.
             self.contacts.push(Contact {
-                centre: p,
-                half: [half[0] * 0.9, half[1] * 0.9],
+                centre: f.point([STOVE_BODY[0] * k, HEARTH, STOVE_BODY[1] * k]),
+                half: [0.3 * k, 0.3 * k],
                 yaw: facing,
-                margin: 0.12,
-                strength: 0.6,
+                margin: 0.24,
+                strength: 0.55,
             });
+            // The flue of the model ends 10 cm over the stove: a pipe takes it to the ceiling.
+            let ceiling = (self.l.architecture.rooms.iter())
+                .filter(|r| {
+                    let (lo, hi) = (v(r.min), v(r.max));
+                    (lo.x..hi.x).contains(&p.x)
+                        && (lo.z..hi.z).contains(&p.z)
+                        && (lo.y - 0.1..hi.y).contains(&p.y)
+                })
+                .map(|r| r.max.y as f32)
+                .fold(f32::MAX, f32::min);
+            if ceiling < f32::MAX && half[0] > 0.0 {
+                let foot = f.point([STOVE_FLUE[0] * k, s.y - 0.04, STOVE_FLUE[1] * k]);
+                let black = self.c.black;
+                self.thing("stove pipe", Some(Rest::Hangs), |b| {
+                    let r = 0.104 * k;
+                    let top = ceiling - foot.y;
+                    let mesh = b.mesh(black, MeshLighting::LightMap, DENSITY_FURNITURE, foot);
+                    lathe(
+                        mesh,
+                        &Frame::yaw(foot, facing, 1.0),
+                        &[
+                            (r, 0.0),
+                            (r, top - 0.012),
+                            (r, top - 0.012),
+                            (r + 0.025, top - 0.008),
+                            (r + 0.025, top - 0.008),
+                            (r + 0.025, top),
+                        ],
+                        28,
+                        0.5,
+                        [1.0; 3],
+                    );
+                });
+            }
             return;
         }
         let f = Frame::yaw(p, facing, 1.0);

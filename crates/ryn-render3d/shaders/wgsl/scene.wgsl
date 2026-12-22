@@ -427,7 +427,23 @@ fn shade(s: SurfaceParams) -> vec3<f32> {
   return c;
 }
 
-// The reflection of the probe of the room at `p` (docs/engine/render3d.md, "Reflection probes").
+// The reflection of one probe (see shaders/common.h).
+fn probe_reflection(s: ptr<function, SurfaceParams>, r: vec3<f32>, slice: u32) -> vec4<f32> {
+  let pr = refl_probes[slice];
+  let inv = 1.0 / select(r, vec3<f32>(1e-6), abs(r) < vec3<f32>(1e-6));
+  let t = (select(pr.lo.xyz, pr.hi.xyz, r > vec3<f32>(0.0)) - (*s).position) * inv;
+  let hit = max(min(t.x, min(t.y, t.z)), 0.0);
+  let d = (*s).position + r * hit - pr.capture.xyz;
+  let roughness = clamp((*s).roughness, 0.045, 1.0);
+  let dir = normalize(mix(d, r * max(length(d), 1e-3), roughness * roughness));
+  let specular = textureSampleLevel(refl_cubes, s_cube, dir, i32(slice), roughness * frame.refl_dims.x).rgb;
+  let around = textureSampleLevel(refl_cubes, s_cube, (*s).normal, i32(slice), frame.refl_dims.x).rgb;
+  return vec4<f32>(specular, luminance(around));
+}
+
+// The reflection of the probes of the room (see shaders/common.h): near the border of two
+// parts of one room, their probes blend.
+const PROBE_BLEND: f32 = 1.5;
 fn local_reflection(s: ptr<function, SurfaceParams>, v: vec3<f32>) -> bool {
   if (frame.refl.w <= 0.0) {
     return false;
@@ -447,14 +463,20 @@ fn local_reflection(s: ptr<function, SurfaceParams>, v: vec3<f32>) -> bool {
     return false;
   }
   let r = reflect(-v, (*s).normal);
-  let inv = 1.0 / select(r, vec3<f32>(1e-6), abs(r) < vec3<f32>(1e-6));
-  let t = (select(pr.lo.xyz, pr.hi.xyz, r > vec3<f32>(0.0)) - (*s).position) * inv;
-  let hit = max(min(t.x, min(t.y, t.z)), 0.0);
-  let d = (*s).position + r * hit - pr.capture.xyz;
-  let roughness = clamp((*s).roughness, 0.045, 1.0);
-  let dir = normalize(mix(d, r * max(length(d), 1e-3), roughness * roughness));
-  (*s).local_specular = textureSampleLevel(refl_cubes, s_cube, dir, i32(id - 1u), roughness * frame.refl_dims.x).rgb;
-  (*s).local_irradiance = luminance(textureSampleLevel(refl_cubes, s_cube, (*s).normal, i32(id - 1u), frame.refl_dims.x).rgb);
+  var l = probe_reflection(s, r, id - 1u);
+  let size = pr.hi.xyz - pr.lo.xyz;
+  let along = select((*s).position.z, (*s).position.x, size.x >= size.z);
+  let before = 1.0 - smoothstep(-PROBE_BLEND, PROBE_BLEND, along - pr.lo.w);
+  let after = smoothstep(-PROBE_BLEND, PROBE_BLEND, along - pr.hi.w);
+  let other = max(before, after);
+  if (other > 0.0) {
+    let next = select(id, id - 2u, before > after);
+    if (refl_probes[next].capture.w > 0.5) {
+      l = mix(l, probe_reflection(s, r, next), other);
+    }
+  }
+  (*s).local_specular = l.rgb;
+  (*s).local_irradiance = l.a;
   (*s).local = true;
   return true;
 }
@@ -464,9 +486,10 @@ struct MeshOut {
   @location(0) world: vec3<f32>,
   @location(1) normal: vec3<f32>,
   @location(2) uv: vec2<f32>,
-  @location(3) uv2: vec2<f32>,
+  // Inside the triangle, as in Metal: no dots on a thin rail and on the bands of a spine.
+  @location(3) @interpolate(perspective, centroid) uv2: vec2<f32>,
   @location(4) color: vec3<f32>,
-  @location(5) tint: vec3<f32>,
+  @location(5) @interpolate(perspective, centroid) tint: vec3<f32>,
   @location(6) edge: vec4<f32>,
 }
 
@@ -624,6 +647,12 @@ fn light_map_sample(uv: vec2<f32>) -> vec4<f32> {
                  g1.x * textureSampleLevel(light_map, s_clamp, vec2<f32>(h1.x, h1.y), 0.0));
 }
 
+// See shaders/scene.metal.
+fn glow_pull(m: MaterialUniforms) -> f32 {
+  if (m.kinds.z != 0u) { return 1.0; }
+  return min(1.0, m.planks.x / max(luminance(m.emissive.rgb) * frame.env.w, 1e-6));
+}
+
 // The surface of a mesh. `cutout`: the material cuts away the fragments whose alpha is below
 // its cutoff (leaves).
 fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
@@ -700,16 +729,12 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
     let w = length(fwidth(r));
     s.emissive = m.emissive.rgb *
                  textureSampleGrad(emissive_map, s_aniso8, puv, vec2<f32>(w * 0.16, 0.0), vec2<f32>(0.0, w * 0.32)).rgb;
-    let lv = luminance(m.emissive.rgb) * frame.env.w;
-    let pull = m.planks.x;
-    if (lv > pull) {
-      s.emissive *= pull / lv;
-    }
+    s.emissive *= glow_pull(m);
     s.emissive = mix(s.emissive, luminance(s.emissive) * vec3<f32>(0.92, 0.98, 1.1), 0.22);
-    s.reflection = 3.0;
+    s.reflection = 2.0;
     s.emissive *= 0.9;
   } else {
-    s.emissive = m.emissive.rgb * textureSampleGrad(emissive_map, s_aniso8, uv, gx, gy).rgb;
+    s.emissive = m.emissive.rgb * textureSampleGrad(emissive_map, s_aniso8, uv, gx, gy).rgb * glow_pull(m);
   }
   s.occlusion = in.color * orm.r;
   s.has_light_map = m.maps.y != 0u;
@@ -1155,7 +1180,9 @@ fn page_tone(seed: u32, wear: f32) -> vec3<f32> {
 fn cover_grain(kind: u32, p: vec2<f32>, fw: f32, seed: u32, albedo: ptr<function, vec3<f32>>,
                rough: ptr<function, f32>, slope: ptr<function, vec2<f32>>) {
   if (kind == 1u) {
-    *albedo *= 0.94 + 0.1 * vnoise(p * 0.11, seed + 7u);
+    *albedo *= 0.93 + 0.13 * vnoise(p * 0.11, seed + 7u) +
+               0.12 * detail(1.6, fw) * (vnoise(p * 0.62, seed + 8u) - 0.5) +
+               0.14 * detail(5.0, fw) * (vnoise(p * vec2<f32>(0.25, 0.16), seed + 12u) - 0.5);
     if (fw < 1.0) {
       let d = detail(0.55, fw);
       let k = 11.4;
@@ -1174,7 +1201,9 @@ fn cover_grain(kind: u32, p: vec2<f32>, fw: f32, seed: u32, albedo: ptr<function
       *rough = mix(*rough, min(*rough * 1.3, 1.0), d * (1.0 - pebble));
     }
   } else {
-    *albedo *= 0.985 + 0.03 * vnoise(p * 0.07, seed + 9u);
+    *albedo *= 0.965 + 0.07 * vnoise(p * vec2<f32>(0.12, 0.03), seed + 9u) +
+               0.05 * detail(1.6, fw) * (vnoise(p * 0.55, seed + 10u) - 0.5) +
+               0.06 * detail(5.0, fw) * (vnoise(p * vec2<f32>(0.3, 0.1), seed + 13u) - 0.5);
   }
 }
 
@@ -1185,10 +1214,10 @@ fn pages_texture(across: f32, along: f32, fw: f32, seed: u32, tone0: vec3<f32>) 
     return tone;
   }
   let sig = smoothstep(0.06, 0.0, abs(fract(across / 3.1 + rand01(seed, 5u)) - 0.5) - 0.44);
-  var lines = -0.08 * sig * detail(3.1, fw);
+  var lines = -0.16 * sig * detail(3.1, fw);
   if (fw < 1.0) {
     let sheets = vnoise(vec2<f32>(across * 6.0, along * 0.05), seed) - 0.5;
-    lines += 0.12 * sheets * detail(0.3, fw);
+    lines += 0.22 * sheets * detail(0.3, fw);
   }
   return tone * (1.0 + lines);
 }
@@ -1311,9 +1340,10 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
       let bare = vec3<f32>(0.42, 0.39, 0.34) * (0.6 + 0.4 * dot(base, vec3<f32>(0.33)));
       albedo = mix(albedo, mix(albedo, bare, 0.8), saturate(wear * (fray * 1.2 + rub * 0.7)));
     } else if (kind == 0u) {
-      let creases = i32(wear * 5.0 + 0.5);
+      let creases = i32(wear * 4.0 + 0.5);
       let lw = 0.4;
       let cover = saturate(lw / fw);
+      let pale = 0.05 + 0.13 * sqrt(saturate(luminance(base)));
       for (var i = 0; i < creases; i++) {
         let salt = 30u + u32(i);
         let xc = W * (0.2 + 0.6 * rand01(seed, salt));
@@ -1321,11 +1351,11 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
         let dist = abs(m.x - xc - wiggle);
         let on = smoothstep(0.35, 0.6, vnoise(vec2<f32>(m.y * 0.025, f32(i) * 3.0), seed + 23u));
         let line = (1.0 - smoothstep(0.5 * max(lw, fw), max(lw, fw), dist)) * on * cover;
-        albedo = mix(albedo, vec3<f32>(0.74, 0.72, 0.68), line * 0.8);
+        albedo = mix(albedo, mix(albedo, vec3<f32>(0.74, 0.72, 0.68), pale), line);
       }
       let rub = smoothstep(0.86, 1.0, abs(xn)) *
-                smoothstep(0.3, 0.7, vnoise(uv * vec2<f32>(0.5, 0.12), seed + 19u));
-      albedo = mix(albedo, vec3<f32>(0.76, 0.74, 0.70), saturate(wear * rub * 0.7));
+                smoothstep(0.3, 0.8, vnoise(uv * vec2<f32>(0.5, 0.025), seed + 19u));
+      albedo = mix(albedo, mix(albedo, vec3<f32>(0.76, 0.74, 0.70), 0.35), saturate(wear * rub));
     }
     albedo *= (1.0 - 0.07 * (0.3 + wear) * (1.0 - smoothstep(0.0, 22.0, from_top))) *
               (0.97 + 0.06 * vnoise(uv * vec2<f32>(0.05, 0.02), seed + 61u));
@@ -1667,6 +1697,12 @@ fn book_baked_light(s: ptr<function, SurfaceParams>, in: BookIn) {
       let from_spine = (0.5 - in.local.z) * in.size.z * 1000.0;
       l = mix(l, max(l, top.rgb * 0.55), exp(-from_spine / 35.0));
     }
+    if (in.face == 2u || in.face == 3u) {
+      // A side: the part near the head or the spine sees the room, as the head does.
+      let in_mm = vec2<f32>(0.5 - in.local.z, 0.5 - in.local.y) * in.size.zy * 1000.0;
+      let open = exp(-min(in_mm.x, in_mm.y) / 60.0);
+      l = max(l, book_light(in.index, 4u, in.local).rgb * 0.5 * open);
+    }
     (*s).baked_light = l * bent_light((*s).normal, in.normal);
     (*s).sun_visibility = saturate(e.a);
     if (frame.sun_direction.w > 0.5 && dot(in.normal, frame.sun_direction.xyz) > 0.0) {
@@ -1702,6 +1738,8 @@ fn book_fragment(out: BookOut) -> @location(0) vec4<f32> {
     if (in.face >= 4u) {
       s.ssao = mix(1.0, s.ssao, 0.3);
       s.sun_contact = mix(1.0, s.sun_contact, 0.3);
+    } else if (in.face == 2u || in.face == 3u) {
+      s.ssao = mix(1.0, s.ssao, 0.5);
     }
   }
   if (frame.gi.z > 0.5) {
@@ -1850,8 +1888,8 @@ fn marker_shadow_vertex(@builtin(vertex_index) vid: u32, @builtin(instance_index
 
 const RIBBONS = array<vec3<f32>, 4>(vec3<f32>(0.32, 0.025, 0.035), vec3<f32>(0.03, 0.05, 0.16),
                                     vec3<f32>(0.04, 0.12, 0.06), vec3<f32>(0.55, 0.38, 0.12));
-const SLIPS = array<vec3<f32>, 4>(vec3<f32>(0.88, 0.85, 0.77), vec3<f32>(0.86, 0.82, 0.70),
-                                  vec3<f32>(0.92, 0.90, 0.85), vec3<f32>(0.83, 0.85, 0.79));
+const SLIPS = array<vec3<f32>, 4>(vec3<f32>(0.78, 0.72, 0.60), vec3<f32>(0.74, 0.66, 0.50),
+                                  vec3<f32>(0.80, 0.77, 0.70), vec3<f32>(0.68, 0.72, 0.66));
 
 @fragment
 fn marker_fragment(in: MarkerOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {

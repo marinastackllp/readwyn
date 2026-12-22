@@ -178,6 +178,10 @@ pub struct Material {
     /// pull): 1.2 by day; lower at dusk, so that the view
     /// is a deep blue, not a burnt-out pale one.
     pub view_pull: f32,
+    /// The largest luminance of the glow (`emissive`, without its texture) at the exposure of
+    /// the frame: the shade of a lamp keeps the falloff of its texture, however far the
+    /// metering lifts a dark room. None: the glow as it is.
+    pub glow_pull: Option<f32>,
     /// The texture coordinates are metres on a floor, and the floor is laid in planks
     /// (docs/engine/render3d.md, "Planks").
     pub planks: Option<Planks>,
@@ -233,6 +237,7 @@ impl Default for Material {
             variation: 0.0,
             view_panorama: None,
             view_pull: 1.2,
+            glow_pull: None,
             planks: None,
             decal: false,
         }

@@ -110,6 +110,54 @@ fn a_tint_multiplies_the_base_colour_at_each_vertex() {
     );
 }
 
+/// A face with a narrow band of another tint, whose tint changes over a tenth of a millimetre
+/// (the rule on the spine of a far book), has no pixel darker than the band or brighter than
+/// the face: the tint of a pixel that a triangle covers only in part is a tint inside the
+/// triangle.
+#[test]
+fn a_narrow_band_of_a_tint_leaves_no_dots() {
+    let mut mesh = wall(0);
+    // Slanted a little, so that the band crosses the pixels at every height.
+    let rows = [0.0, 0.5, 0.5001, 0.5011, 0.5012, 1.0];
+    let tints = [1.0, 1.0, 0.5, 0.5, 1.0, 1.0f32];
+    let normal = mesh.normals[0];
+    (mesh.positions, mesh.normals, mesh.uvs, mesh.indices) = Default::default();
+    let mut tint = Vec::new();
+    for (row, t) in rows.iter().zip(tints) {
+        for x in [0.0f32, 1.0] {
+            mesh.positions
+                .push([-2.0 + 4.0 * x, 2.0 * row + 0.1 * x, -3.0]);
+            mesh.normals.push(normal);
+            mesh.uvs.push([x, *row]);
+            tint.push([t; 3]);
+        }
+    }
+    for r in 0..rows.len() as u32 - 1 {
+        let b = 2 * r;
+        mesh.indices.extend([b, b + 1, b + 3, b, b + 3, b + 2]);
+    }
+    mesh.tints = Some(tint);
+    let scene = Scene {
+        meshes: vec![mesh],
+        materials: vec![Material::default()],
+        sun: sun(),
+        ..Scene::default()
+    };
+    let (image, _) = render(&scene, false, Settings::default(), "tint-band");
+    let face = lum(at(&image, [0.0, 0.7, -3.0]));
+    let (w, h) = (image.width, image.height);
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for y in 0..=40 {
+        for x in w / 4..w * 3 / 4 {
+            let p = image.pixel(x, h / 2 + 20 - y);
+            let l = lum([p[0], p[1], p[2]]);
+            (lo, hi) = (lo.min(l), hi.max(l));
+        }
+    }
+    assert!(hi < face + 12.0, "a bright dot: {hi}, the face {face}");
+    assert!(lo > 0.55 * face, "a dark dot: {lo}, the face {face}");
+}
+
 #[test]
 fn the_orm_map_sets_roughness_and_metalness_and_alpha_cutoff_cuts_out() {
     let mut base = solid([200, 200, 200, 255], 4, ColorSpace::Srgb);

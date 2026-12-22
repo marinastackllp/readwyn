@@ -329,7 +329,7 @@ fn main() {
         Renderer::with_default_device(&scene, ryn_scene3d::settings(light)).expect("renderer");
     drop(scene);
     let cache = std::env::var_os("RENDER_LIGHT_CACHE").map(PathBuf::from);
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, cache));
+    renderer.set_light_bake(ryn_scene3d::light_bake(cache));
     let _ = renderer.set_spine_texts(
         library.spine_texts(),
         ryn_render3d::SpineFonts::from_dir(&fonts_dir()),

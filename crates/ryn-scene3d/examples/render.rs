@@ -197,7 +197,7 @@ fn read_frames(args: &[String]) {
     let mut renderer =
         Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
     let cache = std::env::var_os("RENDER_LIGHT_CACHE").map(PathBuf::from);
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, cache));
+    renderer.set_light_bake(ryn_scene3d::light_bake(cache));
     renderer.wait_for_light();
     let exposure = ryn_scene3d::exposure(light, renderer.light_level());
     renderer.set_settings(Settings {
@@ -302,7 +302,7 @@ fn seats(args: &[String]) {
     let mut renderer =
         Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
     let cache = std::env::var_os("RENDER_LIGHT_CACHE").map(PathBuf::from);
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, cache));
+    renderer.set_light_bake(ryn_scene3d::light_bake(cache));
     renderer.wait_for_light();
     let exposure = ryn_scene3d::exposure(light, renderer.light_level());
     renderer.set_settings(Settings {
@@ -525,8 +525,8 @@ fn render(
         probe_spacing: std::env::var("RENDER_PROBE_SPACING")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(ryn_scene3d::light_bake(light, None).probe_spacing),
-        ..ryn_scene3d::light_bake(light, cache)
+            .unwrap_or(ryn_scene3d::light_bake(None).probe_spacing),
+        ..ryn_scene3d::light_bake(cache)
     });
     let status = renderer.wait_for_light();
     let level = renderer.light_level();
@@ -927,7 +927,7 @@ fn fade(args: &[String]) {
         },
     )
     .expect("renderer");
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, None));
+    renderer.set_light_bake(ryn_scene3d::light_bake(None));
     let camera = Camera {
         position: [pose.eye.x as f32, pose.eye.y as f32, pose.eye.z as f32],
         yaw: pose.yaw as f32,
@@ -1005,7 +1005,7 @@ fn bench(args: &[String]) {
         Renderer::with_default_device(&scene, ryn_scene3d::settings(light)).expect("renderer");
     drop(scene);
     let cache = std::env::var_os("RENDER_LIGHT_CACHE").map(PathBuf::from);
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, cache));
+    renderer.set_light_bake(ryn_scene3d::light_bake(cache));
     let _ = renderer.set_spine_texts(
         library.spine_texts(),
         ryn_render3d::SpineFonts::from_dir(&fonts_dir()),
@@ -1190,7 +1190,7 @@ fn walk(args: &[String]) {
         Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
     drop(scene);
     let cache = std::env::var_os("RENDER_LIGHT_CACHE").map(PathBuf::from);
-    renderer.set_light_bake(ryn_scene3d::light_bake(light, cache));
+    renderer.set_light_bake(ryn_scene3d::light_bake(cache));
     let status = renderer.wait_for_light();
     let exposure = ryn_scene3d::exposure(light, renderer.light_level());
     renderer.set_settings(Settings {

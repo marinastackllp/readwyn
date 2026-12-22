@@ -788,7 +788,7 @@ impl Builder<'_> {
                 let k = (hash(seed, 60 + r as u32 * 5 + m) * 8.0) as u32 % 8;
                 let rect = cover_rect(k);
                 let c = mf.point([-mw / 2.0, 0.0, 0.003]);
-                let mesh = self.mesh(goods, MeshLighting::LightMap, DENSITY_OBJECTS, c);
+                let mesh = self.mesh(goods, MeshLighting::LightMap, self.object_density, c);
                 quad(
                     mesh,
                     c,
@@ -805,7 +805,7 @@ impl Builder<'_> {
                 );
                 let paper = self.c.paper;
                 let back = mf.point([0.0, mh / 2.0, 0.0]);
-                let mesh = self.mesh(paper, MeshLighting::LightMap, DENSITY_OBJECTS, back);
+                let mesh = self.mesh(paper, MeshLighting::LightMap, self.object_density, back);
                 oriented_box(
                     mesh,
                     back,

@@ -79,3 +79,28 @@ fn the_atlas_has_a_slot_for_each_artwork() {
     let r = slot(4, 5);
     assert!(r[0] > 0.33 && r[2] < 0.67 && r[1] > 0.5, "{r:?}");
 }
+
+/// The marks of a brush are far smaller than the table of the noise reaches: where the
+/// table repeats, up or across, the marks of a canvas do not. They lined up as bands.
+#[test]
+fn the_marks_of_an_artwork_do_not_repeat_in_bands() {
+    let c = Ctx {
+        seed: 48,
+        n: noise(),
+        aspect: 0.75,
+        px: 1.0,
+    };
+    let repeat = NOISE as f32 / 1000.0;
+    for salt in [17, 18, 19] {
+        for (du, dv) in [(repeat, 0.0), (0.0, repeat)] {
+            let change: f32 = (0..200)
+                .map(|i| {
+                    let (u, v) = (hash(i, 1) * 0.7, hash(i, 2) * 0.7);
+                    let n = |u, v| c.n(u, v, 1000.0, 1000.0, salt);
+                    (n(u, v) - n(u + du, v + dv)).abs()
+                })
+                .sum();
+            assert!(change / 200.0 > 0.1, "salt {salt}: {}", change / 200.0);
+        }
+    }
+}

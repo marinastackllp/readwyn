@@ -527,6 +527,49 @@ fn a_pendant_lights_the_foot_of_each_stair_at_dusk() {
     }
 }
 
+/// The metering lifts the exposure of a dark room by some stops, and each shade, bulb, and
+/// globe burnt out to a flat white disc. Each material that glows at dusk has a pull.
+#[test]
+fn what_glows_at_dusk_keeps_its_falloff() {
+    for n in [22, 600, 3_000, 10_000] {
+        let scene = Library3d::new(books(n), Tier::for_count(n)).scene(Light::Dusk);
+        let glows: Vec<_> = scene
+            .materials
+            .iter()
+            // Brighter than the panes of the windows without the photos.
+            .filter(|m| m.view_panorama.is_none() && m.emissive.iter().any(|c| *c > 0.15))
+            .collect();
+        assert!(!glows.is_empty(), "{n}: nothing glows at dusk");
+        for m in glows {
+            let pull = m.glow_pull.unwrap_or(f32::MAX);
+            assert!(pull <= 10.0, "{n}: a glow without a pull: {:?}", m.emissive);
+        }
+    }
+}
+
+/// All light maps share one budget of texels. The faces that nobody sees and the small things
+/// of a large library took so many charts that the light of the walls was a blur, and in a
+/// hall of 60,000 books the charts did not fit: whole walls were black.
+#[test]
+fn the_light_map_of_a_hall_keeps_its_detail() {
+    use ryn_render3d::MeshLighting;
+    use ryn_render3d::light::unwrap::{UnwrapMesh, unwrap};
+    for (n, least) in [(10_000, 0.75), (60_000, 0.12)] {
+        let scene = Library3d::new(books(n), Tier::for_count(n)).scene(Light::Day);
+        let meshes: Vec<_> = (scene.meshes.iter())
+            .filter(|m| m.lighting == MeshLighting::LightMap)
+            .map(|m| UnwrapMesh {
+                positions: &m.positions,
+                indices: &m.indices,
+                density: m.light_map_density,
+            })
+            .collect();
+        let budget = ryn_scene3d::light_bake(None).max_texels as u64;
+        let scale = unwrap(&meshes, budget).scale;
+        assert!(scale >= least, "{n}: {scale} of the density");
+    }
+}
+
 /// The bake traces the light of each lamp from its place. A bulb around that place, the
 /// glow disc under a shade, or an opal globe blocked the light of its own lamp in the bake:
 /// the floor lamps lit nothing under them, and the globes lit nothing at all. A ray from

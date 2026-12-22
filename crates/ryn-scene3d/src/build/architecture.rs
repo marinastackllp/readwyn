@@ -4,6 +4,29 @@
 
 use super::*;
 
+/// The width of the casing of a window, and the height of its sill (the layout).
+const CASING: f32 = 0.08;
+const SILL: f32 = 0.035;
+
+/// The parts of the run from `a0` to `a1` that no interval of `covered` takes.
+pub(super) fn open_runs(a0: f32, a1: f32, covered: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut covered = covered.to_vec();
+    covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Vec::new();
+    let mut at = a0;
+    for (lo, hi) in covered {
+        if lo > at + 0.01 {
+            out.push((at, lo.min(a1)));
+        }
+        at = at.max(hi);
+    }
+    if a1 > at + 0.01 {
+        out.push((at, a1));
+    }
+    out.retain(|(lo, hi)| hi - lo > 0.01);
+    out
+}
+
 impl Builder<'_> {
     pub(super) fn architecture(&mut self) {
         let arch = &self.l.architecture;
@@ -13,27 +36,8 @@ impl Builder<'_> {
             .flat_map(|w| w.pieces())
             .map(|(a, b)| (v(a), v(b)))
             .collect();
-        let pieces: Vec<(Vec3, Vec3)> = arch
-            .walls
-            .iter()
-            .flat_map(|w| w.pieces())
-            .map(|(a, b)| (v(a), v(b)))
-            .collect();
-        for &(min, max) in &pieces {
-            let mut cuts: [Vec<f32>; 3] = Default::default();
-            let (lo, hi) = (min.to_array(), max.to_array());
-            for &(a, b) in &boxes {
-                let (oa, ob) = (a.to_array(), b.to_array());
-                let touches = (0..3).all(|k| oa[k] <= hi[k] + 0.01 && ob[k] >= lo[k] - 0.01);
-                if !touches || (oa == lo && ob == hi) {
-                    continue;
-                }
-                // Only across the run of the wall: where another wall meets it.
-                for k in [0, 2] {
-                    cuts[k].push(oa[k]);
-                    cuts[k].push(ob[k]);
-                }
-            }
+        for &(min, max) in &boxes {
+            self.solids.add(min, max);
             let s = seed_of(min);
             let uv = self.uv_of(self.c.plaster, [0.0; 3], s);
             let plaster = self.c.plaster;
@@ -41,16 +45,27 @@ impl Builder<'_> {
             let mesh = self.mesh(plaster, MeshLighting::LightMap, density, (min + max) * 0.5);
             let along_x = max.x - min.x >= max.z - min.z;
             let skip = Some(if along_x { 2 } else { 0 });
-            geometry::aabb_cut(mesh, min, max, &cuts, uv, [1.0; 3], true, skip);
+            geometry::aabb_cut(mesh, min, max, uv, [1.0; 3], true, skip, &boxes);
         }
         let walls = arch.walls.clone();
         for wall in &walls {
-            self.wall_faces(wall, &pieces);
+            self.wall_faces(wall, &boxes);
         }
         self.cornices();
         self.skirtings();
         for slab in &arch.slabs {
             let (mut min, mut max) = (v(slab.min), v(slab.max));
+            if slab.part == Arch::Sill {
+                // The sill reaches past the casing on both sides.
+                let past = CASING + 0.03;
+                if max.x - min.x > max.z - min.z {
+                    min.x -= past;
+                    max.x += past;
+                } else {
+                    min.z -= past;
+                    max.z += past;
+                }
+            }
             if slab.part == Arch::Skirting {
                 max.y = min.y + 0.1;
                 if max.x - min.x < max.z - min.z {
@@ -86,6 +101,7 @@ impl Builder<'_> {
             }
             if material == self.c.floor && slab.part == Arch::Floor {
                 let k = (hash(seed_of(min), 61) * 3.0) as usize;
+                self.solids.add(min, max);
                 self.floor_slab(min, max, self.c.floors[k.min(2)]);
             } else {
                 self.arch_box(material, min, max, density);
@@ -120,7 +136,15 @@ impl Builder<'_> {
                 } else {
                     inward.x.signum()
                 };
-                for (depth, height) in [(0.028f32, 0.07f32), (0.05, 0.028)] {
+                // Not behind a bay that reaches the ceiling: the cornice would come through its
+                // back, over the things on its top shelf.
+                let covered = self.bays_on(along_x, face, |b| {
+                    b.origin.y + b.height() > (rhi.y - 0.07) as f64
+                });
+                for ((depth, height), (a0, a1)) in [(0.028f32, 0.07f32), (0.05, 0.028)]
+                    .into_iter()
+                    .flat_map(|s| open_runs(a0, a1, &covered).into_iter().map(move |r| (s, r)))
+                {
                     let (d0, d1) = if sign > 0.0 {
                         (face, face + depth)
                     } else {
@@ -141,21 +165,38 @@ impl Builder<'_> {
         }
     }
 
-    /// A painted skirting of 10 cm along the foot of each wall of the hall and the rooms of
-    /// the grand hall, broken at the openings. The layout gives the skirting of the other
-    /// tiers.
+    /// The parts of the wall with the face `face` that the bays which `of` takes stand
+    /// against, along the wall.
+    fn bays_on(
+        &self,
+        along_x: bool,
+        face: f32,
+        of: impl Fn(&layout::Bay) -> bool,
+    ) -> Vec<(f32, f32)> {
+        (self.l.bays.iter())
+            .filter(|b| of(b))
+            .filter_map(|b| {
+                let (p, q) = (
+                    v(b.point(0.0, 0.0, -BAY_DEPTH)),
+                    v(b.point(BAY_WIDTH, 0.0, -BAY_DEPTH)),
+                );
+                let (pf, qf, pa, qa) = if along_x {
+                    (p.z, q.z, p.x, q.x)
+                } else {
+                    (p.x, q.x, p.z, q.z)
+                };
+                let at_wall = (pf - face).abs() < 0.06 && (qf - face).abs() < 0.06;
+                at_wall.then(|| (pa.min(qa), pa.max(qa)))
+            })
+            .collect()
+    }
+
+    /// A painted skirting of 10 cm along the foot of each wall of a room, broken at the
+    /// openings and behind the bays, where the layout gives the wall no skirting.
     fn skirtings(&mut self) {
         let arch = &self.l.architecture;
         let mut runs: Vec<(Vec3, Vec3)> = Vec::new();
         for room in &arch.rooms {
-            if !matches!(
-                room.kind,
-                layout::RoomKind::Hall
-                    | layout::RoomKind::BookRoom(_)
-                    | layout::RoomKind::ReadingRoom(_)
-            ) {
-                continue;
-            }
             let (rlo, rhi) = (v(room.min), v(room.max));
             for wall in &arch.walls {
                 let inward = v(wall.inward);
@@ -186,11 +227,31 @@ impl Builder<'_> {
                         (face - 0.018, face)
                     };
                     let (y0, y1) = (rlo.y, rlo.y + 0.1);
-                    runs.push(if along_x {
-                        (Vec3::new(a0, y0, d0), Vec3::new(a1, y1, d1))
-                    } else {
-                        (Vec3::new(d0, y0, a0), Vec3::new(d1, y1, a1))
+                    let mut covered = self.bays_on(along_x, face, |b| {
+                        (b.origin.y - f64::from(rlo.y)).abs() < 0.05
                     });
+                    covered.extend(
+                        (arch.slabs.iter())
+                            .filter(|s| s.part == Arch::Skirting)
+                            .map(|s| (v(s.min), v(s.max)))
+                            .filter(|(lo, _)| (lo.y - rlo.y).abs() < 0.05)
+                            .filter_map(|(lo, hi)| {
+                                let (f0, f1, s0, s1) = if along_x {
+                                    (lo.z, hi.z, lo.x, hi.x)
+                                } else {
+                                    (lo.x, hi.x, lo.z, hi.z)
+                                };
+                                (f0 - 0.03 < face && f1 + 0.03 > face && s1 - s0 > f1 - f0)
+                                    .then_some((s0, s1))
+                            }),
+                    );
+                    for (a0, a1) in open_runs(a0, a1, &covered) {
+                        runs.push(if along_x {
+                            (Vec3::new(a0, y0, d0), Vec3::new(a1, y1, d1))
+                        } else {
+                            (Vec3::new(d0, y0, a0), Vec3::new(d1, y1, a1))
+                        });
+                    }
                 }
             }
         }
@@ -201,8 +262,10 @@ impl Builder<'_> {
 
     /// The two large faces of a wall, each one mesh of shared vertices around the openings,
     /// so that the light map has one chart for the whole face and no seams at the openings.
-    /// The face is cut only where another wall meets it: the part of a wall that reaches
-    /// past a corner, outside, has its own chart.
+    /// A face is cut only where another wall stands in front of it: the part of a wall that
+    /// reaches past a corner, outside, has its own chart, and the part behind the other wall
+    /// is left out. A wall that meets it from behind does not cut it: the charts of a wall
+    /// differ a little in tone, and the cut showed as a strip on the wall.
     fn wall_faces(&mut self, wall: &layout::Wall, pieces: &[(Vec3, Vec3)]) {
         let along_x = wall.along_x();
         let (lo, hi) = (v(wall.min), v(wall.max));
@@ -214,40 +277,12 @@ impl Builder<'_> {
             a_stops.extend([o.from as f32, o.to as f32]);
             b_stops.extend([o.bottom as f32, o.top as f32]);
         }
-        let mut cut_stops = Vec::new();
-        for &(pa, pb) in pieces {
-            let inside = |p: Vec3| {
-                p.x >= lo.x - 0.01 && p.x <= hi.x + 0.01 && p.z >= lo.z - 0.01 && p.z <= hi.z + 0.01
-            };
-            let other_along_x = pb.x - pa.x >= pb.z - pa.z;
-            if other_along_x == along_x
-                || !(inside(pa)
-                    || inside(pb)
-                    || (perp(pa) <= perp(hi) + 0.01
-                        && perp(pb) >= perp(lo) - 0.01
-                        && a_of(pa) <= a_of(hi) + 0.01
-                        && a_of(pb) >= a_of(lo) - 0.01))
-            {
-                continue;
-            }
-            if pa.y > hi.y || pb.y < lo.y {
-                continue;
-            }
-            for c in [a_of(pa), a_of(pb)] {
-                if c > a_of(lo) + 1e-3 && c < a_of(hi) - 1e-3 {
-                    cut_stops.push(c);
-                }
-            }
-        }
-        a_stops.extend(&cut_stops);
         let clean = |s: &mut Vec<f32>, lo: f32, hi: f32| {
             s.retain(|&x| x >= lo - 1e-4 && x <= hi + 1e-4);
             s.sort_by(f32::total_cmp);
             s.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
         };
-        clean(&mut a_stops, a_of(lo), a_of(hi));
         clean(&mut b_stops, lo.y, hi.y);
-        let is_cut = |x: f32| cut_stops.iter().any(|c| (c - x).abs() < 1e-4);
         let solid = |a0: f32, a1: f32, b0: f32, b1: f32| {
             let (am, bm) = ((a0 + a1) / 2.0, (b0 + b1) / 2.0);
             !wall.openings.iter().any(|o| {
@@ -261,6 +296,30 @@ impl Builder<'_> {
         let offset = [hash(s, 1) * 7.0, hash(s, 2) * 7.0];
         for front in [perp(hi), perp(lo)] {
             let normal_sign = if front == perp(hi) { 1.0f32 } else { -1.0 };
+            // The walls in front of this face, as ranges along it and up.
+            let before: Vec<[f32; 4]> = (pieces.iter())
+                .filter(|(pa, pb)| {
+                    let at = front + normal_sign * 1e-3;
+                    let across = (pb.x - pa.x >= pb.z - pa.z) != along_x;
+                    (across && at > perp(*pa) && at < perp(*pb))
+                        && (a_of(*pb) > a_of(lo) && a_of(*pa) < a_of(hi))
+                        && (pb.y > lo.y && pa.y < hi.y)
+                })
+                .map(|(pa, pb)| [a_of(*pa), a_of(*pb), pa.y, pb.y])
+                .collect();
+            let cut_stops: Vec<f32> = (before.iter())
+                .flat_map(|p| [p[0], p[1]])
+                .filter(|&c| c > a_of(lo) + 1e-3 && c < a_of(hi) - 1e-3)
+                .collect();
+            let mut a_stops = a_stops.clone();
+            a_stops.extend(&cut_stops);
+            clean(&mut a_stops, a_of(lo), a_of(hi));
+            let is_cut = |x: f32| cut_stops.iter().any(|c| (c - x).abs() < 1e-4);
+            let hidden = |a0: f32, a1: f32, b0: f32, b1: f32| {
+                let am = (a0 + a1) / 2.0;
+                (before.iter())
+                    .any(|p| am > p[0] && am < p[1] && b0 > p[2] - 1e-3 && b1 < p[3] + 1e-3)
+            };
             let mesh = self.mesh(plaster, MeshLighting::LightMap, density, centre);
             let mut ids: HashMap<(usize, usize, usize), u32> = HashMap::new();
             let n = if along_x {
@@ -281,7 +340,7 @@ impl Builder<'_> {
                 let region = a_stops[..=i].iter().filter(|&&x| is_cut(x)).count();
                 for j in 0..b_stops.len() - 1 {
                     let (a0, a1, b0, b1) = (a_stops[i], a_stops[i + 1], b_stops[j], b_stops[j + 1]);
-                    if !solid(a0, a1, b0, b1) {
+                    if !solid(a0, a1, b0, b1) || hidden(a0, a1, b0, b1) {
                         continue;
                     }
                     let mut corner = |ai: usize, bj: usize| -> u32 {
@@ -386,8 +445,9 @@ impl Builder<'_> {
             .then(|| self.tex.file(format!("hdri/{name}.jpg"), Kind::Color, 8192));
         let material = Material {
             base_color: [0.0; 3],
-            // Old glass is not quite flat: the reflections of the lamps spread a little.
-            roughness: 0.1,
+            // Old glass is not quite flat: the reflections of the lamps spread a little. At 0.1
+            // the reflection of the room was a milky haze over the view.
+            roughness: 0.06,
             emissive: if texture.is_none() {
                 if dusk {
                     [0.02, 0.04, 0.12]
@@ -397,7 +457,7 @@ impl Builder<'_> {
             } else if dusk {
                 // The deep blue of the sky after sunset, as a photograph balanced for the lamps
                 // shows it: the panorama of the last light, bluer.
-                [0.03, 0.05, 0.11]
+                [0.045, 0.05, 0.05]
             } else {
                 // Bright, but not so bright that the sky burns out to white.
                 [1.55, 1.55, 1.55]
@@ -411,7 +471,7 @@ impl Builder<'_> {
             }),
             // At dusk the view is a deep blue, a little brighter than the walls beside the
             // window, whatever the exposure; the pull of the day burnt it out to a pale blue.
-            view_pull: if dusk { DUSK_VIEW_PULL } else { 1.2 },
+            view_pull: if dusk { DUSK_VIEW_PULL } else { DAY_VIEW_PULL },
             ..Material::default()
         };
         let m = self.mats.add(&format!("glass {key}"), material);
@@ -489,9 +549,38 @@ impl Builder<'_> {
                 let height = (bottom - floor - 0.25).min(0.55);
                 let p = Vec3::new(c.x, floor + 0.12 + height / 2.0, c.z)
                     + inward * (w.depth as f32 / 2.0 + 0.06);
+                // On the longest part of the wall under the window that no bookcase covers.
+                let covered: Vec<(f32, f32)> = (self.l.architecture.furniture.iter())
+                    .filter(|f| {
+                        matches!(
+                            f.kind,
+                            FurnitureKind::Bookcase
+                                | FurnitureKind::Cabinet
+                                | FurnitureKind::MagazineRack
+                                | FurnitureKind::Stove
+                        )
+                    })
+                    .filter_map(|f| {
+                        let d = v(f.position) - p;
+                        let (sin, cos) = (f.facing as f32).sin_cos();
+                        let half = |axis: Vec3| {
+                            (axis.x * cos - axis.z * sin).abs() * f.size.x as f32 / 2.0
+                                + (axis.x * sin + axis.z * cos).abs() * f.size.z as f32 / 2.0
+                        };
+                        let near = d.dot(inward).abs() < half(inward) + 0.1 && d.y.abs() < 1.5;
+                        let (at, reach) = (d.dot(across), half(across) + 0.09);
+                        near.then_some((at - reach, at + reach))
+                    })
+                    .collect();
+                let free = open_runs(-width / 2.0, width / 2.0, &covered)
+                    .into_iter()
+                    .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)));
                 // Not in a door opening under a high window: the plaster must stand behind it.
-                if self.plaster_at(p - inward * 0.12) {
-                    self.radiator(p, across, inward, width, height);
+                if let Some((a, b)) = free.filter(|(a, b)| b - a > 0.45) {
+                    let p = p + across * ((a + b) / 2.0);
+                    if self.plaster_at(p - inward * 0.12) {
+                        self.radiator(p, across, inward, b - a, height);
+                    }
                 }
             }
         }
@@ -571,7 +660,7 @@ impl Builder<'_> {
         for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
             let at = centre + across * (side * (width / 2.0 + 0.035));
             let f = Frame::yaw(Vec3::new(at.x, floor, at.z), 0.0, 1.0);
-            let mesh = self.mesh(small, MeshLighting::Probes, 0.0, at);
+            let mesh = self.mesh(small, MeshLighting::LightMap, DENSITY_FURNITURE, at);
             lathe(
                 mesh,
                 &f,
@@ -590,7 +679,7 @@ impl Builder<'_> {
                 false,
                 [0; 3],
             );
-            let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, at);
+            let mesh = self.mesh(brass, MeshLighting::LightMap, DENSITY_FURNITURE, at);
             lathe(
                 mesh,
                 &f,
@@ -601,7 +690,7 @@ impl Builder<'_> {
             );
             if k == (seed % 2) as usize {
                 let vf = Frame::yaw(Vec3::new(at.x, bottom - 0.09, at.z), 0.0, 1.0);
-                let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, at);
+                let mesh = self.mesh(brass, MeshLighting::LightMap, DENSITY_FURNITURE, at);
                 lathe(
                     mesh,
                     &vf,
@@ -610,7 +699,7 @@ impl Builder<'_> {
                     0.3,
                     [1.0; 3],
                 );
-                let mesh = self.mesh(small, MeshLighting::Probes, 0.0, at);
+                let mesh = self.mesh(small, MeshLighting::LightMap, DENSITY_FURNITURE, at);
                 lathe(
                     mesh,
                     &vf,
@@ -639,6 +728,7 @@ impl Builder<'_> {
 
     /// A painted casing around the opening of a window on the face of its wall, as the
     /// architrave of a door: the opening reads as deep, with an edge that catches the light.
+    /// Its sides stand on the sill, and a board under the sill ends it.
     fn window_casing(&mut self, w: &layout::Window, across: Vec3, inward: Vec3) {
         let c = v(w.centre);
         let wall = self.l.architecture.walls.iter().find(|wall| {
@@ -657,7 +747,7 @@ impl Builder<'_> {
             Vec3::new(c.x, c.y, z)
         };
         let (hw, hh) = (w.width as f32 / 2.0, w.height as f32 / 2.0);
-        let (b, t) = (0.065f32, 0.016f32);
+        let (b, t) = (CASING, 0.022f32);
         let up = Vec3::new(0.0, 1.0, 0.0);
         let small = self.c.paint;
         let mesh = self.mesh(small, MeshLighting::LightMap, DENSITY_FURNITURE, face);
@@ -665,25 +755,27 @@ impl Builder<'_> {
         for side in [-1.0f32, 1.0] {
             oriented_box(
                 mesh,
-                face + across * (side * (hw + b / 2.0)) + inward * (t / 2.0),
+                face + across * (side * (hw + b / 2.0)) + up * (b / 2.0) + inward * (t / 2.0),
                 axes,
-                [b / 2.0, hh + b, t / 2.0],
+                [b / 2.0, hh + b / 2.0, t / 2.0],
                 Uv::Unit,
                 [1.0; 3],
                 true,
                 [0, 0, -1],
             );
         }
-        oriented_box(
-            mesh,
-            face + up * (hh + b / 2.0) + inward * (t / 2.0),
-            axes,
-            [hw, b / 2.0, t / 2.0],
-            Uv::Unit,
-            [1.0; 3],
-            true,
-            [0, 0, -1],
-        );
+        for (y, half) in [(hh + b / 2.0, hw), (-hh - SILL - b / 2.0, hw + b)] {
+            oriented_box(
+                mesh,
+                face + up * y + inward * (t / 2.0),
+                axes,
+                [half, b / 2.0, t / 2.0],
+                Uv::Unit,
+                [1.0; 3],
+                true,
+                [0, 0, -1],
+            );
+        }
     }
 
     pub(super) fn doors(&mut self) {

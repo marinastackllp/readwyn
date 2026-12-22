@@ -650,7 +650,10 @@ fn radiance_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Radiance {
 }
 
 // A bounce runs in batches of rays: `acc` holds the sum of the batches before (rgb) and the
-// rays that saw a back face.
+// rays that saw a back face, plus `NEAR_COUNT` times the rays that ended within `NEAR_REACH`.
+const NEAR_REACH: f32 = 0.06;
+const NEAR_COUNT: f32 = 4096.0;
+
 @compute @workgroup_size(64)
 fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tid = gid.x;
@@ -674,7 +677,8 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
     partial = acc[index];
   }
   var sum = partial.rgb;
-  var back = u32(partial.w);
+  var near = u32(partial.w / NEAR_COUNT);
+  var back = u32(partial.w - f32(near) * NEAR_COUNT);
   // One call of `trace` for the rays of the gather and for their shadow rays: a shadow ray
   // runs in the step after the ray of its hit.
   var i = first_ray;
@@ -709,6 +713,7 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
     let r = radiance_at(hit, o, rd);
     sum += r.light * params.misc.w;
     back += select(0u, 1u, r.backface);
+    near += select(0u, 1u, found.t < NEAR_REACH);
     if (r.shadow) {
       shadow = true;
       shadow_origin = r.shadow_origin;
@@ -716,7 +721,7 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
   if (first_ray + params.bases.w < params.counts.y) {
-    acc[index] = vec4<f32>(sum, f32(back));
+    acc[index] = vec4<f32>(sum, f32(back) + f32(near) * NEAR_COUNT);
     return;
   }
   let dl = direct_in[index];
@@ -724,7 +729,7 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
   let back_fraction = f32(back) / f32(count);
   if (point_kind(pt) == 2u) {
     out[index] = vec4<f32>(dl.rgb + gathered, 1.0 - back_fraction);
-  } else if (point_kind(pt) == 0u && back_fraction > 0.25) {
+  } else if (point_kind(pt) == 0u && (back_fraction > 0.25 || near * 5u > count * 4u)) {
     out[index] = vec4<f32>(0.0, 0.0, 0.0, -1.0);
   } else {
     out[index] = vec4<f32>(dl.rgb + gathered, dl.a);
@@ -834,7 +839,7 @@ fn atlas_denoise(@builtin(global_invocation_id) gid: vec3<u32>) {
   let step_ = small.x;
   let c = textureLoad(src, gid.xy, 0);
   let chart = textureLoad(charts, gid.xy, 0).r;
-  if (c.a < 0.0 || chart == 0u) {
+  if (c.a < 0.0 || chart == 0u || (step_ > 1u && (chart >> 31u) != 0u)) {
     textureStore(atlas_w, gid.xy, c);
     return;
   }
