@@ -12,4 +12,4 @@ To find the code of a feature, read `docs/map.md`: it names the places of each f
 
 A fault that a person finds gets a test and a note in the change of its fix: `docs/process.md`, "A fault that a person finds".
 
-This repository is public, or becomes public: treat each commit as public. `docs/process.md`, "Before a commit", gives what never goes into a commit. The private files are in the private repository (`docs/build-and-test.md`, "The private files").
+This repository is public: treat each commit as public. `docs/process.md`, "Before a commit", gives what never goes into a commit. The private files are in the private repository (`docs/build-and-test.md`, "The private files").
