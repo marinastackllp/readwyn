@@ -1,7 +1,10 @@
 //! A step of a landing: a command whose output goes to a log file, with a time limit, and
-//! a flag that stops it.
+//! a flag that stops it. A [`Watch`] ends the commands of its steps if `ryn-land` dies.
 
+use std::ffi::OsStr;
 use std::fs::File;
+use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,6 +74,18 @@ pub fn run(
     limit: Duration,
     stop: &AtomicBool,
 ) -> End {
+    run_watched(command, log, input, limit, stop, None)
+}
+
+/// [`run`] under `watch`: if `ryn-land` dies while `command` runs, the watch ends it.
+pub fn run_watched(
+    command: &mut Command,
+    log: &File,
+    input: Option<Stdio>,
+    limit: Duration,
+    stop: &AtomicBool,
+    watch: Option<&Watch>,
+) -> End {
     // A stop that came before the step: the step does not start.
     if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
         return End::Stopped;
@@ -82,8 +97,11 @@ pub fn run(
         .stdin(input.unwrap_or_else(Stdio::null))
         .stdout(out)
         .stderr(err);
+    if let Some(watch) = watch {
+        watch.adopt(command);
+    }
     match command.spawn() {
-        Ok(child) => wait(child, limit, stop),
+        Ok(child) => watch_wait(watch, child, |child| wait(child, limit, stop)),
         Err(e) => {
             use std::io::Write;
             let _ = writeln!(&*log, "{command:?} did not start: {e}");
@@ -118,7 +136,8 @@ pub fn run_group(command: &mut Command, log: &File, limit: Duration, stop: &Atom
     }
 }
 
-/// [`run`] of a command that waits in a queue, in at most `waits` waits of `wait` each.
+/// [`run`] of a command that waits in a queue, in at most `waits` waits of `wait` each,
+/// under `watch` ([`run_watched`]).
 /// The command stays one process for all its waits, so that it keeps its place in the
 /// queue: a new wait starts no new command. `each(n)` runs at the start of wait `n`: for
 /// the first wait before the command starts. After the last wait, the command ends with
@@ -133,6 +152,7 @@ pub fn run_in_waits(
     wait: Duration,
     waits: u32,
     stop: &AtomicBool,
+    watch: Option<&Watch>,
     each: &mut dyn FnMut(u32),
 ) -> (End, u32) {
     if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
@@ -143,6 +163,9 @@ pub fn run_in_waits(
     };
     each(1);
     command.stdin(Stdio::null()).stdout(out).stderr(err);
+    if let Some(watch) = watch {
+        watch.adopt(command);
+    }
     let child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
@@ -159,7 +182,9 @@ pub fn run_in_waits(
             each(current);
         }
     };
-    let end = wait_ticking(child, wait.saturating_mul(waits), stop, false, &mut tick);
+    let end = watch_wait(watch, child, |child| {
+        wait_ticking(child, wait.saturating_mul(waits), stop, false, &mut tick)
+    });
     (end, current)
 }
 
@@ -265,6 +290,140 @@ fn end_child(child: &mut Child, group: bool) {
         let _ = child.kill();
     }
     let _ = child.wait();
+}
+
+/// The script of a [`Watch`]. Its input has one line for each command of the watch: `+PID`
+/// when the command starts, in its own process group `PID`, and `-PID` after its end. The
+/// line `done` ends the watch in order. The end of the input without `done` means that
+/// `ryn-land` died (SIGKILL, abort): the kernel closes its end of the pipe. Then the watch
+/// sends SIGTERM to each group that still runs, SIGKILL to each group that is left after
+/// 10 s, and then runs its arguments: the release of the lease. Its own process group keeps
+/// out the signals of the terminal.
+const WATCH: &str = "trap '' HUP INT PIPE
+groups=
+while read -r line; do
+  case $line in
+    done) exit 0 ;;
+    +*) groups=\"$groups ${line#+}\" ;;
+    -*) left=; for g in $groups; do [ \"$g\" = \"${line#-}\" ] || left=\"$left $g\"; done
+        groups=$left ;;
+  esac
+done
+for g in $groups; do kill -TERM -\"$g\" 2>/dev/null; done
+i=0
+while [ $i -lt 100 ]; do
+  alive=
+  for g in $groups; do kill -0 -\"$g\" 2>/dev/null && alive=1; done
+  [ -z \"$alive\" ] && break
+  sleep 0.1
+  i=$((i + 1))
+done
+for g in $groups; do kill -KILL -\"$g\" 2>/dev/null; done
+[ $# -eq 0 ] || exec \"$@\" >/dev/null 2>&1";
+
+/// A watch process that ends the commands of its steps when `ryn-land` dies without its
+/// own cleanup: a SIGKILL or an abort runs no drop, so no SIGTERM of [`end_child`] and no
+/// release of a lease comes. Without it, a `dc-lease claim` would wait in the queue of the
+/// pool as an orphan, and could take the slot, until its idle limit. The owner found that
+/// fault (`docs/build-and-test.md`, "Faults that a person found").
+///
+/// The watch reads a pipe whose only writer is this process: the pipe is close-on-exec, so
+/// no other child holds it open. Each command of the watch starts in a process group of
+/// its own ([`Watch::adopt`]). The drop of the watch ends it in order: it ends nothing.
+pub struct Watch {
+    input: Option<std::io::PipeWriter>,
+    child: Child,
+}
+
+impl Watch {
+    /// Starts the watch. If `ryn-land` dies, the watch runs `after` (a program and its
+    /// arguments) after the end of the commands, with no input and no output.
+    pub fn start<S: AsRef<OsStr>>(after: &[S]) -> Result<Watch, String> {
+        use std::os::unix::process::CommandExt;
+        let (reader, writer) = std::io::pipe().map_err(|e| format!("the watch: {e}"))?;
+        let child = Command::new("sh")
+            .args(["-c", WATCH, "watch"])
+            .args(after)
+            .stdin(reader)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map_err(|e| format!("the watch did not start: {e}"))?;
+        Ok(Watch {
+            input: Some(writer),
+            child,
+        })
+    }
+
+    /// Puts `command` under the watch: in a process group of its own, which the child
+    /// names to the watch before its `exec`. So a command that starts is always known.
+    fn adopt(&self, command: &mut Command) {
+        use std::os::unix::process::CommandExt;
+        let Some(fd) = self.input.as_ref().map(AsRawFd::as_raw_fd) else {
+            return;
+        };
+        command.process_group(0);
+        // SAFETY: the closure runs in the child between `fork` and `exec`. It calls only
+        // `getpid` and `write`, which are async-signal-safe, and writes from a buffer on
+        // its stack: it allocates nothing. A line of at most 12 bytes is one atomic write.
+        unsafe {
+            command.pre_exec(move || {
+                let mut line = [0u8; 12];
+                let len = pid_line(b'+', libc::getpid(), &mut line);
+                libc::write(fd, line.as_ptr().cast(), len);
+                Ok(())
+            });
+        }
+    }
+
+    /// Tells the watch that the command `pid` ended: its group id can name another group
+    /// later.
+    fn left(&self, pid: u32) {
+        if let Some(mut input) = self.input.as_ref() {
+            let _ = input.write_all(format!("-{pid}\n").as_bytes());
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(mut input) = self.input.take() {
+            let _ = input.write_all(b"done\n");
+        }
+        let _ = self.child.wait();
+    }
+}
+
+/// The line `MARK PID \n` in `line`, with no allocation: its length.
+fn pid_line(mark: u8, pid: libc::pid_t, line: &mut [u8; 12]) -> usize {
+    let mut digits = [0u8; 10];
+    let mut n = pid.unsigned_abs();
+    let mut count = 0;
+    loop {
+        digits[count] = b'0' + (n % 10) as u8;
+        count += 1;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    line[0] = mark;
+    for i in 0..count {
+        line[1 + i] = digits[count - 1 - i];
+    }
+    line[1 + count] = b'\n';
+    count + 2
+}
+
+/// `wait` of `child`, and then the line of its end to `watch`.
+fn watch_wait(watch: Option<&Watch>, child: Child, wait: impl FnOnce(Child) -> End) -> End {
+    let pid = child.id();
+    let end = wait(child);
+    if let Some(watch) = watch {
+        watch.left(pid);
+    }
+    end
 }
 
 /// The time since `start` in whole seconds, at least 0.

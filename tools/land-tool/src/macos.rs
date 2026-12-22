@@ -19,7 +19,8 @@
 //! only `tools/land` uses. The check waits for the VM in at most [`WAITS`] waits of [`WAIT`]
 //! each, with one `dc-lease claim` that keeps its place in the queue for all its waits; the
 //! output names each wait, and the record names the wait in which the VM came. The check
-//! releases the lease at its end, also after a signal.
+//! releases the lease at its end, also after a signal. If `ryn-land` dies (SIGKILL), a
+//! [`Watch`] ends the claim and each command in the VM, and releases the lease.
 //!
 //! If the VM does not come in the waits (the Mac is off, or other holders keep the VM), the
 //! check gives [`AFTER_THE_LAST_WAIT`]. If the VM does not answer after the claim, the build
@@ -29,6 +30,7 @@
 //! makes no other claim. No option turns the check off.
 
 use std::cell::Cell;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
@@ -37,7 +39,7 @@ use std::time::{Duration, Instant};
 use crate::git::Git;
 use crate::lease::{self, MACOS_POOL as POOL, OWNER_CLOSED};
 use crate::record::{Check, Outcome};
-use crate::step::{self, End, Logs};
+use crate::step::{self, End, Logs, Watch};
 
 /// The cleanup of the disk of the VM before a build: the one home for `tools/land`,
 /// `ryn-journeys`, and `tools/repair`.
@@ -193,8 +195,8 @@ pub(crate) fn check_in(
     say: &mut dyn FnMut(&str),
 ) -> Result<Check, String> {
     let start = Instant::now();
-    check_with(vm, tree, || {
-        let waited = match wait_for_vm(vm, tree, logs, stop, say)? {
+    check_with(vm, tree, |watch| {
+        let waited = match wait_for_vm(vm, tree, logs, stop, watch, say)? {
             Waited::Came(n) => n,
             Waited::Stopped => return Ok(check_of(Outcome::Fail, start, Some(STOPPED.to_owned()))),
             Waited::Closed => {
@@ -206,7 +208,7 @@ pub(crate) fn check_in(
             }
             Waited::NotCame { outcome, note } => return Ok(check_of(outcome, start, Some(note))),
         };
-        let check = probe_and_build(vm, tree, tip, logs, stop, start)?;
+        let check = probe_and_build(vm, tree, tip, logs, stop, watch, start)?;
         Ok(with_wait(check, waited, vm.waits))
     })
 }
@@ -258,7 +260,7 @@ pub fn waits_note(n: u32, wait: Duration) -> String {
 /// of the landing. Each wait lasts `vm.wait`: after a claim that fails (not a close of the
 /// owner), the check waits for the rest of that wait, and a new claim starts the next wait.
 /// A stop or a signal ends the rest at once. The log `macos-wait` has the line of each wait
-/// (`say` gets it too) and the output of the claims.
+/// (`say` gets it too) and the output of the claims. Each claim runs under `watch`.
 ///
 /// The line of each wait asks `dc-lease status` ([`lease::status`]), which can take up to
 /// [`lease::STATUS_LIMIT`] (30 s) without a check of `stop` or of the time limit. That is
@@ -269,6 +271,7 @@ fn wait_for_vm(
     tree: &Git,
     logs: &Logs,
     stop: &AtomicBool,
+    watch: &Watch,
     say: &mut dyn FnMut(&str),
 ) -> Result<Waited, String> {
     let (_, file) = logs.create("macos-wait")?;
@@ -297,6 +300,7 @@ fn wait_for_vm(
             vm.wait,
             vm.waits - before,
             stop,
+            Some(watch),
             &mut |n| {
                 say(&wait_line(
                     before + n,
@@ -377,15 +381,29 @@ fn with_wait(check: Check, n: u32, waits: u32) -> Check {
 
 /// The frame of the check: the release of the lease after `work`. A closed pool gives no
 /// lease, but the tree can hold the lease of the probe when the build finds the pool
-/// closed: the release runs after each check.
+/// closed: the release runs after each check. `work` runs its commands under the watch
+/// ([`release_watch`]).
 pub(crate) fn check_with(
     vm: &Vm,
     tree: &Git,
-    work: impl FnOnce() -> Result<Check, String>,
+    work: impl FnOnce(&Watch) -> Result<Check, String>,
 ) -> Result<Check, String> {
     // The tree of the landings holds the lease only for this check, also after a panic.
     let _release = Release { vm, holder: tree };
-    work()
+    let watch = release_watch(vm, &tree.dir)?;
+    work(&watch)
+}
+
+/// The watch of the commands of a lease of `holder`: if `ryn-land` dies, it ends them and
+/// releases the lease, as [`Release`] does at an ordered end.
+fn release_watch(vm: &Vm, holder: &Path) -> Result<Watch, String> {
+    Watch::start(&[
+        OsStr::new(&vm.program),
+        OsStr::new("release"),
+        OsStr::new(POOL),
+        OsStr::new("--repo"),
+        holder.as_os_str(),
+    ])
 }
 
 /// Releases the lease of the pool for `holder` when it is dropped.
@@ -411,6 +429,7 @@ fn probe_and_build(
     tip: &str,
     logs: &Logs,
     stop: &AtomicBool,
+    watch: &Watch,
     start: Instant,
 ) -> Result<Check, String> {
     let (probe_log, file) = logs.create("macos-probe")?;
@@ -418,12 +437,13 @@ fn probe_and_build(
         "{}echo ryn-land: the VM answers",
         space::probe_script(&vm.place)
     );
-    let end = step::run(
+    let end = step::run_watched(
         &mut in_vm(vm, &tree.dir, &probe_script),
         &file,
         None,
         vm.command_limit,
         stop,
+        Some(watch),
     );
     let probe = std::fs::read_to_string(&probe_log).unwrap_or_default();
     if end == End::Stopped {
@@ -448,7 +468,7 @@ fn probe_and_build(
         &vm.place,
         &[],
         Ok(probe),
-        &mut |script| in_vm_text(vm, &tree.dir, logs, stop, script, &closed),
+        &mut |script| in_vm_text(vm, &tree.dir, logs, stop, watch, script, &closed),
         MIN_FREE_GIB * 1024 * 1024,
         &space::host_name(),
         &|p| p.exists(),
@@ -461,7 +481,15 @@ fn probe_and_build(
         ));
     }
     match space {
-        space::Space::Enough { note, .. } => build(vm, tree, tip, logs, stop, start, note),
+        space::Space::Enough { note: cleaned, .. } => {
+            // The note of the cleanup, if it ran, comes first.
+            let (outcome, note) = build(vm, tree, tip, logs, stop, watch)?;
+            let note = match (cleaned, note) {
+                (Some(cleaned), Some(note)) => Some(format!("{cleaned}; {note}")),
+                (cleaned, note) => cleaned.or(note),
+            };
+            Ok(check_of(outcome, start, note))
+        }
         space::Space::Short { why, .. } | space::Space::Refused { why } => {
             Ok(check_of(Outcome::NotChecked, start, Some(why)))
         }
@@ -469,22 +497,25 @@ fn probe_and_build(
 }
 
 /// Runs `script` in the VM under the lease of `holder` (`in_vm`) and gives its output, for
-/// the cleanup of [`space`]. A command that the owner's close ended sets `closed`.
+/// the cleanup of [`space`], under `watch`. A command that the owner's close ended sets
+/// `closed`.
 fn in_vm_text(
     vm: &Vm,
     holder: &Path,
     logs: &Logs,
     stop: &AtomicBool,
+    watch: &Watch,
     script: &str,
     closed: &Cell<bool>,
 ) -> Result<String, String> {
     let (log, file) = logs.create("macos-space")?;
-    let end = step::run(
+    let end = step::run_watched(
         &mut in_vm(vm, holder, script),
         &file,
         None,
         vm.command_limit,
         stop,
+        Some(watch),
     );
     if matches!(end, End::Exit(code) if lease::closed_after(code, &vm.program, POOL)) {
         closed.set(true);
@@ -520,13 +551,14 @@ pub(crate) fn space_command_in(
 ) -> Result<u8, String> {
     let stop = AtomicBool::new(false);
     let _release = Release { vm, holder };
+    let watch = release_watch(vm, &holder.dir)?;
     let (claim_log, file) = logs.create("macos-space-claim")?;
     let mut claim = Command::new(&vm.program);
     claim
         .args(["claim", POOL, "--repo"])
         .arg(&holder.dir)
         .current_dir(&holder.dir);
-    let end = step::run(&mut claim, &file, None, vm.wait, &stop);
+    let end = step::run_watched(&mut claim, &file, None, vm.wait, &stop, Some(&watch));
     if matches!(end, End::Exit(code) if lease::closed_after(code, &vm.program, POOL)) {
         println!("{OWNER_CLOSED}");
         return Ok(lease::CLOSED as u8);
@@ -541,7 +573,7 @@ pub(crate) fn space_command_in(
         return Ok(1);
     }
     let closed = Cell::new(false);
-    let mut run = |script: &str| in_vm_text(vm, &holder.dir, logs, &stop, script, &closed);
+    let mut run = |script: &str| in_vm_text(vm, &holder.dir, logs, &stop, &watch, script, &closed);
     let probe = run(&space::probe_script(&vm.place));
     let space = space::make_space_for(
         &vm.place,
@@ -591,17 +623,16 @@ pub fn build_script(tip: &str) -> String {
     )
 }
 
-/// Sends the tree of `tip` and builds, in one call of the VM. `cleaned` is the note of the
-/// cleanup, if it ran: the note of the check starts with it.
+/// Sends the tree of `tip` and builds, in one call of the VM under `watch`: the outcome and
+/// the note of the build ([`result_of_build`]).
 fn build(
     vm: &Vm,
     tree: &Git,
     tip: &str,
     logs: &Logs,
     stop: &AtomicBool,
-    start: Instant,
-    cleaned: Option<String>,
-) -> Result<Check, String> {
+    watch: &Watch,
+) -> Result<(Outcome, Option<String>), String> {
     let mut archive = Command::new("git");
     archive
         .current_dir(&tree.dir)
@@ -614,22 +645,18 @@ fn build(
         .map_err(|e| format!("git archive: {e}"))?;
     let input = archive_child.stdout.take().map(Stdio::from);
     let (log, file) = logs.create("macos")?;
-    let end = step::run(
+    let end = step::run_watched(
         &mut in_vm(vm, &tree.dir, &build_script(tip)),
         &file,
         input,
         BUILD_LIMIT,
         stop,
+        Some(watch),
     );
     let _ = archive_child.wait();
     let closed = matches!(end, End::Exit(code) if lease::closed_after(code, &vm.program, POOL));
     let log = std::fs::read_to_string(&log).unwrap_or_default();
-    let (outcome, note) = result_of_build(end, &log, closed);
-    let note = match (cleaned, note) {
-        (Some(cleaned), Some(note)) => Some(format!("{cleaned}; {note}")),
-        (cleaned, note) => cleaned.or(note),
-    };
-    Ok(check_of(outcome, start, note))
+    Ok(result_of_build(end, &log, closed))
 }
 
 /// The outcome of the call that copies and builds, from how it ended and from its log.
