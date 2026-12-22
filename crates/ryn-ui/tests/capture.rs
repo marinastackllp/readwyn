@@ -210,7 +210,7 @@ fn holds_toast(screen: &str) -> bool {
 /// health (`Health*.dc.html`), and the library that does not answer
 /// (`LibraryOffline.dc.html`).
 fn no_device(screen: &str) -> bool {
-    empty_library(screen) && screen != "welcome-device"
+    empty_library(screen) && !matches!(screen, "welcome-device" | "welcome-import-stopped")
         || matches!(screen, "import-progress" | "offline")
         || screen.starts_with("health-")
 }
