@@ -23,6 +23,36 @@
       "connect": {}
     },
     {
+      "name": "see the Kobo",
+      "see": {
+        "role": "button",
+        "name": {
+          "any": [
+            {
+              "id": "window-device-open-sync"
+            },
+            {
+              "id": "window-device-review"
+            }
+          ]
+        }
+      },
+      "limit": 30
+    },
+    {
+      "name": "go to the welcome page",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "window-place-library-spoken",
+          "args": {
+            "count": "0",
+            "shown": "0"
+          }
+        }
+      }
+    },
+    {
       "name": "see the way on the welcome page",
       "see": {
         "role": "button",
@@ -256,7 +286,7 @@
       "press": {
         "role": "button",
         "name": {
-          "text": "White Nights",
+          "text": "White Nights, by",
           "part": true
         }
       }
