@@ -34,6 +34,7 @@ Readwyn runs on Linux on x86_64 and on arm64. This document gives the rules of t
 
 - `crates/ryn-core/tests/checks/linux_dependencies.rs` fails if a macOS crate enters the Linux dependencies of a crate other than the UI, the app, and the 3D crates. Its module comment tells where it runs.
 - `vendor/xattr` patches xattr 0.2.3, which GPUI reaches through its HTTP client. Linux has no `ENOATTR` (`vendor/xattr/READWYN.md`).
+- `vendor/xim-ctext` patches xim-ctext 0.3.0, the decoder of the text of an input method on X11: no bytes end the app (`vendor/xim-ctext/READWYN.md`).
 - `vendor/accesskit_atspi_common` patches accesskit_atspi_common 0.21.1: a heading gives Orca its level (`vendor/accesskit_atspi_common/READWYN.md`).
 
 ## Updates

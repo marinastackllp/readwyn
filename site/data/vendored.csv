@@ -6,3 +6,4 @@ gpui_media,0.2.2,Apache-2.0,,app,,
 misaki-rs,0.9.0,MIT,https://github.com/MicheleYin/misaki-rs,app,app,app
 taffy,0.9.0,MIT,https://github.com/DioxusLabs/taffy,app,app,app
 xattr,0.2.3,MIT OR Apache-2.0,https://github.com/Stebalien/xattr,app,app,
+xim-ctext,0.3.0,MIT,https://github.com/Riey/xim-rs,,app,

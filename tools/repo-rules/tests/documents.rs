@@ -887,12 +887,10 @@ fn the_calls_of_this_computer_are_no_calls_of_the_protocol() {
 
 /// The pairs of boards that overlap on their page of the canvas, from before the check. The
 /// list only gets shorter: a board that moves to a free place leaves it.
-const OVERLAPPING_BOARDS: [(&str, &str); 11] = [
+const OVERLAPPING_BOARDS: [(&str, &str); 9] = [
     ("BookAccessibility", "BookMenuSendProgress"),
     ("NotebookExported", "NotebookWordsEmpty"),
-    ("PairWaiting", "SettingsMacsInApp"),
     ("SettingsLanguageRemove", "SettingsReadingLessMotion"),
-    ("SettingsMacs", "SettingsMacsStarting"),
     ("StatsBookMenu", "YearReviewSummaryLow"),
     ("SyncAdding", "SyncServiceReviewFrom"),
     ("SyncCounting", "SyncDeviceOnly"),

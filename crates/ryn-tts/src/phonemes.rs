@@ -184,12 +184,14 @@ impl Phonemizer {
 
     /// The text that the phonemizer reads for `text` ([`normalize`]). The rules of
     /// `piper-plus-g2p` read no digits: they get the numbers as words
-    /// ([`crate::numbers`]).
+    /// ([`crate::numbers`]). misaki gets the straight apostrophe in a word
+    /// ([`straight_apostrophes`]).
     pub fn input(&self, text: &str) -> String {
         let text = normalize(text);
         match self {
             Phonemizer::Plus(_, tag) => crate::numbers::spell(&text, tag),
-            Phonemizer::Misaki(_) | Phonemizer::Espeak(_) | Phonemizer::Text => text,
+            Phonemizer::Misaki(_) => straight_apostrophes(&text),
+            Phonemizer::Espeak(_) | Phonemizer::Text => text,
         }
     }
 }
@@ -1554,6 +1556,25 @@ pub fn normalize(text: &str) -> String {
         i += 1;
     }
     out
+}
+
+/// The apostrophe of a word as "'": before a mark, misaki takes the "’" of "child’s." for a
+/// closing quote and reads "child", then the letter "S". A quote at the start or at the end
+/// of a word stays.
+fn straight_apostrophes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let letter = |i: Option<usize>| {
+        i.and_then(|i| chars.get(i))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
+    chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| match c {
+            '’' if letter(i.checked_sub(1)) && letter(Some(i + 1)) => '\'',
+            c => c,
+        })
+        .collect()
 }
 
 /// The symbols of Kokoro English for IPA of espeak style: "eɪ" is `A`, "tʃ" is `ʧ`.
