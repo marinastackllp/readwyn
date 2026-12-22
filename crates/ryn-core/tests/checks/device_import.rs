@@ -374,7 +374,8 @@ fn import_with(
     let keys = keys(env, lib, &env.kobo());
     let count = Cell::new(0);
     env.core
-        .import_device_books_with(lib, &env.kobo(), &keys, &|files| {
+        .device_sync()
+        .import_as_job(lib, &env.kobo(), &keys, &|files| {
             count.set(count.get() + 1);
             match at_book(count.get()) {
                 Some(report) => Ok(report),
@@ -543,8 +544,7 @@ fn the_books_of_a_kindle_come_in_as_books_that_open() {
     assert_eq!(state(&kindle), before, "the e-reader changed");
 }
 
-/// The list of a device with some thousand books, against a library of the same size: each
-/// folder of the e-reader is read once, and the match is linear.
+/// The list of an e-reader with some thousand books: each folder of it is read once.
 #[test]
 fn the_list_of_thousands_of_books_is_quick() {
     let env = Env::new();

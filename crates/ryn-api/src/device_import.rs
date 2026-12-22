@@ -31,12 +31,16 @@ pub struct DeviceImportBook {
     /// path on the card starts with `card:`.
     pub key: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     /// The size of the file in bytes, if it is on the e-reader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
     /// 0 to 100; `None` for a book that is not opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub percent_read: Option<f32>,
     /// Why the book cannot come in, as far as the list of the e-reader tells it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cannot: Option<CannotImport>,
 }
 
@@ -57,16 +61,19 @@ pub struct DeviceBookFacts {
     /// [`DeviceImportBook::key`].
     pub key: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     /// The entry of the book in the list that calibre keeps on the e-reader.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calibre: Option<CalibreDeviceBook>,
 }
 
 /// An entry of the list that calibre keeps on an e-reader.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CalibreDeviceBook {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u64>,
     pub title: String,
 }
@@ -74,8 +81,10 @@ pub struct CalibreDeviceBook {
 /// What the file of a book of an e-reader tells: whether it can come in, and its cover.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct DeviceImportLook {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cannot: Option<CannotImport>,
     /// A small picture of the cover on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<PathBuf>,
 }
 
@@ -92,6 +101,7 @@ pub struct DeviceImportReport {
     pub stopped: bool,
     /// The fault that stopped the import: the e-reader left, or the disk is full. The books
     /// that were in by then stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
 }
 

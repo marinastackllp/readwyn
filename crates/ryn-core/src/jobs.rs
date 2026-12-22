@@ -15,6 +15,7 @@ use ryn_api::health::{DetailField, FoundDetails};
 use ryn_api::{
     ApiError, ApiResult, BookId, FoundCovers, Job, JobId, JobKind, JobState, LibraryId, Timestamp,
 };
+use ryn_host::jobs::{listed_jobs, strict_job};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Paths, Registry};
@@ -104,45 +105,6 @@ pub(crate) struct Handed {
     /// The warnings past [`MAX_JOB_WARNINGS`] that the job counted so far.
     #[serde(default)]
     pub more_warnings: u64,
-}
-
-/// A job of `jobs-to-continue.json` as it is: a kind, a state, or a step of a newer version
-/// fails the read of the list. A [`Job`] of an answer reads such values as `Other` or as no
-/// step (`ryn_api::newer`), but a list of a newer version stays as it is for the newer
-/// process that continues it (`docs/storage.md`, "Readwyn server").
-fn strict_job<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Job, D::Error> {
-    use serde::de::Error;
-    let value = serde_json::Value::deserialize(deserializer)?;
-    let job: Job = serde_json::from_value(value.clone()).map_err(D::Error::custom)?;
-    let newer_step = job.step.is_none() && value.get("step").is_some_and(|step| !step.is_null());
-    if job.kind == JobKind::Other || job.state == JobState::Other || newer_step {
-        // Not UI text: the error of a parser, for the log.
-        return Err(D::Error::custom("a job of a newer version"));
-    }
-    Ok(job)
-}
-
-/// The kind and the library of each job of a list of handed jobs (`bytes`) that does not
-/// parse as a whole, for each job whose kind and library read. A list that is no JSON array
-/// gives none.
-fn listed_jobs(bytes: &[u8]) -> Vec<(JobKind, LibraryId)> {
-    #[derive(Deserialize)]
-    struct Head {
-        kind: JobKind,
-        library: LibraryId,
-    }
-    #[derive(Deserialize)]
-    struct Listed {
-        job: Head,
-    }
-    serde_json::from_slice::<Vec<serde_json::Value>>(bytes)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|value| serde_json::from_value::<Listed>(value).ok())
-        // A kind of a newer version is no kind that this version reads.
-        .filter(|listed| listed.job.kind != JobKind::Other)
-        .map(|listed| (listed.job.kind, listed.job.library))
-        .collect()
 }
 
 /// One job, its stop request, and its thread.
@@ -310,22 +272,7 @@ impl Jobs {
             return Err(ApiError::invalid(text!("core-jobs-busy")));
         }
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job {
-            id,
-            kind,
-            library: library.clone(),
-            state: JobState::Running,
-            done: 0,
-            total,
-            percent: 0,
-            current: None,
-            step: None,
-            seconds_left: None,
-            message: None,
-            warnings: Vec::new(),
-            problem_books: 0,
-            device: None,
-        });
+        let slot = self.slot(Job::running(id, kind, library, total));
         *slot.on_caller.lock() = on_caller;
         list.push(slot.clone());
         Ok(slot)
@@ -350,22 +297,7 @@ impl Jobs {
     /// list shows the fault ([`Core::continue_handed_jobs`]).
     fn add_failed(&self, kind: JobKind, library: &LibraryId, message: String) {
         let id = JobId(self.next.fetch_add(1, Ordering::SeqCst) + 1);
-        let slot = self.slot(Job {
-            id,
-            kind,
-            library: library.clone(),
-            state: JobState::Running,
-            done: 0,
-            total: 0,
-            percent: 0,
-            current: None,
-            step: None,
-            seconds_left: None,
-            message: None,
-            warnings: Vec::new(),
-            problem_books: 0,
-            device: None,
-        });
+        let slot = self.slot(Job::running(id, kind, library, 0));
         slot.finish(JobState::Failed, Some(message));
         self.list.lock().push(slot);
     }

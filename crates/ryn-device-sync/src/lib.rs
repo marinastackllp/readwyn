@@ -137,14 +137,6 @@ pub trait DeviceSyncHost: Host {
     /// A new running job of an import of `total` books into `library`, which the call runs on
     /// its own thread (`Jobs::add_on_caller` of `ryn-core`).
     fn import_job(&self, library: &LibraryId, total: u32) -> ApiResult<Arc<device_import::Slot>>;
-    /// The picture of `cover` that the UI can decode for the box `size`, in `folder`
-    /// (`checked_thumbnail` of `ryn-covers`).
-    fn cover_picture(
-        &self,
-        folder: &std::path::Path,
-        cover: &std::path::Path,
-        size: ryn_host::config::ThumbBox,
-    ) -> Option<PathBuf>;
     /// The ID and the name of each reading service of the app (`Services::sync_services`).
     fn sync_services(&self) -> Vec<(String, String)>;
 }

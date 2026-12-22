@@ -69,7 +69,7 @@ impl SyncCalls for Core {
         library: &LibraryId,
         device: &std::path::Path,
     ) -> ApiResult<ryn_api::DeviceImportBooks> {
-        self.device_import_books_with(device, &|key, books| {
+        self.device_sync().import_books(device, &|key, books| {
             self.device_book_matches(library, key, books)
         })
     }
@@ -88,9 +88,10 @@ impl SyncCalls for Core {
         device: &std::path::Path,
         keys: &[String],
     ) -> ApiResult<ryn_api::DeviceImportReport> {
-        self.import_device_books_with(library, device, keys, &|files| {
-            self.add_books(library, files)
-        })
+        self.device_sync()
+            .import_as_job(library, device, keys, &|files| {
+                self.add_books(library, files)
+            })
     }
 
     fn device_options(&self) -> ApiResult<DeviceOptions> {

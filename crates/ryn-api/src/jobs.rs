@@ -86,6 +86,28 @@ pub struct Job {
     pub device: Option<JobDevice>,
 }
 
+impl Job {
+    /// A job of `kind` on `library` that starts now, with `total` books to do.
+    pub fn running(id: JobId, kind: JobKind, library: &LibraryId, total: u32) -> Job {
+        Job {
+            id,
+            kind,
+            library: library.clone(),
+            state: JobState::Running,
+            done: 0,
+            total,
+            percent: 0,
+            current: None,
+            step: None,
+            seconds_left: None,
+            message: None,
+            warnings: Vec::new(),
+            problem_books: 0,
+            device: None,
+        }
+    }
+}
+
 /// The e-reader of an import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobDevice {

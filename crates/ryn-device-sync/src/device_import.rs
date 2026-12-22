@@ -398,7 +398,7 @@ impl DeviceSync<'_> {
         let name = format!("{:016x}-whole", hasher.finish());
         let whole = folder.join(name);
         std::fs::write(&whole, &cover.bytes).ok()?;
-        let small = self.host.cover_picture(folder, &whole, COVER_BOX);
+        let small = ryn_covers::checked_thumbnail(folder, &whole, COVER_BOX);
         if small.as_deref() != Some(whole.as_path()) {
             let _ = std::fs::remove_file(&whole);
         }

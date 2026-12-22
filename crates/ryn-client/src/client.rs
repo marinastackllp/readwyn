@@ -2066,9 +2066,11 @@ impl SyncCalls for Client {
         library: &LibraryId,
         device: &Path,
     ) -> ApiResult<ryn_api::DeviceImportBooks> {
-        self.local.device_import_books_with(device, &|key, books| {
-            self.lib(|b| b.device_book_matches(library, key, books))
-        })
+        self.local
+            .device_sync()
+            .import_books(device, &|key, books| {
+                self.lib(|b| b.device_book_matches(library, key, books))
+            })
     }
 
     fn device_import_looks(
@@ -2089,7 +2091,8 @@ impl SyncCalls for Client {
     ) -> ApiResult<ryn_api::DeviceImportReport> {
         self.after_queue()?;
         self.local
-            .import_device_books_with(library, device, keys, &|files| {
+            .device_sync()
+            .import_as_job(library, device, keys, &|files| {
                 self.lib(|b| b.add_books(library, files))
             })
     }
