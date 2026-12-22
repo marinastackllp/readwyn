@@ -111,6 +111,8 @@ mod chapter_samples;
 mod cover_samples;
 #[path = "capture/design_backend.rs"]
 mod design_backend;
+#[path = "capture/device_import.rs"]
+mod device_import;
 #[path = "capture/find.rs"]
 mod find_samples;
 #[path = "capture/library_screens.rs"]
@@ -166,7 +168,7 @@ fn board_accessibility(screen: &str) -> ryn_api::Accessibility {
 fn empty_library(screen: &str) -> bool {
     matches!(
         screen,
-        "welcome" | "import" | "import-sandbox" | "first-run"
+        "welcome" | "welcome-device" | "import" | "import-sandbox" | "first-run"
     ) || screen.starts_with("introduction-")
 }
 
@@ -203,7 +205,7 @@ fn holds_toast(screen: &str) -> bool {
 /// health (`Health*.dc.html`), and the library that does not answer
 /// (`LibraryOffline.dc.html`).
 fn no_device(screen: &str) -> bool {
-    empty_library(screen)
+    empty_library(screen) && screen != "welcome-device"
         || matches!(screen, "import-progress" | "offline")
         || screen.starts_with("health-")
 }

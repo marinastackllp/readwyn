@@ -383,7 +383,19 @@ pub(crate) async fn open_book_screen(
         "import" | "import-sandbox" => {
             wait_for(cx, window, "the scan", |v, _| !v.is_busy()).await;
         }
-        "import-progress" => {
+        // The last book of `ImportDevice.dc.html` that can come in has no tick.
+        "import-device" => {
+            wait_for(cx, window, "the books of the e-reader", |v, _| !v.is_busy()).await;
+            window
+                .update(cx, |view, _, cx| {
+                    if let Some(form) = view.device_import_form_mut() {
+                        form.press(3);
+                    }
+                    cx.notify();
+                })
+                .unwrap();
+        }
+        "import-progress" | "import-device-running" => {
             wait_for(cx, window, "the import", |v, _| {
                 !v.state.library.extras.jobs.is_empty()
             })

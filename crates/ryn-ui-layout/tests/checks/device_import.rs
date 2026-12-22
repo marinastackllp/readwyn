@@ -189,6 +189,17 @@ fn the_sheet_with_many_books_fits_a_small_window() {
     assert!(f(sheet.bottom()) <= 640., "{sheet:?}");
     let start = bounds(vcx, "device-import-start");
     assert!(start.bottom() <= sheet.bottom(), "{start:?} in {sheet:?}");
+    // The rows are as wide as the list, and their facts are at its right edge.
+    let list = bounds(vcx, "device-import-list");
+    let (row, facts) = (
+        bounds(vcx, "device-import-book 0"),
+        bounds(vcx, "device-import-facts 0"),
+    );
+    assert!(f(list.right() - row.right()) <= 1., "{row:?} in {list:?}");
+    assert!(
+        f(row.right() - facts.right()) <= 12.,
+        "{facts:?} in {row:?}"
+    );
     // Only the rows of the view are drawn.
     assert!(vcx.debug_bounds("device-import-book 40").is_none());
 }

@@ -12,6 +12,7 @@ use gpui::{ScrollStrategy, UniformListScrollHandle, uniform_list};
 use ryn_view::import::{AllTicked, DeviceImportForm, DeviceImportItem, DeviceImportRow};
 use ryn_view::import::{ImportSource, actions};
 
+use crate::fit::fit_text;
 use crate::window::prelude::*;
 use ryn_text::text;
 
@@ -40,7 +41,7 @@ pub(crate) struct DeviceImportSheet {
 impl LibraryWindow {
     /// Opens the sheet for the e-reader at `mount`, or for the first one that the app can
     /// read.
-    pub(crate) fn open_device_import(&mut self, mount: Option<&Path>, cx: &mut Context<Self>) {
+    pub fn open_device_import(&mut self, mount: Option<&Path>, cx: &mut Context<Self>) {
         let Some(form) = self.state.device_import_form(mount) else {
             return;
         };
@@ -65,6 +66,11 @@ impl LibraryWindow {
                 }
             },
         );
+    }
+
+    /// The state of the open sheet, for the captures.
+    pub fn device_import_form_mut(&mut self) -> Option<&mut DeviceImportForm> {
+        self.device_import.as_mut().map(|sheet| &mut sheet.form)
     }
 
     fn close_device_import(&mut self, cx: &mut Context<Self>) {
@@ -440,6 +446,7 @@ impl LibraryWindow {
 fn cannot_heading(t: &Theme, count: usize) -> AnyElement {
     div()
         .debug_selector(|| "device-import-cannot".into())
+        .w_full()
         .h(px(ROW_HEIGHT))
         .flex()
         .items_end()
@@ -498,6 +505,7 @@ fn book_row(
         .debug_selector(move || format!("device-import-book {at}"))
         .a11y(if can_come { a11y } else { a11y.disabled(true) })
         .focus_ring_inset()
+        .w_full()
         .h(px(ROW_HEIGHT))
         .flex()
         .items_center()
@@ -521,17 +529,20 @@ fn book_row(
                 .min_w_0()
                 .child(
                     div()
-                        .truncate()
                         .font_weight(FontWeight(500.))
                         .when(!can_come, |d| d.text_color(c(colors.ink_2)))
-                        .child(row.title),
+                        .child(fit_text(row.title, 1)),
                 )
-                .children(row.author.map(|author| ui::sm(t).truncate().child(author))),
+                .children(
+                    row.author
+                        .map(|author| ui::sm(t).child(fit_text(author, 1))),
+                ),
         )
         .child(
             ui::sm(t)
                 .a11y_hidden()
                 .flex_none()
+                .debug_selector(move || format!("device-import-facts {at}"))
                 .max_w(px(FACTS_WIDTH))
                 .text_right()
                 .child(row.facts),

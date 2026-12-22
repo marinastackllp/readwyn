@@ -414,23 +414,32 @@ impl ryn_api::PartialBackend for DesignBackend {
         let (library, done, percent, seconds) = match self.screen.as_str() {
             "import-progress" => ("home", 412, 34, 600),
             "status-stack" => ("calibre", 214, 18, 360),
+            "import-device-running" => ("home", 4, 33, 20),
             _ => return Ok(Vec::new()),
         };
+        let e_reader = self.screen == "import-device-running";
         Ok(vec![Job {
             id: JobId(1),
             kind: JobKind::Import,
             library: LibraryId(library.into()),
             state: JobState::Running,
             done,
-            total: 1206,
+            total: if e_reader { 12 } else { 1206 },
             percent,
-            current: Some("Middlemarch".into()),
-            step: Some(ImportStep::Converting(Format::Mobi)),
+            current: Some(if e_reader { "Emma" } else { "Middlemarch" }.into()),
+            step: Some(if e_reader {
+                ImportStep::Copying
+            } else {
+                ImportStep::Converting(Format::Mobi)
+            }),
             seconds_left: Some(seconds),
             message: None,
             warnings: vec![],
             problem_books: 0,
-            device: None,
+            device: e_reader.then(|| JobDevice {
+                name: "Kobo Clara 2E".into(),
+                here: true,
+            }),
         }])
     }
     fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> {
@@ -1069,6 +1078,20 @@ impl ryn_api::PartialBackend for DesignBackend {
                 connected: None,
             },
         ])
+    }
+    fn device_import_books(
+        &self,
+        _: &LibraryId,
+        _: &std::path::Path,
+    ) -> ApiResult<DeviceImportBooks> {
+        Ok(device_import::books(&self.screen))
+    }
+    fn device_import_looks(
+        &self,
+        _: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<Vec<DeviceImportLook>> {
+        Ok(device_import::looks(keys))
     }
     fn device_books(&self, _: &LibraryId) -> ApiResult<DeviceContents> {
         // `LibraryOnDevice.dc.html`, `LibraryListOnDevice.dc.html`: five books are on the
