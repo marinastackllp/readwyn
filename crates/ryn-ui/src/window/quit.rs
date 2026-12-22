@@ -1,10 +1,10 @@
 //! The alert of a quit while an import from calibre runs in the app
-//! (`QuitWhileImporting.dc.html`): Quit (⌘Q) and the close of the library window ask
-//! first, and only "Stop and Quit" ends the app. "Keep importing" and Escape close the
-//! alert. The state is in `ryn_view::import::quit`.
+//! (`QuitWhileImporting.dc.html`): Quit (⌘Q), the close of the library window, and a quit
+//! by the system ask first, and only "Stop and Quit" ends the app. "Keep importing" and
+//! Escape close the alert. The state is in `ryn_view::import::quit`.
 
 use ryn_text::text;
-use ryn_view::import::QuitStep;
+use ryn_view::import::{QuitStep, quit};
 
 use crate::window::prelude::*;
 
@@ -34,14 +34,23 @@ impl LibraryWindow {
         }
     }
 
-    /// Whether a close of the window by the system (the close button of macOS, the window
-    /// manager of Linux) may go on now. False shows the alert in its place.
+    /// Whether a close of the window or a quit by the system (the close button and the Dock
+    /// of macOS, the window manager of Linux, the sign-out of Windows) may go on now. False
+    /// shows the alert in its place.
     pub fn close_may_go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.quit_step(window, cx) == QuitStep::Now
     }
 
-    /// The step of a quit, with the alert in focus if it shows.
+    /// The step of a quit, with the alert in focus if it shows. The jobs of now decide: a
+    /// logout can come while the app is hidden, and then the jobs of the window are old
+    /// (`crate::presence`).
     fn quit_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+        if self.state.quit_needs_jobs()
+            && let Some(found) =
+                background::wait_for(&self.backend, cx, quit::JOBS_WAIT, quit::jobs_for_quit)
+        {
+            self.jobs_found(found, false, cx);
+        }
         let step = self.state.ask_quit();
         if step == QuitStep::Ask {
             window.focus(&self.focus.quit_alert);
@@ -103,9 +112,7 @@ impl LibraryWindow {
         self.call_result(
             Some(busy),
             cx,
-            move |backend| {
-                ryn_view::import::quit::stop_import_for_quit(backend, job, &std::thread::sleep)
-            },
+            move |backend| quit::stop_import_for_quit(backend, job, &std::thread::sleep),
             |_, _, cx| cx.quit(),
         );
     }

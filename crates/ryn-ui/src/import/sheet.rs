@@ -377,10 +377,15 @@ impl LibraryWindow {
         })
     }
 
-    /// Takes what the jobs watch found. A finished import shows its toast and the
-    /// libraries load again; while books arrive, the library loads its books again.
-    /// Returns true while an import runs.
-    fn jobs_found(&mut self, found: JobsFound, refresh: bool, cx: &mut Context<Self>) -> bool {
+    /// Takes what the jobs watch or a quit (`window::quit`) found. A finished import shows
+    /// its toast and the libraries load again; while books arrive, the library loads its
+    /// books again. Returns true while an import runs.
+    pub(crate) fn jobs_found(
+        &mut self,
+        found: JobsFound,
+        refresh: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let applied = self.state.apply_jobs_found(found, refresh);
         if applied.toast {
             self.message_shown(cx);

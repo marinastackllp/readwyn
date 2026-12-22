@@ -295,6 +295,8 @@ pub struct Fake {
     /// for devices), `server_status` (the check of the server), and `jobs` (the watch of
     /// the jobs).
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
+    /// The jobs of the server.
+    pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     pub cover_3d: Option<Vec<u8>>,
@@ -398,6 +400,7 @@ impl Fake {
             forgotten: Arc::default(),
             call_order: Arc::default(),
             timer_calls: Arc::default(),
+            jobs: Arc::default(),
             spine_preview: None,
             spine_sources: Arc::default(),
             cover_3d: None,
@@ -802,7 +805,7 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn jobs(&self) -> ApiResult<Vec<Job>> {
         self.timer_calls.lock().unwrap().push("jobs");
-        Ok(Vec::new())
+        Ok(self.jobs.lock().unwrap().clone())
     }
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         self.counts.ok_or_else(|| ApiError::other("no counts"))

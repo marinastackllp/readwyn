@@ -42,6 +42,7 @@ mod menus;
 mod notebook;
 mod omnibus;
 mod pairing;
+mod quit_by_the_system;
 mod quit_while_importing;
 mod reader;
 mod reader_apps;

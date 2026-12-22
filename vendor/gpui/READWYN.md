@@ -527,6 +527,18 @@ The changed files: `src/platform/blade/shaders.wgsl`, `src/platform/windows/shad
 
 The changed file: `src/window.rs`.
 
+## The change: a quit by the system asks the app
+
+On macOS, Quit of the Dock menu, a logout, a restart, and the quit of another app send `terminate:` to the app, without an action of GPUI. The delegate of GPUI 0.2.2 had no `applicationShouldTerminate:`, so AppKit ended the app at once, also in the middle of an import (`docs/storage.md`, "An import that did not end").
+
+- `App::on_should_quit` registers a callback. If it gives false, the delegate answers `NSTerminateCancel`: the app keeps running, and the logout or the restart stops. `App::quit` does not ask the callback.
+- On Windows, `WM_QUERYENDSESSION` (a sign-out, a shutdown) asks the callback of `Window::on_window_should_close`, as `WM_CLOSE` does.
+- `TestAppContext::simulate_system_quit` simulates such a quit.
+
+The changed files: `src/app.rs`, `src/app/test_context.rs`, `src/platform.rs`, `src/platform/test/platform.rs`, `src/platform/mac/platform.rs` (with the tests `readwyn_should_quit_tests`), and `src/platform/windows/events.rs`.
+
+The test of the app: `crates/ryn-ui-layout/tests/checks/quit_by_the_system.rs`.
+
 ## The change: a hidden window on X11
 
 `Window::new` mapped each new window on Linux, also with `WindowOptions::show` false, and the X11 client stops its event loop when its last window closes. A window with `show` false now stays unmapped on X11, as it stays hidden on macOS. No window of the app has `show` false. The capture binary of `ryn-ui` (`crates/ryn-ui/tests/capture_parts/serve.rs`) keeps one such window, so that one process shows many screens: it closes the windows of a screen before the next screen opens its windows.

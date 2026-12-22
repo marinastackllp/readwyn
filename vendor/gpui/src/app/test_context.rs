@@ -175,6 +175,20 @@ impl TestAppContext {
         self.on_quit.borrow_mut().push(Box::new(f));
     }
 
+    /// Readwyn: simulates a quit that the system asks for, for example Quit of the Dock menu
+    /// of macOS. Returns true if the app would end: also without a callback of
+    /// [`App::on_should_quit`], as on macOS.
+    pub fn simulate_system_quit(&self) -> bool {
+        let callback = self.test_platform.should_quit.borrow_mut().take();
+        let Some(mut callback) = callback else {
+            return true;
+        };
+        let ends = callback();
+        *self.test_platform.should_quit.borrow_mut() = Some(callback);
+        self.background_executor.run_until_parked();
+        ends
+    }
+
     /// Schedules all windows to be redrawn on the next effect cycle.
     pub fn refresh(&mut self) -> Result<()> {
         let mut app = self.app.borrow_mut();

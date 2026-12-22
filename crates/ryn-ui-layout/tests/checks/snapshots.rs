@@ -34,6 +34,8 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
+use crate::quit_while_importing::{importing, open_with_jobs};
+
 const ROOT: NodeId = NodeId(0);
 
 /// The tree of the last frame as text, from the root down, two spaces of indent a level.
@@ -145,26 +147,8 @@ fn the_book_details(cx: &mut TestAppContext) {
 /// Quit while an import from calibre runs in the app (`QuitWhileImporting.dc.html`).
 #[gpui::test]
 fn the_quit_while_importing_alert(cx: &mut TestAppContext) {
-    let (view, vcx) = library_window(cx);
-    update(&view, vcx, |v, _, cx| {
-        let library = v.state.library.libraries[0].id.clone();
-        v.state.library.extras.jobs = vec![Job {
-            id: JobId(1),
-            kind: JobKind::Import,
-            library,
-            state: JobState::Running,
-            done: 412,
-            total: 1206,
-            percent: 34,
-            current: Some("Middlemarch".into()),
-            step: None,
-            seconds_left: Some(600),
-            message: None,
-            warnings: vec![],
-            problem_books: 0,
-        }];
-        cx.notify();
-    });
+    let (view, vcx, jobs) = open_with_jobs(cx, fake());
+    importing(&view, vcx, &jobs);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
     insta::assert_snapshot!(dump(vcx));

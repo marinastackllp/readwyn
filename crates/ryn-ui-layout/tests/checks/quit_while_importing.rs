@@ -9,33 +9,58 @@ use crate::common;
 use common::*;
 use gpui::accesskit::Role;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
-use ryn_api::*;
+use ryn_api::{Job, JobId, JobKind, JobState};
 use ryn_ui::LibraryWindow;
 
-/// An import into the first library of the window runs in the app.
-fn importing(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+/// The library over `fake`, and the jobs of its server.
+pub fn open_with_jobs(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Shared<Job>) {
+    let jobs = fake.jobs.clone();
+    let (view, vcx) = open_with(cx, fake);
+    // A quit waits for the jobs: the wait takes each task that waits already.
+    vcx.executor().set_block_on_ticks(1000..=1000);
+    (view, vcx, jobs)
+}
+
+/// [`open_with_jobs`] with the shelf of Victorian books.
+pub fn open_shelf(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext, Shared<Job>) {
+    open_with_jobs(cx, victorian_shelf())
+}
+
+/// An import into the first library of `view` in the state `state`.
+pub fn import(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, state: JobState) -> Job {
+    Job {
+        id: JobId(1),
+        kind: JobKind::Import,
+        library: view.read_with(vcx, |v, _| v.state.library.libraries[0].id.clone()),
+        state,
+        done: 412,
+        total: 1206,
+        percent: 34,
+        current: Some("Middlemarch".into()),
+        step: None,
+        seconds_left: Some(600),
+        message: None,
+        warnings: vec![],
+        problem_books: 0,
+    }
+}
+
+/// An import into the first library of the window runs in the app, and the window shows it.
+pub fn importing(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, jobs: &Shared<Job>) {
+    let job = import(view, vcx, JobState::Running);
+    *jobs.lock().unwrap() = vec![job.clone()];
     update(view, vcx, |v, _, cx| {
-        let library = v.state.library.libraries[0].id.clone();
-        v.state.library.extras.jobs = vec![Job {
-            id: JobId(1),
-            kind: JobKind::Import,
-            library,
-            state: JobState::Running,
-            done: 412,
-            total: 1206,
-            percent: 34,
-            current: Some("Middlemarch".into()),
-            step: None,
-            seconds_left: Some(600),
-            message: None,
-            warnings: vec![],
-            problem_books: 0,
-        }];
+        v.state.library.extras.jobs = vec![job];
         cx.notify();
     });
 }
 
-fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
+pub fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
     let open = view.read_with(vcx, |v, _| v.state.quit.asked.is_some());
     // The bounds of a frame stay in `debug_bounds` after the element goes: only an open
     // alert can be checked by its bounds.
@@ -53,8 +78,8 @@ fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
 #[test]
 fn a_quit_while_an_import_runs_asks_first() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_shelf(&mut cx);
-    importing(&view, vcx);
+    let (view, vcx, jobs) = open_shelf(&mut cx);
+    importing(&view, vcx, &jobs);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
     assert!(alert_open(&view, vcx), "the quit did not ask");
@@ -79,8 +104,8 @@ fn a_quit_while_an_import_runs_asks_first() {
 #[test]
 fn escape_keeps_the_import() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_shelf(&mut cx);
-    importing(&view, vcx);
+    let (view, vcx, jobs) = open_shelf(&mut cx);
+    importing(&view, vcx, &jobs);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
     assert!(alert_open(&view, vcx));
@@ -95,9 +120,9 @@ fn escape_keeps_the_import() {
 #[test]
 fn the_close_of_the_window_asks_first() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_shelf(&mut cx);
+    let (view, vcx, jobs) = open_shelf(&mut cx);
     assert!(update(&view, vcx, |v, w, cx| v.close_may_go_on(w, cx)));
-    importing(&view, vcx);
+    importing(&view, vcx, &jobs);
     assert!(!update(&view, vcx, |v, w, cx| v.close_may_go_on(w, cx)));
     assert!(alert_open(&view, vcx));
 }
@@ -107,8 +132,8 @@ fn the_close_of_the_window_asks_first() {
 #[test]
 fn stop_and_quit_stops_the_import() {
     let mut cx = TestAppContext::single();
-    let (view, vcx) = open_victorian_shelf(&mut cx);
-    importing(&view, vcx);
+    let (view, vcx, jobs) = open_shelf(&mut cx);
+    importing(&view, vcx, &jobs);
     vcx.dispatch_action(ryn_ui::Quit);
     settle(vcx);
     let quit = bounds(vcx, "quit-alert-quit");

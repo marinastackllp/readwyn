@@ -11,6 +11,7 @@ use std::time::Duration;
 use ryn_api::{ApiResult, Backend, Job, JobId, JobKind, JobState, Target};
 use ryn_text::text;
 
+use crate::import::JobsFound;
 use crate::state::ViewState;
 
 /// How long "Stop and Quit" waits for the import to end. The import stops after its
@@ -20,6 +21,10 @@ pub const STOP_WAIT: Duration = Duration::from_secs(60);
 
 /// How often "Stop and Quit" asks whether the import has ended.
 pub const STOP_POLL: Duration = Duration::from_millis(200);
+
+/// How long a quit waits for the jobs of now ([`jobs_for_quit`]). The server in the app
+/// answers at once. After this time the jobs of the state decide.
+pub const JOBS_WAIT: Duration = Duration::from_secs(1);
 
 /// The state of the question.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -47,9 +52,7 @@ impl ViewState {
     /// The background server keeps its import when the app quits, and the import of
     /// another Mac runs there. A status that did not load counts as the server in the app.
     pub fn import_that_a_quit_stops(&self) -> Option<&Job> {
-        let this_mac = self.server.connection.target == Target::ThisMac;
-        let in_app = self.server.status.as_ref().is_none_or(|s| !s.background);
-        if !this_mac || !in_app {
+        if !self.imports_run_in_the_app() {
             return None;
         }
         self.library
@@ -59,8 +62,21 @@ impl ViewState {
             .find(|job| job.runs(JobKind::Import))
     }
 
-    /// A quit (Quit, or the close of the last library window): asks first if a quit
-    /// stops an import ([`ViewState::import_that_a_quit_stops`]).
+    fn imports_run_in_the_app(&self) -> bool {
+        let this_mac = self.server.connection.target == Target::ThisMac;
+        let in_app = self.server.status.as_ref().is_none_or(|s| !s.background);
+        this_mac && in_app
+    }
+
+    /// True if the jobs decide the next [`ViewState::ask_quit`]: the front end first reads
+    /// them again ([`jobs_for_quit`]). The jobs of the state can be old, because the watch
+    /// of the jobs waits while the app is hidden: an import can have ended or started since.
+    pub fn quit_needs_jobs(&self) -> bool {
+        !self.quit.stopping && self.imports_run_in_the_app()
+    }
+
+    /// A quit (Quit, the close of the last library window, or a quit by the system): asks
+    /// first if a quit stops an import ([`ViewState::import_that_a_quit_stops`]).
     pub fn ask_quit(&mut self) -> QuitStep {
         if self.quit.stopping {
             return QuitStep::Wait;
@@ -70,7 +86,11 @@ impl ViewState {
                 self.quit.asked = Some(job);
                 QuitStep::Ask
             }
-            None => QuitStep::Now,
+            None => {
+                // The alert of an import that has ended since goes too.
+                self.quit.asked = None;
+                QuitStep::Now
+            }
         }
     }
 
@@ -108,6 +128,15 @@ impl ViewState {
         let job = self.quit.asked.take()?;
         self.quit.stopping = true;
         Some(job)
+    }
+}
+
+/// The jobs of now for a quit ([`ViewState::quit_needs_jobs`]), for
+/// [`ViewState::apply_jobs_found`]. If the call fails, the state keeps its jobs.
+pub fn jobs_for_quit(backend: &dyn Backend) -> JobsFound {
+    JobsFound {
+        jobs: backend.jobs().ok(),
+        ..JobsFound::default()
     }
 }
 

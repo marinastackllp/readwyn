@@ -87,6 +87,33 @@ fn a_quit_without_an_import_of_the_app_quits_at_once() {
     assert_eq!(state.ask_quit(), QuitStep::Now);
 }
 
+/// The import ended while the window did not watch the jobs: the jobs of now decide, and the
+/// alert of the earlier quit goes.
+#[test]
+fn a_quit_reads_the_jobs_again() {
+    let mut state = state_with(vec![import(2, JobState::Running)]);
+    assert!(state.quit_needs_jobs());
+    assert_eq!(state.ask_quit(), QuitStep::Ask);
+
+    let ended = Stopping {
+        stopped: Mutex::new(Vec::new()),
+        looks: Mutex::new(1),
+    };
+    state.apply_jobs_found(jobs_for_quit(&ended), false);
+    assert_eq!(state.ask_quit(), QuitStep::Now);
+    assert_eq!(state.quit.asked, None);
+
+    // "Stop and Quit" waits already, and the background server keeps its import.
+    state.quit.stopping = true;
+    assert!(!state.quit_needs_jobs());
+    state.quit.stopping = false;
+    state.server.status = Some(ServerStatus {
+        background: true,
+        ..ServerStatus::default()
+    });
+    assert!(!state.quit_needs_jobs());
+}
+
 /// A backend whose import ends after the second look at the jobs.
 struct Stopping {
     stopped: Mutex<Vec<JobId>>,

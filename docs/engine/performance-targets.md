@@ -49,6 +49,7 @@ For each library, a run records:
 The app is hidden while no part of a window of Readwyn is visible on the screen: the app is hidden (⌘H), each window is minimized, or other windows cover them all. macOS gives this as the occlusion state of the app (`NSApplication.occlusionState`, `NSApplicationDidChangeOcclusionStateNotification`). A visible window of an app in the background counts as shown. Linux and Windows give no such state to GPUI: there the app always counts as shown.
 
 - While the app is hidden, these timers of the library window do not run: the check for devices (every 2 s, `LibraryWindow::watch_device`), the check of the server (every 2 s, `LibraryWindow::watch_server`), and the watch of the jobs (every 0.5 s or 2 s, `LibraryWindow::watch_jobs`). A run that started before the app hid ends.
+- A quit can come while the app is hidden, for example a logout. The quit reads the jobs again before it asks about a running import (`ViewState::quit_needs_jobs`).
 - When the app shows again, each timer runs at once, and then at its interval. A device that came while the app was hidden shows at once.
 - The layout test `the_timers_of_the_window_wait_while_the_app_is_hidden` (`crates/ryn-ui-layout/tests/checks/timers.rs`) checks the rule.
 - The menu bar icon brings the app to the front for each page that it asks for (`docs/engine/server.md`), so the check of the server reads the page at once. On Linux and Windows, where the app always counts as shown, the check of the server reads it at its interval.
