@@ -2,12 +2,27 @@
 //! `Core` keeps for each library, the errors of a step of the store, and the reads and the
 //! appends on a `Store` that need no `Core`.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind};
+use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId};
 use ryn_store::{Event, Store, StoreError};
 use ryn_text::text;
+
+use crate::config::Paths;
+
+/// Upgrades the library `id` in `data_folder` if an early test build wrote it
+/// (`ryn_store::upgrade`). `Core` calls it before each open of a store: the store would read
+/// the ratings of such a library as other ratings.
+pub fn upgrade(paths: &Paths, id: &LibraryId, data_folder: &Path) -> Result<(), StoreError> {
+    let backups = paths.upgrade_backups_folder();
+    if let Some(backup) = ryn_store::upgrade::upgrade(data_folder, &paths.cache_file(id), &backups)?
+    {
+        log::info!("upgraded a library; its backup: {}", backup.display());
+    }
+    Ok(())
+}
 
 /// The place of the store of one library in `Core::stores`. A call that opens the store
 /// holds only the lock of this slot: a call of the same library waits for that open and

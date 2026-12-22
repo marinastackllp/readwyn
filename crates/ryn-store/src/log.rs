@@ -169,6 +169,27 @@ fn sealed_seq(line: &str) -> Option<(u64, u64)> {
     Some((rec.seq, rec.more))
 }
 
+/// The time and the event of a complete line whose checksum is good, as they are in the file:
+/// the upgrade of an early library reads values that [`Event`] does not ([`crate::upgrade`]).
+/// `None` for a damaged line.
+pub(crate) fn unsealed_event(line: &str) -> Option<(Timestamp, serde_json::Value)> {
+    sealed_seq(line)?;
+    let parsed: LineIn = serde_json::from_str(line).ok()?;
+    let rec: RecordIn = serde_json::from_str(parsed.rec.get()).ok()?;
+    Some((rec.ts, serde_json::from_str(rec.event.get()).ok()?))
+}
+
+/// The line of the record of `line` with `event` in place of its event. `None` if `event`
+/// does not read as an [`Event`].
+pub(crate) fn with_event(line: &str, event: &serde_json::Value) -> Option<String> {
+    let parsed: LineIn = serde_json::from_str(line).ok()?;
+    let rec: RecordIn = serde_json::from_str(parsed.rec.get()).ok()?;
+    let event = event::decode(rec.v, &event.to_string()).ok()?;
+    Some(encode_line_of_append(
+        rec.seq, rec.ts, &rec.by, &event, rec.more,
+    ))
+}
+
 /// A line of a segment that is complete and has a good checksum, but whose record this app
 /// cannot read: a record of a newer build, of a type or a record format that this app does
 /// not know (`docs/storage.md`, "Log"). The state skips it. It holds its sequence number,
