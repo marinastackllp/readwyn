@@ -18,4 +18,4 @@ Settings › Other devices also has "Disconnect…" next to the other computer. 
 
 ## Use the other computer again
 
-Open Settings › Other devices, choose "Another device", type the address of the other computer, and click "Connect". The menu of the library name has "Use the libraries on another device…" too.
+Open Settings › Other devices, choose "Another device", type the address of the other computer, and click "Connect". The menu of the library name has "Use the libraries on another computer…" too.

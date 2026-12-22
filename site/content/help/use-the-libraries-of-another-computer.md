@@ -9,7 +9,7 @@ area = "libraries"
 
 Do this on your second computer, for example your laptop, to read the books that another computer keeps. "Readwyn server" does not need to be on here: only the computer with the books needs it.
 
-1. Open Settings: press ⌘, on a Mac, Ctrl+, on Windows and Linux. Click the tab "Other devices", or choose "Use the libraries on another device…" in the menu of the library name.
+1. Open Settings: press ⌘, on a Mac, Ctrl+, on Windows and Linux. Click the tab "Other devices", or choose "Use the libraries on another computer…" in the menu of the library name.
 2. Under "Show libraries from", choose "Another device".
 3. Type the address that the other computer shows after "This computer:" ("This Mac:" on a Mac), for example "192.168.1.20:7313", and click "Connect".
 4. If Readwyn says "Found" with the name of the other computer and "It needs to know this computer first." ("… this Mac first." on a Mac), make a code there with "Pair a device…". Type the code in the six boxes and click "Pair".

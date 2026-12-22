@@ -91,6 +91,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: after a send, only a message of a few seconds said to eject the Kobo. Test: `the_card_says_how_many_books_the_eject_adds` (`crates/ryn-view/src/sync/state_card_hints_tests.rs`). Before: only the message had a test.
 - 2026-12-22: with two e-readers, nothing said that the card shows one of them. Test: `the_card_says_that_more_e_readers_are_connected` (the same file). Before: each test had one device.
 - 2026-12-22: Sync said "Up to date" for a device without a book of the library. Test: `the_cards_say_that_no_book_is_on_both_sides` (`crates/ryn-view/src/sync/mod_tests.rs`). Before: each test shared a book.
+- 2026-12-22: the welcome page said "another device" for another computer. Test: `the_way_to_other_libraries_says_another_computer` (`crates/ryn-ui-layout/tests/checks/first_run.rs`). Before: no test read the words.
 
 ## The targets `window` and `capture`
 

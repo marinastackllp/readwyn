@@ -102,7 +102,7 @@ window-use-libraries-here = { $system ->
     [mac] 使用這台 Mac 上的書庫
    *[other] 使用這台電腦上的書庫
 }
-window-use-libraries-other = 使用其他裝置上的書庫⋯
+window-use-libraries-other = 使用其他電腦上的書庫⋯
 # The item of the libraries menu that opens Settings › Libraries (LibrarySwitcher.dc.html).
 window-manage-libraries = 管理書庫⋯
 # The title of the device card without a device.
