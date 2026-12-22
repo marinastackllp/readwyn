@@ -88,7 +88,9 @@ fn the_result_line_gives_the_sums() {
             ok: true,
             passed: 12,
             failed: 0,
-            ignored: 3
+            ignored: 3,
+            measured: 0,
+            filtered: 0
         })
     );
     assert_eq!(summary("test a ... ok"), None);
@@ -205,14 +207,18 @@ test src/lib.rs - Book (line 3) ... ok
 fn a_binary_ended_only_if_each_of_its_runs_printed_its_result_line() {
     let log = "\
      Running unittests src/lib.rs (/Users/admin/t/target/debug/deps/ryn_land-0123abcd)
+running 1 test
 test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
      Running unittests src/main.rs (/Users/admin/t/target/debug/deps/ryn_land-4567abcd)
+running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
      Running tests/device_through_another_mac.rs (target/debug/deps/device_through_another_mac-89abcdef)
+running 1 test
 test a_second_send ... ignored, APFS finds a name in any Unicode form by design
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out
      Running tests/checks/main.rs (target/debug/deps/checks-0123abcd)
+running 3 tests
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
      Running tests/checks/main.rs (target/debug/deps/checks-4567abcd)
 running 2 tests
@@ -221,12 +227,107 @@ Caused by: process didn't exit successfully (signal: 11, SIGSEGV: invalid memory
      Running tests/crashed.rs (target/debug/deps/crashed-0123abcd)
 running 1 test
    Doc-tests ryn_land
+running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ";
     assert_eq!(
         ended_binaries(log),
         ["ryn_land", "device_through_another_mac", "ryn_land doc"]
     );
+}
+
+/// The start of a run of `ryn_convert` in the form of the log of the group `convert` of
+/// 2026-12-22: a test starts a child test process with a filter, which writes to the same
+/// output.
+const CHILD_START: &str = "\
+     Running unittests src/lib.rs (/Users/admin/t/target/repair-tests/debug/deps/ryn_convert-0123abcd)
+running 3 tests
+test a::first ... ok
+
+running 1 test
+";
+
+#[test]
+fn the_result_line_of_a_child_process_ends_no_run() {
+    // The child prints its result line, then the parent aborts (a stack overflow).
+    let crashed = format!(
+        "{CHILD_START}\
+test a::child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
+
+thread 'a::deep' has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `-p ryn-convert --lib`
+"
+    );
+    assert!(ended_binaries(&crashed).is_empty());
+    // The parent ends after the child: its own result line is last, and it counts each test.
+    let whole = format!(
+        "{CHILD_START}\
+test a::child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
+
+test a::child ... ok
+test a::third ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
+"
+    );
+    assert_eq!(ended_binaries(&whole), ["ryn_convert"]);
+}
+
+#[test]
+fn a_test_line_that_joins_the_line_of_a_child_ends_no_run() {
+    // The line of the child joins the line `FAILED` of the parent, so `failed_tests` cannot
+    // name the failed test.
+    let glued = format!(
+        "{CHILD_START}\
+test a::child ... test a::still_fails ... FAILED
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
+
+failures:
+    a::still_fails
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
+"
+    );
+    assert_eq!(
+        failed_tests(&glued),
+        ["ryn_convert a::child ... test a::still_fails"]
+    );
+    assert!(ended_binaries(&glued).is_empty());
+    // A test line that the child cut before its result.
+    let cut = format!(
+        "{CHILD_START}\
+test a::child ... 
+test a::third ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+"
+    );
+    assert!(ended_binaries(&cut).is_empty());
+}
+
+#[test]
+fn a_filtered_run_ends_no_run() {
+    let filtered = "\
+     Running unittests src/lib.rs (target/debug/deps/ryn_core-0123abcd)
+running 1 test
+test a::one ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out
+";
+    assert!(ended_binaries(filtered).is_empty());
+    // A result line whose sums are not the number of the tests of the run.
+    let short = "\
+     Running unittests src/lib.rs (target/debug/deps/ryn_core-0123abcd)
+running 4 tests
+test a::one ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+";
+    assert!(ended_binaries(short).is_empty());
 }
 
 #[test]

@@ -524,8 +524,9 @@ fn a_test_of_a_group_keeps_the_name_without_the_group_and_its_pass_confirms_it()
     );
 }
 
-/// The packages of a stand-in workspace: `ryn-core` is in the group `core`, the others in
-/// the group `rest`, and both groups have a test binary `checks`.
+/// The packages of a stand-in workspace: `ryn-core` is in the group `core`, `ryn-convert` in
+/// the group `convert`, the others in the group `rest`, and both `ryn-core` and `ryn-client`
+/// have a test binary `checks`.
 fn stand_in_members() -> Vec<crate::parse::Member> {
     let member = |name: &str, targets: &[&str]| crate::parse::Member {
         name: name.into(),
@@ -540,6 +541,7 @@ fn stand_in_members() -> Vec<crate::parse::Member> {
         ),
         member("ryn-crash", &["crashed"]),
         member("ryn-core", &["ryn_core", "checks"]),
+        member("ryn-convert", &["ryn_convert"]),
         member("ryn-repo-rules", &["ryn_repo_rules"]),
     ]
 }
@@ -558,6 +560,68 @@ fn the_binaries_of_a_group_are_only_its_own() {
         ]
     );
     assert_eq!(group_binaries(&["ryn-core"], &members), ["ryn_core"]);
+    assert_eq!(
+        group_binaries(&["ryn-convert", "ryn-pdf-eval"], &members),
+        ["ryn_convert"]
+    );
+}
+
+/// A stand-in state folder with an `open` finding of `macos-tests` with no attempt for each
+/// test of `open`, and a `landed` finding (landing `l1`) for each test of `landed`. Then one
+/// run of the group of `packages` with the output `log` and the status `status`, on a commit
+/// that holds `l1`. Gives the store, the tally of the run, and the id of a test.
+fn after_a_run_of_a_group(
+    packages: &[&str],
+    open: &[&str],
+    landed: &[&str],
+    log: &str,
+    status: i32,
+) -> (
+    tempfile::TempDir,
+    crate::store::Store,
+    crate::store::Tally,
+    impl Fn(&str) -> String + use<>,
+) {
+    let dir = tempfile::tempdir().expect("temp");
+    let store = crate::store::Store::open(dir.path()).expect("store");
+    let command = group_command(packages);
+    let finding = move |name: &str| {
+        Observation::new(
+            "macos-tests",
+            Kind::Fault,
+            "macos",
+            name,
+            &group_command(&[]),
+        )
+        .with_output(vec![format!("---- {name} stdout ----")])
+    };
+    let first = crate::store::Run {
+        main: "c1".into(),
+        now: "t1".into(),
+        found: open.iter().chain(landed).map(|n| finding(n)).collect(),
+        passed: vec![],
+    };
+    store.record(&first, &|_, _| false).expect("first run");
+    let id = move |name: &str| finding(name).id();
+    for name in landed {
+        let branch = format!("repair/{}", id(name));
+        store.start(&id(name), &branch, "t").expect("start");
+        store
+            .landed(&id(name), "l1", "t", &|_| {
+                Ok(crate::store::Changes::default())
+            })
+            .expect("landed");
+    }
+    let own = group_binaries(packages, &stand_in_members());
+    let outcome = test_results(&command, "group/run", log, status, &own);
+    let second = crate::store::Run {
+        main: "c2".into(),
+        now: "t2".into(),
+        found: outcome.found,
+        passed: outcome.passed,
+    };
+    let tally = store.record(&second, &|_, _| true).expect("second run");
+    (dir, store, tally, id)
 }
 
 /// Owner finding `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: a
@@ -568,67 +632,53 @@ fn the_binaries_of_a_group_are_only_its_own() {
 /// of a binary name of another group stay as they are.
 #[test]
 fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
-    let dir = tempfile::tempdir().expect("temp");
-    let store = crate::store::Store::open(dir.path()).expect("store");
-    let command = group_command(&[]);
-    let finding = |name: &str| {
-        Observation::new("macos-tests", Kind::Fault, "macos", name, &command)
-            .with_output(vec![format!("---- {name} stdout ----")])
-    };
     let gone = "ryn_land tests::a_disk_with_space_builds_without_a_note";
     let ignored = "device_through_another_mac a_second_send_keeps_a_decomposed_name";
     let fails = "ryn_land tests::still_fails";
     let crashed = "crashed a_test";
     let other_group = "checks core::gone";
     let named = "ryn_land tests::passes_again";
-    let names = [gone, ignored, fails, crashed, other_group, named];
-    let first = crate::store::Run {
-        main: "c1".into(),
-        now: "t1".into(),
-        found: names.iter().map(|n| finding(n)).collect(),
-        passed: vec![],
-    };
-    let never = |_: &str, _: &str| false;
-    store.record(&first, &never).expect("first run");
-    let id = |name: &str| finding(name).id();
-    let branch = format!("repair/{}", id(ignored));
-    store.start(&id(ignored), &branch, "t").expect("start");
-    store
-        .landed(&id(ignored), "l1", "t", &|_| {
-            Ok(crate::store::Changes::default())
-        })
-        .expect("landed");
-
     // The output of a run of the group `rest`, in the form of the log of 2026-12-22.
     let log = "\
      Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-964b418f04b3bad3)
+
 running 3 tests
 test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok
 test tests::passes_again ... ok
 test tests::still_fails ... FAILED
+
+failures:
+    tests::still_fails
+
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s
+
      Running unittests src/main.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-f6907619a7818e6d)
+
+running 0 tests
+
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
      Running tests/device_through_another_mac.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/device_through_another_mac-5be04ed96169d277)
+
+running 1 test
 test a_second_send_keeps_a_decomposed_name ... ignored, APFS finds a name in any Unicode form by design
+
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 16.70s
+
      Running tests/checks/main.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/checks-0123abcd)
+
+running 4 tests
+
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
      Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)
+
 running 1 test
 error: test failed, to rerun pass `-p ryn-crash --test crashed`
 ryn-repair: status 101
 ";
-    let own = group_binaries(&[], &stand_in_members());
-    let outcome = test_results(&command, "rest/run", log, 101, &own);
-    let second = crate::store::Run {
-        main: "c2".into(),
-        now: "t2".into(),
-        found: outcome.found,
-        passed: outcome.passed,
-    };
-    let always = |_: &str, _: &str| true;
-    let tally = store.record(&second, &always).expect("second run");
+    let open = [gone, fails, crashed, other_group, named];
+    let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &open, &[ignored], log, 101);
     let mut confirmed = tally.confirmed.clone();
     confirmed.sort();
     let mut expected = vec![id(gone), id(ignored), id(named)];
@@ -654,6 +704,76 @@ ryn-repair: status 101
     for name in [fails, crashed, other_group] {
         assert_eq!(record(name).state, crate::finding::State::Open, "{name}");
     }
+}
+
+/// The start of a run of `ryn_convert` in the form of the log of the group `convert` of
+/// 2026-12-22 (lines 218 to 227): a test starts a child test process with a filter, which
+/// writes to the same output.
+const CHILD_START: &str = "\
+     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)
+
+running 3 tests
+test a::first ... ok
+
+running 1 test
+";
+
+/// The review of the repair of the owner finding
+/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: the line of a child
+/// test process joined the line `FAILED` of the parent, so the run did not find the failed
+/// test, and the result line of the parent made the binary count as ended. The binary gets no
+/// pass, and the finding stays `open`.
+#[test]
+fn a_test_that_fails_after_a_joined_line_of_a_child_stays_open() {
+    let still = "ryn_convert a::still_fails";
+    let log = format!(
+        "{CHILD_START}\
+test a::child ... test a::still_fails ... FAILED
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
+
+failures:
+    a::still_fails
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.10s
+ryn-repair: status 101
+"
+    );
+    let packages = ["ryn-convert", "ryn-pdf-eval"];
+    let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[still], &[], &log, 101);
+    assert!(tally.confirmed.is_empty(), "{:?}", tally.confirmed);
+    assert_eq!(
+        store.need(&id(still)).expect("record").state,
+        crate::finding::State::Open
+    );
+}
+
+/// The same review: the child printed its result line, then the parent aborted and printed
+/// none, so a test that never ran counted as gone. The binary gets no pass.
+#[test]
+fn a_test_that_a_crash_after_a_child_kept_from_running_stays_open() {
+    let not_reached = "ryn_convert a::not_reached";
+    let log = format!(
+        "{CHILD_START}\
+test a::child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.14s
+
+thread 'a::deep' has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `-p ryn-convert --lib`
+ryn-repair: status 101
+"
+    );
+    let packages = ["ryn-convert", "ryn-pdf-eval"];
+    let (_dir, store, tally, id) =
+        after_a_run_of_a_group(&packages, &[not_reached], &[], &log, 101);
+    assert!(tally.confirmed.is_empty(), "{:?}", tally.confirmed);
+    assert_eq!(
+        store.need(&id(not_reached)).expect("record").state,
+        crate::finding::State::Open
+    );
 }
 
 #[test]

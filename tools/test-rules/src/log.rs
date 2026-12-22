@@ -33,6 +33,9 @@ pub struct Summary {
     pub passed: u64,
     pub failed: u64,
     pub ignored: u64,
+    pub measured: u64,
+    /// The tests that a filter left out.
+    pub filtered: u64,
 }
 
 /// The sums of a result line of libtest: `test result: ok. 12 passed; 0 failed; 1 ignored;
@@ -49,6 +52,8 @@ pub fn summary(line: &str) -> Option<Summary> {
         passed: 0,
         failed: 0,
         ignored: 0,
+        measured: 0,
+        filtered: 0,
     };
     let mut seen = false;
     for part in rest.split(';') {
@@ -66,6 +71,8 @@ pub fn summary(line: &str) -> Option<Summary> {
             }
             "failed" => sums.failed = number,
             "ignored" => sums.ignored = number,
+            "measured" => sums.measured = number,
+            "filtered" => sums.filtered = number,
             _ => {}
         }
     }
@@ -195,27 +202,66 @@ pub fn passed_tests(log: &str) -> Vec<String> {
 }
 
 /// The test binaries of a log of `cargo test` that ran to their end, in their order, each
-/// once, in the names of [`failed_tests`] (`ryn_core`, `ryn_core doc`): each run of the binary
-/// printed its result line of libtest. A binary that crashed or that a stop ended prints no
-/// result line, so it is not in the list, also if another run of the same name ended.
+/// once, in the names of [`failed_tests`] (`ryn_core`, `ryn_core doc`). Each run of the binary
+/// in the log must pass [`run_ended`]. If one run of a name does not, the name is not in the
+/// list.
 pub fn ended_binaries(log: &str) -> Vec<String> {
-    let mut runs: Vec<(String, bool)> = Vec::new();
+    let mut runs: Vec<(String, Vec<&str>)> = Vec::new();
     for raw in log.lines() {
         if let Some(binary) = binary_line(raw) {
-            runs.push((binary, false));
-        } else if summary(raw).is_some()
-            && let Some((_, ended)) = runs.last_mut()
-        {
-            *ended = true;
+            runs.push((binary, Vec::new()));
+        } else if let Some((_, lines)) = runs.last_mut() {
+            lines.push(raw);
         }
     }
     let mut found: Vec<String> = Vec::new();
     for (binary, _) in &runs {
-        if !found.contains(binary) && runs.iter().all(|(other, ended)| other != binary || *ended) {
+        if !found.contains(binary)
+            && runs
+                .iter()
+                .all(|(other, lines)| other != binary || run_ended(lines))
+        {
             found.push(binary.clone());
         }
     }
     found
+}
+
+/// True if `lines`, the output of one run of a test binary after its line `Running …`, show
+/// that each test of the binary ran and that each test line is whole:
+///
+/// - The last result line has `0 filtered out`, and its sums (passed, failed, ignored,
+///   measured) are the `N` of the first line `running N tests`. A test can start a child
+///   test process with a filter, whose result line is in the same output: a crash of the
+///   parent after it leaves the child line last, with a filter and a smaller sum.
+/// - Each line `test <name> ... <result>` has one ` ... ` and the result `ok`, `FAILED`, or
+///   `ignored`. A line of a child process can join a line of the parent (`test a ... test
+///   b ... FAILED`): then [`failed_tests`] gives a wrong name, and the run gives no pass.
+pub fn run_ended(lines: &[&str]) -> bool {
+    let running = lines.iter().find_map(|line| {
+        let rest = line.trim().strip_prefix("running ")?;
+        let (count, word) = rest.split_once(' ')?;
+        matches!(word, "test" | "tests")
+            .then(|| count.parse::<u64>().ok())
+            .flatten()
+    });
+    let whole = lines.iter().all(|raw| {
+        let Some(rest) = raw.strip_prefix("test ") else {
+            return true;
+        };
+        let Some((_, result)) = rest.split_once(" ... ") else {
+            return true;
+        };
+        let result = result.trim();
+        !result.contains(" ... ")
+            && (result == "ok" || result == "FAILED" || result.starts_with("ignored"))
+    });
+    let last = lines.iter().rev().find_map(|line| summary(line));
+    whole
+        && last.is_some_and(|sums| {
+            sums.filtered == 0
+                && Some(sums.passed + sums.failed + sums.ignored + sums.measured) == running
+        })
 }
 
 /// The binary of a test name of [`failed_tests`]: `ryn_core` of `ryn_core books::adds`, and
