@@ -455,6 +455,14 @@ impl LibraryCalls for Wired {
     fn this_mac_libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         self.libraries()
     }
+
+    fn jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        self.call(Call::Jobs)
+    }
+
+    fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
+        self.call(Call::StopJob { job })
+    }
 }
 
 impl BookCalls for Wired {
@@ -795,6 +803,32 @@ impl SyncCalls for Wired {
         options: &DeviceOptions,
     ) -> ApiResult<SyncPreview> {
         self.preview_sync_at(library, device, direction, options)
+    }
+
+    /// The e-reader is on the computer of the user: the client reads it there.
+    fn device_import_books(
+        &self,
+        _library: &LibraryId,
+        _device: &Path,
+    ) -> ApiResult<ryn_api::DeviceImportBooks> {
+        not_here()
+    }
+
+    fn device_import_looks(
+        &self,
+        _device: &Path,
+        _keys: &[String],
+    ) -> ApiResult<Vec<ryn_api::DeviceImportLook>> {
+        not_here()
+    }
+
+    fn import_device_books(
+        &self,
+        _library: &LibraryId,
+        _device: &Path,
+        _keys: &[String],
+    ) -> ApiResult<ryn_api::DeviceImportReport> {
+        not_here()
     }
 
     fn eject_device(&self, _device: &Path) -> ApiResult<()> {

@@ -9,8 +9,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use ryn_api::calls::{LibraryCalls, SyncCalls};
 use ryn_api::{
-    ApiResult, BookId, DeviceContents, DeviceFile, DeviceOptions, FileInfo, KnownDevice, LibraryId,
-    LibraryInfo, SendReport, SyncCounts, SyncDirection, SyncPreview,
+    AddReport, ApiResult, BookId, DeviceBookFacts, DeviceContents, DeviceFile, DeviceImportBooks,
+    DeviceImportReport, DeviceOptions, FileInfo, KnownDevice, LibraryId, LibraryInfo, SendReport,
+    SyncCounts, SyncDirection, SyncPreview,
 };
 use ryn_device_sync::devices::Ejector;
 use ryn_device_sync::{DeviceSync, DeviceSyncFields, DeviceSyncHost};
@@ -56,12 +57,38 @@ impl DeviceSyncHost for Core {
         SyncCalls::device_options_for(self, key)
     }
 
+    fn import_job(
+        &self,
+        library: &LibraryId,
+        total: u32,
+    ) -> ApiResult<Arc<ryn_device_sync::device_import::Slot>> {
+        let slot = self
+            .jobs
+            .add_on_caller(ryn_api::JobKind::Import, library, total)?;
+        Ok(slot)
+    }
+
+    fn cover_picture(
+        &self,
+        folder: &Path,
+        cover: &Path,
+        size: ryn_host::config::ThumbBox,
+    ) -> Option<PathBuf> {
+        crate::covers::checked_thumbnail(folder, cover, size)
+    }
+
     fn sync_services(&self) -> Vec<(String, String)> {
         self.services
             .sync_services
             .iter()
             .map(|s| (s.id().to_owned(), s.name().to_owned()))
             .collect()
+    }
+}
+
+impl From<ryn_device_sync::device_import::Work> for crate::jobs::Work {
+    fn from(work: ryn_device_sync::device_import::Work) -> crate::jobs::Work {
+        match work {}
     }
 }
 
@@ -121,6 +148,28 @@ impl Core {
     ) -> ApiResult<SyncPreview> {
         self.device_sync()
             .preview_sync_with(library, mount, direction, options)
+    }
+
+    /// The books of the device at `mount` that a library does not have; `matches` finds the
+    /// books of the library, which can be on another computer.
+    pub fn device_import_books_with(
+        &self,
+        mount: &Path,
+        matches: &dyn Fn(&str, &[DeviceBookFacts]) -> ApiResult<Vec<bool>>,
+    ) -> ApiResult<DeviceImportBooks> {
+        self.device_sync().import_books(mount, matches)
+    }
+
+    /// Brings books of the device at `mount` into `library`, whose "Add books" is `add`: the
+    /// library can be on another computer.
+    pub fn import_device_books_with(
+        &self,
+        library: &LibraryId,
+        mount: &Path,
+        keys: &[String],
+        add: &dyn Fn(&[PathBuf]) -> ApiResult<AddReport>,
+    ) -> ApiResult<DeviceImportReport> {
+        self.device_sync().import_as_job(library, mount, keys, add)
     }
 
     pub fn mark_connected(&self, known: &mut [KnownDevice]) {

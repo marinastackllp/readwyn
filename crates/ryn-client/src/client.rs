@@ -131,6 +131,10 @@ struct ConnectionFile {
     waiting: Option<String>,
 }
 
+/// The bit of the ID of a job of the local `Core` among the jobs of another server
+/// (`Client::jobs`). A core counts its jobs from 1.
+const LOCAL_JOB: u64 = 1 << 62;
+
 pub struct Client {
     local: Arc<Core>,
     identity: Identity,
@@ -650,6 +654,12 @@ impl Client {
 
     fn host_backend(&self) -> Arc<dyn Backend> {
         backend_of(&self.host.read())
+    }
+
+    /// True if the libraries that the app shows are not the libraries of the local `Core`:
+    /// they are on another computer, or the background server holds them.
+    fn libraries_are_elsewhere(&self) -> bool {
+        self.remote_wired().is_some() || self.in_process().is_none()
     }
 
     fn remote_wired(&self) -> Option<Arc<Wired>> {
@@ -1622,6 +1632,38 @@ impl LibraryCalls for Client {
     fn this_mac_libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
         self.host_backend().libraries()
     }
+
+    /// The jobs of the server that the app shows. An import from an e-reader of this computer
+    /// is a job of the local `Core`, also if the libraries are in another process or on
+    /// another computer: its ID then gets [`LOCAL_JOB`].
+    fn jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let mut jobs = match self.lib(|b| b.jobs()) {
+            Err(error) if error.kind == ErrorKind::Network => Vec::new(),
+            other => other?,
+        };
+        if self.libraries_are_elsewhere() {
+            for device in jobs.iter_mut().filter_map(|j| j.device.as_mut()) {
+                device.here = false;
+            }
+            let local = self
+                .local
+                .jobs()?
+                .into_iter()
+                .filter(|j| j.device.is_some());
+            jobs.extend(local.map(|job| ryn_api::Job {
+                id: ryn_api::JobId(job.id.0 | LOCAL_JOB),
+                ..job
+            }));
+        }
+        Ok(jobs)
+    }
+
+    fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
+        if job.0 & LOCAL_JOB != 0 {
+            return self.local.stop_job(ryn_api::JobId(job.0 & !LOCAL_JOB));
+        }
+        self.lib(|b| b.stop_job(job))
+    }
 }
 
 impl BookCalls for Client {
@@ -2015,6 +2057,41 @@ impl SyncCalls for Client {
         )?;
         copy.as_on_the_device(&mut contents.not_in_library);
         Ok(contents)
+    }
+
+    /// The local `Core` reads the e-reader, and the server of the library matches the books:
+    /// no copy of the e-reader goes to it.
+    fn device_import_books(
+        &self,
+        library: &LibraryId,
+        device: &Path,
+    ) -> ApiResult<ryn_api::DeviceImportBooks> {
+        self.local.device_import_books_with(device, &|key, books| {
+            self.lib(|b| b.device_book_matches(library, key, books))
+        })
+    }
+
+    fn device_import_looks(
+        &self,
+        device: &Path,
+        keys: &[String],
+    ) -> ApiResult<Vec<ryn_api::DeviceImportLook>> {
+        self.local.device_import_looks(device, keys)
+    }
+
+    /// The local `Core` copies and checks each file, and "Add books" of the server of the
+    /// library takes the copy (`Wired::add_books` uploads it).
+    fn import_device_books(
+        &self,
+        library: &LibraryId,
+        device: &Path,
+        keys: &[String],
+    ) -> ApiResult<ryn_api::DeviceImportReport> {
+        self.after_queue()?;
+        self.local
+            .import_device_books_with(library, device, keys, &|files| {
+                self.lib(|b| b.add_books(library, files))
+            })
     }
 
     fn device_options(&self) -> ApiResult<DeviceOptions> {

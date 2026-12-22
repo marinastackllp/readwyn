@@ -81,6 +81,18 @@ pub struct Job {
     /// Import: the number of books with one or more warnings.
     #[serde(default)]
     pub problem_books: u32,
+    /// Import: the e-reader that the books come from. `None` for an import from calibre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<JobDevice>,
+}
+
+/// The e-reader of an import.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobDevice {
+    pub name: String,
+    /// True for an e-reader of this computer. The client makes it false in a job of another
+    /// computer.
+    pub here: bool,
 }
 
 impl Job {

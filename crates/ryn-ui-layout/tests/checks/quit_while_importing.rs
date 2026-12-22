@@ -30,6 +30,7 @@ fn importing(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
             message: None,
             warnings: vec![],
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });

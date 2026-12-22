@@ -363,6 +363,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 message: None,
                 warnings: Vec::new(),
                 problem_books: 0,
+                device: None,
             }]);
         }
         // "Find better covers" of `CoversFindBetterRunning.dc.html`.
@@ -381,6 +382,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 message: None,
                 warnings: Vec::new(),
                 problem_books: 0,
+                device: None,
             }]);
         }
         // The bulk fetches of Library health (`HealthMissingRunning.dc.html`,
@@ -405,6 +407,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                 message: None,
                 warnings: Vec::new(),
                 problem_books: 0,
+                device: None,
             }]);
         }
         // `ImportProgress.dc.html` and `LibraryStatusStack.dc.html`.
@@ -427,6 +430,7 @@ impl ryn_api::PartialBackend for DesignBackend {
             message: None,
             warnings: vec![],
             problem_books: 0,
+            device: None,
         }])
     }
     fn take_refused_books(&self) -> ApiResult<Vec<RefusedBook>> {

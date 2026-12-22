@@ -78,6 +78,23 @@ impl DeviceSyncHost for TestDeviceSyncHost {
         Err(not_in_the_test_host())
     }
 
+    fn import_job(
+        &self,
+        _library: &LibraryId,
+        _total: u32,
+    ) -> ApiResult<Arc<crate::device_import::Slot>> {
+        Err(not_in_the_test_host())
+    }
+
+    fn cover_picture(
+        &self,
+        _folder: &Path,
+        _cover: &Path,
+        _size: ryn_host::config::ThumbBox,
+    ) -> Option<PathBuf> {
+        None
+    }
+
     fn sync_services(&self) -> Vec<(String, String)> {
         Vec::new()
     }

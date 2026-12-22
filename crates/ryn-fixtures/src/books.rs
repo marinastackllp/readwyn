@@ -472,9 +472,14 @@ pub fn kepub(spec: &BookSpec, folder: &str) -> Vec<u8> {
     }
     write_resources(&mut zip, spec, &join, &mut manifest);
     zip.start_file(join("content.opf"), deflated).unwrap();
+    let creators: String = spec
+        .authors
+        .iter()
+        .map(|author| format!("<dc:creator>{}</dc:creator>", escape::quoted(author)))
+        .collect();
     write!(
         zip,
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"2.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>",
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"2.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title>{creators}</metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>",
         escape::quoted(&spec.title)
     )
     .unwrap();

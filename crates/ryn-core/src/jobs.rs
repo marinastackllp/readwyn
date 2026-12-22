@@ -324,6 +324,7 @@ impl Jobs {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         });
         *slot.on_caller.lock() = on_caller;
         list.push(slot.clone());
@@ -363,6 +364,7 @@ impl Jobs {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         });
         slot.finish(JobState::Failed, Some(message));
         self.list.lock().push(slot);

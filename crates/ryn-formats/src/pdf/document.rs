@@ -121,6 +121,14 @@ fn too_large() -> FormatError {
     FormatError::Unsupported(format!("{TOO_LARGE} {MAX_STREAM_SIZE} bytes"))
 }
 
+// Not UI text: an error of the reader of the file format, for developers.
+const ENCRYPTED: &str = "encrypted PDF";
+
+/// True if `error` is the error of a document with an `Encrypt` entry.
+pub(super) fn is_encrypted_error(error: &FormatError) -> bool {
+    matches!(error, FormatError::Unsupported(message) if message == ENCRYPTED)
+}
+
 /// True if `error` is the error of a filter that stopped at its room: it gave all of it.
 fn is_too_large(error: &FormatError) -> bool {
     matches!(error, FormatError::Unsupported(message) if message.starts_with(TOO_LARGE))
@@ -465,8 +473,7 @@ impl Document {
         }
 
         if document.trailer.get(b"Encrypt").is_some() {
-            // Not UI text: an error of the reader of the file format, for developers.
-            return Err(FormatError::Unsupported("encrypted PDF".into()));
+            return Err(FormatError::Unsupported(ENCRYPTED.into()));
         }
         Ok(document)
     }

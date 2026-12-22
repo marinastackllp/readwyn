@@ -30,6 +30,7 @@ mod conversion;
 mod covers;
 mod covers_regular_files_only;
 mod details;
+mod device_import;
 mod device_paths;
 mod device_restore;
 mod device_sync_directed_sync;

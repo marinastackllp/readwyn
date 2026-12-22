@@ -39,6 +39,7 @@ fn import_job(library: &str) -> Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 
