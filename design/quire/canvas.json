@@ -680,7 +680,7 @@
    "x": 1360,
    "y": 0,
    "w": 1280,
-   "h": 1162,
+   "h": 1550,
    "title": "Settings · Reading",
    "expand": "fill",
    "is_interactive": true,
@@ -708,7 +708,7 @@
   },
   "SettingsReadingServices.dc.html": {
    "x": 5440,
-   "y": 9376,
+   "y": 9826,
    "w": 1280,
    "h": 800,
    "title": "Settings · Reading services",
@@ -748,7 +748,7 @@
   },
   "SettingsMacsOff.dc.html": {
    "x": 0,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Other devices · server off",
@@ -758,7 +758,7 @@
   },
   "SettingsMacsPaused.dc.html": {
    "x": 5440,
-   "y": 2880,
+   "y": 3330,
    "w": 1280,
    "h": 800,
    "title": "Other devices · sharing paused",
@@ -768,7 +768,7 @@
   },
   "SettingsMacsStarting.dc.html": {
    "x": 5440,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Other devices · server starting",
@@ -778,7 +778,7 @@
   },
   "PairCode.dc.html": {
    "x": 1360,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Pair a device · the code",
@@ -788,7 +788,7 @@
   },
   "PairEnter.dc.html": {
    "x": 12240,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 1240,
    "title": "Pair · on the other device, with the server of this Mac",
@@ -798,7 +798,7 @@
   },
   "MenuBar.dc.html": {
    "x": 4080,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 520,
    "title": "Menu bar icon and pairing request",
@@ -808,7 +808,7 @@
   },
   "About.dc.html": {
    "x": 5440,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 600,
    "title": "About Readwyn",
@@ -996,7 +996,7 @@
   },
   "SettingsRemoteRead.dc.html": {
    "x": 0,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 800,
    "title": "Settings · Read level (another device’s libraries)",
@@ -1006,7 +1006,7 @@
   },
   "SettingsRemoteGuest.dc.html": {
    "x": 1360,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 800,
    "title": "Settings · Guest level (another device’s libraries)",
@@ -1016,7 +1016,7 @@
   },
   "SettingsWordNet.dc.html": {
    "x": 2720,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 680,
    "title": "Settings › Reading · Open English WordNet states",
@@ -1026,7 +1026,7 @@
   },
   "SettingsSpeak.dc.html": {
    "x": 0,
-   "y": 5592,
+   "y": 6042,
    "w": 1280,
    "h": 1506,
    "title": "Settings › Reading · Listen, the voices of each language",
@@ -1036,7 +1036,7 @@
   },
   "SettingsSpeakPicker.dc.html": {
    "x": 1360,
-   "y": 5592,
+   "y": 6042,
    "w": 1280,
    "h": 976,
    "title": "Settings › Reading › Listen · the voices of a language",
@@ -1046,7 +1046,7 @@
   },
   "SettingsSpeakPickerDownloading.dc.html": {
    "x": 2720,
-   "y": 5592,
+   "y": 6042,
    "w": 1280,
    "h": 976,
    "title": "Settings › Reading › Listen · the voices of a language, the Natural voices download",
@@ -1186,7 +1186,7 @@
   },
   "SettingsReaderApps.dc.html": {
    "x": 0,
-   "y": 3120,
+   "y": 3570,
    "w": 1280,
    "h": 1512,
    "title": "Other devices · reader apps (OPDS)",
@@ -1196,7 +1196,7 @@
   },
   "SettingsReaderAppsOff.dc.html": {
    "x": 1360,
-   "y": 3120,
+   "y": 3570,
    "w": 1280,
    "h": 1286,
    "title": "Other devices · reader apps off",
@@ -1206,7 +1206,7 @@
   },
   "SettingsReaderAppsThisMac.dc.html": {
    "x": 2720,
-   "y": 3120,
+   "y": 3570,
    "w": 1280,
    "h": 1316,
    "title": "Other devices · reader apps, this Mac only (no reader apps yet)",
@@ -1216,7 +1216,7 @@
   },
   "SettingsReaderAppsServerOff.dc.html": {
    "x": 4080,
-   "y": 3120,
+   "y": 3570,
    "w": 1280,
    "h": 1018,
    "title": "Other devices · reader apps, server off",
@@ -1226,7 +1226,7 @@
   },
   "OpdsAdd.dc.html": {
    "x": 0,
-   "y": 4672,
+   "y": 5122,
    "w": 1280,
    "h": 800,
    "title": "Add a reader app",
@@ -1236,7 +1236,7 @@
   },
   "OpdsAdded.dc.html": {
    "x": 1360,
-   "y": 4672,
+   "y": 5122,
    "w": 1280,
    "h": 800,
    "title": "Add a reader app · address, user name, password",
@@ -1246,7 +1246,7 @@
   },
   "OpdsRemove.dc.html": {
    "x": 2720,
-   "y": 4672,
+   "y": 5122,
    "w": 1280,
    "h": 800,
    "title": "Remove a reader app",
@@ -1681,13 +1681,13 @@
    "x": 0,
    "y": 920,
    "w": 1280,
-   "h": 1162,
+   "h": 1460,
    "page": "linux",
    "title": "Linux · Settings, Reading: Open English WordNet only"
   },
   "LinuxSettingsSpeak.dc.html": {
    "x": 0,
-   "y": 4000,
+   "y": 4566,
    "w": 1280,
    "h": 1418,
    "title": "Linux · Settings, Reading: Listen",
@@ -1699,7 +1699,7 @@
    "x": 1360,
    "y": 920,
    "w": 1280,
-   "h": 1020,
+   "h": 1496,
    "page": "linux",
    "title": "Linux · Settings, Other devices"
   },
@@ -1721,15 +1721,15 @@
   },
   "PairHeadless.dc.html": {
    "x": 0,
-   "y": 2160,
+   "y": 2460,
    "w": 1280,
-   "h": 800,
+   "h": 1106,
    "page": "linux",
    "title": "Pair · with a server without a display (ryn-server)"
   },
   "LinuxLookupDownload.dc.html": {
    "x": 1360,
-   "y": 2160,
+   "y": 2460,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1737,7 +1737,7 @@
   },
   "LinuxReaderFonts.dc.html": {
    "x": 5440,
-   "y": 3360,
+   "y": 3926,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1753,7 +1753,7 @@
   },
   "LinuxNotebookWords.dc.html": {
    "x": 4080,
-   "y": 2360,
+   "y": 2660,
    "w": 1280,
    "h": 870,
    "page": "linux",
@@ -1761,7 +1761,7 @@
   },
   "LinuxNotebookWordsOpen.dc.html": {
    "x": 5440,
-   "y": 2360,
+   "y": 2660,
    "w": 1280,
    "h": 900,
    "page": "linux",
@@ -1769,7 +1769,7 @@
   },
   "LinuxUpdateServer.dc.html": {
    "x": 2720,
-   "y": 2160,
+   "y": 2460,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1777,7 +1777,7 @@
   },
   "LinuxYearReviewSummary.dc.html": {
    "x": 1360,
-   "y": 7556,
+   "y": 8122,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1785,7 +1785,7 @@
   },
   "LinuxLibrary3d.dc.html": {
    "x": 0,
-   "y": 3080,
+   "y": 3646,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1793,7 +1793,7 @@
   },
   "LinuxLibrary3dFailed.dc.html": {
    "x": 4080,
-   "y": 3360,
+   "y": 3926,
    "w": 1280,
    "h": 800,
    "page": "linux",
@@ -1801,7 +1801,7 @@
   },
   "LinuxSettings3d.dc.html": {
    "x": 1360,
-   "y": 3080,
+   "y": 3646,
    "w": 1280,
    "h": 900,
    "page": "linux",
@@ -2171,7 +2171,7 @@
   },
   "PairWaiting.dc.html": {
    "x": 6800,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Pair · waiting for Allow, with the pairing number",
@@ -2181,7 +2181,7 @@
   },
   "PairCodeLocked.dc.html": {
    "x": 8160,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Pair a device · too many wrong codes",
@@ -2191,7 +2191,7 @@
   },
   "PairWrongServer.dc.html": {
    "x": 9520,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Other devices · another key at the address of a paired device",
@@ -2201,7 +2201,7 @@
   },
   "PairForgetServer.dc.html": {
    "x": 10880,
-   "y": 1180,
+   "y": 1630,
    "w": 1280,
    "h": 800,
    "title": "Other devices · forget a paired device with another key",
@@ -2251,7 +2251,7 @@
   },
   "SettingsRemoteAdmin.dc.html": {
    "x": 4080,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 800,
    "title": "Settings · Admin level (another device’s libraries)",
@@ -2261,7 +2261,7 @@
   },
   "SettingsRemoteFlushStopped.dc.html": {
    "x": 6800,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 800,
    "title": "Settings · changes kept offline not sent (a fault of this Mac)",
@@ -2951,7 +2951,7 @@
   },
   "LinuxSettingsLarger.dc.html": {
    "x": 9520,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 800,
    "title": "Linux · Settings · Larger text 125 %",
@@ -3251,7 +3251,7 @@
   },
   "SettingsLarger150.dc.html": {
    "x": 0,
-   "y": 7136,
+   "y": 7586,
    "w": 1280,
    "h": 800,
    "title": "Settings · Accessibility, Larger text 150 %",
@@ -3261,7 +3261,7 @@
   },
   "SettingsLarger175.dc.html": {
    "x": 1360,
-   "y": 7136,
+   "y": 7586,
    "w": 1280,
    "h": 800,
    "title": "Settings · Accessibility, Larger text 175 %, one column",
@@ -3271,7 +3271,7 @@
   },
   "SettingsLarger200.dc.html": {
    "x": 2720,
-   "y": 7136,
+   "y": 7586,
    "w": 1280,
    "h": 800,
    "title": "Settings · Accessibility, Larger text 200 %",
@@ -3291,7 +3291,7 @@
   },
   "WindowsLibrary.dc.html": {
    "x": 0,
-   "y": 5496,
+   "y": 6062,
    "w": 1280,
    "h": 800,
    "title": "Windows · library, caption buttons",
@@ -3299,7 +3299,7 @@
   },
   "WindowsLibrary3d.dc.html": {
    "x": 1360,
-   "y": 5496,
+   "y": 6062,
    "w": 1280,
    "h": 800,
    "title": "Windows · 3D library, caption buttons",
@@ -3307,7 +3307,7 @@
   },
   "WindowsSettings.dc.html": {
    "x": 2720,
-   "y": 5496,
+   "y": 6062,
    "w": 1280,
    "h": 800,
    "title": "Windows · Settings, Appearance, About Readwyn",
@@ -3315,7 +3315,7 @@
   },
   "WindowsSettingsMacs.dc.html": {
    "x": 0,
-   "y": 6416,
+   "y": 6982,
    "w": 1280,
    "h": 1020,
    "title": "Windows · Settings, Other devices",
@@ -3323,7 +3323,7 @@
   },
   "WindowsAbout.dc.html": {
    "x": 1360,
-   "y": 6416,
+   "y": 6982,
    "w": 1280,
    "h": 600,
    "title": "Windows · About Readwyn",
@@ -3331,7 +3331,7 @@
   },
   "WindowsTray.dc.html": {
    "x": 2720,
-   "y": 6416,
+   "y": 6982,
    "w": 1280,
    "h": 520,
    "title": "Windows · notification area icon and pairing request",
@@ -3339,7 +3339,7 @@
   },
   "LinuxKeyboardShortcuts.dc.html": {
    "x": 1360,
-   "y": 4000,
+   "y": 4566,
    "w": 1280,
    "h": 720,
    "page": "linux",
@@ -3347,7 +3347,7 @@
   },
   "WindowsKeyboardShortcuts.dc.html": {
    "x": 0,
-   "y": 7556,
+   "y": 8122,
    "w": 1280,
    "h": 720,
    "page": "linux",
@@ -3365,7 +3365,7 @@
   },
   "LinuxSettingsAccessibility.dc.html": {
    "x": 2720,
-   "y": 3080,
+   "y": 3646,
    "w": 1280,
    "h": 880,
    "page": "linux",
@@ -3383,9 +3383,9 @@
   },
   "SettingsReadingLessMotion.dc.html": {
    "x": 4080,
-   "y": 7136,
+   "y": 7586,
    "w": 1280,
-   "h": 1190,
+   "h": 1536,
    "title": "Settings · Reading, page turn while Less motion is on",
    "expand": "fill",
    "is_interactive": true,
@@ -3423,7 +3423,7 @@
   },
   "SettingsDevicesConnected.dc.html": {
    "x": 8160,
-   "y": 2200,
+   "y": 2650,
    "w": 1280,
    "h": 960,
    "title": "Settings · E-readers, a device connected before its first sync",
@@ -3443,7 +3443,7 @@
   },
   "SettingsLanguage.dc.html": {
    "x": 0,
-   "y": 8056,
+   "y": 8506,
    "w": 1280,
    "h": 1240,
    "title": "Settings · Language",
@@ -3451,7 +3451,7 @@
   },
   "SettingsLanguageRestart.dc.html": {
    "x": 1360,
-   "y": 8056,
+   "y": 8506,
    "w": 1280,
    "h": 1240,
    "title": "Settings · Language, a new language and Restart now",
@@ -3459,7 +3459,7 @@
   },
   "SettingsLanguageFonts.dc.html": {
    "x": 2720,
-   "y": 8056,
+   "y": 8506,
    "w": 1280,
    "h": 1240,
    "title": "Settings · Language, the states of a font: downloaded, downloading, failed",
@@ -3467,7 +3467,7 @@
   },
   "SettingsLanguageRemove.dc.html": {
    "x": 4080,
-   "y": 8056,
+   "y": 8506,
    "w": 1280,
    "h": 1240,
    "title": "Settings · Language, remove the font of the language of the app",
@@ -3499,7 +3499,7 @@
   },
   "WindowsSettingsLanguage.dc.html": {
    "x": 4080,
-   "y": 5496,
+   "y": 6062,
    "w": 1280,
    "h": 1240,
    "title": "Windows · Settings, Language",
@@ -3759,7 +3759,7 @@
   },
   "SettingsLibrariesServiceKey.dc.html": {
    "x": 0,
-   "y": 9376,
+   "y": 9826,
    "w": 1280,
    "h": 940,
    "title": "Settings · Reading services · no developer key",
@@ -3769,7 +3769,7 @@
   },
   "SettingsServiceKey.dc.html": {
    "x": 1360,
-   "y": 9376,
+   "y": 9826,
    "w": 1280,
    "h": 940,
    "title": "Goodreads developer key",
@@ -3779,7 +3779,7 @@
   },
   "SettingsServiceKeyRefused.dc.html": {
    "x": 2720,
-   "y": 9376,
+   "y": 9826,
    "w": 1280,
    "h": 940,
    "title": "Goodreads developer key · refused",
@@ -3789,7 +3789,7 @@
   },
   "SettingsRemoteServerOn.dc.html": {
    "x": 0,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 800,
    "title": "Settings · Another device’s libraries, the server of this Mac on",
@@ -3895,7 +3895,7 @@
   },
   "SettingsLibrariesDelete.dc.html": {
    "x": 4080,
-   "y": 9376,
+   "y": 9826,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · delete a library",
@@ -3905,7 +3905,7 @@
   },
   "SettingsLibrariesCommandLine.dc.html": {
    "x": 1360,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · Command line",
@@ -3915,7 +3915,7 @@
   },
   "SettingsLibrariesCommandLineStore.dc.html": {
    "x": 2720,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · Command line (App Store)",
@@ -3925,7 +3925,7 @@
   },
   "SettingsLibrariesCommandLineFolders.dc.html": {
    "x": 4080,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · Command line · folders",
@@ -3935,7 +3935,7 @@
   },
   "SettingsLibrariesCommandLineDamaged.dc.html": {
    "x": 5440,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · Command line · folder access that does not parse",
@@ -3945,7 +3945,7 @@
   },
   "SettingsLibrariesCommandLineReset.dc.html": {
    "x": 6800,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · Command line · reset the folder access",
@@ -3955,7 +3955,7 @@
   },
   "SettingsMacsDamaged.dc.html": {
    "x": 0,
-   "y": 12856,
+   "y": 13306,
    "w": 1280,
    "h": 800,
    "title": "Other devices · settings of the server that do not parse",
@@ -3965,7 +3965,7 @@
   },
   "SettingsMacsResetSettings.dc.html": {
    "x": 1360,
-   "y": 12856,
+   "y": 13306,
    "w": 1280,
    "h": 800,
    "title": "Other devices · reset the settings of the server",
@@ -3975,7 +3975,7 @@
   },
   "SettingsMacsKeyDamaged.dc.html": {
    "x": 2720,
-   "y": 12856,
+   "y": 13306,
    "w": 1280,
    "h": 800,
    "title": "Other devices · a stored key that does not parse",
@@ -3985,7 +3985,7 @@
   },
   "SettingsMacsResetKey.dc.html": {
    "x": 4080,
-   "y": 12856,
+   "y": 13306,
    "w": 1280,
    "h": 800,
    "title": "Other devices · reset the key of the server",
@@ -3995,7 +3995,7 @@
   },
   "SettingsDevicesBackups.dc.html": {
    "x": 0,
-   "y": 11416,
+   "y": 11866,
    "w": 1280,
    "h": 1320,
    "title": "Settings · E-readers · the backups of each e-reader",
@@ -4005,7 +4005,7 @@
   },
   "SettingsDevicesRestore.dc.html": {
    "x": 1360,
-   "y": 11416,
+   "y": 11866,
    "w": 1280,
    "h": 1320,
    "title": "Settings · E-readers · Restore a backup",
@@ -4015,7 +4015,7 @@
   },
   "SettingsDevicesRestoreNoLibrary.dc.html": {
    "x": 2720,
-   "y": 11416,
+   "y": 11866,
    "w": 1280,
    "h": 1320,
    "title": "Settings · E-readers · Restore a backup, no library open",
@@ -4025,7 +4025,7 @@
   },
   "SettingsDevicesRestored.dc.html": {
    "x": 4080,
-   "y": 11416,
+   "y": 11866,
    "w": 1280,
    "h": 1360,
    "title": "Settings · E-readers · a backup restored",
@@ -4243,7 +4243,7 @@
   },
   "SettingsLibrariesUnread.dc.html": {
    "x": 8160,
-   "y": 10396,
+   "y": 10846,
    "w": 1280,
    "h": 940,
    "title": "Settings · Libraries · a library that does not read",

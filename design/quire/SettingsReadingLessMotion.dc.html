@@ -17,7 +17,7 @@
     <div class="tbar">
       <div class="top"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Reading</span></div>
       <nav class="ptabs" aria-label="Settings sections">
-        <a class="pt" href="Settings.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Appearance</a>
+        <a class="pt" href="Settings.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Appearance</a><a class="pt" href="SettingsLanguage.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M2.2 8h11.6M8 2.2c1.6 1.6 2.4 3.5 2.4 5.8S9.6 12.2 8 13.8M8 2.2C6.4 3.8 5.6 5.7 5.6 8s.8 4.2 2.4 5.8"/></svg>Language</a>
         <a class="pt on" href="SettingsReading.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5h4a2 2 0 0 1 2 1.5v8.5a1.8 1.8 0 0 0-1.6-1H2zM14 3.5h-4a2 2 0 0 0-2 1.5v8.5a1.8 1.8 0 0 1 1.6-1H14z"/></svg>Reading</a>
         <a class="pt" href="SettingsAccessibility.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="4.9" r=".9" fill="currentColor" stroke="none"/><path d="M4.9 6.6L8 7.3l3.1-.7M8 7.3v2.2M8 9.5l-1.6 2.6M8 9.5l1.6 2.6"/></svg>Accessibility</a>
         <a class="pt" href="SettingsLibraries.dc.html"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Libraries</a>
@@ -74,18 +74,31 @@
       </div>
 
       <div class="fr">
-        <span class="fl">Listen</span>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          <span>Words are spoken in the voice of each book’s language.</span>
-          <span class="sm muted">An English book picks UK, US, Australian, Canadian or Indian English by itself; change it in Edit details. Add voices in System Settings.</span>
-          <div><button class="btn btn-sm">Open Spoken Content settings</button></div>
+        <span class="fl">Listen<small>One voice for each language</small></span>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <span class="sm muted">Books are read aloud on this Mac, with no network.</span>
+          <div class="lst">
+            <div class="row"><div class="tx"><span>English</span><span class="sm muted">Heart · Natural</span></div><button class="btn btn-sm btn-plain btn-ic" aria-label="Play a sample of Heart" title="Play a sample"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><a class="btn btn-sm" href="SettingsSpeakPicker.dc.html" style="min-width: 84px;">Change…</a></div>
+            <div class="row"><div class="tx"><span>Spanish</span><span class="sm muted">Dora · Natural</span></div><button class="btn btn-sm btn-plain btn-ic" aria-label="Play a sample of Dora" title="Play a sample"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><button class="btn btn-sm" style="min-width: 84px;">Change…</button></div>
+            <div class="row"><div class="tx"><span>Dutch</span><span class="sm muted tnum" style="display: flex; align-items: center; gap: 8px;"><span class="bar" style="width: 120px;"><i style="width: 63%;"></i></span>Standard · 40 of 64 MB · about 1 min left</span></div><button class="btn btn-sm">Voices…</button><button class="btn btn-sm" style="min-width: 84px;">Stop</button></div>
+            <div class="row"><div class="tx"><span>German</span><span class="sm muted">Natural · 160 MB</span></div><button class="btn btn-sm btn-plain btn-ic" aria-label="Play a sample of Jürgen" title="Play a sample"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><path d="M5 3.2v9.6c0 .4.4.6.7.4l7.2-4.8c.3-.2.3-.6 0-.8L5.7 2.8c-.3-.2-.7 0-.7.4z"/></svg></button><button class="btn btn-sm">Voices…</button><button class="btn btn-sm" style="min-width: 84px;">Download</button></div>
+            <div class="row"><div class="tx"><span>Japanese</span><span class="sm muted">No voices for Japanese yet.</span></div></div>
+          </div>
+          <div><button class="btn btn-sm">Another language…</button></div>
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <span class="sm muted">Looked-up words use these voices too. Without one, they use the system voice.</span>
+            <div><button class="btn btn-sm btn-link" style="margin-left: -6px;">Open Spoken Content settings</button></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line);">
+            <span class="sm muted">Cori: Hi-Fi TTS by Cori Samuel and others, under <a href="https://creativecommons.org/licenses/by/4.0/" style="color: var(--accent-ink); font-weight: 500; text-decoration: none;">CC BY 4.0</a>.</span>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1190}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1536}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }
