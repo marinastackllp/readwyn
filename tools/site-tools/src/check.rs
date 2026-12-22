@@ -11,14 +11,16 @@
 //!
 //! Chrome speaks the DevTools protocol over a pipe (`--remote-debugging-pipe`): the check
 //! writes each message as JSON and a NUL byte to fd 3 of Chrome and reads the answers from
-//! fd 4 ([`Cdp`]). The pipe needs no WebSocket and no port.
+//! fd 4 ([`Cdp`]). The pipe needs no WebSocket and no port. Each wait for a reply or an
+//! event of Chrome ends after [`LIMIT`]: the check then stops with an error.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 /// The widths of the screenshots, in px: a phone and a desktop.
 pub const WIDTHS: [i64; 2] = [375, 1440];
@@ -115,12 +117,19 @@ pub fn line(page: &str, scheme: &str, state: &State, shots: &[String]) -> String
 }
 
 /// The file name of the screenshot of `page`: the path without its first and last slash,
-/// with `-` for each other slash (`index` for `/`), then the width and the scheme.
+/// with `-` for each other slash (`index` for `/`), then the fragment without its `#`, the
+/// width, and the scheme.
 pub fn shot_name(page: &str, width: i64, scheme: &str) -> String {
+    let (page, fragment) = page.split_once('#').unwrap_or((page, ""));
     let path = page.strip_prefix('/').unwrap_or(page);
     let path = path.strip_suffix('/').unwrap_or(path).replace('/', "-");
     let path = if path.is_empty() { "index" } else { &path };
-    format!("{path}-{width}-{scheme}.png")
+    let fragment = if fragment.is_empty() {
+        String::new()
+    } else {
+        format!("-{fragment}")
+    };
+    format!("{path}{fragment}-{width}-{scheme}.png")
 }
 
 /// The file name of part `index` of the screenshot `name`, from the top.
@@ -155,34 +164,66 @@ pub fn viewport(width: i64) -> Value {
 }
 
 /// A client of the DevTools protocol over the two ends of a pipe. One call waits for its
-/// own reply. The events that come before the reply are kept for [`Cdp::wait_event`].
-pub struct Cdp<R, W> {
-    from: R,
+/// own reply. The events that come before the reply are kept for [`Cdp::wait_event`]. A
+/// thread reads the messages of Chrome, so that each wait for a reply or an event ends with
+/// an error after [`LIMIT`].
+pub struct Cdp<W> {
+    from: mpsc::Receiver<Result<Value, String>>,
     pub(crate) to: W,
     next: u64,
     events: Vec<Value>,
+    /// The longest wait for one reply or one event.
+    limit: Duration,
 }
 
-impl<R: BufRead, W: Write> Cdp<R, W> {
-    pub fn new(from: R, to: W) -> Self {
+/// The longest wait for one reply or one event of Chrome, also while other messages come. A page of the site on the local
+/// server loads, gives its state, and gives each part of its screenshot in a few seconds.
+pub const LIMIT: Duration = Duration::from_secs(60);
+
+/// Reads each message of Chrome from `from` and sends it to `to`. Ends after the first
+/// error, or when the client is gone.
+fn read_messages<R: BufRead>(mut from: R, to: &mpsc::Sender<Result<Value, String>>) {
+    loop {
+        let mut bytes = Vec::new();
+        let message = match from.read_until(0, &mut bytes) {
+            Err(e) => Err(format!("the pipe of Chrome: {e}")),
+            Ok(_) if bytes.pop() != Some(0) => Err("Chrome closed its pipe".into()),
+            Ok(_) => {
+                serde_json::from_slice(&bytes).map_err(|e| format!("a message of Chrome: {e}"))
+            }
+        };
+        let end = message.is_err();
+        if to.send(message).is_err() || end {
+            return;
+        }
+    }
+}
+
+impl<W: Write> Cdp<W> {
+    pub fn new<R: BufRead + Send + 'static>(from: R, to: W) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || read_messages(from, &sender));
         Self {
-            from,
+            from: receiver,
             to,
             next: 1,
             events: Vec::new(),
+            limit: LIMIT,
         }
     }
 
-    /// The next message from Chrome.
-    fn read(&mut self) -> Result<Value, String> {
-        let mut bytes = Vec::new();
-        self.from
-            .read_until(0, &mut bytes)
-            .map_err(|e| format!("the pipe of Chrome: {e}"))?;
-        if bytes.pop() != Some(0) {
-            return Err("Chrome closed its pipe".into());
+    /// The next message from Chrome before `deadline`. `what` names the wait in the error
+    /// after the deadline.
+    fn read(&mut self, deadline: Instant, what: &str) -> Result<Value, String> {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match self.from.recv_timeout(left) {
+            Ok(message) => message,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
+                "{what} did not come in {} s",
+                self.limit.as_secs_f64()
+            )),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err("Chrome closed its pipe".into()),
         }
-        serde_json::from_slice(&bytes).map_err(|e| format!("a message of Chrome: {e}"))
     }
 
     /// Sends `method` to the browser, or to the page of `session`, and returns the result
@@ -205,8 +246,12 @@ impl<R: BufRead, W: Write> Cdp<R, W> {
             .write_all(&bytes)
             .and_then(|()| self.to.flush())
             .map_err(|e| format!("the pipe to Chrome: {e}"))?;
+        let (deadline, what) = (
+            Instant::now() + self.limit,
+            format!("the reply to {method}"),
+        );
         loop {
-            let message = self.read()?;
+            let message = self.read(deadline, &what)?;
             if message["id"].as_u64() == Some(id) {
                 if let Some(error) = message.get("error") {
                     let text = error["message"].as_str().unwrap_or("an error");
@@ -231,13 +276,29 @@ impl<R: BufRead, W: Write> Cdp<R, W> {
         if let Some(at) = self.events.iter().position(matches) {
             return Ok(self.events.remove(at)["params"].clone());
         }
+        let (deadline, what) = (Instant::now() + self.limit, format!("the event {method}"));
         loop {
-            let message = self.read()?;
+            let message = self.read(deadline, &what)?;
             if matches(&message) {
                 return Ok(message["params"].clone());
             }
         }
     }
+}
+
+/// Loads `url` in the page of `session`, and waits for its load event. A navigation to an
+/// address with a fragment that differs from the current address only in the fragment (the
+/// second load of `/acknowledgements/#crates-h`) stays in the same document: its reply has
+/// no `loaderId`, and no load event comes. The page then reloads, so that each load gives a
+/// new document.
+pub fn load<W: Write>(cdp: &mut Cdp<W>, session: &str, url: &str) -> Result<(), String> {
+    cdp.forget_events();
+    let navigated = cdp.call("Page.navigate", json!({"url": url}), Some(session))?;
+    if navigated.get("loaderId").is_none() {
+        cdp.call("Page.reload", json!({}), Some(session))?;
+    }
+    cdp.wait_event("Page.loadEventFired", session)?;
+    Ok(())
 }
 
 /// Google Chrome: `CHROME`, else the app on macOS and `google-chrome` on Linux (the build
@@ -277,7 +338,7 @@ mod chrome {
     /// Headless Chrome with the protocol on its pipe. Chrome ends when this value goes.
     pub struct Chrome {
         child: Child,
-        pub cdp: super::Cdp<BufReader<File>, File>,
+        pub cdp: super::Cdp<File>,
     }
 
     /// A copy of `fd` at 10 or above, closed in a new program: the child can put it at 3 or
@@ -411,13 +472,7 @@ pub fn run(base: &str, out: &Path, pages: &[String]) -> Result<bool, String> {
                     json!({"features": [{"name": "prefers-color-scheme", "value": scheme}]}),
                     session,
                 )?;
-                cdp.forget_events();
-                cdp.call(
-                    "Page.navigate",
-                    json!({"url": page_url(base, page)}),
-                    session,
-                )?;
-                cdp.wait_event("Page.loadEventFired", &session_id)?;
+                load(cdp, &session_id, &page_url(base, page))?;
                 let probe = cdp.call(
                     "Runtime.evaluate",
                     json!({"expression": PROBE, "awaitPromise": true, "returnByValue": true}),
