@@ -818,9 +818,15 @@ impl Runner<'_> {
         ))
     }
 
-    /// The recovery of a fault run (`docs/journeys.md`, "Faults"): the fault ends, the app
-    /// quits if it still runs, it starts again and shows its main window, the steps of
-    /// `recover` run, the app quits, and the checks hold.
+    /// The recovery of a fault run (`docs/journeys.md`, "Faults"), the same for each fault:
+    ///
+    /// 1. The fault ends (`heal`; for example D gives the disk room again).
+    /// 2. If the app still runs, the runner quits it and waits for its end.
+    /// 3. The runner starts the app and waits for the main window.
+    /// 4. The steps of `recover` run: they see the library and the book at the saved place.
+    /// 5. The runner quits the app.
+    /// 6. The checks of the steps before the fault, the checks of the fault, and the check
+    ///    of the files hold.
     fn recover(
         &mut self,
         journey: &Journey,

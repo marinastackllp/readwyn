@@ -590,3 +590,41 @@ fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
         "{error}"
     );
 }
+
+/// The check of each file of the volume of an e-reader: each path except the folders that
+/// macOS writes on each volume that it mounts.
+const EACH_FILE: &str = "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path";
+
+/// The journeys with an e-reader that do not yet list each file of the volume.
+const LISTS_NOT_EACH_FILE: [&str; 2] = ["device-smoke", "device-smoke-kindle"];
+
+fn lists_each_file(checks: &[Check]) -> bool {
+    checks
+        .iter()
+        .any(|c| matches!(c, Check::DeviceSql { sql, .. } if sql == EACH_FILE))
+}
+
+/// The e-reader gets no extra files (`docs/devices/kobo.md`, "Safe writes", rule 1): the
+/// normal run and each fault run of a journey with an e-reader list each file of the
+/// volume, so an extra file outside the expected folders fails the run.
+#[test]
+fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
+    for path in crate::journey_files().unwrap() {
+        let journey = Journey::read(&path).unwrap();
+        if journey.device.is_none() || LISTS_NOT_EACH_FILE.contains(&journey.id.as_str()) {
+            continue;
+        }
+        assert!(
+            journey.steps.iter().any(|s| lists_each_file(&s.checks)),
+            "{}: no step lists each file of the e-reader",
+            journey.id
+        );
+        for (name, fault) in &journey.faults {
+            assert!(
+                lists_each_file(&fault.checks),
+                "{}: the fault run {name} does not list each file of the e-reader",
+                journey.id
+            );
+        }
+    }
+}

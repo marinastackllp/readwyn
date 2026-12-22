@@ -960,6 +960,142 @@
         },
         {
           "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "DONT_HALT_ON_REPAIR"
+              ],
+              [
+                "documents/._cujaataa"
+              ],
+              [
+                "documents/._jeymooknnn"
+              ],
+              [
+                "documents/._perumaallmuruknnn"
+              ],
+              [
+                "documents/._vengktteecnnn, cu_"
+              ],
+              [
+                "documents/Kindle_Users_Guide.azw"
+              ],
+              [
+                "documents/Kindle_Users_Guide.mbp"
+              ],
+              [
+                "documents/The Glass Ferry - Tom Reyes.mobi"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "metadata.calibre"
+              ],
+              [
+                "system/Search Indexes/Index.db"
+              ],
+              [
+                "system/Search Indexes/Index.lg"
+              ],
+              [
+                "system/Search Indexes/y0343e13089465162f5b12ad82602f9a6"
+              ],
+              [
+                "system/Search Indexes/y20978a30f56cf57b47fc8126e7a14979"
+              ],
+              [
+                "system/Search Indexes/ya728276acfed0a08b7c72743bf973953"
+              ],
+              [
+                "system/Search Indexes/ybd930945e5680f46c6e5126e2190c9c7"
+              ],
+              [
+                "system/Search Indexes/ye220b0245819e9b72eea5412d5cb9fd6"
+              ],
+              [
+                "system/collections.json"
+              ],
+              [
+                "system/com.amazon.ebook.booklet.reader/reader.pref"
+              ],
+              [
+                "system/userannotlog"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
             "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
             "expect": []
           }
@@ -1172,6 +1308,139 @@
               [
                 "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp",
                 292
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "DONT_HALT_ON_REPAIR"
+              ],
+              [
+                "documents/._cujaataa"
+              ],
+              [
+                "documents/._jeymooknnn"
+              ],
+              [
+                "documents/._perumaallmuruknnn"
+              ],
+              [
+                "documents/._vengktteecnnn, cu_"
+              ],
+              [
+                "documents/Kindle_Users_Guide.azw"
+              ],
+              [
+                "documents/Kindle_Users_Guide.mbp"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/._nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.apnx"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mbp"
+              ],
+              [
+                "documents/cujaataa/nkrm - cujaataa.mobi"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/._arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.apnx"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mbp"
+              ],
+              [
+                "documents/jeymooknnn/arrm - jeymooknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/._puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.apnx"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mbp"
+              ],
+              [
+                "documents/perumaallmuruknnn/puunnnaacci alltu oru vellllaattttinnn ktai - perumaallmuruknnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/._kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.apnx"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mbp"
+              ],
+              [
+                "documents/vengktteecnnn, cu_/kaavl koottttm - cu. vengktteecnnn.mobi"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "metadata.calibre"
+              ],
+              [
+                "system/Search Indexes/Index.db"
+              ],
+              [
+                "system/Search Indexes/Index.lg"
+              ],
+              [
+                "system/Search Indexes/y0343e13089465162f5b12ad82602f9a6"
+              ],
+              [
+                "system/Search Indexes/y20978a30f56cf57b47fc8126e7a14979"
+              ],
+              [
+                "system/Search Indexes/ya728276acfed0a08b7c72743bf973953"
+              ],
+              [
+                "system/Search Indexes/ybd930945e5680f46c6e5126e2190c9c7"
+              ],
+              [
+                "system/Search Indexes/ye220b0245819e9b72eea5412d5cb9fd6"
+              ],
+              [
+                "system/collections.json"
+              ],
+              [
+                "system/com.amazon.ebook.booklet.reader/reader.pref"
+              ],
+              [
+                "system/userannotlog"
               ]
             ]
           }
