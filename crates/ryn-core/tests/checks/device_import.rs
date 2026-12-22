@@ -20,11 +20,13 @@ use ryn_fixtures::kobo::{KoboBook, KoboHighlight, KoboStoreBook, add_store_books
 use ryn_fixtures::{BookSpec, books, protection};
 use support::Env;
 
-/// Each file and folder of the e-reader, with its bytes and its time of change.
+/// Each file and folder of the e-reader, with its bytes and its time of change. The time of a
+/// folder, also of the root, tells a file that was there only for a moment.
 type State = BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)>;
 
 fn state(root: &Path) -> State {
-    let mut out = State::new();
+    let time = std::fs::metadata(root).unwrap().modified().unwrap();
+    let mut out = State::from([(root.to_owned(), (None, time))]);
     let mut folders = vec![root.to_owned()];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).unwrap() {
@@ -487,6 +489,7 @@ fn a_key_that_names_no_book_of_the_e_reader_reads_nothing() {
         .import_device_books(&lib, &env.kobo(), &keys)
         .unwrap();
     assert_eq!((done.report.added.len(), done.not_imported.len()), (0, 4));
+    assert_eq!(titles(&env, &lib), Vec::<String>::new());
 }
 
 /// After the import the book is on both sides, and the sync of the app brings its progress and
