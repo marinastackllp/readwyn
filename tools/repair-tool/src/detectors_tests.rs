@@ -1659,9 +1659,41 @@ fn six_landings() -> (tempfile::TempDir, PathBuf, Vec<String>) {
     (dir, repo, landings)
 }
 
+/// The landing commit of the findings in the tests of the windows of the detectors.
+#[derive(Debug, Clone, Copy)]
+enum Cut {
+    /// The landing of this index of [`six_landings`].
+    On(usize),
+    /// A commit that git does not know, as after a rewrite of `main`.
+    Unknown,
+    /// A commit off `main`: a child of the landing of the index 2.
+    Side,
+}
+
+impl Cut {
+    fn commit(self, repo: &Path, landings: &[String]) -> String {
+        match self {
+            Cut::On(index) => landings[index].clone(),
+            Cut::Unknown => "0123456789abcdef0123456789abcdef01234567".into(),
+            Cut::Side => {
+                let base = &landings[2];
+                let tree = format!("{base}^{{tree}}");
+                let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
+                let words = [&id[..], &["commit-tree", &tree, "-p", base, "-m", "side"]].concat();
+                crate::detect::git(repo, &words).expect("side commit")
+            }
+        }
+    }
+}
+
 /// A state folder whose findings `ids` of the detector `detector` (`(system, name, kind)`)
-/// are landed with the commit `landing`.
-fn landed_state(detector: &str, ids: &[(&str, &str, Kind)], landing: &str) -> tempfile::TempDir {
+/// are landed with the commit `landing`, and `confirmed` after it if `confirm`.
+fn landed_state(
+    detector: &str,
+    ids: &[(&str, &str, Kind)],
+    landing: &str,
+    confirm: bool,
+) -> tempfile::TempDir {
     let seen = ids
         .iter()
         .map(|(system, name, kind)| match kind {
@@ -1679,6 +1711,19 @@ fn landed_state(detector: &str, ids: &[(&str, &str, Kind)], landing: &str) -> te
             .landed(&id, landing, "t", &|_| Ok(crate::store::Changes::default()))
             .expect("landed");
     }
+    if confirm {
+        let run = crate::store::Run {
+            main: "c2".into(),
+            now: "t2".into(),
+            found: vec![],
+            passed: ids
+                .iter()
+                .map(|(system, _, _)| crate::store::Pass::all(detector, system))
+                .collect(),
+        };
+        let tally = store.record(&run, &|_, _| true).expect("confirm");
+        assert_eq!(tally.confirmed.len(), ids.len(), "{tally:?}");
+    }
     dir
 }
 
@@ -1694,6 +1739,11 @@ const LAND_CHECK_WINDOWS: [(&str, &str, Kind); 3] = [
 /// answer and whose journey did not run. The findings of [`LAND_CHECK_WINDOWS`] are landed
 /// with the landing of the index `landing`, or have no record with `None`.
 fn land_check_after(unchecked: &[usize], landing: Option<usize>) -> Outcome {
+    land_check_cut(unchecked, landing.map(Cut::On), false)
+}
+
+/// [`land_check_after`] with the landing commit `cut`, `confirmed` after it if `confirm`.
+fn land_check_cut(unchecked: &[usize], cut: Option<Cut>, confirm: bool) -> Outcome {
     let (_dir, repo, landings) = six_landings();
     let reason = "macos not-checked 600 s (the macOS VM did not answer: it passed its time limit)";
     let mut output = String::new();
@@ -1719,8 +1769,11 @@ fn land_check_after(unchecked: &[usize], landing: Option<usize>) -> Outcome {
         &repo.join("tools/land"),
         &format!("#!/bin/sh\ncat <<'END'\n{output}{notes}END\n"),
     );
-    let state = match landing {
-        Some(index) => landed_state("land-check", &LAND_CHECK_WINDOWS, &landings[index]),
+    let state = match cut {
+        Some(cut) => {
+            let landing = cut.commit(&repo, &landings);
+            landed_state("land-check", &LAND_CHECK_WINDOWS, &landing, confirm)
+        }
         None => tempfile::tempdir().expect("temp"),
     };
     std::fs::create_dir_all(state.path().join("logs")).expect("logs");
@@ -1798,7 +1851,7 @@ fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
 fn a_landed_repair_of_land_check_fails_only_if_its_fault_comes_back_after_the_landing() {
     let (_dir, repo, landings) = six_landings();
     let id = "land-check-macos-check-macos-not-run";
-    let state = landed_state("land-check", &LAND_CHECK_WINDOWS[..1], &landings[3]);
+    let state = landed_state("land-check", &LAND_CHECK_WINDOWS[..1], &landings[3], false);
     let store = crate::store::Store::open(state.path()).expect("store");
     let record = |unchecked: &[usize], newest: usize| {
         // The landings up to `newest` are on `main`.
@@ -1871,35 +1924,52 @@ fn landings_log(landings: &[String], lines: &[(usize, &str, &str)]) -> String {
         .collect()
 }
 
+/// The ids of the findings and the names of the passes of the detector `landings` on the
+/// log `lines` of [`landings_log`], with the finding of the test `test` landed with `cut`
+/// and `confirmed` after it if `confirm`, or with no record with `None`.
+fn landings_cut(
+    test: &str,
+    cut: Option<Cut>,
+    confirm: bool,
+    lines: &[(usize, &str, &str)],
+) -> (Vec<String>, Vec<String>) {
+    let (_dir, repo, commits) = six_landings();
+    let state = match cut {
+        Some(cut) => landed_state(
+            "landings",
+            &[("linux", test, Kind::Unstable)],
+            &cut.commit(&repo, &commits),
+            confirm,
+        ),
+        None => tempfile::tempdir().expect("temp"),
+    };
+    std::fs::write(
+        state.path().join("landings.log"),
+        landings_log(&commits, lines),
+    )
+    .expect("log");
+    let mut context = context(state.path());
+    context.tree = repo;
+    context.commit = "main".into();
+    found_and_passed(&landings(&context), "landings")
+}
+
 #[test]
 fn landings_counts_only_the_lines_after_the_landing_of_a_finding() {
-    let (_dir, repo, commits) = six_landings();
     let test = "ryn-a::checks t";
     let id = "landings-ryn-a-checks-t-linux";
     let run = |landing: Option<usize>, lines: &[(usize, &str, &str)]| {
-        let state = match landing {
-            Some(index) => landed_state(
-                "landings",
-                &[("linux", test, Kind::Unstable)],
-                &commits[index],
-            ),
-            None => tempfile::tempdir().expect("temp"),
-        };
-        std::fs::write(
-            state.path().join("landings.log"),
-            landings_log(&commits, lines),
-        )
-        .expect("log");
-        let mut context = context(state.path());
-        context.tree = repo.clone();
-        let outcome = landings(&context);
-        found_and_passed(&outcome, "landings")
+        landings_cut(test, landing.map(Cut::On), false, lines)
     };
     let before = [(0, "sid/a", test), (1, "sid/b", test)];
     // Without a landed finding, the test failed in the gates of 2 branches.
     assert_eq!(run(None, &before).0, [id]);
     // The fix landed after them, and no gate ran on it yet: no verdict.
     let (found, passed) = run(Some(2), &before);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(passed, [format!("all but {:?}", [test])]);
+    // The gate of the landing commit itself is no gate after the fix.
+    let (found, passed) = run(Some(2), &[before[0], before[1], (2, "sid/c", "")]);
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(passed, [format!("all but {:?}", [test])]);
     // A gate passed after the fix: the test passes.
@@ -1911,4 +1981,37 @@ fn landings_counts_only_the_lines_after_the_landing_of_a_finding() {
     let again = [before[0], before[1], (3, "sid/c", test), (4, "sid/d", test)];
     let (found, _) = run(Some(2), &again);
     assert_eq!(found, [id]);
+}
+
+/// The review of the first fix: a landing commit that the checked commit does not hold (git
+/// does not know it, or it is off `main`) gave "no verdict" on each run for good, so the
+/// detectors never found the fault again. Such a fix never reached the landings: the
+/// detectors count the whole window.
+#[test]
+fn a_landing_commit_that_main_does_not_hold_cuts_nothing() {
+    let test = "ryn-a::checks t";
+    let failed: Vec<(usize, &str, &str)> = ["sid/a", "sid/b", "sid/c", "sid/d", "sid/e", "sid/f"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, branch)| (index, branch, test))
+        .collect();
+    for cut in [Cut::Unknown, Cut::Side] {
+        for confirm in [false, true] {
+            let outcome = land_check_cut(&[0, 1, 2, 3, 4, 5], Some(cut), confirm);
+            let (found, _) = found_and_passed(&outcome, "land-check");
+            assert_eq!(found, WINDOW_IDS, "{cut:?}, confirmed {confirm}");
+            assert!(
+                !outcome.lines.iter().any(|l| l.contains("no verdict")),
+                "{cut:?}, confirmed {confirm}: {:?}",
+                outcome.lines
+            );
+            let (found, passed) = landings_cut(test, Some(cut), confirm, &failed);
+            assert_eq!(
+                found,
+                ["landings-ryn-a-checks-t-linux"],
+                "{cut:?}, confirmed {confirm}"
+            );
+            assert_eq!(passed, ["all but []"], "{cut:?}, confirmed {confirm}");
+        }
+    }
 }

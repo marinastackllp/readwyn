@@ -162,9 +162,10 @@ pub fn owner(context: &Context) -> Outcome {
 /// The detector `landings`: the log of the landings of the last 7 days. A test that failed
 /// in the gates of two branches or more is a finding of the kind `unstable`, and so are the
 /// landings whose journey passed only at its second run (`ryn_land::journey::SECOND_RUN`):
-/// one finding, `journey-gate`, with a line for each. For a finding with a landing
-/// ([`landing_of`]), it counts only the lines whose checked merge holds the landing
-/// ([`after_landing`]); with no such line yet, it gives no verdict on that finding.
+/// one finding, `journey-gate`, with a line for each. For a finding with a landing that the
+/// checked commit holds ([`landing_of`]), it counts only the lines whose checked merge holds
+/// the landing and is not the landing ([`after_landing`]); with no such line yet, it gives no
+/// verdict on that finding.
 pub fn landings(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let path = context.state.join("landings.log");
@@ -190,7 +191,7 @@ pub fn landings(context: &Context) -> Outcome {
         if finding.detector != "landings" || finding.system != "linux" {
             continue;
         }
-        let Some(landing) = landing_of(&finding) else {
+        let Some(landing) = landing_of(&context.tree, &finding, &context.commit) else {
             continue;
         };
         found.retain(|seen| seen.name != finding.name);
@@ -260,29 +261,41 @@ fn landings_found(lines: &[&parse::Landing], command: &str) -> Vec<Observation> 
     found
 }
 
-/// The landing commit of `finding` if it is `landed` or `confirmed`. A detector that
-/// judges a window over the past (`landings`, and the macOS check, the VM, and the journey of
-/// `land-check`) counts only what came after it: the landings before it hold the fault that
-/// the landing fixed, and a landed repair fails only if its fault comes back after the
-/// landing (`.claude/skills/repair/SKILL.md`, "The detectors").
-fn landing_of(finding: &crate::finding::Finding) -> Option<&str> {
+/// The landing commit of `finding` if it is `landed` or `confirmed` and the commit `head` of
+/// the window holds it (in `tree`). A detector that judges a window over the past
+/// (`landings`, and the macOS check, the VM, and the journey of `land-check`) counts only
+/// what came after it: the landings before it hold the fault that the landing fixed, and a
+/// landed repair fails only if its fault comes back after the landing
+/// (`.claude/skills/repair/SKILL.md`, "The detectors"). If `head` does not hold the landing
+/// (git does not know it, or it is not on `main`), the fix never reached the landings of the
+/// window: the detector counts the whole window.
+fn landing_of<'a>(
+    tree: &Path,
+    finding: &'a crate::finding::Finding,
+    head: &str,
+) -> Option<&'a str> {
     let after_fix = matches!(
         finding.state,
         crate::finding::State::Landed | crate::finding::State::Confirmed
     );
-    finding.landing.as_deref().filter(|_| after_fix)
+    finding
+        .landing
+        .as_deref()
+        .filter(|landing| after_fix && holds(tree, landing, head))
+}
+
+/// True if the commit `new` holds the commit `old` in the repository `tree`.
+fn holds(tree: &Path, old: &str, new: &str) -> bool {
+    crate::detect::git(tree, &["merge-base", "--is-ancestor", old, new]).is_ok()
 }
 
 /// The commits of `commits` that hold the commit `landing` and are not `landing` itself.
 /// A commit that git in `tree` does not know is not one of them.
 fn after_landing<'a>(tree: &Path, landing: &str, commits: &[&'a str]) -> BTreeSet<&'a str> {
-    let holds = |old: &str, new: &str| {
-        crate::detect::git(tree, &["merge-base", "--is-ancestor", old, new]).is_ok()
-    };
     commits
         .iter()
         .copied()
-        .filter(|commit| holds(landing, commit) && !holds(commit, landing))
+        .filter(|commit| holds(tree, landing, commit) && !holds(tree, commit, landing))
         .collect()
 }
 
@@ -315,9 +328,9 @@ fn land_check_range(tree: &Path) -> String {
 /// The detector `land-check`: `tools/land check` of the last 20 commits of `main`. A commit
 /// without a good record is a finding. Three landings or more without a macOS check are a
 /// finding of the kind `not-run`, and so are three without the journey, and three in a row
-/// whose macOS VM did not answer. For each of these three findings with a landing
-/// ([`landing_of`]), it counts only the landings after the landing ([`window_after`]); with
-/// none yet, it gives no verdict on that finding.
+/// whose macOS VM did not answer. For each of these three findings with a landing that
+/// `origin/main` holds ([`landing_of`]), it counts only the landings after the landing
+/// ([`window_after`]); with none yet, it gives no verdict on that finding.
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let range = land_check_range(&context.tree);
@@ -355,7 +368,8 @@ pub fn land_check(context: &Context) -> Outcome {
     let mut window = |system: &str, name: &str| -> Option<(String, String)> {
         let id = crate::finding::id_of("land-check", name, system, Kind::NotRun);
         let finding = store.get(&id).ok().flatten();
-        let Some(landing) = finding.as_ref().and_then(landing_of) else {
+        let cut = |f| landing_of(&context.tree, f, "origin/main");
+        let Some(landing) = finding.as_ref().and_then(cut) else {
             let what = format!("of the last {LAND_CHECK_COMMITS} landings");
             return Some((ended.text.clone(), what));
         };
