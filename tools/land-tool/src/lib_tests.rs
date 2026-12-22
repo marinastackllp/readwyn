@@ -996,7 +996,7 @@ fn a_panic_in_the_check_releases_the_lease() {
         };
         let tree = crate::git::Git { dir: root };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            crate::macos::check_with(&vm, &tree, || panic!("a fault of the check"))
+            crate::macos::check_with(&vm, &tree, |_| panic!("a fault of the check"))
         }));
         let _ = sender.send(result.is_err());
     });
