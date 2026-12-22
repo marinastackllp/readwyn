@@ -6,6 +6,7 @@
 {% block head %}{{<head title={page.title} description={page.description} url={current_url} />}}{% endblock head %}
 {% block head_script %}{% include "story-motion.html" %}{% endblock head_script %}
 {% block styles %}{{ load_data(path="static/css/quire.css", format="plain") | safe }}
+{{ load_data(path="static/css/live.css", format="plain") | safe }}
 {{ load_data(path="static/css/story.css", format="plain") | safe }}{% endblock styles %}
 {% block body_class %} class="story-page"{% endblock body_class %}
 {% block skip %}<a class="skip" href="#part-1">Skip to the features</a>{% endblock skip %}

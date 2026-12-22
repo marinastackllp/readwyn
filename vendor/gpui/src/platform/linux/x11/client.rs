@@ -45,7 +45,7 @@ use super::{
     XimHandler, button_or_scroll_from_event_detail, check_reply,
     clipboard::{self, Clipboard},
     focus_changes_window, get_reply, get_valuator_axis_index, handle_connection_error,
-    modifiers_from_state, pressed_button_from_mask,
+    keystroke_of_event, modifiers_from_state, pressed_button_from_mask,
 };
 
 use crate::platform::{
@@ -1276,16 +1276,13 @@ impl X11Client {
                 state.modifiers = modifiers;
                 state.pre_key_char_down.take();
                 let keystroke = {
-                    let code = event.detail.into();
-                    let mut keystroke = crate::Keystroke::from_xkb(&state.xkb, modifiers, code);
-                    let keysym = state.xkb.key_get_one_sym(code);
+                    // Readwyn: the event gives the state of the key. Only `XkbStateNotify` changes
+                    // `state.xkb`, so no `update_key` here.
+                    let (mut keystroke, keysym) = keystroke_of_event(&state.xkb, &event);
 
                     if keysym.is_modifier_key() {
                         return Some(());
                     }
-
-                    // should be called after key_get_one_sym
-                    state.xkb.update_key(code, xkbc::KeyDirection::Down);
 
                     if let Some(mut compose_state) = state.compose_state.take() {
                         compose_state.feed(keysym);
@@ -1340,16 +1337,11 @@ impl X11Client {
                 state.modifiers = modifiers;
 
                 let keystroke = {
-                    let code = event.detail.into();
-                    let keystroke = crate::Keystroke::from_xkb(&state.xkb, modifiers, code);
-                    let keysym = state.xkb.key_get_one_sym(code);
+                    let (keystroke, keysym) = keystroke_of_event(&state.xkb, &event);
 
                     if keysym.is_modifier_key() {
                         return Some(());
                     }
-
-                    // should be called after key_get_one_sym
-                    state.xkb.update_key(code, xkbc::KeyDirection::Up);
 
                     keystroke
                 };

@@ -3,7 +3,9 @@ use x11rb::protocol::{
     xproto::{self, ModMask},
 };
 
-use crate::{Modifiers, MouseButton, NavigationDirection};
+use xkbcommon::xkb::{self as xkbc, Keysym};
+
+use crate::{Keystroke, Modifiers, MouseButton, NavigationDirection};
 
 pub(crate) enum ButtonOrScroll {
     Button(MouseButton),
@@ -40,6 +42,23 @@ pub(crate) fn modifiers_from_state(state: xproto::KeyButMask) -> Modifiers {
         platform: state.contains(xproto::KeyButMask::MOD4),
         function: false,
     }
+}
+
+/// Readwyn: the keystroke and the symbol of a key event, with the modifiers, the locks, and
+/// the layout that the event itself carries. A key goes through the input method and comes back
+/// late, and the state of the client (`XkbStateNotify`) is by then the state of a later moment.
+/// Of `xkb`, only the keymap counts.
+pub(crate) fn keystroke_of_event(
+    xkb: &xkbc::State,
+    event: &xproto::KeyPressEvent,
+) -> (Keystroke, Keysym) {
+    let code = event.detail.into();
+    let state = u32::from(u16::from(event.state));
+    // The low byte holds the effective modifiers, and bits 13 and 14 the effective layout.
+    let mut at_key = xkbc::State::new(&xkb.get_keymap());
+    at_key.update_mask(state & 0xff, 0, 0, 0, 0, (state >> 13) & 0b11);
+    let keystroke = Keystroke::from_xkb(&at_key, modifiers_from_state(event.state), code);
+    (keystroke, at_key.key_get_one_sym(code))
 }
 
 pub(crate) fn modifiers_from_xinput_info(modifier_info: xinput::ModifierInfo) -> Modifiers {
@@ -172,5 +191,152 @@ mod tests {
         assert!(get_valuator_axis_index(&vec![0b1010, 0b1], 33) == None);
 
         assert!(get_valuator_axis_index(&vec![0b1010, 0b101], 34) == Some(3));
+    }
+}
+
+/// Readwyn: the text of a key is the text at the time of the key (`READWYN.md`, "The change:
+/// the state of a key on X11").
+#[cfg(test)]
+mod readwyn_late_key_tests {
+    use super::*;
+
+    const SHIFT: u16 = 1 << 0;
+    const LOCK: u16 = 1 << 1;
+    const CONTROL: u16 = 1 << 2;
+    const ALT: u16 = 1 << 3;
+    const NUM_LOCK: u16 = 1 << 4;
+    const ALT_GR: u16 = 1 << 7;
+    /// The second layout, in the two bits of the group of a core event.
+    const GROUP_2: u16 = 1 << 13;
+
+    /// The codes of X11 of some keys, with their places on a US keyboard.
+    const KEY_E: u8 = 26;
+    const KEY_M: u8 = 58;
+    const KEY_Z: u8 = 52;
+    const KEY_PERIOD: u8 = 60;
+    const KEY_SLASH: u8 = 61;
+    const KEY_EQUAL: u8 = 21;
+    const KEYPAD_7: u8 = 79;
+
+    /// The shared state of the client, with the layouts "us" and "de".
+    fn us_and_de() -> xkbc::State {
+        let context = xkbc::Context::new(xkbc::CONTEXT_NO_FLAGS);
+        let keymap = xkbc::Keymap::new_from_names(
+            &context,
+            "evdev",
+            "pc105",
+            "us,de",
+            "",
+            None,
+            xkbc::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .expect("the keymap of us and de (xkb-data)");
+        xkbc::State::new(&keymap)
+    }
+
+    /// An `XkbStateNotify`: the shared state takes the state of the keyboard of now.
+    fn notify(xkb: &mut xkbc::State, held: u16, locked: u16, group: u32) {
+        xkb.update_mask(held.into(), 0, locked.into(), 0, 0, group);
+    }
+
+    /// The keystroke of a key press that the input method gives back.
+    fn key(xkb: &xkbc::State, code: u8, state: u16) -> Keystroke {
+        let event = xproto::KeyPressEvent {
+            response_type: xproto::KEY_PRESS_EVENT,
+            detail: code,
+            sequence: 0,
+            time: 0,
+            root: 0,
+            event: 0,
+            child: 0,
+            root_x: 0,
+            root_y: 0,
+            event_x: 0,
+            event_y: 0,
+            state: state.into(),
+            same_screen: true,
+        };
+        keystroke_of_event(xkb, &event).0
+    }
+
+    fn text(xkb: &xkbc::State, code: u8, state: u16) -> String {
+        key(xkb, code, state).key_char.unwrap_or_default()
+    }
+
+    /// "m." then Shift down: the keys come back after the `XkbStateNotify` of Shift. The
+    /// app wrote "M>".
+    #[test]
+    fn a_key_before_shift_that_comes_back_late_is_no_capital() {
+        let mut xkb = us_and_de();
+        notify(&mut xkb, SHIFT, 0, 0);
+        assert_eq!(text(&xkb, KEY_M, 0), "m");
+        assert_eq!(text(&xkb, KEY_PERIOD, 0), ".");
+    }
+
+    /// Shift, "M?", then Shift up: the keys come back after the `XkbStateNotify` of the
+    /// release. The app wrote "m/".
+    #[test]
+    fn a_key_with_shift_that_comes_back_after_the_release_is_a_capital() {
+        let mut xkb = us_and_de();
+        notify(&mut xkb, 0, 0, 0);
+        assert_eq!(text(&xkb, KEY_M, SHIFT), "M");
+        assert_eq!(text(&xkb, KEY_SLASH, SHIFT), "?");
+    }
+
+    #[test]
+    fn a_late_key_keeps_its_caps_lock_and_its_num_lock() {
+        let mut xkb = us_and_de();
+        notify(&mut xkb, 0, 0, 0);
+        assert_eq!(text(&xkb, KEY_M, LOCK), "M");
+        assert_eq!(text(&xkb, KEY_M, LOCK | SHIFT), "m");
+        assert_eq!(text(&xkb, KEY_PERIOD, LOCK), ".");
+        assert_eq!(text(&xkb, KEYPAD_7, NUM_LOCK), "7");
+        notify(&mut xkb, 0, LOCK | NUM_LOCK, 0);
+        assert_eq!(text(&xkb, KEY_M, 0), "m");
+        assert_eq!(key(&xkb, KEYPAD_7, 0).key, "home");
+    }
+
+    #[test]
+    fn a_late_key_keeps_its_layout_and_its_alt_gr() {
+        let mut xkb = us_and_de();
+        notify(&mut xkb, 0, 0, 0);
+        assert_eq!(text(&xkb, KEY_Z, GROUP_2), "y");
+        assert_eq!(text(&xkb, KEY_E, GROUP_2 | ALT_GR), "€");
+        notify(&mut xkb, ALT_GR, 0, 1);
+        assert_eq!(text(&xkb, KEY_Z, 0), "z");
+        assert_eq!(text(&xkb, KEY_E, GROUP_2), "e");
+    }
+
+    /// The dead keys of the German layout: the acute accent, and the grave accent with
+    /// Shift. The compose table takes the symbol.
+    #[test]
+    fn a_late_dead_key_keeps_its_accent() {
+        let mut xkb = us_and_de();
+        let symbol = |xkb: &xkbc::State, state: u16| {
+            let mut event = xproto::KeyPressEvent::default();
+            event.detail = KEY_EQUAL;
+            event.state = state.into();
+            keystroke_of_event(xkb, &event).1
+        };
+        notify(&mut xkb, SHIFT, 0, 1);
+        assert_eq!(symbol(&xkb, GROUP_2), Keysym::dead_acute);
+        notify(&mut xkb, 0, 0, 1);
+        assert_eq!(symbol(&xkb, GROUP_2 | SHIFT), Keysym::dead_grave);
+    }
+
+    /// Ctrl+Shift+/ and Ctrl+Alt+M: the key and the modifiers of a shortcut.
+    #[test]
+    fn a_late_shortcut_keeps_its_key_and_its_modifiers() {
+        let mut xkb = us_and_de();
+        notify(&mut xkb, 0, 0, 0);
+        let help = key(&xkb, KEY_SLASH, CONTROL | SHIFT);
+        assert_eq!(help.key, "?");
+        assert!(help.modifiers.control && !help.modifiers.shift);
+        notify(&mut xkb, SHIFT, 0, 0);
+        let plain = key(&xkb, KEY_SLASH, CONTROL);
+        assert_eq!(plain.key, "/");
+        let two = key(&xkb, KEY_M, CONTROL | ALT);
+        assert_eq!(two.key, "m");
+        assert!(two.modifiers.control && two.modifiers.alt && !two.modifiers.shift);
     }
 }

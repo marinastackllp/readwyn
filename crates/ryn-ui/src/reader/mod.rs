@@ -74,7 +74,7 @@ use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
 use curl::CurlStyle;
-use desk::{ReaderPaint, ReaderTasks};
+use desk::{ReaderPaint, ReaderTasks, ReaderToast};
 use layout::{ChapterLayout, Measure, Need, Rect, Spaced, Spacing};
 pub use lookup::{EntryDrawer, LookupContext, LookupPopover, POS_STYLE, WordMenu};
 use ryn_view::reader::keyselect::KeyStep;
@@ -357,6 +357,7 @@ pub struct ReaderView {
     pub popovers: ReaderPopovers,
     pub panels: ReaderPanels,
     pub find_ui: ReaderFindUi,
+    toast: ReaderToast,
     tasks: ReaderTasks,
     paint: ReaderPaint,
     /// The pause of the place of the page for a screen reader (`pause`).
@@ -588,6 +589,12 @@ impl ReaderView {
                 highlights: contents::HighlightsPanel::new(cx),
                 fonts_folder: None,
             },
+            toast: ReaderToast {
+                hovered: false,
+                focus: cx.focus_handle(),
+                focused: false,
+                hide: None,
+            },
             tasks: ReaderTasks {
                 counting: None,
                 settling: None,
@@ -809,6 +816,7 @@ impl Render for ReaderView {
         self.schedule_shaping(window, cx);
         let curling = frame.is_some_and(|(turn, _, _)| CurlStyle::of(turn.kind).is_some());
         let layers = self.render_layers(frame, curling, geometry, &measure, window);
+        self.close_lost_bar(geometry, &measure, cx);
         let anchor = self.popover_anchor(&measure);
         let note_focused = self.note.note_input.focus_handle(cx).is_focused(window);
         let popover = self.render_popover(anchor, viewport, note_focused, window, cx);
@@ -901,7 +909,7 @@ impl Render for ReaderView {
             .children(lookup)
             .children(word_menu)
             .children(self.render_voice_picker(cx))
-            .children(self.render_notice(cx))
+            .children(self.render_notice(window, cx))
             .children(
                 self.full_screen
                     .state

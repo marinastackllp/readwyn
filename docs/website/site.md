@@ -6,7 +6,7 @@ This document gives the rules of the website readwyn.com. The source is in `site
 
 | Address | Source | What it is |
 |---|---|---|
-| `/` | `site/templates/landing.html`, `site/content/_index.md` | The landing page: the title, the story (one window of the app that the scroll drives through six steps, "The story of the landing page"), the 3D library, the other features, the note for people who come from calibre, and the download buttons. |
+| `/` | `site/templates/landing.html`, `site/content/_index.md` | The landing page: the title over the app and an e-reader, a page of the reader to try, the 3D library, the Notebook, the other features, a shelf of books, and the download. See "The landing page". |
 | `/features/` | `site/templates/features.html`, `site/content/features.md` | Each feature in detail, in three parts: the library, the reader, and e-readers and other computers. The ids of the features (`#library`, `#kobo`, …) are the addresses that the posts link to. |
 | `/download/server/` | `site/static/_redirects` | A permanent redirect (301) to `/download/#server`. `/download/server` without the slash has the same redirect. The server part of `/linux/latest.json` names `/download/server`. `site/content/download/server.md` makes a page with the same redirect for a local server. That page is `hidden` ("Known traps of Zola", "Out of the sitemap"). |
 | `/acknowledgements/` | `site/templates/acknowledgements.html`, `site/content/acknowledgements.md`, `site/data/` | What the app uses from other people, and the tools that build, package, and test it, with their licences. See "Acknowledgements". |
@@ -41,8 +41,8 @@ The guard `tools/agent-guard` holds the rule for `tools/site`. Only `tools/site`
 
 - The site uses Quire: the tokens of `crates/ryn-ui/assets/design/tokens.json`, the accent Cobalt, Geist for the UI, and Literata for the text. `tools/site assets` writes `site/static/css/tokens.css`. Do not edit that file.
 - The site follows `prefers-color-scheme`. Each capture and each lockup has a light and a dark file.
-- The pages look like a book that the Readwyn reader sets: one sheet of `--reader-page`, Literata, a large roman numeral at the start of each chapter, drop caps, ornaments, and the captures as plates with a caption. The text does not name these elements of the page: no visible text calls a part of the page a "chapter", a "plate", a "part", or a "colophon". Each row of the contents has the hidden word "Chapter" (class `vh`) for screen readers.
-- The landing page has this order: the title, the story (Add, Find, Read, Mark, Listen, Sync), the 3D library, the other features, the note "Coming from calibre?", and the last download buttons. The landing page names calibre only in that note.
+- The features page and the text pages look like a book that the Readwyn reader sets: one sheet of `--reader-page`, Literata, a large roman numeral at the start of each chapter, drop caps, ornaments, and the captures as plates with a caption. The text does not name these elements of the page: no visible text calls a part of the page a "chapter", a "plate", a "part", or a "colophon". Each row of the contents has the hidden word "Chapter" (class `vh`) for screen readers.
+- The landing page has another look: large flat fields of color, one headline for each section, and no motion with the scroll. It has this order: the title with the library window, the page to try, the 3D library, the Notebook, the other features, the shelf, and the last buttons (the download and GitHub). It names calibre only in the list of the other features.
 - The page works from 375 px wide. Nothing scrolls sideways, also no part of a page.
 - The logo follows `design/brand/README.md`: the cobalt lockup on the white page, the white lockup on the dark page.
 
@@ -55,7 +55,7 @@ The guard `tools/agent-guard` holds the rule for `tools/site`. Only `tools/site`
 
 ## Captures
 
-- Each feature on the landing page has a capture of the app. The captures come from `tools/readwyn-vm capture` and `tools/readwyn-linux capture` over the sample data of the design previews. They never show the owner's books or covers, and never the cover of a publisher (`docs/ui/design-assets.md`, "The covers of the sample books"). Look at each new image before its commit.
+- The landing page and the features page show live screens of the app in HTML, not captures ("The landing page"). The manual shows captures. The captures come from `tools/readwyn-vm capture` and `tools/readwyn-linux capture` over the sample data of the design previews. They never show the owner's books or covers, and never the cover of a publisher (`docs/ui/design-assets.md`, "The covers of the sample books"). Look at each new image before its commit.
 - To update the captures, run the two captures. Then run `tools/site assets MAC LINUX` with their output folders. `MAC_SCREENS` and `LINUX_SCREENS` of `tools/site-tools/src/assets.rs` list the screens that the pages show.
 - Each edge of a phone crop falls in a margin of the app, not inside a line of text, a button, or a cover. If a crop of a screen cuts text on every side, show the whole capture.
 
@@ -63,8 +63,8 @@ The guard `tools/agent-guard` holds the rule for `tools/site`. Only `tools/site`
 
 The site must keep good Core Web Vitals. `tools/site vitals` measures them in the lab with Lighthouse (`tools/site-tools/src/vitals.rs` gives the presets, the runs, and the limits: a kept run under 95, an LCP over 2.5 s, or a CLS over 0.1 fails). Run it after each change of a template, the CSS, the fonts, or an image above the fold.
 
-- TBT stands in for INP in the lab. The landing page and the features page run `site/static/js/live.js` and `site/static/js/story.js` ("The story of the landing page"). The other pages run only the small inline filter of the blog index and the small inline choice of the system of `/acknowledgements/`.
-- `tools/site vitals` measures only the performance. To measure the accessibility, the best practices, and the SEO too, run Lighthouse without `--only-categories`. With the mobile preset, the eight faces of the landing page and the features page, their HTML, and the style of their live screens make the LCP slower in the pessimistic estimate of Lighthouse.
+- TBT stands in for INP in the lab. The landing page runs `site/static/js/page.js` and `site/static/js/home.js`. The features page runs `site/static/js/live.js` and `site/static/js/story.js`. The other pages run only the small inline filter of the blog index and the small inline choice of the system of `/acknowledgements/`.
+- `tools/site vitals` measures only the performance. To measure the accessibility, the best practices, and the SEO too, run Lighthouse without `--only-categories`. With the mobile preset, the faces of the landing page (six) and of the features page (eight), their HTML, and the style of their live screens make the LCP slower in the pessimistic estimate of Lighthouse.
 - The local server compresses text with gzip, as the host does. Without compression, the page sizes and the times are wrong.
 
 These rules keep the vitals good:
@@ -75,7 +75,7 @@ These rules keep the vitals good:
 - **Fallback faces with the metrics of the web fonts.** `SUPPLEMENTAL`, `FALLBACKS`, and `SAMPLE` of `tools/site-tools/src/assets.rs` give the faces. The swap to the web font then moves no line.
 - **Font preloads at a low priority.** The component `font_preload` of `site/templates/components.html` and the block `fonts` of `site/templates/base.html` give the preloads of each page.
 - **The logo is in the page.** The component `lockup_inline` of `site/templates/components.html` gives the rule.
-- **The title image.** The landing page has no title image: the LCP is an element of the top bar (`lockup_inline` of `site/templates/components.html`), and the window of the story under the headline is HTML. If a page shows a title image, preload it at high priority only for screens wider than 600 px. On a phone, the headline is the LCP, and the image must not take the bandwidth of its fonts (a high priority made the LCP 0.75 s slower), so it loads at low priority. `the_title_image_takes_a_high_priority_only_on_a_wide_screen` of `tools/repo-rules` holds the priorities.
+- **The title image.** The landing page has no title image: the LCP is an element of the top bar (`lockup_inline` of `site/templates/components.html`), and the library window under the headline is HTML. If a page shows a title image, preload it at high priority only for screens wider than 600 px. On a phone, the headline is the LCP, and the image must not take the bandwidth of its fonts (a high priority made the LCP 0.75 s slower), so it loads at low priority. `the_title_image_takes_a_high_priority_only_on_a_wide_screen` of `tools/repo-rules` holds the priorities.
 - **No image without its size.** `each_image_of_the_site_has_its_size` of `tools/repo-rules` holds the rule. Give a ratio as `aspect-ratio: 1280 / 800`.
 - **Long caching.** The comment of `site/static/_headers` gives the hashed URLs, the folders that are cached for a year, and the exceptions.
 
@@ -195,7 +195,7 @@ A post gives a word count of a public-domain book only if the table `site/data/b
 
 Cloudflare Pages hosts and builds the site. The Pulumi project `infrastructure/landing-page` (TypeScript) makes every Cloudflare resource except the zone.
 
-The site sets no cookie and loads no analytics and no third-party script: the fonts are on readwyn.com, and the only scripts are the structured data, the search of the blog, the choice of the system of `/acknowledgements/`, and the motion of the landing page and the features page (`site/static/js/`). `/privacy/` says so. Do not turn on Cloudflare Web Analytics or another feature of the dashboard that adds a script or a cookie.
+The site sets no cookie and loads no analytics and no third-party script: the fonts are on readwyn.com, and the only scripts are the structured data, the search of the blog, the choice of the system of `/acknowledgements/`, the page to try and the shelf of the landing page, and the motion of the features page (`site/static/js/`). `/privacy/` says so. Do not turn on Cloudflare Web Analytics or another feature of the dashboard that adds a script or a cookie.
 
 ### What the Pulumi project makes
 
@@ -245,24 +245,23 @@ A Pages project keeps the ID of its GitHub repository. The API of Cloudflare ign
 
 The download page links to `<files_url>/<file name>` (`site/config.toml`). When the packages of a release are in the bucket, set `files_url` to the output `downloadsUrl` (`https://downloads.readwyn.com`).
 
-## The story of the landing page
+## The landing page
 
-- **The pieces.** `site/templates/flow.html` has the window of the story (component `flow_story`). `site/templates/live.html` has the live screens of the app (components `live_*`) and `library_still`. `site/static/js/live.js` draws each screen at a time (`ReadwynLive.drive`, `ReadwynLive.flow`). `site/static/js/story.js` maps the scroll to the place of the story, from -0.62 to 5.4 in steps, and to the place of the window. `site/static/css/story.css` has the layout and the motion, and `site/static/css/shell.css` has the top bar and the footer of every page.
-- **Live screens, not images.** The screens are HTML in the tokens of Quire (`site/static/css/quire.css`, scope `.qz`). A screen keeps the strings of the app verbatim.
-- **The choreography.** The comments of `KEYS` and `place()` of `story.js` give the track, the stage, the window, and the caption.
-- **Without JavaScript or with reduced motion.** `story-motion.html` sets the class `moving` or `still` before the first paint. On the landing page, it also sets `staged` if the motion is on, so that the first paint has the stage. Without `staged`, the page shows one window of the library and the steps as a contents page of two columns.
-- **Listen.** A browser plays sound only after a press of the user, not after a scroll. The comment of the Listen button of `site/templates/landing.html` gives the voice, its files, and the marks of the words.
+- **Live screens, not images.** The screens of the app are HTML in the tokens of Quire (`site/static/css/quire.css`, scope `.qz`): the components `live_*` of `site/templates/live.html`, with the styles of `site/static/css/live.css`. A screen keeps the strings of the app verbatim. A capture has 1280 px and is not sharp on a dense screen.
+- **The page to try.** `site/static/js/page.js` makes one page of the reader work as in the app: the selection, the popovers, the notes, and Listen. Its head comment gives the documents that it follows. If the reader of the app changes, change this page too.
+- **The times of the words.** `site/data/narration.toml` has the text of the page and the start of each sentence and of each word in the recording. Its comment gives the way to make them. A time from the number of the letters is up to 0.8 s wrong, so each word needs a measured time. `each_word_of_the_narration_has_its_time` of `tools/repo-rules` checks the words.
+- **Listen.** A browser plays sound only after a press of the user. Cloudflare Pages sends a file only as a whole: it ignores a request for a part (`Range`). A browser then cannot go to a place in the sound, and Safari does not play it. So `load` of `page.js` takes the whole clip when the reader comes on the screen, and plays it from memory. A local server that gives parts hides this fault: check Listen also on the live site.
+- **The shelf.** `site/data/shelf.toml` gives the books and their first lines. The comment over the shelf in `site/static/js/home.js` gives the rule: a book that opens moves no other book.
+- **Without JavaScript or with reduced motion.** The page shows the same content. Without JavaScript, the buttons that need a script are hidden. With reduced motion, a book opens without a turn.
+- **The checks.** After a change, use the page in headless Chrome at 1440, 768, and 390 px: open each book, select, highlight, add a note, delete, and listen. The page below must not move. Use `Input.dispatchTouchEvent` for the touch.
+
+## The motion of the features page
+
+- **The pieces.** `site/static/js/live.js` draws each live screen at a time. `site/static/js/story.js` has the reveal of each feature, the navigation of the parts, and the section of the 3D library. `site/static/css/story.css` has the layout and the motion.
+- **With reduced motion.** `site/templates/story-motion.html` sets the class `moving` or `still` before the first paint. With `still` or without JavaScript, each element is in place.
 - **The 3D library.** The landing page and the features page show one view of a book room of the 3D library. The comment of the component `library_still` of `site/templates/live.html` gives the view, its files, and the way to render them.
-- **Reads before writes.** The comments of `apply()` and `dims()` of `story.js` and of `flow` of `live.js` give the rule.
-- **Write only a change.** The comments of `ReadwynLive.put` (`live.js`), of the `@property` rules of `story.css`, and of `layout()` and `apply()` of `story.js` give the rule.
-- **Touch.** The comments of `glide` and of the resize listener of `story.js` give the rule.
-- **Paging.** One gesture moves the story to the next or the previous stop, and the page then runs there by itself. The comments of the paging in `story.js` give the stops, the gestures of a finger, a wheel, a trackpad, and the keys, the run, and the settle after a scroll that the paging did not make. Check the paging with `Input.dispatchTouchEvent`, `mouseWheel` events, and key events in headless Chrome. Each gesture must end on the next stop, and a tap must not move the page.
-- **The stops.** The comments of `STOPS`, `CI`, `layout()`, and `capMax` of `story.js` give the rule.
-- **The pace of a run.** The comments of `CLOCK`, `prog`, `runTo`, and `frame` of `story.js` give the rule. Measure the pace in headless Chrome: read the values of the window (`--f` of `.flow-files`, the width of `[data-bar]`) in each frame of a run.
-- **The checks.** The head comment of `story.js` gives the checks of a change of the motion: every stop for a cut, the first paint, the cost, and the look. The comments of `.flow-dev` and of `.staged:not(.placed)` (`story.css`) give the place of the e-reader of Sync and the first paint. The text of the e-reader has `flex: none`: a flex item with `overflow: hidden` shrinks to nothing.
-- **A layer while it moves.** The comments of `place()` of `story.js` and of the classes `wm`, `shm`, `fm`, and `dkm` and of `.flow-glow` of `story.css` give the rule.
-- **No motion that nobody sees.** The comments of `settled` (`story.js`, `story.css`), of the ring of the Listen button, of the wave of the player, and of `.nb-panel.off` and `.plr-at` (`story.css`) give the rule.
-- **Listen on a phone.** The comments of `say` (`live.js`), of the voice in `apply()` and of Listen in `story.js`, and of `--xn` in `site/templates/flow.html` give the rule.
+- **Write only a change.** The comments of `put` (`live.js`) and of the `@property` rules of `story.css` give the rule.
+- **`site/static/css/shell.css`** has the top bar and the footer of every page.
 
 ## Known traps of Zola
 
@@ -279,6 +278,6 @@ The download page links to `<files_url>/<file name>` (`site/config.toml`). When 
 
 - **One Lighthouse run is no measure:** the module doc of `tools/site-tools/src/vitals.rs` gives the runs (`RUNS`) and the kept run.
 - **`aspect-ratio: auto`:** it removes the ratio that `width` and `height` give an image. The image is 0 px high until it loads, and the page below it moves (a CLS of 0.05 on the landing page).
-- **An element that rises from opacity 0 is not an LCP:** Chrome does not count an element that first paints at opacity 0. The headline of the landing page rises from opacity 0 (`.rise`), so the LCP is the largest element that paints at once.
+- **An element that rises from opacity 0 is not an LCP:** Chrome does not count an element that first paints at opacity 0. The headline of the features page rises from opacity 0 (`.rise`), so its LCP is the largest element that paints at once.
 - **A font at the highest priority blocks the simulated first paint:** Lighthouse counts each request at the priority "VeryHigh" as render-blocking. A browser gives that priority to each web font that the CSS uses ("Font preloads at a low priority").
 - **A high priority can slow the LCP:** an image at `fetchpriority="high"` shares the bandwidth with the fonts of a headline. On a phone, where the headline is the LCP, the title image made the LCP 0.75 s slower.

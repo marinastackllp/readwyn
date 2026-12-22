@@ -301,11 +301,17 @@ impl ReaderView {
         cx.notify();
     }
 
+    /// Opens `panel`, or closes it if it is open. A panel that opens closes the bar of a
+    /// highlight or of a selection: the pages move, and the panel covers a part of them.
     pub fn toggle_panel(&mut self, panel: ReaderPanel, cx: &mut Context<Self>) {
         self.reset_text_panel();
         self.panels.panel = if self.panels.panel == Some(panel) {
             None
         } else {
+            // The bar can hold the focus. The page takes it, unless the panel does.
+            if self.leave_popovers(cx) {
+                self.note.focus_pages = true;
+            }
             Some(panel)
         };
         cx.notify();

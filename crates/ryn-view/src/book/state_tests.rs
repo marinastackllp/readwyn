@@ -346,6 +346,13 @@ fn a_deleted_highlight_says_so_and_gives_what_the_undo_restores() {
             annotation: highlight("h1"),
         }
     );
+    let mut noted = highlight("h2");
+    noted.note = Some("Ask about the tea".into());
+    state.apply_delete_annotation(undo.target, noted);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Highlight and its note deleted.")
+    );
 }
 
 #[test]

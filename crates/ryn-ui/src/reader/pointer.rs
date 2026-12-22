@@ -66,6 +66,18 @@ impl ReaderView {
         popover || lookup || menu || selected
     }
 
+    /// Closes the popovers as [`Self::close_popovers`] does, for a cause that is no end of
+    /// the note by the user: a text in the note editor is stored
+    /// (`ReaderMarks::leave_popover`).
+    pub(super) fn leave_popovers(&mut self, cx: &mut Context<Self>) -> bool {
+        let popover = self.model.marks.popover.is_some();
+        let typed = self.note_text(cx);
+        if let Some(edit) = self.model.marks.leave_popover(&typed) {
+            self.store_highlight_saying(edit, Some(text!("reader-note-saved").to_owned()), cx);
+        }
+        self.close_popovers(cx) || popover
+    }
+
     /// A press of the mouse button on the pages starts a selection. Held still, it
     /// looks up the word under the pointer.
     pub fn mouse_down(

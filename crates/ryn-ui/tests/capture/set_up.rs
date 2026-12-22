@@ -379,6 +379,7 @@ pub(crate) fn set_up_screen(
         | "reader-footnote-focus"
         | "reader-footnote-end"
         | "reader-select"
+        | "reader-highlight-deleted"
         | "lookup-no-dictionary"
         | "lookup-downloading"
         | "lookup-getting-ready"

@@ -341,6 +341,7 @@ impl ReaderView {
             // From the keyboard the focus goes into the panel that opens.
             if event.is_keyboard() && view.panels.panel == Some(ReaderPanel::Contents) {
                 view.panels.focus_contents = true;
+                view.note.focus_pages = false;
             }
         }));
         let find = self.model.find.is_none().then(|| {

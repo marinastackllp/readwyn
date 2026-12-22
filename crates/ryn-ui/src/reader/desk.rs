@@ -160,6 +160,17 @@ pub struct ReaderFindUi {
     pub(super) typing: Option<Task<()>>,
 }
 
+/// The toast of the reader (`source::toast`): what holds it on the screen.
+pub(super) struct ReaderToast {
+    /// The pointer is on the toast.
+    pub(super) hovered: bool,
+    /// The focus of the toast, and whether it held the focus in the last frame.
+    pub(super) focus: gpui::FocusHandle,
+    pub(super) focused: bool,
+    /// The end of a toast that goes by itself (`ReaderView::hide_notice_later`).
+    pub(super) hide: Option<Task<()>>,
+}
+
 /// The tasks of the reader. They end when the view drops.
 pub(super) struct ReaderTasks {
     /// The counting of the pages of the whole book, while it runs: a slice of layout

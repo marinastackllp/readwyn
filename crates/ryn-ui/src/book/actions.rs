@@ -441,22 +441,16 @@ impl LibraryWindow {
         Some((target, annotation))
     }
 
-    /// The toast says the delete, with its Undo. A highlight with a note says that the
-    /// note went too.
-    fn annotation_deleted(
+    /// The toast says the delete, with its Undo: of a delete of this window, or of the reader
+    /// that closed while its own toast offered the Undo.
+    pub(crate) fn annotation_deleted(
         &mut self,
         restore: BookTarget,
         annotation: Annotation,
         cx: &mut Context<Self>,
     ) {
         self.desk.hovered_highlight = None;
-        let had_note = annotation.note.is_some();
         let undo = self.state.apply_delete_annotation(restore, annotation);
-        if had_note {
-            self.state
-                .notices
-                .info(ryn_text::text!("book-highlight-and-note-deleted"));
-        }
         self.message_shown(cx);
         cx.notify();
         self.state.book.offer_undo(undo, self.desk.message_seq);
