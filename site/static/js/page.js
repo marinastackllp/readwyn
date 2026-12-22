@@ -289,24 +289,43 @@
     pp.setAttribute("aria-label", on ? "Pause" : "Play");
   };
   const stop = () => { audio.pause(); audio.currentTime = 0; say(null); show(false); listen.setAttribute("aria-pressed", "false"); if (step) guide.hidden = false; };
-  const seek = (t) => {
-    audio.currentTime = t;
-    if (audio.readyState < 1) audio.addEventListener("loadedmetadata", () => { audio.currentTime = t; }, { once: true });
+  // The host sends a file only as a whole (no Range), so a browser cannot go to a place that it
+  // does not have, and Safari does not play the file at all. So the page takes the whole clip
+  // first: when the reader comes on the screen, so that a press plays at once.
+  let clip = null;
+  const load = () => {
+    if (clip) return clip;
+    audio = new Audio();
+    ["play", "pause"].forEach((n) => audio.addEventListener(n, () => { state(); run(); }));
+    audio.addEventListener("ended", stop);
+    const url = audio.canPlayType('audio/ogg; codecs="opus"') ? root.dataset.opus : root.dataset.m4a;
+    clip = fetch(url)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then((b) => new Promise((done, fail) => {
+        audio.addEventListener("loadedmetadata", done, { once: true });
+        audio.addEventListener("error", fail, { once: true });
+        audio.src = URL.createObjectURL(b);
+      }));
+    // After a fault, the next press tries again.
+    clip.catch(() => { clip = null; });
+    return clip;
   };
+  const seek = (t) => { audio.currentTime = t; };
   const play = (at) => {
-    if (!audio) {
-      audio = new Audio();
-      audio.src = audio.canPlayType('audio/ogg; codecs="opus"') ? root.dataset.opus : root.dataset.m4a;
-      ["play", "pause"].forEach((n) => audio.addEventListener(n, () => { state(); run(); }));
-      audio.addEventListener("ended", stop);
-    }
-    if (at !== undefined) seek((spoken.find((w) => w.end > at) || spoken[0]).t0);
     show(true);
     guide.hidden = true;
     listen.setAttribute("aria-pressed", "true");
-    audio.play().catch(state);
+    load().then(() => {
+      if (bar.hidden) return;
+      seek((spoken.find((w) => w.end > at) || spoken[0]).t0);
+      audio.play().catch(state);
+    }, () => { if (!bar.hidden) stop(); });
   };
+  new IntersectionObserver((es, io) => {
+    if (es.some((e) => e.isIntersecting)) { io.disconnect(); load().catch(() => {}); }
+  }).observe(win);
   const jump = (d) => {
+    if (audio.readyState < 1) return;
     const t = audio.currentTime, i = Math.max(0, units.findLastIndex((u) => u.start <= t + 0.05));
     const u = units[Math.min(Math.max(i + (d < 0 && t - units[i].start > 1.5 ? 0 : d), 0), units.length - 1)];
     seek(u.start + 0.01);
