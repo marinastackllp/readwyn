@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::json;
-use std::io::Cursor;
+use std::io::{BufRead, BufReader, Cursor, PipeReader, PipeWriter, Write};
+use std::time::{Duration, Instant};
 
 #[test]
 fn a_page_gives_the_name_of_its_screenshot() {
@@ -18,6 +19,10 @@ fn a_page_gives_the_name_of_its_screenshot() {
         "download-375-light.png"
     );
     assert_eq!(shot_name("/blog", 375, "light"), "blog-375-light.png");
+    assert_eq!(
+        shot_name("/acknowledgements/#crates-h", 375, "light"),
+        "acknowledgements-crates-h-375-light.png"
+    );
 }
 
 #[test]
@@ -202,4 +207,112 @@ fn a_closed_pipe_ends_the_check() {
     let mut cdp = Cdp::new(pipe(&[]), Vec::new());
     assert!(cdp.call("Target.getTargets", json!({}), None).is_err());
     assert!(cdp.wait_event("Page.loadEventFired", "S").is_err());
+}
+
+#[test]
+fn a_wait_for_an_event_that_never_comes_ends_at_the_limit() {
+    // The pipe stays open and Chrome sends nothing: the wait ends with an error that names
+    // the event, and the call with an error that names the method.
+    let (from, _chrome_writes) = std::io::pipe().unwrap();
+    let mut cdp = Cdp::new(BufReader::new(from), Vec::new());
+    cdp.limit = Duration::from_millis(200);
+    let start = Instant::now();
+    let error = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
+    assert!(error.contains("Page.loadEventFired"), "{error}");
+    let error = cdp.call("Page.navigate", json!({}), Some("S")).unwrap_err();
+    assert!(error.contains("Page.navigate"), "{error}");
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_wait_ends_at_the_limit_also_while_other_messages_come() {
+    // A page that writes to its console without end sends an event each 20 ms.
+    let (from, mut chrome_writes) = std::io::pipe().unwrap();
+    std::thread::spawn(move || {
+        let event = json!({"method": "Runtime.consoleAPICalled", "params": {}, "sessionId": "S"});
+        let mut bytes = event.to_string().into_bytes();
+        bytes.push(0);
+        while chrome_writes.write_all(&bytes).is_ok() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let mut cdp = Cdp::new(BufReader::new(from), Vec::new());
+    cdp.limit = Duration::from_millis(300);
+    let start = Instant::now();
+    let error = cdp.wait_event("Page.loadEventFired", "S").unwrap_err();
+    assert!(error.contains("Page.loadEventFired"), "{error}");
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+/// A stand-in for Chrome on the two ends of a pipe, with the rule of Chrome for a load: a
+/// navigation to an address that differs from the current address only in its fragment,
+/// and that has a fragment, stays in the same document. Its reply has no `loaderId`, and
+/// no `Page.loadEventFired` comes. Each other navigation and each reload loads a document.
+fn chrome() -> (BufReader<PipeReader>, PipeWriter) {
+    let (we_read, chrome_writes) = std::io::pipe().unwrap();
+    let (chrome_reads, we_write) = std::io::pipe().unwrap();
+    std::thread::spawn(move || {
+        let mut from = BufReader::new(chrome_reads);
+        let mut to = chrome_writes;
+        let mut send = |message: serde_json::Value| {
+            let mut bytes = message.to_string().into_bytes();
+            bytes.push(0);
+            to.write_all(&bytes).is_ok()
+        };
+        let document = |url: &str| url.split('#').next().unwrap_or(url).to_owned();
+        let mut current = String::from("about:blank");
+        loop {
+            let mut bytes = Vec::new();
+            if from.read_until(0, &mut bytes).unwrap_or(0) == 0 {
+                return;
+            }
+            bytes.pop();
+            let request: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            let (id, session) = (request["id"].clone(), request["sessionId"].clone());
+            let load = json!({"method": "Page.loadEventFired", "params": {}, "sessionId": session});
+            let sent = match request["method"].as_str() {
+                Some("Page.navigate") => {
+                    let url = request["params"]["url"].as_str().unwrap().to_owned();
+                    let same = url.contains('#') && document(&url) == document(&current);
+                    current = url;
+                    if same {
+                        send(json!({"id": id, "result": {"frameId": "F"}, "sessionId": session}))
+                    } else {
+                        send(
+                            json!({"id": id, "result": {"frameId": "F", "loaderId": "L"}, "sessionId": session}),
+                        ) && send(load)
+                    }
+                }
+                Some("Page.reload") => {
+                    send(json!({"id": id, "result": {}, "sessionId": session})) && send(load)
+                }
+                _ => send(json!({"id": id, "result": {}, "sessionId": session})),
+            };
+            if !sent {
+                return;
+            }
+        }
+    });
+    (BufReader::new(we_read), we_write)
+}
+
+#[test]
+fn each_load_of_an_address_with_a_fragment_ends_with_its_load_event() {
+    // The check loads each page once for each width and scheme. From the second load on,
+    // an address with a fragment stays in the same document (owner-site-check-hangs-on-an-
+    // address-with-a-fragment-any).
+    let (from, to) = chrome();
+    let mut cdp = Cdp::new(from, to);
+    cdp.limit = Duration::from_secs(5);
+    for _ in 0..WIDTHS.len() * SCHEMES.len() {
+        load(
+            &mut cdp,
+            "S",
+            "http://127.0.0.1:8760/acknowledgements/#crates-h",
+        )
+        .unwrap();
+    }
+    for _ in 0..2 {
+        load(&mut cdp, "S", "http://127.0.0.1:8760/download/").unwrap();
+    }
 }
