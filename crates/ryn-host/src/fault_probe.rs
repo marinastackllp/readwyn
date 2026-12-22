@@ -25,8 +25,8 @@
 //!   of a dictionary probes the folder of the download.
 //! - A step on an e-reader probes the mount of the e-reader (`ryn_device::files::device_fault`,
 //!   the one rule; [`refine_device`] and the client use it): the preview of a sync, the counts
-//!   of a sync, a send (also the message of each book that the send skipped), and a removal
-//!   from the e-reader. A mount that is gone, or that neither takes a new file nor lists its
+//!   of a sync, the list of the books on the e-reader (the device contents), a send (also the
+//!   message of each book that the send skipped), and a removal from the e-reader. A mount that is gone, or that neither takes a new file nor lists its
 //!   entries, gives `fault-device-gone`. A mount that takes no new file but lists its entries
 //!   gives `fault-device-read-only`. If the mount takes the new file, the e-reader
 //!   did not leave: `fault-device-gone` becomes `fault-disk-error`. A read error or a disk
@@ -92,9 +92,10 @@ pub fn refine_with_files(error: ApiError, folders: &[&Path], files: &[&Path]) ->
 }
 
 /// `error` of an e-reader at `mount`, or the error of the fault that a probe of the
-/// e-reader finds (`ryn_device::files::device_fault`): a mount that is gone is an e-reader
-/// that left, a mount that takes no new file is a read-only e-reader, and an e-reader that
-/// is still there did not leave.
+/// e-reader finds (`ryn_device::files::device_fault`): a mount that is gone, or that takes
+/// no new file and gives no list, is an e-reader that left; a mount that takes no new file
+/// but gives its list is a read-only e-reader; and an e-reader that is still there did not
+/// leave.
 pub fn refine_device(error: ApiError, mount: &Path) -> ApiError {
     let fault = if error.message == Fault::DeviceGone.message() {
         Fault::DeviceGone
