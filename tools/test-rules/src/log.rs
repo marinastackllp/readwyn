@@ -19,7 +19,9 @@
 //! [`failed_tests`] names the failed tests of a log of nextest or of `cargo test`, for the
 //! record of a landing (`tools/land`) and for a finding of `tools/repair`. [`passed_tests`]
 //! names the passed tests of a log of `cargo test` in the same form: a run of `tools/repair`
-//! confirms the finding of each test that passed.
+//! confirms the finding of each test that passed. [`ended_binaries`] names the binaries that
+//! ran to their end: a run of `tools/repair` also confirms the finding of a test of such a
+//! binary that the run did not fail ([`binary_of`]), for a test that is ignored or gone.
 
 use crate::SKIP_PREFIX;
 
@@ -31,6 +33,9 @@ pub struct Summary {
     pub passed: u64,
     pub failed: u64,
     pub ignored: u64,
+    pub measured: u64,
+    /// The tests that a filter left out.
+    pub filtered: u64,
 }
 
 /// The sums of a result line of libtest: `test result: ok. 12 passed; 0 failed; 1 ignored;
@@ -47,6 +52,8 @@ pub fn summary(line: &str) -> Option<Summary> {
         passed: 0,
         failed: 0,
         ignored: 0,
+        measured: 0,
+        filtered: 0,
     };
     let mut seen = false;
     for part in rest.split(';') {
@@ -64,6 +71,8 @@ pub fn summary(line: &str) -> Option<Summary> {
             }
             "failed" => sums.failed = number,
             "ignored" => sums.ignored = number,
+            "measured" => sums.measured = number,
+            "filtered" => sums.filtered = number,
             _ => {}
         }
     }
@@ -192,17 +201,112 @@ pub fn passed_tests(log: &str) -> Vec<String> {
     found
 }
 
+/// The test binaries of a log of `cargo test` that ran to their end, in their order, each
+/// once, in the names of [`failed_tests`] (`ryn_core`, `ryn_core doc`). Each run of the binary
+/// in the log must pass [`run_ended`]. If one run of a name does not, the name is not in the
+/// list.
+pub fn ended_binaries(log: &str) -> Vec<String> {
+    let mut runs: Vec<(String, Vec<&str>)> = Vec::new();
+    for raw in log.lines() {
+        if let Some(binary) = binary_line(raw) {
+            runs.push((binary, Vec::new()));
+        } else if let Some((_, lines)) = runs.last_mut() {
+            lines.push(raw);
+        }
+    }
+    let mut found: Vec<String> = Vec::new();
+    for (binary, _) in &runs {
+        if !found.contains(binary)
+            && runs
+                .iter()
+                .all(|(other, lines)| other != binary || run_ended(lines))
+        {
+            found.push(binary.clone());
+        }
+    }
+    found
+}
+
+/// The lines that show that a test process or its binary ended early: cargo names a binary
+/// that failed (`--no-fail-fast` goes on with the next one), and the runtime of Rust names an
+/// abort.
+const ABORT_LINES: [&str; 4] = [
+    "error: test failed",
+    "process didn't exit successfully",
+    "fatal runtime error",
+    "has overflowed its stack",
+];
+
+/// True if `lines`, the output of one run of a test binary after its line `Running …`, show
+/// that libtest itself called the run good. The lines of the tests are no proof: a test can
+/// start a child process that writes to the same output, and libtest writes each part of a
+/// line apart, so a part of a child can join, hide, or replace a line of the parent. The
+/// count of libtest is the witness. The run ended only if each condition holds:
+///
+/// - The run has one line `running N tests`: a child test process prints a second one.
+/// - The run has one result line of libtest, `test result: ok.` with `0 failed` and
+///   `0 filtered out`, and its passed, ignored, and measured tests add up to N.
+/// - No line holds a line of [`ABORT_LINES`].
+///
+/// A run with a failed test gives no pass. The caller also demands that the whole command
+/// exited with status 0: cargo cannot name the binary of a crash in a reliable place of the
+/// output, because its lines and the lines of the tests come through two streams.
+pub fn run_ended(lines: &[&str]) -> bool {
+    let running: Vec<u64> = lines
+        .iter()
+        .filter_map(|line| running_count(line))
+        .collect();
+    let results: Vec<Summary> = lines.iter().filter_map(|line| summary(line)).collect();
+    let ([count], [sums]) = (&running[..], &results[..]) else {
+        return false;
+    };
+    sums.ok
+        && sums.failed == 0
+        && sums.filtered == 0
+        && sums.passed + sums.ignored + sums.measured == *count
+        && !lines
+            .iter()
+            .any(|line| ABORT_LINES.iter().any(|abort| line.contains(abort)))
+}
+
+/// The `N` of a line `running N tests` (or `running 1 test`) of libtest, else `None`.
+fn running_count(line: &str) -> Option<u64> {
+    let rest = line.trim().strip_prefix("running ")?;
+    let (count, word) = rest.split_once(' ')?;
+    if !matches!(word, "test" | "tests") {
+        return None;
+    }
+    count.parse().ok()
+}
+
+/// The binary of a test name of [`failed_tests`]: `ryn_core` of `ryn_core books::adds`, and
+/// `ryn_core doc` of `ryn_core doc src/lib.rs - f (line 3)`. The name of a test of libtest has
+/// no space.
+pub fn binary_of(name: &str) -> &str {
+    let mut words = name.splitn(3, ' ');
+    let first = words.next().unwrap_or(name);
+    match (words.next(), words.next()) {
+        (Some("doc"), Some(_)) => &name[..first.len() + " doc".len()],
+        _ => first,
+    }
+}
+
+/// The binary that a line `Running …` or `Doc-tests …` of `cargo test` starts, else `None`.
+fn binary_line(raw: &str) -> Option<String> {
+    let line = raw.trim();
+    if let Some(rest) = line.strip_prefix("Running ") {
+        return Some(running_binary(rest));
+    }
+    let rest = line.strip_prefix("Doc-tests ")?;
+    Some(format!("{} doc", rest.trim()))
+}
+
 /// A line of `cargo test`: a line `Running …` or `Doc-tests …` sets `binary`, and a line
 /// `test <name> ... <result>` at the start of the line (nextest indents the same line in the
 /// output of a test) gives the name and the result.
 fn libtest_line<'a>(raw: &'a str, binary: &mut String) -> Option<(&'a str, &'a str)> {
-    let line = raw.trim();
-    if let Some(rest) = line.strip_prefix("Running ") {
-        *binary = running_binary(rest);
-        return None;
-    }
-    if let Some(rest) = line.strip_prefix("Doc-tests ") {
-        *binary = format!("{} doc", rest.trim());
+    if let Some(started) = binary_line(raw) {
+        *binary = started;
         return None;
     }
     raw.strip_prefix("test ")?.rsplit_once(" ... ")

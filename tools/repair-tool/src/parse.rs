@@ -254,12 +254,14 @@ pub fn machine_fault(log: &str) -> Option<&str> {
     })
 }
 
-/// A package of the workspace: its name, and its folder relative to the root of the
-/// workspace (`crates/ryn-api`).
+/// A package of the workspace: its name, its folder relative to the root of the workspace
+/// (`crates/ryn-api`), and the names of its targets as the test binaries of `cargo test` have
+/// them (`-` is `_`: `ryn_api`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub name: String,
     pub folder: String,
+    pub targets: Vec<String>,
 }
 
 /// The packages in the output of `cargo metadata --no-deps --format-version 1`.
@@ -284,9 +286,17 @@ pub fn members(metadata: &str) -> Result<Vec<Member>, String> {
                 .trim_start_matches('/')
                 .strip_suffix("Cargo.toml")?
                 .trim_end_matches('/');
+            let targets = p
+                .get("targets")
+                .and_then(|t| t.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|t| Some(t.get("name")?.as_str()?.replace('-', "_")))
+                .collect();
             Some(Member {
                 name: name.to_owned(),
                 folder: folder.to_owned(),
+                targets,
             })
         })
         .collect())

@@ -751,11 +751,12 @@ pub fn clean_targets(
 }
 
 /// The entries of the build folder `target` that are cargo output, in the order of their
-/// names: a profile folder (it holds `.fingerprint/` or the file `.cargo-lock`), a nested target folder (it holds
-/// `CACHEDIR.TAG`, as `target/repair`), and a folder of a target triple (it holds a
-/// profile folder). [`KEPT`] stays, and so does each other entry: a file, a link, and each
-/// folder that is no cargo output (captures, logs, the program of a gate). An error if
-/// `target` is a link or a file; none if it is missing.
+/// names: a profile folder (it holds `.fingerprint/` or the file `.cargo-lock`), a nested
+/// target folder (it holds `CACHEDIR.TAG`, as `target/repair`), and a folder of a target
+/// triple (it holds a profile folder). [`KEPT`] stays, and so does each other entry: a file, a
+/// link, and each folder that is no cargo output (the captures and their approved baselines,
+/// the logs, the program of a gate, and each name that nobody foresaw). An error if `target`
+/// is a link or a file; none if it is missing.
 pub fn cargo_output(target: &Path) -> Result<Vec<OsString>, String> {
     let meta = match std::fs::symlink_metadata(target) {
         Ok(meta) => meta,
