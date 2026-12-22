@@ -83,6 +83,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: the step "quit" of `kobo-sync` and the fault runs E and K of `kobo-sync` and `kindle-sync` checked only named files, so an extra file on the e-reader passed (`owner-kobo-sync-check-lists-only-books-any`). Test: `each_run_with_an_e_reader_lists_each_file_of_the_volume` (`tools/journeys/src/journey_tests.rs`); these runs now list each file of the volume. Before: no test read which files a journey checks.
 - 2026-12-22: a delete of a highlight in the reader had no message and no Undo. Test: `each_way_to_delete_offers_the_undo` (`crates/ryn-ui-layout/tests/checks/reader_highlight_undo.rs`). Before: only the Notebook had a test.
 - 2026-12-22: the bar of a highlight stayed over another page and deleted a highlight that nobody saw. Tests: `a_panel_that_opens_closes_the_bar`, `the_bar_goes_with_the_page_of_its_highlight` (`crates/ryn-ui-layout/tests/checks/reader_highlight_bar.rs`). Before: no test changed the pages under an open bar.
+- 2026-12-22: on the landing page of the website, the mark of Listen did not follow the voice: the page took the time of a word from the number of its letters, up to 0.8 s wrong. Test: `each_word_of_the_narration_has_its_time` (`tools/repo-rules/tests/documents.rs`). Before: the checks of the page looked at one mark, not at its time in the recording.
 
 ## The targets `window` and `capture`
 
