@@ -71,7 +71,7 @@ impl LibraryWindow {
                 book_item(
                     t,
                     ("word-book", index),
-                    ui::cover_in(t, info.thumb_path.as_ref(), 30., true, &self.covers, cx),
+                    ui::cover_in(t, info.thumb_path.as_ref(), 30., true, &self.covers),
                     &info.title,
                     &view::words_book_line(info.words),
                     current == Some(&info.book),

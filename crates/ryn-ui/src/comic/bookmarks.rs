@@ -28,6 +28,7 @@ use ryn_view::reader::bookmarks::RemoveBookmarks;
 
 use super::*;
 use crate::fit::fit_text;
+use crate::picture::{self, Fit, PictureFile};
 use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, page_ribbon};
 use crate::reader::contents::side_panel;
 use crate::ui::{Kind, Size};
@@ -281,12 +282,20 @@ impl ComicView {
         };
         let body = page.and_then(|page| match self.state.files.get(&page) {
             Some(Ok(path)) if !self.state.comic.pages[page].is_corrupt() => Some(
-                img(path.clone())
-                    .size_full()
-                    .object_fit(ObjectFit::Contain)
-                    .image_cache(&self.bookmarks.thumbs)
-                    .with_fallback(broken)
-                    .into_any_element(),
+                // A page has about 30 times the width of its thumbnail: GPUI alone would
+                // break its lines into noise, and the cache would keep the whole page.
+                img(picture::source(
+                    PictureFile::Path(path.clone()),
+                    Some(self.bookmarks.thumbs.clone()),
+                    |scale| Fit::Contain {
+                        width: picture::pixels(THUMB_WIDTH - 2., scale),
+                        height: picture::pixels(THUMB_HEIGHT - 2., scale),
+                    },
+                ))
+                .size_full()
+                .object_fit(ObjectFit::Contain)
+                .with_fallback(broken)
+                .into_any_element(),
             ),
             Some(_) => Some(broken()),
             None => None,

@@ -44,6 +44,7 @@ const BODY_MAX: f32 = 1000.0;
 /// The cover of a book of a group (`.col .cover`), of the merge sheet (`.keep .cover`).
 const GROUP_COVER: f32 = 76.0;
 const KEEP_COVER: f32 = 60.0;
+const GROUP_RADIUS: f32 = 14.0;
 /// The label column of the facts (`.facts`).
 const FACT_LABEL: f32 = 78.0;
 const SHEET_TOP: f32 = 52.0;
@@ -1618,6 +1619,9 @@ fn duplicate_group(
         .pr(px(16.))
         .py(px(12.))
         .bg(c(t.colors.well))
+        // The corners of the card inside its line: the card clips to a rectangle.
+        .rounded_t(px(GROUP_RADIUS - 1.))
+        .debug_selector(move || format!("duplicate-head {index}"))
         .border_b_1()
         .border_color(c(t.colors.line))
         .child(strength_chip(t, group.strength))
@@ -1663,7 +1667,7 @@ fn duplicate_group(
                     t,
                     book.row.thumb_path.as_ref(),
                     GROUP_COVER,
-                    true,
+                    false,
                 ))
                 .child(
                     div()
@@ -1689,7 +1693,7 @@ fn duplicate_group(
         .flex()
         .flex_col()
         .overflow_hidden()
-        .rounded(px(14.))
+        .rounded(px(GROUP_RADIUS))
         .border_1()
         .border_color(c(t.colors.line))
         .bg(c(t.colors.win))
@@ -1718,7 +1722,12 @@ fn keep_card(
         .border_color(c(if on { t.colors.accent } else { t.colors.line }))
         .when(on, |d| d.border_2())
         .cursor_pointer()
-        .child(ui::cover(t, book.row.thumb_path.as_ref(), KEEP_COVER, true))
+        .child(ui::cover(
+            t,
+            book.row.thumb_path.as_ref(),
+            KEEP_COVER,
+            false,
+        ))
         .child(
             div()
                 .flex_1()

@@ -61,7 +61,8 @@ pub fn lead_head(t: &Theme, lead: Div, heading: impl IntoElement) -> Div {
         .child(title(heading).text_color(c(t.colors.ink)))
 }
 
-/// The foot of a sheet (`.sh-f`), without its children.
+/// The foot of a sheet (`.sh-f`), without its children. It has the round corners of the
+/// sheet itself: the sheet clips to a rectangle (docs/ui/gpui.md, "Rounded clips").
 pub fn foot(t: &Theme) -> Div {
     div()
         .flex()
@@ -72,6 +73,7 @@ pub fn foot(t: &Theme) -> Div {
         .border_t_1()
         .border_color(c(t.colors.line))
         .bg(c(t.colors.well))
+        .rounded_b(px(t.shape.sheet))
 }
 
 pub struct TickFoot {

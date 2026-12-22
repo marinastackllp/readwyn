@@ -66,6 +66,9 @@ actions!(
     ]
 );
 
+#[path = "input_mark.rs"]
+mod mark;
+use mark::{Mark, mark_quads};
 #[path = "input_undo.rs"]
 mod undo;
 
@@ -260,14 +263,6 @@ impl LaidLine {
     }
 }
 
-#[derive(Debug, Clone)]
-struct Mark {
-    range: Range<usize>,
-    color: ryn_api::HighlightColor,
-    reader_ink: bool,
-    height: f32,
-}
-
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
@@ -276,7 +271,7 @@ pub struct TextInput {
     read_only: bool,
     italic: bool,
     /// A range of the content drawn as a highlight of a book (`mark`): a rounded fill
-    /// a little lower than the line, so the lines of a mark stay apart.
+    /// behind each row of text (`with_mark`).
     mark: Option<Mark>,
     /// The ranges of the content drawn as the label of a footnote, with the label that
     /// is drawn over each (`with_note_labels`).
@@ -452,7 +447,8 @@ impl TextInput {
 
     /// Draws `range` of a read-only multi-line text as a highlight of `color` (`mark`):
     /// the `mark-*` fill of the theme behind it, `height` px high in the middle of each
-    /// line and 1 px wider at each end. With `reader_ink`, the marked text is in
+    /// line and 1 px wider at each end. A mark as high as the line has no gap between its
+    /// rows (`.quote mark`). With `reader_ink`, the marked text is in
     /// `reader-ink` (`.ctx mark`).
     pub fn with_mark(
         mut self,
@@ -1455,17 +1451,6 @@ impl NoteRow {
     }
 }
 
-/// How far the wash of a highlight reaches past the text at its end `end`: 1 px, or none
-/// where the label of a footnote follows (the `<sup>` after `</mark>` of
-/// `NotebookContext.dc.html`).
-fn mark_overhang_after(end: usize, labels: &[Range<usize>]) -> Pixels {
-    if labels.iter().any(|label| label.start == end) {
-        px(0.)
-    } else {
-        px(1.)
-    }
-}
-
 /// `runs` with `range` of their text drawn by `style`: a run that `range` cuts is split at
 /// its ends, and only the parts inside `range` take the style.
 fn restyle(runs: Vec<TextRun>, range: &Range<usize>, style: impl Fn(&mut TextRun)) -> Vec<TextRun> {
@@ -1652,60 +1637,6 @@ fn cursor_quad(origin: Point<Pixels>, height: Pixels, palette: &Theme) -> PaintQ
         Bounds::new(origin, size(px(1.5), height)),
         theme::color(palette.colors.accent_line),
     )
-}
-
-/// The fills of `mark`: one rounded box for each row of wrapped text that it covers,
-/// without the space at the end of a row.
-fn mark_quads(
-    lines: &[LaidLine],
-    content: &str,
-    mark: &Mark,
-    labels: &[Range<usize>],
-    fill_color: theme::Rgba,
-    origin: Point<Pixels>,
-    line_height: Pixels,
-) -> Vec<PaintQuad> {
-    let range = &mark.range;
-    let height = px(mark.height).min(line_height);
-    let inset = (line_height - height) / 2.;
-    let mut quads = Vec::new();
-    for laid in lines {
-        let starts = laid.row_starts();
-        for (row, &row_start) in starts.iter().enumerate() {
-            let row_end = starts.get(row + 1).copied().unwrap_or(laid.line.len());
-            let (from, mut to) = (laid.start + row_start, laid.start + row_end);
-            while to > from && content[..to].ends_with(' ') {
-                to -= 1;
-            }
-            let (start, end) = (range.start.max(from), range.end.min(to));
-            if start >= end {
-                continue;
-            }
-            // The first index of a wrapped row is also the end of the row above, and
-            // `position_for_index` gives that end. A row starts at the left edge.
-            let x_of = |offset: usize| {
-                if offset == from {
-                    return px(0.);
-                }
-                laid.line
-                    .position_for_index(offset - laid.start, line_height)
-                    .map(|p| p.x)
-                    .unwrap_or_default()
-            };
-            let y = laid.y + line_height * row as f32 + inset;
-            quads.push(
-                fill(
-                    Bounds::from_corners(
-                        origin + point(x_of(start) - px(1.), y),
-                        origin + point(x_of(end) + mark_overhang_after(end, labels), y + height),
-                    ),
-                    theme::color(fill_color),
-                )
-                .corner_radii(px(2.)),
-            );
-        }
-    }
-    quads
 }
 
 fn selection_quad(from: Point<Pixels>, to: Point<Pixels>, palette: &Theme) -> PaintQuad {
@@ -2074,6 +2005,7 @@ impl Element for TextAreaElement {
                     fill,
                     origin,
                     line_height,
+                    window.scale_factor(),
                 )
             })
             .unwrap_or_default();

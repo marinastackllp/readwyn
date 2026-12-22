@@ -232,22 +232,6 @@ fn month_short(month: usize) -> Option<&'static str> {
     }))
 }
 
-/// Where an image of `image_width` x `image_height` goes to cover a box of `width` x
-/// `height`, cropped at its centre: its left and top in the box, and its size.
-pub fn cover_crop(
-    image_width: f32,
-    image_height: f32,
-    width: f32,
-    height: f32,
-) -> (f32, f32, f32, f32) {
-    if image_width <= 0. || image_height <= 0. {
-        return (0., 0., width, height);
-    }
-    let scale = (width / image_width).max(height / image_height);
-    let (w, h) = (image_width * scale, image_height * scale);
-    ((width - w) / 2., (height - h) / 2., w, h)
-}
-
 /// One of the five stars of a rating: the quarters of the star that are on, 0 to 4. A
 /// star in part is on from its left edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

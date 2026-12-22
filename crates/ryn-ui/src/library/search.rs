@@ -192,7 +192,6 @@ impl LibraryWindow {
                         24.,
                         true,
                         &self.covers,
-                        cx,
                     ))
                     .when(book.thumb.is_none(), |d| {
                         d.child(ui::blank_cover_words(t, 24., &book.title, ""))

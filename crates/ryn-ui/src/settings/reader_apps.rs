@@ -201,17 +201,18 @@ impl SettingsWindow {
         let colors = &t.colors;
         let sharing = apps.sharing;
         let shown = actions::sharing_switch(&apps);
-        let mut switch = ui::switch(t, "reader-apps-switch", shown.on);
-        if shown.enabled {
-            switch = switch.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.reader_app_call(
-                    move |backend| actions::set_reader_app_sharing(backend, !sharing),
-                    cx,
-                )
-            }));
+        let switch = if shown.enabled {
+            ui::switch(t, "reader-apps-switch", shown.on).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.reader_app_call(
+                        move |backend| actions::set_reader_app_sharing(backend, !sharing),
+                        cx,
+                    )
+                },
+            ))
         } else {
-            switch = switch.opacity(0.45);
-        }
+            ui::switch_inactive(t, "reader-apps-switch")
+        };
         let mut body = div().flex().flex_col().gap(px(10.)).child(
             div()
                 .flex()
@@ -451,7 +452,7 @@ impl SettingsWindow {
         let sheet = self.opds.state.sheet.clone()?;
         let colors = &t.colors;
         let header = |title: String, text: &str| sheet::head(t, title, text.to_owned());
-        let footer = || sheet::foot(t).rounded_b(px(14.)).child(div().flex_1());
+        let footer = || sheet::foot(t).child(div().flex_1());
         let (head, body, foot) = match sheet {
             ReaderAppSheet::Add { currently_reading } => {
                 let named = self

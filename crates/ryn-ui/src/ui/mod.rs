@@ -3,7 +3,8 @@
 //! class in the design system's `quire.css`.
 
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px,
+    AnyElement, Bounds, Corners, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    SharedString, Styled, div, px,
 };
 
 use crate::theme::{Border, Rgba, TextStyle, Theme, color};
@@ -55,6 +56,49 @@ pub trait TextStyled: Styled + Sized {
 }
 
 impl<T: Styled + Sized> TextStyled for T {}
+
+/// The fill of a row of a list that scrolls in a round box, as the first child of the row.
+/// The parent is `relative()`. The box clips to a rectangle (docs/ui/gpui.md, "Rounded
+/// clips"), so the fill takes the round corners of the box where the row shows at its top
+/// or its bottom, at each scroll offset. `radius` is the radius of the box less its line
+/// of 1 px.
+pub fn row_wash(color: crate::theme::Rgba, radius: f32) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| (),
+        move |row, _, window, _| {
+            let mut clip = window.content_mask().bounds;
+            clip.origin.y += px(1.);
+            clip.size.height -= px(2.);
+            let (shown, corners) = wash_shape(row, clip, px(radius));
+            if shown.size.height > px(0.) {
+                window.paint_quad(gpui::fill(shown, c(color)).corner_radii(corners));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// The part of `row` inside `clip`, and the radii of its corners: `radius` where the part
+/// ends at the top or the bottom of `clip`.
+fn wash_shape(
+    row: Bounds<Pixels>,
+    clip: Bounds<Pixels>,
+    radius: Pixels,
+) -> (Bounds<Pixels>, Corners<Pixels>) {
+    let shown = row.intersect(&clip);
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.5);
+    let round = |at_end: bool| if at_end { radius } else { px(0.) };
+    let top = round(near(shown.top(), clip.top()));
+    let bottom = round(near(shown.bottom(), clip.bottom()));
+    let corners = Corners {
+        top_left: top,
+        top_right: top,
+        bottom_right: bottom,
+        bottom_left: bottom,
+    };
+    (shown, corners)
+}
 
 /// A screen title.
 pub fn display(t: &Theme, text: &str) -> Div {

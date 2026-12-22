@@ -21,6 +21,7 @@ const SHEET_TOP: f32 = 32.0;
 const SHEET_BOTTOM: f32 = 24.0;
 const SIDE: f32 = 170.0;
 const TOC_HEIGHT: f32 = 392.0;
+const TOC_RADIUS: f32 = 10.0;
 
 pub(crate) struct MergeSheet {
     pub form: MergeForm,
@@ -538,7 +539,6 @@ impl LibraryWindow {
                         SIDE,
                         false,
                         &self.covers,
-                        cx,
                     ))
                     .when(book.cover.is_none(), |d| {
                         d.child(ui::blank_cover_words(t, SIDE, &book.title, ""))
@@ -643,7 +643,6 @@ impl LibraryWindow {
                         28.,
                         true,
                         &self.covers,
-                        cx,
                     )))
                     .child(
                         div()
@@ -886,7 +885,7 @@ impl LibraryWindow {
             .flex_col()
             .max_h(px(TOC_HEIGHT))
             .overflow_y_scroll()
-            .rounded(px(10.))
+            .rounded(px(TOC_RADIUS))
             .border_1()
             .border_color(c(colors.line));
         for (n, row) in form.rows().into_iter().enumerate() {
@@ -987,7 +986,10 @@ impl LibraryWindow {
                     .pr(px(12.))
                     .pl(px(8. + 16. * row.depth as f32))
                     .when(n > 0, |d| d.border_t_1().border_color(c(colors.line)))
-                    .when(row.checked, |d| d.bg(c(colors.accent_wash)))
+                    .relative()
+                    .when(row.checked, |d| {
+                        d.child(ui::row_wash(colors.accent_wash, TOC_RADIUS - 1.))
+                    })
                     .child(disclosure)
                     .child(check)
                     .child(body)

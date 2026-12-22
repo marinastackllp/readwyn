@@ -344,7 +344,6 @@ pub struct Theme {
     pub text: Type,
     pub shape: Shape,
     pub cover_shadow: &'static [Shadow],
-    pub cover_edge: Option<Border>,
     pub sheet_shadow: &'static [Shadow],
     pub sheet_edge: Option<Border>,
     pub popover_shadow: &'static [Shadow],

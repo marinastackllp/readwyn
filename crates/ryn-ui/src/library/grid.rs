@@ -923,7 +923,6 @@ impl LibraryWindow {
             .flex_col()
             .min_w_0()
             .cursor_pointer()
-            .when(away, |d| d.opacity(0.4))
             .when(picked, |d| {
                 d.child(
                     div()
@@ -973,9 +972,7 @@ impl LibraryWindow {
                         t,
                         row.thumb_path.as_ref(),
                         width,
-                        false,
                         &self.covers,
-                        cx,
                         &row.title,
                         &author,
                     ))
@@ -1035,6 +1032,8 @@ impl LibraryWindow {
                     .child(author),
             )
             .when(picked, |d| d.child(pick_badge(t)))
+            // The last child: the wash lies over the whole tile (`.tile.away`).
+            .when(away, |d| d.child(ui::away_wash(t)))
     }
 
     /// The header of the table (`.tbl th`): the sorted column is `ink`, 600, with its

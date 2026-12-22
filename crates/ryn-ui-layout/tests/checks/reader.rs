@@ -1093,6 +1093,49 @@ fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
     assert_eq!(text, Some(Some(true)), "the speaking line shows");
 }
 
+/// An entry without a pronunciation (a phrase) has its speak button on the line of the
+/// headword, 6 px after it (`ReaderLookup.dc.html`). The button stood under the headword and
+/// touched it (2026-12-22). A headword as wide as the popover keeps the button inside it.
+#[test]
+fn the_speak_button_of_a_phrase_follows_the_headword_on_its_line() {
+    for (headword, long) in [
+        ("give up", false),
+        (
+            "as sure as eggs is eggs and as sure as the sun rises in the east",
+            true,
+        ),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (book, chapter) = book("Middlemarch");
+        let mut fake = middlemarch();
+        let mut found = lookup("macOS Dictionary", vec!["macOS Dictionary".into()]);
+        let entry = found.readings[0].entry.as_mut().unwrap();
+        entry.headword = headword.into();
+        entry.pronunciation = None;
+        fake.lookup = Some(found);
+        let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+        update_reader(&view, vcx, |r, _, cx| r.look_up_at(1, cx));
+        update_reader(&view, vcx, |r, _, cx| {
+            r.model.marks.lookup.as_mut().unwrap().speaking = true;
+            cx.notify();
+        });
+        let card = bounds(vcx, "lookup-card");
+        let word = bounds(vcx, "lookup-word");
+        let say = bounds(vcx, "lookup-say");
+        let speaking = bounds(vcx, "lookup-speaking");
+        assert_eq!(f(say.left() - word.right()), 6., "{word:?} {say:?}");
+        let middle = f(say.center().y - word.center().y);
+        assert!(middle.abs() <= 1., "{word:?} {say:?}");
+        assert!(say.right() <= card.right() - px(18.), "{say:?} in {card:?}");
+        assert!(speaking.right() <= card.right(), "{speaking:?} in {card:?}");
+        if long {
+            assert!(f(word.size.height) > 30., "a long headword wraps: {word:?}");
+        } else {
+            assert_eq!(f(speaking.left() - say.right()), 6., "{say:?} {speaking:?}");
+        }
+    }
+}
+
 fn book_of_chapters(chapter: &RenderChapter, count: usize) -> ReaderBook {
     let mut book = reader_book("Middlemarch", chapter, 3);
     book.chapters = (0..count).map(|i| format!("c{i}.xhtml")).collect();

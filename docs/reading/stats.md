@@ -101,7 +101,7 @@ The card "Breather and shelf" goes back through the covers of the year.
 
 ### The pictures of the covers
 
-- `ui::scaled_cover` and its loader (`crates/ryn-ui/src/ui/cover.rs`) give the pictures of the covers of the story.
+- `ui::scaled_cover` (`crates/ryn-ui/src/ui/cover.rs`, `crates/ryn-ui/src/picture.rs`) gives the pictures of the covers of the story.
 
 ### The image
 

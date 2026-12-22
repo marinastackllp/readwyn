@@ -12,6 +12,7 @@ use ryn_api::BookRow;
 use ryn_text::text;
 
 use super::screen::{BookLayout, book_layout};
+use crate::images::RecentImages;
 use crate::ui::{skeleton, skeleton_rounded};
 use crate::window::prelude::*;
 
@@ -68,7 +69,7 @@ impl LibraryWindow {
                     t,
                     &row,
                     cover_width,
-                    self.cover_cache(row.id, cx),
+                    &self.cover_cache(row.id, cx),
                 )),
                 book_head(t, &row).child(self.render_authors(t, &row, cx)),
             ),
@@ -166,14 +167,14 @@ pub(super) fn book_cover(
     t: &Theme,
     row: &BookRow,
     cover_width: f32,
-    cache: Entity<gpui::RetainAllImageCache>,
+    cache: &Entity<RecentImages>,
 ) -> AnyElement {
     let author = ryn_text::join_list(&row.authors);
     let picture = ryn_view::covers::picture(row);
     let cover = div()
         .debug_selector(|| "book-cover".into())
         .relative()
-        .child(ui::cover(t, picture, cover_width, false))
+        .child(ui::cover_in(t, picture, cover_width, false, cache))
         // The words of a blank cover are hidden from a screen reader: the page says the
         // title and the authors. Otherwise flat review reads the title twice and joins
         // the author to the sidebar (`docs/ui/accessibility.md`, "The robots").
@@ -183,21 +184,17 @@ pub(super) fn book_cover(
     // The cover is cached for this book only, so it goes when the screen shows another
     // book. GPUI's app-wide image cache keeps every image for good. The loading page and the
     // loaded page share the cache: the cover does not load again when the detail comes.
-    gpui::image_cache(cache).child(cover).into_any_element()
+    cover.into_any_element()
 }
 
 impl LibraryWindow {
     /// The image cache of the cover of `book` (`BookScreen::cover_cache`). The cache of
     /// the cover of another book goes, and its image with it.
-    pub(super) fn cover_cache(
-        &mut self,
-        book: BookId,
-        cx: &mut App,
-    ) -> Entity<gpui::RetainAllImageCache> {
+    pub(super) fn cover_cache(&mut self, book: BookId, cx: &mut App) -> Entity<RecentImages> {
         match &self.book.cover_cache {
             Some((shown, cache)) if *shown == book => cache.clone(),
             _ => {
-                let cache = gpui::RetainAllImageCache::new(cx);
+                let cache = RecentImages::with_keep(cx, 1);
                 self.book.cover_cache = Some((book, cache.clone()));
                 cache
             }

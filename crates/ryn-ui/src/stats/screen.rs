@@ -865,7 +865,6 @@ impl LibraryWindow {
                                 tile,
                                 false,
                                 &self.covers,
-                                cx,
                             ))
                             .when(book.row.thumb_path.is_none(), |d| {
                                 d.child(ui::blank_cover_words(t, tile, &book.row.title, &author))
