@@ -38,20 +38,12 @@ fn each_book_and_each_file_of_the_package_is_in_the_repository() {
 }
 
 #[test]
-fn the_vms_of_the_seats_are_the_four_slots_of_the_pool() {
+fn the_vms_of_the_seats_are_the_two_slots_of_the_pool() {
     // A seat takes a VM of the pool `readwyn-strangers`; it never makes a VM.
-    assert_eq!(
-        slots(),
-        [
-            "readwyn-stranger-1",
-            "readwyn-stranger-2",
-            "readwyn-stranger-3",
-            "readwyn-stranger-4"
-        ]
-    );
-    assert!(pool_slot("readwyn-stranger-4").is_ok());
+    assert_eq!(slots(), ["readwyn-stranger-1", "readwyn-stranger-2"]);
+    assert!(pool_slot("readwyn-stranger-2").is_ok());
     for other in [
-        "readwyn-stranger-5",
+        "readwyn-stranger-3",
         "readwyn-stranger-r1-first-1",
         "readwyn-linux-desktop",
         "",
@@ -115,6 +107,7 @@ fn the_process_loads_no_memory_no_user_settings_and_no_other_server() {
     let joined = args.join(" ");
     for needed in [
         "-p",
+        "--model claude-opus-5-6",
         "--agent stranger",
         "--agents /d/agents.json",
         "--setting-sources project",
@@ -256,7 +249,7 @@ fn two_running_strangers_never_share_a_holder() {
         holder_for("r2-b", &taken(&[Some(""), None, None, None])),
         Some(1)
     );
-    // Four running strangers hold all four holders: a fifth waits for a free.
+    // The running strangers hold each holder: one more waits for a free.
     assert_eq!(
         holder_for(
             "r2-e",
@@ -282,9 +275,7 @@ fn a_code_reserves_a_holder_until_its_free() {
     unreserve(&repo, "seat-1", "r2-a");
     assert_eq!(reserved_holder(&repo, "r2-a"), None);
     assert_eq!(reserve(&repo, "r2-c").unwrap(), "seat-1");
-    assert_eq!(reserve(&repo, "r2-d").unwrap(), "seat-3");
-    assert_eq!(reserve(&repo, "r2-e").unwrap(), "seat-4");
-    assert!(reserve(&repo, "r2-f").is_err());
+    assert!(reserve(&repo, "r2-d").is_err());
     // The holders are folders of `.strangers/holders/`, which git ignores.
     assert_eq!(
         holder_dir(&repo, "seat-2"),
@@ -296,10 +287,10 @@ fn a_code_reserves_a_holder_until_its_free() {
 #[test]
 fn without_the_lease_tool_a_holder_uses_the_slot_of_its_number() {
     assert_eq!(
-        unleased_slot("seat-3").as_deref(),
-        Some("readwyn-stranger-3")
+        unleased_slot("seat-2").as_deref(),
+        Some("readwyn-stranger-2")
     );
-    assert_eq!(unleased_slot("seat-5"), None);
+    assert_eq!(unleased_slot("seat-3"), None);
     assert_eq!(unleased_slot("other"), None);
 }
 
@@ -427,11 +418,11 @@ fn a_free_stops_the_vm_and_deletes_the_clones_but_never_the_vm() {
 fn the_image_of_a_slot_replaces_its_snapshot_clean() {
     let incus = Incus::named("remote-a");
     assert_eq!(
-        snapshot_words(&incus, "readwyn-stranger-4"),
+        snapshot_words(&incus, "readwyn-stranger-2"),
         [
             "snapshot",
             "create",
-            "remote-a:readwyn-stranger-4",
+            "remote-a:readwyn-stranger-2",
             "clean",
             "--reuse"
         ]
