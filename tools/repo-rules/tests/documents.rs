@@ -1096,6 +1096,60 @@ fn each_image_of_the_site_has_its_size() {
     );
 }
 
+/// The page of the landing page that reads itself aloud marks each word at its measured time in
+/// the recording. Without a time for each word, the marks run up to 0.8 s away from the voice.
+#[test]
+fn each_word_of_the_narration_has_its_time() {
+    let Some(root) = root() else { return };
+    let data: toml::Table = read(&root, "site/data/narration.toml")
+        .parse()
+        .expect("narration.toml");
+    let page = data["paragraphs"]
+        .as_array()
+        .expect("paragraphs")
+        .iter()
+        .filter_map(|p| p.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut spoken = Vec::new();
+    let mut last = 0.0;
+    for sentence in data["sentence"].as_array().expect("sentences") {
+        let text = sentence["text"].as_str().expect("text");
+        let time = |key: &str| sentence[key].as_float().expect("a time");
+        let words: Vec<f64> = sentence["words"]
+            .as_array()
+            .expect("words")
+            .iter()
+            .filter_map(|w| w.as_float())
+            .collect();
+        assert_eq!(
+            words.len(),
+            text.split_whitespace().count(),
+            "site/data/narration.toml gives the start of each word: {text}"
+        );
+        assert!(
+            time("start") >= last,
+            "the sentences follow each other: {text}"
+        );
+        last = time("start");
+        for start in words {
+            assert!(
+                start >= last && start < time("end"),
+                "the words follow each other inside their sentence, but one starts at {start}: \
+                 {text}"
+            );
+            last = start;
+        }
+        last = time("end");
+        spoken.push(text);
+    }
+    assert_eq!(
+        spoken.join(" "),
+        page,
+        "the voice reads the text of the page"
+    );
+}
+
 /// The components of the site that have no call yet. Each one is an open fault: its repair
 /// removes the component and its name from this list. Never add a name.
 const UNCALLED_COMPONENTS: [&str; 1] = ["live_add"];

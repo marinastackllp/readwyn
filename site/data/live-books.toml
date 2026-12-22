@@ -4,6 +4,15 @@
 # `bar` is the reading state under the cover: a percent, "read", "next", "dnf", or "none".
 
 [[books]]
+t = "Silas Marner"
+a = "George Eliot"
+p = 2
+bg = "#2c4152"
+fg = "#f0b94a"
+bar = "64"
+dev = true
+
+[[books]]
 t = "Middlemarch"
 a = "George Eliot"
 p = 1

@@ -1,217 +1,140 @@
 {% extends "base.html" %}
-{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Geist-Bold,Literata-Regular,Literata-Medium,Literata-SemiBold,Literata-Italic" />}}{% endblock fonts %}
-{#- The landing page: why Readwyn is the place for your books, told as one story. The details of
-    each feature are on /features/ (features.html). The layout and the motion are in
-    site/static/css/story.css and site/static/js/story.js. -#}
+{% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Literata-Regular,Literata-Medium,Literata-SemiBold" />}}{% endblock fonts %}
+{#- The landing page: the app with an e-reader, a page to try, the 3D library, the Notebook, the
+    rest, a shelf, and the download. Each picture of the app is a live screen (live.html), not a
+    capture: a capture has 1280 px and is not sharp on a dense screen. The page does not move with
+    the scroll. Three things answer the visitor: the page of the reader (site/static/js/page.js),
+    and the shelf and the light of the 3D library (site/static/js/home.js). The layout is in
+    site/static/css/home.css. -#}
 {% block head %}{{<head title={section.title} description={section.description} url={current_url} />}}{% endblock head %}
-{% block head_script %}{% set story = true %}{% include "story-motion.html" %}{% endblock head_script %}
 {% block styles %}{{ load_data(path="static/css/quire.css", format="plain") | safe }}
-{{ load_data(path="static/css/story.css", format="plain") | safe }}{% endblock styles %}
-{% block body_class %} class="story-page"{% endblock body_class %}
-{% block skip %}<a class="skip" href="#story">Skip to the story</a>{% endblock skip %}
+{{ load_data(path="static/css/live.css", format="plain") | safe }}
+{{ load_data(path="static/css/home.css", format="plain") | safe }}{% endblock styles %}
+{% block body_class %} class="home"{% endblock body_class %}
+{% block skip %}<a class="skip" href="#page">Skip to the content</a>{% endblock skip %}
 {% block page %}
+{%- set shelf = load_data(path="data/shelf.toml") -%}
+{%- set books = shelf.books -%}
+{%- set first = "Silas Marner" -%}
+{#- The drawings of the covers, 200 x 300, in the ink of the book. -#}
+<svg width="0" height="0" class="defs" aria-hidden="true">
+<symbol id="a-frame" viewBox="0 0 200 300"><path d="M12 12h176v276H12zM18 18h164v264H18z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M100 196l5 7-5 7-5-7z" fill="currentColor"/></symbol>
+<symbol id="a-circle" viewBox="0 0 200 300"><circle cx="100" cy="196" r="62" fill="currentColor"/></symbol>
+<symbol id="a-waves" viewBox="0 0 200 300"><g fill="none" stroke="currentColor" stroke-width="2">{% for y in range(end=9) %}<path d="M-10 {{ 172 + y * 15 }}q15 -13 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0"/>{% endfor %}</g></symbol>
+<symbol id="a-hills" viewBox="0 0 200 300"><circle cx="146" cy="150" r="13" fill="currentColor"/><path d="M0 300v-52l62-84 44 60 30-36 64 72v40z" fill="currentColor"/></symbol>
+<symbol id="a-dots" viewBox="0 0 200 300"><g fill="currentColor">{% for y in range(end=7) %}{% for x in range(end=8) %}<circle cx="{{ 23 + x * 22 }}" cy="{{ 150 + y * 20 }}" r="{{ 7 - y }}"/>{% endfor %}{% endfor %}</g></symbol>
+<symbol id="a-sun" viewBox="0 0 200 300"><circle cx="100" cy="212" r="30" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8">{% for r in range(end=24) %}<path d="M100 172V134" transform="rotate({{ r * 15 }} 100 212)"/>{% endfor %}</g></symbol>
+<symbol id="a-rings" viewBox="0 0 200 300"><g fill="none" stroke="currentColor" stroke-width="1.6">{% for r in range(end=9) %}<circle cx="100" cy="300" r="{{ 16 + r * 17 }}"/>{% endfor %}</g></symbol>
+<symbol id="a-arch" viewBox="0 0 200 300"><g fill="none" stroke="currentColor" stroke-width="13"><path d="M36 300v-70a64 64 0 0 1 128 0v70"/><path d="M62 300v-70a38 38 0 0 1 76 0v70"/><path d="M88 300v-70a12 12 0 0 1 24 0v70"/></g></symbol>
+<symbol id="a-stripes" viewBox="0 0 200 300"><g fill="currentColor">{% for y in range(end=8) %}<path d="M0 {{ 160 + y * 18 }}h200v{{ 2 + y * 2 }}H0z"/>{% endfor %}</g></symbol>
+<symbol id="a-stars" viewBox="0 0 200 300"><g fill="currentColor"><circle cx="28" cy="152" r="3"/><circle cx="74" cy="178" r="2"/><circle cx="120" cy="146" r="2.5"/><circle cx="168" cy="172" r="4"/><circle cx="46" cy="214" r="2.5"/><circle cx="98" cy="226" r="5"/><circle cx="150" cy="218" r="2"/><circle cx="182" cy="244" r="2.5"/><circle cx="22" cy="262" r="4"/><circle cx="70" cy="272" r="2"/><circle cx="128" cy="266" r="3"/><circle cx="164" cy="284" r="2"/></g></symbol>
+</svg>
+
+<div class="top">
 {% set here = "home" %}{% include "story-nav.html" %}
-<main>
-
-<section class="story" id="story" aria-labelledby="title" data-story>
-<div class="story-hero hero-copy">
-<p class="eyebrow rise" style="--i: 0">Ebook library <span aria-hidden="true">·</span> Reader <span aria-hidden="true">·</span> E-reader sync</p>
-<h1 id="title" class="display"><span class="line"><span class="rise" style="--i: 1">Every book</span> <span class="rise" style="--i: 2">you own,</span></span> <span class="line"><span class="rise" style="--i: 3">in one</span> <em class="rise" style="--i: 4">beautiful app.</em></span></h1>
-<p class="hero-lede rise" style="--i: 5">Your library, your reader, and your e-reader, together. No account. Your books stay on your computer.</p>
-<div class="hero-actions rise" style="--i: 6">
-<a class="cta cta-primary" href="/download/">Download Readwyn</a>
-<a class="cta" href="#how">See how it works <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10m0 0L3 8m4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-</div>
-<p class="hero-plat rise" style="--i: 7"><a href="{{ config.extra.github }}">Open source</a>, for Mac, Windows, and Linux</p>
-</div>
-<div class="story-track" id="how" data-track>
-<div class="story-stage">
-<div class="story-dark" aria-hidden="true"></div>
-{{<flow_story />}}
-
-<div class="story-index" data-index>
-<article class="step" aria-labelledby="s1-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">01</span> Add</p>
-<h2 id="s1-h" class="display-2"><span class="ln">Drop them in.</span><span class="ln"><em>All 1,206.</em></span></h2>
-<div class="step-body">
-<p>EPUB, MOBI, AZW3, PDF, and comics. Readwyn files each one as it lands.</p>
-<a class="step-more" href="/features/#formats">Every format</a>
-</div>
-</div>
-</article>
-<article class="step" aria-labelledby="s2-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">02</span> Find</p>
-<h2 id="s2-h" class="display-2"><span class="ln">Type four letters.</span><span class="ln"><em>There it is.</em></span></h2>
-<div class="step-body">
-<p>Titles, authors, and series, as you type.</p>
-<a class="step-more" href="/features/#library">Browse and filter</a>
-</div>
-</div>
-</article>
-<article class="step" aria-labelledby="s3-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">03</span> Read</p>
-<h2 id="s3-h" class="display-2"><span class="ln">Pages,</span><span class="ln"><em>not a web page.</em></span></h2>
-<div class="step-body">
-<p>Two pages side by side, with running heads, page numbers, and real hyphenation.</p>
-<a class="step-more" href="/features/#reader">The reader</a>
-</div>
-</div>
-</article>
-<article class="step" aria-labelledby="s4-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">04</span> Mark</p>
-<h2 id="s4-h" class="display-2"><span class="ln">Underline it</span><span class="ln"><em>like paper.</em></span></h2>
-<div class="step-body">
-<p>Four colours and notes, in one Notebook, with your e-reader’s highlights beside them.</p>
-<a class="step-more" href="/features/#highlights">Highlights and notes</a>
-</div>
-</div>
-</article>
-<article class="step step-dark" aria-labelledby="s5-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">05</span> Listen</p>
-<h2 id="s5-h" class="display-2"><span class="ln">Close your eyes.</span><span class="ln"><em>It keeps reading.</em></span></h2>
-<div class="step-body">
-<p>A natural voice that runs on your computer. It marks each word and turns the page.</p>
-{#- Listen: the voice natural-heart of ryn-tts reads site/static/listen/middlemarch-xx.opus
-    (or .m4a), made with crates/ryn-tts/examples/narrate.rs. site/data/narration.toml gives the
-    time of each sentence. live.js marks the word of the voice as word_at of the app marks it:
-    the share of the letters of each word in its sentence. -#}
-{%- set nar = load_data(path="data/narration.toml") -%}<button class="listen-btn" type="button" data-listen hidden data-opus="{{ get_url(path="listen/middlemarch-xx.opus") }}" data-m4a="{{ get_url(path="listen/middlemarch-xx.m4a") }}" data-times="{{ nar.sentence | json_encode() }}"><span class="lb-ic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg></span><span data-lbl>Listen to this page</span></button>
-<a class="step-more" href="/features/#listen">Listen and accessibility</a>
-</div>
-</div>
-</article>
-<article class="step" aria-labelledby="s6-h">
-<div class="step-text">
-<p class="step-k"><span class="tn">06</span> Sync</p>
-<h2 id="s6-h" class="display-2"><span class="ln">Your Kobo,</span><span class="ln"><em>finally in on it.</em></span></h2>
-<div class="step-body">
-<p>Books go over. Highlights and progress come back. You approve each change.</p>
-<a class="step-more" href="/features/#kobo">Sync with your e-reader</a>
-</div>
-</div>
-</article>
-</div>
-
-<div class="stage-cap" data-cap><span class="cap-k" aria-hidden="true" data-capk></span><span class="cap-h" aria-hidden="true" data-caph></span><span class="cap-x" data-capx></span></div>
-<ol class="story-rail" aria-hidden="true"><li>01</li><li>02</li><li>03</li><li>04</li><li>05</li><li>06</li></ol>
-</div>
+<section class="hero" aria-labelledby="title">
+<h1 id="title"><span>One app for</span> <span>all your ebooks.</span></h1>
+<div class="hero-side">
+<p>Keep them in one library, read them, and sync them with your Kobo or Kindle.</p>
+<p class="acts"><a class="btn-main" href="/download/">Download Readwyn</a> <span><a href="{{ config.extra.github }}">Open source</a>, for Mac, Windows, and Linux</span></p>
 </div>
 </section>
+{%- set nar = load_data(path="data/narration.toml") -%}
+<div class="stage" role="img" aria-label="Readwyn: a library window full of ebooks, with an e-reader in front that shows the same book">
+{{<live_library w={1200} h={560} n={14} />}}
+<div class="ereader" aria-hidden="true"><div class="scr"><p class="dh">Silas Marner</p><p>{{ nar.paragraphs[1] | split(pat=": a hand") | first }}: a hand is put into theirs, which leads them forth gently</p><p class="df"><span>Chapter XIV</span><span>64%</span></p></div></div>
+</div>
+</div>
 
-<section class="walk-sec" aria-labelledby="walk-h" data-walk>
-<div class="walk-stick">
-{{<library_still cls="walk-v" label="A book room of the 3D library: a wall of shelves full of books under a high window, a plant, and a reading desk" />}}
-<div class="walk-shade" aria-hidden="true"></div>
-<ol class="walk-caps" aria-hidden="true">
-<li data-at="0.02,0.31">10,000 books.<br><em>Nine rooms.</em></li>
-<li data-at="0.34,0.66">Shelved by genre,<br><em>then by author.</em></li>
-<li data-at="0.7,1.1">Every spine is<br><em>a book you own.</em></li>
+<main id="page">
+<section class="sec" aria-labelledby="read-h">
+<header class="hd">
+<h2 id="read-h">Try a page of Silas Marner.</h2>
+<ol class="todo">
+<li><b>Select</b> some words, and pick a colour.</li>
+<li><b>Click</b> a highlight to change it or to add a note.</li>
+<li><b>Listen</b> to the page in a natural voice.</li>
 </ol>
-<div class="walk-text">
-<p class="eyebrow">3D library</p>
-<h2 id="walk-h">Walk through your <em>library.</em></h2>
-<p>Your own books, on the shelves. On macOS and Linux.</p>
-<a class="step-more" href="/features/#library3d">The 3D library</a>
-</div>
-<p class="walk-note">Rendered by Readwyn’s own 3D library.</p>
-</div>
-</section>
-
-<section class="bento-wrap" aria-labelledby="more-h">
-<header class="sec-head rv">
-<p class="eyebrow">And everything around it</p>
-<h2 id="more-h" class="display-2">Made for <em>every reader.</em></h2>
 </header>
-<div class="bento">
-<a class="bx bx-wide rv" data-par href="/features/#stats" style="--i: 0">
-<span class="bx-k">Reading stats</span>
-<span class="bx-h">See how you read.</span>
-<span class="bx-p">Time, books, streaks, and speed.</span>
-<span class="bx-img bx-live">{{<live_stats w={900} h={560} lp="4" />}}</span>
-</a>
-<a class="bx rv" data-par href="/privacy/" style="--i: 1">
-<span class="bx-k">Private</span>
-<span class="bx-h">No account. No tracking.</span>
-<span class="bx-p">Your libraries stay on your computer.</span>
-<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="10" y="21" width="28" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 21v-5a8 8 0 0 1 16 0v5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>
-</a>
-<a class="bx rv" data-par href="/features/#comics" style="--i: 2">
-<span class="bx-k">Comics and manga</span>
-<span class="bx-h">Same library, every panel.</span>
-<span class="bx-p">CBZ, CB7, and CBT. Manga reads right to left.</span>
-<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="6" y="8" width="36" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 24h18M24 8v32M24 20h18" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span>
-</a>
-<a class="bx rv" data-par href="/features/#lookup" style="--i: 3">
-<span class="bx-k">Look up</span>
-<span class="bx-h">Every word, offline.</span>
-<span class="bx-p">Press and hold a word for its meaning.</span>
-<span class="bx-glyph serif" aria-hidden="true">Aa</span>
-</a>
-<a class="bx rv" data-par href="/features/#devices" style="--i: 4">
-<span class="bx-k">Everywhere</span>
-<span class="bx-h">Every computer you own.</span>
-<span class="bx-p">Mac, Windows, Linux, and your NAS.</span>
-<span class="bx-glyph" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48"><rect x="5" y="10" width="28" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 36h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><rect x="31" y="18" width="13" height="22" rx="2.5" fill="var(--bx-bg)" stroke="currentColor" stroke-width="2.4"/></svg></span>
-</a>
-{#- The licence and the build command are the ones of README.md. -#}
-<a class="bx bx-code rv" data-par href="{{ config.extra.github }}" style="--i: 5">
-<span class="bx-k">Open source</span>
-<span class="bx-h">The code is open.</span>
-<span class="bx-p">Readwyn is under the GPL-3.0. Read the code, change it, and share your own version.</span>
-<span class="bx-gh"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>View on GitHub</span>
-<span class="bx-term" aria-hidden="true"><span><i>$</i> git clone https://github.com/marinastackllp/readwyn</span><span><i>$</i> cd readwyn</span><span><i>$</i> cargo build -p ryn-app</span></span>
-</a>
+{#- The page of the reader, which page.js makes work as in the app: the boards ReaderSelect,
+    Reader, ReaderNotePopover, ReaderNote, and ReaderListening of design/quire/. It has its
+    true size, not the scale of a live screen, because the visitor selects its text. -#}
+{%- set nar = load_data(path="data/narration.toml") -%}
+<div class="qz try" data-page data-line="and the hand may be a little child’s." data-opus="{{ get_url(path="listen/silas-marner-xiv.opus") }}" data-m4a="{{ get_url(path="listen/silas-marner-xiv.m4a") }}" data-times="{{ nar.sentence | json_encode() }}">
+<div class="rd-win auto">
+<div class="rtb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="bk-ttl">Silas Marner</span><div class="ttl"><span class="sm muted">Chapter XIV</span></div><span class="grow"></span><button type="button" class="btn btn-primary" data-listen aria-pressed="false" hidden>{{<ic n="listen" />}}Listen</button></div>
+<div class="spread">
+<section class="page" aria-label="Page 128"><div class="run">Silas Marner</div><div class="prose"><p class="carry" data-p>{{ nar.paragraphs[0] }}</p></div><div class="folio">128</div></section>
+<section class="page" aria-label="Page 129"><div class="run">Chapter XIV</div><div class="prose"><p data-p>{{ nar.paragraphs[1] }}</p><p class="guide" data-guide aria-live="polite" hidden></p></div><div class="folio">129</div></section>
+</div>
+<div class="plr-at" data-player hidden><div class="plr" role="toolbar" aria-label="Listening"><button type="button" class="btn btn-plain btn-ic" data-prev aria-label="Previous sentence" title="Previous sentence">{{<ic n="prev" />}}</button><button type="button" class="btn btn-primary btn-ic pp" data-pp aria-label="Pause">{{<ic n="pause" />}}</button><button type="button" class="btn btn-plain btn-ic" data-next aria-label="Next sentence" title="Next sentence">{{<ic n="next" />}}</button><span class="vsep"></span><button type="button" class="chip tnum spd" data-speed aria-label="Speed: 1×" title="Speed">1×</button><span class="chip vo">Heart · Natural</span><span class="vsep"></span><span class="left">Under 1 min left in chapter</span></div></div>
+<div class="rfoot"><div class="track" aria-hidden="true"><i style="width: 64%"></i><span class="thumb" style="left: 64%"></span></div><div class="ln"><span>p. 128 of 200</span><span class="grow"></span><span class="pc">64%</span><span class="grow"></span><span data-foot>Last page in chapter</span></div></div>
+</div>
+{#- The icons of the popovers, for page.js. -#}
+<template data-icon="play"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.2v9.6L13 8z"/></svg></template>
+<template data-icon="pause">{{<ic n="pause" />}}</template>
+<template data-icon="hear">{{<ic n="listen" />}}</template>
+<template data-icon="mark">{{<ic n="note" />}}</template>
+<template data-icon="said"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 13.5V11H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg></template>
+<template data-icon="copy"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></template>
+<template data-icon="delete"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11"/><path d="M6 4.5V3c0-.3.2-.5.5-.5h3c.3 0 .5.2.5.5v1.5"/><path d="M3.8 4.5l.7 8.6c0 .5.4.9.9.9h5.2c.5 0 .9-.4.9-.9l.7-8.6"/></svg></template>
 </div>
 </section>
 
-<section class="marquee" aria-label="Formats and devices">
-<div class="mq-track">
-<ul class="mq-list"><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CB7</li><li>CBT</li><li>Kobo</li><li>Kindle</li><li>Tolino</li><li>Goodreads</li><li>KOReader</li><li>Thorium</li></ul>
-<ul class="mq-list" aria-hidden="true"><li>EPUB</li><li>MOBI</li><li>AZW3</li><li>PDF</li><li>CBZ</li><li>CB7</li><li>CBT</li><li>Kobo</li><li>Kindle</li><li>Tolino</li><li>Goodreads</li><li>KOReader</li><li>Thorium</li></ul>
+<section class="sec room" aria-labelledby="room-h">
+<header class="hd">
+<h2 id="room-h">Walk through your library.</h2>
+<p>Your own books, on the shelves of a 3D library, by genre and then by author. On macOS and Linux. <a href="/features/#library3d">The 3D library</a></p>
+</header>
+<div class="view" data-room>
+{%- for t in ["day", "dusk"] %}
+<img class="r-{{ t }}" src="{{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }}" srcset="{{ get_url(path="walk/room-" ~ t ~ "-1600.webp", cachebust=true) }} 1600w, {{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }} 2400w" sizes="100vw" width="2400" height="1500" loading="lazy" alt="{% if t == "day" %}A book room of the 3D library of Readwyn: tall shelves full of books under a high window, a plant, and a reading desk{% endif %}">
+{%- endfor %}
+<button type="button" class="lamp" role="switch" aria-checked="false" data-lamp hidden><i></i>Evening</button>
 </div>
 </section>
 
-<section class="switch rv" aria-labelledby="switch-h">
-<p class="eyebrow">Switching</p>
-<h2 id="switch-h">Coming from calibre?</h2>
-<p>Bring your library over in one step. Your calibre folder stays as it was.</p>
-<a class="step-more" href="/features/#calibre">How the import works</a>
+<section class="sec sunny" aria-labelledby="sync-h">
+<header class="hd">
+<h2 id="sync-h">Your <span class="nb">e-reader</span> highlights come back to you.</h2>
+<p>Books go over. Highlights and progress come back. Before a sync changes anything, you see each change. <a href="/features/#kobo">Sync with your e-reader</a> <a href="/e-readers/">Supported e-readers</a></p>
+</header>
+<div class="stage" role="img" aria-label="The same sentence of Silas Marner, highlighted on an e-reader, and in the Notebook of Readwyn with its colour and its note">
+{{<live_notebook w={1200} h={640} theme="light" />}}
+<div class="ereader" aria-hidden="true"><div class="scr"><p class="dh">Silas Marner</p><p>We see no white-winged angels now. But yet men are led away from threatening destruction: <mark>a hand is put into theirs, which leads them forth gently towards a calm and bright land,</mark> so that they look no more backward; and the hand may be a little child’s.</p><p class="df"><span>Chapter XIV</span><span>64%</span></p></div></div>
+</div>
 </section>
 
-<section class="finale" aria-labelledby="finale-h">
-{%- set data = load_data(path="data/live-books.toml") -%}
-<div class="fin-cloud qz" data-par aria-hidden="true">
-{%- set b = data.books[0] -%}<div class="fc" style="--x: -44; --y: -30; --r: -12; --z: 1.0; --i: 0">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[1] -%}<div class="fc" style="--x: 42; --y: -34; --r: 9; --z: 0.9; --i: 1">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[2] -%}<div class="fc" style="--x: -48; --y: 18; --r: 7; --z: 0.85; --i: 2">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[3] -%}<div class="fc" style="--x: 46; --y: 22; --r: -8; --z: 1.05; --i: 3">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[4] -%}<div class="fc" style="--x: -30; --y: -46; --r: 4; --z: 0.7; --i: 4">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[5] -%}<div class="fc" style="--x: 30; --y: 46; --r: -5; --z: 0.75; --i: 5">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[7] -%}<div class="fc" style="--x: -20; --y: 40; --r: -14; --z: 0.8; --i: 6">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[8] -%}<div class="fc" style="--x: 20; --y: -48; --r: 12; --z: 0.7; --i: 7">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[9] -%}<div class="fc" style="--x: -56; --y: -6; --r: -4; --z: 0.65; --i: 8">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[10] -%}<div class="fc" style="--x: 56; --y: -4; --r: 5; --z: 0.7; --i: 9">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[11] -%}<div class="fc" style="--x: -36; --y: 52; --r: 10; --z: 0.6; --i: 10">{{<cv_cover b={b} />}}</div>
-{%- set b = data.books[13] -%}<div class="fc" style="--x: 38; --y: -14; --r: -10; --z: 0.6; --i: 11">{{<cv_cover b={b} />}}</div>
-</div>
-<h2 id="finale-h" class="display rv">Bring your books <em>home.</em></h2>
-<div class="hero-actions rv" style="--i: 1">
-<a class="cta cta-primary" href="/download/">Download Readwyn</a>
-<a class="cta" href="/features/">Explore every feature</a>
-</div>
-<p class="hero-plat rv" style="--i: 2"><a href="{{ config.extra.github }}">Open source</a>, for Mac, Windows, and Linux</p>
+<section class="sec rest" aria-labelledby="rest-h">
+<h2 id="rest-h">And the rest of it.</h2>
+<ul>
+<li><a href="/features/#calibre"><b>Coming from calibre</b><span>Bring your library over in one step. Your calibre folder stays as it was.</span></a></li>
+<li><a href="/features/#formats"><b>Formats</b><span>EPUB, MOBI, AZW3, PDF, and comics.</span></a></li>
+<li><a href="/features/#stats"><b>Reading stats</b><span>Time, books, streaks, and speed.</span></a></li>
+<li><a href="/features/#comics"><b>Comics and manga</b><span>CBZ, CB7, and CBT. Manga reads right to left.</span></a></li>
+<li><a href="/features/#lookup"><b>Dictionaries</b><span>Press and hold a word for its meaning, offline.</span></a></li>
+<li><a href="/features/#listen"><b>Listen</b><span>A natural voice that runs on your computer.</span></a></li>
+<li><a href="/features/#devices"><b>Other computers</b><span>Mac, Windows, Linux, and your NAS.</span></a></li>
+<li><a href="/privacy/"><b>Privacy</b><span>No account. No tracking.</span></a></li>
+<li><a href="{{ config.extra.github }}"><b>Source code</b><span>Under the GPL-3.0. Read it, change it, share your own version.</span></a></li>
+</ul>
 </section>
 
+{% for b in books %}{% if b.t == first %}<div class="line" aria-live="polite"><div><p data-line-out>{{ b.line }}</p></div><p class="by"><span data-by-out>{{ b.t }}, {{ b.a }}</span><span class="hint" data-hint hidden>Pick a book to read its first line.</span></p></div>{% endif %}{% endfor %}
+<div class="shelf" role="radiogroup" aria-label="Pick a book from the shelf" data-shelf>
+<div class="row">
+{%- for b in books %}
+<button type="button" class="bk s-{{ b.s }}" role="radio" aria-checked="{% if b.t == first %}true{% else %}false{% endif %}" tabindex="{% if b.t == first %}0{% else %}-1{% endif %}" aria-label="{{ b.t }}, {{ b.a }}" data-line="{{ b.line }}" data-t="{{ b.t }}" data-a="{{ b.a }}" style="--w:{{ b.w }};--h:{{ b.h }};--b:{{ b.bg }};--f:{{ b.fg }}"><span class="bk-s"><span class="bk-st">{{ b.t }}</span><i></i></span><span class="bk-c"><svg aria-hidden="true"><use href="#a-{{ b.art }}"/></svg><span class="bk-ct">{{ b.t }}</span><span class="bk-ca">{{ b.a }}</span></span></button>
+{%- endfor %}
+</div>
+</div>
+<section class="ribbon" aria-labelledby="end-h">
+<h2 id="end-h">Bring your books home.</h2>
+<p class="end-acts"><a class="btn-main" href="/download/">Download Readwyn</a> <a class="btn-line" href="{{ config.extra.github }}"><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>View on GitHub</a></p>
+<p>Open source under the GPL-3.0, for Mac, Windows, and Linux</p>
+</section>
 </main>
 {% include "story-foot.html" %}
-{#- The scripts are files, loaded with defer, not in the page: in the page they make the HTML
-    larger, and the simulated slow 4G network of Lighthouse gives the first paint only after
-    the whole HTML (docs/website/site.md, "Performance"). #}
-<script src="{{ get_url(path="js/live.js", cachebust=true) }}" defer></script>
-<script src="{{ get_url(path="js/story.js", cachebust=true) }}" defer></script>
+<script src="{{ get_url(path="js/home.js", cachebust=true) }}" defer></script>
+<script src="{{ get_url(path="js/page.js", cachebust=true) }}" defer></script>
 {% endblock page %}

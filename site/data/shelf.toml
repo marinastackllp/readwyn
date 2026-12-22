@@ -1,0 +1,337 @@
+# The books of the shelf at the top of the landing page (site/templates/landing.html). Books in
+# the public domain of the United States only, with the first line of each, checked against the text of Project
+# Gutenberg. A line that ends with … is cut. Every spine and cover
+# is drawn: no picture of a real cover.
+# `w` and `h` are the thickness and the height of the book in shelf units (--u of home.css).
+# `s` is the style of the spine: bands, block, plain, or dot. `art` is the drawing of the cover:
+# frame, circle, waves, hills, dots, sun, rings, arch, stripes, or stars.
+
+[[books]]
+t = "Anna Karenina"
+a = "Leo Tolstoy"
+line = "Happy families are all alike; every unhappy family is unhappy in its own way."
+bg = "#6e1530"
+fg = "#f3cfa8"
+w = 66
+h = 338
+s = "bands"
+art = "arch"
+
+[[books]]
+t = "Emma"
+a = "Jane Austen"
+line = "Emma Woodhouse, handsome, clever, and rich, with a comfortable home and happy disposition, seemed to unite some of the best blessings of existence…"
+bg = "#f3e3cf"
+fg = "#7b3f2a"
+w = 44
+h = 286
+s = "dot"
+art = "dots"
+
+[[books]]
+t = "The War of the Worlds"
+a = "H. G. Wells"
+line = "No one would have believed in the last years of the nineteenth century that this world was being watched…"
+bg = "#17181c"
+fg = "#e8674a"
+w = 42
+h = 322
+s = "plain"
+art = "rings"
+
+[[books]]
+t = "Walden"
+a = "Henry David Thoreau"
+line = "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods…"
+bg = "#2f6b5e"
+fg = "#f5d58a"
+w = 46
+h = 300
+s = "block"
+art = "hills"
+
+[[books]]
+t = "Great Expectations"
+a = "Charles Dickens"
+line = "My father’s family name being Pirrip, and my Christian name Philip, my infant tongue could make of both names nothing longer or more explicit than Pip."
+bg = "#26323f"
+fg = "#e7b85b"
+w = 60
+h = 344
+s = "bands"
+art = "frame"
+
+[[books]]
+t = "Peter Pan"
+a = "J. M. Barrie"
+line = "All children, except one, grow up."
+bg = "#e9c46a"
+fg = "#1f3b47"
+w = 38
+h = 274
+s = "dot"
+art = "stars"
+
+[[books]]
+t = "Dracula"
+a = "Bram Stoker"
+line = "How these papers have been placed in sequence will be made manifest in the reading of them."
+bg = "#121214"
+fg = "#e2465a"
+w = 54
+h = 330
+s = "plain"
+art = "circle"
+
+[[books]]
+t = "The Odyssey"
+a = "Homer"
+line = "Tell me, O Muse, of that ingenious hero who travelled far and wide after he had sacked the famous town of Troy."
+bg = "#c4622d"
+fg = "#fff1dc"
+w = 58
+h = 352
+s = "block"
+art = "waves"
+
+[[books]]
+t = "Mrs. Dalloway"
+a = "Virginia Woolf"
+line = "Mrs. Dalloway said she would buy the flowers herself."
+bg = "#f0b6bc"
+fg = "#5a1f2c"
+w = 38
+h = 292
+s = "plain"
+art = "dots"
+
+[[books]]
+t = "Jane Eyre"
+a = "Charlotte Brontë"
+line = "There was no possibility of taking a walk that day."
+bg = "#5a1f2c"
+fg = "#f4ead8"
+w = 56
+h = 336
+s = "bands"
+art = "circle"
+
+[[books]]
+t = "Treasure Island"
+a = "Robert Louis Stevenson"
+line = "Squire Trelawney, Dr. Livesey, and the rest of these gentlemen having asked me…"
+bg = "#0f5a5e"
+fg = "#f2e6c9"
+w = 44
+h = 308
+s = "dot"
+art = "hills"
+
+[[books]]
+t = "The Time Machine"
+a = "H. G. Wells"
+line = "The Time Traveller (for so it will be convenient to speak of him) was expounding a recondite matter to us."
+bg = "#f1efe8"
+fg = "#1d3b6b"
+w = 38
+h = 280
+s = "block"
+art = "rings"
+
+[[books]]
+t = "Wuthering Heights"
+a = "Emily Brontë"
+line = "1801—I have just returned from a visit to my landlord—the solitary neighbour that I shall be troubled with."
+bg = "#4a5a70"
+fg = "#eef1f5"
+w = 50
+h = 326
+s = "plain"
+art = "stripes"
+
+[[books]]
+t = "A Christmas Carol"
+a = "Charles Dickens"
+line = "Marley was dead: to begin with."
+bg = "#8c2f39"
+fg = "#f6dcc6"
+w = 38
+h = 268
+s = "bands"
+art = "stars"
+
+[[books]]
+t = "Silas Marner"
+a = "George Eliot"
+line = "In the days when the spinning-wheels hummed busily in the farmhouses…"
+bg = "#2c4152"
+fg = "#f0b94a"
+w = 52
+h = 342
+s = "bands"
+art = "circle"
+
+[[books]]
+t = "Middlemarch"
+a = "George Eliot"
+line = "Who that cares much to know the history of man, and how the mysterious mixture behaves…"
+bg = "#1f4d3a"
+fg = "#e2c26e"
+w = 68
+h = 356
+s = "bands"
+art = "frame"
+
+[[books]]
+t = "Moby-Dick"
+a = "Herman Melville"
+line = "Call me Ishmael."
+bg = "#0e3b52"
+fg = "#f2e6c9"
+w = 64
+h = 346
+s = "block"
+art = "waves"
+
+[[books]]
+t = "Kim"
+a = "Rudyard Kipling"
+line = "He sat, in defiance of municipal orders, astride the gun Zam-Zammah on her brick platform opposite the old Ajaib-Gher…"
+bg = "#f0c9a4"
+fg = "#2b3a67"
+w = 40
+h = 290
+s = "dot"
+art = "dots"
+
+[[books]]
+t = "Frankenstein"
+a = "Mary Shelley"
+line = "You will rejoice to hear that no disaster has accompanied the commencement of an enterprise which you have regarded with such evil forebodings."
+bg = "#17181c"
+fg = "#a6d86e"
+w = 46
+h = 316
+s = "plain"
+art = "stripes"
+
+[[books]]
+t = "Little Women"
+a = "Louisa May Alcott"
+line = "“Christmas won’t be Christmas without any presents,” grumbled Jo, lying on the rug."
+bg = "#e7d3c2"
+fg = "#5b3a6b"
+w = 54
+h = 304
+s = "bands"
+art = "arch"
+
+[[books]]
+t = "The Great Gatsby"
+a = "F. Scott Fitzgerald"
+line = "In my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since."
+bg = "#12343b"
+fg = "#f0c75e"
+w = 40
+h = 296
+s = "block"
+art = "sun"
+
+[[books]]
+t = "Dubliners"
+a = "James Joyce"
+line = "There was no hope for him this time: it was the third stroke."
+bg = "#dfe4d8"
+fg = "#1f4d3a"
+w = 40
+h = 320
+s = "plain"
+art = "stripes"
+
+[[books]]
+t = "Pride and Prejudice"
+a = "Jane Austen"
+line = "It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife."
+bg = "#a63d40"
+fg = "#fbeede"
+w = 50
+h = 334
+s = "bands"
+art = "sun"
+
+[[books]]
+t = "Alice in Wonderland"
+a = "Lewis Carroll"
+line = "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do…"
+bg = "#e9a23b"
+fg = "#3a1c12"
+w = 42
+h = 284
+s = "dot"
+art = "rings"
+
+[[books]]
+t = "Les Misérables"
+a = "Victor Hugo"
+line = "In 1815, M. Charles-François-Bienvenu Myriel was Bishop of D——."
+bg = "#3d2b56"
+fg = "#f3d9b1"
+w = 74
+h = 350
+s = "block"
+art = "arch"
+
+[[books]]
+t = "The Wind in the Willows"
+a = "Kenneth Grahame"
+line = "The Mole had been working very hard all the morning, spring-cleaning his little home."
+bg = "#6d8b4e"
+fg = "#fdf6e0"
+w = 44
+h = 312
+s = "plain"
+art = "hills"
+
+[[books]]
+t = "A Tale of Two Cities"
+a = "Charles Dickens"
+line = "It was the best of times, it was the worst of times…"
+bg = "#1d1a17"
+fg = "#e7b85b"
+w = 48
+h = 328
+s = "bands"
+art = "stripes"
+
+[[books]]
+t = "Notes from Underground"
+a = "Fyodor Dostoevsky"
+line = "I am a sick man… I am a spiteful man."
+bg = "#d8d2c4"
+fg = "#7a2118"
+w = 36
+h = 294
+s = "plain"
+art = "circle"
+
+[[books]]
+t = "The Call of the Wild"
+a = "Jack London"
+line = "Buck did not read the newspapers, or he would have known that trouble was brewing…"
+bg = "#d9653b"
+fg = "#fff1df"
+w = 46
+h = 302
+s = "dot"
+art = "sun"
+
+[[books]]
+t = "Don Quixote"
+a = "Miguel de Cervantes"
+line = "In a village of La Mancha, the name of which I have no desire to call to mind…"
+bg = "#74301f"
+fg = "#f1d08c"
+w = 72
+h = 354
+s = "block"
+art = "hills"
