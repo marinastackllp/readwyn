@@ -159,6 +159,45 @@ pub enum OfferStep {
     Failed(String),
 }
 
+/// The `reason` of a font download that failed, in `language`. The core gives the reason as
+/// text in the language of the app, and the offer shows in the language that it offers. A
+/// text that is no message of a download stays as it is.
+fn reason_in(language: &str, reason: String) -> String {
+    macro_rules! messages {
+        ($($id:literal),+ $(,)?) => {
+            [$((ryn_text::text!($id), ryn_text::text_in!(language, $id))),+]
+        };
+    }
+    let whole = messages![
+        "core-download-not-expected",
+        "core-download-cannot-start",
+        "core-script-font-gone",
+    ];
+    if let Some((_, text)) = whole.iter().find(|(text, _)| *text == reason) {
+        return (*text).to_owned();
+    }
+    let too_large = (
+        ryn_text::text!("core-download-too-large", what = "font"),
+        ryn_text::text_in!(language, "core-download-too-large", what = "font"),
+    );
+    messages![
+        "core-download-unreachable",
+        "core-download-busy",
+        "core-download-server-answered",
+        "core-download-not-written",
+        "core-download-not-read",
+        "core-download-not-kept",
+        "core-download-lost",
+        "core-icon-stopped",
+    ]
+    .into_iter()
+    .chain([(too_large.0.as_str(), too_large.1.as_str())])
+    .find(|(clause, _)| ryn_text::text!("core-download-stopped", reason = *clause) == reason)
+    .map_or(reason, |(_, clause)| {
+        ryn_text::text_in!(language, "core-download-stopped", reason = clause)
+    })
+}
+
 /// The offer of a language at the top of the library, in that language.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Offer {
@@ -537,7 +576,7 @@ impl LanguagesState {
             (
                 OfferStep::Failed(reason.clone()),
                 // The reason of the core says that the download stopped.
-                reason,
+                reason_in(wanted, reason),
                 Some(ryn_text::text_in!(wanted, "languages-offer-retry")),
                 Some(ryn_text::text_in!(wanted, "languages-offer-not-now")),
             )

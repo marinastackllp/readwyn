@@ -97,10 +97,15 @@ fn espeak_files() -> Vec<String> {
 /// The bash command of the job of the container: the release program, espeak-ng (unless
 /// `listening` is false), the packager, and the downloads.
 pub fn build_command(listening: bool) -> String {
-    let mut steps = vec![crate::xwin::cargo_command(
-        "build",
-        &["--release", "-p", "ryn-app", "-p", "ryn-cli-launcher"].map(String::from),
-        false,
+    // `READWYN_BUILD` is the build that About Readwyn and a crash report show, compiled into
+    // the app (`bundle_version` in `crates/ryn-ui/src/about.rs`): the year and the month.
+    let mut steps = vec![format!(
+        "export READWYN_BUILD=\"${{READWYN_BUILD:-$(date '+%Y.%m')}}\"\n{}",
+        crate::xwin::cargo_command(
+            "build",
+            &["--release", "-p", "ryn-app", "-p", "ryn-cli-launcher"].map(String::from),
+            false,
+        )
     )];
     if listening {
         // espeak-build runs on Linux and calls `clang-cl` with `CL` of the environment.

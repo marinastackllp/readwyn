@@ -139,9 +139,7 @@ impl SettingsWindow {
                 row_text()
                     .child(
                         div()
-                            .when(chosen || language.is_none(), |d| {
-                                d.font_weight(FontWeight(500.))
-                            })
+                            .when(chosen, |d| d.font_weight(FontWeight(500.)))
                             .child(name),
                     )
                     .children(line),
@@ -240,11 +238,12 @@ impl SettingsWindow {
             }
         };
         list_row(t, first)
+            .debug_selector(move || format!("font-row {key}"))
             .pl(px(14.))
             .pr(px(12.))
             .py(px(10.))
             .min_h(px(58.))
-            .child(row_text().gap(px(2.)).child(names).child(second))
+            .child(row_text().child(names).child(second))
             .child(
                 div()
                     .flex_none()

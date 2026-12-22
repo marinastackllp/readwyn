@@ -1409,6 +1409,7 @@ impl LibraryWindow {
         let segs = div()
             .flex()
             .flex_none()
+            .mt(px(CARD_TOP))
             .gap(px(4.))
             .children(fills.iter().map(|&fill| {
                 let ink = c(lk.ink);
@@ -1437,9 +1438,11 @@ impl LibraryWindow {
             .shadow(crate::theme::shadows(t.sheet_shadow))
             .bg(c(lk.fill))
             .text_color(c(lk.ink))
-            .pt(px(CARD_TOP))
+            // The room at the top and at the bottom is a margin of the first and of the last
+            // line, not a padding: in a scroll, the auto height of a column with a `flex_1`
+            // spacer counts its padding twice (`docs/ui/gpui.md`, "Padding in a
+            // scroll"), and a full card was up to 52 px too tall.
             .px(px(CARD_X))
-            .pb(px(CARD_BOTTOM))
             .flex()
             .flex_col()
             .gap(px(14.))
@@ -1468,7 +1471,7 @@ impl LibraryWindow {
                             view::card_visual(card),
                             Some(CardVisual::Summary(_) | CardVisual::Grid(_))
                         ),
-                        |d| d.child(div().flex_1()),
+                        |d| d.child(div().debug_selector(|| "story-card-room".into()).flex_1()),
                     )
                     .children(self.card_visual(t, lk, card).map(|v| v.a11y_hidden()))
             }
@@ -1484,6 +1487,7 @@ impl LibraryWindow {
         d.child(
             div()
                 .debug_selector(|| "story-card-place".into())
+                .mb(px(CARD_BOTTOM))
                 .a11y_hidden()
                 .text_size(px(12.))
                 .line_height(px(16.))
@@ -1754,8 +1758,9 @@ impl LibraryWindow {
                             .font_family(crate::theme::BOOK_FACE)
                             .text_size(px(18.))
                             .line_height(px(24.))
-                            .py(px(5.))
-                            .px(px(11.))
+                            .debug_selector(|| "story-word".into())
+                            .py(px(6.))
+                            .px(px(12.))
                             .rounded(px(18.))
                             .border_1()
                             .border_color(ink)

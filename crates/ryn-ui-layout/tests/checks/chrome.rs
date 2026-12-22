@@ -135,3 +135,40 @@ fn close_closes_the_settings_window() {
     vcx.run_until_parked();
     assert!(cx.windows().is_empty(), "the window closed");
 }
+
+/// The window controls push the find bar off the middle of the window. The result list
+/// stands under the bar, not in the middle of the window (`ReaderFind.dc.html`).
+#[test]
+fn the_result_list_stands_under_the_find_bar_beside_the_controls() {
+    let mut cx = TestAppContext::single();
+    simulate(&mut cx);
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
+    update_reader(&view, vcx, |r, w, cx| r.open_find(w, cx));
+    update_reader(&view, vcx, |r, _, cx| {
+        let find = r.model.find.as_mut().expect("the find bar is open");
+        find.query = "heart".into();
+        find.matches = vec![ryn_api::BookMatch {
+            chapter: 0,
+            start: 0,
+            end: 5,
+        }];
+        find.current = Some(0);
+        find.list_open = true;
+        cx.notify();
+    });
+    settle(vcx);
+    let field = bounds(vcx, "find-field");
+    let done = bounds(vcx, "find-done");
+    let list = bounds(vcx, "find-list");
+    let bar = (f(field.left()) + f(done.right())) / 2.;
+    assert!(
+        bar < 620.,
+        "the controls push the bar: {field:?} … {done:?}"
+    );
+    assert!(
+        (f(list.center().x) - bar).abs() <= 1.,
+        "{list:?} under {field:?} … {done:?}"
+    );
+}

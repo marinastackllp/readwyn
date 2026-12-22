@@ -3,7 +3,8 @@
 //! class in the design system's `quire.css`.
 
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px,
+    AnyElement, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, div, px,
 };
 
 use crate::theme::{Border, Rgba, TextStyle, Theme, color};
@@ -290,6 +291,17 @@ pub fn focus_ring(t: &Theme, radius: f32) -> Div {
 /// A hairline rule (`border-top: 1px solid var(--line)`).
 pub fn rule(t: &Theme) -> Div {
     div().h(px(1.)).flex_none().bg(c(t.colors.line))
+}
+
+/// The thin upright line between two groups of a bar (`.vsep`).
+pub fn vsep(t: &Theme) -> Div {
+    div()
+        .debug_selector(|| "vsep".into())
+        .flex_none()
+        .w(px(1.))
+        .h(px(18.))
+        .mx(px(4.))
+        .bg(c(t.colors.line))
 }
 
 /// The width of the label column of a detail row (`.dl`).

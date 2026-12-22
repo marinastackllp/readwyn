@@ -263,6 +263,33 @@ fn the_offer_shows_in_each_step_until_not_now() {
         )
     );
 
+    // Before, the reason of a stopped download was in English beside buttons in Tamil
+    // (`LibraryLanguageOfferFailed.dc.html`).
+    let mut failed = |message: String| {
+        state.fonts[0].download = DictionaryState::Failed { message };
+        state.offer("en", "ta").unwrap().text
+    };
+    assert_eq!(
+        failed(ryn_text::text!(
+            "core-download-stopped",
+            reason = ryn_text::text!("core-download-unreachable")
+        )),
+        ryn_text::text_in!(
+            "ta",
+            "core-download-stopped",
+            reason = ryn_text::text_in!("ta", "core-download-unreachable")
+        )
+    );
+    assert_eq!(
+        failed(ryn_text::text!("core-script-font-gone").to_owned()),
+        ryn_text::text_in!("ta", "core-script-font-gone")
+    );
+    assert_eq!(
+        failed("Another text.".to_owned()),
+        "Another text.",
+        "a text of no message stays"
+    );
+
     state.fonts[0] = font(Script::Tamil, true);
     let offer = state.offer("en", "ta").unwrap();
     assert_eq!(offer.step, OfferStep::Ready);

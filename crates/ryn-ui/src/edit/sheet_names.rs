@@ -208,6 +208,7 @@ impl LibraryWindow {
         let focus = input.focus_handle(cx);
         let focused = focus.is_focused(window);
         let list = edit.form.names(&field).unwrap_or_default().to_vec();
+        let no_names = list.is_empty();
         let label = kind.label();
         let mut well = ui::inp(t, changed, focused)
             .debug_selector(move || format!("edit-well {label}"))
@@ -253,14 +254,15 @@ impl LibraryWindow {
         let least = {
             let input = input.read(cx);
             if input.text().is_empty() {
-                ui::text_width(window, input.placeholder(), t.text.body.family, 12.5, 400.)
+                let size = sheet::name_input_size(no_names);
+                ui::text_width(window, input.placeholder(), t.text.body.family, size, 400.)
                     .ceil()
                     .clamp(sheet::NAME_INPUT_LEAST, NAME_INPUT_MOST)
             } else {
                 sheet::NAME_INPUT_LEAST
             }
         };
-        well = well.child(sheet::name_input(input.clone()).min_w(px(least)));
+        well = well.child(sheet::name_input(input.clone(), no_names).min_w(px(least)));
         if let Some(name) = edit.form.source(&field) {
             well = well.child(
                 ui::source_tag(t, name).debug_selector(move || format!("edit-source {label}")),

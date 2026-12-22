@@ -678,6 +678,27 @@ fn turning_pages_says_both_of_its_parts() {
     assert!(read.is_empty(), "{read:?}");
 }
 
+/// The credit of a ready dictionary stands under a line of its own, 10 px under the list
+/// (`SettingsWordNet.dc.html`). Without a credit there is no line.
+#[test]
+fn the_credit_of_a_dictionary_stands_under_its_own_line() {
+    let mut cx = TestAppContext::single();
+    let mut backend = middlemarch();
+    let mut ready = dictionary("Open English WordNet", DictionaryState::Ready);
+    ready.attribution = Some(Attribution {
+        text: "Definitions from Open English WordNet.".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://creativecommons.org/licenses/by/4.0/".into(),
+        source_url: "https://en-word.net".into(),
+        notice: None,
+    });
+    backend.dictionaries = vec![ready];
+    let (_view, vcx) = open_settings(&mut cx, backend, Tab::Reading);
+    let credits = bounds(vcx, "dictionary-credits");
+    // The line of 1 px, 12 px, the credit, 4 px, and the links: 17 px each.
+    assert_eq!(f(credits.size.height), 51., "{credits:?}");
+}
+
 /// The button of a dictionary says what it downloads, not only "Download".
 #[test]
 fn the_download_button_of_a_dictionary_says_its_name() {

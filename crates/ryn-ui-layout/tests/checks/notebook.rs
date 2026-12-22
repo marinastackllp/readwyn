@@ -1177,3 +1177,39 @@ fn a_press_of_a_control_of_a_highlight_at_rest_does_only_its_action() {
          link, Add note, Edit note, Show in book, and Delete highlight"
     );
 }
+
+/// The line with the book of a word is 20 px high, and the number of a sense has a column
+/// of 12 px with 8 px after it (`NotebookWords.dc.html`, `.wt` and `.full .s`).
+#[test]
+fn the_line_of_a_word_and_the_numbers_of_its_senses_are_those_of_the_board() {
+    let mut cx = TestAppContext::single();
+    let mut fake = words_fake("forlorn", "forlorn");
+    let entry = fake.words.groups[0].entry.as_mut().unwrap();
+    entry.parts = vec![PartOfSpeech {
+        name: "adjective".into(),
+        label: None,
+        senses: vec![Sense {
+            number: Some(1),
+            text: "Sad and lonely".into(),
+            ..Sense::default()
+        }],
+    }];
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    let line = bounds(vcx, "word-term forlorn");
+    assert_eq!(f(line.size.height), 20., "{line:?}");
+    let head = bounds(vcx, "word-head 0");
+    vcx.simulate_click(head.center(), gpui::Modifiers::none());
+    settle(vcx);
+    let number = bounds(vcx, "sense-number");
+    let text = bounds(vcx, "sense-text");
+    assert_eq!(f(number.size.width), 12., "{number:?}");
+    assert_eq!(
+        f(text.left()) - f(number.right()),
+        8.,
+        "{number:?} {text:?}"
+    );
+}
