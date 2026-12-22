@@ -130,6 +130,16 @@ fn the_review_of_add_books_shows_each_file_with_its_choices() {
         (f(format.left()) - f(title.right()) - 4.).abs() < 0.5,
         "{title:?} {format:?}"
     );
+    // The note stands 4 px under the choices (`ImportDuplicates.dc.html`).
+    let (choice, note) = (
+        bounds(vcx, "add-choice 1 0"),
+        bounds(vcx, "add-review-note 1"),
+    );
+    assert_eq!(
+        f(note.top()) - f(choice.bottom()),
+        4.,
+        "{note:?} under {choice:?}"
+    );
     update(&view, vcx, |v, _, cx| v.skip_all(cx));
     // A debug bound can stay from an earlier frame: the view state proves the sheet is gone.
     view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));

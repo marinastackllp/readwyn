@@ -269,6 +269,11 @@ pub fn star(t: &Theme, fill: ryn_view::state::Star) -> Div {
         )
 }
 
+/// The width of the five stars of [`stars_text`]. The width of the text "★★★★★" is not it.
+pub fn stars_width(size: f32) -> f32 {
+    5. * size + 4. * STARS_GAP
+}
+
 /// A rating as a line of stars (`.star`). A star in part is as the stars of the Review
 /// tab draw it. Each star is the icon [`Icon::Star`], `size` px wide, 1 px apart (the
 /// `letter-spacing` of `.star`): the glyph ★ of the boards comes from a fallback font,

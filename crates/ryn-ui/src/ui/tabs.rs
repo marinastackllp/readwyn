@@ -73,7 +73,7 @@ pub fn tab(
         .gap(px(6.))
         .child(label.to_owned());
     if let Some(shown) = &shown {
-        words = words.child(div().text_size(px(12.)).child(shown.clone()));
+        words = words.child(div().text_size(px(12.)).tnum().child(shown.clone()));
     }
     let d = tab_base(t, id, on)
         .a11y(A11y::labeled(Role::Tab, spoken(label, shown.as_deref())).selected(on))
@@ -311,6 +311,7 @@ pub fn add_chip(t: &Theme, id: impl Into<ElementId>, label: &str) -> Stateful<Di
         .border_1()
         .border_dashed()
         .border_color(c(colors.ctrl_line))
+        .bg(c(colors.ctrl))
         .text_color(c(colors.ink_2))
         .face(t.text.body.family, 12.5, 500.)
         .whitespace_nowrap()

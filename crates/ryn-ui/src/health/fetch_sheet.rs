@@ -407,6 +407,7 @@ impl LibraryWindow {
                     .child(
                         div()
                             .debug_selector(move || format!("details-cover-size {}", book.0))
+                            .tnum()
                             .px(px(5.))
                             .py(px(1.))
                             .rounded(px(4.))

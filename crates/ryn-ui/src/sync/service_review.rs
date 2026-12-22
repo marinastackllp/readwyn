@@ -18,6 +18,8 @@ use super::review::{content_element, left_out_group};
 use crate::window::prelude::*;
 
 const SHEET_WIDTH: f32 = 720.0;
+/// The width of the sheet that says "Nothing to import" (`ImportGoodreadsNothing.dc.html`).
+const NOTHING_TO_IMPORT_WIDTH: f32 = 600.0;
 /// The space over the sheet (`.scrim` at the top) and under it.
 const SHEET_TOP: f32 = 52.0;
 const SHEET_BOTTOM: f32 = 24.0;
@@ -29,6 +31,17 @@ const CHANGE_INDENT: f32 = 38.0;
 const LEFT_OUT_INDENT: f32 = 24.0;
 /// The column of the title of a book under "Left out".
 const LEFT_OUT_COLUMN: f32 = 166.0;
+
+/// The width that the sheet has in the phase of `review`.
+fn sheet_width(review: &ServiceReview) -> f32 {
+    match review.phase {
+        ServicePhase::Choosing => goodreads_import::START_WIDTH,
+        ServicePhase::Reviewing if review.is_import() && review.has_nothing() => {
+            NOTHING_TO_IMPORT_WIDTH
+        }
+        _ => SHEET_WIDTH,
+    }
+}
 
 impl LibraryWindow {
     pub(crate) fn render_service_review(
@@ -126,8 +139,14 @@ impl LibraryWindow {
                     .to_owned(),
                     review.nothing_note(),
                 );
+                let import = review.is_import();
+                let message = if import {
+                    message.gap(px(2.)).pt(px(20.)).pb(px(16.))
+                } else {
+                    message
+                };
                 // `ImportGoodreadsNothing.dc.html`: the books that are not imported.
-                let not_imported = not_imported_group(t, review, true);
+                let not_imported = not_imported_group(t, review, false);
                 if left_out.is_empty() && review.progress().is_empty() && not_imported.is_none() {
                     message.into_any_element()
                 } else {
@@ -138,7 +157,7 @@ impl LibraryWindow {
                         .track_scroll(&self.lists.review_scroll)
                         .pt(px(0.))
                         .px(px(0.))
-                        .pb(px(16.))
+                        .pb(px(if import { 14. } else { 16. }))
                         .child(message)
                         .child(
                             div()
@@ -183,7 +202,7 @@ impl LibraryWindow {
                 )
         } else if review.is_syncing() {
             sheet::foot(t)
-                .child(ui::sm(t).flex_1().child(review.ticked_summary()))
+                .child(ui::sm(t).tnum().flex_1().child(review.ticked_summary()))
                 .child(
                     ui::button("service-review-syncing", Kind::Primary)
                         .label(if review.is_import() {
@@ -243,14 +262,7 @@ impl LibraryWindow {
                 }),
             )
         };
-        let width = sheet::width(
-            window,
-            if review.phase == ServicePhase::Choosing {
-                goodreads_import::START_WIDTH
-            } else {
-                SHEET_WIDTH
-            },
-        );
+        let width = sheet::width(window, sheet_width(review));
         let height = sheet::height(window, SHEET_TOP, SHEET_BOTTOM);
         let dialog_box = sheet::panel(t, "service-review", || "service-review-sheet".into(), width)
             .max_h(px(height))
@@ -415,7 +427,10 @@ impl LibraryWindow {
                     review.summary_group_line(change, tab),
                 );
                 index += 1;
-                let group = sheet::group(t, n > 0).child(head);
+                // The first book stands 4 px under its heading.
+                let group = sheet::group(t, n > 0)
+                    .when(n == 0 && !review.is_import(), |d| d.pt(px(4.)))
+                    .child(head);
                 body = body.child(change_rows(
                     t,
                     review,
@@ -830,6 +845,7 @@ fn progress_group(t: &Theme, review: &ServiceReview, now: Timestamp, first: bool
                 )
                 .child(
                     ui::sm(t)
+                        .tnum()
                         .flex_1()
                         .min_w_0()
                         .child(review.progress_line(note, now)),

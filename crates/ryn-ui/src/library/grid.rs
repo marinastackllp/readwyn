@@ -736,6 +736,7 @@ impl LibraryWindow {
                     ui::button("import-done-dismiss", Kind::Ghost)
                         .size(Size::Small)
                         .icon(Icon::Close)
+                        .icon_px(14.)
                         .tooltip(text!("ui-job-dismiss"))
                         .build(t)
                         .flex_none()
@@ -1216,6 +1217,9 @@ impl LibraryWindow {
             rows.iter().filter_map(|&row| text(row)).collect()
         };
         let widest = |texts: Vec<String>| ui::widest_text(window, texts, family, body, 400.);
+        // The percents and the dates have tabular figures (`list_muted`).
+        let widest_figures =
+            |texts: Vec<String>| ui::widest_tabular(window, texts, family, body, 400.);
         // The widest word of `texts`: the least width of a cell that wraps.
         let widest_word = |texts: Vec<String>| {
             let mut texts = texts;
@@ -1316,9 +1320,9 @@ impl LibraryWindow {
                     let bars = if bars.is_empty() {
                         0.
                     } else {
-                        PROGRESS_BAR + widest(bars)
+                        PROGRESS_BAR + widest_figures(bars)
                     };
-                    bars.max(widest(alone))
+                    bars.max(widest_figures(alone))
                 }
                 TableColumn::Rating => {
                     if rows
@@ -1333,9 +1337,9 @@ impl LibraryWindow {
                     }
                 }
                 TableColumn::LastRead => {
-                    widest(texts(&|row| Some(state::short_date(row.last_read, now))))
+                    widest_figures(texts(&|row| Some(state::short_date(row.last_read, now))))
                 }
-                TableColumn::Added => widest(texts(&|row| {
+                TableColumn::Added => widest_figures(texts(&|row| {
                     Some(state::short_date(Some(row.date_added), now))
                 })),
             };
@@ -1683,6 +1687,7 @@ fn shape_strip(
             .text_size(px(11.5))
             .line_height(px(12.))
             .text_color(c(t.colors.ink_2))
+            .tnum()
             .child(ryn_view::format::whole_percent(percent))
     });
     div()

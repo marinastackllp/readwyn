@@ -680,7 +680,9 @@ impl ReaderView {
                     // The player bar floats over the page number: the number hides while
                     // listening is open (`ReaderView::player_bottom`).
                     .children(number.filter(|_| !self.model.listen.open).map(|number| {
-                        band(geometry.number_top, NUMBER_HEIGHT).child(number.to_string())
+                        band(geometry.number_top, NUMBER_HEIGHT)
+                            .tnum()
+                            .child(number.to_string())
                     }))
                     .children(marked.then(|| self.page_ribbon())),
             );

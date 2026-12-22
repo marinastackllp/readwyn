@@ -5,8 +5,10 @@
 //! `ofl/atkinsonhyperlegible/`). "Literata Display"
 //! (Literata at the optical size of 34 px, upright and italic) and "Geist Display" (Geist
 //! SemiBold) have the negative letter spacing of the design in their advances: the
-//! headlines, the emphasis lines, and the big numbers of year in review. "Geist Title" (Geist SemiBold) has the letter spacing of
-//! `.h1` (-0.02 em): the titles of the screens.
+//! headlines, the emphasis lines, and the big numbers of year in review, and the titles of
+//! books. "Geist Title" (Geist SemiBold) has the letter spacing of `.h1` (-0.02 em): the
+//! titles of the screens and the large figures. "Geist Sentence" (Geist Medium) has the
+//! letter spacing of `.say` (-0.01 em): the sentences of the introduction.
 //!
 //! The fonts that a reader adds (`docs/reading/reader.md`, "Added fonts") come from the backend.
 //! This module keeps them for the life of the process: the text system cannot unload a
@@ -33,6 +35,7 @@ macro_rules! bundled {
 
 bundled!(
     "GeistDisplay-SemiBold",
+    "GeistSentence-Medium",
     "GeistTitle-SemiBold",
     "Geist-Bold",
     "Geist-Italic",
@@ -74,7 +77,7 @@ pub fn data(name: &str) -> Option<&'static [u8]> {
     NAMES.iter().position(|n| *n == name).map(|i| FONTS[i])
 }
 
-pub const FAMILIES: [&str; 9] = [
+pub const FAMILIES: [&str; 10] = [
     "Geist",                 // Not UI text: a font family.
     "Literata",              // Not UI text: a font family.
     "Geist Oblique",         // Not UI text: a font family.
@@ -82,6 +85,7 @@ pub const FAMILIES: [&str; 9] = [
     "Literata Display",      // Not UI text: a font family.
     "Geist Display",         // Not UI text: a font family.
     "Geist Title",           // Not UI text: a font family.
+    "Geist Sentence",        // Not UI text: a font family.
     "Atkinson Hyperlegible", // Not UI text: a font family.
     "Lexend",                // Not UI text: a font family.
 ];

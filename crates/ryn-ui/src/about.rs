@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Bounds, Context, FocusHandle, Focusable, FontWeight, Global, Image,
-    ImageFormat, KeyBinding, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions,
-    actions, div, img, point, prelude::*, px, size,
+    App, AppContext, Bounds, Context, FocusHandle, Focusable, Global, Image, ImageFormat,
+    KeyBinding, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, actions, div,
+    img, point, prelude::*, px, size,
 };
 use ryn_text::text;
 use ryn_view::settings::state::version_line;
@@ -168,13 +168,13 @@ impl Render for AboutWindow {
                     .child(
                         div()
                             .mt(px(8.))
-                            .text_size(px(24.))
+                            .face(theme::TITLE_FACE, 24., 600.)
                             .line_height(px(30.))
-                            .font_weight(FontWeight(600.))
-                            .child(theme::tracked(text!("about-name"), -0.02)),
+                            .child(text!("about-name")),
                     )
                     .child(
                         ui::sm(t)
+                            .tnum()
                             .font_family(t.text.number.family)
                             .debug_selector(|| "about-version".into())
                             .child(self.version.clone()),

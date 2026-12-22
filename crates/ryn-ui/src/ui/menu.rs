@@ -4,7 +4,7 @@ use gpui::prelude::FluentBuilder;
 use std::time::Duration;
 
 use gpui::{
-    A11y, Bounds, Div, ElementId, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    A11y, Bounds, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Pixels, Point, Role, SharedString, Stateful, Styled, div, px,
 };
 
@@ -338,10 +338,7 @@ pub fn menu_row(
         .child(div().child(crate::fit::fit_text(text.to_owned(), 1)));
     if let Some(sub) = sub {
         tx = tx.child(
-            item_part(t, &group, t.colors.ink_2, false)
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .child(crate::fit::fit_text(sub.to_owned(), 1)),
+            second_line(t, &group, false, false).child(crate::fit::fit_text(sub.to_owned(), 1)),
         );
     }
     chosen_item(item, chosen)
@@ -512,12 +509,8 @@ impl MenuAction {
         if let Some(sub) = self.second_line {
             // `.mi .sub` keeps the colour of its item at 75 %: the danger red under
             // "Remove from device" (`.mi.danger`, `BookMenu.dc.html`).
-            let (ink, opacity) = second_line_ink(t, self.danger);
             text = text.child(wrapping_line(
-                item_part(t, &group, ink, hovered)
-                    .opacity(opacity)
-                    .text_size(px(12.))
-                    .line_height(px(16.)),
+                second_line(t, &group, self.danger, hovered),
                 sub,
             ));
         }
@@ -542,11 +535,10 @@ impl MenuAction {
 }
 
 /// What stands before the text of an item that opens a submenu ([`menu_parent`]): a line
-/// icon, the dot of a status, or a glyph of the face.
+/// icon, or the dot of a status.
 pub enum MenuLead {
     Icon(Icon),
     Dot(Rgba),
-    Glyph(&'static str),
 }
 
 /// An item of a menu that opens a submenu (`.mi` with a chevron in `.k`,
@@ -579,13 +571,6 @@ pub fn menu_parent(
             .justify_center()
             .child(div().size(px(8.)).rounded_full().bg(c(dot)))
             .into_any_element(),
-        MenuLead::Glyph(glyph) => item_part(t, &group, colors.icon, open)
-            .flex_none()
-            .w(px(16.))
-            .flex()
-            .justify_center()
-            .child(glyph)
-            .into_any_element(),
     };
     item.a11y(
         A11y::labeled(Role::MenuItem, text.to_owned())
@@ -600,12 +585,8 @@ pub fn menu_parent(
             .child(crate::fit::fit_text(text.to_owned(), 1)),
     )
     .child(
-        icon(
-            Icon::ChevronRight,
-            12.,
-            c(if open { on } else { colors.ink_2 }),
-        )
-        .group_hover(group.clone(), move |s| s.text_color(c(on))),
+        icon(Icon::Submenu, 12., c(if open { on } else { colors.ink_2 }))
+            .group_hover(group.clone(), move |s| s.text_color(c(on))),
     )
 }
 
@@ -629,14 +610,28 @@ pub fn submenu(t: &Theme, id: impl Into<ElementId>, name: &str, focused: bool) -
         })
 }
 
-/// The colour and the opacity of the second line of a menu action: the ink of the
-/// item at 75 % for a danger item (`.mi.danger` with `.mi .sub`), else `ink-2`.
-fn second_line_ink(t: &Theme, danger: bool) -> (Rgba, f32) {
-    if danger {
-        (t.colors.negative, 0.75)
+/// The ink of the second line of an item, at rest and in a highlighted item. `.mi .sub`
+/// keeps the colour of its item at 75 %: the danger red at rest (`.mi.danger`), and the
+/// colour on the accent in a highlighted item (`.mi.hl`, `EditDetailsSection.dc.html`). At
+/// rest, the line of each other item takes `ink-2`.
+fn second_line_inks(t: &Theme, danger: bool) -> (Hsla, Hsla) {
+    let colors = &t.colors;
+    let rest = if danger {
+        c(colors.negative).opacity(0.75)
     } else {
-        (t.colors.ink_2, 1.)
-    }
+        c(colors.ink_2)
+    };
+    (rest, c(colors.on_accent).opacity(0.75))
+}
+
+/// The second line of an item (`.mi .sub`), without its text.
+fn second_line(t: &Theme, group: &SharedString, danger: bool, hovered: bool) -> Div {
+    let (rest, on) = second_line_inks(t, danger);
+    div()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(if hovered { on } else { rest })
+        .group_hover(group.clone(), move |s| s.text_color(on))
 }
 
 /// A choice of a menu with a second line (`.mi` with `.sub`), and a check on the chosen
@@ -650,24 +645,17 @@ pub fn menu_choice(
 ) -> Stateful<Div> {
     let (item, group) = item_base(t, id.into(), false, false);
     choice_item(item, chosen)
-        .items_start()
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .child(div().child(text.to_owned()))
-                .child(
-                    item_part(t, &group, t.colors.ink_2, false)
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .child(sub.to_owned()),
-                ),
+                .child(second_line(t, &group, false, false).child(sub.to_owned())),
         )
         .child(
             div()
                 .flex_none()
                 .w(px(12.))
-                .mt(px(4.))
                 .when(chosen, |d| d.child(item_check(t, &group, false))),
         )
 }
@@ -692,9 +680,7 @@ pub fn menu_option(
         .child(div().truncate().child(text.to_owned()));
     if let Some(sub) = sub {
         tx = tx.child(
-            item_part(t, &group, t.colors.ink_2, hovered)
-                .text_size(px(12.))
-                .line_height(px(16.))
+            second_line(t, &group, false, hovered)
                 .truncate()
                 .child(sub.to_owned()),
         );
@@ -723,9 +709,7 @@ pub fn menu_row_two_lines(
                 .flex_col()
                 .child(div().child(crate::fit::fit_text(text.to_owned(), 1)))
                 .child(
-                    item_part(t, &group, t.colors.ink_2, false)
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                    second_line(t, &group, false, false)
                         .child(crate::fit::fit_text(sub.to_owned(), 1)),
                 ),
         )
@@ -752,13 +736,13 @@ pub fn menu_row_aside(
                 // baselines: the name and the aside share one line box of 20 px instead, so
                 // that "Heart" and "American" sit on one baseline (`.vn`).
                 .items_start()
-                .gap(px(8.))
+                // The gap of `.mi` and the `margin-left` of the aside (`EditDetailsVoice.dc.html`).
+                .gap(px(12.))
                 .child(div().flex_none().h(px(20.)).child(text.to_owned()))
                 .child(
-                    item_part(t, &group, t.colors.ink_2, false)
+                    second_line(t, &group, false, false)
                         .min_w_0()
                         .h(px(20.))
-                        .text_size(px(12.))
                         .line_height(px(20.))
                         .child(crate::fit::fit_text(aside.to_owned(), 1)),
                 ),
@@ -785,9 +769,7 @@ pub fn menu_row_lines(
         .child(div().child(text.to_owned()));
     if let Some(sub) = sub {
         tx = tx.child(wrapping_line(
-            item_part(t, &group, t.colors.ink_2, false)
-                .text_size(px(12.))
-                .line_height(px(16.)),
+            second_line(t, &group, false, false),
             SharedString::from(sub.to_owned()),
         ));
     }
@@ -815,18 +797,13 @@ pub fn menu_row_offline(
         return menu_row(t, id, lead, text, sub, shortcut, chosen);
     };
     let (item, group) = item_base(t, id.into(), false, false);
-    let on = t.colors.on_accent;
-    let line = item_part(t, &group, t.colors.ink_2, false)
+    let (ink, on) = second_line_inks(t, false);
+    let line = second_line(t, &group, false, false)
         .flex()
         .items_center()
         .gap(px(4.))
-        .text_size(px(12.))
-        .line_height(px(16.))
         .when_some(sub, |d, sub| d.child(format!("{sub} ·")))
-        .child(
-            icon(Icon::Download, 11., c(t.colors.ink_2))
-                .group_hover(group.clone(), move |s| s.text_color(c(on))),
-        )
+        .child(icon(Icon::Download, 11., ink).group_hover(group.clone(), move |s| s.text_color(on)))
         .child(offline.to_owned());
     chosen_item(item, chosen)
         .child(lead)

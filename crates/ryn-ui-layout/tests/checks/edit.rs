@@ -528,11 +528,10 @@ fn remove_spine_of_a_stored_spine_sends_no_spine_and_the_file_item_needs_a_file_
     assert_eq!(edits.lock().unwrap()[0].1.spine, Some(None));
 }
 
-/// The voice menu opens over the voice choice with a gap of 6 px, and covers the label
-/// "Voice" (`EditDetailsVoice.dc.html`: the menu ends at y 588, the choice starts at
-/// y 594).
+/// The voice menu ends 24 px over the voice choice, so that the label "Voice" shows
+/// between them (`EditDetailsVoice.dc.html`).
 #[test]
-fn the_voice_menu_ends_6_px_over_the_voice_choice() {
+fn the_voice_menu_ends_over_the_label_of_the_voice_choice() {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.voice = BookVoice {
@@ -550,7 +549,7 @@ fn the_voice_menu_ends_6_px_over_the_voice_choice() {
     let menu = bounds(vcx, "voice-menu");
     assert_eq!(
         f(choice.top()) - f(menu.bottom()),
-        6.,
+        24.,
         "{menu:?} over {choice:?}"
     );
 }

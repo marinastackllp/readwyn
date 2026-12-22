@@ -200,10 +200,10 @@ fn k(t: &Theme, text: impl Into<SharedString>) -> Div {
 fn big(t: &Theme) -> Div {
     div()
         .flex_none()
-        .text_size(px(26.))
+        .face(crate::theme::TITLE_FACE, 26., 600.)
         .line_height(px(32.))
-        .font_weight(FontWeight(600.))
         .text_color(c(t.colors.ink))
+        .tnum()
         .whitespace_nowrap()
 }
 
@@ -888,6 +888,7 @@ impl LibraryWindow {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(c(colors.ink_2))
+                            .tnum()
                             .child(view::finished_date(stats.range, book.finished)),
                     );
                 if let Some(rating) = book.rating.filter(|r| *r > 0) {
@@ -1136,6 +1137,7 @@ impl LibraryWindow {
                     .a11y_hidden()
                     .w(px(14.))
                     .flex_none()
+                    .tnum()
                     .text_size(px(12.))
                     .text_color(c(colors.ink_2))
                     .child((id.1 + 1).to_string()),
@@ -1172,6 +1174,7 @@ impl LibraryWindow {
                             .flex()
                             .whitespace_nowrap()
                             .text_size(px(12.5))
+                            .tnum()
                             .text_color(c(colors.ink_2))
                             .child(
                                 div()

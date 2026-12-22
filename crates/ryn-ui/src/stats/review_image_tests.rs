@@ -70,12 +70,13 @@ fn summary(cover: Option<PathBuf>) -> Summary {
         cover_blank: gray(0.9),
         ui_face: "Geist".into(),
         headline_face: crate::theme::HEADLINE_FACE.into(),
+        figure_face: crate::theme::TITLE_FACE.into(),
     }
 }
 
 /// The top of the row of 2 covers of [`summary`]: centred between the last label of the
-/// figures (307 points) and the mark (590 points), (307 + 590 - 96) / 2.
-const COVER_TOP: f32 = 400.5;
+/// figures (279 points) and the mark (590 points), (279 + 590 - 96) / 2.
+const COVER_TOP: f32 = 386.5;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ryn-review-{name}-{}", std::process::id()));
@@ -182,13 +183,17 @@ fn the_png_matches_its_reference_image() {
 const LAST_ROW: f32 = 34. + 17. + 14. + 40. + 14. + 2. * (28. + 16. + 14.);
 
 /// A figure that does not fit its column wraps at a word to the next line, as the card
-/// on the screen does: "Historical fiction" in the right column does not run past the
-/// right edge of the words, and "fiction" shows on a second line.
+/// on the screen does: "Science fiction and fantasy" in the right column does not run past
+/// the right edge of the words, and "fantasy" shows on a second line. "Historical fiction"
+/// stays on one line (`YearReviewSummary.dc.html`).
 #[test]
 fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
     #[cfg(target_os = "macos")]
     crate::fonts::register_with_core_text();
-    let image = paint(&summary(None));
+    let mut card = summary(None);
+    let short = paint(&card);
+    card.figures[5].0 = "Science fiction and fantasy".into();
+    let image = paint(&card);
     let px = |v: f32| (v * SCALE) as u32;
     let right = WIDTH - LEFT;
     for y in px(LAST_ROW)..px(LAST_ROW + 28.) {
@@ -199,9 +204,12 @@ fn a_long_top_genre_wraps_to_a_second_line_in_the_image() {
     }
     let column = LEFT + (WIDTH - 2. * LEFT - 18.) / 2. + 18.;
     // The second line is in the ink of the figure (gray 0.2), darker than a label.
-    let second_line = (px(LAST_ROW + 30.)..px(LAST_ROW + 54.))
-        .any(|y| (px(column)..px(right)).any(|x| image.get_pixel(x, y).0[0] < 80));
-    assert!(second_line, "\"fiction\" on the second line");
+    let second_line = |image: &image::RgbaImage| {
+        (px(LAST_ROW + 30.)..px(LAST_ROW + 54.))
+            .any(|y| (px(column)..px(right)).any(|x| image.get_pixel(x, y).0[0] < 80))
+    };
+    assert!(second_line(&image), "\"fantasy\" on the second line");
+    assert!(!second_line(&short), "\"Historical fiction\" on one line");
 }
 
 /// A figure wraps at the spaces of its value; a value that fits stays on one line, and a
@@ -365,8 +373,12 @@ fn a_blank_cover_of_the_image_shows_its_title() {
         n
     };
     assert!(
-        ink(150., 408.5, 198., 422.5) > 20,
+        ink(150., COVER_TOP + 8., 198., COVER_TOP + 22.) > 20,
         "the title on its first line"
     );
-    assert_eq!(ink(142., 460.5, 206., 496.5), 0, "nothing under the title");
+    assert_eq!(
+        ink(142., COVER_TOP + 60., 206., COVER_TOP + 96.),
+        0,
+        "nothing under the title"
+    );
 }

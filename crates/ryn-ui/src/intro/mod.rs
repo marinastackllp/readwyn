@@ -523,9 +523,8 @@ impl LibraryWindow {
             .px(px(32.))
             .pt(px(24.))
             .pb(px(28.))
-            .text_size(px(18.))
+            .face(crate::theme::SENTENCE_FACE, 18., 500.)
             .line_height(px(27.))
-            .font_weight(gpui::FontWeight(500.))
             // The status says the sentence with its place: the text is not a second node.
             .child(div().a11y_hidden().child(slide.sentence));
         // The tooltip of the default button names the arrow key that does the same.
@@ -557,7 +556,7 @@ impl LibraryWindow {
                     .items_center()
                     .gap(px(10.))
                     .child(dots)
-                    .child(ui::sm(t).a11y_hidden().child(place)),
+                    .child(ui::sm(t).tnum().a11y_hidden().child(place)),
             )
             .child(div().flex_1())
             .children(skip)

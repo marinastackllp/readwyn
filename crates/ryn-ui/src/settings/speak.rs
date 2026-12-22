@@ -163,7 +163,7 @@ impl SettingsWindow {
                 div()
                     .flex()
                     .flex_wrap()
-                    .child(ui::sm(t).child(line.text))
+                    .child(ui::sm(t).tnum().child(line.text))
                     .child(
                         ui::sm(t)
                             .id(SharedString::from(format!(
@@ -176,7 +176,7 @@ impl SettingsWindow {
                             .child(line.licence)
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     )
-                    .child(ui::sm(t).child(line.end))
+                    .child(ui::sm(t).tnum().child(line.end))
             })
             .collect();
         let note = model::speak_note(ryn_api::system::NAME);

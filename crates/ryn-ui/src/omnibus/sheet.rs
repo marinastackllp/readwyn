@@ -71,16 +71,6 @@ impl OmnibusState {
     }
 }
 
-/// Tabular figures (`.tnum` of `quire.css`): each digit as wide as the others. The counts
-/// of the split rows ("Book 1 · ~120 pages") then have one width, and the title fields
-/// end at one x (`EpubSplit.dc.html`).
-fn tabular_figures(mut element: Div) -> Div {
-    let tnum = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
-    let style = element.text_style().get_or_insert_with(Default::default);
-    style.font_features = Some(tnum);
-    element
-}
-
 fn text_input(
     placeholder: &str,
     value: &str,
@@ -603,6 +593,7 @@ impl LibraryWindow {
                 } else {
                     Icon::ChevronDown
                 })
+                .icon_px(14.)
                 .tooltip(if up {
                     text!("omnibus-move-up")
                 } else {
@@ -632,6 +623,7 @@ impl LibraryWindow {
                             .w(px(16.))
                             .flex_none()
                             .text_right()
+                            .tnum()
                             .text_size(px(12.))
                             .text_color(c(colors.ink_2))
                             .child((index + 1).to_string()),
@@ -998,7 +990,8 @@ impl LibraryWindow {
                     .when_some(row.count, |d, count| {
                         let label = row.label.clone();
                         d.child(
-                            tabular_figures(div())
+                            div()
+                                .tnum()
                                 .debug_selector(move || format!("split-count {label}"))
                                 .flex_none()
                                 .whitespace_nowrap()

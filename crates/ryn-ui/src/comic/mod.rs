@@ -652,6 +652,7 @@ impl ComicView {
                     shortcut = crate::keys::label("⌘0")
                 ))
                 .build(t)
+                .tnum()
                 .debug_selector(|| "comic-zoom".into())
                 .on_click(cx.listener(|view, _, _, cx| view.set_zoom(1.0, cx)))
         });
@@ -751,7 +752,7 @@ impl ComicView {
         // The zoom button (`Size::Small`): its padding, its edges, and its label.
         let zoom = if self.state.zoom != 1.0 {
             let label = layout::zoom_label(self.state.zoom);
-            GAP + 2.0 * 10.0 + 2.0 + ui::text_width(window, &label, family, 12.5, 500.)
+            GAP + 2.0 * 10.0 + 2.0 + ui::tabular_width(window, &label, family, 12.5, 500.)
         } else {
             0.0
         };

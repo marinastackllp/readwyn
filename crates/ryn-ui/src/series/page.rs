@@ -383,6 +383,7 @@ impl LibraryWindow {
             .child(
                 ui::button("series-back", Kind::Ghost)
                     .icon(Icon::Back)
+                    .icon_px(13.)
                     .build(t)
                     .debug_selector(|| "series-back".into())
                     .ml(px(-10.))
@@ -617,6 +618,7 @@ fn number_badge(t: &Theme, number: &str) -> Div {
         .line_height(px(BADGE))
         .font_weight(FontWeight(600.))
         .text_color(c(t.colors.ink))
+        .tnum()
         .child(number.to_owned())
 }
 

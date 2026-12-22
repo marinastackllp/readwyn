@@ -733,6 +733,7 @@ impl LibraryWindow {
                             .live(gpui::Live::Polite),
                     )
                     .mr(px(10.))
+                    .tnum()
                     .font_weight(FontWeight(600.))
                     .whitespace_nowrap()
                     .child(

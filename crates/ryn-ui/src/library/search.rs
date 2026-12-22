@@ -384,20 +384,55 @@ impl LibraryWindow {
     }
 }
 
-/// Text with each part that matches the search on `mark-yellow` (`.rr u`). The marks are
-/// in the order of the text and do not overlap ([`ryn_api::search_marks`]).
-fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> gpui::StyledText {
-    let highlights = marks
+/// The height of the box of a mark, in parts of the text size: the letters of Geist from the
+/// ascent to the descent, as the box of an inline `u`.
+const MARK_HEIGHT: f32 = 1.3;
+
+/// Text with each part that matches the search on `mark-yellow` (`.rr u`): a box as high as
+/// the letters, with round corners. The background of a text run has square corners and the
+/// height of the line. The marks are in the order of the text and do not overlap
+/// ([`ryn_api::search_marks`]).
+fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> Div {
+    let line = gpui::StyledText::new(text.to_owned());
+    let (layout, marks) = (line.layout().clone(), marks.to_vec());
+    let fill = c(t.colors.mark_yellow);
+    // The boxes paint before the text, which has its place by then.
+    let boxes = gpui::canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let size = window.text_style().font_size.to_pixels(window.rem_size());
+            for bounds in mark_boxes(&layout, &marks, size * MARK_HEIGHT) {
+                window.paint_quad(gpui::fill(bounds, fill).corner_radii(px(2.)));
+            }
+        },
+    );
+    div()
+        .relative()
+        .child(boxes.absolute().size_full())
+        .child(line)
+}
+
+/// The boxes of `marks` in a text of one line, each `height` high in the middle of the line.
+/// A mark behind the "…" of a cut text has no box.
+fn mark_boxes(
+    layout: &gpui::TextLayout,
+    marks: &[std::ops::Range<usize>],
+    height: gpui::Pixels,
+) -> Vec<gpui::Bounds<gpui::Pixels>> {
+    let top = (layout.line_height() - height) / 2.;
+    marks
         .iter()
-        .map(|range| {
-            (
-                range.clone(),
-                gpui::HighlightStyle {
-                    background_color: Some(c(t.colors.mark_yellow)),
-                    ..Default::default()
-                },
-            )
+        .filter_map(|mark| {
+            let end = mark.end.min(layout.len());
+            if mark.start >= end {
+                return None;
+            }
+            let from = layout.position_for_index(mark.start)?;
+            let to = layout.position_for_index(end)?;
+            Some(gpui::Bounds::from_corners(
+                gpui::point(from.x, from.y + top),
+                gpui::point(to.x, from.y + top + height),
+            ))
         })
-        .collect::<Vec<_>>();
-    gpui::StyledText::new(text.to_owned()).with_highlights(highlights)
+        .collect()
 }

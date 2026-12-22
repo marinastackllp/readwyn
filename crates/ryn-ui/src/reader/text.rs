@@ -635,6 +635,7 @@ impl ReaderView {
                     .bg(color(ctrl))
                     .text_size(px(13.))
                     .text_color(color(t.colors.ink_2))
+                    .tnum()
                     .child(size_text(size)),
             )
             .child(step("size-up", 20., false, text!("reader-text-larger")))

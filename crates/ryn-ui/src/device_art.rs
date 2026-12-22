@@ -146,6 +146,23 @@ pub fn device_art(art: Option<&str>, colours: ArtColours) -> Arc<Image> {
     image(name, colours)
 }
 
+/// True if the drawing `art` has a grip at one side of its screen (`Grip` and `GripPlain`
+/// in `tools/make-brand/src/devices.rs`): the Kobo Forma, Libra, Sage, and Elipsa.
+pub fn has_grip(art: Option<&str>) -> bool {
+    matches!(
+        art,
+        Some(
+            "kobo-380"
+                | "kobo-383"
+                | "kobo-384"
+                | "kobo-387"
+                | "kobo-388"
+                | "kobo-389"
+                | "kobo-390"
+        )
+    )
+}
+
 pub fn no_device_art(colours: ArtColours) -> Arc<Image> {
     image("none", colours)
 }

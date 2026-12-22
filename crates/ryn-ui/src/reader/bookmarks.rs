@@ -84,7 +84,7 @@ pub(crate) fn mark_button(
 
 /// The list without a bookmark (`ReaderBookmarksEmpty`), with `line` under its title.
 pub(crate) fn no_bookmarks(t: &Theme, line: String) -> Div {
-    super::contents::empty_tab(t, Icon::PageMark, text!("reader-bookmarks-none"), line)
+    super::contents::empty_tab(t, Icon::PageMarkThin, text!("reader-bookmarks-none"), line)
         .debug_selector(|| "bookmark-none".into())
 }
 
@@ -375,6 +375,7 @@ impl ReaderView {
                     .text_size(px(12.))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(color(t.colors.ink_2))
+                    .tnum()
                     .child(page)
             }));
         let text = (!text.is_empty()).then(|| {
