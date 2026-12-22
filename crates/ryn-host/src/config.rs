@@ -159,6 +159,13 @@ impl Paths {
         self.app_support.join("config.json")
     }
 
+    /// The copies of the libraries and of `settings.json` of an early test build, from before
+    /// their upgrade (`ryn_store::upgrade`, `crate::settings_upgrade`).
+    pub fn upgrade_backups_folder(&self) -> PathBuf {
+        // Not UI text: the name of a folder.
+        self.app_support.join("Upgrade Backups")
+    }
+
     /// The reports of the panics that closed the app or the background server
     /// (`docs/storage.md`, "Crash reports").
     pub fn crash_reports_folder(&self) -> PathBuf {
@@ -818,7 +825,7 @@ fn settings_lock_path(paths: &Paths) -> PathBuf {
 /// The lock of [`Settings::update`]: a lock of this process for its threads, and the lock
 /// of [`settings_lock_path`] for the other processes (the app and the background server).
 /// Both go when the value drops.
-struct SettingsLock {
+pub(crate) struct SettingsLock {
     _threads: parking_lot::MutexGuard<'static, ()>,
     // `None` if the lock file does not open (the app folder is gone, a disk that is full or
     // read-only) or the file system has no locks: the change goes on with the lock of this
@@ -827,7 +834,7 @@ struct SettingsLock {
 }
 
 impl SettingsLock {
-    fn take(paths: &Paths) -> SettingsLock {
+    pub(crate) fn take(paths: &Paths) -> SettingsLock {
         static THREADS: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
         let threads = THREADS.lock();
         // The lock file never makes a folder: in a folder that is gone, the open fails.

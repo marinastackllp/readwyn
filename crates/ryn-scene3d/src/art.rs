@@ -284,11 +284,14 @@ impl Ctx {
         hash(self.seed.wrapping_mul(7919).wrapping_add(101), i)
     }
     /// The noise at (u, v) of the artwork, `fu` and `fv` texels of the table per unit, at
-    /// an offset of its own (`salt`).
+    /// an offset and a turn of its own (`salt`). The table repeats: along the axes of the
+    /// artwork, its repeats lined up as bands across a canvas.
     fn n(&self, u: f32, v: f32, fu: f32, fv: f32, salt: u32) -> f32 {
+        let (s, c) = (0.45 + 0.6 * self.r(3000 + salt)).sin_cos();
+        let (x, y) = (u * fu, v * fv);
         self.n.at(
-            u * fu + self.r(1000 + salt) * 256.0,
-            v * fv + self.r(2000 + salt) * 256.0,
+            c * x - s * y + self.r(1000 + salt) * 256.0,
+            s * x + c * y + self.r(2000 + salt) * 256.0,
         )
     }
     /// The noise at (u, v) with features about `su` across and `sv` down (in units of the
@@ -507,19 +510,34 @@ fn oil_scene_sky(c: &Ctx, ua: f32, v: f32, pal: &[Rgb; 9], horizon: f32) -> (Rgb
 
 fn oil(c: &Ctx, u: f32, v: f32, x: u32, y: u32) -> Rgb {
     let (col, across) = oil_scene(c, u, v);
-    let cell = 0.016;
-    let (iu, iv) = ((u / cell).floor(), (v / (cell * c.aspect)).floor());
-    let j = hash(iu as u32 * 7919 + iv as u32, c.seed);
-    let du = (iu + 0.5 + 0.8 * (j - 0.5)) * cell;
-    let dv = (iv + 0.5 + 0.8 * (hash(iu as u32 + 3, iv as u32 ^ c.seed) - 0.5)) * cell * c.aspect;
+    // The dabs of the brush, longer along the stroke, each of one colour: the nearest of the
+    // scattered middles. Dabs on a plain grid drew bands across the canvas.
+    let (cu, cv) = if across {
+        (0.034, 0.011)
+    } else {
+        (0.012, 0.03)
+    };
+    let (gu, gv) = (u / cu, v / (cv * c.aspect));
+    let (mut near, mut du, mut dv) = (f32::MAX, u, v);
+    for i in -1..=1 {
+        for j in -1..=1 {
+            let (iu, iv) = (gu.floor() + i as f32, gv.floor() + j as f32);
+            let k = (iu as i32 * 7919 + iv as i32 * 131) as u32;
+            let (pu, pv) = (iu + hash(k, c.seed), iv + hash(k, c.seed ^ 0x5bd1));
+            let d = (pu - gu).powi(2) + (pv - gv).powi(2);
+            if d < near {
+                (near, du, dv) = (d, pu * cu, pv * cv * c.aspect);
+            }
+        }
+    }
     let (dab, _) = oil_scene(c, du, dv);
-    let mut col = mix(col, dab, 0.55);
+    let mut col = mix(col, dab, 0.8);
     let stroke = if across {
         c.f(u, v, 0.06, 0.014, 18)
     } else {
         c.f(u, v, 0.014, 0.05, 19)
     };
-    col = scale(col, 0.93 + 0.14 * stroke);
+    col = scale(col, 0.95 + 0.1 * stroke);
     col = mix(col, rgb([214, 188, 132]), 0.06);
     scale(col, weave(x, y) * (1.0 + 0.03 * c.grain(x, y, 1)))
 }

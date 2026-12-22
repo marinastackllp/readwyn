@@ -80,10 +80,17 @@ pub const DENSITY_FURNITURE: f32 = 16.0;
 /// The texels per metre of a rug: the shadow of a chair on it from a lamp at dusk was a
 /// blotch of texels of 6 cm.
 pub const DENSITY_RUG: f32 = 40.0;
-/// The texels per metre of the objects on the shelves: 20. They get a light map, because an
+/// The texels per metre of the objects on the shelves: 48. With 20, the light of a small
+/// thing was a smudge without the shade of its own parts. They get a light map, because an
 /// object in a bay that the irradiance probes light takes the light of the probes around
 /// the bay, which see the room, and glows.
-pub const DENSITY_OBJECTS: f32 = 20.0;
+pub const DENSITY_OBJECTS: f32 = 48.0;
+
+/// The texels per metre of the objects on the shelves of a layout whose rooms cover `area`
+/// square metres: [`DENSITY_OBJECTS`], less in a hall, whose light map has no room for them.
+pub fn object_density(area: f32) -> f32 {
+    (DENSITY_OBJECTS * (400.0 / area.max(1.0)).sqrt()).clamp(20.0, DENSITY_OBJECTS)
+}
 
 /// The tint that turns the oak into a walnut: the frames of oil paintings and maps, the legs
 /// of a sofa, some mouldings. A tint of the oak, not a material of its own, so that it adds no
@@ -100,6 +107,9 @@ const BEVEL: f32 = 0.004;
 /// each tier.
 pub(crate) const PLINTH_RECESS: f32 = 0.015;
 
+/// The cloths of the plain books on the shelves (`Builder::cover`).
+const COVERS: usize = 10;
+
 /// The colour of every lamp: a warm white. The lamps make pools of light ([`render_lamps`]
 /// gives the intensity and the cone of each kind of lamp).
 const LAMP_COLOR: [f32; 3] = [1.0, 0.74, 0.47];
@@ -107,11 +117,24 @@ const LAMP_COLOR: [f32; 3] = [1.0, 0.74, 0.47];
 /// How far (radians) the view out of a window at dusk looks above the direction from the
 /// camera: over the trees to the sky. A window that shows only the dark trees at dusk reads
 /// as a noisy dark texture.
-const DUSK_VIEW_LIFT: f32 = 0.55;
+const DUSK_VIEW_LIFT: f32 = 0.35;
 
 /// The largest luminance of the view out of a window at dusk at the exposure of the frame
 /// (`ryn_render3d::Material::view_pull`).
-const DUSK_VIEW_PULL: f32 = 0.3;
+const DUSK_VIEW_PULL: f32 = 0.19;
+/// The same by day: the sky is bright, and the trees keep their greens.
+const DAY_VIEW_PULL: f32 = 1.9;
+
+/// The largest luminance of what glows at dusk, at the exposure of the frame
+/// (`ryn_render3d::Material::glow_pull`): of the bulbs and the opal under a shade, of a linen
+/// shade, and of an opal globe. Without a pull, the metering of a dark room burnt each of them
+/// out to a flat white disc.
+const BULB_PULL: f32 = 9.6;
+const SHADE_PULL: f32 = 3.5;
+const OPAL_PULL: f32 = 3.2;
+
+/// The light that a linen shade gives in the bake, as a share of the glow of a bulb.
+const SHADE_LIGHT: f32 = 1.5;
 
 /// The glow of a lit linen shade, as a share of the glow of a bulb: 0.08. The shade of a
 /// floor lamp glows, and in the bake it lights the wall beside it.
@@ -282,6 +305,10 @@ struct Builder<'a> {
     glass: HashMap<i32, usize>,
     models: HashMap<(String, usize), usize>,
     room_density: f32,
+    /// The density of the objects on the shelves ([`object_density`]).
+    object_density: f32,
+    /// The boxes that hide the faces against them (`Meshes::drop_covered`).
+    solids: geometry::Solids,
     floor_plants: usize,
     /// The rugs: the frame of each (its centre on the floor, turned by its facing) and its
     /// half size. A contact shadow on a rug lies on its top.
@@ -300,6 +327,12 @@ type Board = ([f32; 3], [f32; 3], [f32; 2]);
 /// The darkness of the halo around the contact shadow of a larger thing, as a share of the
 /// darkness of its contact shadow.
 const HALO: f32 = 0.45;
+/// The darkness of the patches around the things on a wall, as a share of their strength: at
+/// 1 they read as dark halos around the frames.
+const WALL_CONTACT: f32 = 0.6;
+/// The darkness of the contact shadow under a thing on a floor or a board, as a share of its
+/// strength.
+const CONTACT: f32 = 1.25;
 
 const RUG: f32 = 0.01;
 
@@ -349,6 +382,9 @@ fn build(
         .collect();
     let (arts, art_slots) = art::assign(&prints);
     let c = common(&mut mats, &mut tex, light, photo, &arts);
+    let area = (l.architecture.rooms.iter())
+        .map(|r| ((r.max.x - r.min.x) * (r.max.z - r.min.z)) as f32)
+        .sum();
     let mut b = Builder {
         l,
         light,
@@ -381,13 +417,9 @@ fn build(
             .iter()
             .filter(|o| o.kind == ObjectKind::Plant && matches!(o.spot, Spot::Floor))
             .count(),
-        room_density: room_density(
-            l.architecture
-                .rooms
-                .iter()
-                .map(|r| ((r.max.x - r.min.x) * (r.max.z - r.min.z)) as f32)
-                .sum(),
-        ),
+        room_density: room_density(area),
+        object_density: object_density(area),
+        solids: geometry::Solids::default(),
     };
     b.architecture();
     b.windows();
@@ -501,15 +533,16 @@ fn common(
             base_color: [0.76 * 2.0, 0.75 * 2.0, 0.72 * 2.0],
             base_color_texture: Some(tex.file(
                 format!("{d}_diff_2k.jpg"),
-                Kind::Detail { strength: 120 },
+                Kind::Detail { strength: 80 },
                 1024,
             )),
             normal_texture: Some(tex.file(format!("{d}_nor_gl_2k.jpg"), Kind::Linear, 1024)),
             normal_scale: 0.85,
             roughness: 0.93,
             bevel: 0.006,
-            // Hand-applied plaster: lighter and darker over metres, never one flat colour.
-            variation: 0.12,
+            // Painted plaster: a little lighter and darker over metres. With 0.12 the walls
+            // read as blotched.
+            variation: 0.04,
             ..Material::default()
         }
     } else {
@@ -518,7 +551,7 @@ fn common(
     let brass = |tex: &mut Textures, roughness: f32| Material {
         // An old brass, a little darker and more golden than new metal: paler, it read as
         // a pale card at dusk.
-        base_color: [0.72, 0.50, 0.24],
+        base_color: [0.66, 0.49, 0.27],
         metalness: 1.0,
         roughness,
         orm_texture: photo.then(|| {
@@ -612,6 +645,9 @@ fn common(
         ),
     ];
     let glow = if dusk { [9.0, 6.6, 3.8] } else { [0.0; 3] };
+    // What glows is dark but for its glow: the probe beside the bulb gave it a white that
+    // hid the falloff of its texture.
+    let lit = |c: [f32; 3]| if dusk { c.map(|c| c * 0.1) } else { c };
     let print = tex.made(art::atlas(arts));
     let decal = tex.made(contact_texture());
     let goods = tex.made(rooms::goods_texture());
@@ -654,7 +690,7 @@ fn common(
         ),
         floor,
         floors,
-        brass: m.add("brass", brass(tex, 0.36)),
+        brass: m.add("brass", brass(tex, 0.29)),
         brass_satin: m.add("brass satin", brass(tex, 0.55)),
         steel: m.add(
             "steel",
@@ -681,9 +717,10 @@ fn common(
         bulb: m.add(
             "bulb",
             Material {
-                base_color: [0.95, 0.90, 0.80],
+                base_color: lit([0.95, 0.90, 0.80]),
                 roughness: 0.4,
                 emissive: glow.map(|c| c * 1.5),
+                glow_pull: Some(BULB_PULL),
                 // The lamp of the scene gives the light of the bulb; its glow would count
                 // it twice, and light the room evenly in all directions.
                 bake_emission: 0.0,
@@ -693,21 +730,24 @@ fn common(
         shade: m.add(
             "shade",
             Material {
-                // The linen glows, but the camera exposed for the room still shows its weave
-                // and the darker seam at its top: at 0.5 × the glow of a bulb the shade burnt
-                // out to a flat white cone. The bake keeps the light that the linen gives to
-                // the wall beside it.
+                // The linen glows where the bulb stands behind it, and falls off to a warm dark
+                // at the hems: one even glow burnt out to a flat white cone. The bake keeps the
+                // light that the linen gives to the wall beside it.
                 emissive: glow.map(|c| c * SHADE_GLOW),
-                bake_emission: 0.5 / SHADE_GLOW,
+                glow_pull: Some(SHADE_PULL),
+                emissive_texture: dusk.then(|| tex.made(shade_texture())),
+                bake_emission: SHADE_LIGHT / SHADE_GLOW / SHADE_MEAN,
                 double_sided: true,
-                ..cloth(tex, "rough_linen", [0.86, 0.82, 0.74], 50, 0.5)
+                ..cloth(tex, "rough_linen", lit([0.78, 0.74, 0.66]), 90, 0.7)
             },
         ),
         glow: m.add(
             "glow",
             Material {
-                base_color: [0.9, 0.85, 0.75],
+                base_color: lit([0.9, 0.85, 0.75]),
                 emissive: glow,
+                glow_pull: Some(BULB_PULL),
+                emissive_texture: dusk.then(|| tex.made(opal_texture())),
                 // The spot of the lamp gives the light under the shade.
                 bake_emission: 0.0,
                 roughness: 0.6,
@@ -715,7 +755,8 @@ fn common(
                 ..Material::default()
             },
         ),
-        ceramic: m.add("ceramic", plain([0.72, 0.70, 0.66], 0.35)),
+        // A white glaze reflects about 0.6 of the light: paler, a pot in a hall seemed to glow.
+        ceramic: m.add("ceramic", plain([0.60, 0.58, 0.54], 0.35)),
         soil: m.add("soil", plain([0.06, 0.045, 0.03], 1.0)),
         leaf: m.add("leaf", plain([0.06, 0.16, 0.05], 0.7)),
         print: m.add(
@@ -727,7 +768,7 @@ fn common(
                 ..Material::default()
             },
         ),
-        paper: m.add("paper", plain([0.86, 0.85, 0.82], 0.9)),
+        paper: m.add("paper", plain([0.72, 0.68, 0.59], 0.95)),
         goods: m.add(
             "goods",
             Material {
@@ -751,7 +792,7 @@ fn common(
 }
 
 fn rug_texture(k: usize) -> Texture {
-    let n = 512u32;
+    let n = 1024u32;
     let (field, border, figure): ([f32; 3], [f32; 3], [f32; 3]) = match k {
         0 => ([0.46, 0.41, 0.33], [0.22, 0.20, 0.17], [0.62, 0.57, 0.48]),
         1 => ([0.30, 0.30, 0.29], [0.14, 0.14, 0.14], [0.50, 0.49, 0.46]),
@@ -793,9 +834,18 @@ fn rug_texture(k: usize) -> Texture {
             c = mix(c, border, band(edge, -1.0, 0.085));
             c = mix(c, mix(border, figure, 0.7), band(edge, 0.035, 0.05));
             c = mix(c, border.map(|b| b * 0.7), band(edge, -1.0, 0.012));
-            let row = hash(y / 2, 11) - 0.5;
-            let grain = hash(x.wrapping_mul(7919) ^ y, 13) - 0.5;
-            let k = 1.0 + 0.07 * row + 0.1 * grain + 0.12 * mottle(u, v);
+            // The weave: rows of loops of 4 texels (about 8 mm), each loop lit at its top
+            // and dark in the gap to the next row and to the next loop, with yarn of an
+            // uneven tone. Flat, the rug read as printed vinyl.
+            let row = y / 4;
+            let shift = if row % 2 == 0 { 0 } else { 3 };
+            let knot = (x + shift) / 6;
+            let across = ((x + shift) % 6) as f32 / 5.0 * 2.0 - 1.0;
+            let down = (y % 4) as f32 / 3.0 * 2.0 - 1.0;
+            let gap = 0.5 * across.powi(4) + 0.5 * down * down;
+            let yarn = hash(knot.wrapping_mul(7919) ^ row.wrapping_mul(131), 13) - 0.5;
+            let line = hash(row, 11) - 0.5;
+            let k = 1.12 - 0.34 * gap + 0.1 * line + 0.24 * yarn + 0.14 * mottle(u, v);
             rgba.extend([srgb(c[0] * k), srgb(c[1] * k), srgb(c[2] * k), 255]);
         }
     }
@@ -806,6 +856,62 @@ fn rug_texture(k: usize) -> Texture {
         rgba,
         color_space: ryn_render3d::ColorSpace::Srgb,
     }
+}
+
+fn srgb_byte(c: f32) -> u8 {
+    let c = c.clamp(0.0, 1.0);
+    let v = if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    };
+    (v * 255.0).round() as u8
+}
+
+/// An image of `w` × `h` pixels in sRGB from the linear colour at (u, v), each from 0 to 1.
+fn image_of(w: u32, h: u32, color: impl Fn(f32, f32) -> [f32; 3]) -> Texture {
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let c = color((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+            rgba.extend([srgb_byte(c[0]), srgb_byte(c[1]), srgb_byte(c[2]), 255]);
+        }
+    }
+    Texture {
+        compressed: None,
+        width: w,
+        height: h,
+        rgba,
+        color_space: ryn_render3d::ColorSpace::Srgb,
+    }
+}
+
+/// The mean of [`shade_texture`]: the light that a shade gives in the bake does not change
+/// with its picture.
+const SHADE_MEAN: f32 = 0.61;
+
+/// The glow of a lit linen shade from its lower hem (v 0) to its upper hem (v 1): the
+/// brightest a little under its middle, where the bulb stands, warmer and darker to the hems,
+/// with the threads of the weave.
+fn shade_texture() -> Texture {
+    image_of(256, 256, |u, v| {
+        let (x, y) = ((u * 256.0) as u32, (v * 256.0) as u32);
+        let bulb = 0.28 + 0.72 * (-((v - 0.42) / 0.33).powi(2)).exp();
+        let weave = 0.9 + 0.1 * hash(x, 71) + 0.1 * hash(y, 73) - 0.05;
+        let hem = if (0.04..0.96).contains(&v) { 1.0 } else { 0.55 };
+        let k = bulb * weave * hem;
+        [k, k.powf(1.12), k.powf(1.3)]
+    })
+}
+
+/// The glow of the opal glass under a lamp: bright at the bulb in its middle, darker to its
+/// rim.
+fn opal_texture() -> Texture {
+    image_of(64, 64, |u, v| {
+        let r = ((u - 0.5).powi(2) + (v - 0.5).powi(2)).sqrt() * 2.0;
+        let k = 0.25 + 0.75 * (-(r / 0.6).powi(2)).exp();
+        [k, k.powf(1.08), k.powf(1.2)]
+    })
 }
 
 /// The texture of the contact shadows: dark in the middle, fading out to the edges over
@@ -853,17 +959,22 @@ impl Builder<'_> {
         self.meshes.get(material, lighting, density, hidden, at)
     }
 
-    /// The material and the tint of cover `k` (0 to 5): red, blue, green, sand, grey, cream.
+    /// The material and the tint of cover `k` (each `k` gives one of [`COVERS`]): the cloths of
+    /// old bindings.
     fn cover(&self, k: usize) -> (usize, [f32; 3]) {
-        const COVERS: [[f32; 3]; 6] = [
-            [0.36, 0.06, 0.05],
-            [0.05, 0.10, 0.22],
-            [0.10, 0.20, 0.13],
-            [0.62, 0.52, 0.36],
-            [0.25, 0.25, 0.24],
-            [0.78, 0.74, 0.64],
+        const LIST: [[f32; 3]; COVERS] = [
+            [0.27, 0.07, 0.06],
+            [0.06, 0.10, 0.18],
+            [0.11, 0.17, 0.12],
+            [0.52, 0.43, 0.30],
+            [0.22, 0.21, 0.20],
+            [0.62, 0.57, 0.48],
+            [0.30, 0.18, 0.10],
+            [0.16, 0.22, 0.27],
+            [0.40, 0.25, 0.08],
+            [0.07, 0.06, 0.06],
         ];
-        (self.c.cloth, COVERS[k % 6].map(|c| c * 2.0))
+        (self.c.cloth, LIST[k % COVERS].map(|c| c * 2.0))
     }
 
     fn arch_box(&mut self, material: usize, min: Vec3, max: Vec3, density: f32) {
@@ -895,6 +1006,7 @@ impl Builder<'_> {
             uv => uv,
         };
         let bevel = material != self.c.floor;
+        self.solids.add(min, max);
         let mesh = self.mesh(material, MeshLighting::LightMap, density, (min + max) * 0.5);
         aabb(mesh, min, max, uv, tint, bevel);
     }
@@ -986,7 +1098,8 @@ impl Builder<'_> {
         }
     }
 
-    fn finish(self) -> (Scene, Vec<String>) {
+    fn finish(mut self) -> (Scene, Vec<String>) {
+        self.meshes.drop_covered(&self.solids);
         let l = self.l;
         let books = self.books;
         let arch = &l.architecture;
@@ -1001,8 +1114,8 @@ impl Builder<'_> {
                     // The last light of the sky: blue, but less so than it looks through a
                     // window, as a camera balanced for the lamps sees it inside. It is
                     // faint: the lamps light the rooms, not the sky.
-                    zenith: [0.006, 0.009, 0.022],
-                    horizon: [0.008, 0.0105, 0.018],
+                    zenith: [0.007, 0.0095, 0.019],
+                    horizon: [0.0085, 0.0105, 0.0155],
                     ground: [0.002, 0.002, 0.0025],
                 },
                 [0.024, 0.025, 0.032],
@@ -1311,8 +1424,9 @@ fn model_size(name: &str) -> Option<[f32; 3]> {
 /// reading table burnt out under each lamp. An up-light of 0.9 of the floor lamp in a cone
 /// of 0.95 rad made a bright pool on the ceiling that showed in the window glass at dusk as
 /// a glare ring. At intensities of 8, 1.3, and 2.2, the lamps barely lit the area around
-/// them. With wider cones of the pendant (0.5 to 1.15 rad), the light of a pendant 3.4 m up
-/// reached 7 m around it, with no pool of light.
+/// them; at 10, the pendant burnt the table under it out to white. With wider cones of the
+/// pendant (0.5 to 1.15 rad), the light of a pendant 3.4 m up reached 7 m around it, with no
+/// pool of light.
 fn render_lamps(lamp: &layout::Lamp) -> Vec<Lamp> {
     let spot = |intensity: f32, at: V64, down: bool, inner: f32, outer: f32| Lamp {
         position: f3(at),
@@ -1326,15 +1440,17 @@ fn render_lamps(lamp: &layout::Lamp) -> Vec<Lamp> {
         },
     };
     match lamp.kind {
+        // The wide cone lights the walls and the shelves too. With a narrower one and stronger
+        // table lamps, the table tops burnt out before the room was bright enough.
         LampKind::Pendant => vec![spot(
-            10.0,
+            7.5,
             lamp.position - V64::new(0.0, 0.05, 0.0),
             true,
             0.3,
-            0.8,
+            1.15,
         )],
         LampKind::Table => vec![spot(
-            1.0,
+            0.55,
             lamp.position - V64::new(0.0, 0.04, 0.0),
             true,
             0.4,

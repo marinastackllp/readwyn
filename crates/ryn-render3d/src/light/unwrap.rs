@@ -21,11 +21,19 @@ pub const PAD: u32 = 2;
 /// of [`PAD`] texels, is cut to fit in it. If the packed charts are higher than this, all
 /// densities scale down, as for `max_texels`.
 pub const MAX_SIDE: u32 = 8192;
-/// Two triangles are in one chart if their normals differ by less than about 25°.
-const CHART_COS: f32 = 0.9;
+/// Two triangles are in one chart if their normals differ by less than about 37°.
+const CHART_COS: f32 = 0.8;
 /// The sample point of a texel moves this far toward the inside of its triangle, so that
 /// its rays never start exactly on the edge of another surface.
 const INSET: f32 = 0.001;
+
+/// The mark in [`Unwrapped::chart_ids`] of a chart that is not flat (the side of a pot, a
+/// vase). The filter of the bake takes only its first step in such a chart: the wider steps
+/// took the light around the pot to one tone for each chart, and the pot showed as a
+/// patchwork of flat facets.
+pub const CURVED: u32 = 1 << 31;
+/// A chart is flat if the normal of each of its triangles lies within about 2° of its own.
+const FLAT_COS: f32 = 0.9994;
 
 pub struct UnwrapMesh<'a> {
     pub positions: &'a [[f32; 3]],
@@ -64,7 +72,8 @@ pub struct Unwrapped {
     /// One entry for each input mesh.
     pub meshes: Vec<MeshUnwrap>,
     pub texels: Vec<TexelPoint>,
-    /// The chart of each atlas texel (1-based; 0: no chart), with its border.
+    /// The chart of each atlas texel (1-based; 0: no chart), with its border, and the mark
+    /// [`CURVED`].
     pub chart_ids: Vec<u32>,
     /// The charts that face up (a top of a table, a shelf, a floor): a book that lies on
     /// one takes its light (docs/engine/render3d.md, "The open book").
@@ -336,9 +345,15 @@ pub fn unwrap(meshes: &[UnwrapMesh], max_texels: u64) -> Unwrapped {
             tops.push(top_chart(&meshes[c.mesh], c, l, (fw, fh)));
         }
         if fits {
+            let m = &meshes[c.mesh];
+            let curved = c.tris.iter().any(|&t| {
+                let n = face_normal(&tri(m, t));
+                n.length() > 1e-12 && n.normalize().dot(c.n) < FLAT_COS
+            });
+            let id = (ci as u32 + 1) | if curved { CURVED } else { 0 };
             for y in l.y..l.y + l.h {
                 for x in l.x..l.x + l.w {
-                    chart_ids[(y * width + x) as usize] = ci as u32 + 1;
+                    chart_ids[(y * width + x) as usize] = id;
                 }
             }
         }

@@ -7,7 +7,8 @@
 //! 2. The bounces: cosine-distributed rays from each point. A ray that hits a surface brings
 //!    its albedo times the light at the hit from the pass before, plus the direct sun at the
 //!    hit. A texel whose rays see the back of a surface more than a quarter of the time lies
-//!    inside a solid: it is empty, and the dilation fills it.
+//!    inside a solid, and a texel whose rays nearly all end within a few centimetres lies in
+//!    a gap that no eye sees: both are empty, and the dilation fills them.
 //! 3. After the last pass, an edge-aware filter runs over the atlas inside each chart and
 //!    stops at large changes of the light ([`crate::LightBake::denoise_steps`]).
 //!

@@ -46,12 +46,14 @@ pub enum Light {
 /// key of 0.36 and the AgX curve, the plaster of a room was a mid grey, and the light read
 /// as flat and grey.
 pub const DAY_KEY: f32 = 0.5;
-pub const DUSK_KEY: f32 = 0.065;
+pub const DUSK_KEY: f32 = 0.104;
 /// At dusk the lamps have a fixed brightness, and a camera exposes for the pools of their
 /// light, not for the walls: the exposure is [`DUSK_KEY`] / level to the power
 /// [`DUSK_LEVEL_WEIGHT`], times [`DUSK_EXPOSURE`] to the power of the rest. A large hall
-/// with few lamps stays darker than a small room that its lamps fill with light.
-pub const DUSK_EXPOSURE: f32 = 6.0;
+/// with few lamps stays darker than a small room that its lamps fill with light. With an
+/// exposure of 6, the metering of the view stood at its limit in most views, and a shelf
+/// away from the lamps was a dark brown.
+pub const DUSK_EXPOSURE: f32 = 9.6;
 pub const DUSK_LEVEL_WEIGHT: f32 = 0.55;
 
 /// How much the exposure follows the light of the room of the camera
@@ -84,7 +86,7 @@ pub fn exposure(light: Light, level: Option<f32>) -> f32 {
     e.clamp(MIN_EXPOSURE, MAX_EXPOSURE)
 }
 
-pub const DUSK_WHITE_BALANCE: [f32; 3] = [0.84, 1.0, 1.45];
+pub const DUSK_WHITE_BALANCE: [f32; 3] = [0.82, 1.0, 1.5];
 
 pub const SHADOW_SATURATION: f32 = 0.7;
 
@@ -100,7 +102,8 @@ pub fn settings(light: Light) -> ryn_render3d::Settings {
     // a warm white, not an orange brown, the light of the lamps stays a little warm, and the
     // sky outside is a deep blue.
     let white_balance = match light {
-        Light::Day => [1.0; 3],
+        // The sky of the day is a little blue on the plaster.
+        Light::Day => [1.0, 1.0, 0.95],
         Light::Dusk => DUSK_WHITE_BALANCE,
     };
     ryn_render3d::Settings {
@@ -113,7 +116,13 @@ pub fn settings(light: Light) -> ryn_render3d::Settings {
         fine_detail: knob_f32(ryn_knobs::RENDER_FINE_DETAIL, 1.0) > 0.5,
         // And it meters the picture itself, centre-weighted: a close view of a shelf, a
         // dark bay, or the book in the hand at dusk is exposed for what it shows.
-        view_metering: knob_f32(ryn_knobs::RENDER_VIEW_METERING, VIEW_METERING),
+        view_metering: knob_f32(
+            ryn_knobs::RENDER_VIEW_METERING,
+            match light {
+                Light::Day => VIEW_METERING,
+                Light::Dusk => VIEW_METERING_DUSK,
+            },
+        ),
         view_key: match light {
             Light::Day => knob_f32(ryn_knobs::RENDER_VIEW_KEY, VIEW_KEY_DAY),
             Light::Dusk => knob_f32(ryn_knobs::RENDER_VIEW_KEY, VIEW_KEY_DUSK),
@@ -125,7 +134,7 @@ pub fn settings(light: Light) -> ryn_render3d::Settings {
         grade: ryn_render3d::Grade {
             white_balance,
             // AgX is soft: a little more contrast and colour, as a photograph has.
-            contrast: 1.1,
+            contrast: 1.2,
             saturation: 1.12,
             // The shadows of a photograph are less saturated than its middle tones: the dark
             // corners of a warm room stay a neutral warm, not orange.
@@ -136,21 +145,25 @@ pub fn settings(light: Light) -> ryn_render3d::Settings {
             // fringes: a good lens shows none, and a fringe of one pixel on every edge read
             // as the halo of a sharpened picture. No distortion: the adaptive quality turns
             // the lens off and on, and a distortion would change the framing.
-            bloom: knob_f32(ryn_knobs::RENDER_BLOOM, 0.05),
+            bloom: knob_f32(ryn_knobs::RENDER_BLOOM, 0.03),
             chromatic_aberration: knob_f32(ryn_knobs::RENDER_CA, 0.0),
             distortion: knob_f32(ryn_knobs::RENDER_DISTORTION, 0.0),
-            // The softness of a real lens: an edge over about two pixels, not one.
-            softness: knob_f32(ryn_knobs::RENDER_SOFTNESS, 0.6),
+            // The softness of a real lens: with 0.6 the grain of the wood and the weave of
+            // the cloths were gone, and below 0.4 the edges of the shelves shimmer in a pan.
+            softness: knob_f32(ryn_knobs::RENDER_SOFTNESS, 0.45),
         },
         ..ryn_render3d::Settings::default()
     }
 }
 
+/// How much the exposure follows the picture itself (`ryn_render3d::Settings::view_metering`):
+/// at dusk more, because a shelf away from the lamps is dark.
 pub const VIEW_METERING: f32 = 0.6;
+pub const VIEW_METERING_DUSK: f32 = 0.8;
 /// The centre-weighted mean of the linear luminance of a view that the metering aims at:
 /// a bright room by day, a darker room at dusk, where the lamps make pools of light.
-pub const VIEW_KEY_DAY: f32 = 0.18;
-pub const VIEW_KEY_DUSK: f32 = 0.05;
+pub const VIEW_KEY_DAY: f32 = 0.28;
+pub const VIEW_KEY_DUSK: f32 = 0.115;
 
 /// A value of the look from `knob`, for the experiments of the realism checks, else
 /// `default`.
@@ -158,32 +171,23 @@ fn knob_f32(knob: ryn_knobs::Knob, default: f32) -> f32 {
     knob.var().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
-/// The share of the light of the bounces that the bake of the dusk keeps
-/// (`ryn_render3d::LightBake::indirect`): as a photographer keeps the fill low in a room lit
-/// by lamps, so that each lamp lights its own surroundings and the corners stay dark.
-pub const DUSK_INDIRECT: f32 = 0.6;
-
 /// The radius of the light of a lamp in the bake (`ryn_render3d::LightBake::lamp_radius`):
 /// the open bottom of a shade is 20 to 40 cm wide, and the shadow of a chair on the floor
 /// under a lamp is soft. With 4 cm the shadows were hard blotches of the texels.
 pub const LAMP_RADIUS: f32 = 0.2;
 
-/// The configuration of the light bake of the scenes in `light` (`docs/library/3d.md`, "The
+/// The configuration of the light bake of the scenes (`docs/library/3d.md`, "The
 /// light"), with the cache folder `cache_dir`. The probes stand 0.3 m apart: the furniture
 /// and the plants on the floor (the models of chairs, tables, plants) take their light,
 /// because a light map of a detailed model is blotchy. A grid 0.5 m apart let the light of
 /// a sun patch leak onto a chair beside it. The filter of the bake has 3 steps
 /// (`denoise_steps`): with fewer, the large plaster walls are mottled.
-pub fn light_bake(light: Light, cache_dir: Option<std::path::PathBuf>) -> ryn_render3d::LightBake {
+pub fn light_bake(cache_dir: Option<std::path::PathBuf>) -> ryn_render3d::LightBake {
     ryn_render3d::LightBake {
         cache_dir,
         probe_spacing: 0.3,
         denoise_steps: 3,
         lamp_radius: LAMP_RADIUS,
-        indirect: match light {
-            Light::Day => 1.0,
-            Light::Dusk => DUSK_INDIRECT,
-        },
         ..ryn_render3d::LightBake::default()
     }
 }

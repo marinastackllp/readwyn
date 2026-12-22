@@ -8,9 +8,14 @@ struct MeshOut {
   float3 world;
   float3 normal;
   float2 uv;
-  float2 uv2;
+  // Inside the triangle, as the tint below: outside a thin far face lies the light map of
+  // another face, and bright dots stood along a dark rail.
+  float2 uv2 [[centroid_perspective]];
   float3 color;
-  float3 tint;
+  // Inside the triangle: at a pixel that a narrow triangle covers only in part (the rule on
+  // the spine of a far book), the tint at the centre of the pixel lay far past both ends, and
+  // a black or a white dot stood there.
+  float3 tint [[centroid_perspective]];
   float4 edge;
 };
 
@@ -217,6 +222,15 @@ inline float4 light_map_sample(texture2d<float> t, float2 uv) {
       texturecube_array<float> refl [[texture(TEX_REFL)]],                                    \
       texture2d<float> nt [[texture(TEX_NOISE)]]
 
+// The factor that brings the glow of a material down to its pull (planks.x) at the exposure
+// of the frame, as a photographer blends a shorter exposure into the windows and the lamps:
+// one factor for the whole surface keeps the contrast of its texture. A floor of planks has
+// none: x holds the width of its planks.
+inline float glow_pull(constant MaterialUniforms &m, constant FrameUniforms &f) {
+  if (m.kinds.z != 0u) return 1.0;
+  return min(1.0, m.planks.x / max(luminance(m.emissive.rgb) * f.env.w, 1e-6));
+}
+
 // The surface of a mesh. `cutout`: the material cuts away the fragments whose alpha is below
 // its cutoff (leaves). A pipeline with a discard loses the hidden-surface removal of a tiled
 // GPU, so only the meshes of such materials use the cut-out pipeline.
@@ -310,17 +324,13 @@ inline float4 mesh_shade(MeshOut in, bool front, constant FrameUniforms &f, cons
     // exposure of the room, the view takes its own exposure, which shows the panorama at
     // the pull (the emissive colour scales it). One factor for the whole view keeps the
     // contrast of the sky and the trees.
-    float lv = luminance(m.emissive.rgb) * f.env.w;
-    float pull = m.planks.x;
-    if (lv > pull) {
-      s.emissive *= pull / lv;
-    }
+    s.emissive *= glow_pull(m, f);
     s.emissive = mix(s.emissive, luminance(s.emissive) * float3(0.92, 0.98, 1.1), 0.22);
     // The two panes of the window reflect the room, and let a little less of the view in.
-    s.reflection = 3.0;
+    s.reflection = 2.0;
     s.emissive *= 0.9;
   } else {
-    s.emissive = m.emissive.rgb * emissive_map.sample(ts, uv, g).rgb;
+    s.emissive = m.emissive.rgb * emissive_map.sample(ts, uv, g).rgb * glow_pull(m, f);
   }
   s.occlusion = in.color * orm.r;
   s.has_light_map = m.maps.y != 0;
@@ -829,7 +839,9 @@ inline void cover_grain(texture2d<float> nt, uint kind, float2 p, float fw, uint
                         thread float3 &albedo, thread float &rough, thread float2 &slope) {
   if (kind == 1u) {
     // Cloth: a soft mottle; near, threads of about 0.55 mm and slubs.
-    albedo *= 0.94 + 0.1 * vnoise(nt, p * 0.11, seed + 7u);
+    albedo *= 0.93 + 0.13 * vnoise(nt, p * 0.11, seed + 7u) +
+              0.12 * detail(1.6, fw) * (vnoise(nt, p * 0.62, seed + 8u) - 0.5) +
+              0.14 * detail(5.0, fw) * (vnoise(nt, p * float2(0.25, 0.16), seed + 12u) - 0.5);
     if (fw < 1.0) {
       float d = detail(0.55, fw);
       float k = 11.4;
@@ -849,7 +861,10 @@ inline void cover_grain(texture2d<float> nt, uint kind, float2 p, float fw, uint
       rough = mix(rough, min(rough * 1.3, 1.0), d * (1.0 - pebble));
     }
   } else {
-    albedo *= 0.985 + 0.03 * vnoise(nt, p * 0.07, seed + 9u);
+    // Paper: the rub of hands and neighbours, in long soft marks.
+    albedo *= 0.965 + 0.07 * vnoise(nt, p * float2(0.12, 0.03), seed + 9u) +
+              0.05 * detail(1.6, fw) * (vnoise(nt, p * 0.55, seed + 10u) - 0.5) +
+              0.06 * detail(5.0, fw) * (vnoise(nt, p * float2(0.3, 0.1), seed + 13u) - 0.5);
   }
 }
 
@@ -864,10 +879,10 @@ inline float3 pages_texture(texture2d<float> nt, float across, float along, floa
     return tone;
   }
   float sig = smoothstep(0.06, 0.0, abs(fract(across / 3.1 + rand01(seed, 5u)) - 0.5) - 0.44);
-  float lines = -0.08 * sig * detail(3.1, fw);
+  float lines = -0.16 * sig * detail(3.1, fw);
   if (fw < 1.0) {
     float sheets = vnoise(nt, float2(across * 6.0, along * 0.05), seed) - 0.5;
-    lines += 0.12 * sheets * detail(0.3, fw);
+    lines += 0.22 * sheets * detail(0.3, fw);
   }
   return tone * (1.0 + lines);
 }
@@ -1014,9 +1029,11 @@ inline SurfaceParams book_surface(BookIn in, constant FrameUniforms &f,
       // Reading creases of a paperback: pale lines along the spine. A line of 0.4 mm
       // covers its share of a pixel, so that the creases still show from a metre away (a
       // fade by the detail of the line hid them beyond 40 cm).
-      int creases = int(wear * 5.0 + 0.5);
+      int creases = int(wear * 4.0 + 0.5);
       float lw = 0.4;
       float cover = saturate(lw / fw);
+      // Fainter on a dark cover: at one strength, a black spine had white scratches.
+      float pale = 0.05 + 0.13 * sqrt(saturate(luminance(base)));
       for (int i = 0; i < creases; i++) {
         uint salt = 30u + uint(i);
         float xc = W * (0.2 + 0.6 * rand01(seed, salt));
@@ -1024,11 +1041,12 @@ inline SurfaceParams book_surface(BookIn in, constant FrameUniforms &f,
         float dist = abs(m.x - xc - wiggle);
         float on = smoothstep(0.35, 0.6, vnoise(nt, float2(m.y * 0.025, float(i) * 3.0), seed + 23u));
         float line = (1.0 - smoothstep(0.5 * max(lw, fw), max(lw, fw), dist)) * on * cover;
-        albedo = mix(albedo, float3(0.74, 0.72, 0.68), line * 0.8);
+        albedo = mix(albedo, mix(albedo, float3(0.74, 0.72, 0.68), pale), line);
       }
+      // Rubbed edges in long patches: patches of 8 mm read as a dashed white line.
       float rub = smoothstep(0.86, 1.0, abs(xn)) *
-                  smoothstep(0.3, 0.7, vnoise(nt, uv * float2(0.5, 0.12), seed + 19u));
-      albedo = mix(albedo, float3(0.76, 0.74, 0.70), saturate(wear * rub * 0.7));
+                  smoothstep(0.3, 0.8, vnoise(nt, uv * float2(0.5, 0.025), seed + 19u));
+      albedo = mix(albedo, mix(albedo, float3(0.76, 0.74, 0.70), 0.35), saturate(wear * rub));
     }
     // Every spine has been on a shelf: a little dust toward the head, and an uneven tone
     // over centimetres, so that no spine is a flat printed card.
@@ -1407,6 +1425,14 @@ inline void book_baked_light(thread SurfaceParams &s, BookIn in, constant FrameU
       float from_spine = (0.5 - in.local.z) * in.size.z * 1000.0;
       l = mix(l, max(l, top.rgb * 0.55), exp(-from_spine / 35.0));
     }
+    if (in.face == 2u || in.face == 3u) {
+      // A side of the cover: its one sample lies between two books. The part near the head or
+      // the spine, which shows past the next book, sees the room as the head does: with the
+      // sample alone, it was a black plate.
+      float2 in_mm = float2(0.5 - in.local.z, 0.5 - in.local.y) * in.size.zy * 1000.0;
+      float open = exp(-min(in_mm.x, in_mm.y) / 60.0);
+      l = max(l, book_light(light, in.index, 4u, in.local).rgb * 0.5 * open);
+    }
     s.baked_light = l * bent_light(s.normal, in.normal);
     s.sun_visibility = saturate(e.a);
     // As on the meshes: the eight samples of a book give a blotchy blur of the sun; the
@@ -1482,6 +1508,10 @@ fragment float4 book_fragment(BookOut out [[stage_in]],
       // The shader has the occlusion of the recess and of the shelf above.
       s.ssao = mix(1.0, s.ssao, 0.3);
       s.sun_contact = mix(1.0, s.sun_contact, 0.3);
+    } else if (in.face == 2u || in.face == 3u) {
+      // A side in the narrow gap to the next book: the coarse texels of the occlusion drew
+      // a ragged edge on it.
+      s.ssao = mix(1.0, s.ssao, 0.5);
     }
   }
   if (f.gi.z > 0.5) {
@@ -1693,8 +1723,8 @@ fragment float4 marker_fragment(MarkerOut in [[stage_in]], bool front [[front_fa
     if (in.kind == 2u) {
       paper = u.accent.rgb;
     } else {
-      const float3 tones[4] = {float3(0.88, 0.85, 0.77), float3(0.86, 0.82, 0.70),
-                               float3(0.92, 0.90, 0.85), float3(0.83, 0.85, 0.79)};
+      const float3 tones[4] = {float3(0.78, 0.72, 0.60), float3(0.74, 0.66, 0.50),
+                               float3(0.80, 0.77, 0.70), float3(0.68, 0.72, 0.66)};
       paper = tones[uint(rand01(in.seed, 52u) * 4.0) & 3u];
     }
     s.albedo = paper;

@@ -122,3 +122,52 @@ fn the_budget_scales_the_density_down() {
     assert!(u.scale < 0.3, "{}", u.scale);
     assert!(u.width as u64 * u.height as u64 <= 256 * 256);
 }
+
+/// The filter of the bake takes one step only in a chart that is not flat: with the wider
+/// steps, a pot showed as a patchwork of flat facets.
+#[test]
+fn a_chart_of_a_round_side_is_marked_and_a_flat_chart_is_not() {
+    let marked = |mesh: &Mesh| -> Vec<bool> {
+        let u = unwrap_one(mesh, 50.0);
+        let charts: std::collections::BTreeSet<u32> =
+            u.chart_ids.iter().copied().filter(|&c| c > 0).collect();
+        charts.iter().map(|c| c & CURVED != 0).collect()
+    };
+    assert_eq!(marked(&Mesh::cuboid([0.0; 3], [0.5; 3], 0)), [false; 6]);
+    // The side of a pot of 24 faces, 15° apart.
+    let mut pot = Mesh::default();
+    let at = |k: u32, y: f32| {
+        let (s, c) = (k as f32 * std::f32::consts::TAU / 24.0).sin_cos();
+        [0.2 * s, y, 0.2 * c]
+    };
+    for k in 0..24 {
+        let first = pot.positions.len() as u32;
+        for p in [at(k, 0.0), at(k + 1, 0.0), at(k + 1, 0.3), at(k, 0.3)] {
+            pot.positions.push(p);
+            pot.normals.push([p[0] / 0.2, 0.0, p[2] / 0.2]);
+        }
+        pot.indices
+            .extend([0, 1, 2, 0, 2, 3].map(|i: u32| first + i));
+    }
+    pot = weld(pot);
+    let marks = marked(&pot);
+    // One face can be left over: alone in its chart, it is flat.
+    let flat = marks.iter().filter(|&&m| !m).count();
+    assert!(marks.len() > 3 && flat <= 1, "{marks:?}");
+}
+
+/// `mesh` with one vertex for each position.
+fn weld(mesh: Mesh) -> Mesh {
+    let mut out = Mesh::default();
+    for &i in &mesh.indices {
+        let p = mesh.positions[i as usize];
+        let near = |q: &[f32; 3]| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-5);
+        let at = out.positions.iter().position(near).unwrap_or_else(|| {
+            out.positions.push(p);
+            out.normals.push(mesh.normals[i as usize]);
+            out.positions.len() - 1
+        });
+        out.indices.push(at as u32);
+    }
+    out
+}

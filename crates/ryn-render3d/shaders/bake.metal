@@ -561,9 +561,15 @@ inline float3 radiance_at(Hit hit, float3 o, float3 d, constant BakeParams &p, G
   return float3(m.albedo.rgb) * light;
 }
 
+// A ray that ends nearer than this (metres) counts as near, and the place of that count in a
+// sum with another count.
+constant float NEAR_REACH = 0.06;
+constant float NEAR_COUNT = 4096.0;
+
 template <typename Tracer>
 // A bounce runs in batches of rays, so that each thread is short and each dispatch fills
-// the GPU: `acc` holds the sum of the batches before (rgb) and the rays that saw a back face.
+// the GPU: `acc` holds the sum of the batches before (rgb) and the rays that saw a back face,
+// plus `NEAR_COUNT` times the rays that ended within `NEAR_REACH`.
 inline void gather_point(uint tid, device const BakePoint *points, constant BakeParams &p,
                          GatherData g, texture2d<float> atlas, Tracer tr, device float4 *out,
                          device float4 *acc) {
@@ -583,7 +589,8 @@ inline void gather_point(uint tid, device const BakePoint *points, constant Bake
   uint last_ray = min(first_ray + p.bases.w, count);
   float4 partial = first_ray == 0u ? float4(0.0) : acc[index];
   float3 sum = partial.rgb;
-  uint back = uint(partial.w);
+  uint near = uint(partial.w / NEAR_COUNT);
+  uint back = uint(partial.w - float(near) * NEAR_COUNT);
   for (uint i = first_ray; i < last_ray; i++) {
     float3 d = cosine_direction(sample2(i, count, rot), n);
     Hit hit;
@@ -596,9 +603,10 @@ inline void gather_point(uint tid, device const BakePoint *points, constant Bake
     // misc.w: the share of the light of the bounces (LightBake::indirect); the sky keeps all.
     sum += radiance_at(hit, o, d, p, g, atlas, tr, backface) * p.misc.w;
     back += backface ? 1u : 0u;
+    near += hit.t < NEAR_REACH ? 1u : 0u;
   }
   if (first_ray + p.bases.w < p.counts.y) {
-    acc[index] = float4(sum, float(back));
+    acc[index] = float4(sum, float(back) + float(near) * NEAR_COUNT);
     return;
   }
   float4 dl = g.direct[index];
@@ -606,8 +614,10 @@ inline void gather_point(uint tid, device const BakePoint *points, constant Bake
   float back_fraction = float(back) / float(count);
   if (point_kind(pt) == 2u) {
     out[index] = float4(dl.rgb + gathered, 1.0 - back_fraction);
-  } else if (point_kind(pt) == 0u && back_fraction > 0.25) {
-    // The texel lies inside a solid (under a wall, inside a book): the dilation fills it.
+  } else if (point_kind(pt) == 0u && (back_fraction > 0.25 || near * 5u > count * 4u)) {
+    // The texel lies inside a solid (under a wall, inside a book), or in a narrow gap (behind
+    // a picture, under a rug), where no eye sees it: the dilation fills it. In a large hall
+    // a texel is wide, and its darkness stood as a halo around the picture.
     out[index] = float4(0.0, 0.0, 0.0, -1.0);
   } else {
     out[index] = float4(dl.rgb + gathered, dl.a);
@@ -771,7 +781,8 @@ kernel void atlas_denoise(texture2d<float, access::read> src [[texture(0)]],
   }
   float4 c = src.read(gid);
   uint chart = charts.read(gid).r;
-  if (c.a < 0.0 || chart == 0u) {
+  // A chart that is not flat (the high bit, src/light/unwrap.rs) takes only the first step.
+  if (c.a < 0.0 || chart == 0u || (step > 1u && (chart >> 31) != 0u)) {
     dst.write(c, gid);
     return;
   }

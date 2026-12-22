@@ -457,7 +457,7 @@ fn view_camera(lib: &Library3d, name: &str) -> Camera {
 fn renderer(lib: &Library3d, light: Light) -> Renderer {
     let scene = lib.scene(light);
     let mut r = Renderer::with_default_device(&scene, Settings::default()).expect("renderer");
-    r.set_light_bake(ryn_scene3d::light_bake(light, None));
+    r.set_light_bake(ryn_scene3d::light_bake(None));
     r.wait_for_light();
     let exposure = ryn_scene3d::exposure(light, r.light_level());
     r.set_settings(Settings {

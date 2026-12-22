@@ -71,7 +71,8 @@ impl Builder<'_> {
             let tint = self.board_tint(oak, seed_of(Vec3::new(x0, foot, z_foot)));
             for (x, w) in [
                 (outer + out_dir * 0.02, 0.02),
-                (inner - out_dir * 0.018, 0.018),
+                // On the flight, not in the wall beside it: only its foot showed there.
+                (inner + out_dir * 0.018, 0.018),
             ] {
                 let mid = (s0 + s1) * 0.5 + Vec3::new(x, -0.1, 0.0);
                 let mesh = self.mesh(oak, MeshLighting::LightMap, DENSITY_FURNITURE, mid);
@@ -106,7 +107,7 @@ impl Builder<'_> {
                 [0.0, 0.55, 0.0],
                 [0.045, 0.55, 0.045],
             );
-            let xw = inner - out_dir * 0.075;
+            let xw = inner + out_dir * 0.075;
             let h0 = n0 + Vec3::new(xw, 0.88, 0.0) - along * 0.25;
             let h1 = n1 + Vec3::new(xw, 0.88, 0.0) + along * 0.25;
             let hf = Frame {
@@ -132,7 +133,7 @@ impl Builder<'_> {
             let brackets = ((h1 - h0).length() / 1.3).ceil() as usize;
             for k in 0..=brackets {
                 let p = h0 + (h1 - h0) * (0.08 + 0.84 * k as f32 / brackets as f32);
-                let wall = Vec3::new(inner - out_dir * 0.002, p.y - 0.05, p.z);
+                let wall = Vec3::new(inner + out_dir * 0.002, p.y - 0.05, p.z);
                 let mesh = self.mesh(brass, MeshLighting::Probes, 0.0, p);
                 oriented_box(
                     mesh,
@@ -147,7 +148,9 @@ impl Builder<'_> {
             }
             // Under a flight that starts from the landing over the ground floor: a plaster
             // wall on its open side and across its end, so that the space under the stair is a
-            // closed cupboard, not a gap under floating steps.
+            // closed cupboard, not a gap under floating steps. The wall across the end reaches
+            // up to the last step in one piece: with a joint at the landing, its two parts
+            // had two tones.
             if fl.foot > 0.5 && fl.foot < 3.0 {
                 let plaster = self.c.plaster;
                 let (z_lo, z_hi) = (fl.min.z as f32, fl.max.z as f32);
@@ -175,7 +178,7 @@ impl Builder<'_> {
                 self.arch_box(
                     plaster,
                     Vec3::new(ia, 0.0, za),
-                    Vec3::new(ib, foot, zb),
+                    Vec3::new(ib, foot + steps * rise - 0.03, zb),
                     self.room_density,
                 );
             }
@@ -189,6 +192,31 @@ impl Builder<'_> {
     pub(super) fn gallery_details(&mut self) {
         let slabs = self.l.architecture.slabs.clone();
         let oak = self.c.oak;
+        // The joists end behind an edge beam under the fascia: without it, their cut ends
+        // stood free in the air at the open edge of a gallery.
+        let has_joists = slabs.iter().any(|s| s.part == Arch::Joist);
+        let mut beams: Vec<(Vec3, Vec3)> = Vec::new();
+        for s in slabs.iter().filter(|_| has_joists) {
+            let (lo, hi) = (v(s.min), v(s.max));
+            if s.part == Arch::Fascia {
+                beams.push((
+                    Vec3::new(lo.x, lo.y - 0.24, lo.z),
+                    Vec3::new(hi.x, lo.y, hi.z),
+                ));
+            } else if s.part == Arch::Bridge && s.material == layout::Material::Plaster {
+                beams.push((
+                    Vec3::new(lo.x, lo.y - 0.18, hi.z),
+                    Vec3::new(hi.x, lo.y, hi.z + 0.035),
+                ));
+                // The galleries have no fascia where the bridge meets them.
+                for (a, b) in [(lo.x - 0.035, lo.x), (hi.x, hi.x + 0.035)] {
+                    beams.push((Vec3::new(a, lo.y - 0.24, lo.z), Vec3::new(b, lo.y, hi.z)));
+                }
+            }
+        }
+        for (lo, hi) in beams {
+            self.arch_box(oak, lo, hi, DENSITY_FURNITURE);
+        }
         let joists: Vec<f32> = slabs
             .iter()
             .filter(|s| s.part == Arch::Joist)
@@ -295,6 +323,16 @@ impl Builder<'_> {
                     kind = (kind + 1) % 4;
                 }
                 last = kind;
+                // A threshold over the top of the wall under an upper doorway: the plaster
+                // showed as a white strip across the floor.
+                if bottom > 0.5 {
+                    self.arch_box(
+                        oak,
+                        Vec3::new(lo.x, bottom, z0),
+                        Vec3::new(hi.x, bottom + 0.012, z1),
+                        DENSITY_FURNITURE,
+                    );
+                }
                 let (wood, tone) = [(oak, [1.0; 3]), (self.c.paint, [1.0; 3]), (oak, WALNUT)]
                     [(hash(seed, 6) * 3.0) as usize % 3];
                 let board = |b: &mut Self, za: f32, zb: f32, ya: f32, yb: f32, d0: f32, d1: f32| {
