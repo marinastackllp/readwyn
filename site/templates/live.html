@@ -1,7 +1,7 @@
 {#- The live screens of the landing page and the features page: the screens of the app, built in
     HTML from the boards of design/quire/ with the scoped copy of quire.css (static/css/quire.css,
     every rule under .qz). site/static/js/live.js moves them: it sets the numbers, the bars, and the
-    states from a progress t (the scroll on the landing page, the time on the features page).
+    states from a progress t (a clock on the features page; the landing page has no live.js, and a screen shows its last state).
     The books are the sample library of data/live-books.toml, with covers drawn in CSS. -#}
 
 {% component ic(n) %}
@@ -68,7 +68,7 @@
 </div>
 {%- elif foot == "device" %}
 <div class="dev" style="gap: 10px;">
-<div style="display: flex; align-items: center; gap: 10px;"><span class="lv-dev" aria-hidden="true"></span><span style="display: flex; flex-direction: column;"><b style="font-weight: 600; font-size: 13px;">Kobo Clara 2E</b><span class="xs" style="display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2);"><span class="live"></span><span data-devsub>Connected · 13 changes</span></span></span></div>
+<div style="display: flex; align-items: center; gap: 10px;"><span class="lv-dev" aria-hidden="true"></span><span style="display: flex; flex-direction: column;"><b style="font-weight: 600; font-size: 13px;">Kobo Clara 2E</b><span class="xs" style="display: inline-flex; align-items: flex-start; gap: 6px; color: var(--ink-2);"><span class="live" style="margin-top: 5px;"></span><span data-devsub>Connected · 13 changes to review</span></span></span></div>
 <span class="btn btn-sm" style="width: 100%; justify-content: center;">Review changes</span>
 </div>
 {%- elif foot == "update" %}
@@ -234,6 +234,34 @@
 </div>
 </div></div>
 {% endcomponent live_reader %}
+
+{#- The Notebook (Notebook.dc.html): the highlights of one book. No driver moves it. -#}
+{% component live_notebook(w=1200, h=640, theme="auto") %}
+{%- set data = load_data(path="data/live-books.toml") -%}
+<div class="screen" style="--w: {{ w }}; --h: {{ h }}" aria-hidden="true"><div class="screen-in qz" style="width: {{ w }}px; height: {{ h }}px">
+<div class="win {{ theme }}" style="height: {{ h }}px; min-height: 0; overflow: hidden; flex-wrap: nowrap;">
+{{<live_side on="notebook" />}}
+<div class="main">
+<div class="tb line"><span class="h1">Notebook</span><div class="seg" style="margin-left: 8px;"><a class="on">Highlights <span class="n">214</span></a><a>My Words <span class="n">32</span></a></div><span class="grow"></span><span class="field" style="width: 240px;">{{<ic n="search" />}}Search highlights and notes</span></div>
+<div style="display: flex; flex: 1 1 auto; min-height: 0;">
+<div class="nbks">
+{%- for b in data.books %}{% if loop.index0 < 6 %}
+<span class="nbk{% if loop.index0 == 0 %} on{% endif %}"><span class="nbk-c">{{<cv_cover b={b} />}}</span><span><b>{{ b.t }}</b><small>{% if loop.index0 == 0 %}14 highlights · 3 notes{% else %}{{ 41 - loop.index0 * 6 }} highlights{% endif %}</small></span></span>
+{%- endif %}{% endfor %}
+</div>
+<div class="nb-list">
+<div style="display: flex; align-items: center; gap: 10px;"><div style="display: flex; flex-direction: column;"><span class="btitle" style="font-size: 26px; line-height: 32px;">Silas Marner</span><span class="sm muted">George Eliot · 14 highlights · 3 notes</span></div><span class="grow"></span><span class="nb-acts" style="gap: 8px;"><span class="btn">Copy all</span><span class="btn">Export{{<ic n="chev" />}}</span><span class="btn">Open book</span></span></div>
+<div style="display: flex; gap: 8px; margin: 18px 0 0;"><span class="chip on">All 14</span><span class="chip"><i style="background: #f2c230;"></i>Yellow 6</span><span class="chip"><i style="background: #e8649e;"></i>Pink 3</span><span class="chip"><i style="background: #3f8ae0;"></i>Blue 4</span><span class="chip"><i style="background: #4caf50;"></i>Green 1</span></div>
+<div class="chap">Chapter XII</div>
+<div class="hlx"><div class="meta"><i style="background: #3f8ae0;"></i><span class="grow"></span><span class="btn btn-sm btn-link tnum">p. 109</span></div><p class="quote"><mark class="mk-b">instead of the hard coin with the familiar resisting outline, his fingers encountered soft warm curls.</mark></p></div>
+<div class="chap">Chapter XIV</div>
+<div class="hlx"><div class="meta"><i style="background: #f2c230;"></i><span class="grow"></span><span class="btn btn-sm btn-link tnum">p. 129</span></div><p class="quote"><mark class="mk-y">a hand is put into theirs, which leads them forth gently towards a calm and bright land,</mark></p><div class="note">{{<ic n="note" />}}<span>The whole book in one sentence.</span></div></div>
+</div>
+</div>
+</div>
+</div>
+</div></div>
+{% endcomponent live_notebook %}
 
 {#- The Sync screen of a Kobo: the two directions count down while they apply. -#}
 {% component live_sync(w=960, h=620, lp="", auto="", mx="") %}

@@ -38,7 +38,7 @@ pub(crate) mod prelude;
 pub(crate) mod quit;
 pub(crate) mod sidebar;
 mod switcher;
-mod toast;
+pub(crate) mod toast;
 pub(crate) use toast::Measured;
 mod toast_stack;
 

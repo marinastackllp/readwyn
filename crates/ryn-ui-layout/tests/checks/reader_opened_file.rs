@@ -506,10 +506,7 @@ fn the_toast_of_the_reader_speaks_its_message_once() {
     settle(vcx);
     update_reader(&view, vcx, |reader, _, cx| {
         reader.show_notice(
-            ryn_ui::reader::source::Notice {
-                text: "Added to My library.".into(),
-                error: false,
-            },
+            ryn_ui::reader::source::Notice::info("Added to My library."),
             cx,
         )
     });
