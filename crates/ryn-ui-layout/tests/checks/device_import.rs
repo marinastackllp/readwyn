@@ -161,11 +161,9 @@ fn an_import_that_brought_no_book_says_why_on_the_welcome_page() {
     assert!(notice.top() >= welcome.top() && notice.bottom() < welcome.bottom());
     let words = said(vcx).join(" ");
     assert!(words.contains("The disk is full."), "{words}");
-    let nodes = tree(vcx);
-    let (dismiss, _) = find_with_id(&nodes, Role::Button, "Dismiss").expect("Dismiss");
-    a11y_press(vcx, dismiss);
-    settle(vcx);
-    assert!(vcx.debug_bounds("import-done").is_none());
+    click_on(vcx, "import-done-dismiss");
+    let words = said(vcx).join(" ");
+    assert!(!words.contains("The disk is full."), "{words}");
 }
 
 /// "All books" clears and sets every tick, and the import waits for one.

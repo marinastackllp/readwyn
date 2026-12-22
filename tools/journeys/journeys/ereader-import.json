@@ -2012,20 +2012,24 @@
           "limit": 30
         },
         {
-          "name": "open the ways to add books again",
-          "press": {
+          "name": "see the way on the welcome page again",
+          "see": {
             "role": "button",
             "name": {
-              "id": "library-add-books-more"
+              "id": "import-device-title",
+              "args": {
+                "device": "Kobo Libra Colour"
+              }
             }
-          }
+          },
+          "limit": 30
         },
         {
           "name": "import from the Kobo again",
           "press": {
-            "role": "menuitem",
+            "role": "button",
             "name": {
-              "id": "import-device-menu",
+              "id": "import-device-title",
               "args": {
                 "device": "Kobo Libra Colour"
               }

@@ -745,6 +745,7 @@ impl LibraryWindow {
                         .icon(Icon::Close)
                         .tooltip(text!("ui-job-dismiss"))
                         .build(t)
+                        .debug_selector(|| "import-done-dismiss".into())
                         .flex_none()
                         .text_color(c(colors.icon))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
