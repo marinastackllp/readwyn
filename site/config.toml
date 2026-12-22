@@ -25,3 +25,5 @@ mac_app_store = ""
 # The listing of the Microsoft Store: empty until it exists ("Coming to the Microsoft Store").
 microsoft_store = ""
 files_url = ""
+# The public repository: the links to the source code in the templates.
+github = "https://github.com/marinastackllp/readwyn"
