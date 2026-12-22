@@ -419,20 +419,53 @@ fn mark_boxes(
     marks: &[std::ops::Range<usize>],
     height: gpui::Pixels,
 ) -> Vec<gpui::Bounds<gpui::Pixels>> {
-    let top = (layout.line_height() - height) / 2.;
+    let Some(line) = layout.line_layout_for_index(0) else {
+        return Vec::new();
+    };
+    let glyphs: Vec<_> = line
+        .runs()
+        .iter()
+        .flat_map(|run| &run.glyphs)
+        .map(|glyph| (glyph.index, glyph.position.x))
+        .collect();
+    let origin = layout.bounds().origin;
+    let top = origin.y + (layout.line_height() - height) / 2.;
     marks
         .iter()
-        .filter_map(|mark| {
-            let end = mark.end.min(layout.len());
-            if mark.start >= end {
-                return None;
-            }
-            let from = layout.position_for_index(mark.start)?;
-            let to = layout.position_for_index(end)?;
-            Some(gpui::Bounds::from_corners(
-                gpui::point(from.x, from.y + top),
-                gpui::point(to.x, from.y + top + height),
-            ))
+        .flat_map(|mark| mark_spans(&glyphs, line.width(), mark))
+        .map(|(left, right)| {
+            gpui::Bounds::from_corners(
+                gpui::point(origin.x + left, top),
+                gpui::point(origin.x + right, top + height),
+            )
         })
         .collect()
 }
+
+/// The left and the right edge of each part of a line that shows the letters of `mark`.
+/// `glyphs` gives the index and the x of each glyph from the left to the right, so the
+/// indices of a right-to-left text go down. `width` is the width of the line.
+fn mark_spans(
+    glyphs: &[(usize, gpui::Pixels)],
+    width: gpui::Pixels,
+    mark: &std::ops::Range<usize>,
+) -> Vec<(gpui::Pixels, gpui::Pixels)> {
+    let mut spans: Vec<(gpui::Pixels, gpui::Pixels)> = Vec::new();
+    let mut joins = false;
+    for (at, (index, left)) in glyphs.iter().enumerate() {
+        let marked = mark.contains(index);
+        if marked {
+            let right = glyphs.get(at + 1).map_or(width, |(_, x)| *x);
+            match spans.last_mut().filter(|_| joins) {
+                Some(span) => span.1 = right,
+                None => spans.push((*left, right)),
+            }
+        }
+        joins = marked;
+    }
+    spans
+}
+
+#[cfg(test)]
+#[path = "search_mark_tests.rs"]
+mod mark_tests;
