@@ -88,7 +88,7 @@
 </header>
 <div class="view" data-room>
 {%- for t in ["day", "dusk"] %}
-<img class="r-{{ t }}" src="{{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }}" srcset="{{ get_url(path="walk/room-" ~ t ~ "-1600.webp", cachebust=true) }} 1600w, {{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }} 2400w" sizes="100vw" width="2400" height="1500" loading="lazy" alt="{% if t == "day" %}A book room of the 3D library of Readwyn: tall shelves full of books under a high window, a plant, and a reading desk{% endif %}">
+<img class="r-{{ t }}" src="{{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }}" srcset="{{ get_url(path="walk/room-" ~ t ~ "-1600.webp", cachebust=true) }} 1600w, {{ get_url(path="walk/room-" ~ t ~ ".webp", cachebust=true) }} 2400w" sizes="100vw" width="2400" height="1500" loading="lazy" alt="{% if t == "day" %}A book room of the 3D library of Readwyn: tall shelves full of books under a high window, a plant, and a reading desk{% else %}The same room in the evening, in the light of the lamps{% endif %}">
 {%- endfor %}
 <button type="button" class="lamp" role="switch" aria-checked="false" data-lamp hidden><i></i>Evening</button>
 </div>
