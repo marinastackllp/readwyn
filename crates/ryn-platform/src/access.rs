@@ -79,15 +79,21 @@ struct Entry {
     path: PathBuf,
     /// The bookmark, in base64.
     bookmark: String,
-    /// The access of the bookmark. A renewal of a stale bookmark keeps it.
-    #[serde(default)]
+    /// The access of the bookmark. A renewal of a stale bookmark keeps it. Each entry has
+    /// it: an entry without it (an earlier build wrote the file) makes the file one that
+    /// does not parse, so no entry gets less access than its feature needs by a guess.
     access: FolderUse,
 }
 
 pub struct FolderAccess {
     file: PathBuf,
     bookmarks: Arc<dyn Bookmarks>,
-    open: Mutex<HashSet<PathBuf>>,
+    /// The folders that the user selected in this process: the Finder dialog gave the
+    /// process the access to each one.
+    selected: Mutex<HashSet<PathBuf>>,
+    /// The bookmarks (in base64) that this process opened. A bookmark opens once in a
+    /// process.
+    opened: Mutex<HashSet<String>>,
 }
 
 impl FolderAccess {
@@ -95,7 +101,8 @@ impl FolderAccess {
         FolderAccess {
             file,
             bookmarks,
-            open: Mutex::new(HashSet::new()),
+            selected: Mutex::new(HashSet::new()),
+            opened: Mutex::new(HashSet::new()),
         }
     }
 
@@ -125,7 +132,7 @@ impl FolderAccess {
         file.folders.retain(|e| e.path != folder);
         file.folders.push(entry);
         self.save(&file)?;
-        self.open.lock().insert(folder.to_owned());
+        self.selected.lock().insert(folder.to_owned());
         Ok(())
     }
 
@@ -142,7 +149,7 @@ impl FolderAccess {
             None => file.command_line.push(entry),
         }
         self.save(&file)?;
-        self.open.lock().insert(folder.to_owned());
+        self.selected.lock().insert(folder.to_owned());
         Ok(())
     }
 
@@ -167,7 +174,7 @@ impl FolderAccess {
         if file.command_line.len() != count {
             self.save(&file)?;
         }
-        self.open.lock().remove(folder);
+        self.selected.lock().remove(folder);
         Ok(())
     }
 
@@ -188,7 +195,8 @@ impl FolderAccess {
             &fresh,
             at,
         )?;
-        self.open.lock().clear();
+        self.selected.lock().clear();
+        self.opened.lock().clear();
         Ok(aside)
     }
 
@@ -226,12 +234,14 @@ impl FolderAccess {
         }
     }
 
-    /// Opens the remembered folder that holds `path`, if there is one: a folder of a task
-    /// of the app, or a folder of the command-line program. True if this process has access
-    /// to a folder that holds `path`.
+    /// Opens each remembered folder that holds `path`: a folder of a task of the app, and a
+    /// folder of the command-line program. The process gets the access of each bookmark, so
+    /// a calibre library (read-only) that is also a folder of the command line, or that holds
+    /// one (read-write), gives the command line its read-write access. True if this process
+    /// has access to a folder that holds `path`.
     pub fn open(&self, path: &Path) -> bool {
         if self
-            .open
+            .selected
             .lock()
             .iter()
             .any(|folder| path.starts_with(folder))
@@ -239,25 +249,30 @@ impl FolderAccess {
             return true;
         }
         let file = self.load();
+        let mut open = false;
         for entry in file.folders.into_iter().chain(file.command_line) {
+            if !path.starts_with(&entry.path) {
+                continue;
+            }
+            if self.opened.lock().contains(&entry.bookmark) {
+                open = true;
+                continue;
+            }
             let Ok(bookmark) = base64::engine::general_purpose::STANDARD.decode(&entry.bookmark)
             else {
                 continue;
             };
-            if !path.starts_with(&entry.path) {
-                continue;
-            }
             if let Some(opened) = self.bookmarks.open(&bookmark)
                 && path.starts_with(&opened.folder)
             {
                 if opened.stale {
                     self.renew(&entry.bookmark, &opened.folder, entry.access);
                 }
-                self.open.lock().insert(opened.folder);
-                return true;
+                self.opened.lock().insert(entry.bookmark);
+                open = true;
             }
         }
-        false
+        open
     }
 
     /// Makes the stale bookmark `old` (in base64) of `folder` again with the access of

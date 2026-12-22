@@ -1,9 +1,12 @@
+use std::collections::HashMap;
+
 use super::*;
 
 /// Bookmarks whose content is the folder path, and after a `|` the count of the bookmarks
 /// that this value made before it. A folder in `gone` does not resolve. A bookmark in
 /// `stale` opens and is stale. `asked` holds the folder and the access of each bookmark that
-/// this value made.
+/// this value made. `opened_with` holds the folder and the access of each bookmark of this
+/// value that opened: the access that the process got.
 #[derive(Default)]
 struct FakeBookmarks {
     gone: Mutex<HashSet<PathBuf>>,
@@ -11,15 +14,18 @@ struct FakeBookmarks {
     opened: Mutex<Vec<PathBuf>>,
     made: Mutex<u32>,
     asked: Mutex<Vec<(PathBuf, FolderUse)>>,
+    access: Mutex<HashMap<Vec<u8>, FolderUse>>,
+    opened_with: Mutex<Vec<(PathBuf, FolderUse)>>,
 }
 
 impl Bookmarks for FakeBookmarks {
     fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>> {
         self.asked.lock().push((folder.to_owned(), with));
         let mut made = self.made.lock();
-        let bookmark = format!("{}|{made}", folder.display());
+        let bookmark = format!("{}|{made}", folder.display()).into_bytes();
         *made += 1;
-        Ok(bookmark.into_bytes())
+        self.access.lock().insert(bookmark.clone(), with);
+        Ok(bookmark)
     }
 
     fn open(&self, bookmark: &[u8]) -> Option<Opened> {
@@ -29,6 +35,9 @@ impl Bookmarks for FakeBookmarks {
             return None;
         }
         self.opened.lock().push(folder.clone());
+        if let Some(with) = self.access.lock().get(bookmark) {
+            self.opened_with.lock().push((folder.clone(), *with));
+        }
         Some(Opened {
             folder,
             stale: self.stale.lock().contains(bookmark),
@@ -391,5 +400,101 @@ fn each_bookmark_keeps_the_access_of_its_feature() {
     assert_eq!(
         *server_bookmarks.asked.lock(),
         vec![(calibre.to_owned(), FolderUse::Read)]
+    );
+}
+
+/// A calibre library of the import (a read-only bookmark) that is also a folder of the
+/// command line (a read-write bookmark): the command-line program opens both bookmarks, so
+/// it can write the file of `--cover-out` there.
+#[test]
+fn a_calibre_library_that_is_a_folder_of_the_command_line_opens_read_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let system = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(file.clone(), system.clone());
+    let calibre = Path::new("/Users/me/Calibre Library");
+    app.remember(calibre, FolderUse::Read).unwrap();
+    app.allow(calibre).unwrap();
+
+    let program = FolderAccess::new(file, system.clone());
+    assert!(program.open(&calibre.join("cover.jpg")));
+    assert!(
+        system
+            .opened_with
+            .lock()
+            .contains(&(calibre.to_owned(), FolderUse::ReadWrite)),
+        "{:?}",
+        system.opened_with.lock()
+    );
+}
+
+/// A folder of the command line inside a calibre library: a process that opened the
+/// calibre library (read-only) for a path opens the folder of the command line
+/// (read-write) for a path in it.
+#[test]
+fn a_folder_of_the_command_line_in_a_calibre_library_opens_read_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let system = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(file.clone(), system.clone());
+    let calibre = Path::new("/Users/me/Calibre Library");
+    let covers = calibre.join("Covers");
+    app.remember(calibre, FolderUse::Read).unwrap();
+    app.allow(&covers).unwrap();
+
+    let program = FolderAccess::new(file, system.clone());
+    assert!(program.open(&calibre.join("metadata.db")));
+    assert!(program.open(&covers.join("x.jpg")));
+    assert_eq!(
+        *system.opened_with.lock(),
+        vec![
+            (calibre.to_owned(), FolderUse::Read),
+            (covers.clone(), FolderUse::ReadWrite),
+        ]
+    );
+    // Each bookmark opens once in a process.
+    assert!(program.open(&covers.join("y.jpg")));
+    assert_eq!(system.opened_with.lock().len(), 2);
+}
+
+/// An `access.json` of an earlier build has entries without the access: it does not parse.
+/// The app guesses no access: it opens no folder of the file, and a new selection fails with
+/// the message of the file, which stays as it is. After "Reset…" the user selects the folder
+/// again, and it opens.
+#[test]
+fn an_access_file_of_an_earlier_build_opens_nothing_until_a_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let reader = Path::new("/Volumes/READER");
+    let bookmark = base64::engine::general_purpose::STANDARD.encode("/Volumes/READER|0");
+    let earlier = serde_json::json!({
+        "folders": [{"path": reader, "bookmark": bookmark}],
+        "command_line": [{"path": "/Users/me/Books", "bookmark": bookmark}],
+    });
+    let earlier = serde_json::to_vec(&earlier).unwrap();
+    fs::write(&file, &earlier).unwrap();
+    let system = Arc::new(FakeBookmarks::default());
+    let access = FolderAccess::new(file.clone(), system.clone());
+    let message = ryn_text::text!("core-file-unreadable", what = "access");
+
+    assert!(!access.open(&reader.join("books")));
+    assert!(system.opened.lock().is_empty(), "no bookmark opens");
+    assert_eq!(
+        access
+            .remember(reader, FolderUse::ReadWrite)
+            .unwrap_err()
+            .message,
+        message
+    );
+    assert_eq!(access.allowed().unwrap_err().message, message);
+    assert_eq!(fs::read(&file).unwrap(), earlier);
+
+    access.reset(reset_time()).unwrap();
+    access.remember(reader, FolderUse::ReadWrite).unwrap();
+    let later = FolderAccess::new(file, system.clone());
+    assert!(later.open(&reader.join("books")));
+    assert_eq!(
+        *system.opened_with.lock(),
+        vec![(reader.to_owned(), FolderUse::ReadWrite)]
     );
 }
