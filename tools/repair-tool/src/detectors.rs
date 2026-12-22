@@ -822,7 +822,7 @@ pub fn windows_clippy_within(
 }
 
 /// The packages of the workspace of `tree` (`cargo metadata --no-deps`).
-fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, String> {
+pub(crate) fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, String> {
     let mut command = std::process::Command::new("cargo");
     command
         .args([
