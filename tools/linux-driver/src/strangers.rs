@@ -52,8 +52,8 @@ const USAGE: &str = "usage: readwyn-linux box strangers COMMAND [ARGS]
   lease), STRANGERS_CALIBRE the calibre library of the image (default ~/kobo/Calibre
   Library), STRANGERS_MEMORY another memory size of a seat (for example 3GiB).";
 
-/// The prefix of the names of the VMs of the pool: `readwyn-stranger-1` to
-/// `readwyn-stranger-4`.
+/// The prefix of the names of the VMs of the pool: `readwyn-stranger-1` and
+/// `readwyn-stranger-2`.
 const SEAT_PREFIX: &str = "readwyn-stranger-";
 /// The pool of `dc-lease` of the VMs of the strangers.
 pub const STRANGERS_POOL: &str = "readwyn-strangers";
@@ -112,12 +112,14 @@ fn closed_note() -> String {
         ryn_land::lease::owner_closed(STRANGERS_POOL)
     )
 }
-/// The number of holders, and of VMs of the pool: at most 4 strangers run at one time.
-pub const HOLDERS: usize = 4;
+/// The number of holders, and of VMs of the pool: at most 2 strangers run at one time.
+pub const HOLDERS: usize = 2;
 /// The snapshot of a VM of the pool that each seat starts from.
 const CLEAN: &str = "clean";
 /// The number of actions of a stranger.
 pub const LIMIT: u32 = 500;
+/// The model of a stranger. The JSON result of `claude` names it in `modelUsage`.
+pub const MODEL: &str = "claude-opus-5-6";
 /// The custom block volumes of the images, and the names of their devices in a seat.
 const DRIVES: [(&str, &str); 2] = [("readwyn-kobo", "kobo"), ("readwyn-kindle", "kindle")];
 const SETUP_IMAGE: &str = include_str!("../guest/strangers-image.sh");
@@ -476,7 +478,7 @@ fn image_slot(incus: &Incus, base: &Config, vm: &str) -> Result<()> {
     Ok(())
 }
 
-/// The name of a holder: `seat-1` to `seat-4`.
+/// The name of a holder: `seat-1` or `seat-2`.
 pub fn holder_name(index: usize) -> String {
     format!("seat-{}", index + 1)
 }
@@ -543,8 +545,8 @@ pub fn holder_for(code: &str, taken: &[Option<String>]) -> Option<usize> {
 
 /// Reserves a holder for `code` ([`holder_for`]) until the free of its seat. A new
 /// reservation file is made only if it does not exist (`create_new`), so two seats that
-/// start at one time, in one process or in two, never get the same holder. If 4 codes hold
-/// the 4 holders, a fifth seat fails: free a seat first.
+/// start at one time, in one process or in two, never get the same holder. If a code
+/// holds each holder, one more seat fails: free a seat first.
 pub fn reserve(repo: &Path, code: &str) -> Result<String> {
     let dir = folder(repo).join("holders");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1152,7 +1154,7 @@ pub fn claude_args(agents: &Path, mcp: &Path, prompt: &str) -> Vec<String> {
         "autoMemoryEnabled": false,
         "claudeMdExcludes": ["**/CLAUDE.md", "**/AGENTS.md"],
     });
-    let mut args: Vec<String> = ["-p", "--agent", "stranger", "--agents"]
+    let mut args: Vec<String> = ["-p", "--model", MODEL, "--agent", "stranger", "--agents"]
         .map(String::from)
         .to_vec();
     args.push(agents.display().to_string());
