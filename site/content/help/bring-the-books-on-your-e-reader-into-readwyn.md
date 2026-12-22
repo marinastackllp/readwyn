@@ -18,7 +18,7 @@ Import the books that are on your Kobo or Kindle into the library that is open i
 
 If you kept these books in calibre, [import your calibre library](@/help/import-your-calibre-library.md) instead: it also has your series, tags, and ratings. Readwyn then matches the books that calibre put on the e-reader.
 
-{{<plate screen="sync-device-only" alt="The Sync screen with the list of three books on a Kobo that are not in the library, each with its format, size, and progress on the device." caption="The books on the device that the open library does not have." system="help" w={1280} h={800} />}}
+{{<plate screen="import-device" alt="The sheet Import from Kobo Clara 2E: four books, three of them ticked, each with its cover, author, size, and progress, and under them a book that cannot come in because it has copy protection." caption="The books on the e-reader that the open library does not have." system="help" w={1280} h={800} />}}
 
 ## Books that cannot come in
 
@@ -47,3 +47,5 @@ The import and the sync use the library that is open. The Sync screen names it: 
 
 - A sync skips them. It never adds books to the device and never deletes books from it.
 - The review of a sync lists the highlights and the progress of these books under "Left out", with the reason "Not in this library."
+
+{{<plate screen="sync-device-only" alt="The Sync screen with the list of three books on a Kobo that are not in the library, each with its format, size, and progress on the device." caption="The books on the device that the open library does not have." system="help" w={1280} h={800} />}}
