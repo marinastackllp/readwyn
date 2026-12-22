@@ -353,8 +353,74 @@ fn a_command_within_its_limit_gives_its_status() {
     let (out, took) = run_watched("echo hello; false", Duration::from_secs(30));
     assert_eq!(parse::status(&out), Some(1), "{out}");
     assert!(out.contains("hello"), "{out}");
-    // The sleep of the watchdog does not keep the output open.
+    // The watchdog does not keep the output open.
     assert!(took < Duration::from_secs(10), "{took:?}");
+}
+
+/// The processes of the process group `group` that are still alive after the end of its
+/// leader. `ps -A -o pid=,pgid=` gives the same columns on macOS and on Linux. A process
+/// that got its signal can take a short time to end, so the list must stay empty for a
+/// moment, not only once.
+fn processes_left_in(group: u32) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let out = Command::new("ps")
+            .args(["-A", "-o", "pid=,pgid=,stat=,args="])
+            .output()
+            .expect("ps");
+        let left: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|line| {
+                let mut columns = line.split_whitespace();
+                let pgid = columns.nth(1).and_then(|p| p.parse::<u32>().ok());
+                // A zombie (`Z`) holds no resource and goes when init reaps it.
+                let zombie = columns.next().is_some_and(|stat| stat.starts_with('Z'));
+                pgid == Some(group) && !zombie
+            })
+            .map(str::to_owned)
+            .collect();
+        if left.is_empty() || Instant::now() > deadline {
+            return left;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_command_within_its_limit_leaves_no_process_of_its_watchdog() {
+    // owner-repair-watchdog-leaves-its-sleep-process-any: `kill $watchdog` ended the subshell
+    // of the watchdog and not its `sleep`, which stayed until the limit.
+    let child = Command::new("sh")
+        .args(["-c", &watched("echo hello", Duration::from_secs(30))])
+        .process_group(0)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("sh");
+    let group = child.id();
+    let out = child.wait_with_output().expect("sh");
+    assert_eq!(
+        parse::status(&String::from_utf8_lossy(&out.stdout)),
+        Some(0)
+    );
+    let left = processes_left_in(group);
+    assert!(left.is_empty(), "left in the group: {left:?}");
+    // As in the VM: `perl` gives the shell its own group, with the number of the shell.
+    let child = Command::new("sh")
+        .args([
+            "-c",
+            &in_own_group("sh -c", "exit 3", Duration::from_secs(30)),
+        ])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("sh");
+    let group = child.id();
+    let out = child.wait_with_output().expect("sh");
+    assert_eq!(
+        parse::status(&String::from_utf8_lossy(&out.stdout)),
+        Some(3)
+    );
+    let left = processes_left_in(group);
+    assert!(left.is_empty(), "left in the group: {left:?}");
 }
 
 #[test]
