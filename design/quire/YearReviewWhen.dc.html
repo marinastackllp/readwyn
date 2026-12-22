@@ -29,6 +29,11 @@ body{margin:0}
 .ctl{position:absolute;top:45px;right:26px;display:flex;gap:4px}
 .ctl button{width:28px;height:28px;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
 .ctl button:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+/* The music pill: closed, it shows four bars that move while the music plays. If the pointer is on it, it opens to the
+   left with the song and the button of mute (docs/reading/stats.md, "The story plays"). */
+.ctl .music{width:36px;height:28px;border-radius:14px;background:color-mix(in srgb,currentColor 16%,transparent);display:flex;align-items:center;padding-left:10px;box-sizing:border-box;flex:none}
+.ctl .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.ctl .bars i{width:3px;border-radius:1px;background:currentColor;display:block}
 .yc .kick{padding-right:64px}
 .kick{font-size:12.5px;line-height:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:12px}
 .yc.yp .kick{color:var(--accent-ink);opacity:1}
@@ -62,6 +67,10 @@ body{margin:0}
 .mini i.on{opacity:1}
 .mini-ax{display:flex;gap:5px;margin-top:4px}
 .mini-ax span{flex:1 1 0;text-align:center;font-size:11px;line-height:14px;color:var(--ink-2)}
+/* A card on the accent: its bars, their tracks, and their words take the ink of the card. */
+.yc.ya .gbar .t{background:color-mix(in srgb,currentColor 22%,transparent)}
+.yc.ya .gbar .t i,.yc.ya .mini i{background:currentColor}
+.yc.ya .gbar .muted,.yc.ya .mini-ax span{color:inherit;opacity:.85}
 .qt{font-family:Literata,Georgia,serif;font-style:italic;font-size:19px;line-height:30px;margin:0}
 .wds{display:flex;flex-wrap:wrap;gap:8px}
 .wds span{font-family:Literata,Georgia,serif;font-size:18px;line-height:24px;padding:6px 12px;border-radius:18px;border:1px solid currentColor}
@@ -77,12 +86,12 @@ body{margin:0}
   <div class="yr-tb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Your 2026 in books</span><span class="grow"></span><button class="btn btn-plain btn-ic" aria-label="Close" title="Close · Esc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
   <div class="stage">
     <button class="turn" aria-label="Previous card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
-    <article class="yc yp" aria-label="Card 10 of 12"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"><b style="width:50%"></b></i><i></i><i></i></div><div class="ctl"><button aria-label="Pause" title="Pause · P"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button><button aria-label="Mute the music" title="Mute the music · M"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/></svg></button></div>
+    <article class="yc ya" aria-label="Card 7 of 20"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"><b style="width:50%"></b></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="ctl"><button aria-label="Pause" title="Pause · P"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button><span class="music" role="group" aria-label="Music: Bluebonnet by Kistol"><span class="bars" aria-hidden="true"><i style="height: 8px;"></i><i style="height: 12px;"></i><i style="height: 5px;"></i><i style="height: 10px;"></i></span></span></div>
 <span class="kick">When you read</span><p class="hd">August was your busiest month</p><span class="ln">31 hours in the Readwyn reader. And you read most at 10 pm.</span><span class="fill"></span><div><div class="mini"><i class="" style="height: 69%;"></i><i class="" style="height: 58%;"></i><i class="" style="height: 79%;"></i><i class="" style="height: 48%;"></i><i class="" style="height: 64%;"></i><i class="" style="height: 90%;"></i><i class="" style="height: 91%;"></i><i class="on" style="height: 100%;"></i><i class="" style="height: 60%;"></i><i class="" style="height: 69%;"></i><i class="" style="height: 3%;"></i><i class="" style="height: 3%;"></i></div><div class="mini-ax"><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span></div></div><div><div class="mini" style="height: 56px; gap: 3px;"><i class="" style="height: 4%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 6%;"></i><i class="" style="height: 16%;"></i><i class="" style="height: 19%;"></i><i class="" style="height: 5%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 8%;"></i><i class="" style="height: 24%;"></i><i class="" style="height: 12%;"></i><i class="" style="height: 5%;"></i><i class="" style="height: 4%;"></i><i class="" style="height: 8%;"></i><i class="" style="height: 19%;"></i><i class="" style="height: 27%;"></i><i class="" style="height: 33%;"></i><i class="" style="height: 53%;"></i><i class="" style="height: 80%;"></i><i class="on" style="height: 100%;"></i><i class="" style="height: 41%;"></i></div><div class="mini-ax" style="gap: 3px;"><span style="flex: 6; text-align: left;">12 am</span><span style="flex: 6; text-align: left;">6 am</span><span style="flex: 6; text-align: left;">12 pm</span><span style="flex: 6; text-align: left;">6 pm</span></div></div>
-      <span class="pg">10 of 12</span></article>
+      <span class="pg">7 of 20</span></article>
     <button class="turn" aria-label="Next card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
   </div>
-  <span class="hint">← → or Space to move · Esc to close</span>
+  <span class="hint">← → to move · Space to pause · Esc to close</span>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>

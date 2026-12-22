@@ -29,6 +29,11 @@ body{margin:0}
 .ctl{position:absolute;top:45px;right:26px;display:flex;gap:4px}
 .ctl button{width:28px;height:28px;padding:0;border:0;border-radius:14px;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
 .ctl button:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+/* The music pill: closed, it shows four bars that move while the music plays. If the pointer is on it, it opens to the
+   left with the song and the button of mute (docs/reading/stats.md, "The story plays"). */
+.ctl .music{width:36px;height:28px;border-radius:14px;background:color-mix(in srgb,currentColor 16%,transparent);display:flex;align-items:center;padding-left:10px;box-sizing:border-box;flex:none}
+.ctl .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.ctl .bars i{width:3px;border-radius:1px;background:currentColor;display:block}
 .yc .kick{padding-right:64px}
 .kick{font-size:12.5px;line-height:17px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:12px}
 .yc.yp .kick{color:var(--accent-ink);opacity:1}
@@ -77,12 +82,12 @@ body{margin:0}
   <div class="yr-tb"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="ttl">Your 2026 in books</span><span class="grow"></span><button class="btn btn-plain btn-ic" aria-label="Close" title="Close · Esc"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
   <div class="stage">
     <button class="turn" aria-label="Previous card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
-    <article class="yc ya" aria-label="Card 9 of 12"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"><b style="width:50%"></b></i><i></i><i></i><i></i></div><div class="ctl"><button aria-label="Pause" title="Pause · P"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button><button aria-label="Mute the music" title="Mute the music · M"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/></svg></button></div>
+    <article class="yc yp" aria-label="Card 8 of 20"><div class="segs" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"><b style="width:50%"></b></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="ctl"><button aria-label="Pause" title="Pause · P"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.8" y="3" width="2.9" height="10" rx=".8"/><rect x="9.3" y="3" width="2.9" height="10" rx=".8"/></svg></button><span class="music" role="group" aria-label="Music: Bluebonnet by Kistol"><span class="bars" aria-hidden="true"><i style="height: 8px;"></i><i style="height: 12px;"></i><i style="height: 5px;"></i><i style="height: 10px;"></i></span></span></div>
 <span class="kick">Your longest streak</span><span class="huge">23</span><p class="hd">days in a row</p><span class="ln">From 3 to 25 August, at least 5 minutes each day</span><span class="fill"></span><div class="days" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i><i class="o"></i></div>
-      <span class="pg">9 of 12</span></article>
+      <span class="pg">8 of 20</span></article>
     <button class="turn" aria-label="Next card"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
   </div>
-  <span class="hint">← → or Space to move · Esc to close</span>
+  <span class="hint">← → to move · Space to pause · Esc to close</span>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>

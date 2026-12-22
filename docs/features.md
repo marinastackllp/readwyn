@@ -129,8 +129,8 @@ The library shows the books of the current library in a grid or a list, with sta
 
 ### Drop from Finder
 
-- Book files dragged from Finder onto the window add the same way. While the files are over the window, an overlay names the books and the current library (`crates/ryn-view/src/import/drop.rs`). Escape closes the overlay.
-- After a drop, the window goes to the library (`ViewState::drop_add`, `ViewState::apply_reveal_dropped`). The library scrolls to the first new book and pulses every dropped book (also a book that was already in the library).
+- Book files dragged from Finder onto the window add the same way. While the files are over the window, an overlay names the books and the current library, or says that Readwyn cannot add the files (`crates/ryn-view/src/import/drop.rs`). Escape closes the overlay.
+- After a drop, the window goes to the library (`ViewState::drop_add`, `ViewState::apply_reveal_dropped`). The library scrolls to the first new book and pulses every dropped book (also a book already in the library).
 
 ### Skips and duplicates
 
