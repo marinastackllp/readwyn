@@ -19,11 +19,14 @@
       b.style.setProperty("--dx", (to - x).toFixed(1) + "px");
       b.disabled = x + w < 8 || x > vw - 8;
     });
-    const now = out.textContent;
-    out.style.minHeight = "";
-    const most = Math.ceil(Math.max(...books.map((b) => { out.textContent = b.dataset.line; return out.getBoundingClientRect().height; })));
-    out.textContent = now;
-    out.parentNode.style.minHeight = most + "px";
+    // The lines are measured in one box out of the flow: one layout, not one for each line.
+    const box = document.createElement("div");
+    box.style.cssText = `position:absolute;visibility:hidden;width:${out.parentNode.clientWidth}px`;
+    box.append(...books.map((b) => { const p = out.cloneNode(); p.textContent = b.dataset.line; return p; }));
+    out.parentNode.append(box);
+    const most = Math.max(...[...box.children].map((p) => p.getBoundingClientRect().height));
+    box.remove();
+    out.parentNode.style.minHeight = Math.ceil(most) + "px";
   };
   const pick = (b, focus) => {
     books.forEach((x) => { const on = x === b; x.setAttribute("aria-checked", on); if (b) x.tabIndex = on ? 0 : -1; });
