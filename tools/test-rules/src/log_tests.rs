@@ -200,3 +200,42 @@ test src/lib.rs - Book (line 3) ... ok
     );
     assert_eq!(failed_tests(log), ["ryn_core books::drops"]);
 }
+
+#[test]
+fn a_binary_ended_only_if_each_of_its_runs_printed_its_result_line() {
+    let log = "\
+     Running unittests src/lib.rs (/Users/admin/t/target/debug/deps/ryn_land-0123abcd)
+test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running unittests src/main.rs (/Users/admin/t/target/debug/deps/ryn_land-4567abcd)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests/device_through_another_mac.rs (target/debug/deps/device_through_another_mac-89abcdef)
+test a_second_send ... ignored, APFS finds a name in any Unicode form by design
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out
+     Running tests/checks/main.rs (target/debug/deps/checks-0123abcd)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests/checks/main.rs (target/debug/deps/checks-4567abcd)
+running 2 tests
+error: test failed, to rerun pass `-p ryn-b --test checks`
+Caused by: process didn't exit successfully (signal: 11, SIGSEGV: invalid memory reference)
+     Running tests/crashed.rs (target/debug/deps/crashed-0123abcd)
+running 1 test
+   Doc-tests ryn_land
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+";
+    assert_eq!(
+        ended_binaries(log),
+        ["ryn_land", "device_through_another_mac", "ryn_land doc"]
+    );
+}
+
+#[test]
+fn the_binary_of_a_test_is_the_start_of_its_name() {
+    assert_eq!(binary_of("ryn_land tests::a_disk"), "ryn_land");
+    assert_eq!(
+        binary_of("ryn_core doc src/lib.rs - Book (line 3)"),
+        "ryn_core doc"
+    );
+    assert_eq!(binary_of("ryn_core doc"), "ryn_core");
+    assert_eq!(binary_of("rest/run"), "rest/run");
+}

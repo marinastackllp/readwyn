@@ -19,7 +19,9 @@
 //! [`failed_tests`] names the failed tests of a log of nextest or of `cargo test`, for the
 //! record of a landing (`tools/land`) and for a finding of `tools/repair`. [`passed_tests`]
 //! names the passed tests of a log of `cargo test` in the same form: a run of `tools/repair`
-//! confirms the finding of each test that passed.
+//! confirms the finding of each test that passed. [`ended_binaries`] names the binaries that
+//! ran to their end: a run of `tools/repair` also confirms the finding of a test of such a
+//! binary that the run did not fail ([`binary_of`]), for a test that is ignored or gone.
 
 use crate::SKIP_PREFIX;
 
@@ -192,17 +194,58 @@ pub fn passed_tests(log: &str) -> Vec<String> {
     found
 }
 
+/// The test binaries of a log of `cargo test` that ran to their end, in their order, each
+/// once, in the names of [`failed_tests`] (`ryn_core`, `ryn_core doc`): each run of the binary
+/// printed its result line of libtest. A binary that crashed or that a stop ended prints no
+/// result line, so it is not in the list, also if another run of the same name ended.
+pub fn ended_binaries(log: &str) -> Vec<String> {
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    for raw in log.lines() {
+        if let Some(binary) = binary_line(raw) {
+            runs.push((binary, false));
+        } else if summary(raw).is_some()
+            && let Some((_, ended)) = runs.last_mut()
+        {
+            *ended = true;
+        }
+    }
+    let mut found: Vec<String> = Vec::new();
+    for (binary, _) in &runs {
+        if !found.contains(binary) && runs.iter().all(|(other, ended)| other != binary || *ended) {
+            found.push(binary.clone());
+        }
+    }
+    found
+}
+
+/// The binary of a test name of [`failed_tests`]: `ryn_core` of `ryn_core books::adds`, and
+/// `ryn_core doc` of `ryn_core doc src/lib.rs - f (line 3)`. The name of a test of libtest has
+/// no space.
+pub fn binary_of(name: &str) -> &str {
+    let mut words = name.splitn(3, ' ');
+    let first = words.next().unwrap_or(name);
+    match (words.next(), words.next()) {
+        (Some("doc"), Some(_)) => &name[..first.len() + " doc".len()],
+        _ => first,
+    }
+}
+
+/// The binary that a line `Running …` or `Doc-tests …` of `cargo test` starts, else `None`.
+fn binary_line(raw: &str) -> Option<String> {
+    let line = raw.trim();
+    if let Some(rest) = line.strip_prefix("Running ") {
+        return Some(running_binary(rest));
+    }
+    let rest = line.strip_prefix("Doc-tests ")?;
+    Some(format!("{} doc", rest.trim()))
+}
+
 /// A line of `cargo test`: a line `Running …` or `Doc-tests …` sets `binary`, and a line
 /// `test <name> ... <result>` at the start of the line (nextest indents the same line in the
 /// output of a test) gives the name and the result.
 fn libtest_line<'a>(raw: &'a str, binary: &mut String) -> Option<(&'a str, &'a str)> {
-    let line = raw.trim();
-    if let Some(rest) = line.strip_prefix("Running ") {
-        *binary = running_binary(rest);
-        return None;
-    }
-    if let Some(rest) = line.strip_prefix("Doc-tests ") {
-        *binary = format!("{} doc", rest.trim());
+    if let Some(started) = binary_line(raw) {
+        *binary = started;
         return None;
     }
     raw.strip_prefix("test ")?.rsplit_once(" ... ")

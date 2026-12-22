@@ -258,11 +258,15 @@ pub fn run_end(context: &Context) -> Instant {
     context.started + RUN_TIME.saturating_sub(RUN_RESERVE)
 }
 
+/// The package that no group of the tests holds: `ryn-repo-rules` reads the tree of a checkout
+/// with git, so it runs on the host.
+const HOST_ONLY: &str = "ryn-repo-rules";
+
 /// The packages of `cargo test` for the group `packages` (the rest of the workspace if
-/// empty). `ryn-repo-rules` reads the tree of a checkout with git: it runs on the host.
+/// empty), without [`HOST_ONLY`].
 pub fn group_packages(packages: &[&str]) -> String {
     if packages.is_empty() {
-        let mut args = "--workspace --exclude ryn-repo-rules".to_owned();
+        let mut args = format!("--workspace --exclude {HOST_ONLY}");
         for group in TEST_GROUPS {
             for package in group.packages {
                 args.push_str(&format!(" --exclude {package}"));
@@ -276,6 +280,39 @@ pub fn group_packages(packages: &[&str]) -> String {
             .collect::<Vec<_>>()
             .join(" ")
     }
+}
+
+/// True if the package `name` is in the group of `packages` (the rest of the workspace if
+/// empty): the packages of [`group_packages`].
+fn in_group(packages: &[&str], name: &str) -> bool {
+    if packages.is_empty() {
+        name != HOST_ONLY
+            && !TEST_GROUPS
+                .iter()
+                .any(|group| group.packages.contains(&name))
+    } else {
+        packages.contains(&name)
+    }
+}
+
+/// The test binaries of the group of `packages` in the packages `members` of the workspace
+/// (`cargo metadata`): each target name whose packages are all in the group. A name of two
+/// groups (`checks`) is in no group: the run of one group says nothing of a test of the
+/// other group.
+pub fn group_binaries(packages: &[&str], members: &[parse::Member]) -> Vec<String> {
+    let mut binaries: Vec<String> = Vec::new();
+    for member in members.iter().filter(|m| in_group(packages, &m.name)) {
+        for target in &member.targets {
+            let alone = members
+                .iter()
+                .filter(|other| other.targets.contains(target))
+                .all(|other| in_group(packages, &other.name));
+            if alone && !binaries.contains(target) {
+                binaries.push(target.clone());
+            }
+        }
+    }
+    binaries
 }
 
 /// The command of the tests of a group.
@@ -350,7 +387,7 @@ pub fn macos_within(context: &Context, host_full: Option<&str>, total: Duration)
             ),
             Ok(hold) => {
                 claimed = true;
-                let mut part = tests(&hold, group, &command);
+                let mut part = tests(&hold, group, packages, &command);
                 part.join(clean(&hold, group));
                 closed = hold.join_into(&mut outcome, part);
                 outcome.lines.push(hold.end());
@@ -448,8 +485,9 @@ fn clippy(hold: &Hold) -> Outcome {
 /// The build and the run of the tests of one group, in one hold. The name of a finding of a
 /// test is the name of `ryn_test_rules::log::failed_tests`, without the group: a test that
 /// moves to another group keeps its finding. A run confirms the finding of each test that
-/// passed in it (`ryn_test_rules::log::passed_tests`).
-fn tests(hold: &Hold, group: &str, command: &str) -> Outcome {
+/// passed in it (`ryn_test_rules::log::passed_tests`), and of each test of a binary of the
+/// group that ran to its end ([`test_results`]).
+fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome {
     let mut outcome = Outcome::default();
     let detector = format!("macos-tests {group}");
     let run_name = format!("{group}/run");
@@ -507,17 +545,33 @@ fn tests(hold: &Hold, group: &str, command: &str) -> Outcome {
         not_run(&mut outcome, &hold.why_not_ended("the tests", &tests));
         return outcome;
     };
-    outcome.join(test_results(command, &run_name, &tests.text, status));
+    let own = match crate::detectors::workspace_members(&hold.context.tree) {
+        Ok(members) => group_binaries(packages, &members),
+        Err(why) => {
+            outcome.lines.push(format!(
+                "{detector} macos: no pass of the test binaries that ran to their end: {why}"
+            ));
+            Vec::new()
+        }
+    };
+    outcome.join(test_results(command, &run_name, &tests.text, status, &own));
     outcome.ran(&detector, "macos", build.seconds + tests.seconds);
     outcome
 }
 
 /// The findings and the passes of one run of the tests of a group: its output `text` and
-/// its status. A finding of a failed test has the name that
+/// its status. The caller gives them only if the build of the tests passed and the run gave
+/// its status line (no stop at the time limit). A finding of a failed test has the name that
 /// `ryn_test_rules::log::failed_tests` gives, without the group, and the run confirms each
 /// test that passed in it. A failed run without a failed test (a crash of a test binary) is
 /// one finding of the run.
-fn test_results(command: &str, run_name: &str, text: &str, status: i32) -> Outcome {
+///
+/// The run also passes each binary of `own` (the binaries of this group only,
+/// [`group_binaries`]) that ran to its end (`ryn_test_rules::log::ended_binaries`: each of
+/// its runs printed its result line): it confirms a finding of a test of that binary that it
+/// did not fail, also a test that is ignored or gone. A crashed binary and a binary of
+/// another group pass no test that the run did not name.
+fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[String]) -> Outcome {
     let mut outcome = Outcome::default();
     let failed = ryn_test_rules::log::failed_tests(text);
     for test in &failed {
@@ -541,6 +595,18 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32) -> Outco
     outcome
         .passed
         .push(Pass::these("macos-tests", "macos", passed));
+    let ended: Vec<String> = ryn_test_rules::log::ended_binaries(text)
+        .into_iter()
+        .filter(|binary| {
+            own.iter()
+                .any(|o| o == binary.strip_suffix(" doc").unwrap_or(binary))
+        })
+        .collect();
+    if !ended.is_empty() {
+        outcome
+            .passed
+            .push(Pass::binaries("macos-tests", "macos", ended));
+    }
     outcome
 }
 

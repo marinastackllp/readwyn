@@ -215,17 +215,19 @@ fn a_fault_of_the_machine_is_a_line_that_is_not_a_warning() {
 #[test]
 fn the_members_come_from_cargo_metadata() {
     let json = r#"{"workspace_root":"/t","packages":[
-        {"name":"ryn-a","manifest_path":"/t/crates/ryn-a/Cargo.toml"},
+        {"name":"ryn-a","manifest_path":"/t/crates/ryn-a/Cargo.toml",
+         "targets":[{"name":"ryn_a"},{"name":"ryn-a"},{"name":"checks"}]},
         {"name":"ryn-b","manifest_path":"/t/tools/b/Cargo.toml"}]}"#;
-    let member = |name: &str, folder: &str| Member {
+    let member = |name: &str, folder: &str, targets: &[&str]| Member {
         name: name.into(),
         folder: folder.into(),
+        targets: targets.iter().map(|t| (*t).to_owned()).collect(),
     };
     assert_eq!(
         members(json),
         Ok(vec![
-            member("ryn-a", "crates/ryn-a"),
-            member("ryn-b", "tools/b")
+            member("ryn-a", "crates/ryn-a", &["ryn_a", "ryn_a", "checks"]),
+            member("ryn-b", "tools/b", &[])
         ])
     );
     assert!(members("not json").is_err());
@@ -238,6 +240,7 @@ fn the_diagnostics_of_a_member_come_first() {
     let a = Member {
         name: "ryn-a".into(),
         folder: "crates/ryn-a".into(),
+        targets: Vec::new(),
     };
     assert_eq!(
         diagnostics_of(log, &a),

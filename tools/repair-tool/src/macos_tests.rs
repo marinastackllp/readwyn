@@ -514,7 +514,7 @@ fn a_test_of_a_group_keeps_the_name_without_the_group_and_its_pass_confirms_it()
                test a::fails ... FAILED\n\
                test result: FAILED. 1 passed; 1 failed\n\
                ryn-repair: status 101\n";
-    let outcome = test_results("cargo test -p ryn-core", "core/run", log, 101);
+    let outcome = test_results("cargo test -p ryn-core", "core/run", log, 101, &[]);
     let names: Vec<&str> = outcome.found.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["ryn_core a::fails"]);
     let Pass { names: passed, .. } = &outcome.passed[0];
@@ -522,6 +522,138 @@ fn a_test_of_a_group_keeps_the_name_without_the_group_and_its_pass_confirms_it()
         passed,
         &crate::store::Names::These(vec!["ryn_core a::works".into(), "core/run".into()])
     );
+}
+
+/// The packages of a stand-in workspace: `ryn-core` is in the group `core`, the others in
+/// the group `rest`, and both groups have a test binary `checks`.
+fn stand_in_members() -> Vec<crate::parse::Member> {
+    let member = |name: &str, targets: &[&str]| crate::parse::Member {
+        name: name.into(),
+        folder: format!("crates/{name}"),
+        targets: targets.iter().map(|t| (*t).to_owned()).collect(),
+    };
+    vec![
+        member("ryn-land", &["ryn_land", "ryn_land"]),
+        member(
+            "ryn-client",
+            &["ryn_client", "device_through_another_mac", "checks"],
+        ),
+        member("ryn-crash", &["crashed"]),
+        member("ryn-core", &["ryn_core", "checks"]),
+        member("ryn-repo-rules", &["ryn_repo_rules"]),
+    ]
+}
+
+#[test]
+fn the_binaries_of_a_group_are_only_its_own() {
+    let members = stand_in_members();
+    let rest = group_binaries(&[], &members);
+    assert_eq!(
+        rest,
+        [
+            "ryn_land",
+            "ryn_client",
+            "device_through_another_mac",
+            "crashed"
+        ]
+    );
+    assert_eq!(group_binaries(&["ryn-core"], &members), ["ryn_core"]);
+}
+
+/// Owner finding `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: a
+/// finding of a test that is gone (renamed) stayed `open`, and a landed finding of a test that
+/// its repair made `ignored` stayed `landed`, after each run of the group `rest` of
+/// 2026-12-22, because a run passed only the tests that it named `ok`. A run of the group to
+/// its end confirms them now. A test that still fails, a test of a crashed binary, and a test
+/// of a binary name of another group stay as they are.
+#[test]
+fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
+    let dir = tempfile::tempdir().expect("temp");
+    let store = crate::store::Store::open(dir.path()).expect("store");
+    let command = group_command(&[]);
+    let finding = |name: &str| {
+        Observation::new("macos-tests", Kind::Fault, "macos", name, &command)
+            .with_output(vec![format!("---- {name} stdout ----")])
+    };
+    let gone = "ryn_land tests::a_disk_with_space_builds_without_a_note";
+    let ignored = "device_through_another_mac a_second_send_keeps_a_decomposed_name";
+    let fails = "ryn_land tests::still_fails";
+    let crashed = "crashed a_test";
+    let other_group = "checks core::gone";
+    let named = "ryn_land tests::passes_again";
+    let names = [gone, ignored, fails, crashed, other_group, named];
+    let first = crate::store::Run {
+        main: "c1".into(),
+        now: "t1".into(),
+        found: names.iter().map(|n| finding(n)).collect(),
+        passed: vec![],
+    };
+    let never = |_: &str, _: &str| false;
+    store.record(&first, &never).expect("first run");
+    let id = |name: &str| finding(name).id();
+    let branch = format!("repair/{}", id(ignored));
+    store.start(&id(ignored), &branch, "t").expect("start");
+    store
+        .landed(&id(ignored), "l1", "t", &|_| {
+            Ok(crate::store::Changes::default())
+        })
+        .expect("landed");
+
+    // The output of a run of the group `rest`, in the form of the log of 2026-12-22.
+    let log = "\
+     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-964b418f04b3bad3)
+running 3 tests
+test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok
+test tests::passes_again ... ok
+test tests::still_fails ... FAILED
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s
+     Running unittests src/main.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-f6907619a7818e6d)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/device_through_another_mac.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/device_through_another_mac-5be04ed96169d277)
+test a_second_send_keeps_a_decomposed_name ... ignored, APFS finds a name in any Unicode form by design
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 16.70s
+     Running tests/checks/main.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/checks-0123abcd)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)
+running 1 test
+error: test failed, to rerun pass `-p ryn-crash --test crashed`
+ryn-repair: status 101
+";
+    let own = group_binaries(&[], &stand_in_members());
+    let outcome = test_results(&command, "rest/run", log, 101, &own);
+    let second = crate::store::Run {
+        main: "c2".into(),
+        now: "t2".into(),
+        found: outcome.found,
+        passed: outcome.passed,
+    };
+    let always = |_: &str, _: &str| true;
+    let tally = store.record(&second, &always).expect("second run");
+    let mut confirmed = tally.confirmed.clone();
+    confirmed.sort();
+    let mut expected = vec![id(gone), id(ignored), id(named)];
+    expected.sort();
+    assert_eq!(confirmed, expected);
+    assert_eq!(tally.again, [id(fails)]);
+
+    let record = |name: &str| store.need(&id(name)).expect("record");
+    let note = |name: &str| record(name).notes.last().cloned().unwrap_or_default();
+    assert!(note(gone).contains("without a repair"), "{}", note(gone));
+    assert!(note(gone).contains("ignored or gone"), "{}", note(gone));
+    assert!(
+        note(ignored).contains("holds the landing l1"),
+        "{}",
+        note(ignored)
+    );
+    assert!(
+        note(ignored).contains("ignored or gone"),
+        "{}",
+        note(ignored)
+    );
+    assert!(!note(named).contains("ignored or gone"), "{}", note(named));
+    for name in [fails, crashed, other_group] {
+        assert_eq!(record(name).state, crate::finding::State::Open, "{name}");
+    }
 }
 
 #[test]
