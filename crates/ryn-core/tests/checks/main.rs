@@ -89,6 +89,7 @@ mod merge_open_read;
 mod merge_reading_file;
 mod merge_reading_place;
 mod merge_time_read;
+mod merge_twice_then_compact;
 mod metadata;
 mod mtp;
 mod narration_with_a_voice_not_here;

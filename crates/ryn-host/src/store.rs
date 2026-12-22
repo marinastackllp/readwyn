@@ -165,24 +165,14 @@ pub fn reading_state(store: &Store, book: BookId) -> ApiResult<ryn_store::Readin
 }
 
 /// `book`, or the book that kept its highlights and bookmarks when a merge of Library
-/// health removed it (`Cache::merged_into`), after each merge of a chain. A call that stores,
+/// health removed it (`Cache::end_of_merges`), after each merge of a chain. A call that stores,
 /// changes, or removes a highlight or a bookmark of a removed book, or saves a word of it to
 /// My Words, acts on the kept book. A change that another Mac queued offline before the
 /// merge names the removed book, so it reaches the kept book when its queue goes.
 pub fn live_book(store: &Store, book: BookId) -> ApiResult<BookId> {
-    /// The most merges that the walk follows. If the walk reaches the limit, the book
-    /// is not found. A chain of merges is short; the limit ends a loop of a damaged
-    /// cache.
-    const MAX_MERGES: usize = 64;
-    let mut current = book;
-    for _ in 0..MAX_MERGES {
-        if store.cache().book_exists(current).map_err(store_error)? {
-            return Ok(current);
-        }
-        match store.cache().merged_into(current).map_err(store_error)? {
-            Some(kept) => current = kept,
-            None => break,
-        }
+    let live = store.cache().end_of_merges(book).map_err(store_error)?;
+    if store.cache().book_exists(live).map_err(store_error)? {
+        return Ok(live);
     }
     // Not UI text: an error for developers: the app names only a book of the list.
     Err(ApiError::not_found(format!("no book {book}")))

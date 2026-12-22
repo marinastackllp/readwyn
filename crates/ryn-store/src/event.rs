@@ -557,7 +557,9 @@ pub enum Event {
     /// the time read, the annotations, the bookmarks, the identifiers, and the device paths,
     /// and a `book_removed` record for each removed book. So `kept` has its own records, and
     /// compaction of the removed books loses nothing. The cache keeps the removed books with
-    /// their kept book and the time in the table `merges`.
+    /// their kept book and the time in the table `merges`. If a later merge removes `kept`,
+    /// compaction keeps the record while the chain of merges ends at a book of the library:
+    /// a change that another Mac queued for a book of `removed` finds that book.
     ///
     /// `reads` (optional) is the format of the original whose reading file holds the reading
     /// place that the merge gave `kept`. The cache gives that original a time 1 ms before

@@ -735,18 +735,24 @@ impl Store {
             .max();
         let keep_removed = purge.iter().copied().max().filter(|&b| Some(b) > max_kept);
         report.books_purged = u32::try_from(purge.len()).unwrap_or(u32::MAX);
+        let mut merged_into_purged = HashSet::new();
+        for record in segments.iter().flat_map(|s| &s.records) {
+            if let Event::BooksMerged { kept, .. } = &record.event
+                && purge.contains(&self.cache.end_of_merges(*kept)?)
+            {
+                merged_into_purged.insert(*kept);
+            }
+        }
+        let purge = Purge {
+            books: purge,
+            keep_removed,
+            merged_into_purged,
+        };
         // Each rewritten segment goes to a temporary file first. A stop deletes them.
         let mut rewritten = Vec::new();
         for (index, segment) in segments.iter().enumerate() {
-            if segment
-                .records
-                .iter()
-                .any(|r| purged_record(r, &purge, keep_removed))
-            {
-                rewritten.push((
-                    write_rewritten(segment, &purge, keep_removed, last_seq)?,
-                    segment,
-                ));
+            if segment.records.iter().any(|r| purge.deletes(r)) {
+                rewritten.push((write_rewritten(segment, &purge, last_seq)?, segment));
             }
             if !progress(percent(segments.len() + index + 1)) {
                 return Ok(None);
@@ -916,38 +922,42 @@ fn file_name(path: &Path) -> String {
         .to_owned()
 }
 
-/// True if compaction deletes `record`: a record of a book of `purge`, except a
-/// `book_removed` record of `keep_removed`.
-fn purged_record(
-    record: &LogRecord,
-    purge: &HashSet<BookId>,
+/// What a compaction deletes from the log.
+struct Purge {
+    /// The removed books.
+    books: HashSet<BookId>,
+    /// The removed book whose `book_removed` record stays.
     keep_removed: Option<BookId>,
-) -> bool {
-    match record.event {
-        Event::BookRemoved { book } if Some(book) == keep_removed => false,
-        _ => record.event.book().is_some_and(|b| purge.contains(&b)),
+    /// The kept books of the merges whose chain ends at a removed book
+    /// ([`Cache::end_of_merges`]). The record of any other merge stays, also if a later merge
+    /// removed its kept book: it is a link of the way to the book that has the data.
+    merged_into_purged: HashSet<BookId>,
+}
+
+impl Purge {
+    /// True if compaction deletes `record`.
+    fn deletes(&self, record: &LogRecord) -> bool {
+        match &record.event {
+            Event::BookRemoved { book } if Some(*book) == self.keep_removed => false,
+            Event::BooksMerged { kept, .. } => self.merged_into_purged.contains(kept),
+            event => event.book().is_some_and(|b| self.books.contains(&b)),
+        }
     }
 }
 
-/// Writes `segment` without the records of the books of `purge` to a temporary file in
-/// its folder, except the `book_removed` records of `keep_removed`. The record of
-/// `last_seq` stays as a `book_removed` record, without the data of its book. Each other
-/// record keeps its bytes ([`log::rewrite`]): also the fields that a newer build added, and
-/// each record that this app cannot read, in its place (`docs/storage.md`, "Deletion"). The
-/// caller renames the file over the segment.
+/// Writes `segment` without the records that `purge` deletes to a temporary file in its
+/// folder. The record of `last_seq` stays as a `book_removed` record, without the data of its
+/// book. Each other record keeps its bytes ([`log::rewrite`]): also the fields that a newer
+/// build added, and each record that this app cannot read, in its place (`docs/storage.md`,
+/// "Deletion"). The caller renames the file over the segment.
 fn write_rewritten(
     segment: &Segment,
-    purge: &HashSet<BookId>,
-    keep_removed: Option<BookId>,
+    purge: &Purge,
     last_seq: Option<u64>,
 ) -> Result<crate::blob::TempFile, StoreError> {
     use std::io::Write;
     let text = log::rewrite(segment, |record| {
-        let Some(book) = record
-            .event
-            .book()
-            .filter(|_| purged_record(record, purge, keep_removed))
-        else {
+        let Some(book) = record.event.book().filter(|_| purge.deletes(record)) else {
             return Rewrite::Keep;
         };
         if Some(record.seq) == last_seq {
@@ -979,6 +989,11 @@ mod tests;
 #[cfg(test)]
 #[path = "store_compaction_commit_tests.rs"]
 mod compaction_commit_tests;
+
+/// A compaction after a chain of merges keeps the way to the kept book.
+#[cfg(test)]
+#[path = "store_merge_chain_compaction_tests.rs"]
+mod merge_chain_compaction_tests;
 
 #[cfg(test)]
 #[path = "store_open_sweep_tests.rs"]
