@@ -46,6 +46,7 @@ fn facts<'a>(maker: &'a str, lacks: &'a [DeviceFeature]) -> CardFacts<'a> {
         lacks,
         library: "the library",
         adding: false,
+        shares_no_book: false,
     }
 }
 
@@ -1332,4 +1333,36 @@ fn a_service_without_a_developer_key_asks_for_one() {
     let now = at("2026-10-17T10:00:00Z");
     assert_eq!(service_row(&service, false, now, 0), row);
     assert_eq!(service_row(&service, true, now, 0), row);
+}
+
+/// Without a shared book, a card without changes says so in place of "Up to date", and the
+/// Sync screen offers the library to send a first book.
+#[test]
+fn the_cards_say_that_no_book_is_on_both_sides() {
+    let now = at("2026-10-17T09:12:00Z");
+    let none_shared = CardFacts {
+        shares_no_book: true,
+        ..facts("Kobo", &[])
+    };
+    let none = Some(counts((0, 0), (0, 0)));
+    let cards = direction_cards(none, None, &none_shared, now);
+    for card in &cards {
+        assert!(card.none_shared && !card.done && !card.next && card.enabled);
+        assert!(
+            direction_spoken(card).starts_with("No book is on both sides yet. "),
+            "{}",
+            direction_spoken(card)
+        );
+    }
+    assert!(offers_a_first_send(&cards, 1));
+    assert!(!offers_a_first_send(&cards, 0), "an empty library has none");
+    assert_eq!(direction_to_review(&cards), None);
+
+    // A shared book, or counts that did not come yet: the cards say what they said before.
+    let shared = direction_cards(none, None, &facts("Kobo", &[]), now);
+    assert!(shared.iter().all(|c| c.done && !c.none_shared));
+    assert!(!offers_a_first_send(&shared, 1));
+    let counting = direction_cards(None, None, &none_shared, now);
+    assert!(counting.iter().all(|c| !c.none_shared && !c.done));
+    assert!(!offers_a_first_send(&counting, 1));
 }

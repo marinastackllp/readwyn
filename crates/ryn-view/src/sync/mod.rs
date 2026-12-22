@@ -245,6 +245,9 @@ pub struct DirectionCard {
     /// The direction carries nothing to this device: its text says why, its count is "No
     /// changes", and its button is off (`SyncKoboUnknownDatabase.dc.html`).
     pub carries_nothing: bool,
+    /// No book is on both sides and nothing changes: the card says so, and is neither up to
+    /// date nor next (`SyncNoneShared.dc.html`).
+    pub none_shared: bool,
     pub button: String,
     /// False while the card cannot open a review: Readwyn → Device while the device still
     /// adds the books that it got.
@@ -269,6 +272,9 @@ pub struct CardFacts<'a> {
     /// True while the device has book files that it has not added yet
     /// ([`ryn_api::DeviceContents::adding_books`]). A Kobo then refuses a write.
     pub adding: bool,
+    /// True if no book of the open library is on the device
+    /// ([`state::SyncState::shares_no_book`]).
+    pub shares_no_book: bool,
 }
 
 /// The two direction cards under "Choose what to sync" (`Sync.dc.html`). A card without
@@ -283,6 +289,9 @@ pub struct CardFacts<'a> {
 /// came forward ([`AppliedSync`]), so that the device no longer moves back. While a Kobo has
 /// book files that it has not added yet, and Readwyn → Device has changes, that card says to
 /// eject the Kobo, let it finish, and connect it again, and its button is off.
+///
+/// If no book is on both sides, a card without changes says so in place of "Up to date"
+/// (`SyncNoneShared.dc.html`).
 pub fn direction_cards(
     counts: Option<SyncCounts>,
     last: Option<&AppliedSync>,
@@ -297,8 +306,12 @@ pub fn direction_cards(
         // to date or next.
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
-        let done = !carries_nothing && (applied.is_some() || empty);
-        let next = !done && !carries_nothing && last.is_some_and(|l| l.direction != direction);
+        let none_shared = facts.shares_no_book && !carries_nothing && applied.is_none() && empty;
+        let done = !carries_nothing && !none_shared && (applied.is_some() || empty);
+        let next = !done
+            && !carries_nothing
+            && !none_shared
+            && last.is_some_and(|l| l.direction != direction);
         // A Kobo refuses a write while it adds books: the card says so first.
         let blocked = direction == SyncDirection::ToDevice
             && facts.adding
@@ -326,10 +339,19 @@ pub fn direction_cards(
             done,
             next: next && !blocked,
             carries_nothing,
+            none_shared,
             button,
             enabled: !blocked,
         }
     })
+}
+
+/// True if the Sync screen offers the library to send a first book (`SyncNoneShared.dc.html`):
+/// no book is on both sides, no direction has something to sync, and the library has books.
+pub fn offers_a_first_send(cards: &[DirectionCard], library_books: u32) -> bool {
+    library_books > 0
+        && cards.iter().any(|c| c.none_shared)
+        && cards.iter().all(|c| c.none_shared || c.carries_nothing)
 }
 
 /// The direction whose review "Review changes" of the sidebar opens: the first card with
@@ -1401,6 +1423,12 @@ pub fn direction_spoken(card: &DirectionCard) -> String {
     match (card.done, card.count) {
         _ if card.carries_nothing => {
             ryn_text::text!("sync-direction-spoken-nothing", text = card.text.as_str())
+        }
+        _ if card.none_shared => {
+            ryn_text::text!(
+                "sync-direction-spoken-none-shared",
+                text = card.text.as_str()
+            )
         }
         (true, _) => ryn_text::text!("sync-direction-spoken-done", text = card.text.as_str()),
         (false, Some(count)) => ryn_text::text!(

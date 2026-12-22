@@ -8,7 +8,8 @@ use ryn_api::{ApiResult, Backend, BookId, BookMatch, BookSearch, MatchContext};
 
 use ryn_text::text;
 
-use super::model::{ReaderModel, ReaderPlace};
+use super::footer::BackItem;
+use super::model::{KeptFor, ReaderModel, ReaderPlace};
 use super::source::Source;
 
 /// The rows of the result list whose context the find bar asks for at once. The first
@@ -605,13 +606,40 @@ impl ReaderModel {
     }
 }
 
+impl ReaderModel {
+    /// Keeps the place the user is reading before a move of the page to `offset` of
+    /// `chapter`, and gives the place if it is newly kept. A target on the spread that shows
+    /// moves no page: no place is kept.
+    pub fn keep_place(&mut self, why: KeptFor, chapter: u32, offset: u32) -> Option<BackItem> {
+        if self.place.keeps_first(why) {
+            return None;
+        }
+        if self.spread_holds(chapter, offset, self.pages.pages_per_spread()) {
+            return None;
+        }
+        self.place.back_to = self.place.kept_place(why, || self.current_offset());
+        self.place.kept_for = why;
+        self.back_item()
+    }
+}
+
 impl ReaderPlace {
-    /// The value of `back_to` before a search moves the page. A place that is kept already
-    /// stays: later moves keep the first place. `current_offset` gives the offset of the
-    /// current spread. The front end asks for it only if no place is kept and no target
-    /// is on its way.
-    pub fn kept_place(&self, current_offset: impl FnOnce() -> Option<u32>) -> Option<(u32, u32)> {
-        if self.back_to.is_some() {
+    /// True if a place is kept already and stays: later moves keep the first place. Only a
+    /// search or a link after a jump keeps a new place: the stored position went with the
+    /// page of the jump, and a search never moves it.
+    fn keeps_first(&self, why: KeptFor) -> bool {
+        self.back_to.is_some() && (self.kept_for == KeptFor::Look || why == KeptFor::Jump)
+    }
+
+    /// The value of `back_to` before a move of the page. `current_offset` gives the offset
+    /// of the current spread. It is asked for only if no kept place stays and no target is
+    /// on its way.
+    fn kept_place(
+        &self,
+        why: KeptFor,
+        current_offset: impl FnOnce() -> Option<u32>,
+    ) -> Option<(u32, u32)> {
+        if self.keeps_first(why) {
             return self.back_to;
         }
         // A page that is still on its way (just opened, or after a jump) is at its target;

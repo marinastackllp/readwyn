@@ -113,7 +113,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Rien n’est enregistré
 reader-private-saved-page = Votre position enregistrée reste à la p. { $page }
 reader-private-saved-place = Votre position enregistrée reste inchangée
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Retour à { $place }
 
@@ -409,7 +409,7 @@ reader-find-done = Terminé
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Retour à votre position de lecture { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Revient là où vous lisiez avant la recherche
+reader-back-spoken-tip = Revient là où vous lisiez
 reader-stay-here = Rester ici
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Fait de cette page votre position de lecture, où le livre s’ouvrira la prochaine fois
@@ -417,6 +417,10 @@ reader-stay-spoken-tip = Fait de cette page votre position de lecture, où le li
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Votre position de lecture reste à { $place }. Appuyez sur Échap, puis sur Tab, pour atteindre « Retour à { $place } » et « Rester ici » dans le pied de page.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Vous étiez à { $place }. Appuyez sur { $shortcut } pour y revenir.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Votre position de lecture est maintenant ici
 # What a screen reader hears of the search: the current match and the text around it.

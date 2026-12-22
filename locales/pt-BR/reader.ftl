@@ -113,7 +113,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Nada é salvo
 reader-private-saved-page = Sua posição salva continua na p. { $page }
 reader-private-saved-place = Sua posição salva continua onde estava
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Voltar a { $place }
 
@@ -409,7 +409,7 @@ reader-find-done = OK
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Voltar para onde você estava lendo { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Volta para onde você estava lendo antes da pesquisa
+reader-back-spoken-tip = Volta para onde você estava lendo
 reader-stay-here = Ficar aqui
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Torna esta página sua posição de leitura, onde o livro abre na próxima vez
@@ -417,6 +417,10 @@ reader-stay-spoken-tip = Torna esta página sua posição de leitura, onde o liv
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Sua posição de leitura continua em { $place }. Pressione Escape e depois Tab para chegar a “Voltar a { $place }” e “Ficar aqui” no rodapé.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Você estava em { $place }. Pressione { $shortcut } para voltar para lá.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Sua posição de leitura agora é aqui
 # What a screen reader hears of the search: the current match and the text around it.

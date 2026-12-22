@@ -863,6 +863,18 @@ impl SettingsWindow {
         })
     }
 
+    /// The live status "Trying again…" of the dictionaries: the button that had the focus
+    /// goes, and the row alone is not said.
+    fn retry_note(&self) -> Option<Stateful<Div>> {
+        self.state.retry_spoken().map(|words| {
+            div().id("settings-retry-note").a11y(
+                gpui::A11y::new(gpui::Role::Status)
+                    .label(words)
+                    .live(gpui::Live::Polite),
+            )
+        })
+    }
+
     /// Page Up, Page Down, Home, and End scroll the form while the focus is in it and no
     /// control takes the key. A text
     /// field and a slider take Home and End first (their binding or their key listener),
@@ -1436,6 +1448,7 @@ impl Render for SettingsWindow {
         }
         let applied_note = self.applied_note();
         let answer_note = self.answer_note();
+        let retry_note = self.retry_note();
         let body = &t.text.body;
         div()
             .id("settings-window")
@@ -1484,6 +1497,7 @@ impl Render for SettingsWindow {
             )
             .children(applied_note)
             .children(answer_note)
+            .children(retry_note)
             .children(backdrop)
             .children(pairing)
             .children(reader_app_sheet)

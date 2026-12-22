@@ -150,6 +150,63 @@ fn the_second_address_serves_when_the_first_is_gone() {
     assert_eq!(http.requests().len(), 2);
 }
 
+fn no_network() -> HttpError {
+    HttpError::Transport("no route to the host".into())
+}
+
+/// A server that the app cannot reach gives way to the second address, as a 404 does.
+#[test]
+fn the_second_address_serves_when_the_first_cannot_be_reached() {
+    let http = Arc::new(FakeHttp::new());
+    http.fail(Method::Get, URLS[0], no_network());
+    http.on(Method::Get, URLS[1], Response::ok(file()));
+    let mac = mac(http.clone());
+    mac.core.download_dictionary(NAME).unwrap();
+    assert_eq!(wait(&mac.core, settled).state, DictionaryState::Ready);
+    let asked: Vec<String> = http.requests().into_iter().map(|r| r.url).collect();
+    assert_eq!(asked, URLS);
+    assert_eq!(source_of(&mac.core, "give"), Some(NAME.to_owned()));
+}
+
+/// The file of the second address has the same checks: a web page is no dictionary. The
+/// same hosts rule holds too: the request allows redirects only to the hosts of its address.
+#[test]
+fn the_second_address_has_the_checks_of_the_first() {
+    let http = Arc::new(FakeHttp::new());
+    http.fail(Method::Get, URLS[0], no_network());
+    http.on(Method::Get, URLS[1], Response::ok("<html>Sign in</html>"));
+    let mac = mac(http.clone());
+    mac.core.download_dictionary(NAME).unwrap();
+    let info = wait(&mac.core, settled);
+    assert!(
+        matches!(info.state, DictionaryState::Failed { .. }),
+        "{:?}",
+        info.state
+    );
+    assert_eq!(info.kept, 0);
+    assert_eq!(source_of(&mac.core, "give"), None);
+}
+
+/// Without a network, each address is asked once, and the reason is the network, also if one
+/// of the servers has the file no more.
+#[test]
+fn without_a_network_the_download_says_that_it_did_not_reach_the_server() {
+    let http = Arc::new(FakeHttp::new());
+    http.fail(Method::Get, URLS[0], no_network());
+    let mac = mac(http.clone());
+    for second_fails in [false, true] {
+        if second_fails {
+            http.fail(Method::Get, URLS[1], no_network());
+        }
+        mac.core.download_dictionary(NAME).unwrap();
+        let DictionaryState::Failed { message } = wait(&mac.core, settled).state else {
+            panic!("not failed");
+        };
+        assert!(message.contains("could not reach the server"), "{message}");
+    }
+    assert_eq!(http.requests().len(), 4);
+}
+
 #[test]
 fn a_download_that_is_not_a_wordnet_file_fails_and_keeps_nothing() {
     let http = Arc::new(FakeHttp::new());

@@ -17,8 +17,8 @@ use ryn_text::text;
 use ryn_view::download_line::DownloadLine;
 use ryn_view::reader::layout::Rect;
 use ryn_view::reader::lookup::{
-    self as actions, Offer, OfferProgress, no_dictionary, phrase_mark, sense_label, sense_mark,
-    speaking_text, turn_on_more, with_stop,
+    self as actions, Offer, OfferProgress, phrase_mark, sense_label, sense_mark, speaking_text,
+    turn_on_more, with_stop,
 };
 use ryn_view::reader::selection::{MenuItem, MenuTarget};
 
@@ -674,11 +674,9 @@ impl ReaderView {
     /// button of the download (`LinuxReaderLookup.dc.html`).
     fn no_dictionary_body(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let view = no_dictionary(
-            &self.model.doc.dictionaries,
-            ryn_api::system::NAME,
-            Timestamp::now(),
-        );
+        let view = self
+            .model
+            .no_dictionary(ryn_api::system::NAME, Timestamp::now());
         // While no button shows, the progress bar holds the focus, else the title.
         let bar_holds = view.waiting && view.line.as_ref().is_some_and(DownloadLine::is_progress);
         let title_holds = view.waiting && !bar_holds;
@@ -767,10 +765,15 @@ impl ReaderView {
     /// The button of the popover without a ready dictionary: it starts, stops, or tries
     /// the download again, the same download as Settings › Reading › Look up.
     pub fn act_on_offer(&mut self, offer: Offer, name: String, cx: &mut Context<Self>) {
+        let acted = name.clone();
         self.call(
             cx,
             move |backend| actions::act_on_offer(backend, offer, &name),
-            |view, (), cx| view.load_dictionaries(cx),
+            move |view, (), cx| {
+                view.model.offer_acted(offer, &acted);
+                view.load_dictionaries(cx);
+                cx.notify();
+            },
         );
     }
 

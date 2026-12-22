@@ -44,9 +44,18 @@
         </div>
       </div>
     </div>
+    <div style="display: flex; flex-direction: column; gap: 8px; width: 640px;">
+      <div style="display: flex; align-items: baseline; gap: 10px;"><b style="font-weight: 600;">Trying again</b><span class="sm muted">From the press on Try again until a server answers, and at least one second.</span></div>
+      <div style="background: var(--win); border-radius: 12px; padding: 14px; box-shadow: var(--sh-pop);">
+        <div class="lst">
+          <div class="row"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><circle cx="3.5" cy="3" r="1.2"/><circle cx="8.5" cy="3" r="1.2"/><circle cx="3.5" cy="8" r="1.2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="3.5" cy="13" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/></svg><div class="tx"><span>macOS Dictionary</span><span class="sm muted">On this Mac · New Oxford American Dictionary</span></div><span class="sm pos">Ready</span></div>
+          <div class="row"><svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true" style="color: var(--icon);"><circle cx="3.5" cy="3" r="1.2"/><circle cx="8.5" cy="3" r="1.2"/><circle cx="3.5" cy="8" r="1.2"/><circle cx="8.5" cy="8" r="1.2"/><circle cx="3.5" cy="13" r="1.2"/><circle cx="8.5" cy="13" r="1.2"/></svg><div class="tx"><span>Open English WordNet</span><span class="sm muted">Trying again…</span></div><button class="btn btn-sm">Stop</button></div>
+        </div>
+      </div>
+    </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":680}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":960}}'>
 class Component extends DCLogic {
   renderVals() { return {}; }
 }

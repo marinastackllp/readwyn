@@ -327,18 +327,41 @@ fn the_kept_place_is_the_first_place_and_prefers_the_target() {
         page: 2,
     };
     let place = &mut model.place;
-    assert_eq!(place.kept_place(|| None), None);
-    assert_eq!(place.kept_place(|| Some(30)), Some((1, 30)));
+    assert_eq!(place.kept_place(KeptFor::Look, || None), None);
+    assert_eq!(place.kept_place(KeptFor::Look, || Some(30)), Some((1, 30)));
     place.target = Some(50);
     assert_eq!(
-        place.kept_place(|| panic!("the target comes first")),
+        place.kept_place(KeptFor::Look, || panic!("the target comes first")),
         Some((1, 50))
     );
     place.back_to = Some((0, 7));
     assert_eq!(
-        place.kept_place(|| panic!("a kept place stays")),
+        place.kept_place(KeptFor::Look, || panic!("a kept place stays")),
         Some((0, 7))
     );
+}
+
+/// Jumps from the contents keep the first place, and a search after a jump keeps the page
+/// of the jump: the stored position went there, and a search never moves it.
+#[test]
+fn a_jump_keeps_the_first_place_and_a_search_after_it_keeps_the_page_of_the_jump() {
+    let mut model = model();
+    model
+        .pages
+        .layouts
+        .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
+    assert!(model.keep_place(KeptFor::Jump, 1, 40).is_some());
+    assert_eq!(model.place.back_to, Some((0, 0)));
+    model.place.spread.page = 1;
+    assert!(model.keep_place(KeptFor::Jump, 1, 60).is_none());
+    assert_eq!(model.place.back_to, Some((0, 0)));
+    assert!(model.keep_place(KeptFor::Look, 1, 60).is_some());
+    assert_eq!(model.place.back_to, Some((0, 10)));
+    assert_eq!(model.place.kept_for, KeptFor::Look);
+    model.place.spread.page = 2;
+    assert!(model.keep_place(KeptFor::Jump, 1, 60).is_none());
+    assert_eq!(model.place.back_to, Some((0, 10)));
+    assert_eq!(model.place.kept_for, KeptFor::Look);
 }
 
 #[test]
@@ -348,7 +371,7 @@ fn the_first_spread_of_a_chapter_that_is_not_laid_out_keeps_its_start() {
         chapter: 1,
         page: 0,
     };
-    assert_eq!(model.place.kept_place(|| None), Some((1, 0)));
+    assert_eq!(model.place.kept_place(KeptFor::Look, || None), Some((1, 0)));
 }
 
 #[test]

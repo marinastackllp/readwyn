@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use ryn_api::{ApiResult, Backend, BookId, DictionaryInfo, LibraryId, RenderChapter};
+use ryn_api::{ApiResult, Backend, BookId, DictionaryInfo, LibraryId, RenderChapter, Timestamp};
 
 use crate::book::state::BookTarget;
 
@@ -71,6 +71,7 @@ impl ReaderDoc {
             .iter()
             .filter_map(|d| Some((d.name.clone(), d.attribution.clone()?.text)))
             .collect();
+        self.retry.follow(&dictionaries, Timestamp::now());
         self.dictionaries = dictionaries;
     }
 

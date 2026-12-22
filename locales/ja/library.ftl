@@ -327,10 +327,10 @@ library-welcome-add-line = EPUB、MOBI、AZW3、PDF、OEBのファイルと、CB
 library-welcome-choose = ファイルを選択…
 library-welcome-import = calibreからインポート
 library-welcome-import-line = 表紙、シリーズ、タグ、評価、レビュー、Goodreadsの本棚、Koboのデータを引き継ぎます。インポートは1回だけで、calibreはそのまま残ります。
-library-welcome-remote = 別のデバイスのライブラリを使用
+library-welcome-remote = 別のコンピューターのライブラリを使用
 library-welcome-remote-line = { $system ->
-    [mac] 本は別のデバイスにあります。このMacでも読めます。
-   *[other] 本は別のデバイスにあります。このコンピューターでも読めます。
+    [mac] 本は別のコンピューターにあります。このMacでも読めます。
+   *[other] 本は別のコンピューターにあります。このコンピューターでも読めます。
 }
 library-welcome-drop = または、このウィンドウのどこかに本のファイルをドロップしてください。
 # The place of the welcome page for a screen reader: "My library, No books yet". "line" is

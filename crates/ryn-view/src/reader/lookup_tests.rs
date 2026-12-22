@@ -416,6 +416,52 @@ fn the_offer_is_followed_only_on_a_popover_without_a_dictionary() {
     assert_eq!(model.offer_progress(), OfferProgress::Ready);
 }
 
+/// "Try again" shows and says "Trying again…" with "Stop", also if the try fails at once.
+#[test]
+fn try_again_says_that_it_tries_again() {
+    let failed = || {
+        vec![wordnet(DictionaryState::Failed {
+            message: "The download stopped: this computer could not reach the server.".into(),
+        })]
+    };
+    let name = "Open English WordNet";
+    let mut model = open(vec![reading("wadd")]);
+    model.marks.lookup.as_mut().unwrap().lookup.source.clear();
+    model.doc.dictionaries = failed();
+    assert_eq!(model.offer_progress(), OfferProgress::Idle);
+
+    model.offer_acted(Offer::TryAgain, name);
+    assert_eq!(model.said.words.as_deref(), Some("Trying again…"));
+    model.doc.apply_dictionaries(failed());
+    let view = model.no_dictionary("linux", Timestamp::now());
+    assert_eq!(view.title, "Trying again…");
+    assert_eq!(view.line, None);
+    assert_eq!(view.offer, Some((Offer::Stop, name.to_owned())));
+    assert_eq!(
+        model.offer_progress(),
+        OfferProgress::Busy,
+        "the poll finds the end of the try"
+    );
+
+    // The bar of the download takes over as a server answers.
+    model
+        .doc
+        .apply_dictionaries(vec![wordnet(DictionaryState::Downloading {
+            done: 0,
+            total: Some(11_400_000),
+            seconds_left: None,
+        })]);
+    let view = model.no_dictionary("linux", Timestamp::now());
+    assert_eq!(view.title, "Downloading Open English WordNet");
+
+    // "Stop" ends the try, and the first "Download" is no new try.
+    model.offer_acted(Offer::TryAgain, name);
+    model.offer_acted(Offer::Stop, name);
+    assert!(!model.doc.retry.goes_on());
+    model.offer_acted(Offer::Download, name);
+    assert!(!model.doc.retry.goes_on());
+}
+
 #[test]
 fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
     use crate::reader::layout::tests::paragraph;

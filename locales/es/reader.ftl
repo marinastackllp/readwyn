@@ -113,7 +113,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = No se guarda nada
 reader-private-saved-page = Tu punto de lectura guardado sigue en la pág. { $page }
 reader-private-saved-place = Tu punto de lectura guardado sigue donde estaba
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Volver a { $place }
 
@@ -409,7 +409,7 @@ reader-find-done = Listo
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Volver a donde estabas leyendo { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Vuelve a donde estabas leyendo antes de la búsqueda
+reader-back-spoken-tip = Vuelve a donde estabas leyendo
 reader-stay-here = Quedarse aquí
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Hace de esta página tu punto de lectura, donde el libro se abre la próxima vez
@@ -417,6 +417,10 @@ reader-stay-spoken-tip = Hace de esta página tu punto de lectura, donde el libr
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Tu punto de lectura se queda en { $place }. Presiona Escape y luego Tab para llegar a “Volver a { $place }” y “Quedarse aquí”, en el pie de página.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Estabas en { $place }. Presiona { $shortcut } para volver ahí.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Tu punto de lectura está ahora aquí
 # What a screen reader hears of the search: the current match and the text around it.

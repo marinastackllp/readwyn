@@ -30,15 +30,19 @@ fn the_libraries_menu_has_manage_libraries() {
     });
     // AccessKit counts the place from 0: the menu has the library, "Create library…",
     // "Import from calibre…", "Manage libraries…" (the 4th of 5), and "Use the libraries
-    // on another device…".
+    // on another computer…".
     assert_eq!(
         (manage.position_in_set(), manage.size_of_set()),
         (Some(3), Some(5))
     );
     let import = find_node(vcx, Role::MenuItem, "Import from calibre…").expect("Import");
     assert_eq!(import.position_in_set(), Some(2));
-    let other =
-        find_node(vcx, Role::MenuItem, "Use the libraries on another device…").expect("Use");
+    let other = find_node(
+        vcx,
+        Role::MenuItem,
+        "Use the libraries on another computer…",
+    )
+    .expect("Use");
     assert_eq!(other.position_in_set(), Some(4));
     let windows = vcx.update(|_, cx| cx.windows().len());
     assert!(press_to(

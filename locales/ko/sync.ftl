@@ -151,6 +151,16 @@ sync-screen-run-either-direction-first-only = 어느 방향을 먼저 실행해�
 sync-screen-where-two-differ-target-takes = 두 값이 다르면 대상이 원본의 값을 따릅니다.
 sync-screen-so-order-matters-after-you = 따라서 순서가 중요합니다: 한 방향을 적용하면 다른 방향은 변경 사항을 다시 계산합니다.
 sync-screen-up-to-date = 최신 상태
+# A direction card while no book of the library is on the device and there is nothing to sync
+# (SyncNoneShared.dc.html).
+sync-screen-none-shared = 아직 양쪽에 모두 있는 책이 없습니다
+# The notice under the two cards then: a sync copies no books, so the user sends one first.
+# $maker is "Kobo", "Kindle", or sync-device, and $button is library-send-to or
+# library-send-to-device, the button over a cover.
+sync-screen-send-a-book-first = 먼저 { $maker }에 책을 보내십시오
+sync-screen-how-to-send = 동기화는 책을 복사하지 않습니다. 서재에서 표지 위에 포인터를 놓고 ‘{ $button }’을(를) 클릭하십시오.
+# The button of the notice: it shows the library.
+sync-screen-open-library = 서재 열기
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = 변경 사항 없음
 sync-screen-counting-changes = 변경 사항 계산 중…
@@ -261,6 +271,19 @@ sync-books-on-device = { $count ->
 sync-waiting-for-eject = { $count ->
    *[other] { $count }권 보냄, 추출하면 추가됨
 }
+# A line of the device card of the sidebar after books were sent, until the eject
+# (LibraryDeviceHints.dc.html).
+sync-eject-to-add = { $count ->
+   *[other] 추출하면 책 { $count }권이 추가됩니다
+}
+# A line of the device card of the sidebar while more e-readers than the one of the card are
+# connected (LibraryDeviceHints.dc.html).
+sync-more-devices = { $count ->
+   *[other] 전자책 리더기가 { $count }대 더 연결되어 있습니다
+}
+# The device card for a screen reader: its line, then sync-eject-to-add or sync-more-devices,
+# "Connected. Eject to add 1 book".
+sync-card-with-hint = { $line }. { $hint }
 sync-free = { $size } 사용 가능
 sync-firmware = 펌웨어 { $version }
 sync-since = { $date }부터 동기화
@@ -401,6 +424,8 @@ sync-device-spoken = { $name }, { $connection }.
 sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 # What a screen reader hears after the button of a direction card: its state and its text.
 sync-direction-spoken-done = 최신 상태. { $text }
+# The same button while no book of the library is on the device: sync-screen-none-shared.
+sync-direction-spoken-none-shared = 아직 양쪽에 모두 있는 책이 없습니다. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
 sync-direction-spoken-counting = 변경 사항 계산 중. { $text }
 # A direction that carries nothing to the device: "No changes", and why.

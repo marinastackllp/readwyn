@@ -12,7 +12,10 @@ use ryn_api::{
 
 use crate::asks::Asks;
 use crate::state::{Screen, ViewState};
-use crate::sync::{AppliedSync, ServiceRow, applied_message, maker_of, service_row};
+use crate::sync::{
+    AppliedSync, ServiceRow, applied_message, device_card_line, device_card_spoken,
+    device_menu_sync_line, maker_of, service_row,
+};
 
 /// An option of the device that the Sync screen turns on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +234,9 @@ pub struct SyncState {
     pub options_of: Option<Option<String>>,
     pub devices: Vec<DeviceInfo>,
     pub device_contents: Option<DeviceContents>,
+    /// True if the last read of the contents failed: `device_contents` can then be older
+    /// than the device.
+    pub contents_unread: bool,
     pub dialog: Option<SyncDialog>,
     /// The review of a sync with a reading service (`SyncServiceReview.dc.html`).
     pub service_review: Option<super::ServiceReview>,
@@ -597,6 +603,91 @@ impl SyncState {
         self.device_contents.as_ref().map_or(0, |c| c.not_yet_added)
     }
 
+    /// True if no book of the open library is on the first device, not even one that waits
+    /// for the eject. False while that is not known: the device cannot be read, or the last
+    /// read of its contents failed or did not end yet.
+    pub fn shares_no_book(&self) -> bool {
+        self.device().is_some_and(DeviceInfo::readable)
+            && !self.contents_unread
+            && self
+                .device_contents
+                .as_ref()
+                .is_some_and(|c| c.in_library.is_empty())
+    }
+
+    /// The line of the device card of the sidebar for the first device, `device`
+    /// ([`device_card_line`]). While books wait for the eject, or no book is on both sides,
+    /// the card does not say "up to date".
+    pub fn card_line(&self, device: &DeviceInfo) -> String {
+        let counts = self.counts_of(&device.mount_point);
+        let not_in_library = self.not_in_library();
+        let nothing_to_do = counts.is_some_and(|c| c.total() == 0) && not_in_library == 0;
+        if device.readable()
+            && nothing_to_do
+            && (self.waiting_for_eject() > 0 || self.shares_no_book())
+        {
+            return ryn_text::text!("sync-rules-connected").to_owned();
+        }
+        device_card_line(device.needs_access, counts, not_in_library)
+    }
+
+    /// The lines under the head of the device card (`LibraryDeviceHints.dc.html`): "Eject to
+    /// add 1 book" until the eject, and "1 more e-reader is connected" while the card shows
+    /// one of several.
+    pub fn card_hints(&self) -> Vec<String> {
+        let mut hints = Vec::new();
+        if self.waiting_for_eject() > 0 {
+            hints.push(ryn_text::text!(
+                "sync-eject-to-add",
+                count = self.waiting_for_eject()
+            ));
+        }
+        if self.devices.len() > 1 {
+            hints.push(ryn_text::text!(
+                "sync-more-devices",
+                count = self.devices.len() - 1
+            ));
+        }
+        hints
+    }
+
+    /// The device card for a screen reader: its line with the changes of each direction
+    /// ([`device_card_spoken`]), then its hints.
+    pub fn card_spoken(&self, device: &DeviceInfo) -> String {
+        let counts = self.counts_of(&device.mount_point);
+        let line = if counts.is_some_and(|c| c.total() > 0) {
+            device_card_spoken(
+                device.needs_access,
+                counts,
+                self.not_in_library(),
+                &maker_of(device),
+            )
+        } else {
+            self.card_line(device)
+        };
+        self.card_hints().iter().fold(line, |line, hint| {
+            ryn_text::text!(
+                "sync-card-with-hint",
+                line = line.as_str(),
+                hint = hint.as_str()
+            )
+        })
+    }
+
+    /// The second line of "Sync" in the menu of the device card ([`device_menu_sync_line`]).
+    /// It does not say "up to date" while no book is on both sides.
+    pub fn menu_sync_line(&self) -> String {
+        let counts = self.device().and_then(|d| self.counts_of(&d.mount_point));
+        device_menu_sync_line(counts.filter(|c| c.total() > 0 || !self.shares_no_book()))
+    }
+
+    /// The books on the first device that the open library does not have.
+    fn not_in_library(&self) -> usize {
+        self.device_contents
+            .as_ref()
+            .map_or(0, |c| c.not_in_library.len())
+    }
+
     /// True while the first device has book files that it has not added yet.
     pub fn device_adding_books(&self) -> bool {
         self.device_contents
@@ -662,6 +753,7 @@ impl SyncState {
     ) {
         if self.contents_asked.is_latest(asked.seq) && self.device().is_some() {
             self.device_contents = Some(contents);
+            self.contents_unread = false;
         }
     }
 
@@ -1053,6 +1145,7 @@ impl ViewState {
         match reply {
             Ok(contents) => self.sync.apply_device_contents(asked, contents),
             Err(error) => {
+                self.sync.contents_unread |= self.sync.contents_asked.is_latest(asked.seq);
                 if self.sync.shows_contents_error(asked, &error) {
                     self.notices.error(error.message);
                 }
@@ -1682,6 +1775,9 @@ pub fn apply_label(count: usize) -> String {
     }
 }
 
+#[cfg(test)]
+#[path = "state_card_hints_tests.rs"]
+mod card_hints_tests;
 #[cfg(test)]
 #[path = "state_keep_unticked_tests.rs"]
 mod keep_unticked_tests;

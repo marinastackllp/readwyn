@@ -6,7 +6,8 @@
 //!
 //! A search never loses the user's place (`BackToReading`): the first move to a match
 //! keeps the place the user was reading, and the bottom line offers the way back to it
-//! until the user goes back or stays.
+//! until the user goes back or stays. A link and a jump from the contents panel offer the
+//! same way back.
 
 use std::ops::Range;
 
@@ -17,6 +18,7 @@ use super::*;
 
 use ryn_view::reader::find::FindStart;
 pub use ryn_view::reader::find::{Find, chunks};
+use ryn_view::reader::model::KeptFor;
 
 /// The height of a row of the result list (`.frw`) without its lines of context: its
 /// padding of 8 px, the chapter line, and the 2 px under it.
@@ -286,30 +288,31 @@ impl ReaderView {
     }
 
     /// Keeps the place the user is reading before a search or a link inside the book moves
-    /// the page to `offset` of `chapter`, unless a place is kept already. A match on the
-    /// spread that shows moves no page: no place is kept, and nothing is said of it. It
-    /// gives what a screen reader hears of a place that is newly kept: that the search
-    /// keeps the reading place, and the keys that reach the way back and the stay (the two
-    /// buttons of the footer).
+    /// the page to `offset` of `chapter` (`ReaderModel::keep_place`). It gives what a screen
+    /// reader hears of a place that is newly kept: that the search keeps the reading place,
+    /// and the keys that reach the way back and the stay (the two buttons of the footer).
     pub(super) fn keep_place(&mut self, chapter: u32, offset: u32) -> Option<String> {
-        let kept = self.model.place.back_to.is_some();
-        if !kept
-            && self
-                .model
-                .spread_holds(chapter, offset, self.model.pages.pages_per_spread())
-        {
-            return None;
-        }
-        self.model.place.back_to = self.model.place.kept_place(|| self.current_offset());
-        if kept {
-            return None;
-        }
-        let back = self.model.back_item()?;
+        let back = self.model.keep_place(KeptFor::Look, chapter, offset)?;
         Some(text!("reader-back-kept", place = back.place.as_str()))
     }
 
-    /// The place the user was reading before a search moved the page: a chapter and an
-    /// offset.
+    /// A jump from the contents, to a bookmark, or to a highlight: keeps the place, then
+    /// shows `offset` of `chapter` (`ReaderBackAfterJump.dc.html`). A screen reader hears
+    /// the place before, and the key that goes back. The page has the focus after the jump,
+    /// where Escape closes the book: the words do not name the way through the footer.
+    pub(super) fn jump_to(&mut self, chapter: u32, offset: u32, cx: &mut Context<Self>) {
+        if let Some(back) = self.model.keep_place(KeptFor::Jump, chapter, offset) {
+            self.model.say(text!(
+                "reader-back-offered",
+                place = back.place.as_str(),
+                shortcut = crate::keys::label("⌘[")
+            ));
+        }
+        self.go_to(chapter, offset, cx);
+    }
+
+    /// The place the user was reading before a search or a jump moved the page: a chapter
+    /// and an offset.
     pub fn back_place(&self) -> Option<(u32, u32)> {
         self.model.place.back_to
     }

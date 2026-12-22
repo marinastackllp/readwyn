@@ -364,7 +364,7 @@ impl ReaderView {
         };
         self.panels.panel = None;
         self.panels.highlights.export_menu = false;
-        self.go_to(row.chapter_index, row.offset, cx);
+        self.jump_to(row.chapter_index, row.offset, cx);
         let opened = match &row.placed {
             Some(placed) => {
                 self.open_highlight(placed, cx);
@@ -431,7 +431,7 @@ impl ReaderView {
         };
         self.panels.panel = None;
         self.note.focus_pages = true;
-        self.go_to(chapter, offset, cx);
+        self.jump_to(chapter, offset, cx);
     }
 
     pub fn toggle_branch(&mut self, index: usize, cx: &mut Context<Self>) {

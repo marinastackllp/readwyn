@@ -1,6 +1,6 @@
 //! The first run (`Welcome.dc.html`): the library has no books. The page offers the ways
 //! to fill it: add book files, import from calibre, or use the libraries of another
-//! device. A drop of book files works on this page too.
+//! computer. A drop of book files works on this page too.
 
 use ryn_view::settings::state::Tab;
 

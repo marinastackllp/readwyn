@@ -38,6 +38,7 @@ fn kobo_facts(library: &str) -> CardFacts<'_> {
         lacks: &[],
         library,
         adding: false,
+        shares_no_book: false,
     }
 }
 

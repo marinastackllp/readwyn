@@ -737,10 +737,38 @@ impl ReaderModel {
         {
             return OfferProgress::Ready;
         }
-        if !offer_busy(&self.doc.dictionaries) {
+        if !offer_busy(&self.doc.dictionaries) && !self.doc.retry.goes_on() {
             return OfferProgress::Idle;
         }
         OfferProgress::Busy
+    }
+
+    /// The popover without a ready dictionary ([`no_dictionary`]). After "Try again", it says
+    /// "Trying again…" until a server answers ([`crate::settings::retry`]).
+    pub fn no_dictionary(&self, system: &str, now: Timestamp) -> NoDictionary {
+        let view = no_dictionary(&self.doc.dictionaries, system, now);
+        match self.doc.dictionaries.iter().find(|d| d.downloadable) {
+            Some(info) if self.doc.retry.shows(info) => NoDictionary {
+                title: text!("settings-state-trying-again").to_owned(),
+                line: None,
+                offer: Some((Offer::Stop, info.name.clone())),
+                progress: None,
+                waiting: false,
+            },
+            _ => view,
+        }
+    }
+
+    /// The press on the button `offer` of the dictionary `name` went to the core. After "Try
+    /// again" a screen reader says "Trying again…".
+    pub fn offer_acted(&mut self, offer: Offer, name: &str) {
+        self.doc.retry.end();
+        if offer == Offer::TryAgain {
+            self.doc
+                .retry
+                .start(name, &self.doc.dictionaries, Timestamp::now());
+            self.say(text!("settings-state-trying-again"));
+        }
     }
 }
 
