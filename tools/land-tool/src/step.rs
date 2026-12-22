@@ -328,8 +328,12 @@ for g in $groups; do kill -KILL -\"$g\" 2>/dev/null; done
 /// fault (`docs/build-and-test.md`, "Faults that a person found").
 ///
 /// The watch reads a pipe whose only writer is this process: the pipe is close-on-exec, so
-/// no other child holds it open. Each command of the watch starts in a process group of
-/// its own ([`Watch::adopt`]). The drop of the watch ends it in order: it ends nothing.
+/// no other child holds it open after its `exec`. Limit: on Linux std makes the pipe
+/// close-on-exec in one step, but on Apple targets it sets the flag in a second step. A
+/// child that another thread starts between the two steps (a gate step that starts with
+/// the macOS check, `land.rs`) keeps the pipe open until it ends, and the watch then acts
+/// only after that end. Each command of the watch starts in a process group of its own
+/// ([`Watch::adopt`]). The drop of the watch ends it in order: it ends nothing.
 pub struct Watch {
     input: Option<std::io::PipeWriter>,
     child: Child,
