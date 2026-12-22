@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ryn_api::calls::*;
-use ryn_api::{ApiResult, ErrorKind};
+use ryn_api::{ApiResult, ErrorKind, FolderUse};
 use ryn_core::access::{Bookmarks, Opened};
 use support::Env;
 
@@ -18,7 +18,7 @@ struct FakeBookmarks {
 }
 
 impl Bookmarks for FakeBookmarks {
-    fn create(&self, folder: &Path) -> ApiResult<Vec<u8>> {
+    fn create(&self, folder: &Path, _with: FolderUse) -> ApiResult<Vec<u8>> {
         Ok(folder.to_string_lossy().as_bytes().to_vec())
     }
 
@@ -51,7 +51,7 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
     env.core.set_sandbox(Some(bookmarks.clone()));
     let source = env.dir.path().join("Calibre Library");
     ryn_fixtures::calibre::write_standard_library(&source);
-    env.core.remember_folder(&source).unwrap();
+    env.core.remember_folder(&source, FolderUse::Read).unwrap();
 
     // Another process, for example the background server, opens the bookmark.
     env.restart();
@@ -65,7 +65,9 @@ fn in_the_sandbox_a_selected_folder_is_remembered_and_opened() {
 fn outside_the_sandbox_nothing_changes() {
     let env = Env::new();
     assert!(!env.core.sandboxed());
-    env.core.remember_folder(Path::new("/nowhere")).unwrap();
+    env.core
+        .remember_folder(Path::new("/nowhere"), FolderUse::Read)
+        .unwrap();
     assert!(!env.core.paths().app_support.join("access.json").exists());
 }
 

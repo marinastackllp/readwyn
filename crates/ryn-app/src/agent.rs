@@ -137,12 +137,17 @@ fn open_app_at(urls: &[String], starts_at: bool) {
 
 /// In the App Sandbox, the system gave this process the access to the files of `urls`, not
 /// the app. A security-scoped bookmark in the shared container gives it to the app
-/// (`docs/engine/server.md`, "The App Sandbox"). Outside the sandbox, nothing happens.
+/// (`docs/engine/server.md`, "The App Sandbox"). The app only reads such a file: the
+/// bookmark is read-only. Outside the sandbox, nothing happens.
 #[cfg(target_os = "macos")]
 fn share_files(urls: &[String]) {
     let Some(state) = STATE.get() else { return };
     for path in urls.iter().filter_map(|url| ryn_api::file_url_path(url)) {
-        if let Err(error) = state.server.core().remember_folder(&path) {
+        if let Err(error) = state
+            .server
+            .core()
+            .remember_folder(&path, ryn_api::FolderUse::Read)
+        {
             eprintln!("readwyn: {error}");
         }
     }

@@ -9,8 +9,9 @@ use ryn_api::{ApiError, ErrorKind};
 
 use crate::CliError;
 
-/// Opens, for this process, the allowed folder that holds `path`. Outside the App Sandbox,
-/// it does nothing.
+/// Opens, for this process, each remembered bookmark that holds `path`: a folder allowed
+/// for the command line (read-write), and a folder of a task of the app
+/// (`ryn_core::access::open_in_this_process`). Outside the App Sandbox, it does nothing.
 pub(crate) fn open(path: &Path) {
     if let Some(home) = std::env::home_dir() {
         let paths = ryn_core::config::Paths::for_home(&home);

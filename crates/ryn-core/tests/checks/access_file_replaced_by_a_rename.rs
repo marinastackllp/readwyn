@@ -10,13 +10,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ryn_api::ApiResult;
+use ryn_api::{ApiResult, FolderUse};
 use ryn_core::access::{Bookmarks, FolderAccess, Opened};
 
 struct PathBookmarks;
 
 impl Bookmarks for PathBookmarks {
-    fn create(&self, folder: &Path) -> ApiResult<Vec<u8>> {
+    fn create(&self, folder: &Path, _with: FolderUse) -> ApiResult<Vec<u8>> {
         Ok(folder.to_string_lossy().as_bytes().to_vec())
     }
 
@@ -60,15 +60,17 @@ fn sec_access_file_is_replaced_by_a_rename_not_written_in_place() {
 
     let library = Path::new("/Users/sid/Calibre Library");
     let kobo = Path::new("/Volumes/KOBOeReader");
-    access.remember(library).unwrap();
-    access.remember(kobo).unwrap();
+    access.remember(library, FolderUse::Read).unwrap();
+    access.remember(kobo, FolderUse::ReadWrite).unwrap();
     let before = fs::read(&file).unwrap();
 
     // A second name of the same inode as the old access.json.
     let link = dir.join("access.old-inode.json");
     fs::hard_link(&file, &link).unwrap();
 
-    access.remember(Path::new("/Volumes/Kindle")).unwrap();
+    access
+        .remember(Path::new("/Volumes/Kindle"), FolderUse::ReadWrite)
+        .unwrap();
 
     let after = fs::read(&file).unwrap();
     assert_eq!(

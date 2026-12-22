@@ -1530,7 +1530,7 @@ impl AppCalls for Wired {
         false
     }
 
-    fn remember_folder(&self, _folder: &Path) -> ApiResult<()> {
+    fn remember_folder(&self, _folder: &Path, _with: ryn_api::FolderUse) -> ApiResult<()> {
         Ok(())
     }
 

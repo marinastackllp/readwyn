@@ -52,6 +52,11 @@ pub enum Names {
     /// Every name but these: the run checked each name of the detector, and did not pass
     /// these names. A record of one of these names stays as it is.
     Except(Vec<String>),
+    /// The test binaries that the run built and ran to their end
+    /// (`ryn_test_rules::log::ended_binaries`): a record of a test of one of them
+    /// (`ryn_test_rules::log::binary_of`) that the run did not find passed, also if the run
+    /// did not name the test, because the test is ignored or gone.
+    Binaries(Vec<String>),
 }
 
 impl Pass {
@@ -79,6 +84,14 @@ impl Pass {
         }
     }
 
+    pub fn binaries(detector: &str, system: &str, binaries: Vec<String>) -> Pass {
+        Pass {
+            detector: detector.to_owned(),
+            system: system.to_owned(),
+            names: Names::Binaries(binaries),
+        }
+    }
+
     fn holds(&self, finding: &Finding) -> bool {
         finding.detector == self.detector
             && finding.system == self.system
@@ -86,7 +99,16 @@ impl Pass {
                 Names::All => true,
                 Names::These(names) => names.contains(&finding.name),
                 Names::Except(names) => !names.contains(&finding.name),
+                Names::Binaries(binaries) => {
+                    let binary = ryn_test_rules::log::binary_of(&finding.name);
+                    binaries.iter().any(|b| b == binary)
+                }
             }
+    }
+
+    /// True if the pass holds `finding` by its name, not only by its test binary.
+    fn by_name(&self, finding: &Finding) -> bool {
+        self.holds(finding) && !matches!(self.names, Names::Binaries(_))
     }
 }
 
@@ -903,6 +925,13 @@ fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> boo
         return false;
     }
     finding.last_passed = Some(format!("{main} at {now}"));
+    // Only the pass of its test binary holds the finding: the run did not name the test.
+    let unnamed = if run.passed.iter().any(|p| p.by_name(finding)) {
+        ""
+    } else {
+        "; its test binary ran to its end and did not pass or fail the test: the test is \
+         ignored or gone"
+    };
     let why = match (finding.state, finding.kind) {
         (State::InRepair, _) => None,
         (_, Kind::NotRun) => Some(format!("{now}: the detector ran on {main}")),
@@ -910,9 +939,11 @@ fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> boo
             .landing
             .as_deref()
             .filter(|landing| contains(landing, main))
-            .map(|landing| format!("{now}: passed on {main}, which holds the landing {landing}")),
+            .map(|landing| {
+                format!("{now}: passed on {main}, which holds the landing {landing}{unnamed}")
+            }),
         (State::Open, Kind::Fault) if finding.attempts.is_empty() => {
-            Some(format!("{now}: passed on {main} without a repair"))
+            Some(format!("{now}: passed on {main} without a repair{unnamed}"))
         }
         _ => None,
     };

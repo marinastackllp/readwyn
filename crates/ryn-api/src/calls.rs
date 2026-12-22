@@ -1454,9 +1454,9 @@ AppCalls {
         /// opens at the default location.
         fn sandboxed(&self) -> bool = false;
         /// Remembers a folder that the user just selected in a Finder dialog, for example a calibre
-        /// library or a Kobo, so the app can read it again later. Outside the App Sandbox, it does
-        /// nothing.
-        fn remember_folder(&self, folder: &std::path::Path) -> ApiResult<()> = Ok(());
+        /// library or a Kobo, so the app can open it again later, with the access of `with`.
+        /// Outside the App Sandbox, it does nothing.
+        fn remember_folder(&self, folder: &std::path::Path, with: FolderUse) -> ApiResult<()> = Ok(());
         fn reader_settings(&self) -> ApiResult<ReaderSettings>;
         fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()>;
         /// The fonts that the reader added on this Mac, by family name.

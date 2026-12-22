@@ -916,6 +916,7 @@ fn passed_names(outcome: &Outcome) -> Vec<String> {
             crate::store::Names::These(names) => names.clone(),
             crate::store::Names::All => vec!["all".into()],
             crate::store::Names::Except(names) => vec![format!("all but {names:?}")],
+            crate::store::Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
         })
         .collect()
 }
@@ -1793,6 +1794,7 @@ fn found_and_passed(outcome: &Outcome, detector: &str) -> (Vec<String>, Vec<Stri
             crate::store::Names::These(names) => names.clone(),
             crate::store::Names::All => vec!["all".into()],
             crate::store::Names::Except(names) => vec![format!("all but {names:?}")],
+            crate::store::Names::Binaries(binaries) => vec![format!("binaries {binaries:?}")],
         })
         .collect();
     (found, passed)
