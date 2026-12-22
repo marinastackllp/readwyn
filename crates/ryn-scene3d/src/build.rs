@@ -1440,15 +1440,17 @@ fn render_lamps(lamp: &layout::Lamp) -> Vec<Lamp> {
         },
     };
     match lamp.kind {
+        // The wide cone lights the walls and the shelves too. With a narrower one and stronger
+        // table lamps, the table tops burnt out before the room was bright enough.
         LampKind::Pendant => vec![spot(
-            8.0,
+            7.5,
             lamp.position - V64::new(0.0, 0.05, 0.0),
             true,
             0.3,
-            0.95,
+            1.15,
         )],
         LampKind::Table => vec![spot(
-            1.0,
+            0.55,
             lamp.position - V64::new(0.0, 0.04, 0.0),
             true,
             0.4,

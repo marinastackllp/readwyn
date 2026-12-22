@@ -168,3 +168,31 @@ fn a_banded_face_is_one_piece() {
     let tints = m.tints.expect("tints");
     assert_eq!(tints.iter().filter(|t| **t == gold).count(), 8);
 }
+
+/// Each triangle of a bent board faces the way of its normals, outward, and the curve of its
+/// long faces has no step of the normal: no flat pieces show in the back of a chair.
+#[test]
+fn a_bent_board_is_smooth_and_faces_outward() {
+    let path: Vec<Vec3> = (0..=16)
+        .map(|i| {
+            let a = (i as f32 / 16.0 - 0.5) * 1.6;
+            Vec3::new(a.sin() * 0.24, 0.86, -a.cos() * 0.16)
+        })
+        .collect();
+    let mut m = plain();
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    bent_board(&mut m, &path, up, [0.022, 0.014], 1.2, [0.0; 2], [1.0; 3]);
+    assert_eq!(m.positions.len(), (4 * 17 + 4) * 2);
+    let at = |list: &Vec<[f32; 3]>, i: u32| Vec3::from(list[i as usize]);
+    for t in m.indices.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| at(&m.positions, t[k]));
+        let face = (b - a).cross(c - a).normalize();
+        let normals = [0, 1, 2].map(|k| at(&m.normals, t[k]));
+        assert!(normals.iter().all(|n| n.dot(face) > 0.95), "{t:?}");
+        assert!(normals[0].dot(normals[1]) > 0.98 && normals[0].dot(normals[2]) > 0.98);
+        let nearest = (path.iter())
+            .map(|p| (a - *p).length())
+            .fold(f32::MAX, f32::min);
+        assert!(nearest < 0.03, "{nearest}");
+    }
+}

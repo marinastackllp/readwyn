@@ -549,6 +549,69 @@ pub fn disc(
     transformed(mesh, frame, &positions, &normals, &uvs, &indices, tint);
 }
 
+/// A board bent along `path` (its middle line), with smooth faces: half its height along `up`
+/// and half its thickness `half`, and the grain of the wood along the path. `size` is the
+/// length of the texture in metres.
+pub fn bent_board(
+    mesh: &mut Mesh,
+    path: &[Vec3],
+    up: Vec3,
+    half: [f32; 2],
+    size: f32,
+    offset: [f32; 2],
+    tint: [f32; 3],
+) {
+    let last = path.len() - 1;
+    let mut run = vec![0.0f32];
+    for w in path.windows(2) {
+        run.push(run[run.len() - 1] + (w[1] - w[0]).length());
+    }
+    let sides: Vec<Vec3> = (0..=last)
+        .map(|i| {
+            let along = path[(i + 1).min(last)] - path[i.saturating_sub(1)];
+            along.cross(up).normalize()
+        })
+        .collect();
+    let [h, t] = half;
+    // The four long faces: the corners of the profile at both edges, in units of the halves, and
+    // the normal (along the side, along `up`).
+    for (from, to, n) in [
+        ([1.0f32, -1.0f32], [1.0f32, 1.0f32], [1.0f32, 0.0f32]),
+        ([-1.0, 1.0], [-1.0, -1.0], [-1.0, 0.0]),
+        ([1.0, 1.0], [-1.0, 1.0], [0.0, 1.0]),
+        ([-1.0, -1.0], [1.0, -1.0], [0.0, -1.0]),
+    ] {
+        let width = if n[0] == 0.0 { 2.0 * t } else { 2.0 * h };
+        let base = mesh.positions.len() as u32;
+        for i in 0..=last {
+            for (k, c) in [from, to].into_iter().enumerate() {
+                let across = k as f32 * width;
+                let p = path[i] + sides[i] * (c[0] * t) + up * (c[1] * h);
+                mesh.positions.push(p.to_array());
+                mesh.normals.push((sides[i] * n[0] + up * n[1]).to_array());
+                mesh.uvs
+                    .push([across / size + offset[0], run[i] / size + offset[1]]);
+                if let Some(t) = &mut mesh.tints {
+                    t.push(tint);
+                }
+                if let Some(e) = &mut mesh.edges {
+                    e.push([run[i], across, run[last], width]);
+                }
+            }
+        }
+        for i in 0..last as u32 {
+            let b = base + 2 * i;
+            mesh.indices.extend([b, b + 2, b + 3, b, b + 3, b + 1]);
+        }
+    }
+    for (i, s) in [(0, -1.0f32), (last, 1.0)] {
+        let u = sides[i] * (-s * 2.0 * t);
+        let c = path[i] - u * 0.5 - up * h;
+        let uvs = [[0.0, 0.0], [0.02, 0.0], [0.02, 0.04], [0.0, 0.04]];
+        quad(mesh, c, u, up * (2.0 * h), uvs, tint, true);
+    }
+}
+
 /// An axis-aligned box from `min` to `max` whose faces are cut into pieces along the boxes
 /// `solid` that stand in front of them. Each piece is a chart of its own in the light map, so
 /// that the light of a part of a face outside the room (the end of a wall that reaches past a

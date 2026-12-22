@@ -166,6 +166,8 @@ impl Builder<'_> {
         let oak = self.c.oak;
         let up = f.y.normalize();
         let x = f.x.normalize();
+        // The pieces of the curve of a chair back.
+        const BOW: usize = 16;
         match design {
             "chair spindle" => {
                 self.wood_part(&f, oak, [0.0, 0.43, 0.0], [0.215, 0.02, 0.2]);
@@ -186,36 +188,23 @@ impl Builder<'_> {
                         -0.19 + (1.0 - a.cos()) * 0.16 - (y - 0.45) * 0.12,
                     ]
                 };
-                // The bow is one bent board: its pieces take the wood one after the other
-                // along it (with an offset of their own, two pieces in a row showed the
-                // same part of the wood).
-                let bow = seed_of(f.point(back(0.5, 0.86)));
-                let mut run = 0.0;
-                for i in 0..6 {
-                    let (t0, t1) = (i as f32 / 6.0, (i + 1) as f32 / 6.0);
-                    let (a, b) = (f.point(back(t0, 0.86)), f.point(back(t1, 0.86)));
-                    let mid = (a + b) * 0.5;
-                    let along = (b - a).normalize();
-                    let side = along.cross(up).normalize();
-                    let s = seed_of(mid);
-                    let tint = self.board_tint(oak, s);
-                    let mesh = self.mesh(oak, MeshLighting::LightMap, DENSITY_FURNITURE, mid);
-                    oriented_box(
-                        mesh,
-                        mid,
-                        [along, up, side],
-                        [(b - a).length() / 2.0 + 0.004, 0.022, 0.014],
-                        Uv::Wood {
-                            size: 1.2,
-                            grain: 0,
-                            offset: [hash(bow, 1) * 5.0, hash(bow, 2) * 5.0 + run / 1.2],
-                        },
-                        tint,
-                        true,
-                        [0; 3],
-                    );
-                    run += (b - a).length();
-                }
+                // The bow is one bent board, so that no flat pieces show in its curve.
+                let path: Vec<Vec3> = (0..=BOW)
+                    .map(|i| f.point(back(i as f32 / BOW as f32, 0.86)))
+                    .collect();
+                let mid = path[BOW / 2];
+                let s = seed_of(mid);
+                let tint = self.board_tint(oak, s);
+                let mesh = self.mesh(oak, MeshLighting::LightMap, DENSITY_FURNITURE, mid);
+                geometry::bent_board(
+                    mesh,
+                    &path,
+                    up,
+                    [0.022, 0.014],
+                    1.2,
+                    [hash(s, 1) * 5.0, hash(s, 2) * 5.0],
+                    tint,
+                );
                 for i in 0..7 {
                     let t = (i as f32 + 0.5) / 7.0;
                     let r = if i == 0 || i == 6 { 0.012 } else { 0.007 };

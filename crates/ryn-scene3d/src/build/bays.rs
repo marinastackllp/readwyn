@@ -522,7 +522,9 @@ impl Builder<'_> {
         const BOARD: f32 = 0.0013;
         const GOLD: [f32; 3] = [0.95, 0.66, 0.28];
         const LABELS: [[f32; 3]; 3] = [[0.10, 0.09, 0.09], [0.42, 0.10, 0.08], [0.95, 0.88, 0.72]];
-        let density = self.object_density;
+        // A texel of 5 cm shows the fall of the light over a book. With more, the plain books
+        // took a quarter of the light map of a hall, and its walls had less.
+        let density = self.object_density.min(20.0);
         let axes = [spine, up, spine.cross(up)];
         let (cover, colour) = self.cover((hash(seed, 5) * COVERS as f32) as usize);
         let tint = 0.8 + 0.4 * hash(seed, 6);
