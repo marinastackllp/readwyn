@@ -1008,14 +1008,20 @@ impl LibraryWindow {
             return None;
         }
         Some(
-            ui::small_button("undo-delete", Kind::Normal, ryn_text::text!("book-undo"))
-                .build(t)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.undo_delete(cx)
-                })),
+            undo_button(t).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.undo_delete(cx)
+            })),
         )
     }
+}
+
+/// The button Undo of the toast after a delete of a highlight: in the window
+/// (`NotebookEdit.dc.html`) and in the reader (`ReaderHighlightDeleted.dc.html`).
+pub(crate) fn undo_button(t: &Theme) -> Stateful<Div> {
+    ui::small_button("undo-delete", Kind::Normal, ryn_text::text!("book-undo"))
+        .build(t)
+        .debug_selector(|| "undo-delete".into())
 }
 
 /// A chapter title (`.chap`): 12.5/17 600 in `ink-2`, 22 px over it and 6 px under it.

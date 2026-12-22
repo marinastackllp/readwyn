@@ -1086,6 +1086,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "reader-footnote-focus"
         | "reader-footnote-end"
         | "reader-select"
+        | "reader-highlight-deleted"
         | "reader-scroll"
         | "reader-scroll-contents"
         | "reader-highlights" => {
@@ -1249,6 +1250,32 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 let start = round_offset(&place, round + 1, "amazement");
                                 r.model.marks.new_color = HighlightColor::Pink;
                                 r.select(start..start + "amazement".chars().count() as u32, cx);
+                            }
+                            // `ReaderHighlightDeleted.dc.html`: the toast without its
+                            // timer, which would take it away before the shot.
+                            "reader-highlight-deleted" => {
+                                let (at, _) = reading_place(screen);
+                                r.set_settings(
+                                    ReaderSettings {
+                                        page_theme: PageTheme::Light,
+                                        ..r.model.doc.settings
+                                    },
+                                    cx,
+                                );
+                                r.go_to(at, chapter_for(screen).highlights[0].start, cx);
+                                let undo = r.model.highlight_target().map(|target| {
+                                    ryn_view::book::UndoDelete {
+                                        target,
+                                        annotation: unplaced(
+                                            "keen",
+                                            "If we had a keen vision",
+                                            HighlightColor::Yellow,
+                                        ),
+                                    }
+                                });
+                                r.model.doc.notice = Some(
+                                    ryn_view::reader::source::Notice::highlight_deleted(undo, at),
+                                );
                             }
                             "reader-error-long" => {
                                 // A real message of a fault after a long title.
