@@ -105,6 +105,41 @@ fn every_radiator_stands_against_a_wall() {
     }
 }
 
+/// A radiator under a window takes the part of the wall beside the bookcase: at the full
+/// width it stood through the bookcase.
+#[test]
+fn no_radiator_stands_in_a_bookcase() {
+    use ryn_library3d::layout::FurnitureKind;
+    let mut checked = 0;
+    for n in [22, 600, 3_000, 10_000, 60_000] {
+        let lib = library(n);
+        let placed = placements(&lib.layout, Light::Day);
+        for r in placed.iter().filter(|p| p.name == "radiator") {
+            let along = [r.yaw.cos(), -r.yaw.sin()];
+            for f in &lib.layout.architecture.furniture {
+                if f.kind != FurnitureKind::Bookcase {
+                    continue;
+                }
+                checked += 1;
+                let (sin, cos) = (f.facing as f32).sin_cos();
+                let half = [f.size.x as f32 / 2.0, f.size.z as f32 / 2.0];
+                for k in 0..=20 {
+                    let t = (k as f32 / 20.0 - 0.5) * r.scale;
+                    let d = [
+                        r.at[0] + along[0] * t - f.position.x as f32,
+                        r.at[2] + along[1] * t - f.position.z as f32,
+                    ];
+                    let local = [d[0] * cos - d[1] * sin, d[0] * sin + d[1] * cos];
+                    let inside = local[0].abs() < half[0] && local[1].abs() < half[1];
+                    let level = (r.at[1] - f.position.y as f32).abs() < 1.5;
+                    assert!(!(inside && level), "{n} books: a radiator at {:?}", r.at);
+                }
+            }
+        }
+    }
+    assert!(checked > 0, "no radiator and bookcase");
+}
+
 #[test]
 fn prints_that_share_an_artwork_hang_far_apart() {
     for n in [10_000, 60_000] {

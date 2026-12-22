@@ -390,10 +390,7 @@ impl Gpu {
                 }
                 renderer.set_spine_images(self.spines.clone());
                 // The bake starts with the first frame (docs/engine/render3d.md, "Baked light").
-                renderer.set_light_bake(ryn_scene3d::light_bake(
-                    self.current_light.unwrap_or(Light::Day),
-                    self.current_dir.clone(),
-                ));
+                renderer.set_light_bake(ryn_scene3d::light_bake(self.current_dir.clone()));
                 eprintln!(
                     "3D library: renderer of {} books in {:.0} ms ({} ms after the request)",
                     scene.books.len(),

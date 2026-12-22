@@ -59,11 +59,124 @@ impl Meshes {
         &mut self.list[i]
     }
 
+    /// Leaves out each face in a plane of the axes that lies against one of the boxes `solids`:
+    /// the end of a shelf in the side of its bay, the back of a panel on a wall. No eye sees it,
+    /// and each such face took a chart of the light map: in the largest halls, they were most of
+    /// the map, and the light on the faces that show had a tenth of its texels.
+    pub fn drop_covered(&mut self, solids: &Solids) {
+        for mesh in &mut self.list {
+            if mesh.lighting != MeshLighting::LightMap {
+                continue;
+            }
+            let mut kept = vec![true; mesh.positions.len()];
+            let mut rest = &mesh.indices[..];
+            while rest.len() >= 6 {
+                let Some(corners) = quad_of(mesh, &rest[..6]) else {
+                    rest = &rest[3..];
+                    continue;
+                };
+                let first = rest[0] as usize;
+                if solids.covers(&corners, mesh.normals[first]) {
+                    kept[first..first + 4].fill(false);
+                }
+                rest = &rest[6..];
+            }
+            if kept.contains(&false) {
+                keep_vertices(mesh, &kept);
+            }
+        }
+    }
+
     pub fn finish(self) -> Vec<Mesh> {
         self.list
             .into_iter()
             .filter(|m| !m.indices.is_empty())
             .collect()
+    }
+}
+
+/// The corners of the face that the six indices `t` give, if they are those of a [`quad`].
+fn quad_of(mesh: &Mesh, t: &[u32]) -> Option<[[f32; 3]; 4]> {
+    let b = *t.first()?;
+    if t != [b, b + 1, b + 2, b, b + 2, b + 3] {
+        return None;
+    }
+    Some([0, 1, 2, 3].map(|k| mesh.positions[b as usize + k]))
+}
+
+/// Keeps the vertices `kept` of the mesh and the triangles between them.
+fn keep_vertices(mesh: &mut Mesh, kept: &[bool]) {
+    let mut to = Vec::with_capacity(kept.len());
+    let mut next = 0u32;
+    for k in kept {
+        to.push(next);
+        next += *k as u32;
+    }
+    fn retain<T>(list: &mut Vec<T>, kept: &[bool]) {
+        let mut k = kept.iter();
+        list.retain(|_| k.next().copied().unwrap_or(true));
+    }
+    retain(&mut mesh.positions, kept);
+    retain(&mut mesh.normals, kept);
+    retain(&mut mesh.uvs, kept);
+    if let Some(t) = &mut mesh.tints {
+        retain(t, kept);
+    }
+    if let Some(e) = &mut mesh.edges {
+        retain(e, kept);
+    }
+    mesh.indices = mesh
+        .indices
+        .chunks_exact(3)
+        .filter(|t| t.iter().all(|i| kept[*i as usize]))
+        .flatten()
+        .map(|i| to[*i as usize])
+        .collect();
+}
+
+/// The solid boxes of a scene (the walls, the slabs, the boards), in cells on the floor.
+#[derive(Default)]
+pub struct Solids {
+    boxes: Vec<([f32; 3], [f32; 3])>,
+    cells: HashMap<(i32, i32), Vec<usize>>,
+}
+
+impl Solids {
+    const CELL: f32 = 2.0;
+
+    fn cell(v: f32) -> i32 {
+        (v / Self::CELL).floor() as i32
+    }
+
+    pub fn add(&mut self, min: Vec3, max: Vec3) {
+        let i = self.boxes.len();
+        self.boxes.push((min.to_array(), max.to_array()));
+        for x in Self::cell(min.x)..=Self::cell(max.x) {
+            for z in Self::cell(min.z)..=Self::cell(max.z) {
+                self.cells.entry((x, z)).or_default().push(i);
+            }
+        }
+    }
+
+    /// One of the boxes covers the whole face with the corners `c` and the normal `n`, to half
+    /// a millimetre.
+    fn covers(&self, c: &[[f32; 3]; 4], n: [f32; 3]) -> bool {
+        const IN: f32 = 0.0015;
+        const SLACK: f32 = 0.0005;
+        let Some(axis) = (0..3).find(|&k| n[k].abs() > 0.9999) else {
+            return false;
+        };
+        let mut lo = [0, 1, 2].map(|k| c.iter().map(|p| p[k]).fold(f32::MAX, f32::min));
+        let mut hi = [0, 1, 2].map(|k| c.iter().map(|p| p[k]).fold(f32::MIN, f32::max));
+        lo[axis] += n[axis] * IN;
+        hi[axis] += n[axis] * IN;
+        let at = (Self::cell(lo[0] + SLACK), Self::cell(lo[2] + SLACK));
+        self.cells.get(&at).is_some_and(|list| {
+            list.iter().any(|&i| {
+                let (a, b) = &self.boxes[i];
+                (0..3).all(|k| a[k] <= lo[k] + SLACK && b[k] >= hi[k] - SLACK)
+            })
+        })
     }
 }
 
@@ -137,9 +250,55 @@ pub fn quad(
         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
+/// A [`quad`] of one tint with bands of other tints across it, in one piece, so that it is one
+/// chart of the light map: the rules and the label on the spine of a book. `bands`: from and to
+/// along `v` (0 to 1) and the tint, in order and apart. The texture coordinates are those of
+/// [`Uv::Unit`].
+pub fn banded(
+    mesh: &mut Mesh,
+    c: Vec3,
+    u: Vec3,
+    v: Vec3,
+    tint: [f32; 3],
+    bands: &[(f32, f32, [f32; 3])],
+) {
+    // The tint changes over this part of the height.
+    const STEP: f32 = 0.0005;
+    let n = u.cross(v).normalize().to_array();
+    let (a, b) = (u.length(), v.length());
+    let mut rows = vec![(0.0, tint)];
+    for &(from, to, colour) in bands {
+        rows.extend([
+            (from - STEP, tint),
+            (from, colour),
+            (to, colour),
+            (to + STEP, tint),
+        ]);
+    }
+    rows.push((1.0, tint));
+    let base = mesh.positions.len() as u32;
+    for &(t, colour) in &rows {
+        for s in [0.0f32, 1.0] {
+            mesh.positions.push((c + u * s + v * t).to_array());
+            mesh.normals.push(n);
+            mesh.uvs.push([s, 1.0 - t]);
+            if let Some(t) = &mut mesh.tints {
+                t.push(colour);
+            }
+            if let Some(e) = &mut mesh.edges {
+                e.push([a * s, b * t, a, b]);
+            }
+        }
+    }
+    for k in 0..rows.len() as u32 - 1 {
+        let r = base + 2 * k;
+        mesh.indices.extend([r, r + 1, r + 3, r, r + 3, r + 2]);
+    }
+}
+
 /// A box around `center` with the unit axes `axes` (right-handed) and the half sizes `half`,
 /// faces outward. Faces whose normal is in `skip` (±1 on an axis: `skip[axis]`) are left out,
-/// for example the back of a board against a wall.
+/// for example the back of a board against a wall. 2: both faces of the axis.
 #[allow(clippy::too_many_arguments)]
 pub fn oriented_box(
     mesh: &mut Mesh,
@@ -153,7 +312,7 @@ pub fn oriented_box(
 ) {
     for k in 0..3 {
         for s in [-1.0f32, 1.0] {
-            if skip[k] != 0 && skip[k] as f32 == s {
+            if skip[k] == 2 || skip[k] as f32 == s {
                 continue;
             }
             let (i, j) = ((k + 1) % 3, (k + 2) % 3);
@@ -390,21 +549,24 @@ pub fn disc(
     transformed(mesh, frame, &positions, &normals, &uvs, &indices, tint);
 }
 
-/// An axis-aligned box from `min` to `max` whose faces are cut into pieces at the
-/// coordinates `cuts` (for each axis, values between min and max). Each piece is a chart of
-/// its own in the light map, so that the light of a part of a face outside the room (the
-/// end of a wall that reaches past a corner) does not bleed into the part inside. The
-/// texture coordinates and the rounded edges stay those of the whole face.
+/// An axis-aligned box from `min` to `max` whose faces are cut into pieces along the boxes
+/// `solid` that stand in front of them. Each piece is a chart of its own in the light map, so
+/// that the light of a part of a face outside the room (the end of a wall that reaches past a
+/// corner) does not bleed into the part inside. The texture coordinates and the rounded edges
+/// stay those of the whole face. A piece whose front lies inside such a box is left out: no
+/// eye sees it, and its edge in the plane of a wall drew a bright line on the wall. A box that
+/// meets the wall from behind does not cut the face: the charts of a wall differ a little in
+/// tone, and the cut showed as a strip on the wall.
 #[allow(clippy::too_many_arguments)]
 pub fn aabb_cut(
     mesh: &mut Mesh,
     min: Vec3,
     max: Vec3,
-    cuts: &[Vec<f32>; 3],
     uv: Uv,
     tint: [f32; 3],
     bevel: bool,
     skip_axis: Option<usize>,
+    solid: &[(Vec3, Vec3)],
 ) {
     let lo = min.to_array();
     let hi = max.to_array();
@@ -412,12 +574,12 @@ pub fn aabb_cut(
         return;
     }
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
-    let stops = |k: usize| {
+    // The ends of the pieces of a face along the axis `k`: those of the boxes before it.
+    let stops = |k: usize, before: &[([f32; 3], [f32; 3])]| {
         let mut s = vec![lo[k]];
         s.extend(
-            cuts[k]
-                .iter()
-                .copied()
+            (before.iter())
+                .flat_map(|(a, b)| [a[k], b[k]])
                 .filter(|&c| c > lo[k] + 1e-4 && c < hi[k] - 1e-4),
         );
         s.push(hi[k]);
@@ -438,7 +600,15 @@ pub fn aabb_cut(
             let (i, j) = ((k + 1) % 3, (k + 2) % 3);
             let (ia, ib) = if s > 0.0 { (i, j) } else { (j, i) };
             let plane = if s > 0.0 { hi[k] } else { lo[k] };
-            let (sa, sb) = (stops(ia), stops(ib));
+            let front = plane + s * 1e-3;
+            let before: Vec<([f32; 3], [f32; 3])> = (solid.iter())
+                .map(|(a, b)| (a.to_array(), b.to_array()))
+                .filter(|(a, b)| {
+                    (front > a[k] && front < b[k])
+                        && [ia, ib].iter().all(|&q| a[q] < hi[q] && b[q] > lo[q])
+                })
+                .collect();
+            let (sa, sb) = (stops(ia, &before), stops(ib, &before));
             let (fa, fb) = (size[ia], size[ib]);
             let normal = unit(k) * s;
             let tex = |a: f32, b: f32| -> [f32; 2] {
@@ -473,6 +643,12 @@ pub fn aabb_cut(
                     corner[ia] = wa[0];
                     corner[ib] = wb[0];
                     let c = Vec3::from(corner);
+                    let (ma, mb) = ((wa[0] + wa[1]) * 0.5, (wb[0] + wb[1]) * 0.5);
+                    let hidden = (before.iter())
+                        .any(|(a, b)| ma > a[ia] && ma < b[ia] && mb > a[ib] && mb < b[ib]);
+                    if hidden {
+                        continue;
+                    }
                     let u = unit(ia) * (a1 - a0);
                     let v = unit(ib) * (b1 - b0);
                     debug_assert!(u.cross(v).dot(normal) > 0.0);

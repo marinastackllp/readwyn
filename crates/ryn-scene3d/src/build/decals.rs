@@ -158,7 +158,7 @@ impl Builder<'_> {
                 f.x * (2.0 * hx),
                 f.z * (-2.0 * hz),
                 [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-                [c.strength.clamp(0.0, 1.0) * 1.6; 3],
+                [(c.strength * CONTACT).clamp(0.0, 1.0) * 1.6; 3],
                 false,
             );
             // A wide, faint halo around a larger thing: the light of the room that it hides
@@ -193,7 +193,7 @@ impl Builder<'_> {
                 f.x * (2.0 * hx),
                 f.y * (2.0 * hy),
                 [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-                [c.strength.clamp(0.0, 1.0) * 1.6; 3],
+                [(c.strength * WALL_CONTACT).clamp(0.0, 1.0) * 1.6; 3],
                 false,
             );
         }

@@ -88,10 +88,18 @@ impl Renderer {
                         m.planks
                             .map_or(m.view_panorama.map_or(0.0, |v| v.lift), |p| p.tone),
                     ],
-                    // A window view has no planks: x holds its pull.
-                    planks: m.planks.map_or([m.view_pull, 0.0, 0.0, 0.0], |p| {
-                        [p.width, p.min_length, p.max_length, p.texture_size]
-                    }),
+                    // What glows has no planks: x holds the pull of the window view or of the
+                    // glow.
+                    planks: m.planks.map_or_else(
+                        || {
+                            let pull = match m.view_panorama {
+                                Some(_) => m.view_pull,
+                                None => m.glow_pull.unwrap_or(f32::MAX),
+                            };
+                            [pull, 0.0, 0.0, 0.0]
+                        },
+                        |p| [p.width, p.min_length, p.max_length, p.texture_size],
+                    ),
                 },
                 base: check_texture(m.base_color_texture, "base colour", i)?,
                 normal: check_texture(m.normal_texture, "normal", i)?,

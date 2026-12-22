@@ -53,6 +53,7 @@ impl Builder<'_> {
             let s = seed_of(centre);
             let tint = self.board_tint(birch, s);
             let (lo, hi) = (v(a).min(v(b)), v(a).max(v(b)));
+            self.solids.add(lo, hi);
             let offset = self.board_offset(birch, lo, hi, [hash(s, 1) * 7.0, hash(s, 2) * 7.0]);
             let uv = Uv::Wood {
                 size: 1.2,
@@ -150,7 +151,9 @@ impl Builder<'_> {
             }
         }
         let at = v(b.point(xs as f64, sh.y, -0.16));
-        let yaw = b.facing() as f32 + std::f32::consts::FRAC_PI_2;
+        // Most stacks show their spines, some the edges of their pages.
+        let turn = if hash(seed, 54) < 0.75 { -1.0 } else { 1.0 };
+        let yaw = b.facing() as f32 + turn * std::f32::consts::FRAC_PI_2;
         self.book_stack_lit(at, yaw, seed ^ 0x5ac4, MeshLighting::LightMap, 1.0);
     }
 
@@ -170,8 +173,8 @@ impl Builder<'_> {
                 wall: 0.0,
                 out: 0.1,
                 back: 0.22,
-                intensity: 0.55,
-                cone: (0.35, 0.8),
+                intensity: 0.2,
+                cone: (0.2, 1.25),
                 spots: 3,
             },
         );
@@ -211,11 +214,18 @@ impl Builder<'_> {
                 return;
             }
         }
+        // The cloths of the boxes: natural linen, a warm grey, olive, and rust.
+        const BOXES: [[f32; 3]; 4] = [
+            [1.0; 3],
+            [0.62, 0.64, 0.68],
+            [0.50, 0.56, 0.48],
+            [0.80, 0.52, 0.38],
+        ];
         let linen = self.c.linen;
         let centre = f.point([0.0, size.y / 2.0, 0.0]);
         let yaw = facing + (hash(seed, 3) - 0.5) * 0.06;
         let ff = Frame::yaw(p, yaw, 1.0);
-        let mesh = self.mesh(linen, MeshLighting::LightMap, DENSITY_OBJECTS, centre);
+        let mesh = self.mesh(linen, MeshLighting::LightMap, self.object_density, centre);
         oriented_box(
             mesh,
             ff.point([0.0, size.y / 2.0, 0.0]),
@@ -225,7 +235,7 @@ impl Builder<'_> {
                 size: 0.5,
                 offset: [hash(seed, 1), hash(seed, 2)],
             },
-            [1.0; 3],
+            BOXES[(hash(seed, 61) * 4.0) as usize % 4],
             true,
             [0; 3],
         );
@@ -468,11 +478,6 @@ impl Builder<'_> {
         lighting: MeshLighting,
         size: f32,
     ) {
-        let density = if lighting == MeshLighting::LightMap {
-            DENSITY_OBJECTS
-        } else {
-            0.0
-        };
         let n = 2 + (hash(seed, 9) * 3.0) as usize;
         let mut y = 0.0;
         let mut hw = 0.0f32;
@@ -485,30 +490,8 @@ impl Builder<'_> {
                 0.018 + hash(s, 3) * 0.02,
             );
             let f = Frame::yaw(at, yaw + (hash(s, 4) - 0.5) * 0.25, 1.0);
-            let (cover, tint) = self.cover((s % 6) as usize);
-            let mesh = self.mesh(cover, lighting, density, at);
-            oriented_box(
-                mesh,
-                f.point([0.0, y + t / 2.0, 0.0]),
-                [f.x, f.y, f.z],
-                [w / 2.0, t / 2.0, d / 2.0],
-                Uv::Unit,
-                tint,
-                true,
-                [0; 3],
-            );
-            let paper = self.c.paper;
-            let mesh = self.mesh(paper, lighting, density, at);
-            oriented_box(
-                mesh,
-                f.point([-0.003, y + t / 2.0, 0.0]),
-                [f.x, f.y, f.z],
-                [w / 2.0 - 0.001, t / 2.0 - 0.002, d / 2.0 - 0.003],
-                Uv::Unit,
-                [1.0; 3],
-                false,
-                [0; 3],
-            );
+            let c = f.point([0.0, y + t / 2.0, 0.0]);
+            self.plain_book(c, f.x, f.z, [w, t, d], s, lighting);
             y += t;
             hw = hw.max(w / 2.0);
             hd = hd.max(d / 2.0);
@@ -520,6 +503,70 @@ impl Builder<'_> {
             margin: 0.025,
             strength: 0.5,
         });
+    }
+
+    /// A bound book without a title, a thing of the room: two boards and a spine of cloth
+    /// around its pages, which stand 3 mm behind the boards, with the rules and the label of an
+    /// old binding on some spines. `spine`: the direction that the spine faces; `up`: the
+    /// direction from the tail to the head; `size`: from the fore-edge to the spine, through
+    /// the pages, and from the tail to the head.
+    pub(super) fn plain_book(
+        &mut self,
+        centre: Vec3,
+        spine: Vec3,
+        up: Vec3,
+        [w, t, h]: [f32; 3],
+        seed: u32,
+        lighting: MeshLighting,
+    ) {
+        const BOARD: f32 = 0.0013;
+        const GOLD: [f32; 3] = [0.95, 0.66, 0.28];
+        const LABELS: [[f32; 3]; 3] = [[0.10, 0.09, 0.09], [0.42, 0.10, 0.08], [0.95, 0.88, 0.72]];
+        let density = self.object_density;
+        let axes = [spine, up, spine.cross(up)];
+        let (cover, colour) = self.cover((hash(seed, 5) * COVERS as f32) as usize);
+        let tint = 0.8 + 0.4 * hash(seed, 6);
+        let colour = colour.map(|c| c * tint);
+        let mesh = self.mesh(cover, lighting, density, centre);
+        for side in [-1.0f32, 1.0] {
+            let at = centre + axes[2] * (side * (t / 2.0 - BOARD));
+            let half = [w / 2.0, h / 2.0, BOARD];
+            oriented_box(mesh, at, axes, half, Uv::Unit, colour, true, [1, 0, 0]);
+        }
+        let inner = t / 2.0 - 2.0 * BOARD;
+        let at = centre + spine * (w / 2.0 - BOARD);
+        let half = [BOARD, h / 2.0, inner];
+        oriented_box(mesh, at, axes, half, Uv::Unit, colour, true, [2, 0, 2]);
+        // The rules and the label, from the tail up, as parts of the height.
+        let gold = GOLD.map(|c| c * (0.7 + 0.3 * hash(seed, 7)));
+        let rule = |y: f32| (y - 0.0006 / h, y + 0.0006 / h, gold);
+        let kind = hash(seed, 8);
+        let mut bands = Vec::new();
+        if kind < 0.75 {
+            bands.push(rule(0.10));
+        }
+        if kind < 0.45 {
+            let label = LABELS[(hash(seed, 9) * 3.0) as usize % 3];
+            bands.extend([rule(0.677), (0.685, 0.795, label), rule(0.803)]);
+        }
+        if kind < 0.75 {
+            bands.extend([rule(0.885), rule(0.91)]);
+        }
+        // The cloth of the spine lies 0.5 mm in front of the edges of the boards.
+        let corner = centre + spine * (w / 2.0 + 0.0005) + axes[2] * (t / 2.0) - up * (h / 2.0);
+        geometry::banded(mesh, corner, axes[2] * -t, up * h, colour, &bands);
+        let paper = self.c.paper;
+        let mesh = self.mesh(paper, lighting, density, centre);
+        oriented_box(
+            mesh,
+            centre + spine * 0.0005,
+            axes,
+            [w / 2.0 - 0.0035, h / 2.0 - 0.003, inner],
+            Uv::Unit,
+            [1.0; 3],
+            false,
+            [1, 0, 2],
+        );
     }
 
     pub(super) fn cup(&mut self, at: Vec3, yaw: f32) {

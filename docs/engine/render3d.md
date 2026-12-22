@@ -54,7 +54,7 @@ The scene shader adds these techniques to the PBR material. Each technique is of
 
 ### Window views
 
-`Material::view_panorama` (`crates/ryn-render3d/src/scene.rs`).
+`Material::view_panorama` and `Material::glow_pull` (`crates/ryn-render3d/src/scene.rs`).
 
 ### Decals
 
@@ -307,7 +307,7 @@ The tests and the checks of Linux run in the tart guests, which have no GPU: Vul
 - The scene is uploaded once. `Renderer::update_books` changes books in place. Other changes need a new renderer.
 - Upright spine text (`SpineDirection::Upright`) stacks each character in a square cell. It has no vertical forms of punctuation, and Latin letters in it stand upright too.
 - The renderer draws only opaque surfaces, cut-outs, and multiplying decals. The glass of a window is opaque: an emissive view with a reflection. Other transparent surfaces need a sorted pass after the opaque pass.
-- The reflection probes are boxes. An object in the middle of a room (a table, a pendant) shows in a reflection where the box puts it, not where it stands. A point between two reflection probes takes the reflection probe of its cell: the reflections change at the edge of a cell.
+- The reflection probes are boxes. An object in the middle of a room (a table, a pendant) shows in a reflection where the box puts it, not where it stands. Two reflection probes of one room blend near their border (`PROBE_BLEND`). Between two rooms, the reflections change at the border.
 - The direct lamps of a frame cast no shadows. The baked light of the lamps has soft shadows, and it limits the highlights of the lamps (see "Lamps").
 - The baked light is for a static scene. A book that moves far, or a new mesh, needs a new renderer and a new bake (or the cache).
 - The contact shadows of objects come from the light map (a texel of 4 to 6 cm), the decals that the scene puts under them, and the screen-space occlusion. The occlusion is at a fifth to a half of the resolution: a gap narrower than its texel darkens only a little. It sees only what is on the screen, and nothing farther than `AO_DISTANCE`.
@@ -321,7 +321,7 @@ These traps apply to work on the renderer and to measurements of it.
 
 - **Discard:** Do not put a `discard` in a fragment shader that the opaque meshes share. `Material::alpha_cutoff` (`crates/ryn-render3d/src/scene.rs`) gives the effect on an Apple GPU and the pipeline of a cut-out mesh.
 - **Screen y:** Metal's screen y points down. The bevel negates the cotangent frame of the screen-space derivatives, so that the normal turns out of the face, not into it (`bevel_normal` in `crates/ryn-render3d/shaders/scene.metal`). Each tangent frame from screen-space derivatives (normal maps, bevels) needs the sign that `crates/ryn-render3d/tests/materials.rs` checks.
-- **Black faces after new trim:** a new box of the light map can make a face that it touches come out black in the bake. Two cases are known: oak mouldings on the face of the fascia of a gallery, and an oak wainscot panel at a lower light-map density than the stiles over it. The cause is not known. After you add trim or panels to the architecture, render the views (`render -- views`) and look for black faces.
+- **Black faces after new trim:** a new box of the light map can make a face that it touches come out black in the bake. Two cases are known: oak mouldings on the face of the fascia of a gallery, and an oak wainscot panel at a lower light-map density than the stiles over it. One cause is known: the light map has no room for more charts (`the_light_map_of_a_hall_keeps_its_detail`, `crates/ryn-scene3d/tests/scene.rs`). After you add trim or panels to the architecture, render the views (`render -- views`) and look for black faces.
 - **ASTC from `sips`:** `sips -s format astc` writes the rows from the bottom up. Flip the image before the encode (`crates/ryn-scene3d/src/assets.rs`, `pack`).
 - **GPU times on the host:** other work on the GPU (a browser, a scorer) makes frame times noisy.
   - Check `ioreg -r -d 1 -c IOAccelerator` ("Device Utilization %") before a measurement, and report the minimum and the median.
