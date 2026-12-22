@@ -842,3 +842,43 @@ fn the_first_shelf_of_the_selection_says_what_comes_after_the_shelves() {
         "only the first shelf says what comes after the shelves"
     );
 }
+
+/// The note "Added to each book" and its Undo stand together, 6 px apart
+/// (`EditDetailsMany.dc.html`, `.was`). Before, Undo stood at the end of the row. A field of
+/// names with "Mixed values" is as high as a text field, 32 px. Before, it was 34 px.
+#[test]
+fn undo_stands_after_a_note_and_a_mixed_field_of_names_is_as_high_as_a_text_field() {
+    let mut cx = TestAppContext::single();
+    let mut details = numbered_books(2);
+    details[0].tags = vec!["one".into()];
+    details[1].tags = vec!["two".into()];
+    let (view, vcx) = open(
+        &mut cx,
+        Fake::new(details),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    vcx.simulate_keystrokes(&shortcut("cmd-e"));
+    settle(vcx);
+    let well = bounds(vcx, "many-well Tags");
+    assert_eq!(f(well.size.height), 32., "{well:?}");
+    update(&view, vcx, |v, _, cx| {
+        let form = v.many_form_mut().unwrap();
+        form.set_mode(ryn_view::many::ManyField::Tags, ryn_view::many::Mode::Add);
+        form.tags.names.push("To sort".into());
+        v.many_changed(cx);
+    });
+    settle(vcx);
+    let was = bounds(vcx, "many-was Tags");
+    let undo = bounds(vcx, "many-undo Tags");
+    assert!(
+        f(undo.right()) < f(was.right()) - 40.,
+        "Undo at the end of the row: {undo:?} in {was:?}"
+    );
+}
