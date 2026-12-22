@@ -1,21 +1,35 @@
 +++
 title = "Bring the books on your e-reader into Readwyn · Readwyn Help"
-description = "A sync covers only the books that are in your open library. Add the books that are on your Kobo or Kindle, so that their progress and highlights sync."
+description = "Import the books on your Kobo or Kindle into your library, then bring their progress and highlights with a sync."
 weight = 20
 [extra]
 heading = "Bring the books on your e-reader into Readwyn"
 area = "e-readers"
 +++
 
-A sync covers only the books that are both on the e-reader and in the library that is open in Readwyn. If your library is empty, or if you put books on the e-reader with another program, do this first: until then, the progress and the highlights of these books stay on the e-reader.
+Import the books that are on your Kobo or Kindle into the library that is open in Readwyn. You can then read them here, and a sync brings their progress and highlights: a sync covers only the books that are on both sides. Readwyn copies the books. It writes nothing to the e-reader and deletes nothing from it.
 
-1. [Connect the e-reader](@/help/connect-your-kobo-or-kindle.md) and click "Sync" in the sidebar.
-2. Under the two cards, find the line "3 books on Kobo Clara 2E are not in Home library", and click "Show". The list gives each book with its author, its format, its size, and how far you read it on the device.
-3. If you kept these books in calibre, [import your calibre library](@/help/import-your-calibre-library.md): Readwyn then matches the books that calibre put on the e-reader.
-4. For other books, click "Add books" at the top of the library and choose their files ([Add book files to your library](@/help/add-book-files-to-your-library.md)). On a Kindle, the book files are in the folder `documents` of the drive.
-5. Open the Sync screen again. The books that came in leave the list, and the next sync covers them.
+1. [Connect the e-reader](@/help/connect-your-kobo-or-kindle.md).
+2. If your library is empty, click "Import from Kobo Clara 2E" on the welcome page. If it has books, click the small arrow next to "Add books" and choose "Import from Kobo Clara 2E…". The Sync screen has the same import: "Import…" beside the line "3 books on Kobo Clara 2E are not in Home library".
+3. The sheet lists the books that the library does not have, all ticked. Clear the tick of each book that you do not want. "All books" sets or clears every tick.
+4. Click the button, for example "Import 12 books", and keep the e-reader connected. You can read while the import runs. "Stop import" stops after the current book, and the books that are in stay.
+5. Read the notice at the end. It says how many books came in, and names the books that did not, with the reason.
+6. Click "Bring progress and highlights…". Readwyn opens the [review of the sync](@/help/sync-your-reading-with-your-kobo-or-kindle.md), and you choose what comes over.
+
+If you kept these books in calibre, [import your calibre library](@/help/import-your-calibre-library.md) instead: it also has your series, tags, and ratings. Readwyn then matches the books that calibre put on the e-reader.
 
 {{<plate screen="sync-device-only" alt="The Sync screen with the list of three books on a Kobo that are not in the library, each with its format, size, and progress on the device." caption="The books on the device that the open library does not have." system="help" w={1280} h={800} />}}
+
+## Books that cannot come in
+
+The end of the list names them, each with its reason:
+
+- "Has copy protection": the shop locked the file to its own devices and apps, for example most books of the Kobo or Kindle shop. Readwyn does not open such a file.
+- "Only in the cloud, not on the e-reader": a book of your shop account that you did not download to the e-reader.
+- A format that Readwyn does not read, for example KFX or TXT.
+- "Its file is gone from the e-reader" or "Its file is damaged".
+
+A book that is in your library already is not in the list, also if Readwyn sent it as a KEPUB or a MOBI file. If a file looks like another edition of a book that you have, Readwyn asks what to do: see [Add a book that you already have](@/help/add-a-book-that-you-already-have.md).
 
 ## How Readwyn knows that two books are the same
 
@@ -27,10 +41,9 @@ Readwyn matches a book on the e-reader to a book of your library in this order:
 
 ## One library at a time
 
-A sync uses the library that is open. The Sync screen names it: "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into Home library." If your books are in another library, [switch to that library](@/help/switch-to-another-library.md), then open the Sync screen again.
+The import and the sync use the library that is open. The Sync screen names it: "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo into Home library." If your books are in another library, [switch to that library](@/help/switch-to-another-library.md), then open the Sync screen again.
 
-## What happens to these books until then
+## The books that you do not import
 
-- A sync never adds books to the device and never deletes books from it.
+- A sync skips them. It never adds books to the device and never deletes books from it.
 - The review of a sync lists the highlights and the progress of these books under "Left out", with the reason "Not in this library."
-- The books stay on the e-reader as they are.
