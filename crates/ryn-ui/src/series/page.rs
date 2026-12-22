@@ -143,7 +143,6 @@ impl LibraryWindow {
         group: &SeriesGroup,
         width: f32,
         small: bool,
-        cx: &App,
     ) -> Div {
         let height = (width * 1.5).round();
         let cover = (width * STACK_COVER).round();
@@ -176,10 +175,13 @@ impl LibraryWindow {
                     .top(px(height * top))
                     .rounded(px(radius))
                     .shadow(theme::shadows(shadow))
-                    .child(
-                        ui::cover_in(t, row.thumb_path.as_ref(), cover, true, &self.covers, cx)
-                            .rounded(px(radius)),
-                    )
+                    .child(ui::cover_in_stack(
+                        t,
+                        row.thumb_path.as_ref(),
+                        cover,
+                        radius,
+                        &self.covers,
+                    ))
                     .when(row.thumb_path.is_none(), |d| {
                         // The author of a narrow cover uses the room up to the edge.
                         d.child(ui::blank_cover_words(t, cover, &row.title, &author).pr(px(6.)))
@@ -233,7 +235,6 @@ impl LibraryWindow {
             .flex_col()
             .min_w_0()
             .cursor_pointer()
-            .when(self.state.row_away(row), |d| d.opacity(0.4))
             .when(picked, |d| {
                 d.child(
                     div()
@@ -250,7 +251,7 @@ impl LibraryWindow {
                 this.click_series(&clicked, event.modifiers(), cx)
             }))
             .child(
-                self.series_stack(t, group, width, false, cx)
+                self.series_stack(t, group, width, false)
                     .group_hover(group_name, |s| s.top(px(-3.)))
                     // A book of the last add keeps an accent ring (`.tile.new`).
                     .when(new, |d| {
@@ -307,6 +308,7 @@ impl LibraryWindow {
                     )),
             )
             .when(picked, |d| d.child(crate::library::grid::pick_badge(t)))
+            .when(self.state.row_away(row), |d| d.child(ui::away_wash(t)))
     }
 
     pub(crate) fn render_series(
@@ -524,7 +526,6 @@ impl LibraryWindow {
             .flex_col()
             .min_w_0()
             .cursor_pointer()
-            .when(self.state.book_away(id), |d| d.opacity(0.4))
             .on_hover(cx.listener(move |this, on: &bool, _, cx| this.hover_book(id, *on, cx)))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if !crate::library::book_menu::control_click(event.modifiers()) {
@@ -559,7 +560,6 @@ impl LibraryWindow {
                         width,
                         false,
                         &self.covers,
-                        cx,
                     ))
                     .when(row.thumb_path.is_none(), |d| {
                         d.child(
@@ -592,6 +592,7 @@ impl LibraryWindow {
                     .font_weight(FontWeight(500.))
                     .child(crate::fit::fit_text(row.title.clone(), 2)),
             )
+            .when(self.state.book_away(id), |d| d.child(ui::away_wash(t)))
     }
 }
 

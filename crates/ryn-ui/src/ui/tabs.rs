@@ -12,6 +12,13 @@ use crate::theme::{Rgba, Theme, shadows};
 
 /// A segmented control (`.seg`). Its items are [`tab`]s.
 pub fn seg(t: &Theme) -> Div {
+    seg_ground(t)
+        .rounded(px(9.))
+        .border_1()
+        .border_color(c(t.colors.line))
+}
+
+fn seg_ground(t: &Theme) -> Div {
     div()
         .a11y(A11y::new(Role::TabList))
         .flex()
@@ -19,10 +26,31 @@ pub fn seg(t: &Theme) -> Div {
         .flex_wrap()
         .gap(px(2.))
         .p(px(1.))
-        .rounded(px(9.))
         .bg(c(t.colors.seg))
-        .border_1()
-        .border_color(c(t.colors.line))
+}
+
+/// The small segmented control in the label of a field (`.seg.mini`). Its items are
+/// [`tab_mini`]s. The line of the chosen item lies on the line of the control. GPUI paints
+/// a border over the children, so the control draws its line as its first child
+/// (docs/ui/gpui.md, "Borders over children").
+pub fn seg_mini(t: &Theme) -> Div {
+    seg_ground(t).relative().rounded(px(7.)).child(
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(7.))
+            .border_1()
+            .border_color(c(t.colors.line)),
+    )
+}
+
+/// An item of [`seg_mini`] (`.seg.mini button`).
+pub fn tab_mini(t: &Theme, id: impl Into<ElementId>, label: &str, on: bool) -> Stateful<Div> {
+    tab(t, id, label, None, on)
+        .h(px(22.))
+        .px(px(8.))
+        .rounded(px(6.))
+        .text_size(px(12.))
 }
 
 /// An item of a segmented control (`.seg button`). A screen reader hears a tab with its

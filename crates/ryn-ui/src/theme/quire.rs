@@ -338,7 +338,6 @@ fn build(c: Colors, shadow: Shadows, dark: bool, accent: Accent) -> Theme {
             border: 1.0,
         },
         cover_shadow: shadow.cover,
-        cover_edge: None,
         sheet_shadow: shadow.sheet,
         sheet_edge: None,
         popover_shadow: shadow.pop,

@@ -121,7 +121,7 @@ pub(crate) struct EditSheet {
     names: Vec<(Names, Entity<TextInput>)>,
     identifiers: Vec<(String, Entity<TextInput>)>,
     focus: FocusHandle,
-    cover: Option<(Arc<gpui::Image>, (u32, u32))>,
+    cover: Option<Arc<gpui::Image>>,
     spine: Option<Arc<gpui::Image>>,
     /// The item of the section menu under the pointer: the current choice when the menu
     /// opens.
@@ -232,14 +232,11 @@ fn image_format(extension: &str) -> gpui::ImageFormat {
     }
 }
 
-fn cover_preview(image: &CoverImage) -> (Arc<gpui::Image>, (u32, u32)) {
-    (
-        Arc::new(gpui::Image::from_bytes(
-            image_format(&image.extension),
-            image.bytes.clone(),
-        )),
-        (image.width, image.height),
-    )
+fn cover_preview(image: &CoverImage) -> Arc<gpui::Image> {
+    Arc::new(gpui::Image::from_bytes(
+        image_format(&image.extension),
+        image.bytes.clone(),
+    ))
 }
 
 /// The ring of a new cover and of a new spine: `0 0 0 2px var(--panel), 0 0 0 4px
@@ -1144,7 +1141,7 @@ impl LibraryWindow {
         let form = &edit.form;
         let colors = &t.colors;
         let cover = match (&form.cover, &edit.cover) {
-            (Some(Some(_)), Some((image, size))) => ui::cover_image(t, image.clone(), *size, SIDE),
+            (Some(Some(_)), Some(image)) => ui::cover_image(t, image.clone(), SIDE),
             (Some(_), _) => ui::cover(t, None, SIDE, false),
             (None, _) => ui::cover(t, form.cover_path.as_ref(), SIDE, false),
         };

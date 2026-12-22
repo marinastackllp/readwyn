@@ -174,6 +174,15 @@ fn an_away_device_shows_all_or_the_books_offline() {
     assert!(vcx.debug_bounds("offline-tabs").is_some());
     let waiting = bounds(vcx, "waiting-section");
     assert!(f(waiting.right()) <= 236., "{waiting:?}");
+    // `.tile.away`: the ground of the page lies over the whole tile, also over the shadow of
+    // its cover (2026-12-22: each layer faded alone, and the covers looked dirty).
+    let tile = bounds(vcx, "tile 1");
+    let wash = bounds(vcx, "away-wash");
+    assert!(wash.size.width >= tile.size.width, "{wash:?} over {tile:?}");
+    assert!(
+        wash.size.height >= tile.size.height,
+        "{wash:?} over {tile:?}"
+    );
 }
 
 /// `LibraryOffline.dc.html`: the notice keeps `.notice { align-items: flex-start }`, so

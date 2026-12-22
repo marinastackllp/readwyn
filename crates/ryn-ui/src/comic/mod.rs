@@ -92,6 +92,8 @@ pub fn bindings() -> Vec<KeyBinding> {
 /// after it.
 const KEEP_IMAGES: usize = 8;
 const ARROW_SCROLL: f32 = 80.0;
+/// The width of the shade on each side of the fold of two pages.
+const SPINE_FADE: f32 = 16.0;
 
 pub enum ComicEvent {
     AddFile(LibraryId),
@@ -1308,35 +1310,30 @@ impl ComicView {
             let (top, height) = (frame.pages[0].y, frame.pages[0].height);
             let shade = color(t.colors.spine);
             let clear = Hsla { a: 0.0, ..shade };
-            pages.push(
-                div()
-                    .debug_selector(|| "comic-spine".into())
-                    .absolute()
-                    .left(px(spine - 16.0))
-                    .top(px(top))
-                    .w(px(32.))
-                    .h(px(height))
-                    .bg(linear_gradient(
-                        90.,
-                        linear_color_stop(clear, 0.),
-                        linear_color_stop(shade, 0.5),
-                    ))
-                    .into_any_element(),
-            );
-            pages.push(
-                div()
-                    .absolute()
-                    .left(px(spine))
-                    .top(px(top))
-                    .w(px(16.))
-                    .h(px(height))
-                    .bg(linear_gradient(
-                        90.,
-                        linear_color_stop(shade, 0.),
-                        linear_color_stop(clear, 1.),
-                    ))
-                    .into_any_element(),
-            );
+            // `.cpair .spine`: the shade fades over 16 px on each side of the fold. A
+            // gradient of GPUI has two stops, so each side is a box of its own that ends at
+            // the fold: after its last stop a gradient keeps the last colour.
+            let sides = [
+                ("comic-spine-left", spine - SPINE_FADE, clear, shade),
+                ("comic-spine-right", spine, shade, clear),
+            ];
+            for (selector, left, from, to) in sides {
+                pages.push(
+                    div()
+                        .debug_selector(|| selector.into())
+                        .absolute()
+                        .left(px(left))
+                        .top(px(top))
+                        .w(px(SPINE_FADE))
+                        .h(px(height))
+                        .bg(linear_gradient(
+                            90.,
+                            linear_color_stop(from, 0.),
+                            linear_color_stop(to, 1.),
+                        ))
+                        .into_any_element(),
+                );
+            }
         }
         pages.extend(self.render_ahead(spread));
         pages

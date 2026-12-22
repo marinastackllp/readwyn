@@ -300,7 +300,7 @@ impl LibraryWindow {
                 break;
             };
             let id = row.id;
-            let cover = ui::cover_in(t, row.thumb, 30., true, &self.covers, cx);
+            let cover = ui::cover_in(t, row.thumb, 30., true, &self.covers);
             let item = book_item(
                 t,
                 ("notebook-book", id.0 as usize),

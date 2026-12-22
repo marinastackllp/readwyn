@@ -2,171 +2,180 @@
 //! on a cover without an image.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui::{
-    Div, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, Styled,
-    StyledImage, Window, div, img, px,
+    Div, Entity, FontWeight, Hsla, Img, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    Styled, StyledImage, Window, div, img, px,
 };
 
-use super::{TextStyled, c};
+use super::c;
+use crate::images::RecentImages;
+use crate::picture::{self, Fit, PictureFile};
 use crate::theme::{Rgba, Theme, shadows};
 
-pub fn cover(t: &Theme, path: Option<&PathBuf>, width: f32, thumb: bool) -> Div {
-    let size = path.and_then(image_size);
-    cover_with(
-        t,
-        path.map(|p| p.clone().into()),
-        size,
-        width,
-        thumb,
-        None,
-        None,
-    )
+/// The radius of a thumbnail (`.th`). Another cover has the radius of `.cover`
+/// ([`crate::theme::Shape::cover`]).
+const THUMB_RADIUS: f32 = 2.;
+
+/// A cover up to this width is scaled to its size in pixels of the window before GPUI draws
+/// it: GPUI draws a picture without mipmaps, so the lines and the text of a grid thumbnail
+/// (320 px wide) at a third of its size or less break into noise. The covers up to this width
+/// have a fixed width. A wider cover can change its width with the window (a tile of the
+/// grid): it keeps the pixels of its file, so a change of the window loads no picture again.
+const SCALED_UP_TO: f32 = 100.;
+
+/// A cover box: every cover shows at 2:3 (its height is 1.5 times its width). A cover of
+/// another shape is scaled to fill the box and cropped at its centre. The picture has the
+/// shape of the box ([`crate::picture`]), so its corners are the round corners of the box.
+struct Cover<'a> {
+    picture: Option<PictureFile>,
+    width: f32,
+    radius: f32,
+    shadow: bool,
+    scaled: bool,
+    cache: Option<&'a Entity<RecentImages>>,
+    /// The title and the author, in place of a picture that does not load.
+    words: Option<(&'a str, &'a str)>,
 }
 
-/// A cover whose picture is scaled in software to its size in pixels of the window, for a small
-/// cover (the covers of the story of year in review). GPUI draws a picture without mipmaps: a
-/// thumbnail of the grid drawn at a quarter of its size or less samples only some of its pixels,
-/// and its lines and text break into noise. The picture of this cover has the shape of the box, so
-/// the crop of the cover keeps it whole.
-pub fn scaled_cover(t: &Theme, path: Option<&PathBuf>, width: f32) -> Div {
-    let height = (width * 1.5).round();
-    let edge = t.cover_edge.map_or(0., |e| e.width);
-    let (w, h) = ((width - 2. * edge).max(1.), (height - 2. * edge).max(1.));
-    let source = path.map(|p| scaled_picture(p.clone(), w, h));
-    // In thousandths of a point: only the shape counts.
-    let size = source
-        .is_some()
-        .then(|| ((w * 1000.).round() as u32, (h * 1000.).round() as u32));
-    cover_with(t, source, size, width, false, None, None)
-}
-
-/// The picture at `path`, cropped at its centre to the shape `w` by `h` points and scaled
-/// to that size in pixels of the window that draws it.
-fn scaled_picture(path: PathBuf, w: f32, h: f32) -> gpui::ImageSource {
-    gpui::ImageSource::Custom(std::sync::Arc::new(
-        move |window: &mut Window,
-              cx: &mut gpui::App|
-              -> Option<Result<std::sync::Arc<gpui::RenderImage>, gpui::ImageCacheError>> {
-            let scale = window.scale_factor();
-            let source = ScaledSource {
-                path: path.clone(),
-                width: ((w * scale).round() as u32).max(1),
-                height: ((h * scale).round() as u32).max(1),
-            };
-            window.use_asset::<ScaledLoader>(&source, cx)
-        },
-    ))
-}
-
-/// A picture and its size in pixels of the window.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct ScaledSource {
-    path: PathBuf,
-    width: u32,
-    height: u32,
-}
-
-/// The loader of a scaled picture. GPUI runs it off the UI thread and keeps the picture:
-/// one picture for each cover and size. The scale uses the triangle filter of the `image`
-/// crate, as the saved image of year in review does.
-enum ScaledLoader {}
-
-impl gpui::Asset for ScaledLoader {
-    type Source = ScaledSource;
-    type Output = Result<std::sync::Arc<gpui::RenderImage>, gpui::ImageCacheError>;
-
-    fn load(
-        source: Self::Source,
-        _cx: &mut gpui::App,
-    ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
-        // The future owns its source: it outlives the borrow of `App`.
-        let ScaledSource {
-            path,
+impl<'a> Cover<'a> {
+    /// A cover `width` px wide (`.cover`), or a thumbnail (`.th`).
+    fn new(t: &Theme, picture: Option<PictureFile>, width: f32, thumb: bool) -> Cover<'a> {
+        Cover {
+            picture,
             width,
-            height,
-        } = source;
-        async move {
-            let io = |e: std::io::Error| gpui::ImageCacheError::Io(std::sync::Arc::new(e));
-            // The format by the bytes, as GPUI reads the covers of the library.
-            let picture = image::ImageReader::open(&path)
-                .map_err(io)?
-                .with_guessed_format()
-                .map_err(io)?
-                .decode()?;
-            // The triangle filter of `image` widens with the scale: each pixel takes the
-            // pixels of its whole area, as the saved image of the story does.
-            let mut scaled = picture
-                .resize_to_fill(width, height, image::imageops::FilterType::Triangle)
-                .into_rgba8();
-            // GPUI draws BGRA.
-            for pixel in scaled.pixels_mut() {
-                pixel.0.swap(0, 2);
-            }
-            Ok(std::sync::Arc::new(gpui::RenderImage::new(
-                smallvec::smallvec![image::Frame::new(scaled)],
-            )))
+            radius: if thumb { THUMB_RADIUS } else { t.shape.cover },
+            shadow: true,
+            scaled: width <= SCALED_UP_TO,
+            cache: None,
+            words: None,
         }
+    }
+
+    fn build(self, t: &Theme) -> Div {
+        let height = (self.width * 1.5).round();
+        let mut d = div()
+            .flex_none()
+            .w(px(self.width))
+            .h(px(height))
+            .rounded(px(self.radius))
+            .bg(c(t.colors.cover_blank));
+        if self.shadow {
+            d = d.shadow(shadows(t.cover_shadow));
+        }
+        let Some(file) = self.picture else {
+            return d;
+        };
+        let (width, scaled) = (self.width, self.scaled);
+        let source = picture::source(file, self.cache.cloned(), move |scale| {
+            if scaled {
+                Fit::Fill {
+                    width: picture::pixels(width, scale),
+                    height: picture::pixels(height, scale),
+                }
+            } else {
+                Fit::COVER
+            }
+        });
+        let image = box_image(source, width, height, self.radius);
+        d.child(match self.words {
+            Some((title, author)) => {
+                let theme = *t;
+                let (title, author) = (title.to_owned(), author.to_owned());
+                image.with_fallback(move || {
+                    blank_cover_words(&theme, width, &title, &author).into_any_element()
+                })
+            }
+            None => image,
+        })
     }
 }
 
-pub fn cover_image(
-    t: &Theme,
-    image: std::sync::Arc<gpui::Image>,
-    size: (u32, u32),
-    width: f32,
-) -> Div {
-    cover_with(t, Some(image.into()), Some(size), width, false, None, None)
+/// A picture that fills a box of `width` by `height` px with round corners.
+fn box_image(source: gpui::ImageSource, width: f32, height: f32, radius: f32) -> Img {
+    img(source)
+        .w(px(width))
+        .h(px(height))
+        .rounded(px(radius))
+        .object_fit(ObjectFit::Fill)
+}
+
+fn file(path: Option<&PathBuf>) -> Option<PictureFile> {
+    path.cloned().map(PictureFile::Path)
+}
+
+/// A cover whose picture GPUI keeps as long as the app runs, for a sheet with a few covers.
+/// With `thumb`, it is a thumbnail (`.th`).
+pub fn cover(t: &Theme, path: Option<&PathBuf>, width: f32, thumb: bool) -> Div {
+    Cover::new(t, file(path), width, thumb).build(t)
+}
+
+/// A cover whose picture is always scaled to its size in pixels of the window (the covers of
+/// the story of year in review): their widths do not follow the size of the window.
+pub fn scaled_cover(t: &Theme, path: Option<&PathBuf>, width: f32) -> Div {
+    Cover {
+        scaled: true,
+        ..Cover::new(t, file(path), width, false)
+    }
+    .build(t)
+}
+
+pub fn cover_image(t: &Theme, image: Arc<gpui::Image>, width: f32) -> Div {
+    Cover::new(t, Some(PictureFile::Image(image)), width, false).build(t)
 }
 
 /// A cover whose image goes through `cache`. An image inside a GPUI list must name its
 /// cache: the list builds its items after the cache element above it has left the stack.
-/// The size of the image comes from the decoded image in the cache: the UI reads no
-/// file. Until the image is decoded, it draws nothing, so its place does not matter.
 pub fn cover_in(
     t: &Theme,
     path: Option<&PathBuf>,
     width: f32,
     thumb: bool,
-    cache: &gpui::Entity<crate::images::RecentImages>,
-    cx: &gpui::App,
+    cache: &Entity<RecentImages>,
 ) -> Div {
-    let size = path.and_then(|p| cache.read(cx).image_size(p));
-    cover_with(
-        t,
-        path.map(|p| p.clone().into()),
-        size,
-        width,
-        thumb,
-        Some(cache),
-        None,
-    )
+    Cover {
+        cache: Some(cache),
+        ..Cover::new(t, file(path), width, thumb)
+    }
+    .build(t)
 }
 
 /// [`cover_in`] with the words of a cover without an image ([`blank_cover_words`]) in
 /// place of an image that does not load: a cover file that is gone or broken still shows
 /// the title and the author.
-#[allow(clippy::too_many_arguments)]
 pub fn cover_in_titled(
     t: &Theme,
     path: Option<&PathBuf>,
     width: f32,
-    thumb: bool,
-    cache: &gpui::Entity<crate::images::RecentImages>,
-    cx: &gpui::App,
+    cache: &Entity<RecentImages>,
     title: &str,
     author: &str,
 ) -> Div {
-    let size = path.and_then(|p| cache.read(cx).image_size(p));
-    cover_with(
-        t,
-        path.map(|p| p.clone().into()),
-        size,
-        width,
-        thumb,
-        Some(cache),
-        Some((title, author)),
-    )
+    Cover {
+        cache: Some(cache),
+        words: Some((title, author)),
+        ..Cover::new(t, file(path), width, false)
+    }
+    .build(t)
+}
+
+/// A cover of the stack of a series (`.pile .cv`): the stack gives the radius, and its own
+/// shadow.
+pub fn cover_in_stack(
+    t: &Theme,
+    path: Option<&PathBuf>,
+    width: f32,
+    radius: f32,
+    cache: &Entity<RecentImages>,
+) -> Div {
+    Cover {
+        radius,
+        shadow: false,
+        cache: Some(cache),
+        ..Cover::new(t, file(path), width, true)
+    }
+    .build(t)
 }
 
 /// The preview of a spine image `height` px high (Edit details, `EditDetailsSpine.dc.html`):
@@ -174,124 +183,55 @@ pub fn cover_in_titled(
 /// its height. A wider or narrower image is cropped at its centre, as a cover is.
 pub fn spine_preview(
     t: &Theme,
-    source: Option<gpui::ImageSource>,
+    file: Option<PictureFile>,
     size: Option<(u32, u32)>,
     height: f32,
 ) -> Div {
     let width = match size {
-        Some((w, h)) if source.is_some() && h > 0 => {
+        Some((w, h)) if file.is_some() && h > 0 => {
             (height * w as f32 / h as f32).round().clamp(12., 48.)
         }
         _ => (height * 0.16).round(),
     };
-    let mut d = div()
+    let d = div()
         .flex_none()
         .w(px(width))
         .h(px(height))
-        .rounded(px(2.))
-        .overflow_hidden()
+        .rounded(px(THUMB_RADIUS))
         .bg(c(t.colors.cover_blank))
-        .edge(t.cover_edge);
-    if !t.cover_shadow.is_empty() {
-        d = d.shadow(shadows(t.cover_shadow));
+        .shadow(shadows(t.cover_shadow));
+    match file {
+        Some(file) => {
+            let source = picture::source(file, None, move |scale| Fit::Fill {
+                width: picture::pixels(width, scale),
+                height: picture::pixels(height, scale),
+            });
+            d.child(box_image(source, width, height, THUMB_RADIUS))
+        }
+        None => d,
     }
-    if let Some(source) = source {
-        let edge = t.cover_edge.map_or(0., |e| e.width);
-        let (w, h) = (width - 2. * edge, height - 2. * edge);
-        let (x, y, iw, ih) = match size {
-            Some((pw, ph)) => ryn_view::state::cover_crop(pw as f32, ph as f32, w, h),
-            None => (0., 0., w, h),
-        };
-        d = d.child(
-            div()
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .rounded(px(2.))
-                .overflow_hidden()
-                .child(
-                    img(source)
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(iw))
-                        .h(px(ih))
-                        .object_fit(ObjectFit::Fill),
-                ),
-        );
-    }
-    d
 }
 
-/// A cover box: every cover shows at 2:3 (its height is 1.5 times `width`). A cover of
-/// another shape is scaled to fill the box and cropped at its centre.
-fn cover_with(
-    t: &Theme,
-    source: Option<gpui::ImageSource>,
-    size: Option<(u32, u32)>,
-    width: f32,
-    thumb: bool,
-    cache: Option<&gpui::Entity<crate::images::RecentImages>>,
-    words: Option<(&str, &str)>,
-) -> Div {
-    let height = (width * 1.5).round();
-    let mut d = div()
-        .flex_none()
-        .w(px(width))
-        .h(px(height))
-        .rounded(px(t.shape.cover))
-        .bg(c(t.colors.cover_blank))
-        .edge(t.cover_edge);
-    if !thumb && !t.cover_shadow.is_empty() {
-        d = d.shadow(shadows(t.cover_shadow));
-    }
-    // The image covers the box and is cropped at its centre. GPUI's own "cover" fit
-    // keeps the top of a tall image, so the UI places the image itself: scaled to cover
-    // the box, centred, and clipped by the box.
-    if let Some(source) = source {
-        let edge = t.cover_edge.map_or(0., |e| e.width);
-        let (w, h) = (width - 2. * edge, height - 2. * edge);
-        let (x, y, iw, ih) = match size {
-            Some((pw, ph)) => {
-                let (left, top, sw, sh) = ryn_view::state::cover_crop(pw as f32, ph as f32, w, h);
-                (left, top, sw, sh)
-            }
-            None => (0., 0., w, h),
-        };
-        d = d.child(
-            div()
-                .relative()
-                .w(px(w))
-                .h(px(h))
-                .rounded(px(t.shape.cover))
-                .overflow_hidden()
-                .child({
-                    let image = img(source)
-                        .absolute()
-                        .left(px(x))
-                        .top(px(y))
-                        .w(px(iw))
-                        .h(px(ih))
-                        .object_fit(ObjectFit::Fill);
-                    let image = match words {
-                        Some((title, author)) => {
-                            let theme = *t;
-                            let (title, author) = (title.to_owned(), author.to_owned());
-                            image.with_fallback(move || {
-                                blank_cover_words(&theme, width, &title, &author).into_any_element()
-                            })
-                        }
-                        None => image,
-                    };
-                    match cache {
-                        Some(cache) => image.image_cache(cache),
-                        None => image,
-                    }
-                }),
-        );
-    }
-    d
+/// The wash over a tile that is not available (`.tile.away { opacity: .4 }`): put it last in
+/// the tile. A browser fades the tile as one picture. GPUI fades each layer alone, so the
+/// shadow under a faded cover shows through the cover (`docs/ui/gpui.md`, "Opacity of a
+/// group"). The ground of the page over the whole tile, at the rest of the opacity, gives the
+/// colours of the browser. It reaches over the shadow, the rings, and the fill of a picked
+/// tile, and stays inside the gap of the grid. It takes no click.
+pub fn away_wash(t: &Theme) -> Div {
+    const REACH: f32 = 12.;
+    div()
+        .debug_selector(|| "away-wash".into())
+        .absolute()
+        .top(px(-REACH))
+        .left(px(-REACH))
+        .right(px(-REACH))
+        .bottom(px(-REACH))
+        .bg(c(t.colors.win).opacity(1. - AWAY_OPACITY))
 }
+
+/// `.tile.away { opacity: .4 }`.
+const AWAY_OPACITY: f32 = 0.4;
 
 /// The words on a cover without an image (`.cover.blank`), to lay over it. A thumbnail
 /// narrower than 60 px shows the first letter of the title. The title takes the size at
@@ -381,11 +321,6 @@ impl gpui::RenderOnce for CoverTitle {
     }
 }
 
-thread_local! {
-    static SIZES: std::cell::RefCell<std::collections::HashMap<PathBuf, Option<(u32, u32)>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
 /// The distance of the gap and of the ring from the edge of a cover
 /// (`0 0 0 2px var(--win), 0 0 0 4px var(--accent)`).
 pub const COVER_RING_GAP: f32 = 2.0;
@@ -425,19 +360,6 @@ pub fn cover_rings(t: &Theme, color: Rgba) -> [Div; 2] {
     ]
 }
 
-pub fn image_sizes_read() -> usize {
-    SIZES.with(|sizes| sizes.borrow().len())
-}
-
-fn image_size(path: &PathBuf) -> Option<(u32, u32)> {
-    SIZES.with(|sizes| {
-        *sizes
-            .borrow_mut()
-            .entry(path.clone())
-            .or_insert_with(|| image::image_dimensions(path).ok())
-    })
-}
-
 #[cfg(test)]
 #[path = "cover_title_tests.rs"]
 mod cover_title_tests;
@@ -445,3 +367,7 @@ mod cover_title_tests;
 #[cfg(test)]
 #[path = "cover_ring_tests.rs"]
 mod cover_ring_tests;
+
+#[cfg(test)]
+#[path = "cover_tests.rs"]
+mod cover_tests;

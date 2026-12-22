@@ -46,6 +46,7 @@ mod motion;
 pub mod notebook;
 pub mod omnibus;
 pub mod opened;
+pub mod picture;
 pub mod presence;
 pub mod reader;
 pub mod series;
