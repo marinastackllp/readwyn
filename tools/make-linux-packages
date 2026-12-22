@@ -61,6 +61,9 @@ if [[ -n "${PACKAGE_VERSION:-}" ]]; then
 fi
 [[ ${#arches[@]} -gt 0 ]] || arches=(x86_64 aarch64)
 mkdir -p "$OUT" "$STAGE"
+# The build that About Readwyn and a crash report show, compiled into the app
+# (`bundle_version` in crates/ryn-ui/src/about.rs): the year and the month.
+export READWYN_BUILD="${READWYN_BUILD:-$(date '+%Y.%m')}"
 
 # The scripts of the packages of KIND, with the functions of linux/KIND/units.sh in
 # place of the line #UNITS#.
