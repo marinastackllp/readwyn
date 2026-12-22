@@ -26,8 +26,9 @@
 //! - A step on an e-reader probes the mount of the e-reader (`ryn_device::files::device_fault`,
 //!   the one rule; [`refine_device`] and the client use it): the preview of a sync, the counts
 //!   of a sync, a send (also the message of each book that the send skipped), and a removal
-//!   from the e-reader. A mount that is gone gives `fault-device-gone`. A mount that takes no
-//!   new file gives `fault-device-read-only`. If the mount takes the new file, the e-reader
+//!   from the e-reader. A mount that is gone, or that neither takes a new file nor lists its
+//!   entries, gives `fault-device-gone`. A mount that takes no new file but lists its entries
+//!   gives `fault-device-read-only`. If the mount takes the new file, the e-reader
 //!   did not leave: `fault-device-gone` becomes `fault-disk-error`. A read error or a disk
 //!   error of a copy or of a write-back of the client follows the same rule: on an e-reader
 //!   that is still there, it gives `fault-disk-error`.
