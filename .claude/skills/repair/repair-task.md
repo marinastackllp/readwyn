@@ -43,12 +43,15 @@ A **look change** is a change of a value in a design board (`design/`), or of a 
 
 {person_found}## Other faults
 
-If you find a fault that your task does not cover (another test, another feature, another file of `main`), do not fix it. Name it in your report under the heading "Other faults": what is wrong, the file and the line, the command or the steps that show it, and the rule that it breaks. Write "data loss" first if the fault can lose or change the data of a user or of a device. The orchestrator records each one as a finding.
+If you find a fault that your task does not cover (another test, another feature, another file of `main`), do not fix it, and do not search for more. Name it in your report under the heading "Other faults", in one of two lists:
+
+- **Repair**: the fault can lose or change the data of a user or of a device (write "data loss" first), a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give what is wrong, the file and the line, the command or the steps that show it, and the rule that it breaks. The orchestrator records each one as a finding.
+- **Later**: each other fault, for example a wrong comment, an unclear message of a tool, or a tool that stops when it could go on. Give one line: what is wrong, and the file and the line. The orchestrator writes it into the list for the owner. No repair starts for it.
 
 ## When the orchestrator says "land"
 
-1. `git fetch origin`, merge `origin/main` into your branch, and run the checks again.
-2. Run `tools/land` as a background task, and read its output when it ends.
+1. For a finding of `windows-clippy`: `git fetch origin`, merge `origin/main` into your branch, and run the command of the record again. No other finding needs this step: `tools/land` merges `origin/main` and runs the full set of the checks.
+2. Run `tools/land` as a background task, and read its output when it ends. If the merge has a conflict, merge `origin/main` yourself, run the checks of the crates of the conflict, and run `tools/land` again.
 3. If the gate fails on a test that your change does not touch, run that test alone 5 times. If it is unstable, run `tools/land` again (at most 3 times), and name the test in your report.
 
 ## Report
