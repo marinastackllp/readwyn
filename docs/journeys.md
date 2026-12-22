@@ -203,14 +203,7 @@ A fault run: `"faults": {"NAME": {"kind": KIND, "after": STEP}}`, or `{"kind": K
 - `message`: the message IDs of the fault; default: its kind.
 - E needs a `device`, and the e-reader is connected at the fault.
 
-Each fault run has the same recovery, which the runner owns (`tools/journeys/src/guest.rs`, `Runner::recover`):
-
-1. The fault ends (`heal`; for example D gives the disk room again).
-2. If the app still runs, the runner quits it and waits for its end.
-3. The runner starts the app and waits for the main window.
-4. The steps of `recover` run: they see the library and the book at the saved place.
-5. The runner quits the app.
-6. The checks of the steps before the fault, the checks of the fault, and the check of the files hold.
+Each fault run has the same recovery: the doc comment of `Runner::recover` (`tools/journeys/src/guest.rs`) gives its steps.
 
 | Kind | What happens | Built |
 |---|---|---|
@@ -241,6 +234,7 @@ Each kind is an `Injector` of `tools/journeys/src/faults/`.
 - `open_file` names an absolute path or `..`;
 - a fault names no step, has both `after` and `during`, has `during` without `when`, or names a kind or a check that is not built;
 - a `device_write` has no `device`, names a folder outside the volume, or comes while the e-reader is not connected (before a `connect`, after an `eject`);
+- a run of a journey with a `device`, except a journey of `LISTS_NOT_EACH_FILE`, does not list each file of the volume;
 - a name does not resolve in a language of `locales/`: a wrong message ID or a missing argument fails on the host, not in the VM.
 
 ## How to write a journey

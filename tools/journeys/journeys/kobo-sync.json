@@ -787,6 +787,718 @@
         },
         {
           "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._Albom, Mitch"
+              ],
+              [
+                "._Asimov, Isaac"
+              ],
+              [
+                "._Collins, Suzanne"
+              ],
+              [
+                "._Dazai, Osamu"
+              ],
+              [
+                "._Dostoyevsky, Fyodor and Meyer, Ronald"
+              ],
+              [
+                "._Fry, Stephen"
+              ],
+              [
+                "._Guiltythree"
+              ],
+              [
+                "._Kafka, Franz"
+              ],
+              [
+                "._Kawakami, Mieko"
+              ],
+              [
+                "._Keyes, Daniel"
+              ],
+              [
+                "._McCullough, Colleen"
+              ],
+              [
+                "._Miller, Madeline"
+              ],
+              [
+                "._Murakami, Haruki"
+              ],
+              [
+                "._Pudumaipithan"
+              ],
+              [
+                "._Yanagihara, Hanya"
+              ],
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".adobe-digital-editions/device.xml"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo/._KoboReader.sqlite"
+              ],
+              [
+                ".kobo/BookReader.sqlite"
+              ],
+              [
+                ".kobo/Kobo/Analytics.conf"
+              ],
+              [
+                ".kobo/Kobo/Kobo eReader.conf"
+              ],
+              [
+                ".kobo/KoboReader.sqlite"
+              ],
+              [
+                ".kobo/affiliate.conf"
+              ],
+              [
+                ".kobo/assets/3721532509.svg"
+              ],
+              [
+                ".kobo/device.salt.conf"
+              ],
+              [
+                ".kobo/dict/dicthtml-de-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-es-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-fr-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-it-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-nl-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-pt-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml.zip"
+              ],
+              [
+                ".kobo/eLabel/N428-ca_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-cs_CZ.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-da_DK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-de_DE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-en_US.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_MX.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fi_FI.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_CA.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_FR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-it_IT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ja_JP.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nb_NO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nl_NL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pl_PL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_BR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_PT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ro_RO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-sv_SE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-tr_TR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_CN.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_HK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_TW.epub"
+              ],
+              [
+                ".kobo/fonts.sqlite"
+              ],
+              [
+                ".kobo/iink/diagram/INFO/myscript-iink-recognition-diagram.version.txt"
+              ],
+              [
+                ".kobo/iink/diagram/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/conf/diagram.conf"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/analyzer/ank-diagram.res"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/shape/shk-diagram.res"
+              ],
+              [
+                ".kobo/iink/math/INFO/myscript-iink-recognition-math.version.txt"
+              ],
+              [
+                ".kobo/iink/math/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/conf/math.conf"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-ak.res"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-grm-standard.res"
+              ],
+              [
+                ".kobo/iink/raw-content/INFO/myscript-iink-recognition-raw-content.version.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/conf/raw-content.conf"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/resources/analyzer/ank-raw-content.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/INFO/myscript-iink-recognition-text-en_US.version.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/conf/en_US.conf"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/INFO/myscript-iink-recognition-text-zh_CN.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/conf/zh_CN.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/INFO/myscript-iink-recognition-text-zh_HK.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/conf/zh_HK.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-lk-text.res"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.jpg"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.svg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.jpg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.svg"
+              ],
+              [
+                ".kobo/ssh-disabled"
+              ],
+              [
+                ".kobo/version"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Albom, Mitch/Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Books/Ines Varga - Salt and Cedar.kepub.epub"
+              ],
+              [
+                "Books/Mara Ellison - The Quiet Harbour.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/._No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/._White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Guiltythree/._Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Guiltythree/Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/._Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/._Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/._Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/._Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/._South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/._GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/._Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "fonts/kobo/MyScriptInter-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoMath-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Bold.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-BoldItalic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Italic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Regular.otf"
+              ],
+              [
+                "fonts/kobo/encrypted/arshuyuansongg30_bd.ttf"
+              ],
+              [
+                "fonts/kobo/encrypted/ub_arming.ttf"
+              ],
+              [
+                "metadata.calibre"
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
             "sql": "SELECT path FROM files WHERE path LIKE '%.tmp'",
             "expect": []
           }
@@ -1014,6 +1726,715 @@
             "expect": [
               [
                 100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._Albom, Mitch"
+              ],
+              [
+                "._Asimov, Isaac"
+              ],
+              [
+                "._Collins, Suzanne"
+              ],
+              [
+                "._Dazai, Osamu"
+              ],
+              [
+                "._Dostoyevsky, Fyodor and Meyer, Ronald"
+              ],
+              [
+                "._Fry, Stephen"
+              ],
+              [
+                "._Guiltythree"
+              ],
+              [
+                "._Kafka, Franz"
+              ],
+              [
+                "._Kawakami, Mieko"
+              ],
+              [
+                "._Keyes, Daniel"
+              ],
+              [
+                "._McCullough, Colleen"
+              ],
+              [
+                "._Miller, Madeline"
+              ],
+              [
+                "._Murakami, Haruki"
+              ],
+              [
+                "._Pudumaipithan"
+              ],
+              [
+                "._Yanagihara, Hanya"
+              ],
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".adobe-digital-editions/device.xml"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo/._KoboReader.sqlite"
+              ],
+              [
+                ".kobo/BookReader.sqlite"
+              ],
+              [
+                ".kobo/Kobo/Analytics.conf"
+              ],
+              [
+                ".kobo/Kobo/Kobo eReader.conf"
+              ],
+              [
+                ".kobo/KoboReader.sqlite"
+              ],
+              [
+                ".kobo/affiliate.conf"
+              ],
+              [
+                ".kobo/assets/3721532509.svg"
+              ],
+              [
+                ".kobo/device.salt.conf"
+              ],
+              [
+                ".kobo/dict/dicthtml-de-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-es-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-fr-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-it-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-nl-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-pt-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml.zip"
+              ],
+              [
+                ".kobo/eLabel/N428-ca_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-cs_CZ.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-da_DK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-de_DE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-en_US.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_MX.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fi_FI.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_CA.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_FR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-it_IT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ja_JP.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nb_NO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nl_NL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pl_PL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_BR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_PT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ro_RO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-sv_SE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-tr_TR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_CN.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_HK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_TW.epub"
+              ],
+              [
+                ".kobo/fonts.sqlite"
+              ],
+              [
+                ".kobo/iink/diagram/INFO/myscript-iink-recognition-diagram.version.txt"
+              ],
+              [
+                ".kobo/iink/diagram/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/conf/diagram.conf"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/analyzer/ank-diagram.res"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/shape/shk-diagram.res"
+              ],
+              [
+                ".kobo/iink/math/INFO/myscript-iink-recognition-math.version.txt"
+              ],
+              [
+                ".kobo/iink/math/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/conf/math.conf"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-ak.res"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-grm-standard.res"
+              ],
+              [
+                ".kobo/iink/raw-content/INFO/myscript-iink-recognition-raw-content.version.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/conf/raw-content.conf"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/resources/analyzer/ank-raw-content.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/INFO/myscript-iink-recognition-text-en_US.version.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/conf/en_US.conf"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/INFO/myscript-iink-recognition-text-zh_CN.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/conf/zh_CN.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/INFO/myscript-iink-recognition-text-zh_HK.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/conf/zh_HK.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-lk-text.res"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.jpg"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.svg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.jpg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.svg"
+              ],
+              [
+                ".kobo/ssh-disabled"
+              ],
+              [
+                ".kobo/version"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Albom, Mitch/Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Books/Mara Ellison - The Quiet Harbour.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/._No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/._White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Guiltythree/._Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Guiltythree/Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/._Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/._Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/._Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/._Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/._South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/._GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/._Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "fonts/kobo/MyScriptInter-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoMath-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Bold.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-BoldItalic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Italic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Regular.otf"
+              ],
+              [
+                "fonts/kobo/encrypted/arshuyuansongg30_bd.ttf"
+              ],
+              [
+                "fonts/kobo/encrypted/ub_arming.ttf"
+              ],
+              [
+                "metadata.calibre"
               ]
             ]
           }
@@ -1259,6 +2680,712 @@
             "expect": [
               [
                 100
+              ]
+            ]
+          }
+        },
+        {
+          "device_sql": {
+            "sql": "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path",
+            "expect": [
+              [
+                "._Albom, Mitch"
+              ],
+              [
+                "._Asimov, Isaac"
+              ],
+              [
+                "._Collins, Suzanne"
+              ],
+              [
+                "._Dazai, Osamu"
+              ],
+              [
+                "._Dostoyevsky, Fyodor and Meyer, Ronald"
+              ],
+              [
+                "._Fry, Stephen"
+              ],
+              [
+                "._Guiltythree"
+              ],
+              [
+                "._Kafka, Franz"
+              ],
+              [
+                "._Kawakami, Mieko"
+              ],
+              [
+                "._Keyes, Daniel"
+              ],
+              [
+                "._McCullough, Colleen"
+              ],
+              [
+                "._Miller, Madeline"
+              ],
+              [
+                "._Murakami, Haruki"
+              ],
+              [
+                "._Pudumaipithan"
+              ],
+              [
+                "._Yanagihara, Hanya"
+              ],
+              [
+                "._driveinfo.calibre"
+              ],
+              [
+                "._metadata.calibre"
+              ],
+              [
+                ".adobe-digital-editions/device.xml"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/137/file____mnt_onboard_McCullough,_Colleen_Thorn_Birds,_The_-_Colleen_McCullough_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/4/file____mnt_onboard_Yanagihara,_Hanya_Little_Life,_A_-_Hanya_Yanagihara_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/114/92/file____mnt_onboard_Keyes,_Daniel_Flowers_for_Algernon_-_Daniel_Keyes_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/128/125/c6bbb322-45ce-40dd-ba00-29c3eb01c490 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/100/file____mnt_onboard_Asimov,_Isaac_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/175/file____mnt_onboard_Dazai,_Osamu_No_Longer_Human_-_Osamu_Dazai_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/146/184/file____mnt_onboard_Collins,_Suzanne_Ballad_of_Songbirds_and_Snakes_(Large_Print)__A_Hunger_Games_Novel,_The_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/169/240/178183cc-8234-4652-802b-8390a0aa4099 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/176/165/c0ffee00-0000-0000-0000-000000000000 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/148/file____mnt_onboard_Pudumaipithan_GREAT_GRAVEYARD,_THE_-_Pudumaipithan_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/220/file____mnt_onboard_Miller,_Madeline_Song_of_Achilles,_The_-_Miller,_Madeline_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/39/file____mnt_onboard_Fry,_Stephen_Mythos__A_Retelling_of_the_Myths_of_Ancient_Greece_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/53/file____mnt_onboard_Murakami,_Haruki_South_of_the_Border,_West_of_the_Sun_-_Haruki_Murakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/178/68/file____mnt_onboard_Miller,_Madeline_Circe_-_Madeline_Miller_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/180/121/16768ab1-6737-4e96-8eea-4fac6173cf3d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/183/6/29703e80-6617-4cc1-ad7d-37b7a1488bb7 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/197/119/8b5f0bcf-2b6b-4a14-b172-390355038655 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/198/135/8d91a7da-1879-40e9-b7d1-d1707079e716 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/102/file____mnt_onboard_Asimov,_Isaac_Second_Foundation_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/193/file____mnt_onboard_Collins,_Suzanne_Sunrise_on_the_Reaping_(A_Hunger_Games_Novel)_-_Suzanne_Collins_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/8/file____mnt_onboard_Kawakami,_Mieko_Heaven_-_Mieko_Kawakami_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/210/83/file____mnt_onboard_Fry,_Stephen_Odyssey_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/163/file____mnt_onboard_Fry,_Stephen_Heroes_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/24/file____mnt_onboard_Asimov,_Isaac_Foundation_and_Empire_-_Isaac_Asimov_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/43/file____mnt_onboard_Fry,_Stephen_Troy_-_Stephen_Fry_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/242/80/file____mnt_onboard_Dostoyevsky,_Fyodor_and_Meyer,_Ronald_White_Nights_-_Fyodor_Dostoyevsky_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/12/file____mnt_onboard_Albom,_Mitch_Tuesdays_With_Morrie_-_Mitch_Albom_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/187/file____mnt_onboard_Kafka,_Franz_Letters_to_Milena_-_Franz_Kafka_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/50/211/file____mnt_onboard_Guiltythree_Shadow_Slave_-_Vol__1_-_Child_of_Shadows_-_Guiltythree_kepub_epub - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/52/10/87616fbd-c354-49a0-8339-387ab4bb081d - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_FULL.parsed"
+              ],
+              [
+                ".kobo-images/98/160/c1db9f56-fb2e-4f9b-9d25-de67ff0aadc2 - N3_LIBRARY_GRID.parsed"
+              ],
+              [
+                ".kobo/._KoboReader.sqlite"
+              ],
+              [
+                ".kobo/BookReader.sqlite"
+              ],
+              [
+                ".kobo/Kobo/Analytics.conf"
+              ],
+              [
+                ".kobo/Kobo/Kobo eReader.conf"
+              ],
+              [
+                ".kobo/KoboReader.sqlite"
+              ],
+              [
+                ".kobo/affiliate.conf"
+              ],
+              [
+                ".kobo/assets/3721532509.svg"
+              ],
+              [
+                ".kobo/device.salt.conf"
+              ],
+              [
+                ".kobo/dict/dicthtml-de-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-es-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-fr-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-it-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-nl-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml-pt-en.zip"
+              ],
+              [
+                ".kobo/dict/dicthtml.zip"
+              ],
+              [
+                ".kobo/eLabel/N428-ca_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-cs_CZ.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-da_DK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-de_DE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-en_US.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_ES.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-es_MX.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fi_FI.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_CA.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-fr_FR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-it_IT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ja_JP.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nb_NO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-nl_NL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pl_PL.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_BR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-pt_PT.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-ro_RO.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-sv_SE.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-tr_TR.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_CN.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_HK.epub"
+              ],
+              [
+                ".kobo/eLabel/N428-zh_TW.epub"
+              ],
+              [
+                ".kobo/fonts.sqlite"
+              ],
+              [
+                ".kobo/iink/diagram/INFO/myscript-iink-recognition-diagram.version.txt"
+              ],
+              [
+                ".kobo/iink/diagram/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/conf/diagram.conf"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/analyzer/ank-diagram.res"
+              ],
+              [
+                ".kobo/iink/diagram/recognition-assets/resources/shape/shk-diagram.res"
+              ],
+              [
+                ".kobo/iink/math/INFO/myscript-iink-recognition-math.version.txt"
+              ],
+              [
+                ".kobo/iink/math/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/conf/math.conf"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-ak.res"
+              ],
+              [
+                ".kobo/iink/math/recognition-assets/resources/math/math-grm-standard.res"
+              ],
+              [
+                ".kobo/iink/raw-content/INFO/myscript-iink-recognition-raw-content.version.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/conf/raw-content.conf"
+              ],
+              [
+                ".kobo/iink/raw-content/recognition-assets/resources/analyzer/ank-raw-content.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/INFO/myscript-iink-recognition-text-en_US.version.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/conf/en_US.conf"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-en_US/recognition-assets/resources/en_US/en_US-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/INFO/myscript-iink-recognition-text-zh_CN.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/conf/zh_CN.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_CN/recognition-assets/resources/zh_CN/zh_CN-lk-text.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/INFO/myscript-iink-recognition-text-zh_HK.version.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/lastmodified.txt"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/conf/zh_HK.conf"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/mul/mul-lk-english_secondary_2.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-ak-cur.res"
+              ],
+              [
+                ".kobo/iink/text-zh_HK/recognition-assets/resources/zh_HK/zh_HK-lk-text.res"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.jpg"
+              ],
+              [
+                ".kobo/markups/446c3b49-9613-4526-b802-d8948d85d9c4.svg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.jpg"
+              ],
+              [
+                ".kobo/markups/90c0b560-2531-41eb-86fd-b7ecf8e915a1.svg"
+              ],
+              [
+                ".kobo/ssh-disabled"
+              ],
+              [
+                ".kobo/version"
+              ],
+              [
+                ".readwyn/device-id"
+              ],
+              [
+                "Albom, Mitch/._Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Albom, Mitch/Tuesdays With Morrie - Mitch Albom.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/._Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Foundation and Empire - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Asimov, Isaac/Second Foundation - Isaac Asimov.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/._Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Ballad of Songbirds and Snakes (Large Print)_ A Hunger Games Novel, The - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Collins, Suzanne/Sunrise on the Reaping (A Hunger Games Novel) - Suzanne Collins.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/._No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dazai, Osamu/No Longer Human - Osamu Dazai.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/._White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Dostoyevsky, Fyodor and Meyer, Ronald/White Nights - Fyodor Dostoyevsky.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/._Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Heroes - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Mythos_ A Retelling of the Myths of Ancient Greece - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Odyssey - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Fry, Stephen/Troy - Stephen Fry.kepub.epub"
+              ],
+              [
+                "Guiltythree/._Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Guiltythree/Shadow Slave - Vol. 1 - Child of Shadows - Guiltythree.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/._Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kafka, Franz/Letters to Milena - Franz Kafka.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/._Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Kawakami, Mieko/Heaven - Mieko Kawakami.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/._Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "Keyes, Daniel/Flowers for Algernon - Daniel Keyes.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/._Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "McCullough, Colleen/Thorn Birds, The - Colleen McCullough.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/._Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Circe - Madeline Miller.kepub.epub"
+              ],
+              [
+                "Miller, Madeline/Song of Achilles, The - Miller, Madeline.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/._South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Murakami, Haruki/South of the Border, West of the Sun - Haruki Murakami.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/._GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Pudumaipithan/GREAT GRAVEYARD, THE - Pudumaipithan.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/._Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "Yanagihara, Hanya/Little Life, A - Hanya Yanagihara.kepub.epub"
+              ],
+              [
+                "driveinfo.calibre"
+              ],
+              [
+                "fonts/kobo/MyScriptInter-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoMath-Regular.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Bold.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-BoldItalic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Italic.otf"
+              ],
+              [
+                "fonts/kobo/STIXTwoText-Regular.otf"
+              ],
+              [
+                "fonts/kobo/encrypted/arshuyuansongg30_bd.ttf"
+              ],
+              [
+                "fonts/kobo/encrypted/ub_arming.ttf"
+              ],
+              [
+                "metadata.calibre"
               ]
             ]
           }
