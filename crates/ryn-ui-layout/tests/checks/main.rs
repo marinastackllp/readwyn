@@ -49,6 +49,8 @@ mod reader_bookmarks;
 mod reader_contents;
 mod reader_find;
 mod reader_full_screen;
+mod reader_highlight_bar;
+mod reader_highlight_undo;
 mod reader_highlights;
 mod reader_look_up;
 mod reader_notes;

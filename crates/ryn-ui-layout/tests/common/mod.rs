@@ -167,7 +167,7 @@ pub type Added = (LibraryId, Vec<PathBuf>);
 pub struct Fake {
     pub libraries: Vec<LibraryInfo>,
     pub rows: Vec<BookRow>,
-    pub details: Mutex<Vec<BookDetail>>,
+    pub details: Shared<BookDetail>,
     pub facets: Facets,
     pub sync: Option<SyncPreview>,
     pub words: MyWords,
@@ -240,6 +240,13 @@ pub struct Fake {
     /// True: `update_highlight` changes the annotations of `details`. False: it is not
     /// supported. `delete_highlight` always removes the highlight from `details`.
     pub stored_highlights: bool,
+    /// The highlights that `create_highlight` made: `reader_chapter` has them too.
+    pub made_highlights: Shared<PlacedHighlight>,
+    /// The highlights that `delete_highlight` removed: `reader_chapter` has them no more,
+    /// until `restore_highlight` brings them back.
+    pub deleted_highlights: Shared<String>,
+    /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
+    pub restore_fails: Arc<Mutex<bool>>,
     /// For each page index, the number of `comic_page` calls that fail before the page
     /// extracts; and the number of calls of each page.
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -307,7 +314,7 @@ impl Fake {
         Fake {
             libraries: vec![library("home", "Home library")],
             rows: details.iter().map(|d| d.row.clone()).collect(),
-            details: Mutex::new(details),
+            details: Arc::new(Mutex::new(details)),
             facets: Facets::default(),
             sync: None,
             words: MyWords::default(),
@@ -358,6 +365,9 @@ impl Fake {
             reader_settings: ReaderSettings::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
+            made_highlights: Arc::default(),
+            deleted_highlights: Arc::default(),
+            restore_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             review: None,
@@ -872,10 +882,17 @@ impl ryn_api::PartialBackend for Fake {
         if self.failing_chapters.contains(&index) {
             return Err(ApiError::other("The chapter could not be read."));
         }
-        self.reader
+        let (_, chapter) = self
+            .reader
             .as_ref()
-            .map(|(_, chapter)| chapter.clone())
-            .ok_or_else(|| ApiError::other("no reader book"))
+            .ok_or_else(|| ApiError::other("no reader book"))?;
+        let mut chapter = chapter.clone();
+        chapter
+            .highlights
+            .extend(self.made_highlights.lock().unwrap().iter().cloned());
+        let deleted = self.deleted_highlights.lock().unwrap();
+        chapter.highlights.retain(|h| !deleted.contains(&h.id));
+        Ok(chapter)
     }
     fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
         Ok(BookSearch {
@@ -952,11 +969,26 @@ impl ryn_api::PartialBackend for Fake {
     fn create_highlight(
         &self,
         _: &LibraryId,
-        _: BookId,
+        book: BookId,
         new: &NewHighlight,
     ) -> ApiResult<Annotation> {
         self.new_highlights.lock().unwrap().push(new.clone());
-        Ok(highlight("made", "c.xhtml"))
+        let mut made = self.made_highlights.lock().unwrap();
+        made.retain(|h| h.id != "made");
+        made.push(PlacedHighlight {
+            id: "made".into(),
+            start: new.start,
+            end: new.end,
+            color: new.color,
+            note: new.note.clone(),
+        });
+        let made = highlight("made", "c.xhtml");
+        for detail in self.details.lock().unwrap().iter_mut() {
+            if detail.row.id == book {
+                detail.annotations.push(made.clone());
+            }
+        }
+        Ok(made)
     }
     fn update_highlight(
         &self,
@@ -990,6 +1022,29 @@ impl ryn_api::PartialBackend for Fake {
             .find(|d| d.row.id == book)
             .ok_or_else(|| ApiError::not_found("no book"))?;
         detail.annotations.retain(|a| a.id != id);
+        self.deleted_highlights.lock().unwrap().push(id.to_owned());
+        Ok(())
+    }
+    /// Puts the highlight back, as the core does: the same highlight, after the others.
+    fn restore_highlight(
+        &self,
+        _: &LibraryId,
+        book: BookId,
+        annotation: &Annotation,
+    ) -> ApiResult<()> {
+        if *self.restore_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
+        }
+        let mut details = self.details.lock().unwrap();
+        let detail = details
+            .iter_mut()
+            .find(|d| d.row.id == book)
+            .ok_or_else(|| ApiError::not_found("no book"))?;
+        detail.annotations.push(annotation.clone());
+        self.deleted_highlights
+            .lock()
+            .unwrap()
+            .retain(|id| *id != annotation.id);
         Ok(())
     }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {

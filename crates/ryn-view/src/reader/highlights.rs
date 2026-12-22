@@ -16,7 +16,7 @@ use super::model::{
     HighlightPopover, PendingHighlight, ReaderMarks, ReaderModel, ReaderPages, read_chapter,
 };
 use crate::book::actions::{delete_annotation, save_annotation};
-use crate::book::{BookTarget, NoteEdit};
+use crate::book::{BookTarget, NoteEdit, UndoDelete};
 
 /// The longest quote of the words of a new highlight that a screen reader hears.
 const SPOKEN_QUOTE: usize = 60;
@@ -263,6 +263,16 @@ impl ReaderModel {
         true
     }
 
+    /// The chapter that has the highlight `id`, of the chapters that the reader holds. Most
+    /// often it is the chapter of the place. In the view Scroll it can be the next one, and
+    /// after a jump the one before.
+    pub fn chapter_of_highlight(&self, id: &str) -> Option<u32> {
+        let here = self.place.text_chapter();
+        std::iter::once(here)
+            .chain(self.pages.chapters.keys().copied())
+            .find(|chapter| self.pages.placed_highlight(*chapter, id).is_some())
+    }
+
     /// The canonical range that Copy and Find act on: the target of the right-click menu
     /// (`menu`), the selection unless a press runs, or the highlight of the open popover.
     pub fn acted_range(
@@ -431,6 +441,11 @@ impl ReaderPages {
     }
 }
 
+/// Whether a part of the canonical range `range` is on `page`.
+pub fn range_on(range: &Range<u32>, page: &Page) -> bool {
+    range.start < page.end && range.end > page.start
+}
+
 /// Whether the note mark of `highlight` is on `page`: the highlight has a note and ends on
 /// the page.
 pub fn note_mark_on(highlight: &PlacedHighlight, page: &Page) -> bool {
@@ -531,6 +546,19 @@ impl ReaderMarks {
         (popover.editing && made.as_deref() == Some(popover.id.as_str())).then_some(popover.id)
     }
 
+    /// Closes the popover because its page goes or a panel opens: the user asked for no end
+    /// of the note. So the text `typed` of an open note editor is not lost: the front end
+    /// stores the returned edit, and a highlight that "Add note" made stays. A blank text
+    /// and the text of the stored note give no edit.
+    pub fn leave_popover(&mut self, typed: &str) -> Option<NoteEdit> {
+        self.made_for_note = None;
+        let popover = self.popover.take()?;
+        let changed = popover.editing
+            && !typed.trim().is_empty()
+            && popover.note.as_deref().unwrap_or_default() != typed;
+        changed.then(|| NoteEdit::note(popover.id, typed.to_owned()))
+    }
+
     /// "Save" of the note editor: the popover closes, and its highlight is stored with the
     /// note `text` (an empty text removes the note). `None` if no popover is open.
     pub fn save_note(&mut self, text: String) -> Option<NoteEdit> {
@@ -578,8 +606,24 @@ pub fn store_highlight(
     save_annotation(backend, target, edit)
 }
 
-pub fn delete_highlight_id(backend: &dyn Backend, target: &BookTarget, id: &str) -> ApiResult<()> {
-    delete_annotation(backend, target, id)
+/// Deletes the highlight `id`, and gives what its Undo restores: the highlight as the library
+/// had it, with its note, its colour, its place, and its dates. If the library cannot be read,
+/// nothing is deleted. `None` if the library does not list the highlight.
+pub fn delete_highlight_id(
+    backend: &dyn Backend,
+    target: &BookTarget,
+    id: &str,
+) -> ApiResult<Option<UndoDelete>> {
+    let annotation = backend
+        .book(&target.library, target.book)?
+        .annotations
+        .into_iter()
+        .find(|annotation| annotation.id == id);
+    delete_annotation(backend, target, id)?;
+    Ok(annotation.map(|annotation| UndoDelete {
+        target: target.clone(),
+        annotation,
+    }))
 }
 
 #[cfg(test)]
@@ -594,3 +638,6 @@ mod spoken_tests;
 #[cfg(test)]
 #[path = "highlights_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "highlights_undo_tests.rs"]
+mod undo_tests;

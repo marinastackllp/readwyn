@@ -353,12 +353,26 @@ pub fn add_menu(
     )
 }
 
+/// What runs when the pointer comes to an element (true) or leaves it.
+type OnHover = Box<dyn Fn(&bool, &mut gpui::Window, &mut gpui::App)>;
+
+/// The part of the toast after a delete of a highlight (`ReaderHighlightDeleted.dc.html`):
+/// its Undo, and what holds the toast on the screen.
+pub struct ToastUndo {
+    button: Stateful<Div>,
+    focus: gpui::FocusHandle,
+    on_hover: OnHover,
+}
+
 /// The toast of the reader (`.toast-at`, `.toast`): 76 px over the bottom, over the
 /// footer. A click on it or on "Dismiss" takes it away. It stays until then, because the
-/// user must have the time to read where the book came from.
+/// user must have the time to read where the book came from. The toast after a delete of a
+/// highlight goes by itself (`ReaderView::hide_notice_later`), and only its buttons take a
+/// click: a click beside Undo does not lose the Undo.
 pub fn toast(
     t: &Theme,
     notice: &Notice,
+    undo: Option<ToastUndo>,
     on_dismiss: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
 ) -> AnyElement {
     let on_dismiss = std::rc::Rc::new(on_dismiss);
@@ -374,6 +388,11 @@ pub fn toast(
     };
     let spoken = gpui::A11y::new(role).label(notice.text.clone()).live(live);
     let quiet = || gpui::A11y::new(gpui::Role::GenericContainer).live(gpui::Live::Off);
+    let (undo, held) = match undo {
+        Some(undo) => (Some(undo.button), Some((undo.focus, undo.on_hover))),
+        None => (None, None),
+    };
+    let closes = held.is_none();
     div()
         .absolute()
         .left_0()
@@ -407,6 +426,7 @@ pub fn toast(
                     t.colors.ink
                 }))
                 .child(div().a11y_hidden().min_w_0().child(notice.text.clone()))
+                .children(undo.map(|undo| div().flex_none().a11y(quiet()).child(undo)))
                 .child(
                     div().flex_none().a11y(quiet()).child(
                         ui::button("reader-toast-dismiss", Kind::Ghost)
@@ -421,7 +441,12 @@ pub fn toast(
                             }),
                     ),
                 )
-                .on_click(move |_, window, cx| on_dismiss(window, cx)),
+                .when_some(held, |d, (focus, on_hover)| {
+                    d.track_focus(&focus).no_tab().on_hover(on_hover)
+                })
+                .when(closes, |d| {
+                    d.on_click(move |_, window, cx| on_dismiss(window, cx))
+                }),
         )
         .into_any_element()
 }
@@ -514,16 +539,60 @@ impl super::ReaderView {
         }
     }
 
-    pub(super) fn render_notice(&self, cx: &mut gpui::Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_notice(
+        &mut self,
+        window: &gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<AnyElement> {
+        self.toast.focused = self.toast.focus.contains_focused(window, cx);
         let weak = cx.entity().downgrade();
-        self.model.doc.notice.as_ref().map(|notice| {
-            toast(self.theme, notice, move |_, cx| {
-                let _ = weak.update(cx, |view, cx| {
+        let notice = self.model.doc.notice.as_ref()?;
+        let undo = notice.undo.is_some().then(|| ToastUndo {
+            button: crate::book::highlights::undo_button(self.theme).on_click(cx.listener(
+                |view, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    view.undo_delete(cx)
+                },
+            )),
+            focus: self.toast.focus.clone(),
+            on_hover: Box::new(cx.listener(|view, hovered: &bool, _, _| {
+                view.toast.hovered = *hovered;
+            })),
+        });
+        Some(toast(self.theme, notice, undo, move |_, cx| {
+            let _ = weak.update(cx, |view, cx| {
+                view.model.doc.notice = None;
+                cx.notify();
+            });
+        }))
+    }
+
+    /// Takes the notice that shows away after the time of a message of the window, or later
+    /// while the pointer or the focus is on it. A newer notice stays.
+    pub(super) fn hide_notice_later(&mut self, cx: &mut gpui::Context<Self>) {
+        let shown = self.model.doc.notice.clone();
+        self.toast.hovered = false;
+        self.toast.hide = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(crate::window::toast::MESSAGE_SHOWN_FOR)
+                    .await;
+                let held = this.update(cx, |view, cx| {
+                    if view.model.doc.notice != shown {
+                        return false;
+                    }
+                    if view.toast.hovered || view.toast.focused {
+                        return true;
+                    }
                     view.model.doc.notice = None;
                     cx.notify();
+                    false
                 });
-            })
-        })
+                if !held.unwrap_or(false) {
+                    return;
+                }
+            }
+        }));
     }
 }
 

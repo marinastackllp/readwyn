@@ -12,7 +12,7 @@ Change a highlight when you chose the wrong colour, when you want to edit its no
 1. In the reader, click the highlight on the page. Its popover opens, with the note on top if the highlight has one.
 2. To change the colour, click another colour dot.
 3. To change the note, click the note or "Edit note" ("Add note" if there is no note). Change the text, and press Return on a Mac, Enter on Windows and Linux.
-4. To delete the highlight and its note, click the bin button, "Delete highlight".
+4. To delete the highlight and its note, click the bin button, "Delete highlight". A message at the foot of the page has "Undo", which brings the highlight back with its note.
 5. To close the popover and keep the highlight, press Esc or click outside the popover.
 
 ## In the Notebook or on the book's page

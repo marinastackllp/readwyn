@@ -8,6 +8,8 @@
 
 use gpui::AnyElement;
 
+use ryn_view::reader::highlights;
+
 use super::*;
 
 /// The width of the note editor (`.pop.ne`).
@@ -358,26 +360,74 @@ impl ReaderView {
     /// The first and the last line box of the text of the open popover, in window
     /// coordinates: its highlight, or the selection for the selection popover.
     pub(super) fn popover_anchor(&self, measure: &dyn Measure) -> Option<(Rect, Rect)> {
-        let chapter = self.text_chapter();
+        let (chapter, text) = self.bar_text()?;
         let range = match &self.model.marks.popover {
             // The popover of a highlight goes under the paragraph that ends the highlight,
             // so that it covers no more of its text (`Reader.dc.html`).
-            Some(popover) => {
-                let h = self.model.pages.placed_highlight(chapter, &popover.id)?;
-                let last = h.end.saturating_sub(1).max(h.start);
+            Some(_) => {
+                let last = text.end.saturating_sub(1).max(text.start);
                 let end = self
                     .model
                     .pages
                     .chapters
                     .get(&chapter)
                     .and_then(|render| ryn_view::reader::structure::block_around(render, last))
-                    .map_or(h.end, |block| block.end.max(h.end));
-                h.start..end
+                    .map_or(text.end, |block| block.end.max(text.end));
+                text.start..end
             }
-            None if self.popovers.selection_open => self.model.marks.selection.clone()?,
+            None if self.popovers.selection_open => text,
             None => return None,
         };
-        self.range_anchor(range, measure)
+        let rects = self.shown_rects(chapter, range, measure);
+        Some((*rects.first()?, *rects.last()?))
+    }
+
+    /// The text of the open bar: the chapter and the range of its highlight, or of the
+    /// selection. `None` for a highlight that no chapter has. In the view Scroll, the chapter
+    /// of the highlight can be another one than the chapter of the place.
+    fn bar_text(&self) -> Option<(u32, std::ops::Range<u32>)> {
+        let Some(popover) = &self.model.marks.popover else {
+            return Some((self.text_chapter(), self.model.marks.selection.clone()?));
+        };
+        let chapter = self.model.chapter_of_highlight(&popover.id)?;
+        let highlight = self.model.pages.placed_highlight(chapter, &popover.id)?;
+        Some((chapter, highlight.start..highlight.end))
+    }
+
+    /// The one check that a bar belongs to its text: whatever moved the pages (a resize, a
+    /// text size, one page for two, full screen, another chapter), the bar of a highlight or
+    /// of a selection closes when the pages that show do not have its text. A bar over
+    /// another page deletes a highlight that nobody sees. While a turn runs or the place is
+    /// not laid out yet, the check waits.
+    pub(super) fn close_lost_bar(
+        &mut self,
+        geometry: Geometry,
+        measure: &dyn Measure,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.model.marks.popover.is_some() || self.popovers.selection_open;
+        if !open || self.model.place.turn.is_some() || !self.model.shows_spread() {
+            return;
+        }
+        let shows = self.bar_text().is_some_and(|(chapter, range)| {
+            let on_page = self
+                .shown_pages()
+                .iter()
+                .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page));
+            if !geometry.scroll || !on_page {
+                return on_page;
+            }
+            // A page of the column can run past the view.
+            let top = self.bars_room().0;
+            let bottom = top + geometry.view_height;
+            let rects = self.shown_rects(chapter, range, measure);
+            rects.is_empty() || rects.iter().any(|r| r.y < bottom && r.y + r.height > top)
+        });
+        if !shows {
+            self.leave_popovers(cx);
+            // The next frame gives the focus of the bar to the page (`take_focus`).
+            cx.notify();
+        }
     }
 
     /// The first and the last line box of `range` of the chapter of the text on the pages
@@ -387,7 +437,17 @@ impl ReaderView {
         range: std::ops::Range<u32>,
         measure: &dyn Measure,
     ) -> Option<(Rect, Rect)> {
-        let chapter = self.text_chapter();
+        let rects = self.shown_rects(self.text_chapter(), range, measure);
+        Some((*rects.first()?, *rects.last()?))
+    }
+
+    /// The line boxes of `range` of `chapter` on the pages that show, in window coordinates.
+    fn shown_rects(
+        &self,
+        chapter: u32,
+        range: std::ops::Range<u32>,
+        measure: &dyn Measure,
+    ) -> Vec<Rect> {
         let mut rects = Vec::new();
         for shown in self.shown_pages() {
             if shown.chapter != chapter {
@@ -403,7 +463,7 @@ impl ReaderView {
                     }),
             );
         }
-        Some((*rects.first()?, *rects.last()?))
+        rects
     }
 
     pub(super) fn render_popover(
@@ -414,6 +474,10 @@ impl ReaderView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        // Until the page of its text is laid out, the bar has no place.
+        if anchor.is_none() && !self.model.shows_spread() {
+            return None;
+        }
         let Some(popover) = self.model.marks.popover.clone() else {
             return self.render_selection_popover(anchor, viewport, window, cx);
         };

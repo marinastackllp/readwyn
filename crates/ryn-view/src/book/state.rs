@@ -83,6 +83,16 @@ pub struct UndoDelete {
     pub annotation: Annotation,
 }
 
+/// What the toast says after a delete of a highlight. A highlight with a note says that the
+/// note went too. `deleted` is `None` if the library did not list the highlight.
+pub fn deleted_highlight_text(deleted: Option<&Annotation>) -> &'static str {
+    if deleted.is_some_and(|annotation| annotation.note.is_some()) {
+        ryn_text::text!("book-highlight-and-note-deleted")
+    } else {
+        ryn_text::text!("book-highlight-deleted")
+    }
+}
+
 /// The Undo that the toast offers after a delete of a highlight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingUndo {
@@ -906,7 +916,7 @@ impl ViewState {
         target: BookTarget,
         annotation: Annotation,
     ) -> UndoDelete {
-        self.notices.info(ryn_text::text!("book-highlight-deleted"));
+        self.notices.info(deleted_highlight_text(Some(&annotation)));
         UndoDelete { target, annotation }
     }
 

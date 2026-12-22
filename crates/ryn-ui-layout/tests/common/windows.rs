@@ -326,6 +326,32 @@ pub fn open_with(
     (view, vcx)
 }
 
+/// Middlemarch in the reader over `backend` ([`annotated_middlemarch`]), with the highlights
+/// of the library placed in its chapter, laid out whole, and the tree for screen readers.
+pub fn open_highlighted(
+    cx: &mut TestAppContext,
+    backend: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let placed = backend
+        .details
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|detail| &detail.annotations)
+        .filter_map(|a| {
+            let anchor = a.anchor.as_ref()?;
+            Some(PlacedHighlight {
+                id: a.id.clone(),
+                start: anchor.start,
+                end: anchor.end,
+                color: a.color,
+                note: a.note.clone(),
+            })
+        })
+        .collect();
+    open_with_highlights(cx, backend, placed)
+}
+
 /// The reader of a long chapter of Middlemarch with `highlights`, 1280 × 800 px, over
 /// `backend`, with the tree for screen readers, laid out in full.
 pub fn open_with_highlights(

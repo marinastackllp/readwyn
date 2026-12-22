@@ -20,7 +20,7 @@ pub(crate) fn chapter() -> RenderChapter {
 /// and 196 of 880 at 22 %, with the running head "Middlemarch" on the left page, the
 /// turn buttons, the ticks of the chapters on the track, and the pink highlight
 /// (`Reader.dc.html`, `ReaderFullScreen*.dc.html`, `ReaderSelect.dc.html`, `ReaderFind.dc.html`,
-/// `ReaderListen*.dc.html`, `ReaderVoicePicker.dc.html`). The spread is the last one of
+/// `ReaderListen*.dc.html`, `ReaderVoicePicker.dc.html`, `ReaderHighlightDeleted.dc.html`). The spread is the last one of
 /// Chapter XX: one round of the four paragraphs, from "Our moods are apt…" at the top of
 /// the left page to the pink highlight on the right page.
 pub(crate) fn mid_book(screen: &str) -> bool {
@@ -31,6 +31,7 @@ pub(crate) fn mid_book(screen: &str) -> bool {
             | "reader-full-screen-top"
             | "reader-full-screen-bottom"
             | "reader-select"
+            | "reader-highlight-deleted"
             | "reader-voice-picker"
             | "reader-listen-offer"
             | "reader-listen-offer-downloading"
@@ -173,6 +174,10 @@ pub(crate) fn chapter_at(screen: &str, index: u32) -> RenderChapter {
         }
         whole
     };
+    // The highlight of the spread is deleted: its Undo is in the toast.
+    if screen == "reader-highlight-deleted" {
+        chapter.highlights.clear();
+    }
     chapter.index = index;
     chapter.path = format!("text/chapter{}.xhtml", index + 1);
     chapter

@@ -19,9 +19,10 @@ impl LibraryWindow {
     }
 
     pub(crate) fn say(&mut self, text: String, error: bool, cx: &mut Context<Self>) {
-        let notice = Notice {
-            text: text.clone(),
-            error,
+        let notice = if error {
+            Notice::failure(text.clone())
+        } else {
+            Notice::info(text.clone())
         };
         if let Some(reader) = &self.reader {
             reader.update(cx, |reader, cx| reader.show_notice(notice, cx));
