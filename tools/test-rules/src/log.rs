@@ -227,60 +227,46 @@ pub fn ended_binaries(log: &str) -> Vec<String> {
     found
 }
 
+/// The lines that show that a test process or its binary ended early: cargo names a binary
+/// that failed (`--no-fail-fast` goes on with the next one), and the runtime of Rust names an
+/// abort.
+const ABORT_LINES: [&str; 4] = [
+    "error: test failed",
+    "process didn't exit successfully",
+    "fatal runtime error",
+    "has overflowed its stack",
+];
+
 /// True if `lines`, the output of one run of a test binary after its line `Running …`, show
-/// that each test of the binary ran, and that the reader of the test lines ([`failed_tests`],
-/// [`passed_tests`]) read each of them. A test can start a child process that writes to the
-/// same output, and libtest writes each part of a line apart: a part of a child can join a
-/// line of the parent, and a child test process prints its own lines `running` and `test
-/// result:`. So the run ended only if each condition holds:
+/// that libtest itself called the run good. The lines of the tests are no proof: a test can
+/// start a child process that writes to the same output, and libtest writes each part of a
+/// line apart, so a part of a child can join, hide, or replace a line of the parent. The
+/// count of libtest is the witness. The run ended only if each condition holds:
 ///
 /// - The run has one line `running N tests`: a child test process prints a second one.
-/// - Its last result line has `0 filtered out`.
-/// - Each count of that line (passed, failed, ignored, measured) is the number of the test
-///   lines with that result (`ok`, `FAILED`, `ignored`, `bench:`), as [`failed_tests`] reads
-///   them (`test <name> ... <result>` at the start of the line), and their sum is `N`. A
-///   joined or lost line leaves a count that the lines do not explain.
-/// - Each test line is whole: its name has no ` ... ` and no `: ` (a test name has none; the
-///   result line of a child gives `result: `), and its result is `ok`, `FAILED`, `ignored`,
-///   `ignored, <reason>`, or `bench: …`.
+/// - The run has one result line of libtest, `test result: ok.` with `0 failed` and
+///   `0 filtered out`, and its passed, ignored, and measured tests add up to N.
+/// - No line holds a line of [`ABORT_LINES`].
+///
+/// A run with a failed test gives no pass. The caller also demands that the whole command
+/// exited with status 0: cargo cannot name the binary of a crash in a reliable place of the
+/// output, because its lines and the lines of the tests come through two streams.
 pub fn run_ended(lines: &[&str]) -> bool {
-    let mut running = Vec::new();
-    let (mut ok, mut failed, mut ignored, mut measured) = (0u64, 0u64, 0u64, 0u64);
-    let mut whole = true;
-    for raw in lines {
-        if let Some(count) = running_count(raw) {
-            running.push(count);
-            continue;
-        }
-        let Some((name, result)) = raw
-            .strip_prefix("test ")
-            .and_then(|rest| rest.rsplit_once(" ... "))
-        else {
-            continue;
-        };
-        if name.contains(" ... ") || name.contains(": ") {
-            whole = false;
-        }
-        match result.trim_end() {
-            "ok" => ok += 1,
-            "FAILED" => failed += 1,
-            "ignored" => ignored += 1,
-            other if other.starts_with("ignored, ") => ignored += 1,
-            other if other.starts_with("bench:") => measured += 1,
-            _ => whole = false,
-        }
-    }
-    let [count] = running[..] else {
+    let running: Vec<u64> = lines
+        .iter()
+        .filter_map(|line| running_count(line))
+        .collect();
+    let results: Vec<Summary> = lines.iter().filter_map(|line| summary(line)).collect();
+    let ([count], [sums]) = (&running[..], &results[..]) else {
         return false;
     };
-    let Some(sums) = lines.iter().rev().find_map(|line| summary(line)) else {
-        return false;
-    };
-    whole
+    sums.ok
+        && sums.failed == 0
         && sums.filtered == 0
-        && (sums.passed, sums.failed, sums.ignored, sums.measured)
-            == (ok, failed, ignored, measured)
-        && ok + failed + ignored + measured == count
+        && sums.passed + sums.ignored + sums.measured == *count
+        && !lines
+            .iter()
+            .any(|line| ABORT_LINES.iter().any(|abort| line.contains(abort)))
 }
 
 /// The `N` of a line `running N tests` (or `running 1 test`) of libtest, else `None`.

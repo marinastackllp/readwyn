@@ -485,8 +485,8 @@ fn clippy(hold: &Hold) -> Outcome {
 /// The build and the run of the tests of one group, in one hold. The name of a finding of a
 /// test is the name of `ryn_test_rules::log::failed_tests`, without the group: a test that
 /// moves to another group keeps its finding. A run confirms the finding of each test that
-/// passed in it (`ryn_test_rules::log::passed_tests`), and of each test of a binary of the
-/// group that ran to its end ([`test_results`]).
+/// passed in it (`ryn_test_rules::log::passed_tests`), and, after a run with status 0, of
+/// each test of a binary of the group that libtest called good ([`test_results`]).
 fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome {
     let mut outcome = Outcome::default();
     let detector = format!("macos-tests {group}");
@@ -566,11 +566,12 @@ fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome 
 /// test that passed in it. A failed run without a failed test (a crash of a test binary) is
 /// one finding of the run.
 ///
-/// The run also passes each binary of `own` (the binaries of this group only,
-/// [`group_binaries`]) that ran to its end (`ryn_test_rules::log::ended_binaries`: each of
-/// its runs printed its result line): it confirms a finding of a test of that binary that it
-/// did not fail, also a test that is ignored or gone. A crashed binary and a binary of
-/// another group pass no test that the run did not name.
+/// If the run exited with status 0, it also passes each binary of `own` (the binaries of this
+/// group only, [`group_binaries`]) that libtest called good in each of its runs
+/// (`ryn_test_rules::log::ended_binaries`): it confirms a finding of a test of that binary,
+/// also a test that is ignored or gone. Status 0 means that each test binary of the group
+/// exited 0: no test failed and no binary crashed. A run with another status, and a binary
+/// of another group, pass no test that the run did not name.
 fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[String]) -> Outcome {
     let mut outcome = Outcome::default();
     let failed = ryn_test_rules::log::failed_tests(text);
@@ -595,6 +596,9 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[S
     outcome
         .passed
         .push(Pass::these("macos-tests", "macos", passed));
+    if status != 0 {
+        return outcome;
+    }
     let ended: Vec<String> = ryn_test_rules::log::ended_binaries(text)
         .into_iter()
         .filter(|binary| {

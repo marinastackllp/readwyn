@@ -624,33 +624,15 @@ fn after_a_run_of_a_group(
     (dir, store, tally, id)
 }
 
-/// Owner finding `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: a
-/// finding of a test that is gone (renamed) stayed `open`, and a landed finding of a test that
-/// its repair made `ignored` stayed `landed`, after each run of the group `rest` of
-/// 2026-12-22, because a run passed only the tests that it named `ok`. A run of the group to
-/// its end confirms them now. A test that still fails, a test of a crashed binary, and a test
-/// of a binary name of another group stay as they are.
-#[test]
-fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
-    let gone = "ryn_land tests::a_disk_with_space_builds_without_a_note";
-    let ignored = "device_through_another_mac a_second_send_keeps_a_decomposed_name";
-    let fails = "ryn_land tests::still_fails";
-    let crashed = "crashed a_test";
-    let other_group = "checks core::gone";
-    let named = "ryn_land tests::passes_again";
-    // The output of a run of the group `rest`, in the form of the log of 2026-12-22.
-    let log = "\
+/// The output of a run of the group `rest`, in the form of the log of 2026-12-22, with the
+/// test lines `tests` of the lib of `ryn_land` and its result line `ryn_land_result`.
+fn rest_log(tests: &str, ryn_land_result: &str, end: &str) -> String {
+    format!(
+        "\
      Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-964b418f04b3bad3)
 
-running 3 tests
-test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok
-test tests::passes_again ... ok
-test tests::still_fails ... FAILED
-
-failures:
-    tests::still_fails
-
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s
+{tests}
+{ryn_land_result}
 
      Running unittests src/main.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_land-f6907619a7818e6d)
 
@@ -670,40 +652,87 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 running 4 tests
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+{end}"
+    )
+}
 
-     Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)
+const GONE: &str = "ryn_land tests::a_disk_with_space_builds_without_a_note";
+const IGNORED: &str = "device_through_another_mac a_second_send_keeps_a_decomposed_name";
+const OTHER_GROUP: &str = "checks core::gone";
+const NAMED: &str = "ryn_land tests::passes_again";
 
-running 1 test
-error: test failed, to rerun pass `-p ryn-crash --test crashed`
-ryn-repair: status 101
-";
-    let open = [gone, fails, crashed, other_group, named];
-    let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &open, &[ignored], log, 101);
+/// Owner finding `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: a
+/// finding of a test that is gone (renamed) stayed `open`, and a landed finding of a test that
+/// its repair made `ignored` stayed `landed`, after each run of the group `rest` of
+/// 2026-12-22, because a run passed only the tests that it named `ok`. A run of the group
+/// with status 0 confirms them now. A test of a binary name of another group stays as it is.
+#[test]
+fn a_group_that_ran_to_its_end_confirms_a_test_that_is_ignored_or_gone() {
+    let log = rest_log(
+        "running 2 tests\n\
+         test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok\n\
+         test tests::passes_again ... ok",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s",
+        "ryn-repair: status 0\n",
+    );
+    let open = [GONE, OTHER_GROUP, NAMED];
+    let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &open, &[IGNORED], &log, 0);
     let mut confirmed = tally.confirmed.clone();
     confirmed.sort();
-    let mut expected = vec![id(gone), id(ignored), id(named)];
+    let mut expected = vec![id(GONE), id(IGNORED), id(NAMED)];
     expected.sort();
     assert_eq!(confirmed, expected);
-    assert_eq!(tally.again, [id(fails)]);
 
     let record = |name: &str| store.need(&id(name)).expect("record");
     let note = |name: &str| record(name).notes.last().cloned().unwrap_or_default();
-    assert!(note(gone).contains("without a repair"), "{}", note(gone));
-    assert!(note(gone).contains("ignored or gone"), "{}", note(gone));
+    assert!(note(GONE).contains("without a repair"), "{}", note(GONE));
+    assert!(note(GONE).contains("ignored or gone"), "{}", note(GONE));
     assert!(
-        note(ignored).contains("holds the landing l1"),
+        note(IGNORED).contains("holds the landing l1"),
         "{}",
-        note(ignored)
+        note(IGNORED)
     );
     assert!(
-        note(ignored).contains("ignored or gone"),
+        note(IGNORED).contains("ignored or gone"),
         "{}",
-        note(ignored)
+        note(IGNORED)
     );
-    assert!(!note(named).contains("ignored or gone"), "{}", note(named));
-    for name in [fails, crashed, other_group] {
-        assert_eq!(record(name).state, crate::finding::State::Open, "{name}");
+    assert!(!note(NAMED).contains("ignored or gone"), "{}", note(NAMED));
+    assert_eq!(record(OTHER_GROUP).state, crate::finding::State::Open);
+}
+
+/// A run of the group with another status than 0 (a test failed, a binary crashed) passes no
+/// binary: it confirms only the tests that it named `ok`, and finds each failed test again.
+#[test]
+fn a_run_of_a_group_with_a_failure_confirms_only_the_tests_that_it_named() {
+    let fails = "ryn_land tests::still_fails";
+    let crashed = "crashed a_test";
+    let log = rest_log(
+        "running 3 tests\n\
+         test tests::a_disk_with_space_builds_and_the_note_names_only_the_wait ... ok\n\
+         test tests::passes_again ... ok\n\
+         test tests::still_fails ... FAILED\n\nfailures:\n    tests::still_fails",
+        "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s",
+        "     Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)\n\n\
+         running 1 test\n\
+         error: test failed, to rerun pass `-p ryn-crash --test crashed`\n\
+         ryn-repair: status 101\n",
+    );
+    let open = [GONE, fails, crashed, NAMED];
+    let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &open, &[IGNORED], &log, 101);
+    assert_eq!(tally.confirmed, [id(NAMED)]);
+    assert_eq!(tally.again, [id(fails)]);
+    for name in [GONE, crashed] {
+        assert_eq!(
+            store.need(&id(name)).expect("record").state,
+            crate::finding::State::Open,
+            "{name}"
+        );
     }
+    assert_eq!(
+        store.need(&id(IGNORED)).expect("record").state,
+        crate::finding::State::Landed
+    );
 }
 
 /// The start of a run of `ryn_convert` in the form of the log of the group `convert` of
@@ -808,6 +837,57 @@ fn a_test_that_fails_after_a_part_of_a_child_stays_open() {
             crate::finding::State::Open
         );
     }
+}
+
+/// The start of a run of 3 tests of `ryn_convert`.
+const CONVERT_START: &str = "     Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)\n\n\
+                             running 3 tests\ntest a::first ... ok\n";
+
+/// The third review of the same repair: a carriage return and spaces after `FAILED` (T2), and
+/// a part of a child before the line `FAILED` with a line `FAILED` of the child (T8), hid the
+/// failed test from `failed_tests`, while the run counted as ended. The run ends with status
+/// 101 and libtest calls it `FAILED`: no pass, and the finding stays `open`.
+#[test]
+fn a_hidden_failure_confirms_nothing() {
+    let q = "ryn_convert a::q";
+    let end = "\nfailures:\n    a::q\n\n\
+               test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\
+               ryn-repair: status 101\n";
+    let t2 = format!("{CONVERT_START}test a::q ... FAILED\r    \r\ntest a::c ... ok\n{end}");
+    let t8 = format!(
+        "{CONVERT_START}progress 50%test a::q ... FAILED\ntest fixture::x ... FAILED\n\
+         test a::c ... ok\n{end}"
+    );
+    let packages = ["ryn-convert", "ryn-pdf-eval"];
+    for log in [t2, t8] {
+        let (_dir, store, tally, id) = after_a_run_of_a_group(&packages, &[q], &[], &log, 101);
+        assert!(tally.confirmed.is_empty(), "{:?}: {log}", tally.confirmed);
+        assert_eq!(
+            store.need(&id(q)).expect("record").state,
+            crate::finding::State::Open
+        );
+    }
+}
+
+/// The same review (T15): a whole result line of another process, then a crash. The run gives
+/// no pass of the binary.
+#[test]
+fn a_crash_after_a_result_line_passes_no_binary() {
+    let log = format!(
+        "{CONVERT_START}test a::c ... ok\ntest a::q ... ok\n\n\
+         test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n\n\
+         thread 'a::deep' has overflowed its stack\nfatal runtime error: stack overflow, aborting\n\
+         error: test failed, to rerun pass `-p ryn-convert --lib`\nryn-repair: status 101\n"
+    );
+    let outcome = test_results("c", "convert/run", &log, 101, &["ryn_convert".into()]);
+    assert!(
+        outcome
+            .passed
+            .iter()
+            .all(|p| !matches!(p.names, crate::store::Names::Binaries(_))),
+        "{:?}",
+        outcome.passed
+    );
 }
 
 #[test]

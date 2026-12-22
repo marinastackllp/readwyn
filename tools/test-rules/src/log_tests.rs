@@ -353,13 +353,11 @@ fn each_form_of_a_part_of_a_child_before_a_failed_line_ends_no_run() {
     }
 }
 
-/// Whole runs whose test lines explain each count of the result line give a pass, also with a
-/// failed test (`failed_tests` names it), a reason of an ignored test, a test that should
-/// panic, a doc test, CRLF lines, and no test.
+/// Runs that libtest calls good give a pass: an ignored test with a reason, a test that
+/// should panic, CRLF lines, a doc test, and no test.
 #[test]
-fn a_run_whose_lines_explain_its_counts_ended() {
+fn a_run_that_libtest_calls_good_ended() {
     let runs = [
-        format!("{RUN_START}test a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}"),
         format!(
             "{RUN_START}test a::i ... ignored, APFS finds a name\ntest a::of_the_test - should panic ... ok\n\
              test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n"
@@ -382,14 +380,85 @@ fn a_run_whose_lines_explain_its_counts_ended() {
         let ended = ended_binaries(log);
         assert_eq!(ended.len(), 1, "{ended:?}: {log}");
     }
-    // The same run with a lost line, and with a bench line that its result line does not count.
-    let lost = format!("{RUN_START}test a::c ... ok\n{FAILED_END}");
-    assert!(ended_binaries(&lost).is_empty());
-    let bench = format!(
-        "{RUN_START}test a::b ... bench: 1 ns/iter (+/- 0)\ntest a::c ... ok\n\
-         test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
-    );
-    assert!(ended_binaries(&bench).is_empty());
+    // A run with a failed test gives no pass, also when each of its lines is whole.
+    let failed = format!("{RUN_START}test a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}");
+    assert_eq!(failed_tests(&failed), ["ryn_convert a::q"]);
+    assert!(ended_binaries(&failed).is_empty());
+}
+
+/// The third review of the repair of the owner finding
+/// `owner-repair-finding-of-a-test-that-no-longer-runs-never-ends-any`: in each of these
+/// forms, a part of another process hides or replaces the line `FAILED` of `a::q`, or a crash
+/// comes after a whole result line, and `failed_tests` does not name `ryn_convert a::q`. A
+/// run gives no pass, because libtest did not call it good, or because a line shows an abort.
+#[test]
+fn each_form_of_a_hidden_failure_or_a_crash_ends_no_run() {
+    let panic_with = |message: &str| {
+        format!(
+            "\nfailures:\n\n---- a::q stdout ----\nthread 'a::q' panicked at src/a.rs:3:5:\n{message}\n\n\n\
+             failures:\n    a::q\n\n\
+             test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n"
+        )
+    };
+    let crash = "\nthread 'a::deep' has overflowed its stack\n\
+                 fatal runtime error: stack overflow, aborting\n\
+                 error: test failed, to rerun pass `-p ryn-convert --lib`\n";
+    let forms = [
+        (
+            "T2: white space and carriage returns after FAILED",
+            format!("{RUN_START}test a::q ... FAILED\r    \r\ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "T3: a space after FAILED",
+            format!("{RUN_START}test a::q ... FAILED \ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "T4: a tab after FAILED",
+            format!("{RUN_START}test a::q ... FAILED\t\ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "T6: a part of a child before the line",
+            format!("{RUN_START}test xyztest a::q ... FAILED\ntest a::c ... ok\n{FAILED_END}"),
+        ),
+        (
+            "T7: a lost line, and a line FAILED in a panic message",
+            format!(
+                "{RUN_START}progress 50%test a::q ... FAILED\ntest a::c ... ok\n{}",
+                panic_with("the log:\ntest a::z ... FAILED")
+            ),
+        ),
+        (
+            "T8: a lost line, and a line FAILED of a child",
+            format!(
+                "{RUN_START}progress 50%test a::q ... FAILED\ntest fixture::x ... FAILED\n\
+                 test a::c ... ok\n{FAILED_END}"
+            ),
+        ),
+        (
+            "T13: a part after ignored, a lost ignored line, and a line FAILED in a panic message",
+            "     Running unittests src/lib.rs (target/debug/deps/ryn_convert-0123abcd)\n\n\
+             running 3 tests\ntest a::first ... ok\nprogress 50%test a::i ... ignored\n\
+             test a::q ... ignored, xFAILED\n\nfailures:\n\n---- a::q stdout ----\n\
+             thread 'a::q' panicked at src/a.rs:3:5:\ntest a::z ... FAILED\n\n\nfailures:\n    a::q\n\n\
+             test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out\n"
+                .to_owned(),
+        ),
+        (
+            "T15: a whole result line of a child, then a crash",
+            format!(
+                "{RUN_START}test a::c ... ok\ntest a::q ... ok\n\n\
+                 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n{crash}"
+            ),
+        ),
+    ];
+    for (form, log) in &forms {
+        assert!(
+            !failed_tests(log).contains(&"ryn_convert a::q".to_owned()),
+            "{form}: {:?}",
+            failed_tests(log)
+        );
+        assert!(ended_binaries(log).is_empty(), "{form}");
+    }
 }
 
 #[test]
