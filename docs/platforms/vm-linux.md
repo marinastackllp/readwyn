@@ -126,11 +126,11 @@ A Windows seat is a Windows VM of the pool `readwyn-windows` (`docs/platforms/vm
 
 ### How a stranger stays a stranger
 
-`strangers agent` starts each stranger as its own `claude -p` process (`claude_args` of `tools/linux-driver/src/strangers.rs`), not with the Agent tool of a session. `claude_args`, `agent_definition`, and `desk` give the parts that keep everything about Readwyn out of its context: the empty folder outside the repository (`STRANGERS_DESK`), the agent with only the tools `mcp__computer__*` and `omitClaudeMd`, no settings of the user, no auto-memory, no `CLAUDE.md` or `AGENTS.md`, and only the MCP server `computer`.
+`strangers agent` starts each stranger as its own `claude -p` process (`claude_args` of `tools/linux-driver/src/strangers.rs`), not with the Agent tool of a session. `claude_args`, `agent_definition`, and `desk` give the parts that keep everything about Readwyn out of its context.
 
 Before each round, run the probe `tools/linux-driver/strangers/probe.md` with `strangers agent` and read its answer: it must name no instruction or memory of the repository, and know nothing about Readwyn but its name.
 
-The doc comments of `tools/linux-driver/src/strangers.rs` hold these traps: a black screen of a seat (`wake`, `DARK`, `round`), the Incus API that drops calls of `seat` and `free` (`again`), the memory of a seat and of the server (`STRANGERS_MEMORY`), a screenshot cut short (`complete_png`), the lease of a stranger (`agent_of_seat`), and a process without the flags (`claude_args`). `HOLD`, `PAUSE`, `press`, and `typing` of `tools/linux-driver/src/strangers/input.rs` hold the trap of typed capitals.
+The doc comments of `tools/linux-driver/src/strangers.rs` hold these traps: a black screen of a seat (`wake`, `DARK`, `round`), the Incus API that drops calls of `seat` and `free` (`again`), the memory of a seat and of the server (`STRANGERS_MEMORY`), a screenshot cut short (`complete_png`), the lease of a stranger (`agent_of_seat`), and a process without the flags (`claude_args`).
 
 - Trap: a session does not find a new agent type if its folder `.claude/agents/` did not exist at its start. The Agent tool lists only the agent types of the start.
 - Trap: a probe that asks a model to quote its system prompt word for word ends with an error of the safeguards (`reasoning_extraction`). The probe asks for a summary of each instruction, section by section, and a list of the background information.
