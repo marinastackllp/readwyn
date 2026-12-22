@@ -689,21 +689,6 @@ impl Cache {
         &self.path
     }
 
-    /// Deletes all cached data. The caller then replays the log.
-    pub fn clear(&mut self) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        let tables: Vec<String> = {
-            let mut stmt = tx.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
-            stmt.query_map([], |r| r.get(0))?
-                .collect::<Result<_, _>>()?
-        };
-        for table in tables {
-            tx.execute(&format!("DELETE FROM {table}"), [])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     /// The last applied sequence number of the log. 0 if the cache applied no record.
     pub fn applied(&self) -> Result<u64, StoreError> {
         // The column holds the 64 bits of the `u64` (see `Cache::apply`), so the cast is
@@ -739,6 +724,18 @@ impl Cache {
         self.begin_write()?.apply(records, marks)
     }
 
+    /// Replaces all cached data with `records` and `marks` ([`Cache::apply`]), in one
+    /// transaction: if it fails, the cache is as before.
+    pub fn replace(
+        &mut self,
+        records: &[LogRecord],
+        marks: &[(String, u64)],
+    ) -> Result<(), StoreError> {
+        let write = self.begin_write()?;
+        write.clear()?;
+        write.apply(records, marks)
+    }
+
     /// Begins a write of the cache and takes the write lock of SQLite at once (`BEGIN
     /// IMMEDIATE`). A cache that another connection locks, or whose files do not open for a
     /// write, fails here. [`crate::Store::append`] calls it before the records go to the
@@ -765,6 +762,21 @@ pub struct CacheWrite<'a> {
 }
 
 impl CacheWrite<'_> {
+    /// Deletes all cached data in this write.
+    fn clear(&self) -> Result<(), StoreError> {
+        let tables: Vec<String> = {
+            let mut stmt = self
+                .tx
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
+            stmt.query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?
+        };
+        for table in tables {
+            self.tx.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        Ok(())
+    }
+
     /// Applies records as [`Cache::apply`] does, in this write, and commits it.
     pub fn apply(self, records: &[LogRecord], marks: &[(String, u64)]) -> Result<(), StoreError> {
         let tx = self.tx;

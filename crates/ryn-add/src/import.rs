@@ -500,7 +500,7 @@ impl dyn AddHost + '_ {
                 // The highest book ID survives compaction: a library whose books were
                 // all removed and compacted had books, and its IDs stay used.
                 let highest =
-                    self.with_store(id, |store| store.cache().max_book_id().map_err(store_error))?;
+                    self.with_store(id, |store| store.highest_book_id().map_err(store_error))?;
                 Ok((info, highest))
             }
         }

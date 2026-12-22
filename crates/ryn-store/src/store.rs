@@ -51,6 +51,14 @@ pub struct Store {
     /// True if a cache apply failed, or if records of a failed append may be in the log. The
     /// next append first applies from the log the records that the cache does not hold.
     cache_behind: bool,
+    /// True from the start of a rebuild of the cache until it succeeds. The cache of a failed
+    /// rebuild is whole, but it may not be the cache of this log, for example of a log that a
+    /// compaction wrote. The next step that needs the log in the cache rebuilds it first.
+    rebuild_due: bool,
+    /// The commit of a compaction of this store that renamed its segments and then failed.
+    /// The next compaction ends it first: the commit file of that one takes the place of its
+    /// list of blobs.
+    unfinished_compaction: Option<Commit>,
     /// The time of a compaction that finished: one that [`Store::compact_with`] did, or one
     /// whose process stopped after the commit point and that the open finished
     /// ([`finish_compaction`]). The core records it as the time of the compaction.
@@ -221,7 +229,9 @@ impl Store {
             labels_version: version,
             changes: Changes::default(),
             cache_behind: false,
-            finished_compaction: finished.as_ref().map(|commit| commit.at),
+            rebuild_due: false,
+            unfinished_compaction: None,
+            finished_compaction: None,
             reserved_book_id: 0,
             #[cfg(test)]
             fail_next_apply: false,
@@ -231,10 +241,7 @@ impl Store {
         store.catch_up_listed(&listing.paths)?;
         drop(listing);
         if let Some(commit) = finished {
-            // The blobs of the compaction go after the rebuild: the cache then knows each
-            // blob that a book that stays names.
-            let unread = store.rebuild()?;
-            store.delete_purged_blobs(&commit.blobs, &unread)?;
+            store.rebuild_after_compaction(commit)?;
         }
         // The writer reads only the end of the newest segment. If the cache applied a
         // higher number, the log was restored under a newer cache, or an older segment
@@ -252,12 +259,6 @@ impl Store {
             // A log that is gone is no log to rebuild from: the folder of the library went away
             // while it opened (a disk that left). The open fails, and the cache keeps what it
             // knows (`docs/storage.md`, "A folder that is gone").
-            if !log_root.is_dir() {
-                return Err(StoreError::io(
-                    &log_root,
-                    std::io::Error::from(std::io::ErrorKind::NotFound),
-                ));
-            }
             store.rebuild_cache()?;
         }
         // A log folder that is gone reads as an empty log. If the folder of the library went
@@ -342,9 +343,8 @@ impl Store {
     /// ([`Store::reserve_book_ids`]). An error if the library used the largest book ID that
     /// the cache can hold ([`MAX_BOOK_ID`]): the next ID would wrap and take the place of
     /// another book (`docs/security.md`).
-    pub fn next_book_id(&self) -> Result<BookId, StoreError> {
-        self.cache
-            .max_book_id()?
+    pub fn next_book_id(&mut self) -> Result<BookId, StoreError> {
+        self.highest_book_id()?
             .max(self.reserved_book_id)
             .checked_add(1)
             .filter(|&id| id <= MAX_BOOK_ID)
@@ -355,6 +355,14 @@ impl Store {
                     "the library used the largest book ID ({MAX_BOOK_ID})"
                 ))
             })
+    }
+
+    /// The highest book ID that the library ever used ([`Cache::max_book_id`]). If the cache
+    /// does not hold what the log holds, it takes the log first: else a new book could take
+    /// the ID of a book that only the log holds, and replace that book.
+    pub fn highest_book_id(&mut self) -> Result<u64, StoreError> {
+        self.catch_up_if_behind()?;
+        self.cache.max_book_id()
     }
 
     /// Keeps the book IDs up to `book` for books that come later with their own IDs: a
@@ -410,10 +418,7 @@ impl Store {
         }
         // Records that reached the log without the cache go to the cache first. If the cache
         // does not take them, the step fails while the log is as before.
-        if self.cache_behind {
-            self.catch_up()?;
-            self.cache_behind = false;
-        }
+        self.catch_up_if_behind()?;
         let ts = self.clock.now();
         // The write lock of the cache comes before the log: a cache that another program
         // holds or locks fails the step while the log is as before (`docs/storage.md`,
@@ -472,6 +477,18 @@ impl Store {
         Err(error)
     }
 
+    /// Makes the cache hold what the log holds, if an earlier step left it without a part of
+    /// the log or did not finish its rebuild.
+    fn catch_up_if_behind(&mut self) -> Result<(), StoreError> {
+        if self.rebuild_due {
+            self.rebuild_cache()?;
+        } else if self.cache_behind {
+            self.catch_up()?;
+        }
+        self.cache_behind = false;
+        Ok(())
+    }
+
     /// Applies every record that the cache has not applied, in the order of `seq`. The
     /// cache knows the length up to which it applied each segment, and reads only the
     /// records after it. If such a record has a number that the cache applied, or if a
@@ -479,8 +496,22 @@ impl Store {
     /// or a record that another program wrote): the store rebuilds the cache, so that it
     /// equals a rebuild from the log.
     fn catch_up(&mut self) -> Result<(), StoreError> {
-        let paths = plain_segments(&self.log_root())?;
+        let paths = self.segments()?;
         self.catch_up_listed(&paths)
+    }
+
+    /// The segments of the log ([`plain_segments`]). An error if the log folder is gone: it is
+    /// no log without records (`docs/storage.md`, "A folder that is gone").
+    fn segments(&self) -> Result<Vec<PathBuf>, StoreError> {
+        let log_root = self.log_root();
+        let paths = plain_segments(&log_root)?;
+        if paths.is_empty() && !log_root.is_dir() {
+            return Err(StoreError::io(
+                &log_root,
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            ));
+        }
+        Ok(paths)
     }
 
     /// [`Store::catch_up`] with the segments of a list of the log folder that the caller
@@ -544,14 +575,16 @@ impl Store {
         Ok(())
     }
 
-    /// Clears the cache and replays the whole log, in the order of `seq`. The next record
-    /// takes a number above the highest number of the log.
+    /// Replaces the cache with a replay of the whole log, in the order of `seq`. The next
+    /// record takes a number above the highest number of the log. If the rebuild fails, the
+    /// cache stays as it was, and the next change of the library rebuilds it first.
     pub fn rebuild_cache(&mut self) -> Result<(), StoreError> {
         self.rebuild().map(drop)
     }
 
     /// [`Store::rebuild_cache`] that gives the records of the log that this app cannot read.
     fn rebuild(&mut self) -> Result<Vec<UnreadRecord>, StoreError> {
+        self.rebuild_due = true;
         #[cfg(test)]
         if std::mem::take(&mut self.fail_next_rebuild) {
             return Err(StoreError::Invalid(
@@ -560,8 +593,7 @@ impl Store {
         }
         self.new_version(None);
         self.labels_version = self.version;
-        self.cache.clear()?;
-        let paths = plain_segments(&self.log_root())?;
+        let paths = self.segments()?;
         let read = read_segments(&paths, &[])?;
         let mut marks = Vec::with_capacity(read.len());
         let mut records = Vec::new();
@@ -573,13 +605,28 @@ impl Store {
             records.extend(segment.into_iter().filter(|r| numbers.insert(r.seq)));
         }
         records.sort_by_key(|r| r.seq);
-        self.cache.apply(&records, &marks)?;
+        self.cache.replace(&records, &marks)?;
         let applied = self.cache.applied()?;
         // A record that this app cannot read holds its number: the next record takes a
         // number above it too.
         let unread_seq = unread.iter().map(|u| u.seq).max().unwrap_or(0);
         self.writer.continue_after(applied.max(unread_seq))?;
+        self.rebuild_due = false;
         Ok(unread)
+    }
+
+    /// The end of a compaction after the renames of its commit: rebuilds the cache, then
+    /// deletes the blobs of the commit ([`Store::delete_purged_blobs`]). The cache then knows
+    /// each blob that a book that stays names. Gives the count of the blobs that it deleted.
+    fn rebuild_after_compaction(&mut self, commit: Commit) -> Result<u32, StoreError> {
+        let deleted = self
+            .rebuild()
+            .and_then(|unread| self.delete_purged_blobs(&commit.blobs, &unread));
+        match deleted {
+            Ok(_) => self.finished_compaction = Some(commit.at),
+            Err(_) => self.unfinished_compaction = Some(commit),
+        }
+        deleted
     }
 
     /// Deletes each blob of `blobs` (the blobs that only removed books used, as a
@@ -632,10 +679,15 @@ impl Store {
         if !progress(0) {
             return Ok(None);
         }
+        let mut report = CompactReport::default();
+        if let Some(commit) = self.unfinished_compaction.take() {
+            report.blobs_deleted = self.rebuild_after_compaction(commit)?;
+        }
+        self.catch_up_if_behind()?;
         let purge: HashSet<BookId> = self.cache.removed_books()?.into_iter().collect();
         if purge.is_empty() {
             progress(100);
-            return Ok(Some(CompactReport::default()));
+            return Ok(Some(report));
         }
         // Compaction deletes no blob through a linked blob folder. It refuses here, before
         // it changes anything: after the commit point it must finish (`docs/storage.md`).
@@ -643,7 +695,7 @@ impl Store {
         self.writer.rotate();
         // Reading the log is the first half of the work, writing the new segments the
         // second; the commit and the new cache follow.
-        let paths = plain_segments(&self.log_root())?;
+        let paths = self.segments()?;
         let steps = paths.len().max(1) * 2;
         let percent = |step: usize| (step * 90 / steps) as u8;
         let mut segments = Vec::with_capacity(paths.len());
@@ -681,10 +733,7 @@ impl Store {
             .filter(|b| !purge.contains(b))
             .max();
         let keep_removed = purge.iter().copied().max().filter(|&b| Some(b) > max_kept);
-        let mut report = CompactReport {
-            books_purged: u32::try_from(purge.len()).unwrap_or(u32::MAX),
-            ..CompactReport::default()
-        };
+        report.books_purged = u32::try_from(purge.len()).unwrap_or(u32::MAX);
         // Each rewritten segment goes to a temporary file first. A stop deletes them.
         let mut rewritten = Vec::new();
         for (index, segment) in segments.iter().enumerate() {
@@ -742,16 +791,12 @@ impl Store {
             report.segments_rewritten += 1;
         }
         progress(95);
-        // The blobs go after the rebuild, with the check of an open that finishes a
-        // compaction ([`Store::delete_purged_blobs`]).
-        let unread = self.rebuild()?;
-        report.blobs_deleted = self.delete_purged_blobs(&commit.blobs, &unread)?;
         // The commit file stays until the caller recorded the time of the compaction
         // ([`Store::end_compaction`]). If the record fails, the next open finds the commit
         // file, has nothing left to do, and gives the time again (`docs/storage.md`,
         // "Compaction"). The caller records the same time: the time of the commit
         // ([`Store::take_finished_compaction`]).
-        self.finished_compaction = Some(commit.at);
+        report.blobs_deleted += self.rebuild_after_compaction(commit)?;
         progress(100);
         Ok(Some(report))
     }
@@ -946,6 +991,11 @@ mod changes_tests;
 #[cfg(test)]
 #[path = "store_cache_refuses_write_tests.rs"]
 mod cache_refuses_write_tests;
+
+/// A rebuild of the cache that fails keeps the cache and the IDs of its books.
+#[cfg(test)]
+#[path = "store_failed_rebuild_tests.rs"]
+mod failed_rebuild_tests;
 
 /// A step that a test runs in the middle of [`Store::open`], after the open of the cache:
 /// for example, the folder of the library goes away.
