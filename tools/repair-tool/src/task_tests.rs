@@ -72,7 +72,10 @@ fn each_task_asks_for_the_faults_outside_the_task_and_for_the_proof_of_a_group()
         for words in [
             "## Other faults",
             "under the heading \"Other faults\"",
+            "- **Repair**: the fault can lose or change the data of a user",
             "\"data loss\" first",
+            "- **Later**: each other fault",
+            "No repair starts for it",
             "The orchestrator records each one as a finding",
             "other findings of the same cause (a group)",
         ] {
