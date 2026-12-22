@@ -1644,3 +1644,271 @@ fn old_data_runs_once_for_each_saved_home_of_the_system() {
     assert_eq!(run_count(&ids, tree.path(), "linux"), 2);
     assert_eq!(run_count(&ids[..1], tree.path(), "macos"), 1);
 }
+
+/// A history of `main` with 6 landings after its first commit, in a new folder: the folder,
+/// the repository (its `origin/main` is `main`), and the 6 landings, oldest first.
+fn six_landings() -> (tempfile::TempDir, PathBuf, Vec<String>) {
+    let mut history = History::with_first_commit();
+    add_commits(&mut history, 6, 0);
+    let dir = tempfile::tempdir().expect("temp");
+    let repo = history.write(dir.path());
+    crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", "main"]).expect("ref");
+    let list = crate::detect::git(&repo, &["rev-list", "--first-parent", "--reverse", "main"])
+        .expect("list");
+    let landings = list.lines().skip(1).map(str::to_owned).collect();
+    (dir, repo, landings)
+}
+
+/// A state folder whose findings `ids` of the detector `detector` (`(system, name, kind)`)
+/// are landed with the commit `landing`.
+fn landed_state(detector: &str, ids: &[(&str, &str, Kind)], landing: &str) -> tempfile::TempDir {
+    let seen = ids
+        .iter()
+        .map(|(system, name, kind)| match kind {
+            Kind::NotRun => Observation::not_run(detector, system, name, "x", &Why::machine("x")),
+            kind => Observation::new(detector, *kind, system, name, "x"),
+        })
+        .collect();
+    let (dir, store) = store_with(seen);
+    for (system, name, kind) in ids {
+        let id = crate::finding::id_of(detector, name, system, *kind);
+        store
+            .start(&id, &format!("repair/{id}"), "t")
+            .expect("start");
+        store
+            .landed(&id, landing, "t", &|_| Ok(crate::store::Changes::default()))
+            .expect("landed");
+    }
+    dir
+}
+
+/// The findings of the windows of `land-check`, with their system and kind.
+const LAND_CHECK_WINDOWS: [(&str, &str, Kind); 3] = [
+    ("macos", "macos-check", Kind::NotRun),
+    ("macos", "vm-does-not-answer", Kind::NotRun),
+    ("linux", "journey-check", Kind::NotRun),
+];
+
+/// `land_check` on the 6 landings of [`six_landings`], with a stand-in `tools/land` that
+/// prints, for each landing whose index `unchecked` holds, a landing whose macOS VM did not
+/// answer and whose journey did not run. The findings of [`LAND_CHECK_WINDOWS`] are landed
+/// with the landing of the index `landing`, or have no record with `None`.
+fn land_check_after(unchecked: &[usize], landing: Option<usize>) -> Outcome {
+    let (_dir, repo, landings) = six_landings();
+    let reason = "macos not-checked 600 s (the macOS VM did not answer: it passed its time limit)";
+    let mut output = String::new();
+    let mut notes = String::new();
+    for (index, commit) in landings.iter().enumerate().rev() {
+        let short = &commit[..10];
+        if unchecked.contains(&index) {
+            output.push_str(&format!(
+                "{short} landed (macOS not checked) (journey not checked)  Land x\n"
+            ));
+            notes.push_str(&format!(
+                "macOS not checked: {short}  Land x  t: {reason}\n"
+            ));
+            notes.push_str(&format!(
+                "journey not checked: {short}  Land x  t: journey not-checked 600 s\n"
+            ));
+        } else {
+            output.push_str(&format!("{short} landed  Land x\n"));
+        }
+    }
+    std::fs::create_dir_all(repo.join("tools")).expect("tools");
+    ryn_test_rules::script::write(
+        &repo.join("tools/land"),
+        &format!("#!/bin/sh\ncat <<'END'\n{output}{notes}END\n"),
+    );
+    let state = match landing {
+        Some(index) => landed_state("land-check", &LAND_CHECK_WINDOWS, &landings[index]),
+        None => tempfile::tempdir().expect("temp"),
+    };
+    std::fs::create_dir_all(state.path().join("logs")).expect("logs");
+    let mut context = context(state.path());
+    context.tree = repo;
+    land_check(&context)
+}
+
+/// The ids of the findings of `outcome`, and the names of the passes of `detector`.
+fn found_and_passed(outcome: &Outcome, detector: &str) -> (Vec<String>, Vec<String>) {
+    let found = outcome.found.iter().map(Observation::id).collect();
+    let passed = outcome
+        .passed
+        .iter()
+        .filter(|p| p.detector == detector)
+        .flat_map(|p| match &p.names {
+            crate::store::Names::These(names) => names.clone(),
+            crate::store::Names::All => vec!["all".into()],
+            crate::store::Names::Except(names) => vec![format!("all but {names:?}")],
+        })
+        .collect();
+    (found, passed)
+}
+
+const WINDOW_IDS: [&str; 3] = [
+    "land-check-vm-does-not-answer-macos-not-run",
+    "land-check-macos-check-macos-not-run",
+    "land-check-journey-check-linux-not-run",
+];
+
+/// The fault `owner-repair-detectors-with-a-window-count-landings-before-the-fix-any`: the
+/// landings before the landing of a repair stayed in the window of 20, so the next run found
+/// the fault again although the fix held, and the repair failed.
+#[test]
+fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
+    // Without a landed finding, the 3 newest landings give the 3 findings.
+    let (found, _) = found_and_passed(&land_check_after(&[3, 4, 5], None), "land-check");
+    assert_eq!(found, WINDOW_IDS, "no landing");
+    // The fix landed as the newest landing: no landing after it yet, so no verdict.
+    let outcome = land_check_after(&[3, 4, 5], Some(5));
+    let (found, passed) = found_and_passed(&outcome, "land-check");
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(passed, ["all"], "only the faults of the records pass");
+    let no_verdict: Vec<&String> = outcome
+        .lines
+        .iter()
+        .filter(|l| l.contains("no verdict"))
+        .collect();
+    assert_eq!(no_verdict.len(), 3, "{:?}", outcome.lines);
+    // Two good landings after the fix: each window passes.
+    let (found, passed) = found_and_passed(&land_check_after(&[1, 2, 3], Some(3)), "land-check");
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(
+        passed,
+        ["all", "vm-does-not-answer", "macos-check", "journey-check"]
+    );
+    // The fault came back after the fix: 3 landings after it give the 3 findings again.
+    let outcome = land_check_after(&[0, 1, 3, 4, 5], Some(2));
+    let (found, passed) = found_and_passed(&outcome, "land-check");
+    assert_eq!(found, WINDOW_IDS);
+    assert_eq!(passed, ["all"]);
+    let macos = &outcome.found[1].output;
+    assert!(
+        macos[0].starts_with("3 of the landings after "),
+        "{macos:?}"
+    );
+    assert_eq!(macos.len(), 4, "the 3 landings after the fix: {macos:?}");
+}
+
+/// The record of the runs of [`land_check_counts_only_the_landings_after_the_landing_of_a_finding`]:
+/// a landed repair stays landed while no landing came after it, is confirmed after a good
+/// landing, and stays confirmed in the next run, whose window of 20 still holds the old
+/// landings.
+#[test]
+fn a_landed_repair_of_land_check_fails_only_if_its_fault_comes_back_after_the_landing() {
+    let (_dir, repo, landings) = six_landings();
+    let id = "land-check-macos-check-macos-not-run";
+    let state = landed_state("land-check", &LAND_CHECK_WINDOWS[..1], &landings[3]);
+    let store = crate::store::Store::open(state.path()).expect("store");
+    let record = |unchecked: &[usize], newest: usize| {
+        // The landings up to `newest` are on `main`.
+        let mut history = String::new();
+        for (index, commit) in landings.iter().enumerate().take(newest + 1).rev() {
+            let short = &commit[..10];
+            let mark = if unchecked.contains(&index) {
+                " (macOS not checked)"
+            } else {
+                ""
+            };
+            history.push_str(&format!("{short} landed{mark}  Land x\n"));
+        }
+        for index in unchecked.iter().filter(|i| **i <= newest) {
+            let short = &landings[*index][..10];
+            history.push_str(&format!("macOS not checked: {short}  Land x  t: macos x\n"));
+        }
+        std::fs::create_dir_all(repo.join("tools")).expect("tools");
+        ryn_test_rules::script::write(
+            &repo.join("tools/land"),
+            &format!("#!/bin/sh\ncat <<'END'\n{history}END\n"),
+        );
+        std::fs::create_dir_all(state.path().join("logs")).expect("logs");
+        let mut context = context(state.path());
+        context.tree = repo.clone();
+        let outcome = land_check(&context);
+        let run = crate::store::Run {
+            main: landings[newest].clone(),
+            now: format!("t{newest}"),
+            found: outcome.found,
+            passed: outcome.passed,
+        };
+        store
+            .record(&run, &|landing, main| {
+                crate::detect::git(&repo, &["merge-base", "--is-ancestor", landing, main]).is_ok()
+            })
+            .expect("record")
+    };
+    use crate::finding::State;
+    // The fix is the newest landing: no verdict.
+    let tally = record(&[0, 1, 2], 3);
+    assert!(tally.failed_repairs.is_empty(), "{tally:?}");
+    assert_eq!(state_of(&store, id), State::Landed);
+    // A good landing after the fix: confirmed.
+    let tally = record(&[0, 1, 2], 4);
+    assert_eq!(tally.confirmed, [id], "{tally:?}");
+    // The next run: the window of 20 still holds the 3 old landings, and the finding stays
+    // confirmed.
+    let tally = record(&[0, 1, 2], 5);
+    assert!(tally.again.is_empty(), "{tally:?}");
+    assert_eq!(state_of(&store, id), State::Confirmed);
+}
+
+/// The log of the landings with a line for each `(landing, branch, failed test)`, at the
+/// landing of that index of [`six_landings`] as its checked merge.
+fn landings_log(landings: &[String], lines: &[(usize, &str, &str)]) -> String {
+    lines
+        .iter()
+        .map(|(index, branch, test)| {
+            let (result, tests) = if test.is_empty() {
+                ("pass", "-")
+            } else {
+                ("fail", *test)
+            };
+            format!(
+                "2026-12-17T1{index}:00:00Z\t{branch}\t{}\t{result}\tnextest\t{tests}\tpass\n",
+                landings[*index]
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn landings_counts_only_the_lines_after_the_landing_of_a_finding() {
+    let (_dir, repo, commits) = six_landings();
+    let test = "ryn-a::checks t";
+    let id = "landings-ryn-a-checks-t-linux";
+    let run = |landing: Option<usize>, lines: &[(usize, &str, &str)]| {
+        let state = match landing {
+            Some(index) => landed_state(
+                "landings",
+                &[("linux", test, Kind::Unstable)],
+                &commits[index],
+            ),
+            None => tempfile::tempdir().expect("temp"),
+        };
+        std::fs::write(
+            state.path().join("landings.log"),
+            landings_log(&commits, lines),
+        )
+        .expect("log");
+        let mut context = context(state.path());
+        context.tree = repo.clone();
+        let outcome = landings(&context);
+        found_and_passed(&outcome, "landings")
+    };
+    let before = [(0, "sid/a", test), (1, "sid/b", test)];
+    // Without a landed finding, the test failed in the gates of 2 branches.
+    assert_eq!(run(None, &before).0, [id]);
+    // The fix landed after them, and no gate ran on it yet: no verdict.
+    let (found, passed) = run(Some(2), &before);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(passed, [format!("all but {:?}", [test])]);
+    // A gate passed after the fix: the test passes.
+    let after = [before[0], before[1], (3, "sid/c", "")];
+    let (found, passed) = run(Some(2), &after);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(passed, ["all but []"]);
+    // The test failed again in the gates of 2 branches after the fix.
+    let again = [before[0], before[1], (3, "sid/c", test), (4, "sid/d", test)];
+    let (found, _) = run(Some(2), &again);
+    assert_eq!(found, [id]);
+}
