@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): il libro è su più scaffali esclusivi { $shelves }; stato conservato: { $kept }
 importer-review-skipped = { $title } ({ $id }): la recensione di Goodreads supera { $size } MB ed è stata saltata
 importer-description-cut = { $title } ({ $id }): la descrizione supera { $size } MB ed è stata troncata
+importer-column-value-skipped = { $title } ({ $id }): il valore della colonna personalizzata { $column } è troppo grande ed è stato saltato
 importer-shelves-cut = { $title } ({ $id }): il libro è su { $count } scaffali di Goodreads e conserva i primi { $kept }
 importer-book-number-changed = { $title } ({ $id }): il numero in calibre è fuori dall’intervallo consentito, quindi il libro riceve il numero { $number }
 # The last warning of a book with more warnings than the report shows.

@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): 배타적 책장이 여러 개입니다({ $shelves }). { $kept }만 유지했습니다
 importer-review-skipped = { $title } ({ $id }): Goodreads 리뷰가 { $size } MB보다 커서 건너뛰었습니다
 importer-description-cut = { $title } ({ $id }): 설명이 { $size } MB보다 길어서 잘랐습니다
+importer-column-value-skipped = { $title } ({ $id }): 사용자 지정 열 { $column }의 값이 너무 커서 건너뛰었습니다
 importer-shelves-cut = { $title } ({ $id }): 이 책은 Goodreads 책장 { $count }개에 있으며, 처음 { $kept }개만 유지했습니다
 importer-book-number-changed = { $title } ({ $id }): calibre의 번호가 범위를 벗어나므로, 이 책에 { $number }번을 지정합니다
 # The last warning of a book with more warnings than the report shows.

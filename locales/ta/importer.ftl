@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): பல பிரத்தியேக அலமாரிகள் { $shelves }; { $kept } வைத்திருக்கப்பட்டது
 importer-review-skipped = { $title } ({ $id }): Goodreads மதிப்புரை { $size } MB-ஐ விடப் பெரியது, அதனால் தவிர்க்கப்பட்டது
 importer-description-cut = { $title } ({ $id }): விளக்கம் { $size } MB-ஐ விட நீளமானது, அதனால் வெட்டப்பட்டது
+importer-column-value-skipped = { $title } ({ $id }): { $column } தனிப்பயன் நெடுவரிசையின் மதிப்பு மிகப் பெரியது, அதனால் தவிர்க்கப்பட்டது
 importer-shelves-cut = { $title } ({ $id }): புத்தகம் { $count } Goodreads அலமாரிகளில் உள்ளது, முதல் { $kept } அலமாரிகளை மட்டும் வைத்திருக்கிறது
 importer-book-number-changed = { $title } ({ $id }): calibre-இல் உள்ள எண் வரம்புக்கு வெளியே உள்ளது, அதனால் புத்தகத்துக்கு { $number } என்ற எண் வழங்கப்படுகிறது
 # The last warning of a book with more warnings than the report shows.

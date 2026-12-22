@@ -230,10 +230,23 @@ enum ReadLine {
 }
 
 /// The longest line of a segment that the reader decodes, in bytes (`docs/security.md`,
-/// "Local storage"). The reader leaves out a longer line without reading it into memory.
+/// "Local storage"). The reader leaves out a longer line without reading it into memory,
+/// and the writer refuses it ([`SegmentWriter::append`]).
 /// The largest record of a real library (a book with a long description, a highlight with
 /// its context) has some hundred KB.
 pub const MAX_RECORD_BYTES: usize = 16 * 1024 * 1024;
+
+/// The room that [`fits_in_a_record`] keeps in a line for all but the event: the names of
+/// the fields, the numbers, the checksum, and the person (32 characters) have some 200 bytes.
+pub(crate) const EVENT_FRAME_BYTES: usize = 1024;
+
+/// True if [`SegmentWriter::append`] takes the record of `event` for its length. A caller
+/// that has one step of many values, each from a file of the user, leaves out the values
+/// that do not fit, and tells the user.
+pub fn fits_in_a_record(event: &Event) -> bool {
+    serde_json::to_string(event)
+        .is_ok_and(|text| text.len() <= MAX_RECORD_BYTES - EVENT_FRAME_BYTES)
+}
 
 /// The largest buffer of the read of one segment. A smaller segment takes a buffer of its
 /// own length: a log of 100,000 segments of one record each does not take and give back
@@ -1162,7 +1175,9 @@ impl SegmentWriter {
         Ok(())
     }
 
-    /// Appends the events and flushes them to disk before it returns.
+    /// Appends the events and flushes them to disk before it returns. It refuses all of them
+    /// before a write if the line of one is longer than [`MAX_RECORD_BYTES`]: the reader
+    /// would leave the line out.
     pub fn append(
         &mut self,
         ts: Timestamp,
@@ -1185,7 +1200,15 @@ impl SegmentWriter {
         for (offset, event) in events.iter().enumerate() {
             let seq = self.next_seq + offset as u64;
             let more = (events.len() - 1 - offset) as u64;
-            text.push_str(&encode_line_of_append(seq, ts, &self.person, event, more));
+            let line = encode_line_of_append(seq, ts, &self.person, event, more);
+            let len = line.len() - 1; // without the newline
+            if len > MAX_RECORD_BYTES {
+                return Err(StoreError::Invalid(format!(
+                    // Not UI text: an error of the storage, for developers.
+                    "a record has {len} bytes; a record has at most {MAX_RECORD_BYTES}"
+                )));
+            }
+            text.push_str(&line);
             records.push(LogRecord {
                 seq,
                 ts,

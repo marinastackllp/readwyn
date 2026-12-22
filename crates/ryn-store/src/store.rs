@@ -386,7 +386,8 @@ impl Store {
     /// and flush them, then apply them to the cache. The append is all or nothing: if it
     /// fails, the log and the cache are as before, or the error says that the change may have
     /// been saved and the cache holds what the log holds. The append refuses a record that
-    /// names a blob that is not stored.
+    /// names a blob that is not stored, and a record that is too long for the reader of the
+    /// log ([`log::MAX_RECORD_BYTES`]).
     pub fn append(&mut self, events: Vec<Event>) -> Result<Vec<LogRecord>, StoreError> {
         if events.is_empty() {
             return Ok(Vec::new());
@@ -1029,3 +1030,8 @@ mod folder_gone_while_open_tests;
 #[cfg(test)]
 #[path = "store_many_segments_tests.rs"]
 mod many_segments_tests;
+
+/// A record that the reader of the log would leave out: the append refuses it.
+#[cfg(test)]
+#[path = "store_records_over_the_limit_tests.rs"]
+mod records_over_the_limit_tests;

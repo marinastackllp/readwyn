@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title }（{ $id }）：位于多个互斥书架 { $shelves }；已保留 { $kept }
 importer-review-skipped = { $title }（{ $id }）：Goodreads 书评大于 { $size } MB，已跳过
 importer-description-cut = { $title }（{ $id }）：简介超过 { $size } MB，已截断
+importer-column-value-skipped = { $title }（{ $id }）：自定义列 { $column } 的值过大，已跳过
 importer-shelves-cut = { $title }（{ $id }）：这本书位于 { $count } 个 Goodreads 书架上，仅保留前 { $kept } 个
 importer-book-number-changed = { $title }（{ $id }）：calibre 中的编号超出范围，因此这本书获得编号 { $number }
 # The last warning of a book with more warnings than the report shows.

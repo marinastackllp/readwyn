@@ -68,7 +68,7 @@ The library grid, the lists, and the book screen draw a cover thumbnail, not the
 - The app writes a record for a frequent value, for example reading progress, only if the value changed.
 - The log (`crates/ryn-store/src/log.rs`) and the store (`crates/ryn-store/src/store.rs`) read only regular segment files in `log/`. They skip symbolic links, named pipes, device files, and folders. A folder `log` that is a symbolic link is an error for the library.
 - Two names of one file (hard links) are one segment: the list keeps the first name in write order. The writer still names a new segment after every name.
-- The reader skips a UTF-8 byte order mark at the start of a segment. It leaves out a line over `MAX_RECORD_BYTES` (`docs/security.md`, "Local storage"). Of the records of one segment with the same `seq`, it keeps only the first: the cache applies only that one.
+- The reader skips a UTF-8 byte order mark at the start of a segment. It leaves out a line over `MAX_RECORD_BYTES` (`docs/security.md`, "Local storage"), and the writer refuses an append with such a line. Of the records of one segment with the same `seq`, it keeps only the first: the cache applies only that one.
 - A list or a map of a record nested deeper than `MAX_EVENT_DEPTH` reads as `null` (`crates/ryn-store/src/event.rs`).
 
 ### Reading devices

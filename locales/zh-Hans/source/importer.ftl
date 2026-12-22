@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): several exclusive shelves { $shelves }; kept { $kept }
 importer-review-skipped = { $title } ({ $id }): the Goodreads review is larger than { $size } MB and was skipped
 importer-description-cut = { $title } ({ $id }): the description is longer than { $size } MB and was cut
+importer-column-value-skipped = { $title } ({ $id }): the value of the custom column { $column } is too large and was skipped
 importer-shelves-cut = { $title } ({ $id }): the book is on { $count } Goodreads shelves and keeps the first { $kept }
 importer-book-number-changed = { $title } ({ $id }): the number in calibre is out of range, so the book gets the number { $number }
 # The last warning of a book with more warnings than the report shows.

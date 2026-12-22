@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title }（{ $id }）：読書ステータスを表す本棚が複数あります（{ $shelves }）。{ $kept }を残しました
 importer-review-skipped = { $title }（{ $id }）：Goodreadsのレビューが{ $size } MBより大きいため、スキップしました
 importer-description-cut = { $title }（{ $id }）：説明が{ $size } MBより長いため、切り詰めました
+importer-column-value-skipped = { $title }（{ $id }）：カスタム列{ $column }の値が大きすぎるため、スキップしました
 importer-shelves-cut = { $title }（{ $id }）：この本は{ $count }個のGoodreadsの本棚にあります。最初の{ $kept }個を残しました
 importer-book-number-changed = { $title }（{ $id }）：calibreでの番号が範囲外のため、この本には番号{ $number }を付けました
 # The last warning of a book with more warnings than the report shows.

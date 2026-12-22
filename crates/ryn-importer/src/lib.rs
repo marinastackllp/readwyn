@@ -2042,6 +2042,24 @@ impl CalibreLibrary {
                 rating: rating.filter(|_| outcome == ReadOutcome::Finished),
             });
         }
+        // One append holds the whole book, and it refuses a record that is too long for the log.
+        events.retain(|event| {
+            let Event::ExtraSet { key, .. } = event else {
+                return true;
+            };
+            let fits = ryn_store::log::fits_in_a_record(event);
+            if !fits {
+                warnings.push(|| {
+                    text!(
+                        "importer-column-value-skipped",
+                        title = title,
+                        id = row.id,
+                        column = warning_name(key)
+                    )
+                });
+            }
+            fits
+        });
         warnings.finish(title, id);
         // Keep the record order stable across runs.
         events[1..].sort_by_key(event_rank);
@@ -2179,3 +2197,7 @@ mod bounded_warnings_and_shared_files_tests;
 #[cfg(test)]
 #[path = "lib_generated_columns_tests.rs"]
 mod generated_columns_tests;
+
+#[cfg(test)]
+#[path = "lib_values_over_a_record_tests.rs"]
+mod values_over_a_record_tests;
