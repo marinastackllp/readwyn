@@ -383,7 +383,7 @@ impl LibraryWindow {
             .gap(px(GAP));
         if let Some(stats) = self.state.stats.stats.clone() {
             let viewport = f32::from(window.viewport_size().width);
-            let width = viewport - crate::window::sidebar_width(viewport) - 1. - 2. * BODY_X;
+            let width = viewport - crate::window::sidebar_width(viewport) - 2. * BODY_X;
             // Each section is a child of the page: `reveal` scrolls to it by its place.
             let nav = self.render_stats_nav(t, &stats, (&arrows, &range_focus), window, cx);
             body = body
@@ -720,7 +720,8 @@ impl LibraryWindow {
             .child(ui::h3(t, ryn_text::text!("stats-screen-books-finished")));
         let inner = width - 2. * PANE_X - 2.;
         let columns = (((inner + TILE_GAP_X) / (TILE_MIN + TILE_GAP_X)).floor() as usize).max(1);
-        let tile = ((inner - TILE_GAP_X * (columns - 1) as f32) / columns as f32).floor();
+        // The tiles fill the row: a width in whole pixels left up to 6 px at its end.
+        let tile = (inner - TILE_GAP_X * (columns - 1) as f32) / columns as f32;
         let shown = view::finished_shown(stats, columns);
         let more = view::all_finished(stats, columns);
         if stats.finished.is_empty() {
@@ -838,6 +839,7 @@ impl LibraryWindow {
                 let title: SharedString = book.row.title.clone().into();
                 let tip = title.clone();
                 let mut tile_div = div()
+                    .debug_selector(move || format!("stats-tile {i}"))
                     .id(SharedString::from(format!(
                         "stats-book-{}-{}",
                         book.library, id

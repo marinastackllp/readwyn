@@ -214,10 +214,10 @@ fn the_selection_toolbar_is_as_wide_as_its_parts() {
     // 10 + 124 + 9 + (50 + 22) + 4 × 28 + 6 × 4.
     assert_eq!(selection_width(false, true, 50.0), 351.0);
     assert_eq!(selection_width(false, false, 50.0), 351.0 - 32.0);
-    // Private reading: the text with 6 px at each side, the rule, and three buttons.
+    // Private reading: the text with 7 px before it, the rule, and three buttons.
     assert_eq!(
         selection_width(true, false, 100.0),
-        10.0 + 112.0 + 9.0 + 84.0 + 16.0
+        10.0 + 107.0 + 9.0 + 84.0 + 16.0
     );
     // The highlight popover: the dots, the rule, "Add note", Copy, and the trash.
     assert_eq!(

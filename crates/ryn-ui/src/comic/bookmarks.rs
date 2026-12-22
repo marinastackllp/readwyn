@@ -32,6 +32,8 @@ use crate::reader::bookmarks::{date_text, mark_button, no_bookmarks, page_ribbon
 use crate::reader::contents::side_panel;
 use crate::ui::{Kind, Size};
 
+/// The width of the list (`.side-panel`). The panel of the reader is wider.
+pub const PANEL_WIDTH: f32 = 320.0;
 /// The box of the picture of a page in a row of the list (`.th`). A page of 2:3 fills it.
 const THUMB_WIDTH: f32 = 44.0;
 const THUMB_HEIGHT: f32 = 66.0;
@@ -219,6 +221,7 @@ impl ComicView {
             side_panel(
                 t,
                 "comic-bookmark-panel",
+                PANEL_WIDTH,
                 ryn_text::text!("comic-bookmarks-title"),
                 None,
                 head,
@@ -228,6 +231,7 @@ impl ComicView {
             side_panel(
                 t,
                 "comic-bookmark-panel",
+                PANEL_WIDTH,
                 ryn_text::text!("comic-bookmarks-title"),
                 None,
                 head,

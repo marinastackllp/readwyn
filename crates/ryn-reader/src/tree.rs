@@ -87,8 +87,8 @@ const BLOCK_TAGS: [&str; 37] = [
 const TABLE_PARTS: [&str; 5] = ["tr", "td", "th", "thead", "tbody"];
 
 /// The size of the text of a footnote that the reader prints, relative to the text of its
-/// chapter: 14.5 px to 18.5 px (`ReaderFootnoteEnd.dc.html`).
-const NOTE_SCALE: f32 = 14.5 / 18.5;
+/// chapter: 14.5 px to 19 px (`ReaderFootnoteEnd.dc.html`).
+const NOTE_SCALE: f32 = 14.5 / 19.0;
 
 /// The room of the label of a printed footnote, in ems of the text of the chapter: the label
 /// is at least 14 px wide, and 10 px come after it (`ReaderFootnoteEnd.dc.html`).

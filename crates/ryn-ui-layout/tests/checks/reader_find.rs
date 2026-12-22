@@ -455,3 +455,15 @@ fn the_keys_right_after_the_shortcut_of_find_reach_its_field() {
         "a key of the text turned the page"
     );
 }
+
+/// "Stay here" stands 12 px after "Back to p. …", the gap of the footer line
+/// (`ReaderFind.dc.html`, `.rfoot .ln`).
+#[test]
+fn stay_here_stands_12_px_after_back() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out(&mut cx);
+    kept_place(vcx, &view);
+    let back = bounds(vcx, "reader-back");
+    let stay = bounds(vcx, "reader-stay");
+    assert_eq!(f(stay.left()) - f(back.right()), 12., "{back:?} {stay:?}");
+}

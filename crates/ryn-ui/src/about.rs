@@ -17,6 +17,11 @@ pub const ABOUT_CONTEXT: &str = "AboutWindow";
 
 pub const WIDTH: f32 = 380.0;
 const HEIGHT: f32 = 408.0;
+/// The width of the tile of the app icon (`.appicon`).
+const ICON_TILE: f32 = 112.0;
+/// The width of the whole picture of the icon. The PNG has the margin and the shadow of a
+/// macOS icon: its tile is 206 px of its 256 px.
+const ICON: f32 = ICON_TILE * 256.0 / 206.0;
 /// The line under the name: "for the Mac", "for Windows", or "for Linux"
 /// (`LinuxAbout.dc.html`). `system` is the value of `$system`: "mac", "windows", or "linux".
 pub fn tagline(system: &str) -> String {
@@ -158,9 +163,8 @@ impl Render for AboutWindow {
                     .pt(px(4.))
                     .px(px(32.))
                     .pb(px(28.))
-                    // The icon PNG has the margin and the shadow of a macOS icon: 128 px
-                    // draws the tile 112 px wide.
-                    .child(img(icon).size(px(128.)).my(px(-8.)))
+                    // The margin of the picture takes no room.
+                    .child(img(icon).size(px(ICON)).my(px((ICON_TILE - ICON) / 2.)))
                     .child(
                         div()
                             .mt(px(8.))
@@ -210,8 +214,10 @@ impl Render for AboutWindow {
     }
 }
 
-/// `CFBundleShortVersionString` and `CFBundleVersion` of the bundle of the app. `None` outside
-/// a bundle and on Linux.
+/// The version and the build of the app: `CFBundleShortVersionString` and `CFBundleVersion`
+/// of the bundle of macOS, `None` outside a bundle. Linux and Windows have no bundle: the
+/// tools of their packages give the build as `READWYN_BUILD` (`<year>.<month>`) at the
+/// compilation, and a build without it has none.
 pub fn bundle_version() -> (Option<String>, Option<String>) {
     #[cfg(target_os = "macos")]
     {
@@ -222,7 +228,7 @@ pub fn bundle_version() -> (Option<String>, Option<String>) {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        (None, None)
+        (None, option_env!("READWYN_BUILD").map(str::to_owned))
     }
 }
 

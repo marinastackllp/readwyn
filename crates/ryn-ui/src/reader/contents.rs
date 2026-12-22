@@ -142,10 +142,12 @@ fn no_highlights(t: &Theme, line: &str) -> Div {
 /// A panel docked at the left of the window (`.side-panel`), under the top bar: `head`, then
 /// `list`. The contents panel of the reader and the list of bookmarks of a comic are these.
 /// For a screen reader it is a group with the name `name` and the description
-/// `description`: Orca says them when the focus goes into the panel.
+/// `description`: Orca says them when the focus goes into the panel. `width` is 320 px
+/// (`.side-panel`) or, for the panel of the reader, [`CONTENTS_WIDTH`].
 pub(crate) fn side_panel(
     t: &Theme,
     id: &'static str,
+    width: f32,
     name: &'static str,
     description: Option<&'static str>,
     head: Div,
@@ -164,7 +166,7 @@ pub(crate) fn side_panel(
         .left_0()
         .top(px(TOOLBAR_HEIGHT))
         .bottom_0()
-        .w(px(CONTENTS_WIDTH))
+        .w(px(width))
         .flex()
         .flex_col()
         .rounded_tr(px(12.))
@@ -583,6 +585,7 @@ impl ReaderView {
         Some(side_panel(
             t,
             "reader-panel",
+            CONTENTS_WIDTH,
             name,
             Some(panel_spoken(has_highlights)),
             head,

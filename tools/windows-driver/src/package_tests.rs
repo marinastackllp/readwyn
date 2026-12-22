@@ -41,6 +41,8 @@ fn the_build_leaves_out_espeak_only_without_listening() {
     assert!(with.contains("'ryn-cli-launcher'"), "{with}");
     assert!(with.contains("+crt-static"), "{with}");
     assert!(!build_command(false).contains("'espeak-build'"));
+    // The app is compiled with the build that About Readwyn shows.
+    assert!(with.contains("export READWYN_BUILD="), "{with}");
     // A step that fails ends the job.
     assert!(with.contains(") || exit $?"), "{with}");
 }

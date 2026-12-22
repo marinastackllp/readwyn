@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use ryn_api::math::layout::{GlyphStyle, MathBox, MathMeasure};
 use ryn_api::{
-    BlockBorder, BlockPlace, ImageBlock, Inline, Length, LinkTarget, RenderBlock, RenderChapter,
-    RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, TextTransform, font_scale,
+    BlockBorder, BlockPlace, BlockRole, ImageBlock, Inline, Length, LinkTarget, RenderBlock,
+    RenderChapter, RunStyle, StyledRun, TableStyle, TextAlignment, TextBlock, TextTransform,
+    font_scale,
 };
 
 /// The font of a fragment, apart from the family and the size.
@@ -733,7 +734,16 @@ pub fn note_places(chapter: &RenderChapter) -> Vec<u32> {
 
 /// The size of the text of the boards (`.prose`), in px: a length of a board in px is that
 /// share of the size of the text of the page.
-const BOARD_TEXT: f32 = 18.5;
+const BOARD_TEXT: f32 = 19.0;
+/// The line of the text of the boards (`.prose`), as a multiple of its size.
+const BOARD_LEADING: f32 = 31.0 / 19.0;
+/// The line of a heading that is larger than the text (`.prose h2`: 24/32) and the line of
+/// a printed note (`.fnote`: 14.5/23), as shares of the line spacing of the text.
+const HEADING_LEADING: f32 = (32.0 / 24.0) / BOARD_LEADING;
+const NOTE_LEADING: f32 = (23.0 / 14.5) / BOARD_LEADING;
+/// The least line of a heading, as a multiple of its size: with the line spacing Tight, the
+/// lines of a long heading stay apart.
+const HEADING_LEADING_LEAST: f32 = 1.2;
 
 /// The head of the printed notes on the board `ReaderFootnoteEnd.dc.html`, in px of the
 /// board: the space before the rule, the width of the rule, the space under it, the size
@@ -1335,6 +1345,17 @@ pub fn layout_block(
 /// of the layout, not room.
 const FIT_SLACK: f32 = 0.01;
 
+/// The line spacing of `block`: a heading that is larger than the text has closer lines
+/// than the text (`HEADING_LEADING`).
+fn leading(block: &TextBlock, config: &LayoutConfig) -> f32 {
+    let spacing = config.line_spacing;
+    if matches!(block.role, BlockRole::Heading(_)) && block.scale > 1.0 {
+        (spacing * HEADING_LEADING).max(HEADING_LEADING_LEAST.min(spacing))
+    } else {
+        spacing
+    }
+}
+
 fn layout_lines(
     block: &TextBlock,
     left: f32,
@@ -1634,6 +1655,7 @@ fn layout_lines(
     }
 
     let (ascent, descent) = measure.metrics(regular, base);
+    let leading = leading(block, config);
     let mut out = Vec::new();
     let mut y = 0.0;
     let count = lines.len();
@@ -1644,7 +1666,7 @@ fn layout_lines(
             .filter(|(f, _)| f.shift == 0.0)
             .map(|(f, _)| f.size)
             .fold(base, f32::max);
-        let mut height = biggest * config.line_spacing;
+        let mut height = biggest * leading;
         let scale = biggest / base;
         let mut baseline = (height - (ascent + descent) * scale) / 2.0 + ascent * scale;
         // A line with a tall formula grows to hold it, with a gap of 0.05 em above and
@@ -1747,6 +1769,9 @@ struct Pager {
     note_places: Vec<u32>,
     /// The end of the canonical range of the last block placed, if a block had one.
     placed_end: Option<u32>,
+    /// The scale of the text of the printed note that is placed: the blocks of that size
+    /// after its first block belong to it.
+    note: Option<f32>,
     /// The formulas of the chapter, parsed once.
     formulas: Arc<Formulas>,
     pages: Vec<Page>,
@@ -1788,6 +1813,7 @@ impl Pager {
             notes: note_ends(chapter),
             note_places: note_places(chapter),
             placed_end: None,
+            note: None,
             formulas: Arc::new(Formulas::of(chapter)),
             pages: vec![Page::default()],
             y: 0.0,
@@ -2042,7 +2068,7 @@ fn place_notes_head(pager: &mut Pager, measure: &dyn Measure, config: &LayoutCon
 }
 
 /// Makes the marker of the first line of a printed note its label
-/// (`ReaderFootnoteEnd.dc.html`, `.fnote .lb`): 12 px of the board in a text of 18.5 px, at
+/// (`ReaderFootnoteEnd.dc.html`, `.fnote .lb`): 12 px of the board in a text of 19 px, at
 /// the left of the room that `ryn-reader` keeps for it.
 fn label_note(first: &mut Line, block: &TextBlock, config: &LayoutConfig) {
     if let Some(marker) = &mut first.marker {
@@ -2243,7 +2269,19 @@ fn place_block_with(
                     _ => 0.0,
                 };
             }
-            let mut lines = layout_lines(text, left, width, config, measure, notes, formulas);
+            let prints_note = pager.prints_note(text);
+            pager.note = if prints_note {
+                Some(text.scale)
+            } else {
+                pager
+                    .note
+                    .filter(|scale| *scale == text.scale && text.marker.is_none())
+            };
+            let mut line_config = *config;
+            if pager.note.is_some() {
+                line_config.line_spacing *= NOTE_LEADING;
+            }
+            let mut lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
             let blank = |pager: &mut Pager| {
                 // The empty lines of the `br` elements before the block, at most a page.
                 if text.lines_before > 0 && !pager.page().is_empty() {
@@ -2257,7 +2295,7 @@ fn place_block_with(
                 blank(pager);
                 return;
             }
-            if pager.prints_note(text) {
+            if prints_note {
                 label_note(&mut lines[0], text, config);
             }
             // A display formula has half a line above and below it.

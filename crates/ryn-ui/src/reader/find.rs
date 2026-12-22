@@ -39,6 +39,17 @@ const FIELD_WIDTH: f32 = 300.0;
 const FIELD_MIN: f32 = 120.0;
 /// The tallest the result list gets (`.fl-list`).
 const LIST_MAX: f32 = 470.0;
+/// The left edge of the result list in a window `window_width` wide: its middle is
+/// `bar_middle`, the middle of the find bar. The window controls of Linux push the find bar
+/// off the middle of the window. The list stays 8 px inside the window. Before the first
+/// layout of the find bar, the list takes the middle of the window.
+fn list_left(bar_middle: Option<f32>, window_width: f32) -> f32 {
+    (bar_middle.unwrap_or(window_width / 2.0) - LIST_WIDTH / 2.0)
+        .min(window_width - LIST_WIDTH - 8.0)
+        .max(8.0)
+        .round()
+}
+
 /// The key of the node of the live result of the find bar (`gpui::A11y::key`), with the
 /// serial of its words (`Find::said_serial`).
 const FIND_STATUS_KEY: u64 = 0x7265_6164_6572_6664;
@@ -503,6 +514,8 @@ impl ReaderView {
         let position = find.position_text();
         let spoken = find.status_words().map(str::to_owned);
         let said_serial = find.said_serial;
+        let list_open = find.list_open;
+        let bar_middle = self.find_ui.bar_middle.clone();
         let field = ui::field(t, focused)
             .debug_selector(|| "find-field".into())
             // The field gets narrower in a narrow top bar (200 %, `docs/ui/accessibility.md`).
@@ -552,6 +565,17 @@ impl ReaderView {
         Some(
             div()
                 .debug_selector(|| "find-bar".into())
+                .on_children_prepainted(move |parts, window, _| {
+                    let Some((first, last)) = parts.first().zip(parts.last()) else {
+                        return;
+                    };
+                    let middle = f32::from(first.left() + last.right()) / 2.0;
+                    // The window ignores a refresh while it draws, so the next frame asks
+                    // for it.
+                    if bar_middle.replace(Some(middle)) != Some(middle) && list_open {
+                        window.on_next_frame(|window, _| window.refresh());
+                    }
+                })
                 .flex()
                 .flex_shrink()
                 .min_w_0()
@@ -588,8 +612,8 @@ impl ReaderView {
         )
     }
 
-    /// The result list under the find bar, in the middle of the window, 4 px into the
-    /// top of the sheet (`.fl-list`).
+    /// The result list under the middle of the find bar, 4 px into the top of the sheet
+    /// (`.fl-list`).
     pub(super) fn render_find_results(
         &mut self,
         window_width: f32,
@@ -605,7 +629,7 @@ impl ReaderView {
             div()
                 .absolute()
                 .top(px(TOOLBAR_HEIGHT - 4.0))
-                .left(px(((window_width - LIST_WIDTH) / 2.0).max(8.0).round()))
+                .left(px(list_left(self.find_ui.bar_middle.get(), window_width)))
                 .child(self.render_find_list(rows, cx))
                 .into_any_element(),
         )
@@ -657,7 +681,8 @@ impl ReaderView {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(4.))
+            // The gap of the footer line (`.rfoot .ln`).
+            .gap(px(12.))
             .child(back)
             .child(stay)
     }

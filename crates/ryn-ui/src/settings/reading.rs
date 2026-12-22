@@ -910,52 +910,13 @@ impl SettingsWindow {
                     .child(row),
             );
         }
-        let credits = actions::dictionary_credits(&self.state.dictionaries)
-            .into_iter()
-            .map(|credit| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(ui::sm(t).child(credit.text))
-                    .when(
-                        credit.licence.is_some() || credit.notice.is_some(),
-                        |links| {
-                            // The licence on the web, then the licence text on this computer,
-                            // which the system opens (`SettingsWordNet.dc.html`).
-                            links.child(
-                                div()
-                                    .flex()
-                                    .gap(px(12.))
-                                    .children(credit.licence.map(|(licence, url)| {
-                                        ui::sm(t)
-                                            .id(SharedString::from(format!("licence-{url}")))
-                                            .text_color(c(t.colors.accent_ink))
-                                            .cursor_pointer()
-                                            .child(licence)
-                                            .on_click(move |_, _, cx| cx.open_url(&url))
-                                    }))
-                                    .children(credit.notice.map(|(name, path)| {
-                                        ui::sm(t)
-                                            .id(SharedString::from(format!(
-                                                "notice-{}",
-                                                path.display()
-                                            )))
-                                            .text_color(c(t.colors.accent_ink))
-                                            .cursor_pointer()
-                                            .child(name)
-                                            .on_click(move |_, _, cx| cx.open_with_system(&path))
-                                    })),
-                            )
-                        },
-                    )
-            });
         div()
             .relative()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(rows)
-            .children(credits)
+            .children(dictionary_credits(t, &self.state.dictionaries))
             .child(self.dictionaries_drawn.recorder(&self.scroll))
     }
 
@@ -991,6 +952,67 @@ impl SettingsWindow {
         );
         cx.notify();
     }
+}
+
+/// The credits of the ready dictionaries, under a line of their own
+/// (`SettingsWordNet.dc.html`). `None` if no dictionary has one.
+fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Option<Div> {
+    let credits: Vec<Div> = actions::dictionary_credits(dictionaries)
+        .into_iter()
+        .map(|credit| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(ui::sm(t).child(credit.text))
+                .when(
+                    credit.licence.is_some() || credit.notice.is_some(),
+                    |links| {
+                        // The licence on the web, then the licence text on this computer,
+                        // which the system opens (`SettingsWordNet.dc.html`).
+                        links.child(
+                            div()
+                                .flex()
+                                .gap(px(12.))
+                                .children(credit.licence.map(|(licence, url)| {
+                                    ui::sm(t)
+                                        .id(SharedString::from(format!("licence-{url}")))
+                                        .font_weight(FontWeight(500.))
+                                        .text_color(c(t.colors.accent_ink))
+                                        .cursor_pointer()
+                                        .child(licence)
+                                        .on_click(move |_, _, cx| cx.open_url(&url))
+                                }))
+                                .children(credit.notice.map(|(name, path)| {
+                                    ui::sm(t)
+                                        .id(SharedString::from(format!(
+                                            "notice-{}",
+                                            path.display()
+                                        )))
+                                        .font_weight(FontWeight(500.))
+                                        .text_color(c(t.colors.accent_ink))
+                                        .cursor_pointer()
+                                        .child(name)
+                                        .on_click(move |_, _, cx| cx.open_with_system(&path))
+                                })),
+                        )
+                    },
+                )
+        })
+        .collect();
+    (!credits.is_empty()).then(|| {
+        div()
+            .debug_selector(|| "dictionary-credits".into())
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .mt(px(2.))
+            .pt(px(12.))
+            .px(px(4.))
+            .border_t_1()
+            .border_color(c(t.colors.line))
+            .children(credits)
+    })
 }
 
 /// The words of the step of the slider Look speed at `share` of its track, of `steps` + 1
