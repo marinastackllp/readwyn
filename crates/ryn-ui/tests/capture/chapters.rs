@@ -404,10 +404,10 @@ pub(crate) fn chapter_for(screen: &str) -> RenderChapter {
         blocks.push(RenderBlock::Text(TextBlock {
             align: TextAlignment::Start,
             margin_left: 1.4,
-            scale: 14.5 / 18.5,
+            scale: 14.5 / 19.0,
             marker: Some("1".into()),
             // The block has the small size of the note, as `ryn-reader` gives it: the run
-            // keeps the size of its block. A run of 14.5 / 18.5 too made the note smaller
+            // keeps the size of its block. A run of 14.5 / 19.0 too made the note smaller
             // than the board.
             inlines: vec![Inline::Text(StyledRun {
                 text: READER_FOOTNOTE.into(),
