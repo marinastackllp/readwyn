@@ -151,6 +151,16 @@ sync-screen-run-either-direction-first-only = どちらの方向から実行し�
 sync-screen-where-two-differ-target-takes = 2つの値が異なる場合、同期先は同期元の値になります。
 sync-screen-so-order-matters-after-you = そのため、順序が重要です。一方の方向を適用すると、もう一方の方向の変更は再集計されます。
 sync-screen-up-to-date = 最新
+# A direction card while no book of the library is on the device and there is nothing to sync
+# (SyncNoneShared.dc.html).
+sync-screen-none-shared = 両方にある本はまだありません
+# The notice under the two cards then: a sync copies no books, so the user sends one first.
+# $maker is "Kobo", "Kindle", or sync-device, and $button is library-send-to or
+# library-send-to-device, the button over a cover.
+sync-screen-send-a-book-first = まず{ $maker }に本を送信してください
+sync-screen-how-to-send = 同期では本はコピーされません。ライブラリで表紙にポインタを合わせ、「{ $button }」をクリックしてください。
+# The button of the notice: it shows the library.
+sync-screen-open-library = ライブラリを開く
 # A direction card of a device that takes nothing in that direction.
 sync-screen-no-changes = 変更なし
 sync-screen-counting-changes = 変更を集計中…
@@ -262,6 +272,19 @@ sync-books-on-device = { $count ->
 sync-waiting-for-eject = { $count ->
    *[other] { $count }冊を送信済み、取り出した後に追加
 }
+# A line of the device card of the sidebar after books were sent, until the eject
+# (LibraryDeviceHints.dc.html).
+sync-eject-to-add = { $count ->
+   *[other] 取り出すと{ $count }冊の本が追加されます
+}
+# A line of the device card of the sidebar while more e-readers than the one of the card are
+# connected (LibraryDeviceHints.dc.html).
+sync-more-devices = { $count ->
+   *[other] ほかに{ $count }台の電子書籍リーダーが接続されています
+}
+# The device card for a screen reader: its line, then sync-eject-to-add or sync-more-devices,
+# "Connected. Eject to add 1 book".
+sync-card-with-hint = { $line }。{ $hint }
 sync-free = 空き{ $size }
 sync-firmware = ファームウェア{ $version }
 sync-since = { $date }から同期
@@ -402,6 +425,8 @@ sync-device-spoken = { $name }、{ $connection }。
 sync-device-spoken-facts = { $name }、{ $connection }。{ $facts }。
 # What a screen reader hears after the button of a direction card: its state and its text.
 sync-direction-spoken-done = 最新。{ $text }
+# The same button while no book of the library is on the device: sync-screen-none-shared.
+sync-direction-spoken-none-shared = 両方にある本はまだありません。{ $text }
 sync-direction-spoken-count = { $changes }{ $books }。{ $text }
 sync-direction-spoken-counting = 変更を集計中。{ $text }
 # A direction that carries nothing to the device: "No changes", and why.

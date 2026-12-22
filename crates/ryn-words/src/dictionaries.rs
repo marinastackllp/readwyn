@@ -6,6 +6,10 @@
 //!   download asks for the rest (`Range`). A server that sends the whole file again
 //!   starts the file again. A server that answers 416 with the length of the kept bytes as
 //!   the length of the file has no more bytes: the kept bytes are the whole file.
+//! - A server that the app cannot reach, or that does not have the file any more, gives
+//!   way to the next address of the dictionary. Each address has the same checks: its
+//!   hosts, the limit of the body, and the build of the index. The next address starts
+//!   from the first byte, so the bytes of two addresses never mix.
 //! - When the file is complete, the dictionary builds its index from it, and the file is
 //!   deleted. If a fault of the computer (a full disk) stops the build, the file stays. If
 //!   the build fails for the file, the file is deleted too: its bytes are of no use.
@@ -160,6 +164,15 @@ enum End {
     Stopped,
 }
 
+/// What an address of a download gave.
+enum Answer {
+    Body(ryn_http::Download),
+    /// The kept bytes are the whole file.
+    Complete,
+    /// The app did not reach the server: the next address.
+    Next,
+}
+
 use crate::downloads::{Resume, disk, not_written, stopped};
 
 /// The error of a read of the file of a download at `path`, as [`disk`] gives it.
@@ -251,7 +264,11 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
         urls.insert(0, url);
     }
     let mut answered = false;
-    for url in urls {
+    let mut unreachable = false;
+    for (index, url) in urls.into_iter().enumerate() {
+        if index > 0 {
+            kept = 0;
+        }
         let answer = loop {
             // The file comes only from the host of its address and its storage hosts
             // (`docs/security.md`).
@@ -261,13 +278,15 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
                 // Not UI text: a header of HTTP.
                 request = request.header("Range", &format!("bytes={kept}-"));
             }
-            let download = http
-                .download(&request)
-                .map_err(|_| stopped(text!("core-download-unreachable")))?;
+            let download = http.download(&request);
             // A stop that came while the request ran: no file opens, so the kept bytes stay.
             if job.stop.load(Ordering::SeqCst) {
                 return Ok(End::Stopped);
             }
+            let Ok(download) = download else {
+                unreachable = true;
+                break Answer::Next;
+            };
             // The kept bytes go on only with a 206 that starts at their end. A 416 that
             // gives their length as the length of the file says that they are the whole
             // file: a build that a fault stopped kept them. Another answer to the range
@@ -275,7 +294,7 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
             // (`docs/security.md`).
             if kept > 0 {
                 match crate::downloads::resume(&download, kept) {
-                    Resume::Complete => break None,
+                    Resume::Complete => break Answer::Complete,
                     Resume::Again => {
                         kept = 0;
                         continue;
@@ -283,11 +302,15 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
                     Resume::GoesOn | Resume::Other => {}
                 }
             }
-            break Some(download);
+            break Answer::Body(download);
         };
-        let Some(download) = answer else {
-            answered = true;
-            break;
+        let download = match answer {
+            Answer::Body(download) => download,
+            Answer::Complete => {
+                answered = true;
+                break;
+            }
+            Answer::Next => continue,
         };
         let mut file = match download.status {
             404 | 410 => continue,
@@ -356,6 +379,9 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
             return Err(stopped(text!("core-download-lost")));
         }
         break;
+    }
+    if !answered && unreachable {
+        return Err(stopped(text!("core-download-unreachable")));
     }
     if !answered {
         return Err(text!("core-dictionary-gone").to_owned());

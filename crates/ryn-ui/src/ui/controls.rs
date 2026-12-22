@@ -7,6 +7,7 @@ use gpui::{
 };
 use ryn_api::ReadingStatus;
 
+use super::button::{faded, over};
 use super::{OptionalChild, c};
 use crate::assets::{Icon, icon};
 use crate::theme::{Rgba, Theme};
@@ -99,21 +100,37 @@ pub fn switch(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     switch_track(t, id, on).cursor_pointer()
 }
 
-/// A switch that is off and takes no click, for example while its value loads. It fades
-/// as a button that is off does. A screen reader hears it as off and unavailable.
+/// A switch that is off and takes no click, for example while its value loads
+/// (`.sw.inactive`). A screen reader hears it as off and unavailable. A browser fades the
+/// whole switch as one picture, so the knob covers its track. The opacity of GPUI fades
+/// each layer, and the track then shows through the knob (docs/ui/gpui.md, "Opacity of a
+/// group"): the knob takes its faded colour over `win`, the ground of these switches.
 pub fn switch_inactive(t: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
-    switch_track(t, id, false)
+    let knob = over(faded(SWITCH_KNOB), t.colors.win);
+    let shadow = faded(SWITCH_SHADOW);
+    switch_drawn(id, false, faded(t.colors.ctrl_line), knob, shadow)
         .a11y(A11y::new(Role::Switch).toggled(false).disabled(true))
-        .opacity(0.42)
 }
 
 fn switch_track(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    let colors = &t.colors;
     let track = if on {
-        colors.accent_line
+        t.colors.accent_line
     } else {
-        colors.ctrl_line
+        t.colors.ctrl_line
     };
+    switch_drawn(id, on, track, SWITCH_KNOB, SWITCH_SHADOW)
+}
+
+const SWITCH_KNOB: Rgba = 0xffffffff;
+const SWITCH_SHADOW: Rgba = 0x00000040;
+
+fn switch_drawn(
+    id: impl Into<ElementId>,
+    on: bool,
+    track: Rgba,
+    knob: Rgba,
+    shadow: Rgba,
+) -> Stateful<Div> {
     div()
         .id(id)
         .a11y(A11y::new(Role::Switch).toggled(on))
@@ -130,9 +147,9 @@ fn switch_track(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> 
                 .left(px(if on { 16. } else { 2. }))
                 .size(px(18.))
                 .rounded_full()
-                .bg(c(0xffffffff))
+                .bg(c(knob))
                 .shadow(crate::theme::shadows(&[crate::theme::Shadow::new(
-                    0.0, 1.0, 2.0, 0.0, 0x00000040,
+                    0.0, 1.0, 2.0, 0.0, shadow,
                 )])),
         )
 }

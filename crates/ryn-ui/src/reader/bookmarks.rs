@@ -173,7 +173,7 @@ impl ReaderView {
         self.panels.panel = None;
         self.note.focus_pages = true;
         self.panels.bookmark_removed = false;
-        self.go_to(chapter, offset, cx);
+        self.jump_to(chapter, offset, cx);
     }
 
     /// Shows `tab` of the contents panel. The tab Highlights loads the highlights again: a

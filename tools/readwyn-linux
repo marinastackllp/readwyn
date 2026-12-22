@@ -461,7 +461,7 @@ capture)
     # The screens of macOS, and the screens of Linux only: the lookup without a ready
     # dictionary and its download (`LinuxReaderLookup`, `LinuxLookupDownload`), and the
     # card of a new version (`LinuxLibrary`, `LinuxUpdateServer`).
-    linux_screens="lookup-no-dictionary lookup-downloading lookup-getting-ready lookup-download-error update-app update-server"
+    linux_screens="lookup-no-dictionary lookup-downloading lookup-getting-ready lookup-download-error lookup-trying-again update-app update-server"
     screens="${SCREENS:-$(sed -n 's/^    screens="\${SCREENS:-\(.*\)}"$/\1/p' "$REPO/tools/readwyn-vm" | head -1) $linux_screens}"
     # The access card of Sync shows only in the App Sandbox of macOS.
     [[ -n "${SCREENS:-}" ]] || screens=" $screens "

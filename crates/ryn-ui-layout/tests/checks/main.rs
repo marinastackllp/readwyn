@@ -52,6 +52,7 @@ mod reader_full_screen;
 mod reader_highlight_bar;
 mod reader_highlight_undo;
 mod reader_highlights;
+mod reader_jump_back;
 mod reader_look_up;
 mod reader_notes;
 mod reader_opened_file;

@@ -462,19 +462,15 @@ impl LibraryWindow {
                     ),
             )
             .child(
-                sheet::foot(t)
-                    .rounded_b(px(t.shape.sheet))
-                    .child(div().flex_1())
-                    .children(skip)
-                    .child(
-                        ui::button("intro-next", Kind::Primary)
-                            .label(text!("intro-next"))
-                            .build(t)
-                            .debug_selector(|| "intro-next".into())
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.intro_next(window, cx)
-                            })),
-                    ),
+                sheet::foot(t).child(div().flex_1()).children(skip).child(
+                    ui::button("intro-next", Kind::Primary)
+                        .label(text!("intro-next"))
+                        .build(t)
+                        .debug_selector(|| "intro-next".into())
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.intro_next(window, cx)
+                        })),
+                ),
             )
     }
 
@@ -555,7 +551,6 @@ impl LibraryWindow {
                 )
         });
         let foot = sheet::foot(t)
-            .rounded_b(px(t.shape.sheet))
             .child(
                 div()
                     .flex()

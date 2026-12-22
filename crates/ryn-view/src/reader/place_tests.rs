@@ -126,6 +126,9 @@ fn the_kept_place_of_a_search_stays_the_stored_position() {
     model.place.back_to = Some((0, 5));
     assert!(model.save_position_request().is_none());
     assert_eq!(model.place.saved, None);
+    // After a jump from the contents, the position goes with the page.
+    model.place.kept_for = KeptFor::Jump;
+    assert!(model.save_position_request().is_some());
 }
 
 #[test]

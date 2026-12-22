@@ -327,10 +327,10 @@ library-welcome-add-line = EPUB、MOBI、AZW3、PDF 和 OEB 文件，以及 CBZ�
 library-welcome-choose = 选择文件…
 library-welcome-import = 从 calibre 导入
 library-welcome-import-line = 保留封面、系列、标签、评分、书评、Goodreads 书架，以及你的 Kobo 数据。只需导入一次，calibre 保持原样。
-library-welcome-remote = 使用另一台设备上的书库
+library-welcome-remote = 使用另一台电脑上的书库
 library-welcome-remote-line = { $system ->
-    [mac] 你的图书存放在另一台设备上；也可以在这台 Mac 上阅读它们。
-   *[other] 你的图书存放在另一台设备上；也可以在这台电脑上阅读它们。
+    [mac] 你的图书存放在另一台电脑上；也可以在这台 Mac 上阅读它们。
+   *[other] 你的图书存放在另一台电脑上；也可以在这台电脑上阅读它们。
 }
 library-welcome-drop = 也可以将图书文件拖放到此窗口中的任意位置。
 # The place of the welcome page for a screen reader: "My library, No books yet". "line" is

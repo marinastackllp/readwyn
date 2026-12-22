@@ -263,6 +263,21 @@ fn a_way_of_the_first_run_has_a_short_name() {
     assert!(add.0.keyboard_shortcut().is_some());
 }
 
+/// The way to the books of another computer says "computer" in its name and its line: a
+/// newcomer read "another device" as the e-reader beside it.
+#[test]
+fn the_way_to_other_libraries_says_another_computer() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_with(&mut cx, Fake::new(vec![]));
+    let way = find_node(vcx, Role::Button, "Use the libraries on another").expect("the way");
+    assert_eq!(way.label(), Some("Use the libraries on another computer"));
+    let line = way.description().unwrap_or_default();
+    assert!(
+        line.starts_with("Your books live on another computer; "),
+        "{line:?}"
+    );
+}
+
 /// "Choose files…" in the row "Add books" of the first run was a second Tab stop that
 /// said nothing: the row is the one stop.
 #[test]

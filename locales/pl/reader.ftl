@@ -118,7 +118,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = Nic nie jest zapisywane
 reader-private-saved-page = Zapisane miejsce pozostaje na str. { $page }
 reader-private-saved-place = Zapisane miejsce pozostaje bez zmian
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = Wróć do { $place }
 
@@ -417,7 +417,7 @@ reader-find-done = Gotowe
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = Wróć do miejsca czytania { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = Wraca do miejsca czytania sprzed wyszukiwania
+reader-back-spoken-tip = Wraca do miejsca czytania
 reader-stay-here = Zostań tutaj
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = Ustawia tę stronę jako miejsce w książce: tu książka otworzy się następnym razem
@@ -425,6 +425,10 @@ reader-stay-spoken-tip = Ustawia tę stronę jako miejsce w książce: tu ksią
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = Twoje miejsce w książce pozostaje na { $place }. Naciśnij klawisz Esc, a potem klawisz Tab, aby przejść do przycisków „Wróć do { $place }” i „Zostań tutaj” w stopce.
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = Czytanie było na { $place }. Naciśnij { $shortcut }, aby tam wrócić.
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = Twoje miejsce w książce jest teraz tutaj
 # What a screen reader hears of the search: the current match and the text around it.

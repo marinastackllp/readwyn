@@ -1087,6 +1087,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "reader-footnote-end"
         | "reader-select"
         | "reader-highlight-deleted"
+        | "reader-back-after-jump"
         | "reader-scroll"
         | "reader-scroll-contents"
         | "reader-highlights" => {
@@ -1277,6 +1278,23 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                     ryn_view::reader::source::Notice::highlight_deleted(undo, at),
                                 );
                             }
+                            // `ReaderBackAfterJump.dc.html`: a bookmark on the spread of
+                            // the place, opened from an earlier chapter.
+                            "reader-back-after-jump" => {
+                                let (at, _) = reading_place(screen);
+                                r.go_to(at - 4, 0, cx);
+                                r.model.doc.book.bookmarks = vec![Bookmark {
+                                    id: "far".into(),
+                                    position: ReadingPosition {
+                                        chapter: r.model.doc.book.chapters[at as usize].clone(),
+                                        offset: chapter_for(screen).highlights[0].start,
+                                    },
+                                    title: Some("Chapter XX".into()),
+                                    text: "Our moods are apt".into(),
+                                    created: Timestamp::now(),
+                                }];
+                                r.open_bookmark("far", cx);
+                            }
                             "reader-error-long" => {
                                 // A real message of a fault after a long title.
                                 r.model.doc.notice =
@@ -1454,7 +1472,8 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
         | "lookup-no-dictionary"
         | "lookup-downloading"
         | "lookup-getting-ready"
-        | "lookup-download-error" => {
+        | "lookup-download-error"
+        | "lookup-trying-again" => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
                 .update(cx, |view, window, cx| view.open_reader(window, cx))
@@ -1510,6 +1529,17 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                 })
             })
             .await;
+            if screen == "lookup-trying-again" {
+                // The press on "Try again" of `lookup-download-error`.
+                cx.update(|cx| {
+                    reader.update(cx, |r, cx| {
+                        let offer = ryn_view::reader::lookup::Offer::TryAgain;
+                        r.model.offer_acted(offer, "Open English WordNet");
+                        cx.notify();
+                    })
+                })
+                .unwrap();
+            }
             if screen == "lookup-end" {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))

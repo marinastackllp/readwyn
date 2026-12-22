@@ -1082,7 +1082,7 @@ impl LibraryWindow {
         let body = sheet::columns_body(
             "many-body",
             &sheet.scroll,
-            self.render_many_side(t, cx),
+            self.render_many_side(t),
             self.render_many_form(t, window, cx),
         )
         .debug_selector(|| "many-body".into());
@@ -1164,7 +1164,7 @@ impl LibraryWindow {
         .into_any_element()
     }
 
-    fn render_many_side(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
+    fn render_many_side(&self, t: &Theme) -> Div {
         let form = &self.many_sheet().form;
         let colors = &t.colors;
         let covers = form.covers.len().max(1);
@@ -1187,7 +1187,6 @@ impl LibraryWindow {
                         STACK_COVER,
                         false,
                         &self.covers,
-                        cx,
                     ))
                     .when(path.is_none(), |d| {
                         d.child(ui::blank_cover_words(t, STACK_COVER, title, ""))
@@ -1439,23 +1438,18 @@ impl LibraryWindow {
     /// The mode of a list of names (`.seg.mini`): "Replace with", "Add", "Remove".
     fn many_modes(&self, t: &Theme, field: ManyField, cx: &mut Context<Self>) -> Div {
         let mode = self.many_sheet().form.names(field).mode;
-        let mut seg = ui::seg(t).p(px(0.)).rounded(px(7.)).gap(px(0.));
+        let mut seg = ui::seg_mini(t);
         for option in Mode::ALL {
             // Not UI text: a selector of the tests.
             let selector = format!("many-mode {field:?} {}", option.label());
             seg = seg.child(
-                ui::tab(
+                ui::tab_mini(
                     t,
                     SharedString::from(format!("many-mode-{field:?}-{option:?}")),
                     option.label(),
-                    None,
                     option == mode,
                 )
                 .debug_selector(move || selector.clone())
-                .h(px(22.))
-                .px(px(8.))
-                .rounded(px(6.))
-                .text_size(px(12.))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.set_many_mode(field, option, cx)
                 })),

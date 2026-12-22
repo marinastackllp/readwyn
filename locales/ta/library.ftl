@@ -333,10 +333,10 @@ library-welcome-add-line = EPUB, MOBI, AZW3, PDF, OEB கோப்புகள�
 library-welcome-choose = கோப்புகளைத் தேர்வுசெய்…
 library-welcome-import = calibre-இலிருந்து இறக்குமதிசெய்
 library-welcome-import-line = அட்டைப்படங்கள், தொடர்கள், குறிச்சொற்கள், மதிப்பீடுகள், மதிப்புரைகள், Goodreads அலமாரிகள், உங்கள் Kobo தரவு ஆகியவை அப்படியே இருக்கும். ஒருமுறை மட்டும், calibre மாறாமல் இருக்கும்.
-library-welcome-remote = மற்றொரு சாதனத்தில் உள்ள நூலகங்களைப் பயன்படுத்து
+library-welcome-remote = மற்றொரு கணினியில் உள்ள நூலகங்களைப் பயன்படுத்து
 library-welcome-remote-line = { $system ->
-    [mac] உங்கள் புத்தகங்கள் மற்றொரு சாதனத்தில் உள்ளன; அவற்றை இந்த Mac-இலும் படிக்கலாம்.
-   *[other] உங்கள் புத்தகங்கள் மற்றொரு சாதனத்தில் உள்ளன; அவற்றை இந்தக் கணினியிலும் படிக்கலாம்.
+    [mac] உங்கள் புத்தகங்கள் மற்றொரு கணினியில் உள்ளன; அவற்றை இந்த Mac-இலும் படிக்கலாம்.
+   *[other] உங்கள் புத்தகங்கள் மற்றொரு கணினியில் உள்ளன; அவற்றை இந்தக் கணினியிலும் படிக்கலாம்.
 }
 library-welcome-drop = அல்லது புத்தகக் கோப்புகளை இந்தச் சாளரத்தில் எங்கு வேண்டுமானாலும் விடவும்.
 # The place of the welcome page for a screen reader: "My library, No books yet". "line" is

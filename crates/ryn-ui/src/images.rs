@@ -7,6 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::path::Path;
 use std::sync::Arc;
 
 use futures::FutureExt;
@@ -14,6 +15,8 @@ use gpui::{
     App, AppContext, Asset, AssetLogger, Entity, ImageAssetLoader, ImageCache, ImageCacheError,
     ImageCacheItem, RenderImage, Resource, WeakEntity, Window,
 };
+
+use crate::picture::{Picture, PictureLoader};
 
 /// The most images that the cover cache keeps, apart from the images of the last two
 /// frames: [`BUDGET`] limits it first, to the current view and one earlier view.
@@ -160,8 +163,31 @@ fn image_bytes(image: &RenderImage) -> u64 {
         .sum()
 }
 
+/// What an image of the cache comes from: the whole file, or a [`Picture`] of it. The two
+/// have different pixels, so they are two images.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Source {
+    File(Resource),
+    Picture(Picture),
+}
+
+impl Source {
+    fn path(&self) -> Option<&Path> {
+        match self {
+            Source::File(Resource::Path(path)) => Some(path),
+            Source::File(_) => None,
+            Source::Picture(picture) => picture.path(),
+        }
+    }
+}
+
+struct Item {
+    source: Source,
+    image: ImageCacheItem,
+}
+
 pub struct RecentImages {
-    items: HashMap<u64, ImageCacheItem>,
+    items: HashMap<u64, Item>,
     recent: Recent<u64>,
     /// The items that still decode: [`Recent`] counts them at [`LOADING_BYTES`].
     loading: HashSet<u64>,
@@ -190,7 +216,7 @@ impl RecentImages {
         });
         cx.observe_release(&cache, |cache, cx| {
             for (_, mut item) in std::mem::take(&mut cache.items) {
-                if let Some(Ok(image)) = item.get() {
+                if let Some(Ok(image)) = item.image.get() {
                     cx.drop_image(image, None);
                 }
             }
@@ -207,19 +233,11 @@ impl RecentImages {
         self.items.is_empty()
     }
 
-    pub fn image_size(&self, path: &std::path::Path) -> Option<(u32, u32)> {
-        match self.items.get(&gpui::hash(&Resource::Path(path.into())))? {
-            ImageCacheItem::Loaded(Ok(image)) => {
-                let size = image.size(0);
-                Some((size.width.0 as u32, size.height.0 as u32))
-            }
-            _ => None,
-        }
-    }
-
-    pub fn contains(&self, path: &std::path::Path) -> bool {
+    /// True if the cache holds an image of the file at `path`, with any fit.
+    pub fn contains(&self, path: &Path) -> bool {
         self.items
-            .contains_key(&gpui::hash(&Resource::Path(path.into())))
+            .values()
+            .any(|item| item.source.path() == Some(path))
     }
 
     /// Gives [`Recent`] the decoded size of each image that finished since the last call.
@@ -232,7 +250,7 @@ impl RecentImages {
             let Some(item) = items.get_mut(key) else {
                 return false;
             };
-            match item.get() {
+            match item.image.get() {
                 None => true,
                 Some(Ok(image)) => {
                     recent.set_size(key, image_bytes(&image));
@@ -253,7 +271,7 @@ impl RecentImages {
         for old in self.recent.evict() {
             self.loading.remove(&old);
             if let Some(mut item) = self.items.remove(&old)
-                && let Some(Ok(image)) = item.get()
+                && let Some(Ok(image)) = item.image.get()
             {
                 cx.drop_image(image, Some(window));
             }
@@ -261,10 +279,20 @@ impl RecentImages {
     }
 }
 
-impl ImageCache for RecentImages {
-    fn load(
+impl RecentImages {
+    /// The image of `picture` ([`crate::picture`]): `None` while it loads.
+    pub fn load_picture(
         &mut self,
-        resource: &Resource,
+        picture: Picture,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+        self.load_source(Source::Picture(picture), window, cx)
+    }
+
+    fn load_source(
+        &mut self,
+        source: Source,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
@@ -282,15 +310,29 @@ impl ImageCache for RecentImages {
                 .ok();
             });
         }
-        let key = gpui::hash(resource);
+        let key = gpui::hash(&source);
         self.recent.touch(key);
         if let Some(item) = self.items.get_mut(&key) {
-            return item.get();
+            return item.image.get();
         }
-        let load = AssetLogger::<ImageAssetLoader>::load(resource.clone(), cx);
-        let task = cx.background_executor().spawn(load).shared();
-        self.items
-            .insert(key, ImageCacheItem::Loading(task.clone()));
+        let task = match &source {
+            Source::File(resource) => {
+                let load = AssetLogger::<ImageAssetLoader>::load(resource.clone(), cx);
+                cx.background_executor().spawn(load)
+            }
+            Source::Picture(picture) => {
+                let load = AssetLogger::<PictureLoader>::load(picture.clone(), cx);
+                cx.background_executor().spawn(load)
+            }
+        }
+        .shared();
+        self.items.insert(
+            key,
+            Item {
+                source,
+                image: ImageCacheItem::Loading(task.clone()),
+            },
+        );
         self.loading.insert(key);
         let view = window.current_view();
         window
@@ -300,6 +342,17 @@ impl ImageCache for RecentImages {
             })
             .detach();
         None
+    }
+}
+
+impl ImageCache for RecentImages {
+    fn load(
+        &mut self,
+        resource: &Resource,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+        self.load_source(Source::File(resource.clone()), window, cx)
     }
 }
 

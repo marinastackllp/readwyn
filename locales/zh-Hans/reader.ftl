@@ -104,7 +104,7 @@ reader-pages-left-book = { $count ->
 reader-private-nothing-saved = 没有保存任何内容
 reader-private-saved-page = 你保存的阅读位置仍在第 { $page } 页
 reader-private-saved-place = 你保存的阅读位置保持不变
-# The item of the footer while a search keeps the place of the user: "Back to p. 196",
+# The item of the footer after a search or a jump, with the place before it: "Back to p. 196",
 # "Back to 42%".
 reader-back-to-place = 返回{ $place }
 
@@ -394,7 +394,7 @@ reader-find-done = 完成
 # The tooltip of "Back to p. 196" in the footer, and the button beside it.
 reader-back-tip = 返回你之前阅读的位置 { $shortcut }
 # The description of "Back to p. 196" for a screen reader, without the key.
-reader-back-spoken-tip = 返回搜索之前你阅读的位置
+reader-back-spoken-tip = 返回你之前阅读的位置
 reader-stay-here = 留在此处
 # The description of "Stay here" for a screen reader: what the button does.
 reader-stay-spoken-tip = 将此页设为你的阅读位置，下次从这里打开这本书
@@ -402,6 +402,10 @@ reader-stay-spoken-tip = 将此页设为你的阅读位置，下次从这里打�
 # (`$place` is "p. 196" or "12%"), and the keys that reach the way back and "Stay here" in
 # the footer: Escape gives the focus to the page, and Tab goes on to the footer.
 reader-back-kept = 你的阅读位置仍在 { $place }。按 Esc 键，然后按 Tab 键，可转到页脚中的“返回 { $place }”和“留在此处”。
+# The live status after a jump from the contents, a bookmark, or a highlight: the place before
+# the jump (`$place` is "p. 196" or "12%"), and the key that goes back to it (`$shortcut` is
+# "⌘[" or "Alt+←").
+reader-back-offered = 你刚才在 { $place }。按 { $shortcut } 可返回那里。
 # The live status after "Stay here": the page that shows is the reading place now.
 reader-stayed = 此处现在是你的阅读位置
 # What a screen reader hears of the search: the current match and the text around it.

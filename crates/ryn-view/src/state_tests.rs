@@ -94,6 +94,7 @@ fn the_status_card_puts_a_request_first_and_the_device_last() {
             title: "Kobo Clara 2E".into(),
             line: "Connected · needs access".into(),
             needs_access: true,
+            hints: vec![],
         }
     );
     let mut device = state.sync.devices[0].clone();
@@ -136,6 +137,7 @@ fn the_status_card_names_a_blocked_mtp_kindle_without_a_review() {
         vec![CardSection::Blocked {
             title: "Kindle".into(),
             line: "Connected · in use".into(),
+            hints: vec![],
         }]
     );
     assert!(state.sync.device().is_some());
@@ -2104,16 +2106,6 @@ fn the_library_of_an_away_device_shows_all_or_the_books_offline() {
     state.library.extras.only_offline = true;
     let shown: Vec<BookId> = state.visible_rows().iter().map(|r| r.id).collect();
     assert_eq!(shown, vec![BookId(2)]);
-}
-
-#[test]
-fn a_cover_is_cropped_at_its_centre() {
-    let (x, y, w, h) = cover_crop(288., 475., 290., 435.);
-    assert_eq!((x, w), (0., 290.));
-    assert!((h - 478.3).abs() < 0.1 && (y + 21.6).abs() < 0.1, "{y} {h}");
-    let (x, y, w, h) = cover_crop(400., 300., 200., 300.);
-    assert_eq!((y, h), (0., 300.));
-    assert_eq!((x, w), (-100., 400.));
 }
 
 #[test]

@@ -107,7 +107,7 @@ The library shows the books of the current library in a grid or a list, with sta
 
 - In the grid, a strip under each cover shows the reading status and the percent read (`Library.dc.html`, `LibraryStrips.dc.html`, `LibraryShapes.dc.html`). `ryn_api::CoverStrip` (`crates/ryn-api/src/book.rs`) and `cover_strip` and `shape_strip` (`crates/ryn-ui/src/library/grid.rs`) give the strip of each status. Every user sees the shape: "Shapes, not only colours" does not change the strip. A series tile has no strip and keeps the slot too.
 - "Show progress under covers" (row 13): `Appearance::progress_under_covers` (`crates/ryn-api/src/appearance.rs`).
-- `crates/ryn-ui/src/ui/cover.rs` gives the shape of a cover (`cover_with`) and the title of a drawn cover (`cover_title_size`).
+- `crates/ryn-ui/src/ui/cover.rs` gives the shape of a cover (`Cover`) and the title of a drawn cover (`cover_title_size`).
 
 ### The menu of a book
 
@@ -202,19 +202,19 @@ A Kindle syncs as a Kobo does, with what it keeps in the files that Readwyn can 
 
 - The module doc of `crates/ryn-device-sync/src/device_sync.rs` gives the books that a sync never adds to the device or deletes.
 - After "Send to device", a toast says that the device adds the book after the eject, and has "Eject device", which takes the focus (`BookSentEject.dc.html`; `crates/ryn-view/src/sync/state.rs`, `SyncState::offer_eject`). Return ejects. "Dismiss" or Escape closes the toast. Both give the focus back where it was.
-- A Kobo adds a sent book to its database only after the eject. Until then, the device line counts it apart (`crates/ryn-view/src/sync/mod.rs`, `device_well`).
+- A Kobo adds a sent book to its database only after the eject. Until then, `device_well` counts it apart.
 - "Remove from device" is the only action that deletes a book from a device. The book, and the highlights and reading data that the library has, stay in the library. The alert says what the device loses, and offers the sync Device → Readwyn first (row 2, "The menu of the book") (`docs/devices/kobo.md`, "Removing a book from the device"; `docs/devices/kindle.md`, "Removing a book from the device").
 - The Details tab of the book screen shows the file on a connected device ("On the device": the format, the device, and the date sent), with "Remove from device" (`crates/ryn-ui/src/book/more_items.rs`, `remove_from_device_item`; `crates/ryn-view/src/book/mod.rs`, `more_actions`).
 
 ### The Sync screen
 
-- The Sync screen shows the device box, "Choose what to sync" with the cards "Device → Readwyn" and "Readwyn → Device", the books on the device that are not in the library, "Options for this device", "Reading services", and "Recent syncs" (`Sync.dc.html`, `SyncNoDevice.dc.html`, `SyncRename.dc.html`). `direction_cards` and `device_well` (`crates/ryn-view/src/sync/mod.rs`) give the rules of the cards and of the device box. Either direction can go first, or only one. A sync covers only the open library (row 9). Readwyn never syncs a device with a reading service.
+- The Sync screen shows the device box, "Choose what to sync" with the cards "Device → Readwyn" and "Readwyn → Device", the books on the device that are not in the library, "Options for this device", "Reading services", and "Recent syncs" (`Sync.dc.html`, `SyncNoDevice.dc.html`, `SyncRename.dc.html`). `direction_cards` and `device_well` (`crates/ryn-view/src/sync/mod.rs`) give the rules of the cards and of the device box. If no book is on both sides, the cards say so, and "Open library" leads to the covers that send a book (`SyncNoneShared.dc.html`; `SyncState::shares_no_book`). A sync covers only the open library (row 9). Readwyn never syncs a device with a reading service.
 - "Eject device" waits for a write in progress to end (`docs/devices/kobo.md`, "Writes in progress and eject"). During a write, an alert says that Readwyn is still writing, with "Wait" (closes the alert) and "Stop and eject" (ejects after the write). The alert closes when the write ends. `system_eject` and `DeviceSync::eject` (`crates/ryn-device-sync/src/eject.rs`, `devices.rs`) give an eject program that does not end.
 - The app keeps the newest 20 backups of each Kindle, of each Kobo, and of each Tolino over MTP (`ryn_device::backups::KEEP_BACKUPS`; `docs/storage.md`). `readwyn-cli device backups` lists the backups, and `readwyn-cli device restore` puts a backup back on that e-reader: the files of a Kindle or Tolino backup, or the database of a Kobo backup (`docs/storage.md`, "kobo-backups/"). Settings › E-readers has the same restore.
 
 ### The device card in the sidebar
 
-- While a device is connected, the sidebar shows the device card (`LibraryOnDevice.dc.html`, `LibraryDeviceMenu.dc.html`): the name, a status, the eject button, the "…" menu, and "Review changes" or "Open Sync" (`device_card_line` and `direction_to_review` of `crates/ryn-view/src/sync/mod.rs`, `device_card_button` of `crates/ryn-ui/src/window/sidebar.rs`). After the eject, the focus goes to "Sync" of the sidebar. The menu of the device has no "Eject device". Return, Space, and Down on "…", and the Menu key or Shift+F10 on "Review changes", open the menu. Escape closes it and gives the focus back to "…".
+- While a device is connected, the sidebar shows the device card (`LibraryOnDevice.dc.html`, `LibraryDeviceMenu.dc.html`, `LibraryDeviceHints.dc.html`): the name, a status, the eject button, the "…" menu, and "Review changes" or "Open Sync" (`card_line` and `card_hints` of `crates/ryn-view/src/sync/state.rs`, `device_card_button` of `crates/ryn-ui/src/window/sidebar.rs`). From a send to the eject, it says "Eject to add 1 book". With more e-readers, it says "1 more e-reader is connected". After the eject, the focus goes to "Sync" of the sidebar. Return, Space, and Down on "…", and the Menu key or Shift+F10 on "Review changes", open the menu.
 
 ### Books on the device in the library
 
@@ -398,7 +398,7 @@ In the view Scroll, the book is one sheet with one column of text, with the chap
 
 ### The contents panel
 
-The contents panel docks at the left under the top bar (`ReaderContents.dc.html`, `crates/ryn-ui/src/reader/contents.rs`). The tab Contents lists the table of contents as a tree, with the page of each entry and the reading place, and finds a chapter by its title (`docs/reading/reader.md`, "The contents panel").
+The contents panel docks at the left under the top bar (`ReaderContents.dc.html`, `crates/ryn-ui/src/reader/contents.rs`). The tab Contents lists the table of contents as a tree, with the page of each entry and the reading place, and finds a chapter by its title. After a jump from a tab, the footer offers the way back (`ReaderBackAfterJump.dc.html`; `docs/reading/reader.md`, "The contents panel").
 
 ### Place and progress
 
@@ -539,7 +539,7 @@ The lookup finds the longest term at the position (`docs/reading/dictionaries.md
 
 ### Settings › Reading › Look up
 
-The list shows the dictionaries in the order of the lookup, "First one that has the word", with the state and the download of each (`crates/ryn-ui/src/settings/reading.rs`, `SettingsWordNet.dc.html`). The user sets the order with a drag of a row. A new dictionary source joins the list and needs no change to the lookup. After an error or a Stop, "Try again" goes on from the bytes that this Mac kept. While Open English WordNet is ready, its credit and the link "WordNet License" show under the list.
+The list shows the dictionaries in the order of the lookup, "First one that has the word", with the state and the download of each (`crates/ryn-ui/src/settings/reading.rs`, `SettingsWordNet.dc.html`). The user sets the order with a drag of a row. A new dictionary source joins the list and needs no change to the lookup. After an error, "Try again" says "Trying again…" and goes on from the bytes that this Mac kept. While Open English WordNet is ready, its credit and the link "WordNet License" show under the list.
 
 ### Linux
 

@@ -221,7 +221,10 @@ fn stats_sample_screen(screen: &str) -> &str {
 /// The screens of the books on the connected Kobo (`LibraryOnDevice.dc.html`,
 /// `LibraryListOnDevice.dc.html`).
 fn on_device_screen(screen: &str) -> bool {
-    matches!(screen, "library-on-device" | "library-list-on-device")
+    matches!(
+        screen,
+        "library-on-device" | "library-list-on-device" | "library-device-hints"
+    )
 }
 
 /// The window position of the right-click on the word at canonical offset `offset`: at

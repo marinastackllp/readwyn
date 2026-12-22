@@ -215,7 +215,8 @@ fn cut(text: &str, width: f32, measure: &mut dyn FnMut(&str) -> f32) -> String {
 }
 
 /// Text in the text style of its parent that fits its box on at most `max_lines` lines.
-/// The box is as wide as the widest line, and never wider than the room it has.
+/// The box is as wide as the widest line, and never wider than the room it has. With several
+/// lines, the last line ends after its last whole word, as `-webkit-line-clamp` draws it.
 pub fn fit_text(text: impl Into<SharedString>, max_lines: usize) -> FitText {
     FitText {
         text: text.into(),

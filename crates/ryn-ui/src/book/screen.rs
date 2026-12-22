@@ -334,7 +334,7 @@ pub(crate) struct BookScreen {
     /// 2026-12-15 in the macOS VM, at 10,000 books, these decodes raised the resident memory
     /// of the app by 3 to 4 MB in the second visit of the screens
     /// (`docs/engine/performance.md`, "Growth from the first to the third visit").
-    pub(crate) cover_cache: Option<(BookId, Entity<gpui::RetainAllImageCache>)>,
+    pub(crate) cover_cache: Option<(BookId, Entity<crate::images::RecentImages>)>,
 }
 
 impl BookScreen {
@@ -590,7 +590,7 @@ impl LibraryWindow {
                 t,
                 row,
                 cover_width,
-                self.cover_cache(row.id, cx),
+                &self.cover_cache(row.id, cx),
             ))
             // "On Kobo Clara 2E" opens the Details tab: its file on the device, with
             // "Remove from device".

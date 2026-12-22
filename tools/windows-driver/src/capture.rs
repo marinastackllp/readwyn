@@ -128,6 +128,7 @@ pub fn default_screens(readwyn_vm: &str) -> Result<Vec<String>> {
         "lookup-downloading",
         "lookup-getting-ready",
         "lookup-download-error",
+        "lookup-trying-again",
     ] {
         out.push(screen.to_owned());
     }

@@ -4,12 +4,22 @@
 
 use super::*;
 
+use ryn_ui::picture::{Fit, Picture, PictureFile, PictureLoader};
+
 /// True if GPUI's app-wide image cache holds the file. That cache never lets an image go,
 /// so a screen that draws a cover or a book picture uses its own cache.
 fn in_app_image_cache(cx: &mut AsyncApp, path: &std::path::Path) -> bool {
     let resource = gpui::Resource::Path(path.into());
-    cx.update(|cx| !cx.fetch_asset::<gpui::ImgResourceLoader>(&resource).1)
-        .unwrap()
+    // A cover that is not scaled, as the grid and the book screen draw it.
+    let cover = Picture {
+        file: PictureFile::Path(path.to_owned()),
+        fit: Fit::COVER,
+    };
+    cx.update(|cx| {
+        !cx.fetch_asset::<gpui::ImgResourceLoader>(&resource).1
+            || !cx.fetch_asset::<PictureLoader>(&cover).1
+    })
+    .unwrap()
 }
 
 /// The book screen's cover and the reader's pictures stay out of GPUI's app-wide image
@@ -127,7 +137,6 @@ pub(crate) async fn large_library_checks(
     let last = books[599].thumb_path.clone().unwrap();
     let next_to_last = books[598].thumb_path.clone().unwrap();
     *calls.books.lock().unwrap() = books;
-    let sizes_read = ryn_ui::ui::image_sizes_read();
     window
         .update(cx, |view, _, cx| {
             view.back_to_library(cx);
@@ -142,13 +151,6 @@ pub(crate) async fn large_library_checks(
     cx.background_executor()
         .timer(Duration::from_millis(1000))
         .await;
-    // The grid takes each cover's size from its decoded image, not from the file on the
-    // main thread.
-    assert_eq!(
-        ryn_ui::ui::image_sizes_read(),
-        sizes_read,
-        "the grid read cover files on the main thread"
-    );
     let (first_cached, last_cached) = window
         .update(cx, |view, _, cx| {
             (view.cover_cached(&first, cx), view.cover_cached(&last, cx))
@@ -262,7 +264,6 @@ pub(crate) async fn notebook_list_checks(
         book
     }));
     let before = std::mem::replace(&mut *calls.books.lock().unwrap(), books);
-    let sizes_read = ryn_ui::ui::image_sizes_read();
     window
         .update(cx, |view, window, cx| {
             view.set_notebook_view(NotebookView::Highlights, cx);
@@ -277,13 +278,6 @@ pub(crate) async fn notebook_list_checks(
     cx.background_executor()
         .timer(Duration::from_millis(1000))
         .await;
-    // The list takes each cover's size from its decoded image, not from the file on the
-    // main thread.
-    assert_eq!(
-        ryn_ui::ui::image_sizes_read(),
-        sizes_read,
-        "the notebook read cover files on the main thread"
-    );
     let (first_cached, last_cached) = window
         .update(cx, |view, _, cx| {
             (view.cover_cached(&first, cx), view.cover_cached(&last, cx))
