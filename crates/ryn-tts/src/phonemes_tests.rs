@@ -20,6 +20,22 @@ fn kokoro_english_has_kokoro_symbols() {
 }
 
 #[test]
+fn a_possessive_before_a_mark_is_one_word() {
+    // Silas Marner, Project Gutenberg #550: the last words of Chapter XIV.
+    let end = "the hand may be a little child’s";
+    for tag in ["en-US", "en-GB"] {
+        let p = for_kokoro(tag).expect("phonemizer");
+        for mark in ["", ".", ",", ";", "!", "?", ".”"] {
+            let s = p.phonemes(&format!("{end}{mark}")).expect("phonemes");
+            assert!(s.contains("ʧˈIldz"), "{tag} {mark}: {s}");
+        }
+        // The quotes around the words stay quotes.
+        let s = p.phonemes("‘It is the child’s,’ he said.").expect("ok");
+        assert!(s.contains("ʧˈIldz,”"), "{tag}: {s}");
+    }
+}
+
+#[test]
 fn a_word_outside_the_lexicon_still_has_sounds() {
     let p = for_kokoro("en-GB").expect("phonemizer");
     let s = p.phonemes("Blorptastic.").expect("phonemes");

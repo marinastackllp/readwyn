@@ -546,6 +546,10 @@ The changed files: `src/platform/linux/x11/event.rs` (with the tests `readwyn_la
 
 To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_late_key`. They need the keymaps of `xkb-data`, which `libxkbcommon0` installs.
 
+## The change: a commit without a text on X11
+
+An input method of X11 commits a text, and GPUI puts it in the place of the selected text. `vendor/xim-ctext` gives an empty text for a commit that it cannot read, so GPUI 0.2.2 would delete the selected text and put nothing in its place. `xim_handle_commit` (`src/platform/linux/x11/client.rs`) ignores an empty commit. No test of GPUI covers it: it needs a window and an input method.
+
 ## The change: an image on the clipboard of Linux
 
 GPUI 0.2.2 wrote only the text of a clipboard item on Linux, also for an item of an image. "Copy image" of year in review puts a PNG on the clipboard (`docs/reading/stats.md`, "The image").
