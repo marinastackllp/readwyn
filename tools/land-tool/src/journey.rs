@@ -111,21 +111,23 @@ const ERROR_CHARS: usize = 1000;
 /// (`tools/repair` uses it too).
 pub fn journey_lines(output: &str) -> Vec<JourneyLine> {
     let mut lines: Vec<JourneyLine> = Vec::new();
-    // The last line was a verdict line or a line of its error.
+    // The last line was a verdict line or a line under it.
     let mut open = false;
     for line in output.lines() {
+        if let (true, Some(under), Some(last)) = (open, line.strip_prefix("  "), lines.last_mut()) {
+            last.error.push(under.to_owned());
+            continue;
+        }
+        if open {
+            close_block(lines.last_mut());
+            open = false;
+        }
         if let Some(record) = line.trim_start().strip_prefix("record: ") {
             if let Some(last) = lines.last_mut() {
                 last.record = Some(record.trim().to_owned());
             }
-            open = false;
             continue;
         }
-        if let (true, Some(error), Some(last)) = (open, line.strip_prefix("  "), lines.last_mut()) {
-            last.error.push(error.to_owned());
-            continue;
-        }
-        open = false;
         let Some((label, rest)) = line.split_once(": ") else {
             continue;
         };
@@ -154,7 +156,26 @@ pub fn journey_lines(output: &str) -> Vec<JourneyLine> {
         });
         open = true;
     }
+    if open {
+        close_block(lines.last_mut());
+    }
     lines
+}
+
+/// Ends the block of lines under a verdict line: its last line is the record line, if it is
+/// `record: <folder>`. The runner writes the record line last, so a line of the error that
+/// starts with `record: ` stays a line of the error.
+fn close_block(line: Option<&mut JourneyLine>) {
+    let Some(line) = line else { return };
+    let record = line
+        .error
+        .last()
+        .and_then(|last| last.trim_start().strip_prefix("record: "))
+        .map(|record| record.trim().to_owned());
+    if let Some(record) = record {
+        line.error.pop();
+        line.record = Some(record);
+    }
 }
 
 /// How one run of the journey ended.
@@ -471,9 +492,20 @@ fn last_words(text: &str) -> String {
     )
 }
 
-/// `text` as one line of a record: no tab, no line break, and at most 400 characters.
+/// `text` as one line of a record and one argument of a command: a space in place of each
+/// control character (a tab, a line break, a NUL byte) and of each line or paragraph
+/// separator, and at most 400 characters.
 fn one_line(text: &str) -> String {
-    let flat = text.replace(['\t', '\n', '\r'], " ");
+    let flat: String = text
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
     if flat.chars().count() <= 400 {
         flat
     } else {
