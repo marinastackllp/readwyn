@@ -7650,6 +7650,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "ryn-api",
+ "ryn-device",
  "ryn-fixtures",
  "ryn-formats",
  "ryn-parse",

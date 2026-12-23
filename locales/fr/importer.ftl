@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }) : plusieurs étagères exclusives { $shelves } ; statut conservé : { $kept }
 importer-review-skipped = { $title } ({ $id }) : l’avis Goodreads dépasse { $size } Mo et a été ignoré
 importer-description-cut = { $title } ({ $id }) : la description dépasse { $size } Mo et a été tronquée
+importer-description-skipped = { $title } ({ $id }) : la description ne peut pas être lue et a été ignorée
 importer-column-value-skipped = { $title } ({ $id }) : la valeur de la colonne personnalisée { $column } est trop volumineuse et a été ignorée
 importer-shelves-cut = { $title } ({ $id }) : le livre est sur { $count } étagères Goodreads et conserve les { $kept } premières
 importer-book-number-changed = { $title } ({ $id }) : le numéro dans calibre est hors limites ; le livre reçoit donc le numéro { $number }
@@ -38,3 +39,6 @@ importer-table-skipped = La table { $table } de la base de données calibre ne p
 importer-column-skipped = La colonne personnalisée { $column } de la base de données calibre ne peut pas être lue ; l’importation continue sans elle
 # A column that the calibre database computes from an expression (a generated column): the import reads no such column.
 importer-column-computed = La colonne { $column } de la table { $table } de la base de données calibre calcule ses valeurs ; l’importation continue sans elle
+# The error of a scan or an import: calibre or the computer stopped while calibre changed its
+# database, and only calibre can end that change.
+importer-library-unfinished = La bibliothèque calibre n’a pas été lue, car calibre s’est arrêté au milieu d’une modification. Ouvrez la bibliothèque dans calibre, puis réessayez.

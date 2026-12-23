@@ -1,7 +1,7 @@
 //! The one-time calibre importer.
 //!
 //! The importer reads a calibre library folder: `metadata.db`, the book files, and the
-//! covers. It opens `metadata.db` read-only and never writes to the calibre library. It
+//! covers. It reads a copy of `metadata.db` and never writes to the calibre library. It
 //! keeps book IDs, identifiers, covers, files, ratings, reviews, and all Kobo and
 //! Goodreads data. Custom columns without a native field are kept as extra fields named
 //! `#<label>`.
@@ -22,11 +22,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension};
 use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, BookId, ErrorKind, Format, ReadOutcome, ReadingStatus, SeriesRef, Timestamp,
 };
+use ryn_device::DeviceError;
+use ryn_device::database::{ReadConnection, ReadError};
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::cut::{cut_bytes, cut_text};
 use ryn_store::{BlobStore, Event, Store, StoreError};
@@ -61,6 +63,13 @@ pub enum ImportError {
     Store(#[from] StoreError),
     #[error("the calibre database gives more than {1} MB of data for {0}")]
     TooLarge(&'static str, u64),
+    /// A change of calibre that did not end is beside `metadata.db`, in a form that only
+    /// calibre can end ([`ReadError::refused`]).
+    #[error("{}", text!("importer-library-unfinished"))]
+    Unfinished,
+    /// The copy of `metadata.db` was not made.
+    #[error("cannot copy the calibre database: {0}")]
+    Copy(String),
     /// A fault of the computer stopped the import: for example, the calibre library folder
     /// or a file that the scan found went away during the import.
     #[error("{}", fault_message(.0))]
@@ -84,6 +93,27 @@ impl ImportError {
             }
             _ => None,
         }
+    }
+}
+
+impl From<DeviceError> for ImportError {
+    fn from(error: DeviceError) -> ImportError {
+        match error {
+            DeviceError::Io { path, source } => ImportError::Store(StoreError::Io { path, source }),
+            DeviceError::Invalid(reason) => ImportError::Copy(reason),
+        }
+    }
+}
+
+/// The errors of the copy of `metadata.db` ([`open_read_only`]). An error of a file, of the
+/// calibre library or of the copy, keeps its fault of the computer.
+impl ReadError for ImportError {
+    fn refused() -> ImportError {
+        ImportError::Unfinished
+    }
+
+    fn of_copy_file(path: &Path, error: io::Error) -> ImportError {
+        ImportError::Store(StoreError::io(path, error))
     }
 }
 
@@ -122,6 +152,12 @@ const MIB: u64 = 1024 * 1024;
 /// that a row does not store) can make a value of that size for each row of a small file
 /// (`docs/security.md`). The importer reads no generated column ([`ReadRule`]).
 const MAX_VALUE_BYTES: i32 = 64 * 1024 * 1024;
+
+/// The largest `metadata.db`, and the largest `-wal` or `-journal` file beside it, that the
+/// import copies: 4 GiB. The database of a library of 60,000 books has some hundred MB; a
+/// sparse file from an archive can have any size and would fill the disk
+/// (`docs/security.md`).
+const MAX_DATABASE_BYTES: u64 = 4 * 1024 * MIB;
 
 /// The memory that the scan keeps for all books, as [`MemoryBudget`] counts it (the rows
 /// of `books`, the custom columns and their values, and the file names): 1 GiB. By this
@@ -628,25 +664,32 @@ fn left_out_warnings(left_out: &LeftOut) -> Vec<String> {
         .collect()
 }
 
-/// Opens `metadata.db` read-only, with the limits of `docs/security.md` and the
+/// Copies the file `from` of the calibre database to `to`: a regular file of at most
+/// [`MAX_DATABASE_BYTES`].
+fn copy_database_file(from: &Path, to: &Path) -> Result<(), ImportError> {
+    let failed = |error| ImportError::Store(StoreError::io(from, error));
+    let file = ryn_device::files::open_device_file(from).map_err(failed)?;
+    if file.metadata().map_err(failed)?.len() > MAX_DATABASE_BYTES {
+        // Not UI text: an argument of `ImportError::TooLarge`, an error for developers.
+        return Err(ImportError::TooLarge("its file", MAX_DATABASE_BYTES / MIB));
+    }
+    let mut out = std::fs::File::create(to).map_err(failed)?;
+    // The limit holds also for a file that grows during the copy.
+    io::copy(&mut file.take(MAX_DATABASE_BYTES), &mut out).map_err(failed)?;
+    Ok(())
+}
+
+/// Opens a copy of `metadata.db` for reading, with the limits of `docs/security.md` and the
 /// [`ReadRule`]. Also gives the list of the generated columns that the queries name.
-fn open_read_only(path: &Path) -> Result<(Connection, LeftOut), rusqlite::Error> {
-    // `immutable=1` keeps SQLite from creating a journal or a lock file next to the
-    // calibre database.
-    let uri = format!(
-        // Not UI text: the URI of a database of SQLite.
-        "file:{}?mode=ro&immutable=1",
-        path.to_string_lossy()
-            .replace('%', "%25")
-            .replace('?', "%3f")
-            .replace('#', "%23")
-    );
-    let conn = Connection::open_with_flags(
-        uri,
-        OpenFlags::SQLITE_OPEN_READ_ONLY
-            | OpenFlags::SQLITE_OPEN_URI
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+///
+/// calibre can change its library during the import, which reads the descriptions until its
+/// last book, and calibre can have stopped in the middle of a change. The copy holds one
+/// committed state (`ryn_device::database::open_copy_for_reading`), and SQLite makes no
+/// file beside the calibre database and takes no lock of it.
+fn open_read_only(path: &Path) -> Result<(ReadConnection, LeftOut), ImportError> {
+    let conn = ryn_device::database::open_copy_for_reading(path, copy_database_file, || {
+        ImportError::Fault(Fault::FileInUse)
+    })?;
     // The database comes from outside (`docs/security.md`). The importer reads tables
     // only: a view can be a query without end. The schema runs no function that is not
     // innocuous.
@@ -1340,13 +1383,13 @@ pub struct ScannedBook {
     pub bytes: u64,
 }
 
-/// An open calibre library: its database, read-only, and the list of its books. The
+/// An open calibre library: a copy of its database, and the list of its books. The
 /// import reads one book at a time, so the caller can store each book as it arrives.
 pub struct CalibreLibrary {
     source: PathBuf,
     /// `source` with symbolic links resolved. The import copies no file from outside it.
     root: PathBuf,
-    conn: Connection,
+    conn: ReadConnection,
     custom: HashMap<i64, Vec<(Column, Value)>>,
     links: Links,
     rows: Vec<BookRow>,
@@ -1377,12 +1420,16 @@ impl CalibreLibrary {
         let known: HashSet<i64> = rows.iter().map(|row| row.id).collect();
         let columns = custom_columns(&conn, &mut budget, &mut warnings)?;
         let custom = custom_values(&conn, &columns, &known, &mut budget, &mut warnings)?;
-        let links = Scan::new(&conn, &known, &mut budget, &mut warnings).links()?;
+        let mut links = Scan::new(&conn, &known, &mut budget, &mut warnings).links()?;
         // The import reads a description for each book. The statement is prepared now, so
         // that the warnings of the scan name a generated column of `comments`. A statement
-        // that fails gives no description ([`CalibreLibrary::description`]).
-        if let Some(key) = links.comment_key {
-            let _ = conn.prepare_cached(&description_sql(key));
+        // that fails gives no description, and one warning for all books.
+        if let Some(key) = links.comment_key
+            && !links.comments.is_empty()
+            && conn.prepare_cached(&description_sql(key)).is_err()
+        {
+            warnings.push(text!("importer-table-skipped", table = "comments"));
+            links.comments.clear();
         }
         warnings.extend(left_out_warnings(&left_out));
         let mut books = Vec::with_capacity(rows.len());
@@ -1509,12 +1556,15 @@ impl CalibreLibrary {
     }
 
     /// The description of the calibre book `id`: the text of its row of `comments`, cut
-    /// to [`MAX_DESCRIPTION_BYTES`], and whether the cut took a part of it. A text that
-    /// cannot be read gives no description.
-    fn description(&self, id: i64) -> Option<(String, bool)> {
-        let key = self.links.comment_key?;
-        let row_key = *of(&self.links.comments, id).first()?;
-        let mut stmt = self.conn.prepare_cached(&description_sql(key)).ok()?;
+    /// to [`MAX_DESCRIPTION_BYTES`], and whether the cut took a part of it. `None` for a
+    /// book without a description; a text that cannot be read is an error.
+    fn description(&self, id: i64) -> rusqlite::Result<Option<(String, bool)>> {
+        let (Some(key), Some(&row_key)) =
+            (self.links.comment_key, of(&self.links.comments, id).first())
+        else {
+            return Ok(None);
+        };
+        let mut stmt = self.conn.prepare_cached(&description_sql(key))?;
         stmt.query_row([row_key], |row| {
             let cut = match row.get_ref(0)? {
                 ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
@@ -1524,8 +1574,6 @@ impl CalibreLibrary {
             };
             Ok(text_at(row, 0, MAX_DESCRIPTION_BYTES)?.map(|text| (text, cut)))
         })
-        .ok()
-        .flatten()
     }
 
     /// The records of book `index` of [`CalibreLibrary::books`]. Its files and cover go
@@ -1631,7 +1679,17 @@ impl CalibreLibrary {
                 value: Some(value),
             });
         }
-        if let Some((description, cut)) = self.description(id) {
+        // A fault of the computer stops the import. Any other error is an error of the text
+        // of this book (it is over `MAX_VALUE_BYTES`, its page is damaged).
+        let description = match self.description(id).map_err(ImportError::Database) {
+            Ok(description) => description,
+            Err(error) if error.fault().is_some() => return Err(error),
+            Err(_) => {
+                warnings.push(|| text!("importer-description-skipped", title = title, id = row.id));
+                None
+            }
+        };
+        if let Some((description, cut)) = description {
             if cut {
                 warnings.push(|| {
                     text!(
@@ -2201,3 +2259,7 @@ mod generated_columns_tests;
 #[cfg(test)]
 #[path = "lib_values_over_a_record_tests.rs"]
 mod values_over_a_record_tests;
+
+#[cfg(test)]
+#[path = "lib_library_in_use_tests.rs"]
+mod library_in_use_tests;

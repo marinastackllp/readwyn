@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title }（{ $id }）：読書ステータスを表す本棚が複数あります（{ $shelves }）。{ $kept }を残しました
 importer-review-skipped = { $title }（{ $id }）：Goodreadsのレビューが{ $size } MBより大きいため、スキップしました
 importer-description-cut = { $title }（{ $id }）：説明が{ $size } MBより長いため、切り詰めました
+importer-description-skipped = { $title }（{ $id }）：説明を読み取れないため、スキップしました
 importer-column-value-skipped = { $title }（{ $id }）：カスタム列{ $column }の値が大きすぎるため、スキップしました
 importer-shelves-cut = { $title }（{ $id }）：この本は{ $count }個のGoodreadsの本棚にあります。最初の{ $kept }個を残しました
 importer-book-number-changed = { $title }（{ $id }）：calibreでの番号が範囲外のため、この本には番号{ $number }を付けました
@@ -36,3 +37,6 @@ importer-table-skipped = calibreデータベースのテーブル{ $table }を�
 importer-column-skipped = calibreデータベースのカスタム列{ $column }を読み取れません。この列なしでインポートを続けます
 # A column that the calibre database computes from an expression (a generated column): the import reads no such column.
 importer-column-computed = calibreデータベースのテーブル{ $table }にある列{ $column }は、値を計算で求めます。この列なしでインポートを続けます
+# The error of a scan or an import: calibre or the computer stopped while calibre changed its
+# database, and only calibre can end that change.
+importer-library-unfinished = calibreが変更の途中で停止したため、calibreライブラリを読み取れませんでした。calibreでライブラリを開いてから、もう一度お試しください。

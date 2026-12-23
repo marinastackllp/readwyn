@@ -25,6 +25,7 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): பல பிரத்தியேக அலமாரிகள் { $shelves }; { $kept } வைத்திருக்கப்பட்டது
 importer-review-skipped = { $title } ({ $id }): Goodreads மதிப்புரை { $size } MB-ஐ விடப் பெரியது, அதனால் தவிர்க்கப்பட்டது
 importer-description-cut = { $title } ({ $id }): விளக்கம் { $size } MB-ஐ விட நீளமானது, அதனால் வெட்டப்பட்டது
+importer-description-skipped = { $title } ({ $id }): விளக்கத்தைப் படிக்க முடியவில்லை, அதனால் தவிர்க்கப்பட்டது
 importer-column-value-skipped = { $title } ({ $id }): { $column } தனிப்பயன் நெடுவரிசையின் மதிப்பு மிகப் பெரியது, அதனால் தவிர்க்கப்பட்டது
 importer-shelves-cut = { $title } ({ $id }): புத்தகம் { $count } Goodreads அலமாரிகளில் உள்ளது, முதல் { $kept } அலமாரிகளை மட்டும் வைத்திருக்கிறது
 importer-book-number-changed = { $title } ({ $id }): calibre-இல் உள்ள எண் வரம்புக்கு வெளியே உள்ளது, அதனால் புத்தகத்துக்கு { $number } என்ற எண் வழங்கப்படுகிறது
@@ -37,3 +38,6 @@ importer-table-skipped = calibre தரவுத்தளத்தின் { $t
 importer-column-skipped = calibre தரவுத்தளத்தின் { $column } தனிப்பயன் நெடுவரிசையைப் படிக்க முடியாது; அது இல்லாமல் இறக்குமதி தொடர்கிறது
 # A column that the calibre database computes from an expression (a generated column): the import reads no such column.
 importer-column-computed = calibre தரவுத்தளத்தின் { $table } அட்டவணையில் உள்ள { $column } நெடுவரிசை தன் மதிப்புகளைக் கணக்கிடுகிறது; அது இல்லாமல் இறக்குமதி தொடர்கிறது
+# The error of a scan or an import: calibre or the computer stopped while calibre changed its
+# database, and only calibre can end that change.
+importer-library-unfinished = calibre ஒரு மாற்றத்தின் நடுவில் நின்றுவிட்டதால், calibre நூலகம் படிக்கப்படவில்லை. நூலகத்தை calibre-இல் திறந்துவிட்டு, மீண்டும் முயலவும்.
