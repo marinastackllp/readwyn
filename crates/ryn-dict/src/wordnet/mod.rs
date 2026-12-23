@@ -259,12 +259,20 @@ fn entry_of(index: &Index, term: &str) -> Option<Entry> {
     own_entry(index, term).or_else(|| base_entry(index, term, None))
 }
 
-/// The base form of a word in a phrase: its first base form, else the word in lower case.
+/// The base form of a word in a phrase: its first base form, else the word in lower case. A
+/// word with a capital first letter keeps it ("Hearts" → "Heart").
 fn base(index: &Index, word: &str) -> String {
-    bases(index, word)
+    let base = bases(index, word)
         .into_iter()
         .next()
-        .unwrap_or_else(|| word.to_lowercase())
+        .unwrap_or_else(|| word.to_lowercase());
+    let mut chars = base.chars();
+    match chars.next() {
+        Some(first) if word.starts_with(char::is_uppercase) => {
+            first.to_uppercase().chain(chars).collect()
+        }
+        _ => base,
+    }
 }
 
 /// The forms of a phrase to look up, in order: as written, with the base form of each
@@ -288,9 +296,9 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
     };
     let mut forms: Vec<String> = Vec::new();
     for form in [words.to_vec(), base.clone(), general(words), general(&base)] {
-        let key = word_key(&form.join(" "));
-        if !forms.contains(&key) {
-            forms.push(key);
+        let form = form.join(" ");
+        if !forms.iter().any(|f| word_key(f) == word_key(&form)) {
+            forms.push(form);
         }
     }
     forms
@@ -300,7 +308,7 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
 fn phrase_entry(index: &Index, words: &[String]) -> Option<Entry> {
     phrase_forms(index, words)
         .into_iter()
-        .find(|form| index.has(form))
+        .find(|form| index.has(&word_key(form)))
         .and_then(|form| entry_of(index, &form))
 }
 
@@ -541,3 +549,7 @@ mod wordnet_folder_gone_tests;
 #[cfg(test)]
 #[path = "wordnet_two_copies_tests.rs"]
 mod wordnet_two_copies_tests;
+
+#[cfg(test)]
+#[path = "wordnet_phrase_case_tests.rs"]
+mod wordnet_phrase_case_tests;
