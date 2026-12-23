@@ -242,6 +242,15 @@ fn snippet_cuts_at_spaces() {
 }
 
 #[test]
+fn a_snippet_of_a_text_without_word_spaces_keeps_its_length() {
+    let text = chars(&format!("{} 本対象本 {}", "前".repeat(60), "後".repeat(60)));
+    let s = snippet(&text, 62, 64, 40);
+    assert_eq!(s.text, "対象");
+    assert_eq!(s.before, format!("…{} 本", "前".repeat(38)));
+    assert_eq!(s.after, format!("本 {}…", "後".repeat(38)));
+}
+
+#[test]
 fn snippet_at_the_chapter_ends_has_no_ellipsis() {
     let text = chars("alpha  beta\n gamma");
     let s = snippet(&text, 7, 11, 40);

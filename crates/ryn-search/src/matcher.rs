@@ -1,4 +1,5 @@
 use ryn_parse::chars::is_invisible_in_word;
+use ryn_parse::cut::word_reach;
 
 /// The range is in characters of the chapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -119,16 +120,23 @@ pub fn snippet(chars: &[char], start: u32, end: u32, context: usize) -> Snippet 
     let mut lo = start.saturating_sub(context);
     if lo > 0
         && !chars[lo - 1].is_whitespace()
-        && let Some(i) = chars[lo..start].iter().position(|c| c.is_whitespace())
+        && let Some(i) = chars[lo..start]
+            .iter()
+            .take(word_reach(context))
+            .position(|c| c.is_whitespace())
     {
         lo += i + 1;
     }
     let mut hi = (end + context).min(len);
     if hi < len
         && !chars[hi].is_whitespace()
-        && let Some(i) = chars[end..hi].iter().rposition(|c| c.is_whitespace())
+        && let Some(i) = chars[end..hi]
+            .iter()
+            .rev()
+            .take(word_reach(context))
+            .position(|c| c.is_whitespace())
     {
-        hi = end + i;
+        hi -= i + 1;
     }
     let mut before = String::new();
     if lo > 0 {

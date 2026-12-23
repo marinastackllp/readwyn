@@ -10,7 +10,7 @@ use std::thread;
 use parking_lot::Mutex;
 use ryn_api::{AnnotationContext, AnnotationLocation, Footnote, LabelPlace};
 use ryn_parse::clean::is_unseen;
-use ryn_parse::cut::cut_at_word;
+use ryn_parse::cut::{cut_at_word, word_reach};
 use ryn_parse::percent;
 use unicode_normalization::UnicodeNormalization;
 
@@ -1142,8 +1142,11 @@ impl ChapterText {
         self.hidden_at(at).is_some()
     }
 
-    fn shown_space(&self, at: usize) -> bool {
-        self.chars[at] == ' ' && !self.in_hidden(at)
+    fn space_near(&self, places: impl Iterator<Item = usize>) -> Option<usize> {
+        places
+            .filter(|&at| !self.in_hidden(at))
+            .take(word_reach(MAX_CONTEXT))
+            .find(|&at| self.chars[at] == ' ')
     }
 
     fn context_start(&self, start: usize) -> (usize, bool) {
@@ -1172,9 +1175,7 @@ impl ChapterText {
             count += 1;
             if count > MAX_CONTEXT {
                 let from = last;
-                let word = (from..start)
-                    .find(|&i| self.shown_space(i))
-                    .map_or(from, |i| i + 1);
+                let word = self.space_near(from..start).map_or(from, |i| i + 1);
                 return (word, true);
             }
             last = p;
@@ -1210,10 +1211,7 @@ impl ChapterText {
             count += 1;
             if count > MAX_CONTEXT {
                 let to = at;
-                let word = (end + 1..=to)
-                    .rev()
-                    .find(|&i| self.shown_space(i))
-                    .unwrap_or(to);
+                let word = self.space_near((end + 1..=to).rev()).unwrap_or(to);
                 return (word, true);
             }
             at += 1;

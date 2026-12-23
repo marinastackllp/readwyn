@@ -347,6 +347,27 @@ fn long_context_is_shortened_at_a_word() {
 }
 
 #[test]
+fn the_context_in_a_text_without_spaces_reaches_into_the_next_paragraphs() {
+    for space in ["", "\u{3000}"] {
+        let own = "本".repeat(10);
+        let chapter = ChapterText::parse(&paragraphs(&[
+            &"前".repeat(800),
+            &format!("{own}{space}対象{space}{own}"),
+            &"後".repeat(800),
+        ]));
+        let start = chapter.chars().iter().position(|&c| c == '対').unwrap();
+        let context = chapter.context(start..start + 2, &|_| None);
+        for (side, far) in [(&context.before, '前'), (&context.after, '後')] {
+            let length = side.chars().count();
+            assert!((600..=MAX_CONTEXT + 1).contains(&length), "{length}");
+            assert!(side.contains(far));
+        }
+        assert!(context.before.starts_with('…'));
+        assert!(context.after.ends_with('…'));
+    }
+}
+
+#[test]
 fn footnote_references_show_as_labels_and_bring_their_notes() {
     let chapter = ChapterText::parse(&paragraphs(&[
         "Captain Vale<a epub:type=\"noteref\" href=\"notes.xhtml#n47\" id=\"r47\">fn47</a> joined the queue.",
