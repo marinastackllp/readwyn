@@ -54,7 +54,11 @@ pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
 }
 
 fn text_block(block: &TextBlock, style: Style) -> String {
-    let text = inlines(&block.inlines, style);
+    let marks = match block.role {
+        BlockRole::Preformatted => Style::Plain,
+        _ => style,
+    };
+    let text = inlines(&block.inlines, marks);
     if text.trim().is_empty() {
         return String::new();
     }

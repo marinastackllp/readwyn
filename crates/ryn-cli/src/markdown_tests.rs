@@ -192,6 +192,23 @@ fn a_cell_over_the_whole_table_adds_no_empty_columns() {
 }
 
 #[test]
+fn code_in_a_fence_has_no_marks_of_bold_and_italic() {
+    let chapter = of(vec![block(
+        BlockRole::Preformatted,
+        vec![
+            run("def", true, false),
+            run(" f(", false, false),
+            run("x", false, true),
+            run("):", false, false),
+        ],
+    )]);
+    assert_eq!(
+        chapter_text(&chapter, Style::Markdown),
+        "```\ndef f(x):\n```"
+    );
+}
+
+#[test]
 fn emphasis_goes_inside_the_spaces_of_a_run() {
     let chapter = of(vec![block(
         BlockRole::Paragraph,
