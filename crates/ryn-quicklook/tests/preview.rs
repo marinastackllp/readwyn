@@ -254,3 +254,23 @@ fn the_header_gives_the_size_of_each_cover_of_the_corpus() {
     }
     assert!(covers > 20, "{covers} covers");
 }
+
+#[test]
+fn a_book_of_short_lines_does_not_quote_the_licence_after_it() {
+    for (name, quotes) in [
+        ("pdf/london-town-pg21650.epub", true),
+        ("pdf/the-standard-electrical-dictionary-pg26535.epub", true),
+        ("pdf/lysistrati-pg17814.epub", false),
+        ("pdf/oidipous-tyrannos-pg17839.epub", false),
+    ] {
+        let Some(preview) = preview(name) else {
+            return;
+        };
+        let lines = preview.first_lines;
+        assert_eq!(lines.is_some(), quotes, "{name}: {lines:?}");
+        assert!(
+            !lines.as_deref().unwrap_or_default().contains("refund"),
+            "{name}: {lines:?}"
+        );
+    }
+}
