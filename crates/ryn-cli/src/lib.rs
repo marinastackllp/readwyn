@@ -365,9 +365,16 @@ fn app_url(url: &str) -> bool {
 }
 
 /// The command that starts the app: `open -a` of the bundle on macOS, so that the system
-/// starts the one app; the program itself elsewhere.
+/// starts the one app; the program itself elsewhere. On macOS, `program` can be the link
+/// `readwyn-cli`, which is in no bundle and runs the command line: the file behind the link
+/// counts. Windows has no such link.
 fn app_command(program: &Path) -> std::process::Command {
-    let program = ryn_api::child::executable(program);
+    let mut program = ryn_api::child::executable(program);
+    if cfg!(unix)
+        && let Ok(file) = program.canonicalize()
+    {
+        program = file;
+    }
     let bundle = program
         .ancestors()
         .find(|folder| folder.extension().is_some_and(|e| e == "app"));
