@@ -107,6 +107,7 @@ mod network_faults;
 mod notebook_search_query_limit;
 mod notebook_search_soft_hyphens;
 mod omnibus;
+mod omnibus_cover_that_does_not_read;
 mod omnibus_drm_of_an_epub_names_its_message;
 mod open_file;
 mod owner;
