@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, BookQuery, LibraryInfo, NewHighlight, ReadingStatus, Timestamp};
+use ryn_api::{
+    BookId, BookQuery, LibraryInfo, NewHighlight, ReadOutcome, ReadingStatus, Timestamp,
+};
 use ryn_core::Core;
 use ryn_core::config::Paths;
 
@@ -469,9 +471,9 @@ pub fn add_reading_time_between(
 
 /// Finishes books of the library `name` under `home` on given days, as a reader does: each
 /// book of `finishes` (a title and an RFC 3339 time) becomes "Currently reading" 12 days
-/// before its time, has half its progress 5 days before, and is "Read" at its time. The
-/// read of each book then has that time as its end (the home `stats` of the speech
-/// checks). Returns the number of books.
+/// before its time, has half its progress 5 days before, and is "Read" at its time. A read
+/// that is open 12 days before is abandoned then, so that the finished read is a new one (the
+/// home `stats` of the speech checks). Returns the number of books.
 pub fn finish_books(
     home: &Path,
     name: &str,
@@ -500,6 +502,11 @@ pub fn finish_books(
             .ok_or_else(|| format!("no time in {at}"))?
             .0;
         clock.set(Timestamp(at - 12 * DAY));
+        let reads = core.book(&library.id, book).map_err(e)?.reads;
+        if reads.iter().any(|r| r.outcome == ReadOutcome::InProgress) {
+            core.set_status(&library.id, book, Some(ReadingStatus::DidNotFinish))
+                .map_err(e)?;
+        }
         core.set_status(&library.id, book, Some(ReadingStatus::CurrentlyReading))
             .map_err(e)?;
         clock.set(Timestamp(at - 5 * DAY));

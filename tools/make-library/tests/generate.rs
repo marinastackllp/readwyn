@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
-use ryn_api::{BookDetail, BookQuery, LibraryInfo};
+use ryn_api::{BookDetail, BookQuery, LibraryInfo, ReadOutcome};
 use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub, paragraphs};
 use ryn_make_library::{library_name, make_libraries, prepare_sources};
 
@@ -319,4 +319,36 @@ fn a_finished_book_has_a_read_that_ends_at_its_time() {
         detail.reads.iter().map(|r| r.finished).collect::<Vec<_>>(),
         [Some(end)]
     );
+}
+
+#[test]
+fn a_finished_book_that_was_being_read_has_a_read_of_12_days() {
+    let time = |text: &str| ryn_api::Timestamp::parse_rfc3339(text).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let work = dir.path().join("work");
+    let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
+    // Size 5: the scratch folder of a size is per process, and each test has its own size.
+    let library = make_libraries(&home, &prepared, &[5]).unwrap().remove(0);
+    let start = time("2027-11-18T20:00:00Z");
+    let book = books(&home, &library)
+        .into_iter()
+        .find(|b| {
+            b.reads.iter().any(|r| {
+                r.outcome == ReadOutcome::InProgress && r.started.is_some_and(|s| s < start)
+            })
+        })
+        .expect("a book that is being read");
+    let end = "2027-11-30T20:00:00Z";
+    let finishes = [(book.row.title.clone(), end.to_owned())];
+    ryn_make_library::finish_books(&home, &library.name, &finishes).unwrap();
+    let after = core(&home).book(&library.id, book.row.id).unwrap();
+    assert_eq!(after.row.status, Some(ryn_api::ReadingStatus::Read));
+    let finished: Vec<_> = after
+        .reads
+        .iter()
+        .filter(|r| r.finished == Some(time(end)))
+        .map(|r| (r.outcome, r.started))
+        .collect();
+    assert_eq!(finished, [(ReadOutcome::Finished, Some(start))]);
 }
