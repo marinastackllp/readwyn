@@ -160,8 +160,7 @@ pub(crate) fn calibre_scan(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
     let scan = api.scan_calibre(calibre_source(ctx)?)?;
-    // A match with the books of the library: the import of a library with books skips
-    // them.
+    // A match with the books of the library: "Import from calibre" of the app skips them.
     let matches = if scan.list.is_empty() {
         Vec::new()
     } else {
@@ -204,7 +203,17 @@ pub(crate) fn import_calibre(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         (Some(_), Some(_)) => {
             return Err(CliError::usage("give --into or --new-library, not both"));
         }
-        (Some(library), None) => ImportInto::Library(books::find_library(&libraries, library)?.id),
+        (Some(library), None) => {
+            let library = books::find_library(&libraries, library)?;
+            if api.library_stats(&library.id)?.had_books {
+                return Err(CliError::usage(format!(
+                    "the library {} had books: --into takes a library that has never had a book. \
+                     Import into a new library with --new-library NAME.",
+                    library.name
+                )));
+            }
+            ImportInto::Library(library.id)
+        }
         (None, Some(name)) => ImportInto::NewLibrary(name.trim().to_owned()),
         (None, None) => {
             let folder = source

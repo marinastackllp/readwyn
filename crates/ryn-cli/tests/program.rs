@@ -272,3 +272,26 @@ fn the_calibre_scan_says_which_books_the_library_has() {
     assert_eq!(lines.code, 0);
     assert_eq!(lines.stdout.lines().count(), books.len());
 }
+
+/// An import into a library with books would give each book of the calibre library a second
+/// time.
+#[test]
+fn an_import_into_a_library_that_had_books_is_refused() {
+    let home = Home::new();
+    let root = home.dir.path().join("Calibre Library");
+    let count = ryn_fixtures::calibre::write_standard_library(&root).len();
+    let root = root.to_str().unwrap();
+    let import = |to: &[&str]| home.run(&[&["import", "calibre", root], to].concat());
+    let books = || {
+        let list = home.run(&["books", "--library", "A", "--limit", "100"]);
+        list.json()["books"].as_array().unwrap().len()
+    };
+    home.run(&["library", "create", "A"]).json();
+    import(&["--into", "A"]).json();
+    assert_eq!(books(), count);
+    let again = import(&["--into", "A"]);
+    assert_eq!(books(), count, "the books did not come in twice");
+    assert_eq!(again.code, 2, "{}", again.stdout);
+    let message = again.error()["error"]["message"].to_string();
+    assert!(message.contains("--new-library"), "{message}");
+}
