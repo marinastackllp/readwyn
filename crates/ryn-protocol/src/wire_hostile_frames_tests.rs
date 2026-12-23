@@ -1,16 +1,11 @@
-//! Frames of a hostile peer: a header over the limit of the level is answered before its
-//! bytes come, a header of many short values is not decoded, and the ID of a Mac is plain.
-
 use super::*;
 
-/// The length field and the first bytes of a header.
 fn announced(len: u32, start: &[u8]) -> Vec<u8> {
     let mut bytes = len.to_be_bytes().to_vec();
     bytes.extend_from_slice(start);
     bytes
 }
 
-/// One frame with the header `json` and no body.
 fn frame(json: &[u8]) -> Vec<u8> {
     let mut bytes = (json.len() as u32).to_be_bytes().to_vec();
     bytes.extend_from_slice(json);
@@ -18,7 +13,6 @@ fn frame(json: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// A JSON array of `count` copies of `value`, inside `before` and `after`.
 fn many(before: &str, value: &str, count: usize, after: &str) -> Vec<u8> {
     let mut json = Vec::with_capacity(before.len() + (value.len() + 1) * count + after.len());
     json.extend_from_slice(before.as_bytes());
@@ -36,7 +30,6 @@ fn many(before: &str, value: &str, count: usize, after: &str) -> Vec<u8> {
 
 #[test]
 fn sec_a_guest_header_at_the_limit_is_answered_before_its_bytes_come() {
-    // 256 MiB announced, 14 bytes sent, then the end.
     let bytes = announced(MAX_HEADER, b"{\"call\":\"ping\"");
     let mut stream = &bytes[..];
     let head = read_call_head(&mut stream, || Level::Guest).unwrap();
@@ -54,8 +47,6 @@ fn sec_a_guest_header_at_the_limit_is_answered_before_its_bytes_come() {
 
 #[test]
 fn sec_a_call_of_many_empty_terms_is_not_decoded() {
-    // An Admin sends WordsSaved with more terms than
-    // MAX_VALUES; each empty term would take a node of about 32 bytes.
     let json = many(
         "{\"call\":\"words_saved\",\"terms\":",
         "\"\"",
@@ -67,7 +58,6 @@ fn sec_a_call_of_many_empty_terms_is_not_decoded() {
     let mut stream = &bytes[..];
     let head = read_call_head(&mut stream, || Level::Admin).unwrap();
     assert_eq!(head, CallHead::TooManyValues { body: 0 });
-    // The stream stays in step: the next call reads.
     let head = read_call_head(&mut stream, || Level::Admin).unwrap();
     assert!(
         matches!(&head, CallHead::Call { call, body: 0 } if **call == Call::Ping),
@@ -77,7 +67,6 @@ fn sec_a_call_of_many_empty_terms_is_not_decoded() {
 
 #[test]
 fn sec_a_reply_of_many_zeros_is_refused_before_the_decode() {
-    // Reply::Ok holds a serde_json::Value of 32 bytes for each zero.
     let json = many("{\"ok\":", "0", MAX_VALUES + 1, "}");
     let bytes = frame(&json);
     let error = read_frame::<Reply>(&mut &bytes[..]).unwrap_err();
@@ -92,7 +81,6 @@ fn sec_a_reply_of_many_zeros_is_refused_before_the_decode() {
 fn values_within_counts_the_values_outside_strings() {
     assert!(values_within(b"[0,0,0]", 3));
     assert!(!values_within(b"[0,0,0,0]", 3));
-    // Commas, colons, and brackets in a string do not count, also after an escaped quote.
     assert!(values_within(br#"["a,b:c[d{e\",f,g,h"]"#, 1));
     assert!(values_within(b"{\"a\":1}", 2));
     assert!(!values_within(b"{\"a\":1,\"b\":2}", 3));
@@ -106,7 +94,6 @@ fn sec_a_plain_id_is_lower_case_letters_digits_and_dashes() {
     assert!(plain_id(&"a".repeat(MAX_ID)));
     assert!(!plain_id(&"a".repeat(MAX_ID + 1)));
     assert!(!plain_id(""));
-    // A Mac ID with a line break, a NUL, and a path.
     assert!(!plain_id("zoo-mac\nzoo-other-mac\u{0}/../x"));
     assert!(!plain_id("a/b"));
     assert!(!plain_id("a.b"));

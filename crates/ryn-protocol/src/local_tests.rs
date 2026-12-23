@@ -65,8 +65,7 @@ fn a_connection_notices_a_silent_drop_of_the_other_side() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     keep_alive(&stream);
-    // Windows does not read back the time and the interval of keepalive
-    // (`SIO_KEEPALIVE_VALS` only sets them).
+    // Windows does not read back the time and the interval of keepalive.
     assert!(socket2::SockRef::from(&stream).keepalive().unwrap());
     let mut value = [0u8; 4];
     let mut len = 4i32;
@@ -107,7 +106,6 @@ fn a_peek_tells_an_open_connection_from_a_closed_one() {
     let handle = local_handle(client.try_clone().unwrap());
     assert!(!peek_closed(&handle));
     drop(server);
-    // The close reaches the other end at once on a local socket; give it a moment.
     let start = std::time::Instant::now();
     while !peek_closed(&handle) {
         assert!(
@@ -126,7 +124,6 @@ fn a_private_folder_has_an_acl_of_its_owner_only() {
     prepare_private_folder(&folder).unwrap();
     assert!(folder.is_dir());
     assert!(win::owned_by_this_user(&folder));
-    // Again: a folder that exists stays.
     prepare_private_folder(&folder).unwrap();
 }
 
