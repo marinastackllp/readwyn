@@ -168,3 +168,31 @@ fn the_check_reads_at_most_16_mib_of_an_entry() {
     let past = 16 * 1024 * 1024;
     assert!(!check(files(&encrypted(past)).path()).unwrap().drm);
 }
+
+#[test]
+fn an_epub_with_a_pdf_rendition_before_its_package_is_not_broken() {
+    assert_whole_after(r#"<rootfile full-path="book.pdf" media-type="application/pdf"/>"#);
+}
+
+#[test]
+fn an_epub_with_a_rootfile_without_a_path_before_its_package_is_not_broken() {
+    assert_whole_after(r#"<rootfile media-type="application/pdf"/>"#);
+}
+
+fn assert_whole_after(rootfile: &str) {
+    let rootfiles = format!(
+        r#"<container><rootfiles>{rootfile}<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#
+    );
+    let opf = opf(r#"<item id="c" href="c1.xhtml" media-type="application/xhtml+xml"/>"#);
+    let mut files = vec![
+        ("mimetype", "application/epub+zip"),
+        ("META-INF/container.xml", &rootfiles),
+        ("OEBPS/content.opf", &opf),
+        ("OEBPS/c1.xhtml", "<html/>"),
+    ];
+    if rootfile.contains("book.pdf") {
+        files.push(("book.pdf", "%PDF-1.4"));
+    }
+    let file = epub(&files);
+    assert_eq!(check(file.path()).unwrap(), EpubHealth::default());
+}

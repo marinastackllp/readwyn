@@ -469,18 +469,12 @@ impl Paths {
 }
 
 pub fn opf_path(files: &BTreeMap<String, Vec<u8>>) -> Option<String> {
-    if let Some((_, container)) = lookup(files, "META-INF/container.xml") {
-        let doc = xml::parse(&decode_text_file(container));
-        if let Some(path) = doc
-            .descendants()
-            .into_iter()
-            .filter(|e| e.local() == "rootfile")
-            .find_map(|e| e.attr("full-path"))
-        {
-            let path = href_path("", path);
-            if lookup(files, &path).is_some() {
-                return Some(path);
-            }
+    if let Some((_, container)) = lookup(files, "META-INF/container.xml")
+        && let Ok(path) = ryn_formats::rootfile_path(container)
+    {
+        let path = ryn_formats::archive_path(&path);
+        if lookup(files, &path).is_some() {
+            return Some(path);
         }
     }
     ryn_formats::package_file(files.keys().map(String::as_str)).map(str::to_owned)
@@ -1671,3 +1665,7 @@ mod opf_written_names_tests;
 #[cfg(test)]
 #[path = "opf_manifest_lookups_tests.rs"]
 mod opf_manifest_lookups_tests;
+
+#[cfg(test)]
+#[path = "opf_rootfiles_tests.rs"]
+mod opf_rootfiles_tests;

@@ -5,13 +5,13 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 
 use crate::FormatError;
-use crate::epub::resolve_href;
+use crate::epub::{resolve_href, rootfile_of};
 use crate::first_entries::{is_link_entry, open_zip};
 use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
 /// Raise it if a rule of [`check`] changes: only then is a file checked again.
-pub const CHECK_RULES: u32 = 1;
+pub const CHECK_RULES: u32 = 2;
 
 /// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
@@ -41,6 +41,23 @@ pub(crate) fn names_drm(encryption: &Element) -> bool {
         .any(|algorithm| !FONT_OBFUSCATION.contains(&algorithm.trim()))
 }
 
+/// Checks the EPUB at `path`: the manifest against the files of the archive, the links of
+/// the table of contents, and `META-INF/encryption.xml`.
+///
+/// - Broken EPUB: the manifest lists a file that is not in the EPUB, the EPUB holds a file
+///   that the manifest does not list, or a link of the table of contents (the NCX or the
+///   navigation document) points to a file that is not in it. `mimetype`, `META-INF/`, the
+///   root files of the container, hidden files, `__MACOSX/`, and iTunes files are not
+///   listed files.
+/// - An EPUB without `META-INF/container.xml`, with a container that names no package
+///   file, or with a package file that is not in it is broken, and the check stops there.
+/// - The check compares file names without regard to case. A manifest item with `://` in
+///   its `href` is a remote resource and counts as present. A link of the table of
+///   contents that is empty, starts with `#`, or holds `://` does not count.
+/// - DRM: `META-INF/encryption.xml` names an algorithm that is not font obfuscation
+///   (`FONT_OBFUSCATION`).
+/// - The check reads at most `MAX_READ` bytes of each entry that it opens:
+///   `META-INF/encryption.xml`, the container, the package file, and the table of contents.
 pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let file = File::open(path)?;
     let mut archive = open_zip(BufReader::new(file))
@@ -86,13 +103,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             .push(text!("formats-epub-no-container").into());
         return Ok(health);
     };
-    let Some(opf_path) = container
-        .descendants()
-        .into_iter()
-        .find(|e| e.name == "rootfile")
-        .and_then(|e| e.attr("full-path"))
-        .map(|p| resolve_href("", p))
-    else {
+    let Some(opf_path) = rootfile_of(&container) else {
         health.broken.push(text!("formats-epub-no-package").into());
         return Ok(health);
     };
@@ -103,6 +114,13 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         ));
         return Ok(health);
     };
+    let rootfiles: HashSet<String> = container
+        .descendants()
+        .into_iter()
+        .filter(|e| e.name == "rootfile")
+        .filter_map(|e| e.attr("full-path"))
+        .map(|path| resolve_href("", path).to_ascii_lowercase())
+        .collect();
     let base = match opf_path.rfind('/') {
         Some(i) => opf_path[..=i].to_owned(),
         None => String::new(),
@@ -143,7 +161,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             let file = lower.rsplit('/').next().unwrap_or(&lower);
             lower != "mimetype"
                 && !lower.starts_with("meta-inf/")
-                && lower != opf_path.to_ascii_lowercase()
+                && !rootfiles.contains(&lower)
                 && !file.starts_with('.')
                 && !lower.starts_with("__macosx/")
                 && !(file.starts_with("itunesmetadata") || file == "itunesartwork")
