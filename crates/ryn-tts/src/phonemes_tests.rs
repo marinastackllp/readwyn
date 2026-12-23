@@ -586,6 +586,17 @@ fn a_title_after_a_word_in_title_case_is_read_as_a_word() {
 }
 
 #[test]
+fn a_portuguese_saint_after_the_preposition_a_is_read_as_sao() {
+    for (text, spoken) in [
+        ("Amanhã vou a S. Paulo.", "Amanhã vou a São Paulo."),
+        ("rezou a S. José", "rezou a São José"),
+        ("a casa da S. JOANNEIRA", "a casa da Senhora Joanneira"),
+    ] {
+        assert_eq!(book_text(text, "pt-BR"), spoken);
+    }
+}
+
+#[test]
 fn the_old_dutch_sch_is_read_as_s() {
     assert_eq!(
         book_text(

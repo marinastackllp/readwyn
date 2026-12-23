@@ -888,6 +888,12 @@ fn portuguese(text: &str) -> String {
         rest == s
     };
     let name_at = |at: usize| chars.get(at).is_some_and(|c| c.is_uppercase());
+    let name = |at: usize| -> String {
+        chars[at..]
+            .iter()
+            .take_while(|c| c.is_alphabetic())
+            .collect()
+    };
     let feminine = |k: usize| {
         k.checked_sub(1).is_some_and(|j| {
             let article: String = chars[words[j].clone()]
@@ -907,17 +913,20 @@ fn portuguese(text: &str) -> String {
         // Not UI text: the words that the voice speaks for the abbreviations.
         let abbreviation = match (letters.as_str(), lower.as_str()) {
             _ if initial => None,
-            // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira".
-            ("S", _) if after(word.end, ". ") && name_at(word.end + 2) && feminine(k) => {
+            // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira". The "a" of
+            // "vou a S. Paulo" is a preposition.
+            ("S", _)
+                if after(word.end, ". ")
+                    && name_at(word.end + 2)
+                    && feminine(k)
+                    && female_name(&name(word.end + 2)) =>
+            {
                 Some(("Senhora", 1))
             }
             ("S", _) if after(word.end, ". ") && name_at(word.end + 2) => Some(("São", 1)),
             ("D", _) if after(word.end, ". ") && name_at(word.end + 2) => {
-                let name: String = chars[word.end + 2..]
-                    .iter()
-                    .take_while(|c| c.is_alphabetic())
-                    .collect();
-                Some((if female_name(&name) { "Dona" } else { "Dom" }, 1))
+                let female = female_name(&name(word.end + 2));
+                Some((if female { "Dona" } else { "Dom" }, 1))
             }
             (_, "sr" | "snr") if after(word.end, ".a ") || after(word.end, ".ª ") => {
                 Some(("senhora", 2))
@@ -1408,7 +1417,8 @@ fn female_name(name: &str) -> bool {
         "Concepción",
         "Rocío",
     ];
-    name.ends_with('a') || FEMALE.contains(&name)
+    let name = name.to_lowercase();
+    name.ends_with('a') || FEMALE.iter().any(|female| female.to_lowercase() == name)
 }
 
 /// The old "á" alone ("volví á España") is "a": espeak-ng reads it as the name of the letter. It
