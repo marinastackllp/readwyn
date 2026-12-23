@@ -157,11 +157,14 @@ pub(crate) fn extract_page(
         .lock()
         .read(&page.name)
         .map_err(|e| format_error(folder, e))?;
-    check_page(&bytes)?;
+    if let Some((width, height)) = ryn_formats::comic::image_size(&bytes) {
+        too_large(width, height)?;
+    }
     let (file, bytes) = match ryn_formats::comic::still_frame(&bytes) {
         Some(png) => (still, png),
         None => (file, bytes),
     };
+    check_page(&bytes)?;
     let bytes = ryn_formats::raster::png_for_window(&bytes).unwrap_or(bytes);
     ryn_host::config::make_folders(folder, 3)?;
     ryn_api::fs_temp::replace(&file, &bytes).map_err(|e| io_error(&file, e))?;

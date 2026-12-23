@@ -146,7 +146,7 @@ pub fn is_animated(bytes: &[u8]) -> bool {
     bytes.starts_with(b"RIFF") && webp_frames(bytes) > 1
 }
 
-/// The caller checks the size of the image first ([`decode_cost`]).
+/// The caller checks the size of the image first ([`image_size`]).
 pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     if !is_animated(bytes) {
         return None;
