@@ -1874,9 +1874,6 @@ impl DeviceCopy {
         use ryn_api::{BookId, LeftOutKind};
         use ryn_device::files::fat_form;
         let files = self.left_out_books();
-        if files.is_empty() {
-            return;
-        }
         let of_a_book = |row: &ryn_api::LeftOutRow| {
             matches!(row.kind, LeftOutKind::Book | LeftOutKind::Highlight) && row.book.is_some()
         };

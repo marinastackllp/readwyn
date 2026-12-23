@@ -99,3 +99,29 @@ fn the_device_key_of_a_stand_in_names_the_book_of_its_left_out_file() {
     assert_eq!(cat.len(), 1, "{rows:?}");
     assert_eq!(cat[0].reason, too_long());
 }
+
+#[test]
+fn a_long_device_key_without_a_file_gets_the_row_of_the_client() {
+    let base = tempfile::tempdir().unwrap();
+    let mount = base.path().join("KOBOeReader");
+    write_device(&mount, &[KoboBook::new(DUNE_PATH, "Dune", "Frank Herbert")]);
+    let copy = DeviceCopy::make_limited(
+        &mount,
+        &base.path().join("copies"),
+        &base.path().join("backups"),
+        BookFiles::Placeholders,
+        LIMIT,
+    )
+    .unwrap();
+    let dune = row(LeftOutKind::Highlight, DUNE, "Dune", Some(DUNE_PATH));
+    let mut rows = vec![
+        row(LeftOutKind::Book, CAT, "I Am a Cat", Some(LONG)),
+        dune.clone(),
+    ];
+    copy.name_left_out(&mut rows);
+    let cat = rows_of(&rows, Some(CAT));
+    assert_eq!(cat.len(), 1, "{rows:?}");
+    assert_eq!(cat[0].reason, too_long());
+    assert_eq!(cat[0].book_title, "I Am a Cat");
+    assert_eq!(rows_of(&rows, Some(DUNE)), [&dune]);
+}
