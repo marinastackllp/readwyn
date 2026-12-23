@@ -1527,3 +1527,55 @@ fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
         preview.rows
     );
 }
+
+#[test]
+fn a_book_with_a_decomposed_title_syncs_with_the_copy_of_the_recorded_path() {
+    let env = Env::new();
+    let lib = env.imported();
+    let spec = ryn_fixtures::books::BookSpec::new("Cafe\u{301} Stories", "Ann Author");
+    let book = env.add_new_book(&lib, "cafe.epub", &spec);
+    let title = env.core.book(&lib, book).unwrap().row.title;
+    assert_eq!(title, "Cafe\u{301} Stories", "the library keeps the title");
+
+    let epub = "Books/Ann Author - Caf\u{e9} Stories.epub";
+    let kepub = "Books/Ann Author - Caf\u{e9} Stories.kepub.epub";
+    let mut old = KoboBook::new(epub, "Caf\u{e9} Stories", "Ann Author");
+    old.read_status = 1;
+    old.percent_read = 20;
+    old.date_last_read = Some("2024-07-01T09:30:00Z".into());
+    let new = KoboBook::new(kepub, "Caf\u{e9} Stories", "Ann Author");
+    write_device(&env.kobo(), &[old, new]);
+    for path in [epub, kepub] {
+        std::fs::remove_file(env.kobo().join(path)).unwrap();
+    }
+    for convert_to_kepub in [false, true] {
+        env.core
+            .set_device_options(ryn_api::DeviceOptions {
+                convert_to_kepub,
+                ..env.core.device_options().unwrap()
+            })
+            .unwrap();
+        let report = env.core.send_to_device(&lib, &[book]).unwrap();
+        assert_eq!(report.copied, [book], "{report:?}");
+    }
+    env.core.record_progress(&lib, book, 60.0).unwrap();
+
+    env.sync(&lib, SyncDirection::ToDevice);
+    let percent = |path: &str| -> i64 {
+        kobo_db(&env)
+            .query_row(
+                "SELECT ___PercentRead FROM content WHERE ContentType = 6 AND ContentID LIKE ?1",
+                [format!("%{path}")],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        (percent(epub), percent(kepub)),
+        (20, 60),
+        "the EPUB, the KEPUB"
+    );
+    let recorded = env.core.book_device_paths(&lib, book).unwrap();
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert!(recorded[0].1.ends_with(".kepub.epub"), "{recorded:?}");
+}

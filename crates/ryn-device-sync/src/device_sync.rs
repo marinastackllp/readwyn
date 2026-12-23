@@ -2609,12 +2609,15 @@ fn build(
 
     let mut housekeeping = registration(device, key, snapshot.first_seen)?;
     let library = snapshot.library.as_slice();
+    // A send records the title as the library has it, which can be in another Unicode form
+    // than the key of the device.
     let mut recorded: HashMap<BookId, String> = HashMap::new();
     for book in library {
         if let Some(path) = &book.device_path {
-            recorded.insert(book.id, path.clone());
+            recorded.insert(book.id, ryn_device::nfc(path));
         }
     }
+    let is_recorded = |book: &BookId, key: &str| recorded.get(book) == Some(&ryn_device::nfc(key));
     let matches = snapshot.matches.as_slice();
     let mut by_book: HashMap<String, Vec<&DeviceAnnotation>> = HashMap::new();
     for annotation in &state.annotations {
@@ -2676,8 +2679,10 @@ fn build(
     for (i, (book, device_book)) in matches.iter().enumerate() {
         let better = chosen.get(book).is_none_or(|&j| {
             let other = matches[j].1;
-            let at_recorded = |b: &DeviceBook| recorded.get(book) == Some(&b.key());
-            match (at_recorded(device_book), at_recorded(other)) {
+            match (
+                is_recorded(book, &device_book.key()),
+                is_recorded(book, &other.key()),
+            ) {
                 (true, false) => true,
                 (false, true) => false,
                 _ => device_book.last_read > other.last_read,
@@ -2695,7 +2700,7 @@ fn build(
         // A path that leaves the device is never recorded: a later send or removal would write or
         // delete outside the device.
         let path = device_book.key();
-        if recorded.get(book) != Some(&path) && device.is_safe_key(&path) {
+        if !is_recorded(book, &path) && device.is_safe_key(&path) {
             housekeeping.push(Event::DevicePathSet {
                 book: *book,
                 device: key.clone(),
