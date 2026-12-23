@@ -167,11 +167,11 @@ impl Pack {
         let front_end = match self.engine {
             // espeak-ng as a separate program (2026-11-14), misaki-rs for English Kokoro.
             // 2: the rules of the text of a book, the Russian rules of the IPA, and the
-            // marks before a closing quote (2026-12-17).
-            Engine::Piper => "phonemes-espeak-2",
-            // 3: the apostrophe of a word before a mark (2026-12-22).
-            Engine::Kokoro => "phonemes-espeak-3",
-            Engine::Pocket => "text-2",
+            // marks before a closing quote (2026-12-17). 3: more rules of the text (2026-12-23).
+            Engine::Piper => "phonemes-espeak-3",
+            // 3: the apostrophe of a word before a mark (2026-12-22). 4: more rules of the text.
+            Engine::Kokoro => "phonemes-espeak-4",
+            Engine::Pocket => "text-3",
         };
         match piper_scales(self.id) {
             Some([noise, length, noise_w]) => {

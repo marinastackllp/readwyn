@@ -228,8 +228,34 @@ fn st_before_a_name_is_saint() {
         book_text("his presentation at St. James's had made him", "en-GB"),
         "his presentation at Saint James's had made him"
     );
-    let text = "He lived in Baker St. Then he left. Stop.";
-    assert_eq!(book_text(text, "en-GB"), text);
+    // Uncle Tom's Cabin, Project Gutenberg #203: a name before a saint is no street.
+    for text in ["Augustine St. Clare was rich.", "At St. James's"] {
+        assert!(!book_text(text, "en-GB").contains("Street"), "{text}");
+    }
+}
+
+#[test]
+fn st_after_the_name_of_a_street_is_street() {
+    for (text, spoken) in [
+        (
+            "He lived in Baker St. Then he left.",
+            "He lived in Baker Street. Then he left.",
+        ),
+        ("at 221 Baker St., London", "at 221 Baker Street, London"),
+        ("Baker St. is quiet.", "Baker Street is quiet."),
+        (
+            "on 42nd St. and in Wall St",
+            "on 42nd Street and in Wall Street",
+        ),
+        ("“I live in Baker St.”", "“I live in Baker Street.”"),
+    ] {
+        assert_eq!(book_text(text, "en-GB"), spoken);
+    }
+    let p = for_kokoro("en-GB").expect("phonemizer");
+    let s = p
+        .phonemes(&book_text("He lived in Baker St.", "en-GB"))
+        .expect("phonemes");
+    assert!(s.contains("stɹˈit") || s.contains("stɹˈiːt"), "{s}");
 }
 
 #[test]
