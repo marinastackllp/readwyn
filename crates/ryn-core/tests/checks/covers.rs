@@ -393,6 +393,49 @@ fn applying_the_review_replaces_only_the_ticked_covers() {
     assert_eq!(lookup.cover.map(|c| c.height), Some(900));
 }
 
+/// The sources that the row "Details from" of the Details tab names.
+fn details_from(env: &Env, lib: &LibraryId, book: BookId) -> Option<Vec<String>> {
+    let detail = env.core.book(lib, book).unwrap();
+    detail.metadata_fetched.map(|fetched| fetched.sources)
+}
+
+#[test]
+fn applying_the_review_records_the_source_of_each_cover() {
+    let env = Env::new();
+    let lib = library_with_covers(&env);
+    let job = env.core.start_find_covers(&lib, &[DUNE, EMMA]).unwrap();
+    finished(&env, job.id);
+    assert_eq!(details_from(&env, &lib, DUNE), None);
+
+    assert_eq!(env.core.apply_found_covers(job.id, &[DUNE]).unwrap(), 1);
+
+    assert_eq!(
+        details_from(&env, &lib, DUNE),
+        Some(vec!["Google Books".to_owned()])
+    );
+    assert_eq!(details_from(&env, &lib, EMMA), None);
+}
+
+#[test]
+fn a_saved_cover_of_a_source_records_the_fetch_and_a_chosen_one_does_not() {
+    let env = Env::new();
+    let lib = env.imported();
+    dune_on_open_library(&env, 300, 450);
+    choose_cover(&env, &lib, DUNE, 200, 300);
+    assert_eq!(details_from(&env, &lib, DUNE), None);
+
+    let image = env
+        .core
+        .cover_image(&lib, DUNE, &from_open_library())
+        .unwrap();
+    save_cover(&env, &lib, DUNE, image);
+
+    assert_eq!(
+        details_from(&env, &lib, DUNE),
+        Some(vec!["Open Library".to_owned()])
+    );
+}
+
 #[test]
 fn a_cover_that_changed_since_the_run_stays() {
     let env = Env::new();

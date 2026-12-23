@@ -53,6 +53,31 @@ pub fn edit_events(
     edit_events_with_cover(store.blobs(), book, current, edit, cover)
 }
 
+/// The record of the fetch whose values a save of `edit` keeps, for the Details tab: the
+/// sources of `edit`, and the source of a fetched cover. `changed` holds the fields that the
+/// save changes. `None` if the save keeps no fetched value.
+pub fn fetch_event(
+    book: BookId,
+    edit: &BookEdit,
+    changed: &[String],
+    at: ryn_api::Timestamp,
+) -> Option<Event> {
+    if changed.is_empty() {
+        return None;
+    }
+    let mut sources = edit.fetched_from.clone();
+    if let Some(Some(cover)) = &edit.cover
+        && let CoverOrigin::Fetched(id) = &cover.origin
+        && !id.is_empty()
+        && !sources.contains(id)
+        // Not UI text: the key of a changed field.
+        && changed.iter().any(|field| field == "cover")
+    {
+        sources.push(id.clone());
+    }
+    (!sources.is_empty()).then_some(Event::MetadataFetched { book, sources, at })
+}
+
 /// The records of `edit` as [`edit_events`] gives them, with the cover that
 /// [`store_cover`] stored in place of `edit.cover`.
 pub fn edit_events_with_cover(

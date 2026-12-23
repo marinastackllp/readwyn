@@ -62,7 +62,7 @@ pub mod crash {
 /// The edit of the details of a book: `ryn_details::details` at its old path.
 mod details {
     pub(crate) use ryn_details::details::{
-        book_file_cover, edit_events, edit_events_with_cover, store_cover,
+        book_file_cover, edit_events, edit_events_with_cover, fetch_event, store_cover,
     };
 }
 use ryn_device_sync::{device_import, device_sync};
