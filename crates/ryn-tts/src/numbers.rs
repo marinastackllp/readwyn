@@ -1576,6 +1576,31 @@ fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
     goes_on && !after_number
 }
 
+/// True if the English `word`, in lower case, is a word that starts a sentence before the
+/// pronoun "I" ("But I, too", "Am I?") and no name before a regnal number.
+fn is_before_pronoun(word: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const SHORT: &[&str] = &[
+        "am", "was", "were", "do", "did", "have", "had", "can", "could", "shall", "should", "will",
+        "would", "may", "might", "must", "need", "dare", "ought", "and", "but", "or", "nor", "if",
+        "so", "yet", "for", "because", "since", "as", "than", "that", "though", "although",
+        "while", "whilst", "unless", "whereas", "until", "till", "whether", "lest", "when",
+        "whenever", "where", "wherever", "what", "whatever", "who", "whom", "which", "why", "how",
+        "however", "not", "no", "yes", "never", "ever", "neither", "either", "then", "now", "here",
+        "there", "first", "thus", "hence", "still", "once", "again", "before", "after", "later",
+        "soon", "often", "always", "perhaps", "maybe", "indeed", "instead", "besides", "today",
+        "tonight", "tomorrow", "even", "just", "also", "too", "like", "except", "say", "said",
+        "says", "oh", "ah", "well", "all", "nothing", "it", "this", "these", "those", "better",
+        "rather", "quite", "such", "with", "without", "between", "of", "to", "from", "by", "at",
+        "in", "on",
+    ];
+    SHORT.contains(&word)
+        || matches!(
+            word,
+            "therefore" | "sometimes" | "otherwise" | "nevertheless" | "meanwhile" | "yesterday"
+        )
+}
+
 /// True if an ellipsis follows: "...", ". . .", or " .", which is the start of a spaced
 /// ellipsis that the split of the sentences cut.
 fn trails_off(after: &str) -> bool {
@@ -1769,6 +1794,13 @@ fn read_numeral(
     // "V" is a preposition of Czech, Slovak, and Polish ("Fabry V elektrárně").
     let word_letter = letters == "I" || (letters == "V" && matches!(lang, "cs" | "sk" | "pl"));
     if word_letter && after.trim_start().starts_with(char::is_alphanumeric) {
+        return None;
+    }
+    if lang == "en"
+        && ((letters == "I" && is_contraction(&after))
+            || (letters == "I" && lower.as_deref().is_some_and(|w| w.ends_with("ly")))
+            || (letters.len() == 1 && lower.as_deref().is_some_and(is_before_pronoun)))
+    {
         return None;
     }
     // The full stop of a German ordinal ("Karl V. kam") goes, unless it ends the text.

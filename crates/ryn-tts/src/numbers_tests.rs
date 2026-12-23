@@ -535,3 +535,34 @@ fn a_code_that_starts_with_zero_reads_digit_by_digit() {
         assert_eq!(spell(text, tag), spoken);
     }
 }
+
+#[test]
+fn the_word_i_after_the_first_word_of_a_sentence_stays_a_word() {
+    for text in [
+        "But I’m tired.",
+        "If I'd known",
+        "When I’ve finished",
+        "Tom I’ll miss.",
+        "Am I?",
+        "Did I?",
+        "Where Am I?",
+        "And I, for one, agree.",
+        "Finally I, too, agreed.",
+        "But I—I can't.",
+        "Not I.",
+        "Whereas I, too, agreed.",
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    for (text, spoken) in [
+        ("Henry I.", "Henry the first."),
+        ("Queen Emily V", "Queen Emily the fifth"),
+        (
+            "Under Charles I, he fled.",
+            "Under Charles the first, he fled.",
+        ),
+        ("Elizabeth I’s court", "Elizabeth the first’s court"),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}
