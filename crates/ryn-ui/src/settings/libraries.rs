@@ -289,7 +289,7 @@ impl SettingsWindow {
                     }),
             );
         }
-        text = text.child(ui::sm(t).a11y_hidden().child(
+        text = text.child(ui::sm(t).tnum().a11y_hidden().child(
             crate::fit::fit_text(state::library_size_line(stats), usize::MAX).keeps_words(),
         ));
         text = match &job {
@@ -324,7 +324,7 @@ impl SettingsWindow {
                 )
             }
             None => text.child(
-                ui::sm(t).a11y_hidden().child(
+                ui::sm(t).tnum().a11y_hidden().child(
                     crate::fit::fit_text(state::library_compact_line(stats, now), usize::MAX)
                         .keeps_words(),
                 ),

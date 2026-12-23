@@ -54,9 +54,8 @@ impl LibraryWindow {
             .child(tile)
             .child(
                 div()
-                    .text_size(px(30.))
+                    .face(crate::theme::TITLE_FACE, 30., 600.)
                     .line_height(px(36.))
-                    .font_weight(FontWeight(600.))
                     .child(text!("library-welcome")),
             )
             .child(
@@ -234,7 +233,7 @@ fn way(
                 .justify_center()
                 .rounded(px(10.))
                 .bg(c(fill))
-                .child(icon(glyph, 16., c(ink))),
+                .child(icon(glyph, 18., c(ink))),
         )
         .child(
             div()

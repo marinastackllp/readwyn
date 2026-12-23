@@ -20,7 +20,7 @@ use super::{
 use crate::assets::{Icon, icon};
 use crate::shared::{self, Change};
 use crate::theme::Theme;
-use crate::ui::{self, Kind, c};
+use crate::ui::{self, Kind, TextStyled, c};
 
 impl SettingsWindow {
     pub(super) fn render_library3d(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
@@ -124,7 +124,7 @@ impl SettingsWindow {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(div().child(text))
+                .child(div().tnum().child(text))
                 .child(remove(materials.kept, cx)),
             MaterialsLine::Progress(share, text) => div()
                 .flex()
@@ -268,7 +268,7 @@ impl SettingsWindow {
                     .child(
                         row_text()
                             .child(library.name.clone())
-                            .child(ui::sm(t).child(state::tier_line(&stored, books))),
+                            .child(ui::sm(t).tnum().child(state::tier_line(&stored, books))),
                     )
                     .child(anchor(button, menu, 32.)),
             );

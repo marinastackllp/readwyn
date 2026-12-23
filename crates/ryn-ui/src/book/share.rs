@@ -71,6 +71,7 @@ fn card(detail: &BookDetail, text: view::ReviewCardText, cx: &App) -> ReviewCard
             warn: c(colors.warn),
         },
         ui_face: t.text.body.family.to_owned(),
+        title_face: theme::HEADLINE_FACE.to_owned(),
         book_face: theme::BOOK_FACE.to_owned(),
     }
 }
@@ -200,6 +201,7 @@ impl LibraryWindow {
         let title = text!("book-share-title");
         let close = ui::button("share-close", Kind::Ghost)
             .icon(Icon::Close)
+            .icon_px(14.)
             .tooltip(text!("book-share-close"))
             .build(t)
             .on_click(

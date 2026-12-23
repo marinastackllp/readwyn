@@ -170,7 +170,7 @@ pub(crate) fn start_body(t: &Theme, review: &ServiceReview) -> Div {
                 div()
                     .flex_none()
                     .mt(px(2.))
-                    .child(icon(Icon::Alert, 13., c(colors.negative))),
+                    .child(icon(Icon::Error, 13., c(colors.negative))),
             )
             .child(div().flex_1().min_w_0().child(error))
     });

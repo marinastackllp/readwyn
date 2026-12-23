@@ -359,6 +359,7 @@ fn heading(t: &Theme, text: &str, first: bool) -> Div {
 fn noted(t: &Theme, id: &'static str, value: String, note: Option<String>) -> Div {
     let has_note = note.is_some();
     div()
+        .tnum()
         .flex()
         .flex_wrap()
         .items_center()

@@ -72,7 +72,7 @@ pub struct Button {
     disabled: bool,
     full_width: bool,
     tooltip: Option<SharedString>,
-    /// An icon alone keeps the size of the button, not the 16 px of `.btn-ic`.
+    /// An icon alone keeps the size of the button, not the size of `.btn-ic`.
     fitted_icon: bool,
     /// The size of the icon that the board gives, in place of the size of the button.
     icon_px: Option<f32>,
@@ -147,14 +147,17 @@ impl Button {
         self
     }
 
-    /// The size of an icon without a label: 16 px (`.btn-ic`), or see [`Self::fitted_icon`].
+    /// The size of an icon without a label (`.btn-ic`): 15 px, and 16 px for the dots of a
+    /// menu, or see [`Self::fitted_icon`].
     fn alone_icon_size(&self) -> f32 {
         if let Some(size) = self.icon_px {
             size
         } else if self.fitted_icon {
             Self::icon_size(self.size)
-        } else {
+        } else if matches!(self.icon, Some((Icon::More, _))) {
             16.
+        } else {
+            15.
         }
     }
 
@@ -542,6 +545,7 @@ pub fn badge(t: &Theme, count: u32) -> Div {
         .text_color(c(t.colors.on_accent))
         .face(t.text.body.family, 11., 600.)
         .line_height(px(18.))
+        .tnum()
         .child(count.to_string())
 }
 

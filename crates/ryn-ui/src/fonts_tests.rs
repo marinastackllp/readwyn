@@ -25,7 +25,7 @@ fn every_face_that_the_theme_names_is_bundled() {
             text.oblique
         );
     }
-    assert_eq!(FONTS.len(), 25);
+    assert_eq!(FONTS.len(), 26);
     assert_eq!(NAMES.len(), FONTS.len());
 }
 
@@ -118,10 +118,24 @@ fn the_title_face_carries_the_letter_spacing_of_h1() {
     use crate::theme::{TITLE_FACE, ty};
     assert!(FAMILIES.contains(&TITLE_FACE));
     assert_eq!(ty::H1.family, TITLE_FACE);
-    let (plain, upm) = advances(data("Geist-SemiBold").unwrap());
-    let (tight, _) = advances(data("GeistTitle-SemiBold").unwrap());
+    is_tighter("GeistTitle-SemiBold", "Geist-SemiBold", 0.02);
+}
+
+/// The sentences of the introduction (`.say`) have their letter spacing of -0.01 em in the
+/// advances of "Geist Sentence".
+#[test]
+fn the_sentence_face_carries_the_letter_spacing_of_the_introduction() {
+    assert!(FAMILIES.contains(&crate::theme::SENTENCE_FACE));
+    is_tighter("GeistSentence-Medium", "Geist-Medium", 0.01);
+}
+
+/// Each advance of the face `tight` is `em` less than in the face `plain`, not the hair
+/// space.
+fn is_tighter(tight: &str, plain: &str, em: f32) {
+    let (plain, upm) = advances(data(plain).unwrap());
+    let (tight, _) = advances(data(tight).unwrap());
     assert_eq!(plain.len(), tight.len());
-    let delta = (0.02 * f32::from(upm)).round() as u16;
+    let delta = (em * f32::from(upm)).round() as u16;
     let hair = (HAIR_SPACE_UNITS_EM * f32::from(upm)).round() as u16;
     for (a, b) in plain.iter().zip(&tight) {
         if *a == 0 || *a == hair {

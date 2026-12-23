@@ -219,9 +219,7 @@ impl LibraryWindow {
             MoreSub::Rating => self.more_parent(
                 t,
                 sub,
-                // An outline star (`BookMenu.dc.html`). The icon set has no star: the
-                // outline glyph of the face stands for it.
-                ui::MenuLead::Glyph("☆"),
+                ui::MenuLead::Icon(Icon::StarOutline),
                 &view::rating_item(row.rating),
                 sub_keys,
                 open,
@@ -231,8 +229,7 @@ impl LibraryWindow {
     }
 
     /// "Set progress…": the Details tab with the focus in the progress field. A pie
-    /// (`BookMenu.dc.html`): the icon of the status Reading, a circle with its share filled,
-    /// is the pie of the icon set.
+    /// (`BookMenu.dc.html`).
     fn set_progress_item(
         &self,
         t: &Theme,
@@ -242,7 +239,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         self.more_action(
             "set-progress",
-            Icon::StatusReading,
+            Icon::Progress,
             text!("book-menu-set-progress"),
         )
         .second_line(view::progress_item_line(row.percent_read))

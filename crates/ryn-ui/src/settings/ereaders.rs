@@ -414,7 +414,7 @@ impl SettingsWindow {
                     list_row(t, false)
                         .child(
                             row_text()
-                                .child(row.time.clone())
+                                .child(div().tnum().child(row.time.clone()))
                                 .child(ui::sm(t).child(row.what.clone())),
                         )
                         .child(self.restore_button(t, g, r, row, cx)),

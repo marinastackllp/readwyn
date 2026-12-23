@@ -10,7 +10,7 @@ use crate::assets::{Icon, icon};
 use ryn_view::download_line::DownloadLine;
 
 use crate::theme::Theme;
-use crate::ui::{self, Kind, Size, c};
+use crate::ui::{self, Kind, Size, TextStyled, c};
 
 const METER_WIDTH: f32 = 520.0;
 
@@ -194,7 +194,7 @@ pub fn download_line(
     progress: impl FnOnce(f32, &str) -> Div,
 ) -> Div {
     match line {
-        DownloadLine::Plain(text) => ui::sm(t).child(text.clone()),
+        DownloadLine::Plain(text) => ui::sm(t).tnum().child(text.clone()),
         DownloadLine::Progress(share, text) => progress(share * 100., text),
         DownloadLine::Error(text) => ui::sm(t)
             .text_color(c(t.colors.negative))
@@ -225,7 +225,7 @@ pub struct LabelWidths {
 impl LabelWidths {
     pub fn of(t: &Theme, window: &Window, text: &str) -> LabelWidths {
         LabelWidths {
-            whole: ui::text_width(window, text, t.text.body.family, 12.5, 400.).ceil(),
+            whole: ui::tabular_width(window, text, t.text.body.family, 12.5, 400.).ceil(),
             widest: widest_word(t, window, text),
         }
     }
@@ -248,6 +248,7 @@ pub fn progress_line_fitted(
     label: LabelWidths,
 ) -> Div {
     ui::sm(t)
+        .tnum()
         .flex()
         .items_center()
         .gap(px(8.))

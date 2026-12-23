@@ -375,6 +375,7 @@ impl SettingsWindow {
                             // The size in points, as the "Aa" panel of the reader shows it.
                             .child(
                                 ui::sm(t)
+                                    .tnum()
                                     .debug_selector(|| "settings-size-points".into())
                                     .flex_none()
                                     .min_w(px(40.))

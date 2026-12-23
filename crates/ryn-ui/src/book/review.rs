@@ -302,7 +302,7 @@ impl LibraryWindow {
             .gap(px(12.))
             .mt(px(8.))
             .child(saved)
-            .child(ui::sm(t).child(view::word_count(text)))
+            .child(ui::sm(t).tnum().child(view::word_count(text)))
             .child(div().flex_1())
             .child(spoiler)
             .child(share)

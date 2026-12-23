@@ -425,7 +425,7 @@ impl LibraryWindow {
         // The row says its page in words (`view::spoken_page`): a screen reader read the
         // drawn "~p. 1" as signs, so the drawn page is hidden from it.
         if !notebook && let Some(page) = &page {
-            meta = meta.child(ui::sm(t).a11y_hidden().child(page.clone()));
+            meta = meta.child(ui::sm(t).tnum().a11y_hidden().child(page.clone()));
         }
         let label = if editing {
             Some((
@@ -496,6 +496,7 @@ impl LibraryWindow {
                         ui::small_button(("page-in-book", index), Kind::Link, &page)
                             .tooltip(ryn_text::text!("book-show-in-book"))
                             .build(t)
+                            .tnum()
                             .debug_selector(move || format!("page-in-book {index}"))
                             .flex_none()
                             .when(actions, |d| d.ml(px(6.)))
@@ -507,6 +508,7 @@ impl LibraryWindow {
                 // The row says its page to a screen reader.
                 None => meta.child(
                     ui::sm(t)
+                        .tnum()
                         .a11y_hidden()
                         .when(actions, |d| d.ml(px(6.)))
                         .whitespace_nowrap()
@@ -730,6 +732,7 @@ impl LibraryWindow {
             ui::button(("delete-annotation", index), Kind::Normal)
                 .size(Size::Small)
                 .icon(Icon::Trash)
+                .icon_px(14.)
                 .tooltip(ryn_text::text!("book-delete-highlight"))
                 .build(t)
                 // A highlight with a note says that the note goes too.

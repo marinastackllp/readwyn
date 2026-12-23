@@ -14,7 +14,7 @@ use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
 use crate::assets::{Icon, icon};
 use crate::languages::fonts;
 use crate::theme::Theme;
-use crate::ui::{self, Kind, c};
+use crate::ui::{self, Kind, TextStyled, c};
 
 /// The width of the bar of a download in a row (`.bar` of the boards).
 const BAR: f32 = 72.;
@@ -111,7 +111,7 @@ impl SettingsWindow {
             Some(share) => {
                 crate::job_notice::progress_line(t, BAR, share * 100., line.clone(), line)
             }
-            None => ui::sm(t).child(line),
+            None => ui::sm(t).tnum().child(line),
         });
         list_row(t, index == 0)
             .id(gpui::SharedString::from(id))
@@ -167,7 +167,10 @@ impl SettingsWindow {
             .child(ui::sm(t).child(row.name));
         let (second, action): (gpui::AnyElement, gpui::AnyElement) = match row.action {
             FontAction::Download(label) => (
-                ui::sm(t).child(row.in_use.clone()).into_any_element(),
+                ui::sm(t)
+                    .tnum()
+                    .child(row.in_use.clone())
+                    .into_any_element(),
                 small_button(
                     gpui::SharedString::from(format!("font-download-{key}")),
                     Kind::Normal,
@@ -221,7 +224,10 @@ impl SettingsWindow {
             FontAction::Downloaded { choice } => {
                 let second = match choice {
                     Some(used) => self.font_choice(t, script, used, cx).into_any_element(),
-                    None => ui::sm(t).child(row.in_use.clone()).into_any_element(),
+                    None => ui::sm(t)
+                        .tnum()
+                        .child(row.in_use.clone())
+                        .into_any_element(),
                 };
                 let remove = small_button(
                     gpui::SharedString::from(format!("font-remove-{key}")),

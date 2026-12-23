@@ -85,7 +85,7 @@ fn tabs_fit(t: &Theme, window: &Window, tabs: &[(ContentsTab, &str, Option<u32>)
     tabs.iter().all(|(_, label, shown)| {
         let shown = shown.map_or(0.0, |shown| {
             let shown = ryn_view::state::grouped(u64::from(shown));
-            ui::text_width(window, &shown, family, 12.0, 600.) + 6.0
+            ui::tabular_width(window, &shown, family, 12.0, 600.) + 6.0
         });
         ui::text_width(window, label, family, 13.5, 600.) + shown <= share - 4.0
     })
@@ -804,6 +804,7 @@ impl ReaderView {
                     .text_size(px(12.))
                     .font_weight(gpui::FontWeight::NORMAL)
                     .text_color(color(t.colors.ink_2))
+                    .tnum()
                     .child(page)
             }));
         let text = div()
@@ -1085,6 +1086,7 @@ impl ReaderView {
                     .flex_none()
                     .text_size(px(12.))
                     .text_color(color(ink_2))
+                    .tnum()
                     .child(page)
             }))
             .on_click(cx.listener(move |view, _, _, cx| view.open_entry(index, cx)))
