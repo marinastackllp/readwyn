@@ -19,6 +19,7 @@ const COVER_ID: u64 = 7;
 const ORIGINAL: &str = "https://covers.openlibrary.org/b/id/7.jpg";
 const GOOGLE_SEARCH: &str = "https://www.googleapis.com/books/v1/volumes?q=";
 const GOOGLE_COVER: &str = "https://books.google.com/books/content?id=g1";
+const GOOGLE_EXTRA_LARGE: &str = "https://books.google.com/books/content?id=g1&zoom=6";
 
 fn jpeg(width: u16, height: u16) -> Vec<u8> {
     books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], width, height)
@@ -721,4 +722,82 @@ fn find_better_covers_settles_nothing_for_a_taller_cover_or_a_failed_source() {
     );
     assert!(small(&env, &lib, DUNE));
     assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
+}
+
+fn only_the_thumbnail_of_google_downloads(env: &Env, lib: &LibraryId, large: Response) {
+    let volume = serde_json::json!({ "id": "g1", "volumeInfo": {
+        "imageLinks": { "extraLarge": GOOGLE_EXTRA_LARGE, "thumbnail": GOOGLE_COVER }
+    } });
+    every_book_on_google(env, lib, 120, 180);
+    env.http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes/g1",
+        Response::ok(volume.to_string()),
+    );
+    env.http.on(Method::Get, GOOGLE_EXTRA_LARGE, large);
+}
+
+#[test]
+fn a_large_cover_that_fails_to_download_settles_nothing() {
+    let env = Env::new();
+    let lib = env.imported();
+    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(503, "busy"));
+
+    let result = env.core.fetch_taller_cover(&lib, DUNE);
+
+    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
+    assert!(small(&env, &lib, DUNE));
+    let error = result.unwrap_err();
+    assert!(error.message.contains("Google Books"), "{error:?}");
+}
+
+#[test]
+fn find_better_covers_settles_nothing_for_a_large_cover_that_fails_to_download() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_cover_pace(Duration::ZERO);
+    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(503, "busy"));
+
+    let job = env.core.start_find_covers(&lib, &[DUNE]).unwrap();
+    finished(&env, job.id);
+
+    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
+    assert!(small(&env, &lib, DUNE));
+}
+
+#[test]
+fn a_work_of_open_library_that_fails_to_answer_settles_nothing() {
+    let env = Env::new();
+    let lib = env.imported();
+    every_book_on_google(&env, &lib, 120, 180);
+    let edition = serde_json::json!({ "key": "/books/OL1M", "works": [{ "key": "/works/OL1W" }] });
+    env.http.on(
+        Method::Get,
+        &format!("https://openlibrary.org/isbn/{DUNE_ISBN}.json"),
+        Response::ok(edition.to_string()),
+    );
+    env.http.on(
+        Method::Get,
+        "https://openlibrary.org/works/OL1W.json",
+        Response::new(503, "busy"),
+    );
+
+    let result = env.core.fetch_taller_cover(&lib, DUNE);
+
+    assert!(!log_text(&env, &lib).contains("taller_cover_not_found"));
+    assert!(small(&env, &lib, DUNE));
+    let error = result.unwrap_err();
+    assert!(error.message.contains("Open Library"), "{error:?}");
+}
+
+#[test]
+fn a_large_cover_that_does_not_exist_does_not_keep_the_finding() {
+    let env = Env::new();
+    let lib = env.imported();
+    only_the_thumbnail_of_google_downloads(&env, &lib, Response::new(404, "none"));
+
+    assert_eq!(env.core.fetch_taller_cover(&lib, DUNE).unwrap(), None);
+
+    assert!(!small(&env, &lib, DUNE));
+    assert_eq!(small_covers(&env, &lib).settled, 1);
 }

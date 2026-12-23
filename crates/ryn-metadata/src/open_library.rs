@@ -135,11 +135,15 @@ impl MetadataSource for OpenLibrarySource {
         let Some((edition, work_key)) = self.find(query)? else {
             return Ok(None);
         };
+        let mut work_error = None;
         let work = match work_key.as_deref() {
             Some(key) => match self.get(&format!("{BASE}{key}.json")) {
                 Ok(work) => work.filter(|record| is_kind(record, "/type/work")),
                 Err(error) if error.net_fault().is_some() => return Err(error),
-                Err(_) => None,
+                Err(error) => {
+                    work_error = Some(error);
+                    None
+                }
             },
             None => None,
         };
@@ -164,6 +168,9 @@ impl MetadataSource for OpenLibrarySource {
                 .unwrap_or_default(),
             ..FetchedMetadata::default()
         };
+        if metadata.cover_urls.is_empty() {
+            metadata.cover_error = work_error;
+        }
         if let Some(id) = non_empty_str(&edition["key"])
             .as_deref()
             .and_then(|key| key.strip_prefix("/books/"))
