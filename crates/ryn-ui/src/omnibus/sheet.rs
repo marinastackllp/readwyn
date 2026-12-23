@@ -146,17 +146,11 @@ impl LibraryWindow {
             texts.push((text, input));
         }
         let authors = text_input(text!("omnibus-add-author"), "", cx);
-        subscriptions.push(
-            cx.subscribe(&authors, |this, input, event: &InputEvent, cx| {
-                if let InputEvent::Submitted(typed) = event {
-                    if let Some(sheet) = &mut this.omnibus.merge {
-                        sheet.form.add_author(typed);
-                    }
-                    input.update(cx, |input, cx| input.set_text("", cx));
-                    cx.notify();
-                }
-            }),
-        );
+        subscriptions.push(cx.subscribe(&authors, |this, _, event: &InputEvent, cx| {
+            if let InputEvent::Submitted(_) = event {
+                this.add_typed_author(cx);
+            }
+        }));
         self.omnibus.merge = Some(MergeSheet {
             form,
             texts,
@@ -168,6 +162,16 @@ impl LibraryWindow {
         });
         self.omnibus.focus_sheet = true;
         self.desk.menu = None;
+        cx.notify();
+    }
+
+    fn add_typed_author(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &mut self.omnibus.merge else {
+            return;
+        };
+        let input = sheet.authors.clone();
+        sheet.form.add_author(&input.read(cx).text());
+        input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
     }
 
@@ -200,6 +204,7 @@ impl LibraryWindow {
     /// closes while it runs, and shows again with its input if the merge fails
     /// ([`LibraryWindow::has_room_for_sheet`]).
     pub fn merge_now(&mut self, cx: &mut Context<Self>) {
+        self.add_typed_author(cx);
         let Some(sheet) = &self.omnibus.merge else {
             return;
         };
@@ -704,7 +709,12 @@ impl LibraryWindow {
             .cursor_text()
             .on_mouse_down(MouseButton::Left, move |_, window, _| {
                 window.focus(&authors_focus)
-            });
+            })
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                if sheet::is_tab_or_shift_tab(event) {
+                    this.add_typed_author(cx);
+                }
+            }));
         for (index, name) in form.authors.iter().enumerate() {
             let tip = text!("edit-remove-name", name = name.as_str());
             let remove = sheet::name_remove(t, format!("merge-remove-author-{index}"), Some(tip))
