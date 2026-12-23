@@ -41,7 +41,6 @@ fn a_copy_sends_the_changed_files_and_removes_only_below_a_complete_folder() {
     .collect();
     let plan = plan(&old, &new, &["/work/readwyn/"]);
     assert_eq!(plan.send, ["/work/readwyn/a.rs", "/work/readwyn/new.rs"]);
-    // The program of an earlier build stays: the copy names no whole target folder.
     assert_eq!(plan.remove, ["/work/readwyn/gone.rs"]);
 }
 

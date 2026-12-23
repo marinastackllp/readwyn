@@ -11,8 +11,6 @@ fn the_default_screens_are_those_of_macos_and_the_look_up_of_windows() {
 
 #[test]
 fn a_script_without_the_default_list_is_an_error() {
-    // Only the screens of the look-up of Windows would be captured: the run would pass with
-    // almost nothing captured.
     assert!(default_screens("x\ny\n").is_err());
 }
 
@@ -36,8 +34,6 @@ fn the_default_list_of_readwyn_vm_is_found() {
     assert!(default_screens(&script).unwrap().len() > 100);
 }
 
-/// The folder of the sample comic pages reaches the capture binary through its
-/// environment: the session command sets each variable first.
 #[test]
 fn the_session_command_sets_the_folders_of_the_samples() {
     assert_eq!(env_prefix(&[]), "");
@@ -50,8 +46,6 @@ fn the_session_command_sets_the_folders_of_the_samples() {
     );
 }
 
-/// The covers of the sample books are in the capture binary: the driver copies no folder
-/// of covers, so a capture cannot show another picture.
 #[test]
 fn no_sample_folder_holds_covers() {
     assert!(
@@ -61,8 +55,6 @@ fn no_sample_folder_holds_covers() {
     );
 }
 
-/// `capture --language ta OUT` gives the capture binary `RYN_LANGUAGE`, as
-/// `tools/readwyn-linux capture --language` does: the app then shows the language.
 #[test]
 fn the_language_of_the_captures_comes_before_the_folder() {
     let args = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
@@ -98,8 +90,6 @@ fn the_language_goes_to_the_capture_binary() {
     );
 }
 
-/// The end of a run sends each PNG of the folder of the captures in the VM: the run empties
-/// that folder first, so no capture of an earlier run comes back.
 #[test]
 fn a_run_empties_the_folder_of_the_captures_first() {
     let script = start_script();
@@ -111,9 +101,6 @@ fn a_run_empties_the_folder_of_the_captures_first() {
     assert!(matches!((remove, make), (Some(r), Some(m)) if r < m));
 }
 
-/// A run that stopped on the host leaves its `ryn-win-session` and its capture binary in the
-/// desktop session of the VM: the next run stops them first, so no two runs share the
-/// desktop.
 #[test]
 fn a_run_stops_the_captures_of_an_earlier_run_first() {
     let script = start_script();

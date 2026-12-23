@@ -1,16 +1,8 @@
 #!/bin/bash
-# The setup of the Linux check container readwyn-linux-check. `ryn-windows linux setup`
-# pushes this file into the container and runs it as root. A second run installs nothing
-# again.
-#
-# The driver writes the version of Rust of the Mac below, so the lints of the two systems
-# are the same.
 set -euo pipefail
 toolchain="__TOOLCHAIN__"
 export DEBIAN_FRONTEND=noninteractive
 
-# The build tools, and the libraries of the Linux desktop that the app links against: the
-# packages of the sysroot of the cross builds (tools/linux-sysroot), as -dev packages.
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
     build-essential pkg-config cmake curl ca-certificates git jq \

@@ -1,12 +1,3 @@
-//! Copies files of the build container into the Windows VM, over the network of the server.
-//! A path of the container is the same path on `C:` in the VM ([`crate::xwin::vm_path`]).
-//!
-//! The VM keeps the SHA-256 sum of each file that it got in [`MANIFEST`], so a copy sends
-//! only the files whose sum changed. The container packs them as one tar file and serves
-//! it over HTTP with `nc`, and the VM reads it with `curl.exe` until its sum is the sum of
-//! the container, then unpacks it with `tar.exe`. The list goes last: after a failed copy,
-//! the next one sends the files again.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -14,24 +5,17 @@ use crate::incus::{Incus, Result};
 use crate::xwin::vm_path;
 use crate::{linux, ps, scratch};
 
-/// The sums of the files that the VM got: lines `<sum> <path of the container>`.
 pub const MANIFEST: &str = r"C:\work\sent.sums";
 
-/// The folder of the files of a copy in the VM.
 const COPY_DIR: &str = r"C:\work\copy";
 
-/// The ports of the copies: each copy takes one port of this range ([`Copy::new`]). The
-/// Linux driver serves its copies on 7070 to 8069 in the same containers.
+/// The Linux driver serves its copies on 7070 to 8069 in the same containers.
 const COPY_PORTS: (u16, u16) = (8100, 9100);
 
-/// The start of the names of the files of a copy in `/tmp` of the container.
 const TAG_PREFIX: &str = "readwyn-wincopy-";
 
-/// Sums by path.
 pub type Sums = BTreeMap<String, String>;
 
-/// The lines of `sha256sum` (`<sum>  <path>`, the paths relative to `/`) or of
-/// [`MANIFEST`] (`<sum> <path>`) as sums by absolute path.
 pub fn parse_sums(text: &str) -> Sums {
     let mut out = Sums::new();
     for line in text.lines() {
@@ -56,23 +40,18 @@ pub fn parse_sums(text: &str) -> Sums {
     out
 }
 
-/// The text of [`MANIFEST`].
 pub fn render_sums(sums: &Sums) -> String {
     sums.iter()
         .map(|(path, sum)| format!("{sum} {path}\n"))
         .collect()
 }
 
-/// What a copy does: the files to send, and the files of the VM to remove.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Plan {
     pub send: Vec<String>,
     pub remove: Vec<String>,
 }
 
-/// The files of `new` whose sum the VM does not have, and the files of `old` below a
-/// folder of `complete` that `new` no longer has. `complete` names the folders whose whole
-/// content the copy gives (the tree); a file below another folder stays.
 pub fn plan(old: &Sums, new: &Sums, complete: &[&str]) -> Plan {
     let send = new
         .iter()
@@ -88,9 +67,7 @@ pub fn plan(old: &Sums, new: &Sums, complete: &[&str]) -> Plan {
     Plan { send, remove }
 }
 
-/// The folders of the VM that the files of `paths` need: `tar.exe` of Windows (bsdtar 3.8)
-/// does not make a folder above a file of the archive ("Can't create '\\?\C:\var\…': No
-/// such file or directory").
+/// `tar.exe` of Windows (bsdtar 3.8) does not make a folder above a file of the archive.
 pub fn folders(paths: &[String]) -> Vec<String> {
     let mut out = BTreeSet::new();
     for path in paths {
@@ -103,11 +80,7 @@ pub fn folders(paths: &[String]) -> Vec<String> {
     out.into_iter().collect()
 }
 
-/// One copy: its port and the names of its files are its own, so a copy of a driver that
-/// a timeout killed does not take or cut the stream of this one. Two copies into one
-/// instance, or a copy and a sync of the container, can run at one time, and so can two
-/// scripts: each file of a copy (the tag) or of a script (the process ID, `Incus::ps`) has a
-/// name of its own.
+/// Two copies can run at one time in one container, so each has its own port and file names.
 pub struct Copy {
     pub port: u16,
     pub tag: String,
@@ -123,8 +96,6 @@ impl Copy {
         }
     }
 
-    /// In the container: the sums of the files of the list `/tmp/<tag>.list` (paths
-    /// relative to `/`). A file that is missing has no line.
     pub fn sums_script(&self) -> String {
         format!(
             "cd / && xargs -r -d '\\n' -a /tmp/{tag}.list sha256sum -- 2>/dev/null; true",
@@ -132,8 +103,6 @@ impl Copy {
         )
     }
 
-    /// In the container: ends the server of each older copy, packs the files of the list
-    /// `/tmp/<tag>.send` (paths relative to `/`) as one tar file, and prints its SHA-256.
     pub fn pack_script(&self) -> String {
         format!(
             r#"set -euo pipefail
@@ -144,8 +113,6 @@ sha256sum /tmp/{tag}.tar"#,
         )
     }
 
-    /// In the container: serves the tar file over HTTP to each reader, at most 5 times of
-    /// 15 minutes, in its own process group, whose id is in its pid file.
     pub fn serve_script(&self) -> String {
         let inner = format!(
             r#"echo $$ >/tmp/{tag}.pid; size=$(stat -c %s /tmp/{tag}.tar); for _ in 1 2 3 4 5; do {{ printf "HTTP/1.0 200 OK\r\nContent-Length: %s\r\nContent-Type: application/x-tar\r\n\r\n" "$size"; cat /tmp/{tag}.tar; }} | timeout --foreground 900 nc -N -l {port} >/dev/null || true; done"#,
@@ -158,7 +125,6 @@ sha256sum /tmp/{tag}.tar"#,
         )
     }
 
-    /// In the container, after the copy: ends the server and removes the files of the copy.
     pub fn stop_script(&self) -> String {
         format!(
             r#"kill -TERM -- -"$(cat /tmp/{tag}.pid 2>/dev/null)" 2>/dev/null || true
@@ -167,9 +133,6 @@ rm -f /tmp/{tag}.pid /tmp/{tag}.tar /tmp/{tag}.list /tmp/{tag}.send"#,
         )
     }
 
-    /// In the VM: makes the folders of the files, reads the tar file from `address` until
-    /// its sum is `sum`, unpacks it on `C:`, and removes the files of the list
-    /// `<tag>.remove`.
     pub fn receive_script(&self, address: &str, sum: &str) -> String {
         format!(
             r#"$ErrorActionPreference = "Continue"
@@ -204,8 +167,6 @@ exit 0"#,
     }
 }
 
-/// Ends the server of each older copy, from its pid file, and removes its files: a copy
-/// whose driver a timeout killed goes on in the container.
 const STOP_OLD_COPIES: &str = r#"for pid_file in /tmp/readwyn-wincopy-*.pid; do
     [[ -e "$pid_file" ]] || continue
     pid=$(cat "$pid_file" 2>/dev/null || true)
@@ -215,7 +176,6 @@ const STOP_OLD_COPIES: &str = r#"for pid_file in /tmp/readwyn-wincopy-*.pid; do
     rm -f "${pid_file%.pid}".*
 done"#;
 
-/// The SHA-256 sum in the output of `sha256sum`: the first word of 64 hex digits.
 pub fn stream_sum(output: &str) -> Option<String> {
     output
         .lines()
@@ -224,7 +184,6 @@ pub fn stream_sum(output: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The output of a bash script in the container.
 pub(crate) fn bash_output(incus: &Incus, container: &str, script: &str) -> Result<String> {
     let out = incus.output(&[
         "exec",
@@ -239,9 +198,6 @@ pub(crate) fn bash_output(incus: &Incus, container: &str, script: &str) -> Resul
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
-/// Copies `files` (absolute paths of the container) into the VM, each file whose sum the
-/// VM does not have. A file of the VM below a folder of `complete` that `files` does not
-/// name goes. Prints what it sends.
 pub fn send(
     incus: &Incus,
     container: &str,
@@ -328,7 +284,6 @@ fn copy_files(
     incus.push(&dirs, vm, &guest("dirs"))?;
     incus.push(&remove, vm, &guest("remove"))?;
     if plan.send.is_empty() {
-        // Only removals: an empty tar file is still a tar file.
         let code = incus.ps(vm, &copy.receive_removals_only(), &scratch()?)?;
         return match code {
             0 => Ok(()),
@@ -359,7 +314,6 @@ fn copy_files(
 }
 
 impl Copy {
-    /// In the VM: removes the files of the list `<tag>.remove`, for a copy that sends none.
     pub fn receive_removals_only(&self) -> String {
         format!(
             r#"$ErrorActionPreference = "Continue"

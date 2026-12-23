@@ -23,7 +23,6 @@ fn the_helper_of_the_session_is_the_static_build_of_the_container() {
     );
 }
 
-/// The runtime comes from Microsoft: the VM checks the signature before it installs it.
 #[test]
 fn the_runtime_of_visual_c_installs_quietly_after_a_check_of_its_signature() {
     let script = vcredist_script();
@@ -40,10 +39,8 @@ fn the_runtime_of_visual_c_installs_quietly_after_a_check_of_its_signature() {
 #[test]
 fn the_command_and_its_redirect_are_one_line_of_the_batch_file() {
     let script = session_script(r"a.exe C:\x", "7");
-    // PowerShell binds `,` before `+`: without the parentheses the redirect is a line of
-    // its own.
+    // PowerShell binds `,` before `+`: without the parentheses the redirect is a line of its own.
     assert!(script.contains(r"('a.exe C:\x' + ' > C:\work\runs\7.log 2>&1')"));
-    // Each run has its own files: an app that a run started keeps the handle of its log.
     assert!(script.contains(r"echo %errorlevel% > C:\work\runs\7.done"));
 }
 
@@ -70,8 +67,6 @@ fn the_package_check_trusts_the_test_certificate_of_the_machine() {
     assert!(script.contains(r"Cert:\LocalMachine\TrustedPeople"));
 }
 
-/// `fresh` ends only after the start time of Windows stayed the same, and restarts a new VM
-/// whose agent stays silent.
 #[test]
 fn a_new_vm_settles_after_its_own_restarts_and_a_silent_agent_restarts_it() {
     let short = STABLE - Duration::from_secs(1);
@@ -87,8 +82,6 @@ fn a_new_vm_settles_after_its_own_restarts_and_a_silent_agent_restarts_it() {
     );
 }
 
-/// A Windows VM runs the test binaries of the whole workspace: the size of the build VMs, and
-/// a page file of 16 GB that the preparation sets.
 #[test]
 fn a_new_vm_has_the_memory_of_a_test_run() {
     assert_eq!(LIMITS, ["limits.cpu=8", "limits.memory=16GiB"]);
@@ -106,6 +99,5 @@ fn the_actions_of_do_end_with_a_capture_of_the_screen() {
         do_line(&words, r"C:\work\runs\shot-7.png"),
         r#"C:\var\target-windows-static\x86_64-pc-windows-msvc\debug\ryn-win-session.exe do move 10 20 type "two words" shot C:\work\runs\shot-7.png"#
     );
-    // `shot` alone is a capture without input.
     assert!(do_line(&[], "s.png").ends_with("ryn-win-session.exe do shot s.png"));
 }

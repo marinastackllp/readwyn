@@ -1,6 +1,5 @@
 use super::*;
 
-/// A folder of the private files in the Windows VM, for the scripts of the tests.
 const PRIVATE_IN_VM: &str = r"C:\work\readwyn-private\abc";
 
 fn words(text: &str) -> Vec<String> {
@@ -32,7 +31,6 @@ fn the_books_of_the_strangers_go_to_the_documents_and_the_downloads_of_the_user(
     for (folder, _) in &books {
         assert!(windows_folder(folder).is_some(), "{folder}");
     }
-    // The books come from the folder of the private files in the VM, never from the tree.
     let script = home_script(PRIVATE_IN_VM).unwrap();
     assert!(
         script.contains(
@@ -47,11 +45,9 @@ fn the_books_of_the_strangers_go_to_the_documents_and_the_downloads_of_the_user(
         "{script}"
     );
     assert!(!script.contains(r"'C:\work\readwyn\corpus"), "{script}");
-    // Each folder is made once, before the copies.
     let make = r"New-Item -ItemType Directory -Force -Path 'C:\Users\readwyn\Documents\Books'";
     assert_eq!(script.matches(make).count(), 1);
     assert!(script.find(make) < script.find("Copy-Item"));
-    // Each book is a private file: without the private files, this part skips.
     for (_, file) in &books {
         let Some(book) = ryn_test_rules::private::file(file) else {
             return;
@@ -71,7 +67,6 @@ fn a_seat_blocks_the_website_and_the_repository_and_free_unblocks_them() {
         assert!(seat.contains(&format!("':: {host} {MARK}'")), "{host}");
     }
     let free = free_script();
-    // `free` keeps every line but those of the seat, and adds none.
     assert!(
         free.contains("-not $_.EndsWith('# readwyn strangers')"),
         "{free}"
@@ -116,7 +111,6 @@ fn the_app_installs_from_the_test_package_for_the_user_of_the_session() {
         .unwrap_or_else(|| panic!("{line}"));
     assert!(script.contains(r"Get-ChildItem -LiteralPath 'C:\work\package' -Filter '*-test.msix'"));
     assert!(script.contains("Add-AppxPackage -Path $package.FullName"));
-    // A line of `cmd.exe` would change `"` and `%`.
     assert!(!script.contains('"') && !script.contains('%'), "{script}");
 }
 
@@ -161,7 +155,6 @@ fn a_vm_that_is_the_seat_of_another_code_is_not_seated_again() {
         Some("w-1")
     );
     assert_eq!(seat_of_vm(&dir, "remote-b", "readwyn-win-1"), None);
-    // A freed seat and a Linux seat hold no Windows VM.
     assert_eq!(seat_of_vm(&dir, "remote-a", "readwyn-win-2"), None);
     assert_eq!(seat_of_vm(&dir, "remote-a", "readwyn-win-3"), None);
     assert_eq!(

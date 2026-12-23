@@ -1,26 +1,16 @@
-//! `boards`: renders boards of the design system Quire (`design/quire/`) with headless
-//! Microsoft Edge in the Windows VM, as `tools/render-board` does with Chrome on the Mac. A
-//! capture of Windows is compared with the board as Edge draws it on Windows, with the
-//! fonts and the text rendering of Windows. The covers of the boards are not in git, so a
-//! board draws empty cover boxes.
-
 use std::path::Path;
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
 use crate::{TREE, ps, scratch, testvm, win_vm};
 
-/// Microsoft Edge of the image.
 const EDGE: &str = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
-/// The folder of the renders in the VM.
 const OUT: &str = r"C:\work\boards";
 
-/// The name of a board without `.dc.html`: "Library" for "Library.dc.html".
 pub fn board_name(board: &str) -> &str {
     board.strip_suffix(".dc.html").unwrap_or(board)
 }
 
-/// The file name of the render of `name`.
 pub fn png_name(name: &str, dark: bool) -> String {
     if dark {
         format!("{name}-dark.png")
@@ -29,10 +19,6 @@ pub fn png_name(name: &str, dark: bool) -> String {
     }
 }
 
-/// The PowerShell script that writes the page of each board of `names` into the folder of
-/// the renders. The page takes `quire.css` of the tree and drops `support.js`. A dark page
-/// sets the class `dark` in place of `light` on the window of the board (`.win`, `.desk`,
-/// `.rd-win`).
 pub fn pages_script(names: &[&str], dark: bool) -> String {
     let list: Vec<String> = names.iter().map(|n| ps::quote(n)).collect();
     let css = format!("file:///{}/design/quire/quire.css", TREE.replace('\\', "/"));
@@ -60,8 +46,7 @@ exit 0"#,
     )
 }
 
-/// The PowerShell script that renders the pages with headless Edge, in the desktop session
-/// of the user: Edge does not run as `SYSTEM` (it ends with 1002).
+/// Edge does not run as `SYSTEM` (it ends with 1002): run this in the desktop session of the user.
 pub fn edge_script(names: &[&str], width: u32, height: u32, dark: bool) -> String {
     let list: Vec<String> = names.iter().map(|n| ps::quote(n)).collect();
     format!(
@@ -84,8 +69,6 @@ exit 0"#,
         suffix = ps::quote(if dark { "-dark.png" } else { ".png" }),
     )
 }
-/// Renders `boards` in the VM and copies the PNGs to `target/boards/windows/` of
-/// this checkout. Prints the path of each PNG.
 pub fn render(incus: &Incus, repo: &Path, args: &[String]) -> Result<i32> {
     let usage = "usage: readwyn-windows boards [--dark] WIDTH HEIGHT Board...";
     let (dark, rest) = match args.split_first() {

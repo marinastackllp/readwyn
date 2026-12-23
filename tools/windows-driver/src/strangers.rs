@@ -1,26 +1,3 @@
-//! A stranger in a Windows VM (`docs/information/journeys.md`, "The strangers"). The MCP
-//! server of the strangers is `ryn-linux-box strangers mcp` (`tools/linux-driver`). This
-//! driver does the parts that need the Windows VM:
-//!
-//! - `seat CODE OUT` makes the VM of the lease the seat of a stranger: a new VM (`fresh`),
-//!   the test package of the app installed for the user of the session, the books of the
-//!   strangers, the screen of the strangers, no website and no repository of the app, the
-//!   tree hidden from the user, and the Kobo and the Kindle. Then it writes the seat file
-//!   `.strangers/seats/<CODE>.json`.
-//! - `act VM PNG [WORDS...]` runs the words of `ryn-win-session do` in the desktop session
-//!   of the VM, and copies a capture of the screen after them to the file PNG of this
-//!   machine. The VM must be the VM of the lease: the lease of the checkout keeps the seat
-//!   while the stranger acts.
-//! - `free CODE` undoes the changes of the seat that another holder would meet (the drives,
-//!   the hosts file, the hidden tree), and marks the seat file. The VM stays: it belongs to
-//!   the pool, and `fresh` makes it new at the next seat.
-//!
-//! The steps for one Windows stranger, each as a background task:
-//! 1. `tools/readwyn-windows strangers seat CODE OUT`.
-//! 2. `tools/readwyn-linux box strangers agent PROMPT OUT/agent.json`, at once after the
-//!    seat. The prompt names CODE.
-//! 3. `tools/readwyn-linux box strangers free CODE`.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -40,11 +17,8 @@ const USAGE: &str = "usage: readwyn-windows strangers COMMAND [ARGS]
                         of the screen to the file PNG (the MCP server of the strangers runs it)
   free CODE             give the VM of the seat back to the pool";
 
-/// The books of the strangers: the list of the Linux seats, one list for both systems.
 const BOOKS: &str = include_str!("../../linux-driver/strangers/books.json");
 
-/// The hosts that a stranger cannot reach: the website and the repository of the app, as
-/// on a Linux seat (`tools/linux-driver/guest/strangers-image.sh`).
 pub const BLOCKED: [&str; 4] = [
     "readwyn.com",
     "www.readwyn.com",
@@ -52,17 +26,14 @@ pub const BLOCKED: [&str; 4] = [
     "www.github.com",
 ];
 
-/// The end of each line that a seat adds to the hosts file: `free` removes these lines.
 pub const MARK: &str = "# readwyn strangers";
 
-/// The hosts file of Windows.
 const HOSTS: &str = r"C:\Windows\System32\drivers\etc\hosts";
 
-/// The screen of a seat: under 1.15 megapixels and 1568 px, a model sees a screenshot at
-/// its own size, so a point of the image is a point of the screen.
+/// Under 1.15 megapixels and 1568 px, a model sees a screenshot at its own size: a point of the
+/// image is a point of the screen.
 pub const SCREEN: (u32, u32) = (1280, 800);
 
-/// How long an action waits for its run in the session.
 const ACT_LIMIT: Duration = Duration::from_secs(120);
 
 pub fn run(incus: &Incus, rest: &[String]) -> Result<i32> {
@@ -77,13 +48,10 @@ pub fn run(incus: &Incus, rest: &[String]) -> Result<i32> {
     }
 }
 
-/// True if `strangers REST` builds in a work container: `seat` makes the package.
 pub fn builds(rest: &[String]) -> bool {
     rest.first().is_some_and(|c| c == "seat")
 }
 
-/// True if the command `ARGS` of the driver ends the lease of the VM when it ends:
-/// `strangers free`.
 pub fn releases(args: &[String]) -> bool {
     matches!(args, [command, sub, ..] if command == "strangers" && sub == "free")
 }
@@ -101,7 +69,6 @@ fn valid_code(code: &str) -> Result<()> {
     }
 }
 
-/// The folder of the seat files of the checkout.
 fn seats_dir() -> Result<PathBuf> {
     let repo = crate::repo()
         .canonicalize()
@@ -109,8 +76,6 @@ fn seats_dir() -> Result<PathBuf> {
     Ok(repo.join(".strangers").join("seats"))
 }
 
-/// The pairs of [`BOOKS`]: the folder of the home of a Linux seat, and the file of the
-/// private files (`ryn_test_rules::private`).
 pub fn books() -> Result<Vec<(String, String)>> {
     let folders: BTreeMap<String, Vec<String>> =
         serde_json::from_str(BOOKS).map_err(|e| format!("strangers/books.json: {e}"))?;
@@ -120,7 +85,6 @@ pub fn books() -> Result<Vec<(String, String)>> {
         .collect())
 }
 
-/// The folder of the home of the user of Windows for a folder of the home of a Linux seat.
 pub fn windows_folder(folder: &str) -> Option<&'static str> {
     match folder {
         "Books" => Some(r"Documents\Books"),
@@ -129,9 +93,7 @@ pub fn windows_folder(folder: &str) -> Option<&'static str> {
     }
 }
 
-/// The PowerShell lines that write the hosts file without the lines of a seat, and with
-/// them if `block`. With `block`, the script checks the file again after 10 s: Defender can
-/// take back a change of the hosts file.
+/// Defender can take back a change of the hosts file: the script checks the file again after 10 s.
 pub fn hosts_script(block: bool) -> String {
     let added: Vec<String> = if block {
         BLOCKED
@@ -169,13 +131,7 @@ if (-not (Get-Content -LiteralPath $hosts -Raw).Contains({first})) {{
     script
 }
 
-/// The PowerShell lines that hide the tree and the programs of the driver from the user of
-/// the session (`hide`), or show them again. `C:\work` and `C:\var` get the attributes
-/// Hidden and System, which Explorer does not show by default, and the user of the session
-/// may not read the tree (`C:\work\readwyn`: the code and the documents of the app) and the
-/// private files (`C:\work\readwyn-private`: more books than the seat has). The
-/// helper of the session and the files of the runs stay readable. Until `free`, the `cd` of
-/// each `run` fails, and the command runs in another folder.
+/// Until `free`, the `cd` of each `run` fails, and the command runs in another folder.
 pub fn hide_script(hide: bool) -> String {
     let attributes = if hide {
         "$item.Attributes -bor [IO.FileAttributes]'Hidden, System'"
@@ -210,10 +166,6 @@ $ErrorActionPreference = "Stop""#,
     )
 }
 
-/// The script (as `SYSTEM`) that gives the user of the session the books of the strangers
-/// (`Documents\Books` and `Downloads`, from `private`, the folder of the private files in
-/// the VM), blocks the website and the repository of the app, and hides the tree. It
-/// deletes no file.
 pub fn home_script(private: &str) -> Result<String> {
     let home = format!(r"C:\Users\{}", testvm::USER);
     let mut folders: Vec<String> = Vec::new();
@@ -247,8 +199,6 @@ pub fn home_script(private: &str) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-/// The script (as `SYSTEM`) of `free`: it ends the app, takes the lines of the seat out of
-/// the hosts file, and shows the tree again. The app and the books stay until `fresh`.
 pub fn free_script() -> String {
     format!(
         "Get-Process -Name readwyn -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n{}\n{}\nexit 0",
@@ -257,9 +207,7 @@ pub fn free_script() -> String {
     )
 }
 
-/// The command line of the session that installs the test package of `package-test` for
-/// the user, as a user installs a package. It has no `"` and no `%`, which a line of
-/// `cmd.exe` would change.
+/// No `"` and no `%` in the script: a line of `cmd.exe` would change them.
 pub fn install_command() -> String {
     let script = format!(
         "$ErrorActionPreference = 'Stop'; $package = Get-ChildItem -LiteralPath {dir} -Filter '*-test.msix' | Select-Object -First 1; if (-not $package) {{ exit 3 }}; Add-AppxPackage -Path $package.FullName; exit 0",
@@ -274,7 +222,6 @@ pub fn install_command() -> String {
     ])
 }
 
-/// The command line of the session that sets the screen of the strangers.
 pub fn display_command() -> String {
     testvm::cmd_line(&[
         testvm::helper(),
@@ -285,13 +232,11 @@ pub fn display_command() -> String {
     ])
 }
 
-/// The seat file of a Windows seat (`tools/linux-driver/src/strangers/seat_file.rs` reads
-/// it).
+/// `tools/linux-driver/src/strangers/seat_file.rs` reads this file.
 pub fn seat_json(vm: &str, remote: &str, out: &Path) -> Value {
     json!({"kind": "windows", "vm": vm, "remote": remote, "out": out})
 }
 
-/// The code of the seat file of `seats` that holds the VM `vm` of `remote` and is not freed.
 pub fn seat_of_vm(seats: &Path, remote: &str, vm: &str) -> Option<String> {
     let entries = std::fs::read_dir(seats).ok()?;
     entries
@@ -311,7 +256,6 @@ pub fn seat_of_vm(seats: &Path, remote: &str, vm: &str) -> Option<String> {
         })
 }
 
-/// A step of the seat: an error, or a status other than 0, ends the seat.
 fn step(what: &str, status: Result<i32>) -> Result<()> {
     match status? {
         0 => Ok(()),
@@ -319,7 +263,6 @@ fn step(what: &str, status: Result<i32>) -> Result<()> {
     }
 }
 
-/// `seat CODE OUT`: the VM of the lease becomes the seat of the stranger CODE.
 fn seat(incus: &Incus, code: &str, out: &Path) -> Result<i32> {
     valid_code(code)?;
     let vm = win_vm();
@@ -367,7 +310,6 @@ fn seat(incus: &Incus, code: &str, out: &Path) -> Result<i32> {
     Ok(0)
 }
 
-/// `act VM PNG [WORDS...]`: one action of the stranger of the seat in the VM `vm`.
 fn act(incus: &Incus, vm: &str, png: &Path, words: &[String]) -> Result<i32> {
     let leased = win_vm();
     if leased != vm {
@@ -385,7 +327,6 @@ fn act(incus: &Incus, vm: &str, png: &Path, words: &[String]) -> Result<i32> {
     testvm::do_and_shot(incus, vm, words, png, ACT_LIMIT)
 }
 
-/// `free CODE`: the VM of the seat goes back to the pool.
 fn free(incus: &Incus, code: &str) -> Result<i32> {
     valid_code(code)?;
     let file = seats_dir()?.join(format!("{code}.json"));

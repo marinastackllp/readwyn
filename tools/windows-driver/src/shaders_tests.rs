@@ -3,8 +3,6 @@ use super::*;
 const OUT: &str = r"C:\work\out\h\fxc";
 const TAR: &str = r"C:\work\out\h\fxc.tar";
 
-/// The arguments of `compile_shader_impl` of GPUI 0.2.2: the shader model, the entry
-/// point, the header, the name of the constant, the optimization, and the HLSL file last.
 #[test]
 fn fxc_gets_the_arguments_of_the_build_script_for_each_entry_point() {
     let entries = fxc::entries();
@@ -42,7 +40,6 @@ fn fxc_gets_the_arguments_of_the_build_script_for_each_entry_point() {
     for entry in &entries {
         let fragment = entry.entry_point.ends_with("_fragment");
         assert_eq!(entry.target, if fragment { "ps_4_1" } else { "vs_4_1" });
-        // The emoji rasterization has its own HLSL file.
         let source = if entry.entry_point.starts_with("emoji_rasterization") {
             "src/platform/windows/color_text_raster.hlsl"
         } else {
@@ -74,7 +71,6 @@ fn the_headers_are_those_of_each_module_in_the_order_of_shaders_dxbc() {
         expected.push(format!("{module}_ps.h"));
     }
     assert_eq!(headers, expected);
-    // The constants of the committed output of fxc.exe, in their order.
     let path = root.join(PREBUILT);
     let text = std::fs::read_to_string(&path).unwrap();
     let names: Vec<&str> = text
@@ -147,13 +143,11 @@ fn the_vm_runs_fxc_once_for_each_entry_point_on_the_hlsl_files_of_the_tree() {
         "{script}"
     );
     assert_eq!(script.matches("fxc.exe' '/T'").count(), 16, "{script}");
-    // A call that fails ends the script with its status.
     assert_eq!(
         script.matches("if ($LASTEXITCODE -ne 0)").count(),
         17,
         "{script}"
     );
-    // The tar file holds each header, and nothing else.
     let tar = script.find("& 'tar.exe' '-cf'").unwrap();
     let line = script[tar..].lines().next().unwrap();
     assert!(
@@ -192,7 +186,6 @@ fn the_error_of_the_build_names_the_file_to_copy() {
     let error = fxc::copy_error("src/platform/windows/shaders_dxbc.rs", out);
     assert!(error.starts_with(&format!("{PREBUILT} is not")), "{error}");
     assert_eq!(fxc::named_copy(&error), Some(out));
-    // Cargo prints the error of a build script after other lines.
     let output = format!(
         "   Compiling gpui v0.2.2 (/work/readwyn/vendor/gpui)\nerror: {error}\nerror: failed to run custom build command for `gpui v0.2.2`\n"
     );

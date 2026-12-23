@@ -1,15 +1,8 @@
 //! `ryn-windows`: the driver of the Windows builds and the Windows VMs of the build server.
-//!
-//! The checkout holds the source tree and runs this driver. A Linux work container of the
-//! server builds every program for Windows with `cargo-xwin` ([`xwin`]), and a Windows VM
-//! runs them: the tests, the app, the captures, and the steps of the package that need
-//! Windows. The driver only sends commands through the `incus` client and waits for them.
-//! `tools/readwyn-windows` builds and starts it.
 
 mod boards;
 mod capture;
 mod devices;
-// The calls of fxc.exe of the build script of GPUI: one file for the two.
 #[allow(dead_code, reason = "the build script of GPUI uses the rest")]
 #[path = "../../../vendor/gpui/build_fxc.rs"]
 mod fxc;
@@ -34,9 +27,7 @@ use std::time::Duration;
 
 use incus::{Incus, Result};
 
-/// The image of the build server: Windows 11 Enterprise Evaluation with the Incus agent.
 const IMAGE: &str = "windows-11";
-/// The source tree in the Windows VM: the tree of the container (`/work/readwyn`) on `C:`.
 const TREE: &str = r"C:\work\readwyn";
 
 const USAGE: &str = "usage: readwyn-windows COMMAND [ARGS]
@@ -96,8 +87,6 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match under_leases(&args).and_then(|done| match done {
         Some(code) => {
-            // The checkout took the lease for this command: a command that leaves the VM
-            // to the next holder ends it at once.
             if strangers::releases(&args)
                 && let Ok(repo) = repo().canonicalize()
             {
@@ -116,12 +105,10 @@ fn main() {
     std::process::exit(code);
 }
 
-/// The Windows VM: `READWYN_WIN_VM`, which the lease sets, else `readwyn-win-1`.
 pub(crate) fn win_vm() -> String {
     std::env::var("READWYN_WIN_VM").unwrap_or_else(|_| "readwyn-win-1".into())
 }
 
-/// How long `run` waits: `RUN_TIMEOUT` seconds, default 3600.
 fn run_limit() -> Duration {
     let seconds = std::env::var("RUN_TIMEOUT")
         .ok()
@@ -130,7 +117,6 @@ fn run_limit() -> Duration {
     Duration::from_secs(seconds)
 }
 
-/// The root of the repository of the run, not of the build (`ryn_test_rules::tree`).
 fn repo() -> PathBuf {
     ryn_test_rules::tree::tool_root()
 }
@@ -141,12 +127,8 @@ fn scratch() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// The pool of the Linux work containers, which build.
 pub const BUILD_POOL: &str = "readwyn-linux";
 
-/// True if `command` (with its arguments) uses a Linux work container: each command that
-/// builds, and each command that sends the tree to the VM, which takes it from the
-/// container.
 pub fn uses_container(command: &str) -> bool {
     matches!(
         command,
@@ -165,9 +147,6 @@ pub fn uses_container(command: &str) -> bool {
     )
 }
 
-/// The pools of the leases that `command` needs and that the caller does not hold yet:
-/// `dc-lease run` sets `DC_LEASE_<POOL>` for the command that it runs (`unleased` if the
-/// caller named an instance), so a driver that runs under a lease does not lease again.
 pub fn missing_pools(
     command: &str,
     rest: &[String],
@@ -184,9 +163,6 @@ pub fn missing_pools(
     out
 }
 
-/// Runs this driver again under the leases that the command needs: the lease of the
-/// container around the lease of the VM. `None` if the driver holds them, or if
-/// `dc-lease` is not on the `PATH`.
 fn under_leases(args: &[String]) -> Result<Option<i32>> {
     let Some((command, rest)) = args.split_first() else {
         return Ok(None);
@@ -216,8 +192,6 @@ fn under_leases(args: &[String]) -> Result<Option<i32>> {
     Ok(Some(status.code().unwrap_or(1)))
 }
 
-/// True if `command` (with its arguments) uses the Windows VM. The builds use only the
-/// container, and `test --no-run` only builds.
 pub fn uses_vm(command: &str, rest: &[String]) -> bool {
     match command {
         "linux" | "build" | "clippy" | "fmt" | "cargo" => false,
@@ -235,7 +209,6 @@ fn run(args: &[String]) -> Result<i32> {
         return Ok(2);
     };
     let incus = Incus::new()?;
-    // `fresh` and `strangers seat` make the VM new: nothing of the last holder is left.
     let makes_new = command == "fresh" || (command == "strangers" && strangers::builds(rest));
     if uses_vm(command, rest) && !makes_new {
         lease::prepare(&incus)?;
@@ -338,8 +311,6 @@ fn run(args: &[String]) -> Result<i32> {
     }
 }
 
-/// The version of Rust of this machine (`rustc --version`), for the container: the lints
-/// of the two systems are then the same.
 fn mac_toolchain() -> Result<String> {
     let out = Command::new("rustc")
         .arg("--version")
@@ -353,8 +324,6 @@ fn mac_toolchain() -> Result<String> {
         .ok_or_else(|| format!("no version in `{}`", text.trim()))
 }
 
-/// The files of the holder, relative to the root of the checkout: the files of
-/// `git ls-files --cached --others --exclude-standard` and [`sync::cache_files`].
 pub(crate) fn holder_files() -> Result<(PathBuf, Vec<String>)> {
     let root = repo()
         .canonicalize()
@@ -378,17 +347,12 @@ pub(crate) fn holder_files() -> Result<(PathBuf, Vec<String>)> {
     Ok((root, files))
 }
 
-/// The files of a sync that must go to a guest: the tar file of the changed files, the list
-/// of the files to remove, and the new list of the sums, which goes last.
 pub(crate) struct Prepared {
     pub tar: PathBuf,
     pub remove: PathBuf,
     pub sums: PathBuf,
 }
 
-/// Compares the files of [`holder_files`] with the list of the sums in the guest
-/// (`sums_guest`), and writes the files of [`Prepared`]. `removal` gives the lines of the
-/// files to remove. `None` if nothing changed.
 pub(crate) fn prepare_sync(
     incus: &Incus,
     vm: &str,
@@ -401,7 +365,6 @@ pub(crate) fn prepare_sync(
         let sum = sync::file_sum(&root.join(path)).map_err(|e| format!("{path}: {e}"))?;
         new.insert(path.clone(), sum);
     }
-    // A folder of each instance: syncs of two instances can run at one time.
     let dir = scratch()?.join(vm);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let old_file = dir.join("old.sums");
@@ -443,17 +406,12 @@ pub(crate) fn prepare_sync(
     }))
 }
 
-/// The test threads of a test binary in the build VM.
 const TEST_THREADS: &str = "4";
 
-/// The test threads of a test binary in the VM or the container: `RUST_TEST_THREADS` of
-/// this machine, else [`TEST_THREADS`].
 pub(crate) fn test_threads() -> String {
     std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| TEST_THREADS.into())
 }
 
-/// Sends the tree of the holder to the container, and gives the container the tools of
-/// the Windows builds ([`xwin::setup_script`]).
 pub(crate) fn prepare_container(incus: &Incus) -> Result<String> {
     let container = linux::container();
     linux::sync(incus, &container)?;
@@ -466,14 +424,12 @@ pub(crate) fn prepare_container(incus: &Incus) -> Result<String> {
     Ok(container)
 }
 
-/// `cargo SUB ARGS` for Windows in the container. Without ARGS, the default arguments.
 fn windows_cargo(incus: &Incus, sub: &str, rest: &[String], default: &[String]) -> Result<i32> {
     let container = prepare_container(incus)?;
     let args = args_or_default(rest, default);
     linux::run_job(incus, &container, &xwin::cargo_command(sub, &args, false))
 }
 
-/// The options of cargo that select the packages of a build.
 const SELECTIONS: [&str; 6] = [
     "-p",
     "--package",
@@ -483,16 +439,11 @@ const SELECTIONS: [&str; 6] = [
     "--manifest-path",
 ];
 
-/// The cargo arguments of a build command: `rest` if it selects the packages (an option of
-/// [`SELECTIONS`] before `--`), else `default` and then `rest` (`clippy --keep-going -- -D
-/// warnings`: the workspace without `NOT_FOR_WINDOWS`, for the detector `windows-clippy` of
-/// `tools/repair`).
 pub fn args_or_default(rest: &[String], default: &[String]) -> Vec<String> {
     let selects = rest.iter().take_while(|a| *a != "--").any(|a| {
         SELECTIONS.iter().any(|s| {
             a == s
                 || a.strip_prefix(s).is_some_and(|value| {
-                    // `-pNAME` and `--package=NAME`; `--all-targets` selects no package.
                     (*s == "-p" && !value.is_empty()) || value.starts_with('=')
                 })
         })
@@ -504,14 +455,12 @@ pub fn args_or_default(rest: &[String], default: &[String]) -> Vec<String> {
     }
 }
 
-/// Sends the tree of the holder and `extra` (paths of the container) to the Windows VM.
-/// The tree of the VM then holds only the files of the holder.
 pub(crate) fn send_to_vm(incus: &Incus, extra: Vec<String>) -> Result<i32> {
     send_to_vm_with(incus, extra, &[])
 }
 
-/// As [`send_to_vm`]. Each folder of `complete` (a path of the container that ends with
-/// `/`) then holds in the VM only its files of `extra`.
+/// The copy removes each other file from a folder of `complete` (a path of the container that ends
+/// with `/`).
 fn send_to_vm_with(incus: &Incus, extra: Vec<String>, complete: &[&str]) -> Result<i32> {
     let (_, files) = holder_files()?;
     let tree = format!("{}/", linux::TREE);
@@ -525,8 +474,6 @@ fn send_to_vm_with(incus: &Incus, extra: Vec<String>, complete: &[&str]) -> Resu
     Ok(0)
 }
 
-/// Sends the tree of the holder, `extra`, and the private files of the tree (the test books)
-/// to the Windows VM. Returns the folder of the private files in the VM.
 pub(crate) fn send_to_vm_with_private(
     incus: &Incus,
     container: &str,
@@ -538,8 +485,6 @@ pub(crate) fn send_to_vm_with_private(
     Ok(xwin::vm_path(&folder))
 }
 
-/// Starts the VM if it does not run, and waits for its agent. An agent that stays silent
-/// comes back only with a new start of the VM.
 pub(crate) fn up(incus: &Incus, vm: &str) -> Result<()> {
     if incus.state(vm).as_deref() != Some("Running") {
         incus.run(&["start", &incus.name(vm)])?;
@@ -552,8 +497,6 @@ pub(crate) fn up(incus: &Incus, vm: &str) -> Result<()> {
     incus.wait_agent(vm, Duration::from_secs(600))
 }
 
-/// The helper of the session, built with the C runtime inside, in the container: its path
-/// there.
 fn helper_in_container() -> String {
     format!(
         "{}/{}/debug/ryn-win-session.exe",
@@ -562,7 +505,6 @@ fn helper_in_container() -> String {
     )
 }
 
-/// Builds the helper of the session ([`testvm::helper`]) in the container.
 fn build_helper(incus: &Incus, container: &str) -> Result<()> {
     let args = ["-p".to_owned(), "ryn-win-session".to_owned()];
     match linux::run_job(incus, container, &xwin::cargo_command("build", &args, true))? {
@@ -571,8 +513,6 @@ fn build_helper(incus: &Incus, container: &str) -> Result<()> {
     }
 }
 
-/// The path in the container of a FILE of `push-test`: an absolute path stays, and a
-/// relative path is in the Windows target folder (`debug/deps/<name>.exe`).
 pub fn container_file(file: &str) -> String {
     let file = file.replace('\\', "/");
     if file.starts_with('/') {
@@ -587,8 +527,6 @@ pub fn container_file(file: &str) -> String {
     }
 }
 
-/// `push-test`: the tree, the helper, and each FILE into the VM. Prints the path of each
-/// FILE in the VM.
 fn push_test(incus: &Incus, rest: &[String]) -> Result<i32> {
     let container = prepare_container(incus)?;
     build_helper(incus, &container)?;
@@ -602,7 +540,6 @@ fn push_test(incus: &Incus, rest: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-/// Builds the test binaries of `cargo test CARGO-ARGS` in the container, and lists them.
 fn build_tests(
     incus: &Incus,
     container: &str,
@@ -628,9 +565,6 @@ fn build_tests(
     Ok(xwin::parse_artifacts(&text))
 }
 
-/// The cargo arguments and the arguments of the test binaries of `test ARGS`: the words
-/// before and after the first `--`. Without cargo arguments, the workspace without the
-/// crates that draw on the GPU ([`linux::windows_test_args`]).
 pub fn split_test_args(rest: &[String]) -> (Vec<String>, Vec<String>, bool) {
     let (cargo, test) = match rest.iter().position(|a| a == "--") {
         Some(at) => (rest[..at].to_vec(), rest[at + 1..].to_vec()),
@@ -644,7 +578,6 @@ pub fn split_test_args(rest: &[String]) -> (Vec<String>, Vec<String>, bool) {
     (cargo, test, no_run)
 }
 
-/// `test`: builds the test binaries in the container and runs them in the VM.
 fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
     let (cargo_args, test_args, no_run) = split_test_args(rest);
     let container = prepare_container(incus)?;
@@ -671,12 +604,9 @@ fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
         &vm,
         &wintest::runner_script(&wintest::test_args(&test_args), &test_threads(), &private),
     )?;
-    // The job records the exit code of each binary. The driver judges the run with the
-    // rule of `ryn_test_rules::log` on the blocks of the job.
     let local = scratch()?.join(&vm).join(wintest::VERDICT);
     let _ = std::fs::remove_file(&local);
     let guest = format!("{}/{}", wintest::DIR.replace('\\', "/"), wintest::VERDICT);
-    // A pull that fails (the connection dropped) is tried again.
     if !(0..3).any(|_| incus.pull(&vm, &guest, &local).unwrap_or(false)) {
         return Err(format!("the test run wrote no {}", wintest::VERDICT));
     }
@@ -686,8 +616,6 @@ fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
     Ok(code)
 }
 
-/// Builds the capture binary of `ryn-ui` and the helper in the container, and sends them
-/// with the tree to the VM. Returns the path of the capture binary in the VM.
 fn build_capture(incus: &Incus) -> Result<String> {
     let container = prepare_container(incus)?;
     build_helper(incus, &container)?;

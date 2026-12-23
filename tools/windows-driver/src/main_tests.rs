@@ -11,7 +11,6 @@ fn the_builds_use_only_the_container() {
     }
     assert!(!uses_vm("test", &words("-p ryn-core --no-run")));
     assert!(uses_vm("test", &words("-p ryn-core")));
-    // A `--no-run` for the test binaries is no `--no-run` of cargo.
     assert!(uses_vm("test", &words("-p ryn-core -- --no-run")));
     for command in [
         "run",
@@ -72,8 +71,6 @@ fn a_command_leases_the_container_around_the_vm_and_only_what_it_does_not_hold()
     assert_eq!(lease::POOL, "readwyn-windows");
 }
 
-/// A seat of a stranger makes the package, so it builds and runs; its actions and its free
-/// only run.
 #[test]
 fn a_seat_of_a_stranger_leases_the_container_and_the_vm_and_an_action_only_the_vm() {
     let none = |_: &str| false;
@@ -95,7 +92,6 @@ fn a_seat_of_a_stranger_leases_the_container_and_the_vm_and_an_action_only_the_v
     );
 }
 
-/// `shaders` builds GPUI in the container and runs fxc.exe in the VM.
 #[test]
 fn the_shaders_lease_the_container_and_the_vm() {
     let none = |_: &str| false;
@@ -109,8 +105,6 @@ fn the_shaders_lease_the_container_and_the_vm() {
 
 #[test]
 fn the_usage_names_no_package_of_not_for_windows() {
-    // The list has one home, `crate::xwin::NOT_FOR_WINDOWS`: the usage names only the
-    // constant.
     assert!(USAGE.contains("NOT_FOR_WINDOWS"));
     for name in crate::xwin::NOT_FOR_WINDOWS {
         assert!(!USAGE.contains(name), "{name}");
@@ -130,7 +124,6 @@ fn arguments_that_select_no_package_go_after_the_default_arguments() {
             "{after}"
         );
     }
-    // Arguments that select the packages replace the default.
     for own in [
         "-p ryn-core",
         "-pryn-core",
@@ -140,7 +133,6 @@ fn arguments_that_select_no_package_go_after_the_default_arguments() {
     ] {
         assert_eq!(args_or_default(&words(own), &default), words(own), "{own}");
     }
-    // After `--`, the arguments go to clippy, not to cargo.
     let lints = words("-- -p");
     let mut expected = default.clone();
     expected.extend(lints.clone());

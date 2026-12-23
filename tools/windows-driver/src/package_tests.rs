@@ -20,7 +20,6 @@ fn the_vm_gets_the_app_and_the_command_line_program() {
         programs[0].ends_with("/release/readwyn.exe"),
         "{programs:?}"
     );
-    // `CLI` of `tools/make-windows-packages/src/stage.rs`.
     assert!(
         programs[1].ends_with("/release/readwyn-cli.exe"),
         "{programs:?}"
@@ -29,7 +28,6 @@ fn the_vm_gets_the_app_and_the_command_line_program() {
 
 #[test]
 fn the_package_takes_onnx_runtime_where_the_packager_looks() {
-    // `ONNXRUNTIME_DIR` of `tools/make-windows-packages/src/stage.rs`.
     assert_eq!(ort_dir(), "/work/readwyn/.tools/windows/onnxruntime");
 }
 
@@ -41,9 +39,7 @@ fn the_build_leaves_out_espeak_only_without_listening() {
     assert!(with.contains("'ryn-cli-launcher'"), "{with}");
     assert!(with.contains("+crt-static"), "{with}");
     assert!(!build_command(false).contains("'espeak-build'"));
-    // The app is compiled with the build that About Readwyn shows.
     assert!(with.contains("export READWYN_BUILD="), "{with}");
-    // A step that fails ends the job.
     assert!(with.contains(") || exit $?"), "{with}");
 }
 

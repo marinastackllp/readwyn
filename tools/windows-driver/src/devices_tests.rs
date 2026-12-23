@@ -24,8 +24,6 @@ fn the_write_finds_the_empty_disk_of_the_volume_size_and_takes_it_offline() {
     assert!(script.contains("if ($total -ne 1457520640)"));
 }
 
-/// The MBR in front of an image without a partition table: one FAT32 partition (LBA) from
-/// the first MiB over the sectors of the image, and the signature of a boot sector.
 #[test]
 fn the_mbr_holds_one_fat32_partition_over_the_image() {
     let bytes = 29_036_052_480u64;
@@ -39,13 +37,10 @@ fn the_mbr_holds_one_fat32_partition_over_the_image() {
     let count = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]);
     assert_eq!(first, 2048, "the first MiB");
     assert_eq!(u64::from(count), bytes.div_ceil(512));
-    // The other three entries are empty.
     assert!(mbr[462..510].iter().all(|b| *b == 0));
     assert!(mbr[..446].iter().all(|b| *b == 0));
 }
 
-/// The Kobo image has no partition table, and Windows mounts nothing of it: its volume
-/// gets an MBR and one more MiB. The Kindle image has its own MBR.
 #[test]
 fn only_an_image_without_a_partition_table_gets_one() {
     assert_eq!(volume_mib_of(&KOBO, 1 << 20), 2);
