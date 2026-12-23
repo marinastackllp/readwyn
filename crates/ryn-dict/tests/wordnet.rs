@@ -300,6 +300,20 @@ fn a_word_with_an_apostrophe_beside_a_hyphen_is_one_word() {
 }
 
 #[test]
+fn a_word_with_combining_accents_gives_the_entry_of_the_composed_word() {
+    let dir = tempfile::tempdir().unwrap();
+    let dictionary = WordNet::new(dir.path());
+    let data = changed("writtenForm=\"box\"", "writtenForm=\"Señor\"");
+    offline(&dictionary).install(&mut &data[..]).unwrap();
+    let decomposed = "Sen\u{303}or";
+    assert_eq!(
+        readings(&dictionary, "and Sen\u{303}or Diaz", "or"),
+        [reading(decomposed, 4, Some("Señor"))]
+    );
+    assert_eq!(entry(&dictionary, decomposed), entry(&dictionary, "Señor"));
+}
+
+#[test]
 fn a_failed_install_keeps_the_data_that_is_there() {
     let (dir, dictionary) = installed();
     let data = gzip(&fixture());

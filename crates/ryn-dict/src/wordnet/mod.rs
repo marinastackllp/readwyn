@@ -14,6 +14,7 @@ use std::time::SystemTime;
 
 use parking_lot::{Mutex, MutexGuard};
 use ryn_api::{Attribution, Entry, Lookup, Notice, Reading, fs_retry, fs_temp, word_key};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::lookup::{spans, words};
 use crate::{Dictionary, Offline};
@@ -151,7 +152,8 @@ fn sweep_removed(dictionaries: &Path) {
 }
 
 fn chosen(index: &Index, word: &str) -> Vec<Record> {
-    let records = index.records(&word_key(word));
+    let word = word.nfc().collect::<String>();
+    let records = index.records(&word_key(&word));
     let exact: Vec<Record> = records.iter().filter(|r| r.word == word).cloned().collect();
     let lower = word.to_lowercase();
     let lowercase: Vec<Record> = records

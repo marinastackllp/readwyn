@@ -4,7 +4,7 @@
 //! Nothing marks where the term of a phrase ends and its definition starts ("give the game away
 //! inadvertently reveal something secret"), so the parser asks the dictionary (`terms`).
 
-use ryn_api::{Derivative, Entry, PartOfSpeech, Phrase, Sense};
+use ryn_api::{Derivative, Entry, PartOfSpeech, Phrase, Sense, word_key};
 
 /// The length in bytes of the longest dictionary term at the start of a text.
 pub type Terms<'a> = &'a dyn Fn(&str) -> Option<usize>;
@@ -138,11 +138,8 @@ pub fn headword(text: &str, terms: Terms) -> Option<String> {
 }
 
 pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
-    let wanted = normalize(term);
-    let phrase = entry
-        .phrases
-        .iter()
-        .find(|p| normalize(&p.term) == wanted)?;
+    let wanted = word_key(term);
+    let phrase = entry.phrases.iter().find(|p| word_key(&p.term) == wanted)?;
     Some(Entry {
         headword: phrase.term.clone(),
         pronunciation: phrase.pronunciation.clone(),
@@ -153,14 +150,6 @@ pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
         origin: phrase.origin.clone(),
         source: entry.source.clone(),
     })
-}
-
-pub fn normalize(term: &str) -> String {
-    term.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-        .replace(['’', '‘'], "'")
 }
 
 fn sections(text: &str) -> Vec<(usize, Section, &str)> {

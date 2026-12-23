@@ -10,6 +10,7 @@ const DEUS: &str =
     "deus ex machina | ˌdeɪʊs ɛks ˈmakɪnə | noun an unexpected power saving a situation.";
 const EX: &str = "ex | ɛks | noun a former partner: my ex.";
 const CAFE: &str = "cafe | ˈkafeɪ | noun a small restaurant.";
+const CAFE_NOIR: &str = "café noir | ˌkafeɪ ˈnwɑː | noun black coffee.";
 
 struct Fake {
     definitions: BTreeMap<&'static str, &'static str>,
@@ -30,6 +31,7 @@ impl Fake {
             ("deus ex machina", DEUS),
             ("ex", EX),
             ("café", CAFE),
+            ("cafe\u{301} noir", CAFE_NOIR),
         ]);
         Fake { definitions }
     }
@@ -203,5 +205,13 @@ fn positions_and_ranges_count_characters() {
     assert_eq!(
         readings("a naïve café owner", "café"),
         [reading("café", 8, Some("cafe"))]
+    );
+}
+
+#[test]
+fn a_phrase_with_a_combining_accent_gives_the_entry_of_the_composed_phrase() {
+    assert_eq!(
+        readings("a cafe\u{301} noir please", "noir"),
+        [reading("cafe\u{301} noir", 2, Some("café noir"))]
     );
 }

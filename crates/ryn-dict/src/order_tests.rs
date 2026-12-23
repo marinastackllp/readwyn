@@ -154,6 +154,25 @@ fn without_a_ready_dictionary_a_lookup_has_the_word_and_no_source() {
 }
 
 #[test]
+fn a_word_with_combining_accents_is_one_word() {
+    for (text, position, word) in [
+        ("a nai\u{308}ve plan", 3, "nai\u{308}ve"),
+        ("a nai\u{308}ve plan", 6, "nai\u{308}ve"),
+        ("her re\u{301}sume\u{301} is", 4, "re\u{301}sume\u{301}"),
+    ] {
+        let lookup = Dictionaries::default()
+            .look_up(text, position)
+            .expect("the word");
+        let start = text.chars().take_while(|c| *c != ' ').count() as u32 + 1;
+        let reading = &lookup.readings[0];
+        assert_eq!(
+            (reading.text.as_str(), reading.start, reading.end),
+            (word, start, start + word.chars().count() as u32)
+        );
+    }
+}
+
+#[test]
 fn a_pick_in_the_lookup_shows_that_dictionary() {
     let d = dictionaries();
     let text = "the forlorn Casaubon";

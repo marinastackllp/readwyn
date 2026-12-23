@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use ryn_api::{Entry, Lookup, Reading};
+use ryn_api::{Entry, Lookup, Reading, word_key};
 use ryn_parse::chars::is_invisible_in_word;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::Lexicon;
-use crate::parse::{self, normalize};
+use crate::parse;
 
 const PHRASE_WORDS: usize = 4;
 
@@ -92,7 +93,7 @@ fn look_up_shown(lexicon: &dyn Lexicon, paragraph: &str, position: usize) -> Opt
             .collect::<Vec<_>>()
             .join(" ");
         let entry = session.phrase(&as_written).or_else(|| {
-            (normalize(&base) != normalize(&as_written))
+            (word_key(&base) != word_key(&as_written))
                 .then(|| session.phrase(&base))
                 .flatten()
         });
@@ -130,14 +131,14 @@ fn look_up_shown(lexicon: &dyn Lexicon, paragraph: &str, position: usize) -> Opt
         entry,
         saved: false,
     };
-    let phrase_headword = phrase.as_ref().map(|(_, e)| normalize(&e.headword));
+    let phrase_headword = phrase.as_ref().map(|(_, e)| word_key(&e.headword));
     if let Some((range, entry)) = phrase {
         readings.push(reading(range, Some(entry)));
     }
     if let Some((range, entry)) = word {
         let distinct = match (&entry, &phrase_headword) {
             (_, None) => true,
-            (Some(entry), Some(phrase)) => normalize(&entry.headword) != *phrase,
+            (Some(entry), Some(phrase)) => word_key(&entry.headword) != *phrase,
             (None, Some(_)) => false,
         };
         if distinct {
@@ -170,10 +171,14 @@ pub fn entry(lexicon: &dyn Lexicon, term: &str) -> Option<Entry> {
         .collect::<Vec<_>>()
         .join(" ");
     session.phrase(&term).or_else(|| {
-        (normalize(&base) != normalize(&term))
+        (word_key(&base) != word_key(&term))
             .then(|| session.phrase(&base))
             .flatten()
     })
+}
+
+fn in_word(c: char) -> bool {
+    c.is_alphanumeric() || is_combining_mark(c)
 }
 
 fn joins(rest: &[char]) -> bool {
@@ -194,7 +199,7 @@ pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
             continue;
         }
         let start = i;
-        while i < chars.len() && (chars[i].is_alphanumeric() || joins(&chars[i..])) {
+        while i < chars.len() && (in_word(chars[i]) || joins(&chars[i..])) {
             i += 1;
         }
         words.push(start..i);
@@ -218,7 +223,7 @@ pub fn position_of(paragraph: &str, word: &str) -> Option<u32> {
             && words.binary_search_by_key(&range.end, |w| w.end).is_ok()
     };
     let alone = |range: &Range<usize>| {
-        let letter = |at: usize| chars.get(at).is_some_and(|c| c.is_alphanumeric());
+        let letter = |at: usize| chars.get(at).is_some_and(|&c| in_word(c));
         !range.start.checked_sub(1).is_some_and(letter) && !letter(range.end)
     };
     ryn_search::find(&[&chars], &ryn_search::query_chars(word))
@@ -314,14 +319,14 @@ impl<'a> Session<'a> {
         if too_long(phrase) {
             return None;
         }
-        let wanted = normalize(phrase);
+        let wanted = word_key(phrase);
         let length = phrase.chars().count();
         let known = self
             .lexicon
             .term_at(phrase, 0)
             .is_some_and(|r| r.start == 0 && r.end == length);
         if known && let Some(entry) = self.parsed(phrase) {
-            if normalize(&entry.headword) == wanted {
+            if word_key(&entry.headword) == wanted {
                 return Some((*entry).clone());
             }
             if let Some(found) = parse::phrase_entry(&entry, phrase) {

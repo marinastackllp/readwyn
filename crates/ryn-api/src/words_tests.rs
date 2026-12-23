@@ -50,6 +50,12 @@ fn keys_ignore_case_spacing_and_curly_apostrophes() {
     assert_ne!(word_key("forlorn"), word_key("forlornness"));
 }
 
+#[test]
+fn a_composed_and_a_decomposed_term_have_one_key() {
+    assert_eq!(word_key("Re\u{301}sume\u{301}"), word_key("résumé"));
+    assert_eq!(word_key("J\u{30C}"), word_key("\u{1F0}"));
+}
+
 fn group(headword: &str, terms: &[&str]) -> WordGroup {
     WordGroup {
         headword: headword.into(),
