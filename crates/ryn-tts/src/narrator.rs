@@ -137,6 +137,8 @@ pub struct OtherVoice {
     /// The audio stamp of its pack, for the keys of its audio.
     pub revision: String,
     pub mark: Mark,
+    /// The fewest words of a passage that it reads ([`crate::text::join_for_voices`]).
+    pub min_words: usize,
     pub loader: Loader,
 }
 

@@ -859,6 +859,41 @@ fn the_first_word_of_a_chapter_in_small_capitals_is_a_word() {
 }
 
 #[test]
+fn an_abbreviation_at_the_start_of_a_chapter_keeps_its_capitals() {
+    let first = |lang: Option<&str>, text: &str| {
+        let mut ch = chapter(vec![
+            block(BlockRole::Heading(2), vec![run("Chapter 1", 0)]),
+            block(BlockRole::Paragraph, vec![run(text, 10)]),
+        ]);
+        ch.lang = lang.map(str::to_owned);
+        chapter_sentences(&ch)[1].text.clone()
+    };
+    for (lang, text) in [
+        (None, "US forces landed at dawn."),
+        (Some("en"), "US forces landed at dawn."),
+        (Some("en-GB"), "AI is changing the way we work."),
+        (Some("en"), "UN troops arrived."),
+        (Some("de"), "EU und Schweiz einigen sich."),
+        (Some("es"), "EEUU es un gran país."),
+    ] {
+        assert_eq!(first(lang, text), text);
+    }
+    // The same letters are a word of another language in small capitals.
+    for (lang, text, spoken) in [
+        ("en", "IT is a truth.", "It is a truth."),
+        ("fr", "UN jour, il partit.", "Un jour, il partit."),
+        ("es", "UN hombre entró.", "Un hombre entró."),
+        ("pt", "EU nasci no mar.", "Eu nasci no mar."),
+        ("it", "AI tempi di Roma.", "Ai tempi di Roma."),
+        ("pt", "AI de mim!", "Ai de mim!"),
+        ("fi", "AI niin, hän sanoi.", "Ai niin, hän sanoi."),
+        ("it", "USA la forza.", "Usa la forza."),
+    ] {
+        assert_eq!(first(Some(lang), text), spoken);
+    }
+}
+
+#[test]
 fn messieurs_in_capitals_does_not_end_a_sentence() {
     // Le tour du monde en quatre-vingts jours, Project Gutenberg #800.
     let ch = chapter(vec![block(
@@ -1004,6 +1039,25 @@ fn a_passage_of_another_language_is_a_sentence_of_its_own() {
 }
 
 #[test]
+fn a_language_code_of_three_letters_names_its_language() {
+    for code in ["fra", "fre", "FRA", "fra-FR"] {
+        let mut ch = chapter(vec![block(
+            BlockRole::Paragraph,
+            vec![run("Hij zeide: ", 0), run_in("mais non!", 11, code)],
+        )]);
+        ch.lang = Some("dut".to_owned());
+        let sentences = chapter_sentences(&ch);
+        assert_eq!(langs(&sentences), [None, Some("fr")], "{code}");
+    }
+    let mut ch = chapter(vec![block(
+        BlockRole::Paragraph,
+        vec![run("It was ", 0), run_in("late", 7, "en"), run(".", 11)],
+    )]);
+    ch.lang = Some("eng".to_owned());
+    assert_eq!(texts(&chapter_sentences(&ch)), ["It was late."]);
+}
+
+#[test]
 fn a_quote_mark_goes_with_its_passage_and_the_language_of_the_chapter_is_no_passage() {
     // Eline Vere, Project Gutenberg #19563: the quote of a dialogue in French.
     let mut ch = chapter(vec![block(
@@ -1023,6 +1077,124 @@ fn a_quote_mark_goes_with_its_passage_and_the_language_of_the_chapter_is_no_pass
         ["—Allons, chante, ma belle!", "Wat moet het zijn?"]
     );
     assert_eq!(langs(&sentences), [Some("fr"), None]);
+}
+
+/// The chapter in German of a paragraph of `parts`, each with its language, joined for a
+/// voice of the book and a French voice of 5 words at least, and an English, a Russian, and
+/// a Chinese voice of any count.
+fn joined_for_voices(parts: &[(&str, Option<&str>)]) -> Vec<Sentence> {
+    let mut start = 0;
+    let inlines = parts
+        .iter()
+        .map(|(text, lang)| {
+            let at = start;
+            start += text.chars().count() as u32;
+            match lang {
+                Some(lang) => run_in(text, at, lang),
+                None => run(text, at),
+            }
+        })
+        .collect();
+    let mut ch = chapter(vec![block(BlockRole::Paragraph, inlines)]);
+    ch.lang = Some("de".to_owned());
+    let others = ["en", "ru", "zh"]
+        .map(|lang| (lang.to_owned(), 0))
+        .into_iter()
+        .chain([("fr".to_owned(), 5)])
+        .collect();
+    join_for_voices(chapter_sentences(&ch), 5, &others)
+}
+
+#[test]
+fn a_short_passage_reads_in_the_voice_of_the_book() {
+    // Too short for the French voice, and a language without a voice.
+    let units = joined_for_voices(&[
+        ("Er sagte dem Mann an der Tür ", None),
+        ("bonjour", Some("fr")),
+        (" und ging mit einem ", None),
+        ("arrivederci", Some("it")),
+        (" weiter.", None),
+    ]);
+    assert_eq!(
+        texts(&units),
+        [
+            "Er sagte dem Mann an der Tür",
+            "bonjour und ging mit einem",
+            "arrivederci weiter."
+        ]
+    );
+    assert_eq!(langs(&units), [None, None, None]);
+    // The words keep their places.
+    let und = char_place(&units[1], "und");
+    assert_eq!(units[1].offsets[und], 37);
+}
+
+#[test]
+fn short_text_beside_a_passage_joins_the_text_before_it() {
+    let units = joined_for_voices(&[
+        ("Er kam an dem Abend spät. Das ", None),
+        ("rocking chair by the window", Some("en")),
+        (" stand still in dem Zimmer.", None),
+    ]);
+    assert_eq!(
+        texts(&units),
+        [
+            "Er kam an dem Abend spät, Das",
+            "rocking chair by the window",
+            "stand still in dem Zimmer."
+        ]
+    );
+    assert_eq!(langs(&units), [None, Some("en"), None]);
+    let das = char_place(&units[0], "Das");
+    assert_eq!(units[0].offsets[das], 26);
+}
+
+#[test]
+fn a_short_passage_keeps_its_voice_if_the_text_before_it_joins() {
+    for (lang, passage) in [("ru", "тоска"), ("zh", "他走进了房间。")] {
+        let units = joined_for_voices(&[
+            ("Er kam an dem Abend sehr spät. Das Wort ", None),
+            (passage, Some(lang)),
+            (" kennt man in dem Dorf.", None),
+        ]);
+        assert_eq!(
+            texts(&units),
+            [
+                "Er kam an dem Abend sehr spät, Das Wort",
+                passage,
+                "kennt man in dem Dorf."
+            ]
+        );
+        assert_eq!(langs(&units), [None, Some(lang), None]);
+    }
+}
+
+#[test]
+fn short_text_that_no_text_can_join_takes_the_passage_after_it() {
+    let units = joined_for_voices(&[
+        ("Das ", None),
+        ("rocking chair by the window", Some("en")),
+        (" stand still in dem Zimmer. ", None),
+        ("I will never go back there.", Some("en")),
+        (" sagte er. ", None),
+        ("There is nothing left for me.", Some("en")),
+    ]);
+    assert_eq!(
+        texts(&units),
+        [
+            "Das rocking chair by the window",
+            "stand still in dem Zimmer.",
+            "I will never go back there.",
+            "sagte er, There is nothing left for me."
+        ]
+    );
+    assert_eq!(langs(&units), [None, None, Some("en"), None]);
+}
+
+/// The character index of `word` in the text of `sentence`.
+fn char_place(sentence: &Sentence, word: &str) -> usize {
+    let byte = sentence.text.find(word).expect("the word");
+    sentence.text[..byte].chars().count()
 }
 
 #[test]

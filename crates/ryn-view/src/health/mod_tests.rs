@@ -275,3 +275,20 @@ fn a_file_of_the_review_names_its_title_its_format_and_the_authors_of_its_match(
     );
     assert_eq!(authors_text(&[]), "");
 }
+
+#[test]
+fn the_kept_book_gets_the_reading_data_that_the_plan_names() {
+    let plan = MergePlan {
+        keep: BookId(1),
+        formats: Vec::new(),
+        shelves: Vec::new(),
+        reads: 0,
+        highlights: 0,
+        identifiers: Vec::new(),
+        reading: vec![ReadingData::Rating, ReadingData::Review],
+    };
+    assert_eq!(
+        plan_rows(&plan),
+        [("Reading data", "Rating, Review".to_owned())]
+    );
+}

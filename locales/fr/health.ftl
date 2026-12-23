@@ -120,6 +120,13 @@ health-rules-save = Enregistrer
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = Lectures
 health-rules-identifiers = Identifiants
+health-rules-reading-data = Données de lecture
+health-rules-data-status = Statut
+health-rules-data-progress = Progression
+health-rules-data-rating = Évaluation
+health-rules-data-review = Avis
+health-rules-data-bookmarks = Signets
+health-rules-data-time-read = Temps de lecture
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

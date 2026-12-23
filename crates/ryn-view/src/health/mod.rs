@@ -14,9 +14,9 @@ use std::collections::BTreeSet;
 use ryn_api::health::{
     AddAction, AddChoice, AddMatch, BookMerge, Check, CheckFix, CheckGroup, DetailField,
     DuplicateBook, DuplicateGroup, Findings, FixChange, FixPreview, FixRequest, LibraryHealth,
-    MergePlan,
+    MergePlan, ReadingData,
 };
-use ryn_api::{AddReport, BookId, CoverImage, CoverOrigin, Format, LibraryId};
+use ryn_api::{AddReport, ApiError, BookId, CoverImage, CoverOrigin, Format, LibraryId};
 
 use crate::asks::Asks;
 use crate::state::{Screen, ViewState, day_month_year};
@@ -35,6 +35,8 @@ pub struct HealthState {
     pub check: Option<Check>,
     pub findings: Option<Findings>,
     pub sheet: Option<HealthSheet>,
+    /// A merge or a fix runs: no sheet sends another one before its reply.
+    pub sending: bool,
     pub checking_files: bool,
     /// The review of matching files that shows.
     pub review: Option<AddReview>,
@@ -188,6 +190,8 @@ impl ReviewSaved {
 /// What the front end does after [`ViewState::apply_add_review`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddReviewApplied {
+    /// The search ended: the search field empties.
+    pub clear_search: bool,
     /// The library loads again.
     pub refresh: bool,
 }
@@ -590,11 +594,16 @@ impl ViewState {
         })
     }
 
-    pub fn duplicate_merge_request(&self) -> Option<DuplicateMergeRequest> {
+    /// The request of "Combine". `None` while a merge or a fix runs.
+    pub fn duplicate_merge_request(&mut self) -> Option<DuplicateMergeRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Merge(sheet)) = &self.health.sheet else {
             return None;
         };
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(DuplicateMergeRequest {
             library,
             merge: sheet.merge(),
@@ -602,11 +611,21 @@ impl ViewState {
         })
     }
 
+    /// Takes the error of [`actions::apply_merge`] or [`actions::apply_fix`] in `asked`: the
+    /// toast gives it, and the sheet stays, so that the user can try again.
+    pub fn apply_change_failed(&mut self, asked: &LibraryId, error: ApiError) {
+        if self.shows_library(asked) {
+            self.health.sending = false;
+        }
+        self.notices.error(error.message);
+    }
+
     /// Takes the reply of [`actions::apply_merge`] in `asked`: the sheet closes, and the
     /// toast names the book. After a switch of the library, the sheet of the library that
     /// shows stays.
     pub fn apply_duplicates_merged(&mut self, asked: &LibraryId, title: &str) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices
@@ -629,13 +648,17 @@ impl ViewState {
     }
 
     /// The request of "Save" of the shown fix: the ticked changes. `None` while the
-    /// preview loads.
-    pub fn apply_fix_request(&self) -> Option<ApplyFixRequest> {
+    /// preview loads, and while a merge or a fix runs.
+    pub fn apply_fix_request(&mut self) -> Option<ApplyFixRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Fix(sheet)) = &self.health.sheet else {
             return None;
         };
         sheet.preview.as_ref()?;
+        if self.health.sending {
+            return None;
+        }
+        self.health.sending = true;
         Some(ApplyFixRequest {
             library,
             changes: sheet.ticked(),
@@ -647,6 +670,7 @@ impl ViewState {
     /// that shows stays.
     pub fn apply_fixed(&mut self, asked: &LibraryId, count: usize) -> HealthChanged {
         if self.shows_library(asked) {
+            self.health.sending = false;
             self.health.sheet = None;
         }
         self.notices
@@ -725,10 +749,12 @@ impl ViewState {
                 files = files
             )),
         };
+        let clear_search = !report.added.is_empty();
         if let Some(message) = message {
-            if report.added.is_empty() {
+            if !clear_search {
                 self.notices.info(message);
             } else {
+                self.library.extras.search_open = false;
                 self.show_added(report.added.clone(), message);
             }
         }
@@ -743,7 +769,10 @@ impl ViewState {
                 reason = reason.as_str()
             ));
         }
-        AddReviewApplied { refresh: true }
+        AddReviewApplied {
+            clear_search,
+            refresh: true,
+        }
     }
 }
 
@@ -1082,7 +1111,25 @@ pub fn plan_rows(plan: &MergePlan) -> Vec<(&'static str, String)> {
             ryn_text::join_list(&names),
         ));
     }
+    if !plan.reading.is_empty() {
+        let kinds = plan.reading.iter().copied().map(reading_data_label);
+        rows.push((
+            ryn_text::text!("health-rules-reading-data"),
+            ryn_text::join_list(kinds),
+        ));
+    }
     rows
+}
+
+fn reading_data_label(kind: ReadingData) -> &'static str {
+    match kind {
+        ReadingData::Status => ryn_text::text!("health-rules-data-status"),
+        ReadingData::Progress => ryn_text::text!("health-rules-data-progress"),
+        ReadingData::Rating => ryn_text::text!("health-rules-data-rating"),
+        ReadingData::Review => ryn_text::text!("health-rules-data-review"),
+        ReadingData::Bookmarks => ryn_text::text!("health-rules-data-bookmarks"),
+        ReadingData::TimeRead => ryn_text::text!("health-rules-data-time-read"),
+    }
 }
 
 fn identifier_name(scheme: &str) -> String {

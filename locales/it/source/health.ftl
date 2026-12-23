@@ -120,6 +120,16 @@ health-rules-save = Save
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = Reads
 health-rules-identifiers = Identifiers
+# A label in the facts that the kept book gets, then its values in a list: "Reading data:
+# Status, Rating, Bookmarks". The values come from the other books. "Review" is a review that
+# the user wrote, and "Time read" is how long the user read.
+health-rules-reading-data = Reading data
+health-rules-data-status = Status
+health-rules-data-progress = Progress
+health-rules-data-rating = Rating
+health-rules-data-review = Review
+health-rules-data-bookmarks = Bookmarks
+health-rules-data-time-read = Time read
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

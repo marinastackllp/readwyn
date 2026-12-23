@@ -30,7 +30,9 @@
 //!   no sentence joins a sentence of another language.
 //! - A sentence without a letter or a digit ("* * *") is not read.
 
-use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
+use std::collections::HashMap;
+
+use ryn_api::{BlockRole, Inline, PictureEnd, RenderBlock, RenderChapter, TextBlock};
 use sha2::{Digest, Sha256};
 
 /// The longest sentence that one call of an engine speaks, in characters. Kokoro takes at
@@ -299,11 +301,37 @@ pub fn word_offset(sentence: &Sentence, index: usize) -> u32 {
     text_to_offset(sentence, index).clamp(sentence.start, last)
 }
 
+fn spaced_words(sentence: &Sentence) -> usize {
+    sentence.text.split_whitespace().count()
+}
+
+/// [`join_short`] with the fewest words of the voice of the book and of each other language.
+/// A passage too short for its own voice loses its language: the voice of the book reads it.
+/// So does a passage after text too short for the voice of the book that no other text can
+/// join.
+pub fn join_for_voices(
+    sentences: Vec<Sentence>,
+    book_words: usize,
+    others: &HashMap<String, usize>,
+) -> Vec<Sentence> {
+    let least = |lang: &str| others.get(lang).copied();
+    let mut units = join_units(sentences, |lang| lang.and_then(least).unwrap_or(0), false);
+    for unit in &mut units {
+        let lang = unit.lang.as_deref();
+        if lang.is_some_and(|l| least(l).is_none_or(|least| spaced_words(unit) < least)) {
+            unit.lang = None;
+        }
+    }
+    join_units(units, |_| book_words, true)
+}
+
 /// Joins each sentence of fewer than `min_words` words with the sentences after it,
 /// across paragraphs, until the unit has `min_words` words. The mark at the end of a
 /// joined sentence, with its closing quotes, becomes a comma: "„Ja.“" and "„Komm
-/// schnell!“" speak as "„Ja, „Komm schnell, …". A heading never joins, and the last
-/// sentence of the chapter stays as it is. `min_words` 0 joins nothing.
+/// schnell!“" speak as "„Ja, „Komm schnell, …". Two parts of one sentence join with a
+/// space. A sentence before a passage of another language joins the sentence before it. A
+/// heading never joins, and the last sentence of the chapter stays as it is. `min_words` 0
+/// joins nothing.
 ///
 /// Readwyn's own rule for Pocket TTS, which says nothing for a text of one word ("Ja.")
 /// and often a wrong word for a text of two or three words. 8 spaces before the text (the
@@ -311,45 +339,75 @@ pub fn word_offset(sentence: &Sentence, index: usize) -> u32 {
 /// joined units do. In a joined unit, a voice can still leave out a first short word
 /// ("Nein,").
 pub fn join_short(sentences: Vec<Sentence>, min_words: usize) -> Vec<Sentence> {
-    let words = |s: &Sentence| s.text.split_whitespace().count();
+    join_units(sentences, |_| min_words, false)
+}
+
+fn join_units(
+    sentences: Vec<Sentence>,
+    min_words: impl Fn(Option<&str>) -> usize,
+    takes_passages: bool,
+) -> Vec<Sentence> {
     let mut out: Vec<Sentence> = Vec::with_capacity(sentences.len());
     let mut open = false;
     for next in sentences {
-        match out.last_mut() {
-            Some(unit) if open && !next.heading && unit.lang == next.lang => {
-                let kept = unit
-                    .text
-                    .trim_end_matches(|c: char| ".!?…\"“”»«’)]".contains(c))
-                    .to_owned();
-                // The words of the next sentence come after the kept text and ", ".
-                let shift = kept.chars().count() + 2;
-                let kept_chars = kept.chars().count();
-                // The comma takes the offset of the first mark that it replaces, and the
-                // space the offset after the joined sentence: both are before the next
-                // sentence.
-                let comma = unit.offsets.get(kept_chars).copied().unwrap_or(unit.end);
-                unit.offsets.truncate(kept_chars);
-                unit.offsets.push(comma);
-                unit.offsets.push(unit.end.min(next.start).max(comma));
-                unit.offsets.extend_from_slice(&next.offsets);
-                unit.formulas.retain(|span| span.text.end <= kept_chars);
-                unit.formulas
-                    .extend(next.formulas.iter().map(|span| FormulaSpan {
-                        text: span.text.start + shift..span.text.end + shift,
-                        range: span.range.clone(),
-                    }));
-                unit.text = format!("{kept}, {}", next.text);
-                unit.end = next.end;
-                unit.ends_paragraph = next.ends_paragraph;
+        if open && unit_before_joins(&out, &next) {
+            let short = out.pop();
+            if let (Some(unit), Some(short)) = (out.last_mut(), short) {
+                join_unit(unit, short);
             }
-            _ => out.push(next),
+            out.push(next);
+        } else if let Some(unit) = out.last_mut().filter(|_| open)
+            && !next.heading
+            && (unit.lang == next.lang || (takes_passages && unit.lang.is_none()))
+        {
+            join_unit(unit, next);
+        } else {
+            out.push(next);
         }
-        let Some(unit) = out.last() else {
-            continue;
-        };
-        open = !unit.heading && words(unit) < min_words;
+        open = out.last().is_some_and(|unit| {
+            !unit.heading && spaced_words(unit) < min_words(unit.lang.as_deref())
+        });
     }
     out
+}
+
+fn unit_before_joins(units: &[Sentence], next: &Sentence) -> bool {
+    let [.., before, short] = units else {
+        return false;
+    };
+    short.lang != next.lang && !before.heading && before.lang == short.lang
+}
+
+fn join_unit(unit: &mut Sentence, next: Sentence) {
+    let closing = |c: char| "\"“”»«’)]".contains(c);
+    let ended = unit.ends_paragraph || unit.text.trim_end_matches(closing).ends_with(is_end);
+    if ended {
+        let kept = unit
+            .text
+            .trim_end_matches(|c: char| ".!?…".contains(c) || closing(c))
+            .to_owned();
+        let kept_chars = kept.chars().count();
+        // The comma takes the offset of the first mark that it replaces.
+        let comma = unit.offsets.get(kept_chars).copied().unwrap_or(unit.end);
+        unit.offsets.truncate(kept_chars);
+        unit.offsets.push(comma);
+        unit.formulas.retain(|span| span.text.end <= kept_chars);
+        unit.text = kept + ",";
+    }
+    // The space takes the offset after the joined sentence: it is before the next sentence.
+    let last = unit.offsets.last().copied().unwrap_or(unit.end);
+    unit.offsets.push(unit.end.min(next.start).max(last));
+    unit.text.push(' ');
+    let shift = unit.offsets.len();
+    unit.offsets.extend_from_slice(&next.offsets);
+    unit.formulas
+        .extend(next.formulas.into_iter().map(|span| FormulaSpan {
+            text: span.text.start + shift..span.text.end + shift,
+            range: span.range,
+        }));
+    unit.text.push_str(&next.text);
+    unit.end = next.end;
+    unit.ends_paragraph = next.ends_paragraph;
 }
 
 /// The sentences of `chapter`, in reading order.
@@ -482,12 +540,35 @@ fn join_line(last: &mut Sentence, next: Sentence) {
         }));
 }
 
+/// Abbreviations with a vowel, each with the languages in which it is a common word ("UN
+/// jour"). Readwyn's own selection.
+const VOWEL_ABBREVIATIONS: [(&str, &[&str]); 17] = [
+    ("AI", &["fi", "fr", "it", "pt"]),
+    ("CIA", &[]),
+    ("EEUU", &[]),
+    ("EU", &["pt"]),
+    ("EUA", &[]),
+    ("FBI", &[]),
+    ("IA", &["pt"]),
+    ("KI", &[]),
+    ("NASA", &[]),
+    ("NATO", &[]),
+    ("ONU", &[]),
+    ("OTAN", &[]),
+    ("UE", &[]),
+    ("UK", &[]),
+    ("UN", &["es", "fr", "it"]),
+    ("US", &[]),
+    ("USA", &["es", "it", "pt"]),
+];
+
 /// The first word of a paragraph after a drop cap or of the first paragraph after a
 /// heading, in small capitals before a word in lower case ("IT is a truth", from
 /// `<span class="letra">I</span>T is`), in lower case after its first letter: "It is a
 /// truth". A word in capitals before a name ("MR. BENNET") stays for [`crate::phonemes`],
-/// and so does a word without a vowel ("BBC is").
-fn small_capitals(chars: &mut [Placed]) {
+/// and so does an abbreviation: a word without a vowel ("BBC is"), or one of
+/// [`VOWEL_ABBREVIATIONS`].
+fn small_capitals(chars: &mut [Placed], chapter_lang: Option<&str>) {
     let end = chars
         .iter()
         .position(|p| !p.c.is_alphabetic())
@@ -507,6 +588,13 @@ fn small_capitals(chars: &mut [Placed]) {
     {
         return;
     }
+    let word: String = chars[..end].iter().map(|p| p.c).collect();
+    let lang = chars[0].lang.as_deref().or(chapter_lang);
+    if VOWEL_ABBREVIATIONS.iter().any(|(abbreviation, words)| {
+        *abbreviation == word && lang.is_none_or(|l| !words.contains(&l))
+    }) {
+        return;
+    }
     for p in &mut chars[1..end] {
         p.c = p.c.to_lowercase().next().unwrap_or(p.c);
     }
@@ -517,7 +605,9 @@ fn small_capitals(chars: &mut [Placed]) {
 /// "R. BENNET was among"), or a few words that end in one capital letter
 /// (`<img alt="Декоративная буква Б">` before "лагодаря"). The paragraph after it starts
 /// with the letter: after a description of words, only if the paragraph starts with a
-/// letter in lower case, the rest of the word ([`Initial::described`]).
+/// letter in lower case, the rest of the word ([`Initial::described`]). A letter in the text
+/// of a paragraph (`Let <img alt="A"/> be`) is a word of its own, and a letter at its end is
+/// not read.
 fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     let alt = image.alt.as_deref()?.trim();
     let mut words = alt.split_whitespace().rev();
@@ -525,13 +615,19 @@ fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     let mut chars = last.chars();
     let c = chars.next()?;
     let described = words.count();
-    (chars.next().is_none() && c.is_alphabetic() && c.is_uppercase() && described <= 3).then_some(
-        Initial {
+    let own_word = match image.after_text {
+        Some(PictureEnd::Nothing) => return None,
+        Some(PictureEnd::Space) => true,
+        Some(PictureEnd::Letter) | None => false,
+    };
+    let most = if own_word { 0 } else { 3 };
+    (chars.next().is_none() && c.is_alphabetic() && c.is_uppercase() && described <= most)
+        .then_some(Initial {
             c,
             offset: image.offset,
             described: described > 0,
-        },
-    )
+            own_word,
+        })
 }
 
 /// The letter of a drop cap ([`drop_cap`]).
@@ -541,6 +637,7 @@ struct Initial {
     offset: u32,
     /// The description of the image has words before the letter.
     described: bool,
+    own_word: bool,
 }
 
 /// The words of a formula and its canonical-text range.
@@ -655,27 +752,28 @@ fn paragraph(
         c,
         offset,
         described,
+        own_word,
     }) = initial
         && chars
             .iter()
             .find(|p| !p.c.is_whitespace())
             .is_some_and(|p| p.c.is_alphabetic() && (!described || p.c.is_lowercase()))
     {
-        chars.insert(
-            0,
-            Placed {
-                c,
-                offset,
-                formula: None,
-                lang: chars
-                    .iter()
-                    .find(|p| p.c.is_alphabetic())
-                    .and_then(|p| p.lang.clone()),
-            },
-        );
-        small_capitals(&mut chars);
+        let lang = chars
+            .iter()
+            .find(|p| p.c.is_alphabetic())
+            .and_then(|p| p.lang.clone());
+        let placed = |c| Placed {
+            c,
+            offset,
+            formula: None,
+            lang: lang.clone(),
+        };
+        let space = own_word.then(|| placed(' '));
+        chars.splice(0..0, std::iter::once(placed(c)).chain(space));
+        small_capitals(&mut chars, chapter_lang);
     } else if opening {
-        small_capitals(&mut chars);
+        small_capitals(&mut chars, chapter_lang);
     }
     let heading = matches!(block.role, BlockRole::Heading(_));
     let first = out.len();
@@ -728,7 +826,8 @@ fn language_parts(chars: &[Placed]) -> Vec<&[Placed]> {
 /// letter, in brackets right after a word or a mark ("SAN MARTINO[1]", "gegaan[2] liet",
 /// "atramentem.[A]"). A mark in brackets after a space ("see [3]", "Plan [B]") stays.
 fn drop_note_marks(chars: &mut Vec<Placed>) {
-    let mut i = 1;
+    let mut out: Vec<Placed> = Vec::with_capacity(chars.len());
+    let mut i = 0;
     while i < chars.len() {
         let close = chars[i + 1..]
             .iter()
@@ -736,19 +835,21 @@ fn drop_note_marks(chars: &mut Vec<Placed>) {
             .position(|p| p.c == ']')
             .map(|n| i + 1 + n);
         let mark = chars[i].c == '['
-            && !chars[i - 1].c.is_whitespace()
+            && out.last().is_some_and(|p| !p.c.is_whitespace())
             && close.is_some_and(|end| {
                 let inside = &chars[i + 1..end];
                 (!inside.is_empty() && inside.iter().all(|p| p.c.is_ascii_digit()))
                     || matches!(inside, [p] if p.c.is_ascii_uppercase())
             });
         match close {
-            Some(end) if mark => {
-                chars.drain(i..=end);
+            Some(end) if mark => i = end + 1,
+            _ => {
+                out.push(chars[i].clone());
+                i += 1;
             }
-            _ => i += 1,
         }
     }
+    *chars = out;
 }
 
 /// A closing quote or bracket, which stays with the sentence before it. German quotes

@@ -299,6 +299,9 @@ pub struct Fake {
     pub health: Option<ryn_api::health::LibraryHealth>,
     /// The plan of the merge sheet of Library health. `None`: a plan with nothing to move.
     pub merge_plan: Option<ryn_api::health::MergePlan>,
+    pub health_merges: Shared<ryn_api::health::BookMerge>,
+    /// The changes of each `apply_fix` of Library health.
+    pub health_fixes: Shared<Vec<ryn_api::health::FixChange>>,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
     /// The findings of each "Show again" of Library health.
@@ -435,6 +438,8 @@ impl Fake {
             splits: Arc::default(),
             health: None,
             merge_plan: None,
+            health_merges: Arc::default(),
+            health_fixes: Arc::default(),
             findings: Vec::new(),
             taller_cover: None,
             taller_cover_asked: Arc::default(),
@@ -1324,7 +1329,16 @@ impl ryn_api::PartialBackend for Fake {
                 reads: 0,
                 highlights: 0,
                 identifiers: Vec::new(),
+                reading: Vec::new(),
             }))
+    }
+    fn merge_duplicates(&self, _: &LibraryId, merge: &ryn_api::health::BookMerge) -> ApiResult<()> {
+        self.health_merges.lock().unwrap().push(merge.clone());
+        self.saves()
+    }
+    fn apply_fix(&self, _: &LibraryId, changes: &[ryn_api::health::FixChange]) -> ApiResult<()> {
+        self.health_fixes.lock().unwrap().push(changes.to_vec());
+        self.saves()
     }
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
         self.saves()?;

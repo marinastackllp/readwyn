@@ -39,6 +39,7 @@ fn plan(keep: u64) -> MergePlan {
         reads: 0,
         highlights: 0,
         identifiers: Vec::new(),
+        reading: Vec::new(),
     }
 }
 
@@ -265,7 +266,13 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
         added_to: vec![(PathBuf::from("/in/a.epub"), BookId(3))],
         ..AddReport::default()
     });
-    assert_eq!(applied, AddReviewApplied { refresh: true });
+    assert_eq!(
+        applied,
+        AddReviewApplied {
+            clear_search: false,
+            refresh: true,
+        }
+    );
     assert_eq!(
         state.notices.message.as_deref(),
         Some("Added 1 file to its book.")

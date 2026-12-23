@@ -268,7 +268,7 @@ pub fn book_text(text: &str, tag: &str) -> String {
         _ => text,
     };
     let text = crate::numbers::years(&text, tag);
-    signs(&capitals(&text), &lang)
+    signs(&capitals(&text, &lang), &lang)
 }
 
 /// The marks of bold of a plain text, "=" at the start and at the end of words
@@ -1521,7 +1521,7 @@ fn spanish(text: &str) -> String {
 /// case. misaki spells a word in capitals that its lexicons lack, as it spells "BBC";
 /// Pocket TTS and espeak-ng read some as letters. A shorter word alone in capitals and a
 /// word without a vowel stay: they are abbreviations ("BBC", "NASA").
-fn capitals(text: &str) -> String {
+fn capitals(text: &str, lang: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     // An apostrophe between letters is in the word: "CHILD’S" and "S'ENGAGE" are one
     // word each, not "CHILD" and a word "S" of one letter that ends the run.
@@ -1538,11 +1538,15 @@ fn capitals(text: &str) -> String {
     }
     let letters =
         |r: &std::ops::Range<usize>| chars[r.clone()].iter().filter(|c| c.is_alphabetic());
+    let word_in_capitals = |r: &std::ops::Range<usize>| {
+        crate::numbers::is_word_in_capitals(&chars[r.clone()].iter().collect::<String>(), lang)
+    };
     // A Roman numeral that stays keeps its capitals: "Viii" is no word. "DI", "MI", and
     // "CI" are words of Italian and Spanish too.
     let numeral = |r: &std::ops::Range<usize>| {
         let word = &chars[r.clone()];
         ryn_parse::roman::roman(&word.iter().collect::<String>()).is_some()
+            && !word_in_capitals(r)
             && (word.len() >= 3 || word.iter().all(|c| matches!(c, 'I' | 'V' | 'X')))
     };
     let upper = |r: &std::ops::Range<usize>| {
@@ -1587,7 +1591,9 @@ fn capitals(text: &str) -> String {
             c.to_lowercase()
                 .any(|c| "aeiouyäöüéèêëáíóúýàòùâîôûåæøœąęěůаеёиоуыэюяії".contains(c))
         });
-        let long = upper(word) && letters(word).count() >= 5;
+        // "MI" alone can be an abbreviation: "MI6".
+        let long = upper(word)
+            && (letters(word).count() >= 5 || (word.len() == 3 && word_in_capitals(word)));
         if (run || long) && (vowel || title(word)) {
             for c in &mut out[word.start + 1..word.end] {
                 *c = c.to_lowercase().next().unwrap_or(*c);

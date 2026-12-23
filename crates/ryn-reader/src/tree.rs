@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use ryn_api::{
     BlockBorder, BlockPlace, BlockRole, Formula, ImageBlock, Inline, Length, LinkTarget, ListPlace,
-    MAX_LETTER_SPACE, MAX_RUBY_CHARS, RenderBlock, RunStyle, StyledRun, TableStyle, TextAlignment,
-    TextBlock, font_scale,
+    MAX_LETTER_SPACE, MAX_RUBY_CHARS, PictureEnd, RenderBlock, RunStyle, StyledRun, TableStyle,
+    TextAlignment, TextBlock, font_scale,
 };
 use ryn_formats::{WalkEvent, walk};
 use ryn_parse::escape;
@@ -523,6 +523,8 @@ struct Builder<'a> {
     /// The frame of the block element that holds a display formula that just ended: the
     /// next block of that element goes on its text, without the indent of a first line.
     after_display: Option<usize>,
+    /// White space or a line break came after the last picture.
+    space_after_picture: bool,
     /// The number of items of each list, by its number.
     list_items: Vec<u32>,
     /// The number of the footnotes that the chapter printed so far.
@@ -1685,6 +1687,9 @@ impl<'a> Builder<'a> {
                     {
                         self.after_display = Some(self.top().block_at);
                     }
+                    let after_text = (self.after_display == Some(self.top().block_at))
+                        .then_some(PictureEnd::Nothing);
+                    self.space_after_picture = false;
                     self.flush();
                     // The picture is between the side margins of the blocks around it.
                     let around = self
@@ -1707,6 +1712,7 @@ impl<'a> Builder<'a> {
                             .find(|(n, _)| n.eq_ignore_ascii_case("alt"))
                             .map(|(_, v)| v.trim().to_owned()),
                         offset: position as u32,
+                        after_text,
                         space_before: Some(before).filter(|b| *b > 0.0),
                         margins,
                         ..sized
@@ -1763,6 +1769,7 @@ impl<'a> Builder<'a> {
                     // text, as in a browser: a `br` between two blocks, or at the start
                     // of a block.
                     _ => {
+                        self.space_after_picture = true;
                         self.pending_breaks = (self.pending_breaks + 1).min(MAX_EMPTY_LINES);
                         // A `br` after a block in its element is between two blocks.
                         let block = self.top().block_at;
@@ -2119,8 +2126,18 @@ impl<'a> Builder<'a> {
             // footnote is left-aligned, without an indent, whatever its paragraphs ask.
             // The text after a block in its element (a centred equation of `display:
             // block` in a paragraph) is not the first line of the element: no indent.
-            let goes_on = self.after_display.take() == Some(self.top().block_at)
-                || block_frame.out_at < self.out.len();
+            let after_display = self.after_display.take() == Some(self.top().block_at);
+            if after_display
+                && self.table.is_none()
+                && let Some(Out::Image(image)) = self.out.last_mut()
+                && image.after_text.is_some()
+            {
+                image.after_text = Some(match self.space_after_picture {
+                    true => PictureEnd::Space,
+                    false => PictureEnd::Letter,
+                });
+            }
+            let goes_on = after_display || block_frame.out_at < self.out.len();
             let note = block_frame.note;
             self.current = Some(BlockBuild {
                 block: TextBlock {
@@ -2314,6 +2331,7 @@ impl<'a> Builder<'a> {
         // a line of verse) and a hair space (before an ellipsis) stay.
         let collapses = matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}');
         if collapses {
+            self.space_after_picture |= !has_text;
             let white_space = self.top().white_space;
             if white_space != WhiteSpace::Normal && c == '\n' {
                 // Each line break shows, also the second of a blank line; a line break at
@@ -2710,6 +2728,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         formulas: Vec::new(),
         math: None,
         after_display: None,
+        space_after_picture: false,
         list_items: Vec::new(),
         notes: 0,
         note_end: None,

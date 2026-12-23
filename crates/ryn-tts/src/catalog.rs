@@ -167,11 +167,11 @@ impl Pack {
         let front_end = match self.engine {
             // espeak-ng as a separate program (2026-11-14), misaki-rs for English Kokoro.
             // 2: the rules of the text of a book, the Russian rules of the IPA, and the
-            // marks before a closing quote (2026-12-17). 3: more rules of the text (2026-12-23).
-            Engine::Piper => "phonemes-espeak-3",
-            // 3: the apostrophe of a word before a mark (2026-12-22). 4: more rules of the text.
-            Engine::Kokoro => "phonemes-espeak-4",
-            Engine::Pocket => "text-3",
+            // marks before a closing quote (2026-12-17). 3, 4: more rules of the text (2026-12-23).
+            Engine::Piper => "phonemes-espeak-4",
+            // 3: the apostrophe of a word before a mark (2026-12-22). 4, 5: more rules of the text.
+            Engine::Kokoro => "phonemes-espeak-5",
+            Engine::Pocket => "text-4",
         };
         match piper_scales(self.id) {
             Some([noise, length, noise_w]) => {
@@ -1295,13 +1295,16 @@ pub fn voice(id: &str) -> Option<&'static VoiceSpec> {
     VOICES.iter().find(|v| v.id == id)
 }
 
-/// The primary language of a BCP 47 tag, in lower case: "en" for "en-GB" or "EN_us".
+/// The primary language of a tag or a code of a book, in lower case and with two letters if
+/// it has such a code: "en" for "en-GB", "EN_us", or "eng".
 pub fn primary(tag: &str) -> String {
-    tag.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+    ryn_api::language_code::two_letter_of(tag).unwrap_or_else(|| {
+        tag.trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    })
 }
 
 /// The voices of `language` (a BCP 47 tag; only its primary language counts), Natural

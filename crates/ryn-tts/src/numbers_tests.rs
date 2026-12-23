@@ -476,3 +476,165 @@ fn the_word_i_after_a_numeral_and_a_comma_stays_a_word() {
         assert_eq!(roman_numerals(text, "en-US"), spoken);
     }
 }
+
+#[test]
+fn a_word_in_capitals_that_is_a_numeral_stays_a_word() {
+    for (text, tag) in [
+        ("CHAPITRE DIX", "fr-FR"),
+        ("CHAPITRE DIX-SEPT", "fr-FR"),
+        ("DIX", "fr-FR"),
+        ("DIX PETITS", "fr-FR"),
+        ("MIX THE BUTTER", "en-GB"),
+        ("IL LIBRO DI GIOBBE", "it-IT"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), text);
+    }
+    // In capitals, espeak-ng spells the letters of the word.
+    for (text, tag, spoken) in [
+        ("CHAPITRE DIX", "fr-FR", "Chapitre Dix"),
+        ("DIX", "fr-FR", "Dix"),
+        ("DIX PETITS NÈGRES", "fr-FR", "Dix Petits Nègres"),
+        ("MIX THE BUTTER", "en-GB", "Mix The Butter"),
+        ("El agente del MI6", "es-ES", "El agente del MI6"),
+    ] {
+        assert_eq!(crate::phonemes::book_text(text, tag), spoken);
+    }
+    assert_eq!(roman_numerals("CHAPITRE XIX", "fr-FR"), "CHAPITRE 19");
+    assert_eq!(roman_numerals("CAPITOLO CI", "it-IT"), "CAPITOLO 101");
+}
+
+#[test]
+fn german_reads_thousands_with_a_space_or_an_apostrophe_as_one_number() {
+    for text in [
+        "10 000 Einwohner",
+        "10\u{a0}000 Einwohner",
+        "10\u{202f}000 Einwohner",
+        "10'000 Einwohner",
+        "10’000 Einwohner",
+        "10.000 Einwohner",
+    ] {
+        assert_eq!(spell(text, "de"), "zehntausend Einwohner");
+    }
+    assert_eq!(spell("3 500", "de"), "dreitausendfünfhundert");
+    assert_eq!(spell("2 000 000", "de"), "zwei Millionen");
+    // Two separators are two numbers, and no number starts with a group "0".
+    assert_eq!(spell("10.000 500", "de"), "zehntausend fünfhundert");
+    assert_eq!(spell("0 500", "de"), "null fünfhundert");
+}
+
+#[test]
+fn a_code_that_starts_with_zero_reads_digit_by_digit() {
+    for (text, tag, spoken) in [
+        ("Agent 007 kam", "de", "Agent null null sieben kam"),
+        ("01067 Dresden", "de", "null eins null sechs sieben Dresden"),
+        ("el agente 007", "es-ES", "el agente cero cero siete"),
+        ("0 Grad", "de", "null Grad"),
+        ("um 08:30 Uhr", "de", "um acht dreißig Uhr"),
+        ("3:05", "de", "drei fünf"),
+    ] {
+        assert_eq!(spell(text, tag), spoken);
+    }
+}
+
+#[test]
+fn the_word_i_after_the_first_word_of_a_sentence_stays_a_word() {
+    for text in [
+        "But I’m tired.",
+        "If I'd known",
+        "When I’ve finished",
+        "Tom I’ll miss.",
+        "Am I?",
+        "Did I?",
+        "Where Am I?",
+        "And I, for one, agree.",
+        "Finally I, too, agreed.",
+        "But I—I can't.",
+        "Not I.",
+        "Whereas I, too, agreed.",
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    for (text, spoken) in [
+        ("Henry I.", "Henry the first."),
+        ("Queen Emily V", "Queen Emily the fifth"),
+        (
+            "Under Charles I, he fled.",
+            "Under Charles the first, he fled.",
+        ),
+        ("Elizabeth I’s court", "Elizabeth the first’s court"),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}
+
+#[test]
+fn a_numeral_after_a_word_that_is_no_ruler_is_no_ordinal() {
+    for (text, tag, spoken) in [
+        ("in World War II.", "en-US", "in World War 2."),
+        (
+            "After World War I, he left.",
+            "en-US",
+            "After World War 1, he left.",
+        ),
+        ("WORLD WAR II", "en-US", "WORLD WAR 2"),
+        ("Apollo XI landed.", "en-US", "Apollo 11 landed."),
+        ("Type II diabetes", "en-US", "Type 2 diabetes"),
+        ("Malcolm X spoke", "en-US", "Malcolm X spoke"),
+        ("MALCOLM X", "en-US", "MALCOLM X"),
+        (
+            "World War I began in 1914.",
+            "en-US",
+            "World War 1 began in 1914.",
+        ),
+        ("a Type I error", "en-US", "a Type 1 error"),
+        ("WORLD WAR I", "en-US", "WORLD WAR 1"),
+        ("Super Bowl XLII", "en-US", "Super Bowl 42"),
+        ("Chapters II and V", "en-US", "Chapters 2 and V"),
+        ("Hepatitis Type C", "en-US", "Hepatitis Type C"),
+        (
+            "The Case I took was hard.",
+            "en-US",
+            "The Case I took was hard.",
+        ),
+        (
+            "After the Great War I went home.",
+            "en-US",
+            "After the Great War I went home.",
+        ),
+        (
+            "After the Second World War I went home.",
+            "en-US",
+            "After the Second World War I went home.",
+        ),
+        (
+            "I told Mark I was leaving.",
+            "en-US",
+            "I told Mark I was leaving.",
+        ),
+        (
+            "A Question I Asked Myself",
+            "en-US",
+            "A Question I Asked Myself",
+        ),
+        ("The Type I like", "en-US", "The Type I like"),
+        ("Mark II", "en-US", "Mark 2"),
+        ("John Marks III", "en-US", "John Marks the third"),
+        ("Doktor X kam", "de-DE", "Doktor X kam"),
+        (
+            "Mr X came with Madame V.",
+            "en-GB",
+            "Mr X came with Madame V.",
+        ),
+        ("Area X", "en-US", "Area X"),
+        ("Herr X kam", "de-DE", "Herr X kam"),
+        ("Monsieur X entra", "fr-FR", "Monsieur X entra"),
+        ("El Señor X", "es-ES", "El Señor X"),
+        ("Henry VIII", "en-US", "Henry the eighth"),
+        ("Malcolm III", "en-US", "Malcolm the third"),
+        ("John Smith III", "en-US", "John Smith the third"),
+        ("Diabetes Typ II ist", "de-DE", "Diabetes Typ 2 ist"),
+        ("na Wereldoorlog II.", "nl-NL", "na Wereldoorlog 2."),
+    ] {
+        assert_eq!(roman_numerals(text, tag), spoken);
+    }
+}

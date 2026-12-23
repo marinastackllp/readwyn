@@ -120,6 +120,13 @@ health-rules-save = Bewaar
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = Leesbeurten
 health-rules-identifiers = Identificatiecodes
+health-rules-reading-data = Leesgegevens
+health-rules-data-status = Status
+health-rules-data-progress = Voortgang
+health-rules-data-rating = Beoordeling
+health-rules-data-review = Recensie
+health-rules-data-bookmarks = Bladwijzers
+health-rules-data-time-read = Leestijd
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

@@ -135,3 +135,44 @@ fn an_image_set_takes_no_url_from_another_place() {
     let safe = "p{--a:\"/\";--b:url(b.png);background:var(--b);color:var(--c)}q{background:image-set(\"b.png\" 1x)}";
     assert_eq!(clean_css(safe, "a.css"), safe);
 }
+
+#[test]
+fn a_src_function_holds_a_url() {
+    for css in [
+        "p{background:src(\"http://zoo.invalid/x.png\")}",
+        "p{background:S\\72 c( /**/ 'http://zoo.invalid/x.png' )}",
+        "@import src(\"http://zoo.invalid/a.css\");",
+    ] {
+        assert_no_remote_url(css);
+    }
+    let out = clean_css(
+        "p{--a:\"http://zoo.invalid/x.png\";background:src(var(--a))}",
+        "a.css",
+    );
+    assert!(!out.contains("src("), "{out}");
+    let safe = "@import src(\"b.css\");@font-face{src:src(\"b.ttf\") format(\"truetype\")}";
+    assert_eq!(clean_css(safe, "a.css"), safe);
+}
+
+#[test]
+fn an_import_of_a_bare_word_loads_no_remote_url() {
+    for css in [
+        "@import http://zoo.invalid/a.css;",
+        "@import http://zoo.invalid/a.css",
+        "@import //zoo.invalid/a.css;",
+        "@import HTTP:\\\\zoo.invalid/a.css screen;",
+        "@import /* a */ http://zoo.invalid/a.css http://zoo.invalid/b.css;",
+        "@import\n\"http://zoo.invalid/a.css\" http://zoo.invalid/b.css;",
+    ] {
+        assert_no_remote_url(css);
+    }
+    assert_eq!(
+        clean_css("@import http://zoo.invalid/a.css;p{color:red}", "a.css"),
+        "@import /**/;p{color:red}"
+    );
+    let safe = "@import b.css;@import ;@import \"b.css\" screen;p{color:red}";
+    assert_eq!(clean_css(safe, "a.css"), safe);
+    // A read of each word again up to its end would take hours.
+    let long = "@import:".repeat(200_000);
+    assert_eq!(clean_css(&long, "a.css"), long);
+}

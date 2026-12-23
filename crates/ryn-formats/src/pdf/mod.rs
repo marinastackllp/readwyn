@@ -26,6 +26,9 @@ use encoding::decode_text_string;
 pub use font::FontFace;
 pub use image::PdfImage;
 pub use nav::{Destination, LinkTarget, OutlineItem, PageLink};
+use ryn_parse::names::{
+    ends_with_initials, first_last, is_last_name_of, is_name_ending, is_name_suffix,
+};
 
 use crate::epub::MAX_METADATA_LIST;
 use crate::{EmbeddedMetadata, FormatError};
@@ -341,36 +344,63 @@ impl PdfDocument {
     }
 }
 
-/// Splits an author field on `,`, `&`, `;`, and the word `and`. A last part that holds
-/// only the dates of a life goes ("Austen, Jane, 1775-1817"). A field in the form "Last,
-/// First" is one author, "First Last" ([`last_first`]). The time is linear in the length
+/// The most bytes of a name that takes a further ending: each ending reads the name again,
+/// so without a limit a hostile field of many endings takes quadratic time.
+const MAX_JOINED_NAME: usize = 256;
+
+/// Splits an author field on `;`, then each part on `,`, `&`, and the word `and`. A last
+/// part that holds only the dates of a life goes ("Austen, Jane, 1775-1817"). A part in the
+/// form "Last, First" is one author, "First Last" ([`last_first`]), and the end of a name
+/// after a comma stays with it ("Jane Doe, MBA"). The time is linear in the length
 /// of the field, and the result keeps at most `MAX_METADATA_LIST` names, as
 /// for an EPUB.
 fn split_authors(field: &str) -> Vec<String> {
-    let field = without_dates(field);
-    if let Some(name) = last_first(field) {
-        return vec![name];
-    }
-    let mut names: Vec<&str> = Vec::new();
-    for part in field.split([',', '&', ';']) {
-        // ASCII lowercase keeps the byte offsets, so an offset in `lower` is an offset
-        // in `part` at a character boundary. Each part is lowercased once.
-        let lower = part.to_ascii_lowercase();
-        let mut start = 0;
-        while let Some(i) = lower[start..].find(" and ") {
-            names.push(&part[start..start + i]);
-            start += i + 5;
+    let mut names: Vec<String> = Vec::new();
+    let has_semicolon = field.contains(';');
+    for part in field.split(';').map(without_dates) {
+        match last_first(part, has_semicolon) {
+            Some(name) => names.push(name),
+            None => split_names(part, &mut names),
         }
-        names.push(&part[start..]);
     }
     let mut seen = HashSet::new();
     names
         .into_iter()
-        .map(str::trim)
-        .filter(|name| !name.is_empty() && seen.insert(*name))
+        .filter(|name| !name.is_empty() && seen.insert(name.clone()))
         .take(MAX_METADATA_LIST)
-        .map(str::to_owned)
         .collect()
+}
+
+/// Adds each name of a list to `names`: "A, B & C and D".
+fn split_names(list: &str, names: &mut Vec<String>) {
+    for group in list.split('&') {
+        for (index, part) in group.split(',').enumerate() {
+            // ASCII lowercase keeps the byte offsets, so an offset in `lower` is an offset
+            // in `part` at a character boundary. Each part is lowercased once.
+            let lower = part.to_ascii_lowercase();
+            let mut after_comma = index > 0;
+            let mut start = 0;
+            loop {
+                let and = lower[start..].find(" and ").map(|i| start + i);
+                let piece = part[start..and.unwrap_or(part.len())].trim();
+                match names.last_mut() {
+                    Some(name)
+                        if after_comma
+                            && !name.is_empty()
+                            && name.len() <= MAX_JOINED_NAME
+                            && is_name_ending(name, piece) =>
+                    {
+                        name.push_str(", ");
+                        name.push_str(piece);
+                    }
+                    _ => names.push(piece.to_owned()),
+                }
+                let Some(and) = and else { break };
+                after_comma = false;
+                start = and + " and ".len();
+            }
+        }
+    }
 }
 
 /// The field without its last comma part if that part holds only the dates of a life:
@@ -391,16 +421,41 @@ fn is_dates(part: &str) -> bool {
 }
 
 /// "First Last" of a field in the form "Last, First", as library catalogues and many
-/// PDF tools write one author: exactly one comma, no `&`, `;`, or word `and`, and one
-/// word before the comma. "Ursula K. Le Guin, Second Author" is two authors.
-fn last_first(field: &str) -> Option<String> {
-    let (last, first) = field.split_once(',')?;
+/// PDF tools write one author: no `&` or word `and`, and a text before the first comma that
+/// is only a last name ([`is_last_name_of`]). If a semicolon separates the authors
+/// (`has_semicolon`), the comma belongs to the name, so the rule of an EPUB counts too
+/// ([`first_last`]): "García Márquez, Gabriel". The end of the name stays at the end:
+/// "Vonnegut, Kurt, Jr." and "Vonnegut, Kurt Jr." are "Kurt Vonnegut, Jr.".
+fn last_first(field: &str, has_semicolon: bool) -> Option<String> {
+    let (last, rest) = field.split_once(',')?;
+    let (first, endings) = match rest.split_once(',') {
+        Some((first, endings)) => (first, Some(endings.trim())),
+        None => (rest, None),
+    };
     let (last, first) = (last.trim(), first.trim());
-    let one_word = !last.is_empty() && !last.contains(char::is_whitespace);
-    let other_separator = first.contains(',')
-        || field.contains(['&', ';'])
-        || field.to_ascii_lowercase().contains(" and ");
-    (one_word && !first.is_empty() && !other_separator).then(|| format!("{first} {last}"))
+    let only_endings = endings.is_none_or(|e| is_name_ending(last, &e.replace(',', " ")));
+    let one_name = is_last_name_of(last, first)
+        || (has_semicolon && first_last(&format!("{last}, {first}")).is_some());
+    if !only_endings
+        || is_name_ending(last, first)
+        || !one_name
+        || ends_with_initials(last)
+        || field.contains('&')
+        || field.to_ascii_lowercase().contains(" and ")
+    {
+        return None;
+    }
+    let words: Vec<&str> = first.split_whitespace().collect();
+    let first_names = words.iter().rposition(|word| !is_name_suffix(word))? + 1;
+    let (first_names, suffixes) = words.split_at(first_names);
+    let mut name = format!("{} {last}", first_names.join(" "));
+    for ending in [suffixes.join(" ").as_str(), endings.unwrap_or_default()] {
+        if !ending.is_empty() {
+            name.push_str(", ");
+            name.push_str(ending);
+        }
+    }
+    Some(name)
 }
 
 /// Collapses runs of whitespace inside each line into one space, trims the lines, and

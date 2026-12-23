@@ -37,6 +37,15 @@ fn a_pdf_author_in_the_form_last_first_is_one_author() {
 }
 
 #[test]
+fn a_pdf_of_a_company_or_an_author_with_a_degree_has_one_author() {
+    for author in ["Merriam-Webster, Inc.", "Jane Doe, MBA"] {
+        let spec = BookSpec::new("A Dictionary", author);
+        let (_dir, path) = write_temp("dictionary.pdf", &pdf(&spec));
+        assert_eq!(read_metadata(&path, Format::Pdf).unwrap().authors, [author]);
+    }
+}
+
+#[test]
 fn reads_utf16_pdf_metadata() {
     let mut spec = BookSpec::new("அறம்", "ஜெயமோகன்");
     spec.chapters = vec![vec!["ASCII text only.".to_owned()]];

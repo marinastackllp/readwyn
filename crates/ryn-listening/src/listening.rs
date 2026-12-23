@@ -25,7 +25,7 @@ use ryn_tts::catalog::{self, Engine, Pack, Quality, VoiceSpec};
 use ryn_tts::engine::Synth;
 use ryn_tts::narrator::{self, Book, Narrator, Setup, Status};
 use ryn_tts::output::{self, Output};
-use ryn_tts::text::{Sentence, chapter_sentences, join_short};
+use ryn_tts::text::{Sentence, chapter_sentences, join_for_voices};
 
 use crate::narration::{BookNarration, KnownNarrations, LastNarration};
 use ryn_host::downloads::{self, End, Job as PackJob, file_len, part_of};
@@ -143,14 +143,45 @@ struct BookJob {
 }
 
 /// A book read through a [`Fetch`].
-/// The chapters of a book, and the fewest words of one sentence of its engine
-/// ([`ryn_tts::catalog::Engine::min_words`]).
-struct FetchBook(Fetch, usize);
+struct FetchBook {
+    fetch: Fetch,
+    language: String,
+    /// The fewest words of one sentence of the voice of the book ([`Engine::min_words`]),
+    /// and of the voice of each other language.
+    min_words: usize,
+    others: HashMap<String, usize>,
+}
+
+impl FetchBook {
+    fn new(
+        fetch: Fetch,
+        language: &str,
+        engine: Engine,
+        others: &HashMap<String, narrator::OtherVoice>,
+    ) -> FetchBook {
+        FetchBook {
+            fetch,
+            language: language.to_owned(),
+            min_words: engine.min_words(),
+            others: others
+                .iter()
+                .map(|(lang, other)| (lang.clone(), other.min_words))
+                .collect(),
+        }
+    }
+}
 
 impl Book for FetchBook {
     fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
-        match (self.0)(chapter) {
-            Ok(Some(chapter)) => Ok(Some(join_short(chapter_sentences(&chapter), self.1))),
+        match (self.fetch)(chapter) {
+            Ok(Some(mut chapter)) => {
+                chapter.lang.get_or_insert_with(|| self.language.clone());
+                Ok(Some(join_for_voices(
+                    chapter_sentences(&chapter),
+                    self.min_words,
+                    &self.others,
+                )))
+            }
             Ok(None) => Ok(None),
             Err(e) => Err(e.message),
         }
@@ -165,13 +196,6 @@ fn chapter_of(request: &ListenRequest) -> u32 {
         .iter()
         .position(|c| *c == request.from.chapter)
         .unwrap_or(0) as u32
-}
-
-/// The two-letter primary tag of a language of a book: "en" for "eng" or "en-GB".
-pub(crate) fn primary_language(language: &str) -> String {
-    let first = language.split(['-', '_']).next().unwrap_or(language);
-    let code = ryn_api::language_code::two_letter_of(first).unwrap_or_else(|| first.to_owned());
-    code.to_ascii_lowercase()
 }
 
 fn quality(q: Quality) -> VoiceQuality {
@@ -390,7 +414,7 @@ impl Listening {
     }
 
     fn ready_specs(&self, host: &dyn Host, language: &str) -> Vec<&'static VoiceSpec> {
-        catalog::voices_for(&primary_language(language))
+        catalog::voices_for(language)
             .into_iter()
             .filter(|v| catalog::pack(v.pack).is_some_and(|p| self.pack_ready(host, p)))
             .collect()
@@ -419,7 +443,7 @@ impl Listening {
         language: &str,
         book: Option<&BookVoice>,
     ) -> Option<&'static VoiceSpec> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         let ready = |id: &str| {
             catalog::voice(id).filter(|v| {
                 catalog::primary(v.tag) == lang
@@ -442,7 +466,7 @@ impl Listening {
     /// The download to offer for `language` when none of its voices is ready: its
     /// Natural download, else its first one.
     fn offer(&self, host: &dyn Host, language: &str) -> Option<VoicePack> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         let packs: Vec<&Pack> = catalog::packs()
             .iter()
             .filter(|p| p.languages.contains(&lang.as_str()))
@@ -458,7 +482,7 @@ impl Listening {
         let settings = config::Settings::load(host.paths());
         let mut langs: Vec<String> = Vec::new();
         for language in languages.iter().chain(settings.speak_languages.iter()) {
-            let lang = primary_language(language);
+            let lang = catalog::primary(language);
             if !lang.is_empty() && !langs.contains(&lang) {
                 langs.push(lang);
             }
@@ -533,7 +557,7 @@ impl Listening {
     }
 
     pub fn add_language_to_speak(&self, host: &dyn Host, language: &str) -> ApiResult<()> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         if lang.is_empty() {
             return Err(ApiError::invalid(text!("core-voice-language-needed")));
         }
@@ -551,7 +575,7 @@ impl Listening {
         language: &str,
         voice: Option<&str>,
     ) -> ApiResult<()> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         if let Some(id) = voice {
             let spec = catalog::voice(id).ok_or_else(|| not_found(id))?;
             if catalog::primary(spec.tag) != lang {
@@ -682,7 +706,7 @@ impl Listening {
         host: &dyn Host,
         language: &str,
     ) -> HashMap<String, narrator::OtherVoice> {
-        let own = primary_language(language);
+        let own = catalog::primary(language);
         let mut languages: Vec<String> = catalog::voices()
             .iter()
             .filter(|v| catalog::pack(v.pack).is_some_and(|p| self.pack_ready(host, p)))
@@ -703,6 +727,7 @@ impl Listening {
                         voice: spec.id.to_owned(),
                         model: pack.model.to_owned(),
                     },
+                    min_words: pack.engine.min_words(),
                     loader: self.voice_maker_for(host, spec),
                 };
                 Some((lang, other))
@@ -806,7 +831,7 @@ impl Listening {
             return Ok(ListenStart::Narration);
         }
         let Some(spec) = self.listening_voice(host, &language, book_voice.as_ref()) else {
-            let lang = primary_language(&language);
+            let lang = catalog::primary(&language);
             return Ok(ListenStart::NoVoice {
                 offer: self.offer(host, &lang),
                 language: lang,
@@ -830,8 +855,14 @@ impl Listening {
             .listen_speed
             .unwrap_or(1.0);
         let output = self.sound();
+        let others = self.other_voices(host, &language);
         let narrator = Narrator::start(Setup {
-            book: Arc::new(FetchBook(fetch.clone(), pack.engine.min_words())),
+            book: Arc::new(FetchBook::new(
+                fetch.clone(),
+                &language,
+                pack.engine,
+                &others,
+            )),
             chapter,
             offset: request.from.offset,
             word: request.word,
@@ -842,7 +873,7 @@ impl Listening {
                 model: pack.model.to_owned(),
             },
             loader: self.voice_maker_for(host, spec),
-            others: self.other_voices(host, &language),
+            others,
             cache: Some(self.audio_cache(host)),
             audiobook,
             output: output.clone(),
@@ -1232,7 +1263,7 @@ impl Listening {
             };
         }
         let language = language.unwrap_or(ryn_api::voice::DEFAULT_LANGUAGE_TAG);
-        let voices = catalog::voices_for(&primary_language(language))
+        let voices = catalog::voices_for(language)
             .into_iter()
             .map(|v| self.option(host, v))
             .filter(|v| v.ready)
@@ -1309,13 +1340,13 @@ impl Listening {
         sweep_audiobook(folder.dir());
         let loader = self.voice_maker_for(host, spec);
         let others = self.other_voices(host, language);
+        let book_text = FetchBook::new(fetch, language, pack.engine, &others);
         let cache = self.audio_cache(host);
         let jobs = self.audiobooks.clone();
         std::thread::Builder::new()
             // Not UI text: the name of a thread.
             .name("create audiobook".to_owned())
             .spawn(move || {
-                let book_text = FetchBook(fetch, pack.engine.min_words());
                 let stamp = pack.audio_stamp();
                 let mark = Mark {
                     voice: spec.id.to_owned(),
