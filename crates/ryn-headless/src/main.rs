@@ -218,12 +218,11 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             .map(String::as_str)
             .unwrap_or_else(|| fail(USAGE))
     };
-    let level_or = |i: usize, default: Level| -> Level {
-        args.get(i).map_or(default, |text| {
-            text.parse()
-                .unwrap_or_else(|_| fail(&format!("no level {text}: guest, reading, or admin")))
-        })
+    let level = |text: &str| -> Level {
+        text.parse()
+            .unwrap_or_else(|_| fail(&format!("no level {text}: guest, reading, or admin")))
     };
+    let level_or = |i: usize, default: Level| args.get(i).map_or(default, |text| level(text));
     match command {
         "code" => {
             let code = server.new_pairing_code(level_or(0, Level::Reading))?;
@@ -291,7 +290,7 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
                 return Err(ApiError::not_found("The request is no longer open."));
             }
         }
-        "level" => server.set_mac_level(arg(0), level_or(1, Level::Reading))?,
+        "level" => server.set_mac_level(arg(0), level(arg(1)))?,
         "remove" => server.remove_mac(arg(0))?,
         "listen" => {
             let address = match arg(0) {

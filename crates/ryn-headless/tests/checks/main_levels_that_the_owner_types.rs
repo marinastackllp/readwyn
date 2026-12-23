@@ -106,3 +106,13 @@ fn allow_gives_the_level_of_the_access_request() {
         assert_eq!(home.asked_for(), None);
     }
 }
+
+#[test]
+fn level_without_a_level_changes_nothing_and_prints_the_usage() {
+    for level in [Level::Guest, Level::Admin] {
+        let home = Home::with_a_device(level);
+        let message = home.refused(&["level", DEVICE]);
+        assert!(message.contains("level DEVICE LEVEL"), "{message}");
+        assert_eq!(home.level(), level);
+    }
+}
