@@ -68,7 +68,7 @@ mod details {
 use ryn_device_sync::{device_import, device_sync};
 /// The e-readers of this computer: `ryn_device_sync::devices` at its old path.
 pub mod devices {
-    pub use ryn_device_sync::devices::SYNCED_FILES;
+    pub use ryn_device_sync::{devices::SYNCED_FILES, ereader::Ereader};
 }
 /// The eject of the volume of a device: `ryn_device_sync::eject` at its old path.
 mod eject {

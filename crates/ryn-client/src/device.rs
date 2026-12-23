@@ -106,6 +106,7 @@ use ryn_formats::palm;
 use ryn_hash::sha256_hex;
 use sha2::{Digest, Sha256};
 
+use ryn_device::android_tolino::{self, AndroidTolino};
 use ryn_device::identity::ID_FOLDER;
 use ryn_kobo::files::{
     DATABASE, DATABASE_CHANGES, DATABASE_JOURNAL, DATABASE_JOURNALS, DATABASE_NAME,
@@ -143,6 +144,9 @@ pub enum BookFiles {
     /// gets a stand-in too, with the head of the book, so that the server matches it to the
     /// library by its title ([`DeviceCopy::settle_left_out`]).
     Listing,
+    /// The head of each book ([`DeviceCopy::copy_head`]), for an Android Tolino: the sync
+    /// finds the book of an entry of `notes.txt` by the title in the package of the EPUB.
+    Heads,
 }
 
 impl BookFiles {
@@ -550,6 +554,15 @@ impl DeviceCopy {
             copy.copy_file(relative)?;
         }
         copy.copy_folder(ID_FOLDER)?;
+        let tolino = AndroidTolino::at(mount);
+        if tolino.is_some() {
+            if real_folder(mount, android_tolino::APP_FOLDER) {
+                copy.make_copy_folder(&copy.root.join(android_tolino::APP_FOLDER))?;
+            }
+            for relative in android_tolino::SYNC_FILES {
+                copy.copy_file(relative)?;
+            }
+        }
         // The sync lists the dictionaries by name only: the copy holds an empty file of each
         // name that the sync takes as a dictionary, and no other name of the folder
         // (`ryn_kobo::words::dictionary_files`). A folder that is a
@@ -595,7 +608,12 @@ impl DeviceCopy {
         };
         copy.copy_books(&annotated(false))?;
         copy.copy_books(&books.named(false))?;
-        copy.placeholders(Path::new(""), &books)?;
+        let others = if tolino.is_some() {
+            &BookFiles::Heads
+        } else {
+            &books
+        };
+        copy.placeholders(Path::new(""), others)?;
         if let Some(card) = device.as_ref().and_then(|device| device.card.as_deref()) {
             copy.copy_card(card, &annotated(true), &books)?;
         }
@@ -616,7 +634,9 @@ impl DeviceCopy {
                     Some(fault) => return Err(device_fault_error(mount, fault)),
                     None => None,
                 },
-                None => None,
+                None => tolino
+                    .map(|tolino| ryn_core::devices::Ereader::Tolino(tolino).list_books())
+                    .transpose()?,
             };
             copy.settle_left_out(books.as_deref())?;
             if let Some(card) = copy.card.as_mut() {
@@ -681,7 +701,10 @@ impl DeviceCopy {
             server: None,
             backups: backups.to_owned(),
             backup: None,
-            kindle: !on_card && ryn_kindle::is_kindle(mount),
+            // A volume with the signs of both is a Tolino, as for the sync.
+            kindle: !on_card
+                && ryn_kindle::is_kindle(mount)
+                && !android_tolino::is_android_tolino(mount),
             empty: BTreeSet::new(),
             name_limit,
             left: LeftOut::default(),
@@ -958,9 +981,9 @@ impl DeviceCopy {
     }
 
     /// The Palm header and record 0 of a MOBI book, which hold its title and its text
-    /// length; an empty file for another book. The copy never goes back to the device
-    /// unless the server wrote a new book there. A path that [`DeviceCopy::device_file`]
-    /// refuses gets no file in the copy.
+    /// length; the package head of an EPUB; an empty file for another book. The copy never
+    /// goes back to the device unless the server wrote a new book there. A path that
+    /// [`DeviceCopy::device_file`] refuses gets no file in the copy.
     fn copy_head(&mut self, relative: &str) -> ApiResult<()> {
         if self.leaves_out(relative) {
             return Ok(());
@@ -968,7 +991,8 @@ impl DeviceCopy {
         // A book of another format gets its empty file without a read of the device, and
         // as a file of the upload only: a Kindle of 100,000 text books took seconds to open
         // each of them, and the inodes of 100,000 files on this Mac took hundreds of MiB.
-        if !palm_extension(relative) {
+        let epub = extension_of(relative) == "epub";
+        if !epub && !palm_extension(relative) {
             if !plain(relative) {
                 return Ok(());
             }
@@ -978,7 +1002,7 @@ impl DeviceCopy {
         }
         // A book through a link, or another entry than a file (a named pipe), is no book of
         // the device: one open of a regular file (`ryn_device::files::open_device_file`).
-        let Some((head, modified)) = self.palm_head(relative)? else {
+        let Some((head, modified)) = self.head(relative)? else {
             return Ok(());
         };
         let target = self.root.join(relative);
@@ -1017,6 +1041,36 @@ impl DeviceCopy {
         let head = match head() {
             Ok(head) => head,
             Err(error) => self.no_file(&error).map(|()| Vec::new())?,
+        };
+        Ok(Some((head, meta.modified().ok())))
+    }
+
+    /// The head of the book `relative` ([`DeviceCopy::copy_head`]).
+    fn head(&self, relative: &str) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
+        if extension_of(relative) == "epub" {
+            self.epub_head(relative)
+        } else if palm_extension(relative) {
+            self.palm_head(relative)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// [`DeviceCopy::palm_head`] for the EPUB `relative`: its package head
+    /// (`ryn_formats::epub_package_head`).
+    fn epub_head(
+        &self,
+        relative: &str,
+    ) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
+        let Some((file, meta)) = self.device_file(relative)? else {
+            return Ok(None);
+        };
+        let head = match ryn_formats::epub_package_head(std::io::BufReader::new(file)) {
+            Ok(head) => head,
+            Err(ryn_formats::FormatError::Io(error)) => {
+                self.no_file(&error).map(|()| Vec::new())?
+            }
+            Err(_) => Vec::new(),
         };
         Ok(Some((head, meta.modified().ok())))
     }
@@ -1121,7 +1175,8 @@ impl DeviceCopy {
     }
 
     /// An empty file for each other book file that the Kobo imports, so the sync sees
-    /// which books are there; with [`BookFiles::Epubs`], each EPUB and KEPUB in full.
+    /// which books are there; with [`BookFiles::Epubs`], each EPUB and KEPUB in full; with
+    /// [`BookFiles::Heads`], the head of each book.
     /// The walk skips each symbolic link: a link on a prepared volume can lead to a folder
     /// of this Mac, and the names of its files would go to the server of another Mac, and
     /// a folder that is a link (for example to its parent) would make the walk loop.
@@ -1155,6 +1210,12 @@ impl DeviceCopy {
                 continue;
             }
             let target = self.root.join(&child);
+            if *books == BookFiles::Heads {
+                if !target.exists() {
+                    self.copy_head(&slashed)?;
+                }
+                continue;
+            }
             if *books == BookFiles::Epubs
                 && !target.exists()
                 && text.to_lowercase().ends_with(".epub")
@@ -1705,6 +1766,11 @@ impl DeviceCopy {
         true
     }
 
+    /// True for the copy of an Android Tolino, which adds every book file of its folders.
+    fn of_tolino(&self) -> bool {
+        !self.on_card && android_tolino::is_android_tolino(&self.root)
+    }
+
     /// The number of parts of the first folder of `relative` whose name the copy cannot hold
     /// ([`DeviceCopy::holds`]): `Some(2)` for `Books/<long name>/Dune.epub`.
     fn long_folder(&self, relative: &str) -> Option<usize> {
@@ -1731,8 +1797,8 @@ impl DeviceCopy {
     /// stand-in name ([`DeviceCopy::stand_in`]): the server then sees that the Kobo is
     /// still adding books, and writes nothing to the database, as the sync on this
     /// computer does. Without the book list, each such file counts as not added. For the
-    /// list of the device books ([`BookFiles::Listing`]), a book file of a Kindle gets a
-    /// stand-in too, with the head of the book.
+    /// list of the device books ([`BookFiles::Listing`]), a book file of a Kindle or
+    /// an Android Tolino gets a stand-in too, with the head of the book.
     ///
     /// The books of the list are in a map by their path in NFC, made in one pass: a pass
     /// over the whole list for each left-out book made a device of many long names
@@ -1780,7 +1846,11 @@ impl DeviceCopy {
             });
             let index = self.left.books.len() - 1;
             let added = books.is_some() && !listed.iter().any(|book| !book.in_database);
-            let stands_in = if self.kindle { self.listing } else { !added };
+            let stands_in = if self.kindle || self.of_tolino() {
+                self.listing
+            } else {
+                !added
+            };
             if stands_in {
                 self.stand_in(&relative, index)?;
             }
@@ -1815,8 +1885,8 @@ impl DeviceCopy {
         if let Some(parent) = target.parent() {
             self.make_copy_folder(parent)?;
         }
-        let (head, modified) = if self.kindle && palm_extension(relative) {
-            self.palm_head(relative)?.unwrap_or_default()
+        let (head, modified) = if self.kindle || self.of_tolino() {
+            self.head(relative)?.unwrap_or_default()
         } else {
             (Vec::new(), None)
         };

@@ -116,7 +116,7 @@ Each row gives a name of a top-level module that two or more of `ryn-api` (the t
 | details | `crates/ryn-api/src/details.rs` | `crates/ryn-details/src/details.rs` | | | `locales/en/details.ftl` | |
 | device_import | `crates/ryn-api/src/device_import.rs` | `crates/ryn-device-sync/src/device_import.rs` | | | | |
 | device_sync | `crates/ryn-api/src/device_sync.rs` | `crates/ryn-device-sync/src/device_sync.rs` | | | | |
-| devices | `crates/ryn-api/src/devices.rs` | `crates/ryn-device-sync/src/devices.rs` | | | | |
+| devices | `crates/ryn-api/src/devices.rs` | `crates/ryn-device-sync/src/` | | | | |
 | edit | | | `crates/ryn-view/src/edit/` | `crates/ryn-ui/src/edit/` | `locales/en/edit.ftl` | |
 | health | `crates/ryn-api/src/health.rs` | `crates/ryn-health/src/` | `crates/ryn-view/src/health/` | `crates/ryn-ui/src/health/` | `locales/en/health.ftl` | |
 | import | | `crates/ryn-add/src/import.rs` | `crates/ryn-view/src/import/` | `crates/ryn-ui/src/import/` | `locales/en/import.ftl` | |

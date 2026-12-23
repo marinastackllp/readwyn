@@ -34,6 +34,17 @@ pub fn device_key(id: &str) -> String {
 // Not UI text: the name of a folder of the device.
 pub const BOOKS: &str = "Books";
 
+/// The folder of the app of the device, a sign of an Android Tolino.
+// Not UI text: the name of a folder of the device.
+pub const APP_FOLDER: &str = ".tolino";
+
+/// The Adobe description of the device.
+// Not UI text: the path of a file of the device.
+const DEVICE_XML: &str = ".adobe-digital-editions/device.xml";
+
+/// The files that the sync reads in full, besides the books and the files of calibre.
+pub const SYNC_FILES: [&str; 2] = [DEVICE_XML, notes::NOTES];
+
 /// The extensions of the books that a send writes and that the list of the books reads:
 /// the types that the device takes, without the tickets of a shop (`acsm`, `lcpl`).
 // Not UI text: the extensions of the files of the device.
@@ -78,7 +89,7 @@ pub fn is_android_tolino(mount: &Path) -> bool {
     if mount.join(".kobo").exists() {
         return false;
     }
-    mount.join(".tolino").is_dir() || device_xml(mount).is_some_and(|xml| xml.tolino)
+    mount.join(APP_FOLDER).is_dir() || device_xml(mount).is_some_and(|xml| xml.tolino)
 }
 
 /// Every Android Tolino under the folders of `mount_roots`, by mount point.
@@ -306,8 +317,7 @@ pub fn device_path(
 /// Reads `.adobe-digital-editions/device.xml` of `mount`. `None` if the file is missing,
 /// is no plain file, is larger than [`MAX_DEVICE_XML`], or is no XML.
 fn device_xml(mount: &Path) -> Option<DeviceXml> {
-    // Not UI text: the path of a file of the device.
-    let path = mount.join(".adobe-digital-editions/device.xml");
+    let path = mount.join(DEVICE_XML);
     // A link, a pipe, or a larger file is no description (`crate::files::read_device_file`).
     let bytes = crate::files::read_device_file(&path, MAX_DEVICE_XML)?;
     let text = String::from_utf8(bytes).ok()?;
