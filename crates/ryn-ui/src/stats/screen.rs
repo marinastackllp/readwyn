@@ -314,7 +314,13 @@ impl LibraryWindow {
             let range = handles.read(cx).range.clone();
             window.focus(&range);
         }
+        let shown = self.state.stats_without_removed();
         let focus = handles.read(cx);
+        if shown.as_ref().is_some_and(|s| s.finished.is_empty())
+            && focus.finished.is_focused(window)
+        {
+            window.focus(&focus.range);
+        }
         let range_focus = focus.range.clone();
         let scope_focus = focus.scope.clone();
         let order_focus = focus.order.clone();
@@ -335,7 +341,7 @@ impl LibraryWindow {
             .flex()
             .flex_col()
             .gap(px(GAP));
-        if let Some(stats) = self.state.stats.stats.clone() {
+        if let Some(stats) = shown {
             let viewport = f32::from(window.viewport_size().width);
             let width = viewport - crate::window::sidebar_width(viewport) - 2. * BODY_X;
             // `reveal` scrolls to a section by its place among the children of the page.
