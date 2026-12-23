@@ -1857,16 +1857,18 @@ struct AnchorPlace {
 }
 
 impl AnchorPlace {
-    /// The chapter index and the progress of a highlight: its own, else the ones of its
-    /// place. The library orders the highlights of a book by them (reading order).
+    /// The chapter index and the progress of a highlight: the ones of its place in the
+    /// library EPUB, else its own. The library orders the highlights of a book by them
+    /// (reading order). The own index is a number in the file of the device: a file with a
+    /// title page that the library EPUB lacks counts one chapter more.
     fn chapter(
         place: Option<&AnchorPlace>,
         index: Option<u32>,
         progress: f32,
     ) -> (Option<u32>, f32) {
-        match (index, place) {
-            (None, Some(place)) => (Some(place.chapter_index), place.chapter_progress),
-            _ => (index, progress),
+        match place {
+            Some(place) => (Some(place.chapter_index), place.chapter_progress),
+            None => (index, progress),
         }
     }
 }
@@ -1875,10 +1877,9 @@ impl AnchorPlace {
 type Places = HashMap<(BookId, String), AnchorPlace>;
 
 impl DeviceSync<'_> {
-    /// The places of the device highlights that come without a chapter title or a chapter
-    /// index (a Kindle gives neither; the same rule gives a title to a highlight of any
-    /// device that gives none): the place of the anchor that the capture found in the
-    /// library EPUB. A book without an EPUB, whose EPUB is gone,
+    /// The places of the device highlights that have an anchor in the library EPUB. They give
+    /// the chapter index, and the title of the chapter for a highlight without one (a Kindle
+    /// gives no title). A book without an EPUB, whose EPUB is gone,
     /// or whose EPUB is damaged, gives no places. A fault of the disk or of the network at
     /// the open of the EPUB is the error: the sync never saves the highlights without their
     /// chapter.
@@ -1898,7 +1899,6 @@ impl DeviceSync<'_> {
                 annotation,
                 capture,
             } = action
-                && (annotation.chapter_title.is_none() || annotation.chapter_index.is_none())
                 && let Some(anchor) = capture.as_ref().and_then(|c| c.anchor.as_ref())
             {
                 wanted.push((row.book, annotation.id.as_str(), anchor));
@@ -1909,10 +1909,13 @@ impl DeviceSync<'_> {
                 wanted.push((capture.book, capture.id.as_str(), anchor));
             }
         }
-        let mut docs = HashMap::new();
+        // One book is open at a time: a first sync can bring highlights of hundreds of books.
+        wanted.sort_by_key(|(book, _, _)| *book);
+        let mut open: Option<(BookId, _)> = None;
         let mut places = Places::new();
         for (book, id, anchor) in wanted {
-            if let std::collections::hash_map::Entry::Vacant(vacant) = docs.entry(book) {
+            if open.as_ref().is_none_or(|(of, _)| *of != book) {
+                drop(open.take());
                 let doc = match self.host.open_doc(library, book) {
                     Ok((doc, _)) => Some(doc),
                     // A file of the library that is gone is no fault of a read: the book
@@ -1927,9 +1930,9 @@ impl DeviceSync<'_> {
                     }
                     Err(_) => None,
                 };
-                vacant.insert(doc);
+                open = Some((book, doc));
             }
-            let Some(Some(doc)) = docs.get(&book) else {
+            let Some((_, Some(doc))) = &open else {
                 continue;
             };
             let doc = doc.lock();
