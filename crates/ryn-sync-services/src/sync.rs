@@ -960,6 +960,11 @@ pub(crate) fn exchange(
         for field in sent {
             on_service.take(field, &shown);
         }
+        // The user did not set the status that the service gives to a new book: with that status
+        // in the base, the next sync does not take it as a change there.
+        if remote_book.is_none() && on_service.status.is_none() {
+            on_service.status = ryn_sync::status_of_new_book(sent);
+        }
         // The service gives only the start of a long review. If the review is no change, the
         // service has the whole review of the library. With the start in the base, the next
         // sync would take the rest as a change of the library, and send the review again.

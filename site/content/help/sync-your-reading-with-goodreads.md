@@ -44,7 +44,7 @@ Goodreads changes some fields together, so one tick sends them together, with th
 
 - The status and the date read. When a book goes onto "read", Goodreads sets the date read to today if the book has none. If the book has no date read in Readwyn, the sync removes that date again.
 - The review and its spoiler flag.
-- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read".
+- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read". A book without a status in Readwyn stays without one.
 
 ## When the sync stops
 

@@ -1622,3 +1622,38 @@ fn an_edit_of_a_long_review_that_the_library_has_whole_goes_to_goodreads() {
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(sent_values(&env, "review[review]").contains(&edit));
 }
+
+#[test]
+fn a_rating_sent_without_a_status_brings_no_status_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[])),
+    );
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "review[rating]").contains(&"4".to_owned()));
+
+    // Goodreads puts a book with a new review on "read".
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read", "favorites"],
+            4,
+            "",
+            "Mon Jan 18 10:00:00 +0000 2027",
+        )])),
+    );
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert_eq!(status_of_piranesi(&env, &lib), None);
+    assert_eq!(finishes_of_piranesi(&env, &lib), []);
+}
