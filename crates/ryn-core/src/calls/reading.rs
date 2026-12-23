@@ -136,7 +136,7 @@ impl Core {
                 return Ok(());
             }
             let at = changed.map_or(now, |changed| changed.min(now));
-            let events = reading::progress_events(book, &state, percent, at)?;
+            let events = reading::progress_events(book, &state, percent, at, false)?;
             ryn_host::store::append(store, events)
         })
     }

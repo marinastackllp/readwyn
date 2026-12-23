@@ -397,18 +397,20 @@ pub fn review_events(
     vec![Event::ReviewSet { book, review, at }]
 }
 
-/// Progress is a frequent value. A record is written only if the value changed.
+/// Progress is a frequent value. A record is written only if the value changed, or if the
+/// place of the book is newer than its progress (`place_is_newer`).
 pub fn progress_events(
     book: BookId,
     state: &ReadingState,
     percent: f32,
     at: Timestamp,
+    place_is_newer: bool,
 ) -> ApiResult<Vec<Event>> {
     if !(0.0..=100.0).contains(&percent) || percent.is_nan() {
         // Not UI text: an error for developers: the app checks the value first.
         return Err(ApiError::invalid("progress is 0 to 100 percent"));
     }
-    if state.percent_read == Some(percent) {
+    if state.percent_read == Some(percent) && !place_is_newer {
         return Ok(Vec::new());
     }
     Ok(vec![Event::ProgressRecorded {
