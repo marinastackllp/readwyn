@@ -1,8 +1,8 @@
-//! EPUB merge and split (`docs/conversion/epub-merge-split.md`). A merge adds a new book whose
-//! original is one EPUB 3 made from the EPUBs of the merged books; a split adds a new
-//! book for each part. The records of the new books, and the removal of the source books
-//! if the user asks for it, go in one write. The reading data of the source books stays
-//! with them: the new books start without highlights, progress, or reads.
+//! EPUB merge and split. A merge adds a new book whose original is one EPUB 3 made
+//! from the EPUBs of the merged books; a split adds a new book for each part. The records
+//! of the new books, and the removal of the source books if the user asks for it, go in one
+//! write. The reading data of the source books stays with them: the new books start without
+//! highlights, progress, or reads.
 
 use ryn_text::text;
 use std::path::Path;
@@ -82,8 +82,7 @@ struct Stored {
 /// Stores the EPUB 3 and the cover of a made book as blobs (step 1 of the write order),
 /// and reads the metadata, the voice, and the word count from the EPUB 3. This runs
 /// without the library lock: the blob is tens of megabytes, and the reads parse it. If the
-/// write then fails, the blobs stay and no record names them (`docs/storage.md`, "Write
-/// order").
+/// write then fails, the blobs stay and no record names them.
 fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
     let epub = blobs
         .put_bytes(&made.epub, Format::Epub.extension())
@@ -246,7 +245,7 @@ impl dyn OmnibusHost + '_ {
                 epub: read(&epub_of(detail)?)?,
                 title: detail.row.title.clone(),
                 // Only a cover page shows the cover of a book: a merge without cover pages
-                // does not hold the stored cover of each book (`docs/security.md`).
+                // does not hold the stored cover of each book.
                 cover: if request.cover_pages {
                     cover_bytes(detail)?
                 } else {
