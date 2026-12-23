@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::test_zip::{FailingRange, break_checksums, stored_zip};
+use crate::test_zip::{FailingRange, break_checksums, file_of, stored_zip};
 
 const FIRST: &str = "The first chapter.";
 const SECOND: &str = "The second chapter.";
@@ -81,4 +81,27 @@ fn a_cover_or_a_spine_image_that_the_disk_does_not_read_is_not_absent() {
     let mut whole = Book::from_bytes(bytes).unwrap();
     assert!(whole.cover().unwrap().is_some());
     assert!(whole.spine_image().unwrap().is_some());
+}
+
+#[test]
+fn the_text_of_a_book_needs_each_chapter_that_the_disk_does_not_read() {
+    let bytes = book();
+    for place in [header_of, data_of] {
+        let failing = failing_at(&bytes, place(&bytes, "OPS/b.xhtml"));
+        let text = text_of(failing, MAX_SPINE_SIZE);
+        assert!(matches!(text, Err(FormatError::Io(_))), "{text:?}");
+    }
+}
+
+#[test]
+fn a_chapter_that_is_damaged_or_past_the_end_of_the_file_is_left_out() {
+    let mut damaged = book();
+    break_checksums(&mut damaged, SECOND.as_bytes());
+    let mut cut = book();
+    let name = b"OPS/b.xhtml";
+    let central = cut.windows(name.len()).rposition(|w| w == name).unwrap() - 46;
+    cut[central + 42..central + 46].copy_from_slice(&0x7FFF_FFF0u32.to_le_bytes());
+    for bytes in [damaged, cut] {
+        assert_eq!(extract_text(file_of(&bytes).path()).unwrap(), FIRST);
+    }
 }

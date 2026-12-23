@@ -67,7 +67,10 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
 }
 
 fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
-    let mut book = Book::open(path)?;
+    text_of(Book::open(path)?, limit)
+}
+
+fn text_of(mut book: Book, limit: u64) -> Result<String, FormatError> {
     let mut parts = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut budget = ReadBudget::new(limit);
@@ -83,20 +86,21 @@ fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
                 "the spine documents are larger than {limit} bytes"
             )));
         }
-        if let Ok(Some(bytes)) = read
-            && !is_binary_document(&bytes)
-        {
-            let text = html_to_text(&decode_text_file(&bytes));
-            if !text.is_empty() {
-                text_size = text_size.saturating_add(text.len() + 1);
-                if text_size > MAX_TEXT_SIZE + 1 {
-                    return Err(FormatError::Unsupported(format!(
-                        // Not UI text: an error of the reader of the file format, for developers.
-                        "the text of the book is longer than {MAX_TEXT_SIZE} bytes"
-                    )));
-                }
-                parts.push(text);
+        let bytes = match read {
+            Ok(Some(bytes)) if !is_binary_document(&bytes) => bytes,
+            Err(FormatError::Io(e)) => return Err(FormatError::Io(e)),
+            _ => continue,
+        };
+        let text = html_to_text(&decode_text_file(&bytes));
+        if !text.is_empty() {
+            text_size = text_size.saturating_add(text.len() + 1);
+            if text_size > MAX_TEXT_SIZE + 1 {
+                return Err(FormatError::Unsupported(format!(
+                    // Not UI text: an error of the reader of the file format, for developers.
+                    "the text of the book is longer than {MAX_TEXT_SIZE} bytes"
+                )));
             }
+            parts.push(text);
         }
     }
     Ok(parts.join("\n"))
