@@ -689,3 +689,47 @@ fn a_series_name_and_a_number_given_at_once_both_stay() {
         json!({ "name": "Sea Stories", "index": 5.0 })
     );
 }
+
+/// A file that `--if-matched` skips stays in `review`, with the book that it matched.
+#[test]
+fn a_skipped_file_stays_in_the_review_of_the_answer() {
+    let home = Home::new();
+    let id = home.add(&moby());
+    let mut other = moby();
+    other
+        .chapters
+        .push(vec!["Another chapter of this edition.".into()]);
+    let file = home.dir.path().join("other-moby.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&other)).unwrap();
+    let emma = home.book_file(&BookSpec::new("Emma", "Jane Austen"));
+
+    // The book has an EPUB already, so `add-to` skips the file too.
+    for action in ["add-to", "skip"] {
+        let args = ["book", "add", path(&file), "--if-matched", action];
+        let answer = home.run(&args).json();
+        assert_eq!(answer["added"], json!([]), "{action}: {answer}");
+        assert_eq!(answer["added_to"], json!([]), "{action}: {answer}");
+        let review = answer["review"].as_array().unwrap();
+        assert_eq!(review.len(), 1, "{action}: {answer}");
+        assert_eq!(review[0]["file"], path(&file));
+        assert_eq!(review[0]["matches"]["id"], id);
+        assert_eq!(review[0]["can_add_to"], false);
+    }
+    // The other files of the run come in.
+    let args = [
+        "book",
+        "add",
+        path(&file),
+        path(&emma),
+        "--if-matched",
+        "skip",
+    ];
+    let answer = home.run(&args).json();
+    assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["review"][0]["file"], path(&file));
+    // `new` adds the file, so nothing waits.
+    let args = ["book", "add", path(&file), "--if-matched", "new"];
+    let answer = home.run(&args).json();
+    assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["review"], json!([]));
+}

@@ -221,7 +221,8 @@ pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {
 }
 
 /// `book add`. A path is made absolute ([`absolute`]). `add-to` of `--if-matched` skips a
-/// file whose book has its format (`can_add_to`).
+/// file whose book has its format (`can_add_to`). A skipped file stays in `review`
+/// ([`decide`]).
 pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -243,26 +244,30 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 /// What to do with a file that looks like a book of the library.
 pub(crate) type MatchAction = fn(&ryn_api::health::AddMatch) -> AddAction;
 
-/// Does the action of `--if-matched` with each file that waits in the review of `report`.
+/// Does the action of `--if-matched` with each file that waits in the review of `report`. A
+/// skipped file stays in the review: the answer names each file that did not come in, and
+/// the book that it matched.
 pub(crate) fn decide(
     api: &dyn ryn_api::Backend,
     library: &ryn_api::LibraryId,
     report: &mut AddReport,
     action: Option<MatchAction>,
 ) -> CliResult<()> {
-    if let Some(action) = action
-        && !report.review.is_empty()
-    {
-        let choices: Vec<AddChoice> = report
-            .review
-            .iter()
-            .map(|m| AddChoice {
-                path: m.path.clone(),
-                action: action(m),
-            })
-            .collect();
+    let Some(action) = action else {
+        return Ok(());
+    };
+    let choices: Vec<AddChoice> = report
+        .review
+        .iter()
+        .map(|m| AddChoice {
+            path: m.path.clone(),
+            action: action(m),
+        })
+        .filter(|choice| choice.action != AddAction::Skip)
+        .collect();
+    if !choices.is_empty() {
         let reviewed = api.add_reviewed(library, &choices)?;
-        report.review.clear();
+        report.review.retain(|m| action(m) == AddAction::Skip);
         merge(report, reviewed);
     }
     Ok(())
