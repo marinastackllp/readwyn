@@ -728,7 +728,8 @@ fn language_parts(chars: &[Placed]) -> Vec<&[Placed]> {
 /// letter, in brackets right after a word or a mark ("SAN MARTINO[1]", "gegaan[2] liet",
 /// "atramentem.[A]"). A mark in brackets after a space ("see [3]", "Plan [B]") stays.
 fn drop_note_marks(chars: &mut Vec<Placed>) {
-    let mut i = 1;
+    let mut out: Vec<Placed> = Vec::with_capacity(chars.len());
+    let mut i = 0;
     while i < chars.len() {
         let close = chars[i + 1..]
             .iter()
@@ -736,19 +737,21 @@ fn drop_note_marks(chars: &mut Vec<Placed>) {
             .position(|p| p.c == ']')
             .map(|n| i + 1 + n);
         let mark = chars[i].c == '['
-            && !chars[i - 1].c.is_whitespace()
+            && out.last().is_some_and(|p| !p.c.is_whitespace())
             && close.is_some_and(|end| {
                 let inside = &chars[i + 1..end];
                 (!inside.is_empty() && inside.iter().all(|p| p.c.is_ascii_digit()))
                     || matches!(inside, [p] if p.c.is_ascii_uppercase())
             });
         match close {
-            Some(end) if mark => {
-                chars.drain(i..=end);
+            Some(end) if mark => i = end + 1,
+            _ => {
+                out.push(chars[i].clone());
+                i += 1;
             }
-            _ => i += 1,
         }
     }
+    *chars = out;
 }
 
 /// A closing quote or bracket, which stays with the sentence before it. German quotes
