@@ -2,7 +2,7 @@
 //! with `<mbp:pagebreak/>` between its parts.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
@@ -503,6 +503,7 @@ fn capture_with<'l>(
 
 struct Squeezed<'a> {
     path: &'a str,
+    chapter: &'a ChapterText,
     offset: usize,
     text: String,
     bytes: Vec<usize>,
@@ -560,19 +561,25 @@ pub fn capture_by_text_near(
     earlier: &HashMap<&str, (&str, Range<usize>)>,
 ) -> HashMap<String, (Capture, String)> {
     let mut total = 0;
+    let mut read: HashSet<*const ChapterText> = HashSet::new();
     let chapters: Vec<Squeezed> = library
         .spine()
         .iter()
         .filter_map(|path| {
             let chapter = library.chapter(path)?;
+            let offset = total;
+            total += chapter.len() + 1;
+            if !read.insert(chapter as *const ChapterText) {
+                return None;
+            }
             let mut squeezed = Squeezed {
                 path,
-                offset: total,
+                chapter,
+                offset,
                 text: String::new(),
                 bytes: Vec::new(),
                 origins: Vec::new(),
             };
-            total += chapter.len() + 1;
             let (composed, origins) = compose(chapter.chars());
             for (c, origin) in composed.into_iter().zip(origins) {
                 if !c.is_whitespace() {
@@ -623,7 +630,10 @@ pub fn capture_by_text_near(
     let ratio = ratios.get(ratios.len() / 2).copied();
     let near = |a: &DeviceAnnotation, needle: &str| {
         let (path, was) = earlier.get(a.id.as_str())?;
-        let chapter = chapters.iter().find(|c| c.path == *path)?;
+        let document = library.chapter(path)?;
+        let chapter = chapters
+            .iter()
+            .find(|c| std::ptr::eq(c.chapter, document))?;
         let shares_text = |r: &Range<usize>| r.start < was.end && was.start < r.end;
         let shared = chapter.ranges(needle).filter(shares_text);
         let range = shared.min_by_key(|r| r.start.abs_diff(was.start))?;
@@ -649,8 +659,7 @@ pub fn capture_by_text_near(
                         .1
                 }
             };
-            let path = squeezed.path;
-            let chapter = library.chapter(path)?;
+            let Squeezed { path, chapter, .. } = *squeezed;
             let text = chapter.slice(range.clone()).trim().to_owned();
             let capture = Capture {
                 context: library.context(path, range.clone())?,
