@@ -1,13 +1,9 @@
-// Draws spines off the main thread. The page sends the fields of a book and the slot size; the
-// worker answers with the RGBA pixels of the spine, so that drawing text never delays a frame.
-
 import { drawSpine, FONTS } from './spines.js';
 
 let canvas = null;
 let ctx = null;
 let ready = null;
 
-// Loads the faces of the Google Fonts stylesheet that cover Latin text into the worker's font set.
 async function loadFonts(cssUrl) {
   const css = await (await fetch(cssUrl)).text();
   const faces = [];

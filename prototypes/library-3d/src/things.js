@@ -1,6 +1,3 @@
-// Original, procedural objects with real detail: an oak chair with tapered legs and a bent
-// plywood back, an open book, and a stack of closed books. They make the tables look used.
-
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,7 +9,6 @@ const clean = (g) => {
   return n;
 };
 
-// A box subdivided along x and bent around the vertical axis with radius R (a plywood back).
 function bentSlab(w, h, t, R) {
   const g = new THREE.BoxGeometry(w, h, t, 16, 1, 1);
   const p = g.attributes.position;
@@ -26,7 +22,6 @@ function bentSlab(w, h, t, R) {
 }
 
 let chairGeo = null;
-// One chair: seat 0.45 m high, facing +z. Two variants of the back rail height.
 export function chairGeometry() {
   if (chairGeo) return chairGeo;
   const parts = [];
@@ -42,13 +37,11 @@ export function chairGeometry() {
   const seat = new RoundedBoxGeometry(0.44, 0.028, 0.42, 3, 0.011);
   seat.translate(0, 0.457, 0);
   parts.push(clean(seat));
-  // Rails under the seat.
   for (const sz of [-1, 1]) {
     const r = new THREE.BoxGeometry(0.34, 0.035, 0.02);
     r.translate(0, 0.415, sz * 0.17);
     parts.push(clean(r));
   }
-  // Back posts and the bent back.
   for (const sx of [-1, 1]) {
     const g = new THREE.CylinderGeometry(0.014, 0.016, 0.36, 12);
     g.translate(sx * 0.18, 0.47 + 0.18, -0.19);
@@ -70,7 +63,6 @@ export function chair(mat) {
   return m;
 }
 
-// Paper with lines of text, for open books and notes.
 let pageTex = null;
 function pageTexture() {
   if (pageTex) return pageTex;
@@ -104,7 +96,6 @@ const COVERS = ['#7b2f2a', '#2f4a5c', '#3f5a3c', '#c9b48a', '#1f2a33', '#8a5a2b'
 const pageMat = new THREE.MeshStandardMaterial({ color: 0xece4d2, roughness: 0.9 });
 let openPageMat = null;
 
-// An open book lying on a table: a cover and two curved page blocks, about 0.31 × 0.22 m.
 export function openBook(seed) {
   const rng = makeRng(seed * 31 + 7);
   openPageMat ??= new THREE.MeshStandardMaterial({ map: pageTexture(), roughness: 0.85 });
@@ -114,17 +105,15 @@ export function openBook(seed) {
   cover.position.y = 0.0025;
   g.add(cover);
   for (const side of [-1, 1]) {
-    // The pages bulge up toward the spine.
     const geo = new THREE.BoxGeometry(0.15, 0.014, 0.21, 12, 1, 1);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
-      const u = (x + 0.075) / 0.15; // 0 at the spine side for side = 1
+      const u = (x + 0.075) / 0.15;
       const lift = 0.012 * Math.sin(Math.PI * Math.min(1, (side > 0 ? 1 - u : u) * 1.1));
       p.setY(i, p.getY(i) + lift * (p.getY(i) > 0 ? 1 : 0.4));
     }
     geo.computeVertexNormals();
-    // The top face shows text: map its uv to one half of the page texture.
     const uv = geo.attributes.uv;
     const n = geo.attributes.normal;
     for (let i = 0; i < uv.count; i++) {
@@ -139,7 +128,6 @@ export function openBook(seed) {
   return g;
 }
 
-// A stack of 2 to 4 closed books lying on a table.
 export function bookStack(seed) {
   const rng = makeRng(seed * 53 + 11);
   const g = new THREE.Group();

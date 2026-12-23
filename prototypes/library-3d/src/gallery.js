@@ -1,8 +1,3 @@
-// The gallery library (1,201 to 5,000 books): one long, tall room, 9 m wide, with a white ceiling
-// under oak beams. Runs of bays stand along both long walls, between tall windows. Reading tables
-// with oak chairs stand in the middle, and two armchairs by the tall window at the far end. The
-// room has bays only for its books: a larger library gets a longer room (src/plan.js).
-
 import * as THREE from 'three';
 import { BoxBuilder, mergeByMaterial, addPortal } from './geometry.js';
 import { BAY, realBay, bindPlan } from './bay.js';
@@ -31,7 +26,6 @@ export function buildGallery({ books, mats, renderer }) {
   const woodB = new BoxBuilder({ texMetres: 1 });
   const floorB = new BoxBuilder({ texMetres: mats.floorMetres });
 
-  // Plaster occlusion: darker near the floor, the ceiling, and the corners.
   const plasterAO = (p) => {
     let ao = 1 - 0.18 * Math.exp(-Math.max(0, p.y) / 0.3);
     ao *= 1 - 0.12 * Math.exp(-Math.max(0, H - p.y) / 0.35);
@@ -40,7 +34,6 @@ export function buildGallery({ books, mats, renderer }) {
     return ao;
   };
 
-  // --- Floor, walls, windows, ceiling ---
   floorB.addBox([-hw, -0.1, 0], [hw, 0, L], { grain: 'z', seg: [18, 1, Math.ceil(L)] });
 
   const winY0 = G.winY0, winY1 = G.winY1;
@@ -52,10 +45,8 @@ export function buildGallery({ books, mats, renderer }) {
     for (const [w0, w1] of wins) {
       addPortal([s * (hw + T), winY0, w0], [0, 0, w1 - w0], [0, winY1 - winY0, 0], [s, 0, 0]);
       plasterB.addBox([x0, 0, z], [x1, H, w0], { ao: plasterAO, seg: [1, 8, Math.max(1, Math.ceil((w0 - z) / 0.6))] });
-      // The plaster below the sill, and above the head of the window.
       plasterB.addBox([x0, 0, w0], [x1, winY0 - 0.035, w1], { ao: plasterAO, seg: [1, 2, 3] });
       plasterB.addBox([x0, winY1, w0], [x1, H, w1], { ao: plasterAO, seg: [1, 2, 3] });
-      // An oak sill, and a frame with a mullion and two transoms, set in the middle of the reveal.
       const [qx0, qx1] = sx(hw - 0.05, hw + T);
       woodB.addBox([qx0, winY0 - 0.035, w0 - 0.03], [qx1, winY0, w1 + 0.03], { grain: 'z' });
       const [fx0, fx1] = sx(hw + 0.2, hw + 0.26);
@@ -70,7 +61,6 @@ export function buildGallery({ books, mats, renderer }) {
       z = w1;
     }
     plasterB.addBox([x0, 0, z], [x1, H, L + T], { ao: plasterAO, seg: [1, 8, Math.max(1, Math.ceil((L - z) / 0.6))] });
-    // Skirting of oak where the wall has no bays.
     const [kx0, kx1] = sx(hw - 0.014, hw);
     const runs = plan.runs.filter((r) => r.side === s).map((r) => [r.z0 - 0.02, r.z1 + 0.02]).sort((a, b) => a[0] - b[0]);
     let kz = 0;
@@ -80,7 +70,6 @@ export function buildGallery({ books, mats, renderer }) {
     }
   }
 
-  // The entrance wall with a tall oak double door, and the far wall with a tall window.
   plasterB.addBox([-hw, 0, -T], [hw, H, 0], { ao: plasterAO, seg: [12, 8, 1] });
   woodB.addBox([-0.95, 0, 0], [0.95, 2.75, 0.03], { grain: 'y', ao: () => 0.86 });
   woodB.addBox([-0.003, 0.02, 0.03], [0.003, 2.72, 0.034], { grain: 'y', ao: () => 0.6 });
@@ -108,16 +97,12 @@ export function buildGallery({ books, mats, renderer }) {
     for (const y of [2.35, 3.95]) woodB.addBox([ew.x0 + 0.06, y - 0.025, fz0 + 0.005], [ew.x1 - 0.06, y + 0.025, fz1 - 0.005], { grain: 'x' });
   }
 
-  // The ceiling, with oak beams across the room over each window and each run.
   plasterB.addBox([-hw, H, -T], [hw, H + 0.2, L + T], { seg: [8, 1, Math.ceil(L / 1.2)], ao: () => 0.94 });
   const beams = [...G.windows.map((z) => z + G.window / 2), ...G.slotZ.map((z) => z + G.slotWidth / 2)].sort((a, b) => a - b);
   for (const zb of beams) woodB.addBox([-hw, H - 0.3, zb - 0.1], [hw, H, zb + 0.1], { grain: 'x', ao: (p) => (p.y > H - 0.02 ? 0.8 : 1) });
-  // A slim oak cornice along the top of the long walls.
   for (const s of [1, -1]) woodB.addBox(s > 0 ? [hw - 0.06, H - 0.12, 0] : [-hw, H - 0.12, 0], s > 0 ? [hw, H, L] : [-hw + 0.06, H, L], { grain: 'z' });
 
-  // The view out of the windows: sky, trees, and a meadow.
   const viewMat = new THREE.MeshBasicMaterial({ map: viewTexture(), color: new THREE.Color(1.45, 1.45, 1.45) });
-  // The view is a picture 8 m outside the windows, with its horizon a little below eye height.
   viewMat.map.repeat.set(Math.max(1, (L + 40) / 30), 1);
   for (const s of [1, -1]) {
     const v = new THREE.Mesh(new THREE.PlaneGeometry(L + 40, 18), viewMat);
@@ -132,13 +117,11 @@ export function buildGallery({ books, mats, renderer }) {
   endView.position.set(0, 4.0, L + T + 8);
   group.add(endView);
 
-  // --- The runs of bays ---
   const bayTint = (bay) => (bay.info.run.side > 0 ? 0.97 : 0.93);
   for (const pb of plan.bays) {
     const bay = pb.real;
     bay.build(woodB, { tint: bayTint(pb) });
   }
-  // A cornice over each run, so that the run reads as one built-in piece.
   for (const run of plan.runs) {
     const s = run.side;
     const [cx0, cx1] = s > 0 ? [hw - D - 0.03, hw] : [-hw, -hw + D + 0.03];
@@ -154,7 +137,6 @@ export function buildGallery({ books, mats, renderer }) {
     group.add(e);
   }
 
-  // The shelves of the last bays that the books do not need hold a few objects.
   const picker = new PropPicker(books.length + 5);
   const decor = new Decor(mats, picker);
   const used = new Map();
@@ -168,7 +150,6 @@ export function buildGallery({ books, mats, renderer }) {
   });
   group.add(decor.build());
 
-  // --- Brass: the label of each section, and the sign of each run ---
   const plates = new PlateBatch();
   for (const l of plan.labels) {
     const bay = l.shelf.bay;
@@ -194,11 +175,9 @@ export function buildGallery({ books, mats, renderer }) {
   }
   group.add(plates.build());
 
-  // --- Furniture ---
   const props = new THREE.Group();
   const lamps = [];
   const pendants = [];
-  // The tables and the chairs are oak, a little darker than the birch of the bays.
   const oakB = new BoxBuilder({ texMetres: 1 });
   for (const t of plan.tables) {
     const res = addReadingTable(oakB, { cx: 0, cz: t.z, length: t.length, seats: 'chairs', props: hasModels() ? props : null, mats, picker, seed: 11 + Math.round(t.z * 10) });
@@ -206,7 +185,6 @@ export function buildGallery({ books, mats, renderer }) {
     for (const dz of [-0.28, 0.28]) pendants.push([0, t.z + dz * t.length, H - 0.3]);
     group.add(rug(mats, 3.0, t.length + 1.6, { z: t.z }));
   }
-  // Two armchairs turned toward each other and the far window, a side table, a lamp, and a rug.
   const lz = plan.lounge.z;
   const models = hasModels();
   for (const s of [1, -1]) {
@@ -242,7 +220,6 @@ export function buildGallery({ books, mats, renderer }) {
   lamp.group.rotation.y = 2.6;
   props.add(lamp.group);
   group.add(rug(mats, 3.6, 2.6, { z: lz + 0.15 }));
-  // Large plants in the corners by the entrance and by the far window.
   [[hw - 0.5, 0.55], [-hw + 0.5, 0.55], [hw - 0.55, L - 0.6], [-hw + 0.55, L - 0.6]].forEach(([x, z], k) => {
     if (models) props.add(picker.plant(new THREE.Vector3(x, 0, z), k < 2 ? 1.5 : 1.8));
     else {
@@ -251,7 +228,6 @@ export function buildGallery({ books, mats, renderer }) {
       props.add(p);
     }
   });
-  // Large prints: on the long walls by the armchairs, and beside the door.
   const prints = [
     [hw - 0.012, 1.7, L - G.far / 2 + 0.2, -Math.PI / 2, 1.2, 1.55],
     [-hw + 0.012, 1.7, L - G.far / 2 + 0.2, Math.PI / 2, 1.2, 1.55],
@@ -283,7 +259,6 @@ export function buildGallery({ books, mats, renderer }) {
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
 
-  // Lights: daylight through the windows of the left wall, and a soft fill.
   const sun = new THREE.DirectionalLight(0xfff6ea, 6.5);
   sun.position.set(hw + 16, 15, L * 0.3);
   sun.target.position.set(-2, 0, L * 0.5);
@@ -298,12 +273,10 @@ export function buildGallery({ books, mats, renderer }) {
   group.add(sun, sun.target);
   group.add(new THREE.HemisphereLight(0xeef3f8, 0xc9b398, 0.32));
 
-  // --- Glides (src/views.js) ---
   const paths = galleryPaths(plan);
   const viewFor = (i, camPos) => ({ points: paths.book(plan.placements[i], camPos), target: new THREE.Vector3(...bookSet.centres.slice(i * 3, i * 3 + 3)) });
   const viewForRoom = (run, camPos) => paths.run(run, camPos);
 
-  // The baked occlusion of the floor.
   const rect = { x0: -hw, x1: hw, z0: 0, z1: L };
   const floorAO = bakeFloorAO(renderer, group, rect, { floorY: 0, topY: 2.4, texelsPerMetre: 40 });
   applyFloorAO(floorMesh, floorAO, rect);
@@ -318,7 +291,7 @@ export function buildGallery({ books, mats, renderer }) {
     sun,
     exposure: 1.0,
     envIntensity: 0.8,
-    // The luminance of the captured environment of the 3,000-book gallery (src/main.js).
+    // The luminance of the captured environment of the 3,000-book gallery.
     envTarget: 0.76,
     background: 0xeef1f4,
   };

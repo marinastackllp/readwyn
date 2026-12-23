@@ -1,9 +1,4 @@
-// The camera glides along a smooth path to a view, then looks at a target. Without three.js, so
-// that Node replays glides (movement.mjs). Any movement key stops the glide and gives the control
-// back to the player (Player.takeOver), with the pose and the velocity of the glide.
-//
-// A pose is {x, y, z, yaw, pitch}: the eye position and the angles of a camera with the order
-// 'YXZ' (a yaw of 0 looks along -z). Points are [x, y, z] or {x, y, z}.
+// The angles are those of a camera with the order 'YXZ'; a yaw of 0 looks along -z.
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -14,18 +9,15 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 
-// The fastest turn of the view during a glide, in radians per second. A glide that must turn
-// more takes longer.
+// In radians per second.
 export const GLIDE_TURN = 4;
-// The acceleration of a glide at its start and at its end, in m/s².
+// In m/s².
 const ACCEL = 2.5;
 
-// The yaw and the pitch of a camera that looks along (dx, dy, dz).
 export function anglesOf(dx, dy, dz) {
   return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
 }
 
-// A centripetal Catmull-Rom curve through the points, with an arc-length table.
 class Curve {
   constructor(pts) {
     this.pts = pts;
@@ -33,7 +25,6 @@ class Curve {
     const at = (i) => (i < 0 ? lerp(pts[0], pts[1], -1) : i >= n ? lerp(pts[n - 1], pts[n - 2], -1) : pts[i]);
     this.segs = [];
     for (let i = 0; i < n - 1; i++) this.segs.push([at(i - 1), at(i), at(i + 1), at(i + 2)]);
-    // The arc-length table: about one sample every 2 cm.
     const samples = Math.max(64, Math.min(20000, Math.ceil(this.rough() / 0.02)));
     this.u = [0];
     this.len = [0];
@@ -54,7 +45,7 @@ class Curve {
     return s;
   }
 
-  // The point at a curve parameter t in [0, 1] (not by arc length).
+  // `t` is the curve parameter in [0, 1], not a fraction of the arc length.
   point(t) {
     const m = this.segs.length;
     const f = Math.min(m - 1e-9, Math.max(0, t * m));
@@ -62,7 +53,6 @@ class Curve {
     return catmull(this.segs[i], f - i);
   }
 
-  // The point at a fraction u of the arc length.
   pointAt(u) {
     const target = Math.min(1, Math.max(0, u)) * this.length;
     let lo = 0, hi = this.len.length - 1;
@@ -77,7 +67,6 @@ class Curve {
   }
 }
 
-// One segment of a centripetal Catmull-Rom spline (Barry and Goldman), from p1 to p2.
 function catmull([p0, p1, p2, p3], s) {
   const knot = (a, b) => Math.max(1e-4, Math.sqrt(dist(a, b)));
   const t0 = 0, t1 = t0 + knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
@@ -89,17 +78,13 @@ function catmull([p0, p1, p2, p3], s) {
 }
 
 export class Glide {
-  // `from` is the camera pose at the start; `points` are the path to the final view; `target` is
-  // the point to look at at the end. `speed` is the cruising speed; a long path cruises faster, so
-  // that the glide takes about `maxDuration` seconds.
   constructor(from, points, target, { speed = 3.6, onDone = null, maxDuration = 8 } = {}) {
     const pts = [P(from), ...points.map(P)];
-    // Drops points that are too close to the one before; the curve needs distinct points.
     const clean = [pts[0]];
     for (const p of pts.slice(1)) if (dist(p, clean[clean.length - 1]) > 0.05) clean.push(p);
     if (clean.length === 1) clean.push({ ...clean[0], y: clean[0].y + 0.001 });
-    // Long straight parts get points every 4 m, so that the curve does not swing wide at a corner
-    // between a long part and a short one.
+    // Points every 4 m, so that the curve does not swing wide at a corner between a long part and a
+    // short one.
     for (let i = clean.length - 1; i > 0; i--) {
       const a = clean[i - 1], b = clean[i];
       const n = Math.floor(dist(a, b) / 4);
@@ -112,8 +97,6 @@ export class Glide {
     const last = clean[clean.length - 1];
     const end = anglesOf(this.target.x - last.x, this.target.y - last.y, this.target.z - last.z);
 
-    // Samples along the path: the point, and the direction of the view along the path (toward a
-    // point up to 2.5 m ahead; the yaw is unwrapped from the start).
     const n = Math.max(2, Math.min(6000, Math.ceil(L / 0.05)));
     const ds = L / n;
     const look = Math.min(2.5, Math.max(0.3, 0.25 * L));
@@ -141,8 +124,6 @@ export class Glide {
     this.endYaw = this.yaw[n] + wrap(end.yaw - this.yaw[n]);
     this.endPitch = end.pitch;
 
-    // The speed along the path: from rest, at most ACCEL, up to the cruising speed, and slower
-    // where the path turns, so that the view along the path turns at most GLIDE_TURN; then to rest.
     const cruise = Math.max(speed, L / Math.max(1, maxDuration - 2));
     const turn = new Float64Array(n + 1);
     for (let i = 0; i <= n; i++) {
@@ -159,7 +140,6 @@ export class Glide {
     v[0] = v[n] = 0;
     for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * ACCEL * ds));
     for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * ACCEL * ds));
-    // A moving average over about 1 m takes the corners out of the speed (no jerk).
     const sm = new Float64Array(n + 1);
     for (let i = 1; i < n; i++) {
       let sum = 0, cnt = 0;
@@ -172,9 +152,6 @@ export class Glide {
     this.duration = Math.max(0.6, this.t[n]);
     if (this.t[n] < 0.6) this.t = this.t.map((t) => (t * 0.6) / (this.t[n] || 1));
 
-    // The view turns from the start to the path at the start, and from the path to the target at
-    // the end, in windows long enough for GLIDE_TURN. A glide whose view still turns too fast
-    // takes longer.
     const firstTurn = Math.max(Math.abs(this.yaw[0] - this.start.yaw), Math.abs(this.pitch[0] - this.start.pitch));
     const lastTurn = Math.max(Math.abs(this.endYaw - this.yaw[n]), Math.abs(this.endPitch - this.pitch[n]));
     let wIn = (1.5 * firstTurn) / GLIDE_TURN, wOut = (1.5 * lastTurn) / GLIDE_TURN;
@@ -184,7 +161,6 @@ export class Glide {
       this.turnOut = follow ? Math.min(0.5 * D, Math.max(0.8, wOut)) : D;
       const { rate, at } = this.fastestTurn();
       if (rate <= GLIDE_TURN) break;
-      // A window that turns too fast gets longer; if it cannot, the whole glide gets slower.
       const f = Math.max(1.05, (rate / GLIDE_TURN) * 1.02);
       if (at < this.turnIn && this.turnIn < 0.45 * D) wIn = this.turnIn * f;
       else if (at > D - this.turnOut && this.turnOut < 0.5 * D) wOut = this.turnOut * f;
@@ -201,7 +177,6 @@ export class Glide {
     this.velocity = { x: 0, y: 0, z: 0 };
   }
 
-  // The fastest turn of the view, in radians per second, and its time.
   fastestTurn() {
     const steps = Math.min(4000, Math.max(200, Math.ceil(this.duration * 120)));
     const dt = this.duration / steps;
@@ -215,7 +190,6 @@ export class Glide {
     return { rate, at };
   }
 
-  // The pose at time `time` (seconds from the start).
   poseAt(time) {
     const T = this.t, n = T.length - 1;
     const tt = Math.min(Math.max(time, 0), T[n]);
@@ -231,7 +205,6 @@ export class Glide {
     let yaw = this.yaw[lo] + (this.yaw[hi] - this.yaw[lo]) * k;
     let pitch = this.pitch[lo] + (this.pitch[hi] - this.pitch[lo]) * k;
     const D = this.duration;
-    // Looks along the path, then turns to the target near the end.
     if (this.turnIn > 0) {
       const a = smooth(0, this.turnIn, time);
       yaw = this.start.yaw + (yaw - this.start.yaw) * a;
@@ -243,7 +216,6 @@ export class Glide {
     return { x: p.x, y: p.y, z: p.z, yaw, pitch };
   }
 
-  // Advances by `dt` seconds. Returns true when the glide is done.
   update(dt) {
     if (this.done) return true;
     const before = this.pose;

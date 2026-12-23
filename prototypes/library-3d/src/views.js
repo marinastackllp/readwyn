@@ -1,10 +1,3 @@
-// The paths of the glides of each scene, without three.js, so that Node replays the same glides
-// as the page (movement.mjs). A path is a list of points [x, y, z] at eye height, from the camera
-// (not included) to the view of a book or of a place. The scenes add the point to look at.
-//
-// A bay is a plan bay (src/plan.js) or a real bay (src/bay.js): both have `origin`, `right`, and
-// `normal` (arrays or vectors) and `info`.
-
 import { hallPath, bayPoint } from './plan.js';
 import { BAY } from './dims.js';
 import { EYE } from './player.js';
@@ -13,28 +6,23 @@ import { PLAYER } from './world.js';
 const arr = (a) => (Array.isArray(a) ? a : [a.x, a.y, a.z]);
 const plain = (bay) => ({ origin: arr(bay.origin), right: arr(bay.right), normal: arr(bay.normal) });
 
-// The eye in front of a bay, `out` metres from its front, at `x` along its shelves.
 export function bayEye(bay, x, out) {
   const p = bayPoint(plain(bay), x, 0, out);
   p[1] = arr(bay.origin)[1] + EYE;
   return p;
 }
 
-// About the centre of the spine of a placed book, for a scene without its book set (Node).
 export function bookTarget(p) {
   return bayPoint(plain(p.bay ?? p.shelf.bay), p.x, p.shelf.y + (p.book.h ?? 0.2) / 2, -0.16);
 }
 
-// The nook and the home library: straight to 0.75 m in front of the book, on the floor (a book of
-// the upper tier of the home library is taken from the floor).
+// A book of the upper tier of the home library is taken from the floor.
 export function roomBookPath(p) {
   const eye = bayEye(p.bay ?? p.shelf.bay, p.x, 0.75);
   eye[1] = EYE;
   return [eye];
 }
 
-// The gallery: the aisles run between the tables and the runs. A glide to the other wall crosses
-// the room between two tables.
 export function galleryPaths(plan) {
   const G = plan.geometry, hw = G.halfWidth;
   const aisleX = hw - BAY.depth - 1.45;
@@ -67,13 +55,10 @@ export function galleryPaths(plan) {
   };
 }
 
-// The grand hall: out of the current room around its reading table, along the hall or the
-// gallery, by the stair to another floor, and into the target room (src/plan.js, hallPath).
 export function hallPaths(plan) {
   const H = plan.geometry, F = H.front, floors = H.floors;
   const rooms = plan.rooms;
   const mouthIn = F + 0.9;
-  // Out of a room: around its reading table first, by the aisle between the table and the side bays.
   const roomExit = (camPos) => {
     if (Math.abs(camPos.x) < F + 0.5) return [];
     const sd = Math.sign(camPos.x);
@@ -93,7 +78,6 @@ export function hallPaths(plan) {
       const room = bay.info.room;
       const eye = bayEye(bay, p.x, 1.1);
       const points = [...roomExit(camPos), ...hallPath(plan, from(camPos), room, null, EYE)];
-      // Inside the room: around the reading table, by the aisle between the table and the side bays.
       const s = room.side, sz = Math.sign(eye[2] - room.z) || 1;
       if (Math.hypot(camPos.x - eye[0], camPos.y - eye[1], camPos.z - eye[2]) > 1.5) {
         points.push([s * (F + 1.4), eye[1], room.z + sz * 2.0]);
@@ -110,8 +94,8 @@ export function hallPaths(plan) {
   };
 }
 
-// Moves the end of a glide path out of the solids (for example the foot of the library ladder in
-// front of a bay), so that the player can take over there without a push.
+// The end of a glide must be free (for example of the foot of the library ladder), so that the
+// player takes over without a push.
 export function settleView(world, points) {
   const end = arr(points[points.length - 1]).slice();
   const feet = end[1] - EYE;
@@ -126,12 +110,8 @@ export function settleView(world, points) {
   return [...points.slice(0, -1), end];
 }
 
-// A glide path through a room (the nook, the home library) that goes around the furniture: the
-// shortest way on a grid of 0.1 m cells that keeps the camera 0.2 m from every solid, then
-// straight wherever the way is clear. (The camera fits where the player does not, for example
-// between the foot of the library ladder and the side table; settleView keeps the end free for
-// the player.) `from` is the camera {x, y, z}; `end` is the view [x, y, z] (on the floor of the
-// room at y = 0).
+// The camera fits where the player does not, for example between the foot of the library ladder and
+// the side table.
 export function roomGlidePath(world, from, end) {
   const r = 0.2, C = 0.1, feet = 0;
   const free = (x, z) => world.penetration(x, z, feet, r) === 0;
@@ -151,7 +131,6 @@ export function roomGlidePath(world, from, end) {
     if (!known.has(i)) known.set(i, free(...at(i)));
     return known.get(i);
   };
-  // A* from the cell of the end to a free cell near the camera with a clear way to it.
   const start = cellOf(b);
   const h = (i) => Math.hypot(at(i)[0] - a[0], at(i)[1] - a[1]);
   const dist = new Map([[start, 0]]), prev = new Map();
@@ -180,7 +159,6 @@ export function roomGlidePath(world, from, end) {
     }
   }
   if (found === null) return [end];
-  // The cells from the camera to the end; then only the corners where the way is not clear.
   const cells = [];
   for (let i = found; i !== undefined; i = prev.get(i)) cells.push(at(i));
   const pts = [a, ...cells.slice(0, -1), b];

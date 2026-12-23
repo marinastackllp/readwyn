@@ -1,8 +1,3 @@
-// Bakes the ambient occlusion of a floor once, when the scene is built. A camera above the floor
-// renders the height of everything below it; the occlusion of each floor texel then comes from
-// the heights around it. The result is an aoMap for the floor, so furniture, bays, and walls
-// darken the floor where they stand.
-
 import * as THREE from 'three';
 import { LM } from './geometry.js';
 
@@ -24,10 +19,7 @@ const heightMaterial = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
 });
 
-// `rect` is {x0, x1, z0, z1} in world space. `floorY` is the height of the floor. Everything between
-// the floor and `topY` counts. Returns a DataTexture for uv1 = ((x - x0) / width, (z - z0) / depth).
 export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, texelsPerMetre = 48, radius = 0.55, strength = 0.95 } = {}) {
-  // With the light bake (src/gi.js), the light map holds the occlusion of the floor.
   if (LM.faces) return null;
   const wm = rect.x1 - rect.x0, dm = rect.z1 - rect.z0;
   const W = Math.min(1024, Math.round(wm * texelsPerMetre));
@@ -59,7 +51,6 @@ export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, tex
   renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
   rt.dispose();
 
-  // Heights above the floor, indexed so that row r is at z = z0 + (r + 0.5) / H * depth.
   // Framebuffer row 0 is the bottom of the image, which is +z because the camera's up is -z.
   const h = new Float32Array(W * H);
   for (let j = 0; j < H; j++) {
@@ -67,7 +58,6 @@ export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, tex
     for (let i = 0; i < W; i++) h[r * W + i] = Math.max(0, px[(j * W + i) * 4] - floorY);
   }
 
-  // Horizon-based occlusion: in each direction, the steepest rise within the radius.
   const dirs = 12;
   const steps = [0.04, 0.09, 0.16, 0.26, 0.38, radius];
   const ao = new Float32Array(W * H);
@@ -81,7 +71,6 @@ export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, tex
     for (let i = 0; i < W; i++) {
       const h0 = h[r * W + i];
       if (h0 > 0.02) {
-        // Under furniture, or under a shelf: mostly closed.
         ao[r * W + i] = 0.45;
         continue;
       }
@@ -99,7 +88,6 @@ export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, tex
       ao[r * W + i] = Math.max(0.35, 1 - strength * (occ / dirs));
     }
   }
-  // A small blur to soften the edges of the texels.
   const out = new Uint8Array(W * H * 4);
   for (let r = 0; r < H; r++) {
     for (let i = 0; i < W; i++) {
@@ -125,7 +113,6 @@ export function bakeFloorAO(renderer, group, rect, { floorY = 0, topY = 2.6, tex
   return tex;
 }
 
-// Gives a floor mesh the baked occlusion: a uv1 attribute over the rectangle, and the aoMap.
 export function applyFloorAO(mesh, tex, rect) {
   if (!tex) return;
   const g = mesh.geometry;

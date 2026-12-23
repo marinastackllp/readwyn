@@ -1,14 +1,3 @@
-// The grand hall: a wide and tall central hall, and large book rooms on both sides. A room is
-// about 7 × 6 m, with space to walk around and a reading table in the middle. Its walls hold up to
-// 8 bays (2 on each side wall, 4 on the back wall under a high window). A room has bays only where
-// books stand: the sections run on from room to room, so every bay holds books. Wall space without
-// books holds windows and prints. Rooms that the books do not need are reading rooms.
-//
-// A library that needs more than 30 rooms gets more floors (src/plan.js). Each floor has the same
-// plan. The upper floors open onto the hall through galleries along both sides, so that the middle
-// of the hall is a void up to the ceiling. A wide stair at the far end connects the floors: two
-// flights side by side, with a landing at the end wall and a bridge across the void at each floor.
-
 import * as THREE from 'three';
 import { BoxBuilder, mergeByMaterial, addPortal } from './geometry.js';
 import { BAY, realBay, bindPlan } from './bay.js';
@@ -44,17 +33,11 @@ export function buildHall({ books, mats, renderer }) {
   const bookSet = new BookSet(plan.placements, { renderer });
   group.add(bookSet.group);
 
-  // --- Architecture ---
   const plasterB = new BoxBuilder({ texMetres: 2 });
   const woodB = new BoxBuilder({ texMetres: 1 });
-  // One floor mesh for each floor, so that each gets its own baked occlusion.
   const floorBs = Array.from({ length: floors }, () => new BoxBuilder({ texMetres: mats.floorMetres }));
-  // Boxes are subdivided only along the axes where their baked occlusion changes: a long box with
-  // many subdivisions becomes many tiny triangles at a distance, and tiny triangles cost GPU time.
-  // The wood of the rooms goes into a mesh for each pair of rooms along a side, so that rooms behind
-  // the camera are culled. Each pair also gets a coarse mesh for distances beyond 16 m: the thin
-  // boards of the bays become tiny triangles at a distance, and they cost more GPU time than all
-  // the books together.
+  // Boxes are subdivided only along the axes where their baked occlusion changes: tiny triangles at
+  // a distance cost more GPU time than all the books together.
   const chunkOf = (room) => `${room.floor}:${room.side}:${Math.floor(room.i / 2)}`;
   const chunks = new Map();
   const chunk = (room) => {
@@ -62,13 +45,11 @@ export function buildHall({ books, mats, renderer }) {
     if (!chunks.has(key)) chunks.set(key, { fine: new BoxBuilder({ texMetres: 1 }), coarse: new BoxBuilder({ texMetres: 1 }) });
     return chunks.get(key);
   };
-  // A builder that adds each box to both meshes of the pair of rooms.
   const roomWood = (room) => {
     const c = chunk(room);
     return { addBox: (...a) => { c.fine.addBox(...a); c.coarse.addBox(...a); } };
   };
 
-  // Plaster occlusion: darker inside the rooms and near each floor.
   const plasterAO = (p) => {
     const f = Math.max(0, Math.min(floors - 1, Math.floor((p.y + 0.01) / FH)));
     const y = p.y - f * FH;
@@ -85,7 +66,6 @@ export function buildHall({ books, mats, renderer }) {
     const [hx0, hx1] = sx(N, F);
     for (let f = 0; f < floors; f++) {
       const yA = f * FH, yB = f === floors - 1 ? H.winY0 : (f + 1) * FH;
-      // The hall wall: solid at the entrance and the end; along the rooms, piers between the openings.
       for (const [za, zb] of [[Z0, zWall(0) + T], [zWall(perSide), Z1]]) {
         plasterB.addBox([hx0, yA, za], [hx1, yB, zb], { ao: plasterAO, seg: [1, 6, 1] });
       }
@@ -95,9 +75,7 @@ export function buildHall({ books, mats, renderer }) {
         const pz0 = i === 0 ? zWall(0) + T : zWall(i) + T + RW / 2 - H.pitch + H.opening / 2;
         plasterB.addBox([hx0, yA, pz0], [hx1, yB, o0], { ao: plasterAO, seg: [1, 6, 1] });
         if (i === perSide - 1) plasterB.addBox([hx0, yA, o1], [hx1, yB, zWall(perSide)], { ao: plasterAO, seg: [1, 6, 1] });
-        // The lintel over the opening, and an oak frame inside the opening.
         plasterB.addBox([hx0, yA + OH, o0], [hx1, f === floors - 1 ? yB : yB - 0.02, o1], { ao: plasterAO, seg: [1, 2, 1] });
-        // The threshold of the room of the floor above.
         if (f < floors - 1) floorBs[f + 1].addBox([hx0, yB - 0.02, o0], [hx1, yB, o1], { grain: 'x' });
         const [fx0, fx1] = sx(N - 0.04, F + 0.04);
         woodB.addBox([fx0, yA, o0], [fx1, yA + OH, o0 + 0.08], { grain: 'y' });
@@ -106,7 +84,6 @@ export function buildHall({ books, mats, renderer }) {
       }
     }
 
-    // The clerestory over the top floor: a window over each room, between plaster piers.
     const winY0 = H.winY0, winY1 = H.winY1;
     plasterB.addBox([hx0, winY1, Z0], [hx1, H.height, Z1]);
     let z = Z0;
@@ -122,7 +99,6 @@ export function buildHall({ books, mats, renderer }) {
     }
     plasterB.addBox([hx0, winY0, z], [hx1, winY1, Z1]);
 
-    // The rooms of each floor: partitions, back walls with a high window, ceilings and floors.
     for (let f = 0; f < floors; f++) {
       const yA = f * FH;
       const top = f === floors - 1 ? yA + RH + 0.3 : yA + FH;
@@ -145,7 +121,6 @@ export function buildHall({ books, mats, renderer }) {
         for (let m = 1; m < 4; m++) wb.addBox([bmx - 0.025, wy0, w0 + m - 0.025], [bmx + 0.025, wy1, w0 + m + 0.025], { grain: 'y' });
         const [qx0, qx1] = sx(BK - 0.08, BK + 0.02);
         wb.addBox([qx0, wy0 - 0.035, w0 - 0.05], [qx1, wy0, w1 + 0.05], { grain: 'z' });
-        // The ceiling of the room: a roof on the top floor, else the floor of the room above.
         const [cx0, cx1] = sx(F, BK + T);
         if (f === floors - 1) plasterB.addBox([cx0, yA + RH, zWall(i) + T], [cx1, yA + RH + 0.3, zWall(i + 1)], { ao: () => 0.86 });
         else {
@@ -153,13 +128,11 @@ export function buildHall({ books, mats, renderer }) {
           const [rx0, rx1] = sx(F, BK);
           floorBs[f + 1].addBox([rx0, yA + FH - 0.02, zWall(i) + T], [rx1, yA + FH, zWall(i + 1)], { grain: 'z' });
         }
-        // A skirting of oak along the partitions.
         const [kx0, kx1] = sx(F, BK);
         wb.addBox([kx0, yA, zWall(i) + T], [kx1, yA + 0.09, zWall(i) + T + 0.015], { grain: 'x' });
         wb.addBox([kx0, yA, zWall(i + 1) - 0.015], [kx1, yA + 0.09, zWall(i + 1)], { grain: 'x' });
       }
     }
-    // The solid blocks behind the hall wall at the entrance and at the end.
     const roofTop = (floors - 1) * FH + RH + 0.3;
     for (const [za, zb] of [[Z0, zWall(0)], [zWall(perSide) + T, Z1]]) {
       const [rx0, rx1] = sx(F, BK + T);
@@ -167,11 +140,8 @@ export function buildHall({ books, mats, renderer }) {
     }
   }
 
-  // --- The galleries, the bridges, and the stair (more than one floor) ---
   const railFeet = [];
   const railH = RAIL_HEIGHT;
-  // A railing from (x0, z0) to (x1, z1) at floor height y: an oak handrail and a bottom rail on
-  // brass balusters. Its solid for walking is in src/solids.js.
   const railing = (x0, z0, x1, z1, y) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 0.05) return;
@@ -191,7 +161,6 @@ export function buildHall({ books, mats, renderer }) {
     const vh = H.voidHalf, sh = H.stairHalf, sp = H.spine, zs = H.zs, ze = H.ze, zb = H.zBridge;
     for (let f = 1; f < floors; f++) {
       const y = f * FH;
-      // The gallery walkways, and the bridge across the void.
       for (const s of [-1, 1]) {
         const [gx0, gx1] = s > 0 ? [vh, N] : [-N, -vh];
         plasterB.addBox([gx0, y - 0.45, Z0], [gx1, y - 0.02, Z1], { ao: (p) => (p.y < y - 0.44 ? 0.92 : 1) });
@@ -199,7 +168,6 @@ export function buildHall({ books, mats, renderer }) {
         railing(s * vh, Z0 + 0.02, s * vh, zb, y);
         railing(s * vh, zs, s * vh, Z1 - 0.02, y);
       }
-      // An oak fascia on the edge of each gallery, and oak joists under it at each partition.
       for (const s of [-1, 1]) {
         for (const [za, zb2] of [[Z0, zb], [zs, Z1]]) woodB.addBox(s > 0 ? [vh - 0.035, y - 0.5, za] : [-vh, y - 0.5, za], s > 0 ? [vh, y + 0.04, zb2] : [-vh + 0.035, y + 0.04, zb2], { grain: 'z' });
         for (let i = 0; i <= perSide; i++) {
@@ -212,15 +180,12 @@ export function buildHall({ books, mats, renderer }) {
       plasterB.addBox([-vh, y - 0.45, zb], [vh, y - 0.02, zs]);
       floorBs[f].addBox([-vh, y - 0.02, zb], [vh, y, zs], { grain: 'x' });
       railing(-vh + 0.05, zb, vh - 0.05, zb, y);
-      // The far side of the bridge: open only where a flight starts or ends.
       const upHere = f < floors - 1;
       railing(-vh + 0.05, zs, upHere ? -sh - 0.15 : -sp, zs, y);
       railing(sh + 0.15, zs, vh - 0.05, zs, y);
     }
-    // The flights, the landing, the parapets, and the spine between the flights, for each storey.
     const rise = H.rise, g = H.going;
     const parapet = (xa, xb, za, zb2, bottom, topA, topB) => {
-      // A plaster parapet from za to zb2 whose top slopes from topA to topB, with an oak cap.
       plasterB.addHexa([[xa, bottom, za], [xb, bottom, za], [xb, bottom, zb2], [xa, bottom, zb2], [xa, topA, za], [xb, topA, za], [xb, topB, zb2], [xa, topB, zb2]], { ao: plasterAO });
       woodB.addHexa([[xa - 0.015, topA, za], [xb + 0.015, topA, za], [xb + 0.015, topB, zb2], [xa - 0.015, topB, zb2], [xa - 0.015, topA + 0.045, za], [xb + 0.015, topA + 0.045, za], [xb + 0.015, topB + 0.045, zb2], [xa - 0.015, topB + 0.045, zb2]]);
     };
@@ -228,7 +193,6 @@ export function buildHall({ books, mats, renderer }) {
       const yk = k * FH;
       const base = (top) => (k === 0 ? 0 : top - 0.42);
       for (let i = 0; i < H.steps; i++) {
-        // Flight A climbs toward the end wall on the right (x < 0); flight B climbs back on the left.
         const ta = yk + (i + 1) * rise;
         const za0 = zs + i * g, za1 = za0 + g;
         plasterB.addBox([-sh, base(ta), za0], [-sp, ta - 0.03, za1], { ao: plasterAO, seg: [2, 1, 1] });
@@ -251,7 +215,6 @@ export function buildHall({ books, mats, renderer }) {
   }
   addBalusters(group, mats, railFeet, railH - 0.15);
 
-  // The sky behind the back windows of the rooms and behind the clerestory.
   const skyMat = new THREE.MeshBasicMaterial({ map: skyTexture(), color: new THREE.Color(1.7, 1.7, 1.7), side: THREE.DoubleSide });
   for (const s of [-1, 1]) {
     const tall = floors * FH + 1.5;
@@ -265,7 +228,6 @@ export function buildHall({ books, mats, renderer }) {
     group.add(high);
   }
 
-  // The entrance wall, with a tall oak door, and the end wall, with a tall window.
   plasterB.addBox([-BK - T, 0, Z0 - 0.3], [BK + T, H.height, Z0], { ao: plasterAO, seg: [16, 14, 1] });
   woodB.addBox([-0.9, 0, Z0], [0.9, 2.8, Z0 + 0.04], { grain: 'y', ao: () => 0.85 });
   const ew = floors > 1 ? { x0: -2.0, x1: 2.0, y0: 3.6, y1: H.height - 1.4 } : { x0: -2.0, x1: 2.0, y0: 3.6, y1: 9.6 };
@@ -281,14 +243,12 @@ export function buildHall({ books, mats, renderer }) {
   endSky.position.set(0, (ew.y0 + ew.y1) / 2, Z1 + 2);
   group.add(endSky);
 
-  // The ceiling of the hall, with oak beams across it at each partition.
   plasterB.addBox([-F, H.height, Z0 - 0.3], [F, H.height + 0.2, Z1 + 0.3]);
   for (let i = 0; i <= perSide; i++) {
     const zp = zWall(i) + T / 2;
     woodB.addBox([-N, H.height - 0.45, zp - 0.12], [N, H.height, zp + 0.12], { grain: 'x' });
   }
 
-  // The bays.
   for (const room of stocked) {
     for (const bay of room.bays) {
       bay.build(chunk(room).fine, { tint: plan.bayTint(bay) });
@@ -296,11 +256,8 @@ export function buildHall({ books, mats, renderer }) {
     }
   }
 
-  // --- Furniture ---
-  const lamps = []; // table lamps: [x, y, z]
-  const pendants = []; // pendants under a room ceiling: [x, z, ceilingY, shadeY]
-  // The galleries of a hall with more than one floor: recessed lights under each gallery above,
-  // and pendants from the ceiling over the top gallery, every 8 m. At dusk they light the walks.
+  const lamps = [];
+  const pendants = [];
   if (floors > 1) {
     const xm = (H.voidHalf + N) / 2;
     const lens = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.9) });
@@ -322,7 +279,7 @@ export function buildHall({ books, mats, renderer }) {
   const props = new THREE.Group();
   const picker = new PropPicker(books.length + 3);
   const M = hasModels();
-  // A plant of the hall: light models only (there are many).
+  // Light models only (there are many plants).
   const hallPlant = (x, y, z, h, seed, lean) => {
     if (M) {
       const name = picker.next('hall-plant', ['monstera', 'aloe', 'pachiraA', 'pachiraB', 'pachiraC', 'pachiraD']);
@@ -338,9 +295,7 @@ export function buildHall({ books, mats, renderer }) {
     const res = addReadingTable(builder, { cx, cz, length, alongX, y, props: M ? props : null, mats, picker, seed: tableSeed++ });
     lamps.push(...res.lamps);
   };
-  // In the hall: long tables down the middle of the ground floor.
   for (let i = 1; i < perSide - 1; i++) table(0, zWall(i) + T + RW / 2, 3.6, false, woodB);
-  // By the entrance: a large vase, and a plant on the side opposite the directory.
   if (M) props.add(picker.vessel(new THREE.Vector3(2.2, 0, 0.6), 0.5));
   else {
     const v0 = vase(mats, 0.5, mats.ceramic);
@@ -349,8 +304,6 @@ export function buildHall({ books, mats, renderer }) {
   }
   props.add(hallPlant(3.6, 0, 1.0, 1.25, 7, false));
 
-  // Along the hall walls, between the openings: an oak bench under a large print on the ground
-  // floor, and a print on the galleries.
   const prints = [];
   const addPrint = (x, y, z, rotY, w, h) => prints.push({ x, y, z, rotY, w, h });
   for (const s of [-1, 1]) {
@@ -363,13 +316,11 @@ export function buildHall({ books, mats, renderer }) {
     }
   }
 
-  // In each book room: a reading table under a pendant, on a rug, prints on the walls, and plants
-  // in the back corners. In each reading room: armchairs, lamps, and more prints.
   for (const room of rooms) {
     const s = room.side, zc = room.z, y = room.y;
     const wb = roomWood(room);
-    const dx = (d) => s * (F + d); // the x at a depth d into the room
-    const faceIn = s > 0 ? -Math.PI / 2 : Math.PI / 2; // a print on the back wall faces the mouth
+    const dx = (d) => s * (F + d);
+    const faceIn = s > 0 ? -Math.PI / 2 : Math.PI / 2;
     const top = y + RH;
     group.add(rug(mats, room.bays.length ? 3.0 : 3.4, room.bays.length ? 2.2 : 2.8, { x: dx(3.0), y, z: zc, rotY: room.bays.length ? Math.PI / 2 : 0 }));
     if (room.bays.length) {
@@ -417,7 +368,6 @@ export function buildHall({ books, mats, renderer }) {
     }
   }
   if (floors > 1) {
-    // By the stair on the ground floor: a large print on each side wall, and two tall plants.
     for (const s of [-1, 1]) {
       addPrint(s * (N - 0.012), 1.8, (H.runEnd + H.zs) / 2 + 2.2, s > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5, 1.9);
       addPrint(s * (N - 0.012), 1.8, H.ze + 0.4, s > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5, 1.9);
@@ -445,7 +395,6 @@ export function buildHall({ books, mats, renderer }) {
     m.receiveShadow = true;
     group.add(m);
   }
-  // The pairs of rooms, each a level of detail around its centre.
   const roomLods = [];
   for (const { fine, coarse } of chunks.values()) {
     const lod = new THREE.LOD();
@@ -469,7 +418,6 @@ export function buildHall({ books, mats, renderer }) {
     return m;
   });
 
-  // --- Brass: the signs of the rooms, the labels of the sections, and the directories ---
   const plates = new PlateBatch();
   const signs = [];
   const ppm = rooms.length > 20 ? 700 : 900;
@@ -494,7 +442,6 @@ export function buildHall({ books, mats, renderer }) {
     const p = bay.point(BAY.width / 2, BAY.height + 0.11, -BAY.depth + 0.006);
     plates.add({ w: 0.62, h: 0.08, ppm: 1200, lines: [genre], position: p.toArray(), rotationY: Math.atan2(bay.normal.x, bay.normal.z) });
   }
-  // A directory line glides to its room. Reading rooms share one line on each floor.
   const lineOf = (r) => ({ num: r.number, text: r.label, place: r });
   const floorLines = (d) => [...d.rooms.map(lineOf), ...(d.reading.length ? [{ num: '·', text: d.reading.length > 1 ? `Reading rooms (${d.reading.length})` : 'Reading room', place: d.reading[0] }] : [])];
   const addDirectory = (title, columns, position, rotationY, w, h) => {
@@ -503,11 +450,9 @@ export function buildHall({ books, mats, renderer }) {
     signs.push(proxy);
     return proxy;
   };
-  // At the entrance, on the right wall: every floor.
   const entryW = Math.min(2.6, 0.75 + 0.95 * floors);
   addDirectory('Directory', plan.directory.map((d) => ({ heading: d.name, lines: floorLines(d) })), [-(N - 0.015), 1.55, (zWall(0) + T) / 2], Math.PI / 2, entryW, 1.7);
   if (floors > 1) {
-    // At the stair: the rooms of each floor.
     addDirectory(FLOOR_NAMES[0], [{ heading: 'Rooms on this floor', lines: floorLines(plan.directory[0]) }], [(H.spine + H.stairHalf) / 2, 1.6, H.zs - 0.015], Math.PI, 1.3, 1.8);
     for (let f = 1; f < floors; f++) {
       addDirectory(plan.directory[f].name, [{ heading: 'Rooms on this floor', lines: floorLines(plan.directory[f]) }], [N - 0.015, f * FH + 1.55, H.zs + 1.4], -Math.PI / 2, 1.3, 1.8);
@@ -516,7 +461,6 @@ export function buildHall({ books, mats, renderer }) {
   const platesMesh = plates.build();
   group.add(platesMesh);
 
-  // Lights: daylight through the windows and a soft fill.
   const sun = new THREE.DirectionalLight(0xfff7ec, 6.5);
   sun.position.set(30, 26 + (floors - 1) * FH, Z1 * 0.35);
   sun.target.position.set(-2, 2, Z1 * 0.55);
@@ -532,13 +476,10 @@ export function buildHall({ books, mats, renderer }) {
   const hemi = new THREE.HemisphereLight(0xeef3f8, 0xc9b398, floors > 1 ? 0.42 : 0.3);
   group.add(hemi);
 
-  // --- Glides: out of the current room, along the hall or the gallery, by the stair, into the
-  // target room (src/views.js). ---
   const paths = hallPaths(plan);
   const viewFor = (i, camPos) => ({ points: paths.book(plan.placements[i], camPos), target: new THREE.Vector3(...bookSet.centres.slice(i * 3, i * 3 + 3)), long: floors > 1 });
   const viewForRoom = (room, camPos) => ({ ...paths.room(room, camPos), long: floors > 1 });
 
-  // The baked occlusion of each floor.
   const rect = { x0: -BK - T, x1: BK + T, z0: Z0, z1: Z1 };
   const tpm = Z1 > 64 ? 20 : 32;
   floorMeshes.forEach((m, f) => {
@@ -547,7 +488,6 @@ export function buildHall({ books, mats, renderer }) {
 
   return {
     name: 'hall', plan,
-    // The parts of the hall, for measurements.
     parts: { plaster: [plasterMesh], wood: [woodMesh], rooms: roomLods, floors: floorMeshes, props: [propsMesh], plates: [platesMesh], books: [bookSet.group] },
     group, world, bookSet, bays: stocked.flatMap((r) => r.bays), rooms, readingRooms: plan.readingRooms,
     floors, geometry: H,

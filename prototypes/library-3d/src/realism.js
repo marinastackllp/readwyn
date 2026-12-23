@@ -1,14 +1,3 @@
-// The automatic realism checks of the page (realism.mjs runs them in headless Chrome). Each check
-// reads the scene and the image of a fixed view:
-//   - repeats: no view shows two objects with the same model, turn, and size;
-//   - floating: each object stands on something (a ray down finds a surface within 1 cm), and the
-//     image is darker next to its base than a little farther away;
-//   - placement: no two touching boards of one BoxBuilder, no two neighbouring floor planks, and
-//     no two neighbouring books have the same placement of their texture;
-//   - windows: the window views of a view have detail (they are not flat);
-//   - shimmer: a slow sideways move does not make the edges flicker.
-// The page loads this module only for the checks: `await import('./src/realism.js')`.
-
 import * as THREE from 'three';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { PROPS } from './props.js';
@@ -18,22 +7,15 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const app = () => window.__app;
 
-// The limits of the checks.
 export const LIMITS = {
   sameYaw: 0.035, // 2 degrees
   sameScale: 0.015,
   visiblePixels: 60, // of a 480 × 300 image
   floatGap: 0.01,
-  contactRatio: 0.985, // the base ring is at least 1.5 % darker than the outer ring
-  contactShare: 0.75, // of the objects of a view that stand on the floor or a table
+  contactRatio: 0.985,
+  contactShare: 0.75,
   samePlacement: 0.02,
-  // The share of window pixels on an edge (a gradient over 5 % of the brightness plus 20 steps).
-  // Measured on five views: a window of one flat colour, pale or dark, 0.2 to 1.7 %; the views by
-  // day 3.2 % (a clerestory that shows only sky) to 17 %, at dusk 16 to 22 %.
   windowEdges: 0.025,
-  // The mean and the 99th percentile of the second difference over time at edges, in 8-bit
-  // steps, for a turn of a fifth of a pixel a frame. Measured on the gallery of the 60,000-book
-  // hall: 8.9 and 66 with 4 × MSAA, 18.4 and 162 without (msaa=0).
   shimmer: 10,
   shimmerP99: 120,
 };
@@ -44,14 +26,11 @@ const meshesOf = (o) => {
   return list;
 };
 
-// Renders the scene with each mesh in a flat colour that `colourOf(mesh)` gives (null: black), into
-// a w × h target, and returns the pixels (RGBA8, rows from the bottom).
 function flatRender(camera, w, h, colourOf, { depth = false } = {}) {
   const { renderer, scene } = app();
   const saved = new Map();
   const hidden = [];
   const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
-  // The depth image: the window depth of each pixel in a float target.
   const depthMat = new THREE.ShaderMaterial({
     vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}',
     fragmentShader: 'void main() { gl_FragColor = vec4(gl_FragCoord.z, 0.0, 0.0, 1.0); }',
@@ -97,7 +76,6 @@ function flatRender(camera, w, h, colourOf, { depth = false } = {}) {
   return px;
 }
 
-// The final image of the page for `camera`, as luminance in 8-bit steps (rows from the bottom).
 function finalImage(camera) {
   const { renderer, look } = app();
   look.render(app().scene, camera);
@@ -121,9 +99,6 @@ function cameraFor(pose) {
   return cam;
 }
 
-// --- Repeats ---
-
-// The props that a camera sees: the number of pixels of each in a 480 × 300 image.
 function visibleProps(camera) {
   return withProps(() => visiblePropsNow(camera));
 }
@@ -169,11 +144,8 @@ export function repeats(poses = [null]) {
   return { poses: poses.length, mostVisible: seen, props: PROPS.list.length, repeats: [...found] };
 }
 
-// --- Floating objects and contact ---
-
-// The gallery and the hall merge their props into one mesh for each material (src/geometry.js,
-// mergeByMaterial). For the checks, the objects themselves stand in the scene instead, for the
-// time of `fn`.
+// The gallery and the hall merge their props into one mesh for each material, so the objects
+// themselves stand in the scene for the time of `fn`.
 function withProps(fn) {
   const scene = app().scene;
   const rootOf = (o) => { while (o.parent) o = o.parent; return o; };
@@ -219,8 +191,6 @@ function supportMeshes(exclude) {
   return supports.filter((c) => !exclude.has(c.mesh));
 }
 
-// The gap under an object: the shortest distance from the bottom of its box down to a surface, over
-// five points of its footprint.
 function gapUnder(obj) {
   const box = new THREE.Box3().setFromObject(obj);
   const own = new Set(meshesOf(obj));
@@ -256,9 +226,6 @@ export function floating() {
   });
 }
 
-// The contact check of one view: for each object that stands in the view, the image just outside
-// its footprint is darker than a ring a little farther out. Only the samples that the camera sees
-// (by the depth image) count.
 export function contact(pose = null) {
   const cam = cameraFor(pose);
   const img = finalImage(cam);
@@ -290,9 +257,7 @@ function contactRows(visible, sample) {
   for (const id of visible) {
     const p = PROPS.list[id];
     if (p.hangs || !p.rects?.length) continue;
-    // The feet of an object with legs, or its one base.
-    // The feet of an object with legs, or its base and its widest part (the faint shade under a
-    // whole chair does not count).
+    // The faint shade under a whole chair does not count.
     const rects = p.rects.filter((r) => r.strength > 0.3);
     const ring = (r, k0, k1) => {
       const vals = [];
@@ -321,8 +286,6 @@ function contactRows(visible, sample) {
   return rows;
 }
 
-// --- Texture placement ---
-
 const fr = Math.fround;
 function hash2(x, y) {
   // The same hash as giHash of src/look.js, in single precision.
@@ -334,7 +297,6 @@ function hash2(x, y) {
 }
 
 function planks() {
-  // Rows of planks: each plank of a row and each plank of the next row that it touches.
   const PW = 0.15;
   const bad = [];
   let pairs = 0;
@@ -346,7 +308,6 @@ function planks() {
     for (let k = -30; k < 30; k++) {
       pairs++;
       if (same(offset(row, k), offset(row, k + 1))) bad.push(`plank ${row}/${k} and ${row}/${k + 1}`);
-      // The planks of the next row beside this one.
       const plen2 = 0.9 + 1.2 * hash2(row + 1, 7.1);
       const s1 = hash2(row, 3.3) * plen, s2 = hash2(row + 1, 3.3) * plen2;
       const x0 = k * plen - s1, x1 = x0 + plen;
@@ -364,7 +325,6 @@ function boards() {
   const list = LM.boxes ?? [];
   const bad = [];
   let pairs = 0;
-  // A grid of 0.5 m cells for the search of touching boxes.
   const grid = new Map();
   const key = (x, y, z) => `${x},${y},${z}`;
   list.forEach((b, i) => {
@@ -386,7 +346,6 @@ function boards() {
         done.add(pk);
         const p = list[i], q = list[j];
         if (p.builder !== q.builder) continue;
-        // They touch: they overlap or meet within 2 mm on every axis.
         let touch = true;
         for (let ax = 0; ax < 3; ax++) if (p.min[ax] > q.max[ax] + 0.002 || q.min[ax] > p.max[ax] + 0.002) touch = false;
         if (!touch) continue;
@@ -412,7 +371,6 @@ function books() {
     for (const a of attrs) {
       for (let c = 0; c < a.itemSize; c++) if (Math.abs(a.array[i * a.itemSize + c] - a.array[(i - 1) * a.itemSize + c]) > 1e-4) same = false;
     }
-    // A spine of its own in the atlas makes a book differ from its neighbour.
     if (attrs[2].array[i * 4] >= 0 && attrs[2].array[i * 4] !== attrs[2].array[(i - 1) * 4]) same = false;
     if (same) bad.push(`books ${i - 1} and ${i}`);
   }
@@ -423,8 +381,6 @@ export function placement() {
   return { boards: boards(), planks: planks(), books: books() };
 }
 
-// --- Window views ---
-
 export function windows(pose = null) {
   const cam = cameraFor(pose);
   const img = finalImage(cam);
@@ -434,7 +390,6 @@ export function windows(pose = null) {
   for (let y = 1; y < H - 1; y++) {
     for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
-      // Only pixels well inside the glass: the frame and the bars are not the view.
       if (px[i * 4] < 128 || px[(i - 1) * 4] < 128 || px[(i + 1) * 4] < 128 || px[(i - W) * 4] < 128 || px[(i + W) * 4] < 128) continue;
       const l = Math.log(img.lum[i] + 2);
       n++;
@@ -451,12 +406,6 @@ export function windows(pose = null) {
   return { pixels: n, contrast: +sd.toFixed(3), edges: +edgeShare.toFixed(3), pass: edgeShare >= LIMITS.windowEdges };
 }
 
-// --- Edge shimmer ---
-
-// Turns the camera by `step` radians a frame (about a fifth of a pixel) for `frames` frames and
-// measures, at the edges of the image, the mean second difference of each pixel over time: an
-// edge that moves smoothly changes its pixels linearly (a small second difference), an aliased
-// edge jumps from pixel to pixel and flickers.
 export function shimmer(pose = null, { frames = 12, step = 0.00015 } = {}) {
   const cam = cameraFor(pose);
   const yaw0 = cam.rotation.y;

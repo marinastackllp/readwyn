@@ -1,21 +1,13 @@
-// Builds merged geometry from boxes. Each box gets texture coordinates in metres, so that one
-// texture keeps its scale on every board, and vertex colours that hold the baked ambient occlusion.
-
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const AXES = ['x', 'y', 'z'];
 
-// The faces of the baked light map (src/gi.js). While a scene is built with the bake on, `LM.faces`
-// is a FaceRegistry: each face of each box gets a rectangle of the light map. A box that two
-// builders add (the fine and the coarse level of detail of a room) shares its rectangles.
 export const LM = { faces: null, lamps: null, glows: null, portals: null, boxes: null };
 let builderIds = 0;
 
-// Registers a window opening for the bake: the corner `p`, and the edges `u` and `v` (world space).
-// The light of the sky comes in through these openings.
-// The portal moves 1 cm outward along its normal (`out`, a unit vector), so that it never lies in
-// the plane of a wall face: a sample inside a wall would otherwise see the sky.
+// The portal moves 1 cm outward, so that it never lies in the plane of a wall face: a sample inside
+// a wall would otherwise see the sky.
 export function addPortal(p, u, v, out = null) {
   if (out) p = p.map((c, i) => c + out[i] * 0.01);
   LM.portals?.push({ p, u, v });
@@ -27,7 +19,6 @@ export class FaceRegistry {
     this.byKey = new Map();
   }
 
-  // A planar face with the corners p00, p10, p01, p11 (world space, arrays of 3) and its normal.
   add(p00, p10, p01, p11, n) {
     const k = (p) => p.map((v) => Math.round(v * 2000)).join(',');
     const key = k(p00) + '|' + k(p10) + '|' + k(p01);
@@ -41,8 +32,6 @@ export class FaceRegistry {
   }
 }
 
-// A small hash of a box, for the placement of its texture and its tone: neighbouring boards get
-// different values.
 function boxHash(min, max, matrix) {
   let h = 2166136261;
   const e = matrix ? matrix.elements : null;
@@ -69,22 +58,14 @@ export class BoxBuilder {
     this.texMetres = texMetres;
     this.count = 0;
     this.id = ++builderIds;
-    // The texture placement of each box: [u offset, v offset, tone, hash].
     this.placements = [];
   }
 
-  // Adds an axis-aligned box from `min` to `max` (arrays of 3), then transforms it by `matrix`.
-  // `grain` is the axis that the texture's u follows. `ao(worldPoint, worldNormal)` returns the
-  // occlusion factor of a vertex. `seg` subdivides the faces so that the occlusion can vary.
-  // `skip` lists faces to leave out, for example ['-y'].
   addBox(min, max, { grain = 'x', ao = null, seg = [1, 1, 1], matrix = null, uvOffset = null, skip = [], tint = 1 } = {}) {
-    // Each box gets its own placement of the texture and a small change of tone, from a hash of its
-    // corners, so that no two neighbouring boards look the same.
     const hash = boxHash(min, max, matrix);
     if (!uvOffset) uvOffset = [(hash & 1023) / 1023 * 7.31, ((hash >>> 10) & 1023) / 1023 * 5.17];
     const tone = LM.faces && this.texMetres === 1 ? 0.93 + ((hash >>> 20) & 255) / 255 * 0.12 : 1;
     this.placements.push([uvOffset[0], uvOffset[1], tone, hash]);
-    // The world box and the texture placement of each box, for the realism checks (src/realism.js).
     if (LM.boxes) {
       let wmin = min, wmax = max;
       if (matrix) {
@@ -101,16 +82,12 @@ export class BoxBuilder {
     for (let axis = 0; axis < 3; axis++) {
       for (const sign of [1, -1]) {
         if (skip.includes((sign > 0 ? '+' : '-') + AXES[axis])) continue;
-        // The two tangent axes of this face.
         const a = (axis + 1) % 3, b = (axis + 2) % 3;
         const sa = seg[a], sb = seg[b];
-        // The texture u follows the grain if the grain lies in this face.
         const uAxis = AXES[a] === grain ? a : AXES[b] === grain ? b : a;
         const vAxis = uAxis === a ? b : a;
         const base = this.count;
-        // The light-map face: its three corners in world space.
         let faceId = -1;
-        // The direction of axis a in world space, and the handedness of the face (src/look.js).
         const ta = new THREE.Vector3().setComponent(a, 1);
         if (matrix) ta.applyMatrix3(nm).normalize();
         if (LM.faces) {
@@ -144,19 +121,15 @@ export class BoxBuilder {
             this.pos.push(p.x, p.y, p.z);
             this.nor.push(n.x, n.y, n.z);
             this.uv.push(c[uAxis] / this.texMetres + uvOffset[0], c[vAxis] / this.texMetres + uvOffset[1]);
-            // With the bake on, the light map holds the occlusion; the colour holds only the tone.
             const o = LM.faces ? tint * tone : (ao ? ao(p, n) : 1) * tint;
             this.col.push(o, o, o);
             this.lmFace.push(faceId);
             this.lmST.push(i / sa, j / sb);
-            // Metres to the edges of the face along a and b, and the size of the face: the shader
-            // rounds the edges with them.
             this.edge.push((size[a] * i) / sa, (size[b] * j) / sb, size[a], size[b]);
             this.tanA.push(ta.x, ta.y, ta.z, sign);
             this.count++;
           }
         }
-        // Winding: counter-clockwise when seen from outside the face.
         const flip = sign < 0;
         for (let j = 0; j < sb; j++) {
           for (let i = 0; i < sa; i++) {
@@ -191,7 +164,6 @@ export class BoxBuilder {
   }
 }
 
-// A basis matrix: local x along `right`, local y up, local z along `normal`, origin at `origin`.
 export function basis(origin, right, normal) {
   const m = new THREE.Matrix4();
   const up = new THREE.Vector3().crossVectors(normal, right);
@@ -200,7 +172,6 @@ export function basis(origin, right, normal) {
   return m;
 }
 
-// Merges the meshes of a static group into one mesh for each material, in world space.
 export function mergeByMaterial(root) {
   root.updateMatrixWorld(true);
   const byMat = new Map();
@@ -210,7 +181,6 @@ export function mergeByMaterial(root) {
     for (const name of Object.keys(full.attributes)) if (!['position', 'normal', 'uv'].includes(name)) full.deleteAttribute(name);
     if (!full.attributes.uv) full.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(full.attributes.position.count * 2), 2));
     full.applyMatrix4(o.matrixWorld);
-    // A mesh with several materials splits along its groups.
     const pieces = Array.isArray(o.material)
       ? (full.groups.length ? full.groups : [{ start: 0, count: full.attributes.position.count, materialIndex: 0 }]).map((gr) => {
         const sub = new THREE.BufferGeometry();
@@ -239,11 +209,9 @@ export function mergeByMaterial(root) {
   return out;
 }
 
-// Adds a solid with eight corners to a BoxBuilder: a prism whose top or bottom can slope, for
-// example the parapet of a stair. `c` lists the corners: the bottom face (y low) as
-// [x0z0, x1z0, x1z1, x0z1], then the top face in the same order. The faces must be planar.
+// `c`: the bottom face as [x0z0, x1z0, x1z1, x0z1], then the top face in the same order. The faces
+// must be planar.
 BoxBuilder.prototype.addHexa = function (c, { ao = null, texMetres = this.texMetres } = {}) {
-  // Each face in counter-clockwise order seen from outside.
   const faces = [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
   for (const f of faces) {
@@ -257,7 +225,6 @@ BoxBuilder.prototype.addHexa = function (c, { ao = null, texMetres = this.texMet
       n.crossVectors(a, b);
     }
     n.normalize();
-    // The texture axes: the two world axes that lie most in the face.
     const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
     const [ua, va] = ax >= ay && ax >= az ? [2, 1] : ay >= az ? [0, 2] : [0, 1];
     const base = this.count;
