@@ -817,3 +817,35 @@ fn a_note_that_only_the_kobo_has_stays_when_the_sync_merges() {
     env.sync_with(&lib, &env.kobo(), SyncDirection::ToDevice, false);
     assert_eq!(row(&env, "kobo-1").unwrap().1, None);
 }
+
+/// The read of an e-reader removes the joiners of an emoji (`ryn_parse::clean`): that is no
+/// change of the note.
+#[test]
+fn a_note_with_a_joined_emoji_is_the_same_on_both_sides_and_stays_whole() {
+    const FAMILY: &str = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} read with the kids";
+    let env = Env::new();
+    let lib = kobo_1_on_both_sides(&env);
+    change_in_library(&env, &lib, &HighlightChange::note(Some(FAMILY.into())));
+    env.sync(&lib, SyncDirection::ToDevice);
+    let on_kobo = || row(&env, "kobo-1").unwrap().1;
+    let in_library = || library_note(&env, &lib, "kobo-1").unwrap();
+    assert_eq!(on_kobo().as_deref(), Some(FAMILY));
+
+    // Nobody changed the highlight: no direction has a change of it.
+    for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+        assert_eq!(updates(&env, &lib, direction, true), [], "{direction:?}");
+    }
+    // A change of only the colour, or of only the date, leaves the note of each side.
+    change_on_kobo(&env, "Color = 2");
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(in_library().color, HighlightColor::Blue);
+    assert_eq!(in_library().note.as_deref(), Some(FAMILY));
+    kobo_db(&env)
+        .execute(
+            "UPDATE Bookmark SET DateModified = '2032-01-01T00:00:00Z'",
+            [],
+        )
+        .unwrap();
+    env.sync(&lib, SyncDirection::ToDevice);
+    assert_eq!(on_kobo().as_deref(), Some(FAMILY));
+}

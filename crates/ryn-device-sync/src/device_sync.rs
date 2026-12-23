@@ -304,12 +304,15 @@ fn device_reading(book: &DeviceBook, target: bool) -> Reading {
     }
 }
 
+/// The highlights of the library for the plan. The library has a note as the user wrote it,
+/// and a note of a device comes under the clean text rule ([`clean_texts`]): the plan
+/// compares both under that rule.
 fn library_highlights(annotations: &[Annotation]) -> Vec<plan::Highlight> {
     annotations
         .iter()
         .map(|a| plan::Highlight {
             id: a.id.clone(),
-            note: a.note.clone(),
+            note: a.note.as_deref().map(clean_lines),
             color: Some(a.color),
             // The time that a write gives the device row.
             modified: a.modified.or(a.created),
@@ -331,6 +334,17 @@ fn device_highlights(annotations: &[&DeviceAnnotation]) -> Vec<plan::Highlight> 
             text: from_clippings(a).then(|| a.text.clone()),
         })
         .collect()
+}
+
+/// The note `device` of a device, or the note `library` as the user wrote it if the clean
+/// text rule ([`clean_texts`]) makes them equal: such a note did not change.
+fn note_as_written(library: &Option<String>, device: &Option<String>) -> Option<String> {
+    let clean = library.as_deref().map(clean_lines).unwrap_or_default();
+    if clean.trim() == device.as_deref().unwrap_or_default().trim() {
+        library.clone()
+    } else {
+        device.clone()
+    }
 }
 
 /// True if the device highlight comes from `My Clippings.txt`.
@@ -1231,6 +1245,7 @@ impl BookPlanner<'_> {
                     if annotation.color.is_none() {
                         annotation.color = Some(current.color);
                     }
+                    annotation.note = note_as_written(&current.note, &annotation.note);
                     if let Some(text) = library_texts.get(&id) {
                         annotation.text = text.clone();
                     }
@@ -1353,12 +1368,13 @@ impl BookPlanner<'_> {
                     let annotation = by_id[id.as_str()];
                     let on_device = device_by_id[id.as_str()];
                     let color = annotation.color;
+                    let device_note = note_as_written(&annotation.note, &on_device.note);
                     self.push(
                         book,
                         &title,
                         SyncItem::UpdateHighlight {
                             text: annotation.text.clone(),
-                            from: version(&on_device.note, on_device.color.unwrap_or_default()),
+                            from: version(&device_note, on_device.color.unwrap_or_default()),
                             to: version(&annotation.note, color),
                             new_words: false,
                         },
@@ -1399,7 +1415,7 @@ impl BookPlanner<'_> {
                             only_note: false,
                             change: BookmarkChange {
                                 id,
-                                note: NoteChange::Set(on_device.note.clone()),
+                                note: NoteChange::Keep,
                                 color: on_device.color.unwrap_or_default(),
                                 modified: Some(date),
                             },
