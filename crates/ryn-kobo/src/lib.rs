@@ -991,7 +991,7 @@ impl KoboDevice {
             let Some((book_path, on_card)) = book_place(&volume, &twins) else {
                 continue;
             };
-            let chapter = nfc(content_id.split('#').next().unwrap_or(&content_id));
+            let chapter = nfc(kepub::without_anchor(&volume, &content_id));
             let index = chapter_index.get(&chapter).copied();
             let chapter_title = index.and_then(|index| {
                 let list = headings.get(&(book_path.clone(), on_card))?;

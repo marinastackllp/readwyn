@@ -752,12 +752,14 @@ impl KoboDevice {
             .filter_map(Result::transpose)
             .collect::<Result<_, _>>()?;
         let entry = ryn_device::nfc(entry);
+        let volume_id = ryn_device::nfc(volume_id);
         Ok(ids.into_iter().find(|id| {
-            let id = ryn_device::nfc(id.split('#').next().unwrap_or(id));
+            let id = ryn_device::nfc(id);
+            let id = crate::kepub::without_anchor(&volume_id, &id);
             id.ends_with(&format!("!{entry}"))
                 || id.ends_with(&format!(")/{entry}"))
                 || id.ends_with(&format!("){entry}"))
-                || crate::kepub::chapter_entry(volume_id.trim_start_matches("file://"), &id)
+                || crate::kepub::chapter_entry(volume_id.trim_start_matches("file://"), id)
                     .is_some_and(|e| ryn_device::nfc(&e) == entry)
         }))
     }

@@ -119,6 +119,18 @@ pub fn chapter_entry(book: &str, chapter_id: &str) -> Option<String> {
     })
 }
 
+/// The path of the book can hold a `#`, and the chapter ID of a plain EPUB is `<book>#(<n>)<file>`:
+/// neither `#` starts an anchor.
+pub(crate) fn without_anchor<'a>(volume_id: &str, chapter_id: &'a str) -> &'a str {
+    let after_book = chapter_id
+        .strip_prefix(volume_id)
+        .or_else(|| chapter_id.strip_prefix(volume_id.trim_start_matches("file://")))
+        .unwrap_or(chapter_id);
+    let rest = after_book.strip_prefix("#(").unwrap_or(after_book);
+    let anchor = rest.find('#').map_or(0, |at| rest.len() - at);
+    &chapter_id[..chapter_id.len() - anchor]
+}
+
 #[cfg(test)]
 #[path = "kepub_tests.rs"]
 mod tests;

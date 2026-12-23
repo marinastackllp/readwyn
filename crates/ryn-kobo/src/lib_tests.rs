@@ -489,6 +489,62 @@ fn reads_highlights_and_notes_with_their_chapters() {
     assert!(note.position.contains("span#kobo"));
 }
 
+fn chapter_of_the_highlight(device: &KoboDevice) -> (Option<u32>, Option<String>) {
+    let found = device.read_annotations().unwrap();
+    assert_eq!(found.len(), 1);
+    (found[0].chapter_index, found[0].chapter_title.clone())
+}
+
+#[test]
+fn a_highlight_of_a_book_with_a_number_sign_in_its_name_has_its_chapter() {
+    let mut book = KoboBook::new(
+        "Books/Jon Skeet - C# in Depth.kepub.epub",
+        "C# in Depth",
+        "Jon Skeet",
+    );
+    book.opf_folder = Some("OEBPS".into());
+    book.chapters = vec![
+        ("ch1.xhtml".into(), Some("Generics".into())),
+        ("ch2.xhtml".into(), Some("Delegates".into())),
+    ];
+    let text = "A delegate is a type.";
+    book.highlights = vec![KoboHighlight::new("h", "ch2.xhtml#p3", text, None)];
+    let (_root, device) = device_with(&[book]);
+    assert_eq!(
+        chapter_of_the_highlight(&device),
+        (Some(1), Some("Delegates".to_owned()))
+    );
+}
+
+#[test]
+fn a_highlight_of_a_plain_epub_has_its_chapter() {
+    let mut book = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    book.highlights = vec![KoboHighlight::new("h", "ch2.xhtml", "Fear.", None)];
+    let volume = book.content_id();
+    let (_root, device) = device_with(&[book]);
+    let conn = Connection::open(device.database()).unwrap();
+    for (index, file) in ["ch1.xhtml", "ch2.xhtml"].iter().enumerate() {
+        conn.execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '9', 'application/xhtml+xml', ?2, ?3, ?4, '')",
+            rusqlite::params![
+                format!("{volume}#({index})OEBPS/{file}"),
+                volume,
+                file,
+                index as i64
+            ],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "UPDATE Bookmark SET ContentID = ?1",
+        [format!("{volume}#(1)OEBPS/ch2.xhtml#p3")],
+    )
+    .unwrap();
+    drop(conn);
+    assert_eq!(chapter_of_the_highlight(&device).0, Some(1));
+}
+
 #[test]
 fn reading_leaves_no_wal_files_on_the_device() {
     let root = tempfile::tempdir().unwrap();
