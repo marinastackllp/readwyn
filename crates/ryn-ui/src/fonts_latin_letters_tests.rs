@@ -15,18 +15,10 @@ const LETTERS: [(&str, &str); 8] = [
     ("all", "–—…·’”\u{00A0}"),
 ];
 
-fn faces() -> Vec<&'static str> {
-    NAMES
-        .iter()
-        .copied()
-        .filter(|name| !name.contains("Display"))
-        .collect()
-}
-
 #[test]
 fn each_face_of_the_ui_has_every_letter_of_the_latin_languages() {
     let mut missing = Vec::new();
-    for name in faces() {
+    for name in NAMES {
         let font = skrifa::FontRef::new(data(name).unwrap()).unwrap();
         let charmap = font.charmap();
         for (language, letters) in LETTERS {
