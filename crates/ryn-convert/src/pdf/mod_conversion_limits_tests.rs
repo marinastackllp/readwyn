@@ -114,6 +114,47 @@ fn block_index_finds_the_block_that_a_scan_finds() {
     }
 }
 
+fn line(page: usize, column: usize, baseline: f64) -> Line {
+    Line {
+        page,
+        x0: 0.0,
+        x1: 100.0,
+        baseline,
+        size: 10.0,
+        pieces: Vec::new(),
+        column,
+        column_x0: 0.0,
+        column_x1: 100.0,
+    }
+}
+
+#[test]
+fn a_destination_finds_a_paragraph_that_goes_on_in_the_next_page_or_column() {
+    let paragraph = |top: f64, lines: Vec<Line>| Block {
+        lines,
+        ..block(0, top)
+    };
+    for (page, column) in [(1, 0), (0, 1)] {
+        let blocks = [
+            paragraph(632.0, vec![line(0, 0, 640.0)]),
+            paragraph(650.0, vec![line(0, 0, 658.0), line(page, column, 100.0)]),
+            Block {
+                page,
+                ..paragraph(120.0, vec![line(page, column, 128.0)])
+            },
+        ];
+        let destination = Destination {
+            page: 0,
+            top: Some(650.0),
+        };
+        assert_eq!(
+            BlockIndex::new(&blocks).block_at(&destination),
+            Some(1),
+            "the paragraph goes on in column {column} of page {page}"
+        );
+    }
+}
+
 #[test]
 fn sec_block_search_of_many_links_is_fast() {
     // 100,000 blocks and 500,000 links to the last page (the limit of the links of the

@@ -1010,7 +1010,14 @@ impl BlockIndex {
     fn new(blocks: &[Block]) -> BlockIndex {
         let mut by_page: BTreeMap<usize, (Vec<usize>, Vec<f64>)> = BTreeMap::new();
         for (i, b) in blocks.iter().enumerate() {
-            let bottom = b.lines.last().map_or(b.top, |l| l.baseline);
+            // The later lines of a paragraph can be on the next page or in the next column.
+            let bottom = b
+                .lines
+                .iter()
+                .filter(|l| l.page == b.page)
+                .map(|l| l.baseline)
+                .reduce(f64::max)
+                .unwrap_or(b.top);
             let (indices, reach) = by_page.entry(b.page).or_default();
             // `f64::max` keeps the other value if one is not a number.
             let lowest = reach
