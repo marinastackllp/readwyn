@@ -144,22 +144,25 @@ impl LibraryWindow {
         self.desk
             .requests_heard
             .retain(|id| requests.iter().any(|r| &r.id == id));
-        let Some(request) = requests
+        let new: Vec<String> = requests
             .iter()
-            .rev()
-            .find(|r| !self.desk.requests_heard.contains(&r.id))
-        else {
+            .filter(|r| !self.desk.requests_heard.contains(&r.id))
+            .map(|request| {
+                ryn_text::text!(
+                    "window-pair-request-spoken",
+                    name = request.name.as_str(),
+                    number = request.grouped_number(),
+                    back = crate::keys::label("⇧Tab").as_str()
+                )
+            })
+            .collect();
+        if new.is_empty() {
             if requests.is_empty() {
                 self.desk.request_said = None;
             }
             return;
-        };
-        let words = ryn_text::text!(
-            "window-pair-request-spoken",
-            name = request.name.as_str(),
-            number = request.grouped_number(),
-            back = crate::keys::label("⇧Tab").as_str()
-        );
+        }
+        let words = ryn_text::join_sentences(new);
         self.desk
             .requests_heard
             .extend(requests.iter().map(|r| r.id.clone()));

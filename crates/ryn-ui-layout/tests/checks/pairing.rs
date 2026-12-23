@@ -339,6 +339,39 @@ fn the_two_options_of_show_libraries_from_touch_while_this_mac_is_chosen() {
 }
 
 #[test]
+fn two_requests_that_come_together_are_both_said() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let macs = backend.macs.clone();
+    let requests = {
+        let mut macs = macs.lock().unwrap();
+        let mut second = macs.requests[0].clone();
+        second.id = "phone".into();
+        second.name = "Sid’s phone".into();
+        second.number = "482913".into();
+        macs.requests.push(second);
+        std::mem::take(&mut macs.requests)
+    };
+    let (_, vcx) = open_with(&mut cx, backend);
+    let said = |vcx: &mut VisualTestContext| {
+        statuses(vcx)
+            .into_iter()
+            .filter(|s| s.contains("asks to connect"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(said(vcx), Vec::<String>::new());
+    macs.lock().unwrap().requests = requests;
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    settle(vcx);
+    let words = said(vcx).concat();
+    let first = words.find("731 054");
+    let second = words.find("482 913");
+    assert!(first.is_some() && first < second, "{words:?}");
+}
+
+#[test]
 fn another_device_stands_6_px_under_this_mac_while_it_is_chosen() {
     let mut cx = TestAppContext::single();
     let mut connection = needs_pairing(LinkState::Waiting, None);
