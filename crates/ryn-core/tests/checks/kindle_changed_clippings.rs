@@ -92,6 +92,20 @@ impl RedRising {
         core.update_highlight(&self.lib, self.book, &id, &change)
             .unwrap();
     }
+
+    /// The text that the reader marks for the highlight `id` in chapter `chapter`.
+    fn marked(&self, id: &str, chapter: u32) -> Option<String> {
+        let core = &self.env.core;
+        let placed = core.reader_chapter(&self.lib, self.book, chapter).unwrap();
+        let mark = placed.highlights.into_iter().find(|h| h.id == id)?;
+        let epub = core.book_file(&self.lib, self.book).unwrap();
+        let epub = ryn_formats::BookText::open(&epub).unwrap();
+        let text = epub.chapter(&epub.spine()[chapter as usize]).unwrap();
+        Some(
+            text.slice(mark.start as usize..mark.end as usize)
+                .to_owned(),
+        )
+    }
 }
 
 /// The user writes a note in Readwyn, and extends the highlight on the Kindle.
@@ -131,4 +145,69 @@ fn a_highlight_with_a_note_of_only_the_library_gets_its_place() {
         highlight.anchor.is_some(),
         "the second sync found the place"
     );
+}
+
+const ACROSS: &str = "Hope is a dangerous thing. It ends here.";
+
+/// The Kindle drops the space between two paragraphs. The book has the words twice, so the
+/// first sync finds no place for them; `later` brings a highlight that gives the place. The
+/// user can write the note `written` in Readwyn between the two syncs.
+#[track_caller]
+fn marks_the_words_of_the_epub(written: Option<&str>, later: &[(&str, &str, &str)]) {
+    let red_rising = RedRising::new(&[
+        &[
+            "Break the chains.",
+            "Hope is a dangerous thing.",
+            "It ends here.",
+        ],
+        &[
+            "Hope is a dangerous thing.",
+            "It ends here.",
+            "Live for more.",
+        ],
+    ]);
+    let first = (
+        "Highlight",
+        "10-11",
+        "Hope is a dangerous thing.It ends here.",
+    );
+    red_rising.sync(&[first]);
+    assert_eq!(red_rising.highlight("Hope").anchor, None, "no place yet");
+    if let Some(note) = written {
+        red_rising.write_note("Hope", note);
+    }
+
+    red_rising.sync(&[&[first], later].concat());
+
+    let highlight = red_rising.highlight("Hope");
+    assert!(
+        highlight.anchor.is_some(),
+        "the second sync found the place"
+    );
+    assert_eq!(
+        red_rising.marked(&highlight.id, 0).as_deref(),
+        Some(ACROSS),
+        "the reader marks the highlight {highlight:?}"
+    );
+    assert_eq!(highlight.text, ACROSS);
+}
+
+#[test]
+fn a_highlight_that_a_later_sync_places_shows_in_the_reader() {
+    marks_the_words_of_the_epub(None, &[("Highlight", "2-2", "Break the chains.")]);
+}
+
+#[test]
+fn a_highlight_that_a_later_sync_places_beside_its_kept_note_shows_in_the_reader() {
+    let later = [("Highlight", "2-2", "Break the chains.")];
+    marks_the_words_of_the_epub(Some("Cassius."), &later);
+}
+
+#[test]
+fn a_highlight_that_a_later_sync_places_with_a_new_note_shows_in_the_reader() {
+    let later = [
+        ("Note", "11", "Cassius."),
+        ("Highlight", "2-2", "Break the chains."),
+    ];
+    marks_the_words_of_the_epub(None, &later);
 }

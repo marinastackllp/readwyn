@@ -427,6 +427,7 @@ fn updated_event(
     };
     let (chapter_index, chapter_progress) =
         AnchorPlace::chapter(place, current.chapter_index, current.chapter_progress);
+    let placed = capture.is_some();
     let capture = capture.unwrap_or(AnnotationCapture {
         context: current.context.clone(),
         anchor: current.anchor.clone(),
@@ -440,7 +441,9 @@ fn updated_event(
         } else {
             AnnotationKind::Highlight
         },
-        text: if new_words(current, device) {
+        // A clipping that the sync found in the EPUB has the text of the EPUB there, which
+        // can differ from the stored text in its spaces.
+        text: if new_words(current, device) || (from_clippings(device) && placed) {
             device.text.clone()
         } else {
             current.text.clone()
@@ -472,6 +475,10 @@ struct StoredCapture {
     id: String,
     position: String,
     capture: AnnotationCapture,
+    /// The text of the highlight as the library's EPUB has it at the anchor of `capture`,
+    /// for a highlight that the sync found by its text (`library_texts` of
+    /// [`BookPlanner::plan`]).
+    text: Option<String>,
 }
 
 /// The capture of a highlight whose update the sync does not apply: the user left the row
@@ -496,24 +503,27 @@ fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCaptu
         id: annotation.id.clone(),
         position: annotation.position.clone(),
         capture: capture.clone(),
+        // The plan gave a clipping with a capture the text of the EPUB.
+        text: from_clippings(annotation).then(|| annotation.text.clone()),
     })
 }
 
-/// A stored annotation as a record with a new capture from the device.
+/// A stored annotation as a record with a new capture from the device. It takes the text of
+/// the EPUB with the anchor: the reader marks a highlight only where the EPUB has its text.
 fn captured_event(
     book: BookId,
     current: &Annotation,
-    position: &str,
-    capture: AnnotationCapture,
+    stored: &StoredCapture,
     place: Option<&AnchorPlace>,
 ) -> Event {
+    let capture = stored.capture.clone();
     let (chapter_index, chapter_progress) =
         AnchorPlace::chapter(place, current.chapter_index, current.chapter_progress);
     Event::AnnotationSet {
         book,
         id: current.id.clone(),
         kind: current.kind,
-        text: current.text.clone(),
+        text: stored.text.as_ref().unwrap_or(&current.text).clone(),
         note: current.note.clone(),
         chapter_title: current
             .chapter_title
@@ -521,7 +531,7 @@ fn captured_event(
             .or_else(|| place.and_then(|p| p.title.clone())),
         chapter_index,
         chapter_progress,
-        position: position.to_owned(),
+        position: stored.position.clone(),
         created: current.created,
         modified: current.modified,
         source: current.source.clone(),
@@ -533,7 +543,8 @@ fn captured_event(
 }
 
 /// The records of the captures of stored highlights, each built from the highlight as the
-/// library has it now. A capture of a highlight that is gone is left out.
+/// library has it now. A capture of a highlight that is gone, or that has other words
+/// (whitespace ignored) than the capture, is left out.
 fn captured_events(
     host: &dyn Host,
     store: &Store,
@@ -549,12 +560,18 @@ fn captured_events(
                 e.insert(host.detail(store, capture.book)?)
             }
         };
-        if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id) {
+        let same_words = |a: &Annotation| {
+            let squeeze = ryn_device::squeeze;
+            let text = capture.text.as_deref();
+            text.is_none_or(|text| squeeze(text) == squeeze(&a.text))
+        };
+        if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id)
+            && same_words(current)
+        {
             events.push(captured_event(
                 capture.book,
                 current,
-                &capture.position,
-                capture.capture.clone(),
+                capture,
                 places.get(&(capture.book, capture.id.clone())),
             ));
         }
@@ -1181,6 +1198,7 @@ impl BookPlanner<'_> {
                         id: current.id.clone(),
                         position: device_by_id[id.as_str()].position.clone(),
                         capture: capture.clone(),
+                        text: library_texts.get(id).cloned(),
                     });
                 }
             }
