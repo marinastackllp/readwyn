@@ -39,7 +39,7 @@
 //! | `code [guest\|reading\|admin]` | A new pairing code, with the level Read by default. |
 //! | `status` | The state of the server: its addresses and its devices. |
 //! | `devices` | The paired devices, the requests to pair with their pairing numbers, and the access requests. |
-//! | `allow DEVICE [LEVEL]` | Allows a request to pair, with the level Read by default, or an access request, with the level that the device asks for. |
+//! | `allow DEVICE [LEVEL]` | Allows a request to pair, with the level Read by default, or an access request, with the level that the device asks for: another LEVEL changes nothing. |
 //! | `deny DEVICE` | Denies a request to pair or an access request. |
 //! | `level DEVICE LEVEL` | Changes the level of a device. |
 //! | `remove DEVICE` | Removes a device. |
@@ -218,15 +218,15 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             .map(String::as_str)
             .unwrap_or_else(|| fail(USAGE))
     };
-    let level_at = |i: usize| -> Level {
-        args.get(i).map_or(Level::Reading, |text| {
+    let level_or = |i: usize, default: Level| -> Level {
+        args.get(i).map_or(default, |text| {
             text.parse()
                 .unwrap_or_else(|_| fail(&format!("no level {text}: guest, reading, or admin")))
         })
     };
     match command {
         "code" => {
-            let code = server.new_pairing_code(level_at(0))?;
+            let code = server.new_pairing_code(level_or(0, Level::Reading))?;
             println!("{}", code.code);
             println!(
                 "The code gives the level {}. It works once, for 10 minutes.",
@@ -274,14 +274,24 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             // time `at`. The server refuses it if another request replaced it since.
             let macs = server.connected_macs()?;
             if let Some(request) = macs.access_requests.iter().find(|r| r.id == device) {
-                server.answer_access_request(device, allow, request.level, request.at)?;
+                let asked = request.level;
+                let typed = if allow { level_or(1, asked) } else { asked };
+                if typed != asked {
+                    fail(&format!(
+                        "the device asks for the level {}. To give it another level, run: \
+                         ryn-server level {device} {}",
+                        asked.as_str(),
+                        typed.as_str()
+                    ));
+                }
+                server.answer_access_request(device, allow, asked, request.at)?;
             } else if let Some(request) = macs.requests.iter().find(|r| r.id == device) {
-                server.answer_request(device, request.at, allow, level_at(1))?;
+                server.answer_request(device, request.at, allow, level_or(1, Level::Reading))?;
             } else {
                 return Err(ApiError::not_found("The request is no longer open."));
             }
         }
-        "level" => server.set_mac_level(arg(0), level_at(1))?,
+        "level" => server.set_mac_level(arg(0), level_or(1, Level::Reading))?,
         "remove" => server.remove_mac(arg(0))?,
         "listen" => {
             let address = match arg(0) {

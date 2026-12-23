@@ -7582,6 +7582,7 @@ dependencies = [
  "ryn-api",
  "ryn-client",
  "ryn-core",
+ "ryn-protocol",
  "ryn-server",
  "ryn-store",
  "ryn-text",
