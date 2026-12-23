@@ -1,5 +1,8 @@
 use super::*;
 
+/// The dot keeps it apart from each `dir` of a call: `upload_path` takes only letters and digits.
+const PARTS: &str = ".parts";
+
 impl Server {
     pub(super) fn retire_uploads_of(&self, mac: &str) -> Vec<PathBuf> {
         let uploads = self.uploads_of(mac);
@@ -285,17 +288,11 @@ impl Server {
         body: &mut dyn Read,
     ) -> ApiResult<PathBuf> {
         if !folder {
-            let path = self.put_file(root, name, dir, body)?;
-            if let Some(time) = modified.and_then(|ms| {
+            let modified = modified.and_then(|ms| {
                 std::time::UNIX_EPOCH
                     .checked_add(std::time::Duration::from_millis(ms.try_into().ok()?))
-            }) {
-                let _ = File::options()
-                    .write(true)
-                    .open(&path)
-                    .and_then(|file| file.set_modified(time));
-            }
-            return Ok(path);
+            });
+            return self.put_file(root, name, dir, modified, body);
         }
         let mut rest = [0u8; 1];
         if body
@@ -310,24 +307,35 @@ impl Server {
         Ok(path)
     }
 
+    /// After a broken connection, the client sends the file again, and the old call can end after the
+    /// repeat. A part never goes into `parent`: an import or a sync reads each file there.
     pub(super) fn put_file(
         &self,
         root: &Path,
         name: &str,
         dir: Option<&str>,
+        modified: Option<std::time::SystemTime>,
         body: &mut dyn Read,
     ) -> ApiResult<PathBuf> {
         let path = upload_path(root, name, dir)?;
         let parent = path
             .parent()
             .expect("`path` ends with a plain name under the folder `dir`");
-        fs::create_dir_all(parent).map_err(|e| ryn_api::fault::io_error(parent, &e))?;
-        let written = File::create(&path).and_then(|mut file| {
+        let parts = self.uploads.join(PARTS);
+        for folder in [parent, &parts] {
+            fs::create_dir_all(folder).map_err(|e| ryn_api::fault::io_error(folder, &e))?;
+        }
+        let part = parts.join(keys::random_hex(8));
+        let written = File::create_new(&part).and_then(|mut file| {
             std::io::copy(body, &mut file)?;
-            file.flush()
+            if let Some(modified) = modified {
+                let _ = file.set_modified(modified);
+            }
+            drop(file);
+            ryn_api::fs_retry::rename(&part, &path)
         });
         if let Err(error) = written {
-            let _ = fs::remove_file(&path);
+            let _ = fs::remove_file(&part);
             return Err(ryn_api::fault::io_error(&path, &error));
         }
         Ok(path)
