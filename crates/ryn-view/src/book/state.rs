@@ -467,8 +467,8 @@ impl BookState {
         });
     }
 
-    /// An Undo of a reader that goes, which a failure touched, waits under the toast that shows, if one does. `error`
-    /// is the error of its last try.
+    /// An Undo of a reader that goes, which a failure touched, waits under the toast that
+    /// shows, if one does. `error` is the error of its last try.
     pub fn keep_undo(&mut self, undo: UndoDelete, error: Option<String>) {
         let shown = self.pending_undos.pop_if(|last| last.message.is_some());
         self.pending_undos.push(PendingUndo {
