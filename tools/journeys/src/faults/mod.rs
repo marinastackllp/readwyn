@@ -1,4 +1,4 @@
-//! The kinds of fault (`docs/journeys.md`, "Faults"). The runner (`crate::guest`) owns the shared
+//! The kinds of fault. The runner (`crate::guest`) owns the shared
 //! parts of every fault run: the trigger (`after` a step, or `during` a step when a
 //! condition holds), the recovery (start, the main window, the steps of `recover`), and the
 //! checks. A kind gives only its [`Injector`].
@@ -182,9 +182,8 @@ pub fn validate_messages(kind: FaultKind, ids: &[&str]) -> Result<()> {
 }
 
 /// Waits until the app shows one of the messages `ids` of `locales/en/fault.ftl`, in any
-/// language, for at most `limit`: the proof that the user knows (`docs/storage.md`,
-/// "Faults of the computer", promise 3). The error names the alerts and the status lines
-/// that the app showed instead.
+/// language, for at most `limit`: the proof that the user knows of the fault. The error
+/// names the alerts and the status lines that the app showed instead.
 pub fn wait_for_message(
     desktop: &mut dyn Desktop,
     ids: &[String],

@@ -168,7 +168,7 @@ pub fn cut_script(target: &Target, cut: Cut) -> Result<String> {
     let Target::Server { ip, .. } = target else {
         return Err(
             "N on Linux cuts only the other computer: the desktop VM has no download \
-                    fault (docs/journeys.md, \"Faults\")"
+                    fault"
                 .to_owned(),
         );
     };

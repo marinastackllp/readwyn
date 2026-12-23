@@ -156,9 +156,8 @@ pub fn linux_locale(language: &str) -> Result<&'static str> {
 }
 
 /// Ok if the screen of `width` × `height` pixels with the bytes `rgb` draws something: a
-/// session of GNOME can show only black and the pointer after the start of its VM
-/// (`docs/platforms/vm-linux.md`, "Black captures of the desktop VM"). The app then draws
-/// no frame, and its tree does not change: the machine is wrong, not the app.
+/// session of GNOME can show only black and the pointer after the start of its VM. The app
+/// then draws no frame, and its tree does not change: the machine is wrong, not the app.
 #[cfg(target_os = "linux")]
 pub fn screen_draws(width: u32, height: u32, rgb: Vec<u8>) -> Result<()> {
     let image = image::RgbImage::from_raw(width, height, rgb)

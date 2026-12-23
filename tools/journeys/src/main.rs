@@ -1,4 +1,4 @@
-//! `ryn-journeys`: the journey tests of `docs/journeys.md`.
+//! `ryn-journeys`: the journey tests of the app that ships, in a desktop VM.
 //!
 //! - `ryn-journeys run linux|macos [ID...] [--fault NAME] [--repeat N] [--language L]`
 //!   runs on the build server: it builds the app that ships, takes a desktop VM, installs,
@@ -16,8 +16,7 @@
 //!   `locales/`, and prints its steps and faults.
 //!
 //! The exit status is 0 if each run passed, 1 if a run failed (the app is wrong), and 2 if
-//! a run did not run (the machine is wrong) and none failed (`docs/journeys.md`, "The three
-//! results").
+//! a run did not run (the machine is wrong) and none failed.
 
 mod batch;
 mod books;

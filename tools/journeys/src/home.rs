@@ -1,4 +1,4 @@
-//! The saved home of a released build (`old-data`, `docs/journeys.md`, "Old data").
+//! The saved home of a released build, for the journey `old-data`.
 //!
 //! The release step runs `home-seed` with `--save-home`: after the run, the guest saves the
 //! app folder as [`ARCHIVE`] and the facts of `readwyn-cli` as [`RECORD`]. A journey with a

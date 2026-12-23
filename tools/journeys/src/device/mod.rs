@@ -1,5 +1,4 @@
-//! The e-reader of a journey: piece A, the e-reader staging (`docs/journeys.md`, "The
-//! pieces of the next work"). The runner calls the
+//! The e-reader of a journey: piece A, the e-reader staging. The runner calls the
 //! functions below and nothing else of the e-reader.
 //!
 //! - The host role stages a new copy of the image of `Section::image` before each run of

@@ -604,9 +604,9 @@ fn lists_each_file(checks: &[Check]) -> bool {
         .any(|c| matches!(c, Check::DeviceSql { sql, .. } if sql == EACH_FILE))
 }
 
-/// The e-reader gets no extra files (`docs/devices/kobo.md`, "Safe writes", rule 1): the
-/// normal run and each fault run of a journey with an e-reader list each file of the
-/// volume, so an extra file outside the expected folders fails the run.
+/// The e-reader gets no extra files: the normal run and each fault run of a journey with an
+/// e-reader list each file of the volume, so an extra file outside the expected folders
+/// fails the run.
 #[test]
 fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
     for path in crate::journey_files().unwrap() {
