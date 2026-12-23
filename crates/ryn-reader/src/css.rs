@@ -919,6 +919,10 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     all_initial: Some(initial),
                     ..Declarations::default()
                 };
+                if matches!(value.as_str(), "unset" | "revert") {
+                    out.margin_left = Some(0.0);
+                    out.margin_right = Some(0.0);
+                }
                 if initial {
                     out.align = Some(TextAlignment::Start);
                     out.text_indent = Some(0.0);

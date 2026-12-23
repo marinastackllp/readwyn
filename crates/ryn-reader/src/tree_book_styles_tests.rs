@@ -1004,6 +1004,24 @@ fn all_inherit_gives_the_side_margins_of_the_parent() {
 }
 
 #[test]
+fn all_unset_and_revert_take_no_side_margins_of_the_parent() {
+    for value in ["unset", "revert"] {
+        let blocks = blocks(
+            &format!(
+                "blockquote {{ margin: 1em 2.5em }} #f div {{ all: {value}; display: block }}"
+            ),
+            "<div id=\"f\"><blockquote><div><p>Quoted</p></div></blockquote></div>",
+        );
+        let block = texts(&blocks)[0];
+        assert_eq!(
+            (block.margin_left, block.margin_right),
+            (2.5, 2.5),
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn a_quotation_has_a_right_margin() {
     let blocks = blocks("", "<blockquote><p>Quoted</p></blockquote>");
     let block = texts(&blocks)[0];
