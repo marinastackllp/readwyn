@@ -1,6 +1,6 @@
 # Readwyn brand assets
 
-`tools/make-brand` makes every file in this folder and `crates/ryn-ui/assets/icons/mark.svg`. Its module comment and `docs/ui/design-assets.md`, "The logo", give what it writes. Do not edit an asset by hand. To change an asset, change the program and run it again:
+`tools/make-brand` makes every file in this folder and `crates/ryn-ui/assets/icons/mark.svg`. Its module comment gives what it writes. Do not edit an asset by hand. To change an asset, change the program and run it again:
 
 ```bash
 cargo run --release -p ryn-make-brand
