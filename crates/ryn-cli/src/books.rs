@@ -759,8 +759,25 @@ pub(crate) fn shelf_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     put_on_shelf(ctx, false)
 }
 
+/// Not found if the library has no shelf by hand `wanted`, exactly as it is written: a shelf
+/// is there only while a book is on it. The backend takes an unknown name as a shelf without
+/// a book, so a command that names a shelf to change checks it first.
+fn check_shelf(ctx: &Ctx<'_>, library: &LibraryId, wanted: &str) -> CliResult<()> {
+    let shelves = ctx.api()?.facets(library)?.shelves;
+    if shelves.iter().any(|shelf| shelf.value == wanted) {
+        return Ok(());
+    }
+    let names: Vec<&str> = shelves.iter().map(|shelf| shelf.value.as_str()).collect();
+    Err(CliError::not_found(if names.is_empty() {
+        format!("no shelf {wanted}: the library has no shelf")
+    } else {
+        format!("no shelf {wanted}. The shelves: {}", names.join(", "))
+    }))
+}
+
 pub(crate) fn shelf_rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
+    check_shelf(ctx, &library.id, ctx.arg(0))?;
     ctx.api()?
         .rename_shelf(&library.id, ctx.arg(0), ctx.arg(1))?;
     Ok(Output::Json(
@@ -770,6 +787,7 @@ pub(crate) fn shelf_rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 
 pub(crate) fn shelf_delete(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
+    check_shelf(ctx, &library.id, ctx.arg(0))?;
     ctx.require_yes("deletion")?;
     ctx.api()?.remove_shelf(&library.id, ctx.arg(0))?;
     Ok(Output::Json(json!({ "deleted": ctx.arg(0) })))

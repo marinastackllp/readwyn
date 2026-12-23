@@ -733,3 +733,29 @@ fn a_skipped_file_stays_in_the_review_of_the_answer() {
     assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
     assert_eq!(answer["review"], json!([]));
 }
+
+/// The name of a shelf is exact: another case names no shelf.
+#[test]
+fn a_shelf_that_is_not_there_is_not_renamed_or_deleted() {
+    let home = Home::new();
+    let empty = home.run(&["shelf", "delete", "Classics", "--yes"]);
+    assert_eq!(empty.code, 3);
+    let id = home.add(&moby()).to_string();
+    home.run(&["shelf", "add", "Classics", &id]).json();
+    for args in [
+        &["shelf", "delete", "classics", "--yes"][..],
+        &["shelf", "rename", "Nope", "Old"],
+        &["shelf", "rename", "Nope", "Nope"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 3, "{args:?}: {}{}", run.stdout, run.stderr);
+        let error = run.error()["error"].clone();
+        assert_eq!(error["kind"], "not-found");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("Classics"), "{message}");
+    }
+    assert_eq!(
+        home.run(&["shelves"]).json()["shelves"],
+        json!([{ "name": "Classics", "books": 1 }])
+    );
+}
