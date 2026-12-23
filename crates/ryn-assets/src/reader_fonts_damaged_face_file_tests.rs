@@ -1,6 +1,3 @@
-//! A disk fault leaves other bytes at the name of a face file. The list leaves the font out,
-//! so the user adds its file again.
-
 use super::*;
 
 #[test]
