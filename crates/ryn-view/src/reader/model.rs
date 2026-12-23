@@ -495,8 +495,8 @@ pub mod remembered {
     use super::CountedChapter;
 
     /// The book (its library, ID, and chapter lengths) and the layout: its size and text
-    /// settings as bits, the font, whether the book hyphenates, and the count of the
-    /// changes of the fonts of the scripts.
+    /// settings as bits, the font, whether the book hyphenates, the count of the changes of
+    /// the fonts of the scripts, and whether the reading is private.
     #[derive(Debug, Clone, PartialEq)]
     pub struct Key {
         pub source: String,
@@ -506,6 +506,7 @@ pub mod remembered {
         pub family: &'static str,
         pub hyphenate: bool,
         pub fonts: u64,
+        pub private: bool,
     }
 
     const KEEP: usize = 8;
@@ -514,11 +515,18 @@ pub mod remembered {
         static COUNTS: RefCell<Vec<(Key, HashMap<u32, CountedChapter>)>> = const { RefCell::new(Vec::new()) };
     }
 
+    /// The counts of the layout `key`. A private reading also takes the counts of a normal
+    /// reading, but not the reverse: the counts of a normal reading go to the disk.
     pub fn get(key: &Key) -> HashMap<u32, CountedChapter> {
+        let normal = Key {
+            private: false,
+            ..key.clone()
+        };
         COUNTS.with(|c| {
-            c.borrow()
-                .iter()
-                .find(|(k, _)| k == key)
+            let c = c.borrow();
+            let find = |key: &Key| c.iter().find(|(k, _)| k == key);
+            find(key)
+                .or_else(|| find(&normal))
                 .map(|(_, counts)| counts.clone())
                 .unwrap_or_default()
         })
@@ -528,11 +536,23 @@ pub mod remembered {
     /// the layout that the reader used last for the book in this session. Its counts can
     /// still miss chapters while the reader counts.
     pub fn last(source: &str, book: u64) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+        last_where(|k| k.source == source && k.book == book)
+    }
+
+    /// [`last`] without the layouts of private readings.
+    pub fn last_normal(
+        source: &str,
+        book: u64,
+    ) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+        last_where(|k| k.source == source && k.book == book && !k.private)
+    }
+
+    fn last_where(fits: impl Fn(&Key) -> bool) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
         COUNTS.with(|c| {
             c.borrow()
                 .iter()
                 .rev()
-                .find(|(k, _)| k.source == source && k.book == book)
+                .find(|(k, _)| fits(k))
                 .map(|(k, counts)| (k.lengths.clone(), counts.clone()))
         })
     }

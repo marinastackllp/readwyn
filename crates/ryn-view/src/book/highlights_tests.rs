@@ -126,6 +126,7 @@ fn layout_key(lengths: &[u32], width: f32) -> remembered::Key {
         family: "Literata",
         hyphenate: false,
         fonts: 0,
+        private: false,
     }
 }
 

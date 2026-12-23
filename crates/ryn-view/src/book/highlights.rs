@@ -206,11 +206,12 @@ pub fn page_starts(lengths: &[u32], counted: &HashMap<u32, CountedChapter>) -> P
     }
 }
 
-/// The pages of the last layout of the reader for `book` of `library` in this session, to
-/// keep for a later session (`ReaderCalls::set_reader_page_starts`). `None` while a chapter
-/// of the layout is not counted, and if the reader did not show the book in this session.
+/// The pages of the last layout of a normal reading of `book` of `library` in this session,
+/// to keep for a later session (`ReaderCalls::set_reader_page_starts`). `None` while a
+/// chapter of the layout is not counted, and if the session has no normal reading of the
+/// book.
 pub fn session_page_starts(library: &LibraryId, book: BookId) -> Option<PageStarts> {
-    let (lengths, counted) = remembered::last(&library.0, book.0)?;
+    let (lengths, counted) = remembered::last_normal(&library.0, book.0)?;
     let starts = page_starts(&lengths, &counted);
     starts
         .chapters
