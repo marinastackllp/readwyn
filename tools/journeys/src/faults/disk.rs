@@ -9,7 +9,7 @@
 //! `inject` fills only the rest. On macOS the app is stopped (`SIGSTOP`) while the rest
 //! fills ([`super::Pause`]).
 //!
-//! - Linux: a 64 MB ext4 image (`mkfs.ext4 -m 0`: no blocks only for root), mounted with a
+//! - Linux: a 256 MB ext4 image (`mkfs.ext4 -m 0`: no blocks only for root), mounted with a
 //!   loop device, and its folders `data` and `cache` bound at the app folder and the cache
 //!   folder of the app. The fill file is at the root of the image, outside both folders.
 //! - macOS: a 256 MB APFS image, attached at the app folder in the container of the
@@ -31,7 +31,7 @@ const IMAGE: &str = "/var/tmp/ryn-journeys-disk.img";
 #[cfg(target_os = "linux")]
 const ROOT: &str = "/run/ryn-journeys-disk";
 #[cfg(target_os = "linux")]
-const MEGABYTES: u32 = 64;
+const MEGABYTES: u32 = 256;
 
 /// The image of the small disk on macOS.
 #[cfg(target_os = "macos")]
