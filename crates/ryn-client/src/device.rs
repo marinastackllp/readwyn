@@ -596,21 +596,8 @@ impl DeviceCopy {
         copy.copy_books(&annotated(false))?;
         copy.copy_books(&books.named(false))?;
         copy.placeholders(Path::new(""), &books)?;
-        // The card is a volume of its own beside the device, as on this Mac: the server
-        // finds it as the card of the Kobo by its calibre location code.
-        let card = device.as_ref().and_then(|device| device.card.clone());
-        if let Some(card) = card
-            && card.file_name().is_some()
-            && card.file_name() != mount.file_name()
-        {
-            let mut copied = DeviceCopy::empty(&card, &folder, backups, true, name_limit)?;
-            for relative in ryn_device::calibre::FILES {
-                copied.copy_file(relative)?;
-            }
-            copied.copy_books(&annotated(true))?;
-            copied.copy_books(&books.named(true))?;
-            copied.placeholders(Path::new(""), &books)?;
-            copy.card = Some(Box::new(copied));
+        if let Some(card) = device.as_ref().and_then(|device| device.card.as_deref()) {
+            copy.copy_card(card, &annotated(true), &books)?;
         }
         // The book files that the copy leaves out get their titles, and a stand-in if the
         // Kobo has not added them yet. The book list of the Kobo is read only then.
@@ -645,7 +632,25 @@ impl DeviceCopy {
         Ok(copy)
     }
 
-    /// An empty copy of the volume at `mount`, in a folder of its name in `folder`.
+    /// Copies the card of a Kobo at `card`, with the book files at `annotated` in full. The
+    /// card is a volume of its own beside the device, as on this Mac: the server finds it as
+    /// the card of the Kobo by its calibre location code.
+    fn copy_card(&mut self, card: &Path, annotated: &[String], books: &BookFiles) -> ApiResult<()> {
+        let mut copied =
+            DeviceCopy::empty(card, self.folder(), &self.backups, true, self.name_limit)?;
+        for relative in ryn_device::calibre::FILES {
+            copied.copy_file(relative)?;
+        }
+        copied.copy_books(annotated)?;
+        copied.copy_books(&books.named(true))?;
+        copied.placeholders(Path::new(""), books)?;
+        self.card = Some(Box::new(copied));
+        Ok(())
+    }
+
+    /// An empty copy of the volume at `mount`, in a folder of its name in `folder`. The root
+    /// of a drive of Windows (`E:\`) has no file name, and the two volumes of a Kobo can have
+    /// the same name: then the folder gets a name that `folder` does not have yet.
     fn empty(
         mount: &Path,
         folder: &Path,
@@ -653,11 +658,15 @@ impl DeviceCopy {
         on_card: bool,
         name_limit: usize,
     ) -> ApiResult<DeviceCopy> {
+        let taken = ryn_device::files::fat_names(folder);
         let volume = mount
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            // Not UI text: the name of a folder: the volume name of a Kobo.
-            .unwrap_or_else(|| "KOBOeReader".to_owned());
+            .into_iter()
+            // Not UI text: the names of folders: the volume name of a Kobo, and of its card.
+            .chain(["KOBOeReader", "KOBOCard"].map(str::to_owned))
+            .find(|name| !taken.contains(&ryn_device::files::fat_form(name)))
+            .unwrap_or_default();
         let root = folder.join(volume);
         // The folder of the volume, the folder of the copy, `Device copies`, the cache root
         // (a cache), and the folder of the caches of the user (`~/.cache`, which a new home
@@ -2274,6 +2283,10 @@ mod device_left_out_of_many_books_tests;
 #[cfg(test)]
 #[path = "device_left_out_rows_tests.rs"]
 mod device_left_out_rows_tests;
+
+#[cfg(test)]
+#[path = "device_copy_of_a_card_tests.rs"]
+mod device_copy_of_a_card_tests;
 
 #[cfg(test)]
 #[path = "device_read_faults_tests.rs"]
