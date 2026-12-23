@@ -10,8 +10,6 @@ name = "ryn-make-comics"
 path = "src/main.rs"
 
 [dependencies]
-# The root of the repository of the run, not of the build, and the clone of the private
-# repository.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 
