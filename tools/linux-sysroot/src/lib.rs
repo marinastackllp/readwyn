@@ -3,10 +3,9 @@
 //! The desktop app links the libraries of the Linux desktop that GPUI uses (xkbcommon,
 //! xcb, fontconfig, freetype). This Mac cross-compiles it (`tools/readwyn-linux`,
 //! `tools/make-linux-packages`), so it needs those libraries of Linux to link: the
-//! packages of Ubuntu 22.04 LTS, the oldest system that the packages support
-//! (`docs/platforms/linux.md`). The packages go to `.tools/linux-sysroot/<arch>/` (not in git).
-//! Nothing from them runs on this Mac: the linker reads the libraries, pkg-config reads
-//! their .pc files.
+//! packages of Ubuntu 22.04 LTS, the oldest system that the packages support. The
+//! packages go to `.tools/linux-sysroot/<arch>/` (not in git). Nothing from them runs on
+//! this Mac: the linker reads the libraries, pkg-config reads their .pc files.
 //!
 //! It also fetches the release of ONNX Runtime that the packages bundle for listening
 //! ([`onnxruntime_release`]), checks its SHA-256, and keeps the library and its licences
@@ -32,7 +31,7 @@ pub const SUITES: [&str; 3] = ["jammy", "jammy-updates", "jammy-security"];
 
 /// The libraries and their headers and pkg-config files, with what they link against.
 pub const PACKAGES: [&str; 34] = [
-    // ALSA: the audio output of listening (`cpal`, docs/reading/listening.md, "Linux").
+    // ALSA: the audio output of listening (`cpal`).
     "libasound2",
     "libasound2-dev",
     "libxkbcommon0",
@@ -275,8 +274,8 @@ pub fn fetch_with(
     Ok(target)
 }
 
-/// The release of ONNX Runtime that the Linux packages bundle for listening
-/// (`docs/reading/listening.md`, "Linux"): the version that `ort` 2.0.0-rc.15 takes.
+/// The release of ONNX Runtime that the Linux packages bundle for listening: the version
+/// that `ort` 2.0.0-rc.15 takes.
 pub const ONNXRUNTIME_VERSION: &str = "1.31.0";
 pub const ONNXRUNTIME_X64_SHA256: &str =
     "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57";
