@@ -1,7 +1,5 @@
 #![no_main]
 
-// A reference that parses must give back the same text.
-
 use libfuzzer_sys::fuzz_target;
 use ryn_store::BlobRef;
 
