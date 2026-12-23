@@ -22,7 +22,6 @@ fn hmtx_bytes(metrics: &[(u16, i16)]) -> Result<Vec<u8>> {
     dump(&table, "hmtx")
 }
 
-/// The hhea of `font` for `count` long metrics (`crate::finish` compacts them).
 fn hhea_bytes(font: &FontRef, count: usize) -> Result<Vec<u8>> {
     let mut hhea: write_fonts::tables::hhea::Hhea = font
         .hhea()
@@ -60,9 +59,6 @@ fn mappings(font: &FontRef) -> Result<Vec<(char, GlyphId)>> {
     Ok(out)
 }
 
-/// `data` with an empty hair space (U+200A) `em` wide: the glyph `uni200A` if the font has
-/// one (it keeps its outline, and gets the advance and a side bearing of 0), or a new
-/// empty glyph at the end. Every Unicode subtable maps U+200A to it.
 pub fn add_hair_space(data: &[u8], em: f64) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let mut names = glyph_names(&font)?;
@@ -138,7 +134,6 @@ pub fn add_hair_space(data: &[u8], em: f64) -> Result<Vec<u8>> {
     Ok(rebuild(&font, replace, &[]))
 }
 
-/// A version 2 `post` with the glyph names `names` and the header of the `post` of `font`.
 fn post_with_names(font: &FontRef, names: &[String]) -> Result<Vec<u8>> {
     let old = font
         .table_data(tag(b"post"))
@@ -148,8 +143,6 @@ fn post_with_names(font: &FontRef, names: &[String]) -> Result<Vec<u8>> {
     Ok(post)
 }
 
-/// Adds `delta` to each advance of `advances` that is not 0, except the advance of the
-/// glyph `skip`.
 pub fn track_advances(advances: &mut [(u16, i16)], delta: i32, skip: Option<usize>) {
     for (gid, m) in advances.iter_mut().enumerate() {
         if m.0 > 0 && Some(gid) != skip {
@@ -158,8 +151,6 @@ pub fn track_advances(advances: &mut [(u16, i16)], delta: i32, skip: Option<usiz
     }
 }
 
-/// `data` with the letter spacing `em` in the advance of each glyph that has one, except
-/// the hair space: as CSS letter-spacing adds it after each letter.
 pub fn track(data: &[u8], em: f64) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let upm = font
@@ -177,7 +168,6 @@ pub fn track(data: &[u8], em: f64) -> Result<Vec<u8>> {
     Ok(rebuild(&font, replace, &[]))
 }
 
-/// Slants `contours`: x moves by `skew` times y.
 pub fn slant(contours: &[outline::Points], skew: f64) -> Vec<outline::Points> {
     contours
         .iter()
@@ -185,13 +175,10 @@ pub fn slant(contours: &[outline::Points], skew: f64) -> Vec<outline::Points> {
         .collect()
 }
 
-/// The tables of TrueType hinting, which a slanted outline no longer fits.
 const HINTING: [&[u8; 4]; 6] = [b"fpgm", b"prep", b"cvt ", b"hdmx", b"LTSH", b"VDMX"];
 
-/// `data` slanted by `skew`, as a browser slants a face that has no italic: each glyph is
-/// decomposed into outlines (so a component is slanted once) and loses its
-/// instructions. The advances, and so the kerning, stay those of the upright face; the
-/// side bearings follow the slanted outline.
+/// Each glyph is decomposed, so that a component is slanted once. The advances stay those of the
+/// upright face, as in a browser.
 pub fn oblique(data: &[u8], skew: f64) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let shapes = outline::load(&font)?;
@@ -227,8 +214,7 @@ pub fn oblique(data: &[u8], skew: f64) -> Result<Vec<u8>> {
     Ok(rebuild(&font, replace, &drop))
 }
 
-/// `data` with the italic angle `angle` (degrees, negative to the right) in `post` and a
-/// caret of the same slant (rise 4, run 1) in `hhea`.
+/// `angle` is in degrees, negative to the right. The caret has the same slant.
 pub fn oblique_angle(data: &[u8], angle: f64) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let post = crate::sfnt::patch_post(&font, |_, p, t| Ok((angle, p, t)))?;

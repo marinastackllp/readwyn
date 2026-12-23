@@ -10,23 +10,15 @@ name = "ryn-make-fonts"
 path = "src/main.rs"
 
 [dependencies]
-# The root of the repository of the run, not of the build.
 ryn-test-rules.workspace = true
-# The names of the downloads of `scripts`: the SHA-256 of each face, in hex.
 ryn-hash.workspace = true
-# The font tables: read-fonts (as write_fonts::read) parses them, write-fonts writes them.
 write-fonts = { version = "0.55", features = ["read"] }
-# The normalized location of a variable font, and the outlines of the comparison.
 skrifa.workspace = true
-# The shaping of the comparison.
 rustybuzz.workspace = true
 ryn-parse.workspace = true
-# The fonts of the scripts (`scripts`): the scripts, and the characters that draw before the
-# font of a script is downloaded.
 ryn-text.workspace = true
-# The subsetter of fontations (klippa), as published on crates.io, for the small fonts of
-# `scripts`: it keeps GSUB, GPOS, and GDEF for the kept glyphs, so a subset of Tamil still
-# shapes. It brings its own copy of read-fonts and write-fonts.
+# The subsetter of fontations (klippa): it keeps GSUB, GPOS, and GDEF for the kept glyphs, so a
+# subset of Tamil still shapes. It brings its own copy of read-fonts and write-fonts.
 fontcull-klippa = "0.1.2"
 fontcull-write-fonts = { version = "0.44.3", features = ["read"] }
 

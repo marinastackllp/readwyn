@@ -1,6 +1,3 @@
-//! The names and the style bits of a face, so that the app selects it by family name,
-//! weight, and style.
-
 use write_fonts::from_obj::ToOwnedTable;
 use write_fonts::read::TableProvider;
 use write_fonts::tables::name::{Name, NameRecord};
@@ -21,7 +18,6 @@ pub fn weight_name(weight: u16) -> Result<&'static str> {
     })
 }
 
-/// The style name of a face: "Bold", "Italic", "SemiBold Italic".
 pub fn style_name(weight: u16, italic: bool) -> Result<String> {
     let name = weight_name(weight)?;
     Ok(match (italic, weight) {
@@ -31,8 +27,6 @@ pub fn style_name(weight: u16, italic: bool) -> Result<String> {
     })
 }
 
-/// The PostScript name and the file name (without `.ttf`) of a face:
-/// "LiterataDisplay-Medium".
 pub fn postscript_name(family: &str, weight: u16, italic: bool) -> Result<String> {
     Ok(format!(
         "{}-{}",
@@ -41,10 +35,8 @@ pub fn postscript_name(family: &str, weight: u16, italic: bool) -> Result<String
     ))
 }
 
-/// The names of a face, by name ID. The legacy family (ID 1) holds the four styles
-/// Regular, Italic, Bold, and Bold Italic; another weight is a legacy family of its own
-/// ("Geist Medium", style "Regular" or "Italic"). The typographic family (ID 16) is the
-/// family for every weight.
+/// The legacy family (ID 1) holds only Regular, Italic, Bold, and Bold Italic: another weight is a
+/// legacy family of its own. ID 16 is the family for every weight.
 pub fn names(family: &str, weight: u16, italic: bool) -> Result<Vec<(u16, String)>> {
     let style = style_name(weight, italic)?;
     let ribbi = weight == 400 || weight == 700;
@@ -73,16 +65,12 @@ pub fn names(family: &str, weight: u16, italic: bool) -> Result<Vec<(u16, String
     ])
 }
 
-/// The name IDs that a renamed face drops: its own names, the WWS names, the variations
-/// prefix, and every name of the font's own range (256 and up), which only the
-/// variation tables name.
+/// The own names of the face, the WWS names, the variations prefix, and the range of the font (256
+/// and up), which only the variation tables name.
 fn dropped(id: u16) -> bool {
     matches!(id, 1 | 2 | 3 | 4 | 6 | 16 | 17 | 21 | 22 | 25) || id >= 256
 }
 
-/// `data` renamed to the face `family` at `weight` and `italic`: the names, the weight
-/// class and the style bits of `OS/2`, the style of `head`, and (upright) an italic angle
-/// of 0.
 pub fn rename(data: &[u8], family: &str, weight: u16, italic: bool) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let name = font.name().map_err(|e| err(format!("name: {e}")))?;

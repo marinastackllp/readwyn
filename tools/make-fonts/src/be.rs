@@ -34,7 +34,7 @@ pub fn set_u32(data: &mut [u8], offset: usize, value: u32) -> Result<()> {
         .ok_or_else(|| err(format!("write past the end of a table at {offset}")))
 }
 
-/// Rounds half up, as the font tools round coordinates: 0.5 to 1, -0.5 to 0.
+/// Rounds half up, as the font tools do: 0.5 to 1, -0.5 to 0.
 pub fn ot_round(v: f64) -> i32 {
     (v + 0.5).floor() as i32
 }

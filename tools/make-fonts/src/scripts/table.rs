@@ -1,11 +1,7 @@
-//! The text of `crates/ryn-assets/src/script_fonts_table.rs`: one `FontFile` for each face
-//! that the app downloads.
-
 use std::fmt::Write;
 
 use ryn_text::Script;
 
-/// One face of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub script: Script,
@@ -20,7 +16,6 @@ const HEADER: &str = "\
 //! `ryn-make-fonts scripts publish` writes this file: do not edit it by hand.
 ";
 
-/// The Rust source of the table of `entries`, formatted as `cargo fmt` formats it.
 pub fn render(entries: &[Entry]) -> String {
     let mut out = String::from(HEADER);
     out.push('\n');
@@ -30,11 +25,9 @@ pub fn render(entries: &[Entry]) -> String {
         return out;
     }
     out.push_str("use ryn_api::Script;\n\nuse crate::script_fonts::FontFile;\n\n");
-    // The scan of the UI text (`crates/ryn-text/tests/ui_text.rs`) skips a marked table.
     out.push_str("// Not UI text: the files and the font families of a table of data.\n");
     out.push_str("pub(crate) const FILES: &[FontFile] = &[\n");
     for e in entries {
-        // Writing to a String cannot fail.
         let _ = write!(
             out,
             "    FontFile {{\n        script: Script::{:?},\n        name: {:?},\n        family: {:?},\n        serif: {},\n        size: {},\n        sha256: {:?},\n    }},\n",
