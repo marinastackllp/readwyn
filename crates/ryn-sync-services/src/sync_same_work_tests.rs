@@ -1,6 +1,5 @@
 //! A book without an identifier of the service links to the edition that a shelf of the
-//! account already has, if the ISBN search finds another edition of the same work
-//! (`docs/library/sync-services.md`, "The work of a book").
+//! account already has, if the ISBN search finds another edition of the same work.
 
 use super::*;
 use std::sync::Mutex;
@@ -195,7 +194,7 @@ fn the_work_of_a_shelved_edition_that_the_shelves_do_not_name_is_asked_once() {
 #[test]
 fn without_the_work_on_a_shelf_the_book_links_to_the_edition_of_the_isbn_search() {
     // The API lists the editions of a work only with an extra permission
-    // (`docs/library/sync-services.md`, "Facts of the Goodreads API"): the edition of the ISBN
+    // (`docs/information/conversion.md`, "Decisions of the owner"): the edition of the ISBN
     // search stays.
     let fake = FakeService::new(Some("200"), &[("200", "7")]);
     let remote = [on_a_shelf("300", Some("9"))];

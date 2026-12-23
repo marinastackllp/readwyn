@@ -26,9 +26,8 @@ use ryn_secrets::SecretStore;
 /// The error of the app for a failure of the sync service named `service` (the name that the
 /// app gives it, for example "Goodreads"): what to do, in [`sync_words`]. A fault of the
 /// network gives the message of the fault (`ryn_host::network::net_fault`), never the words of
-/// the HTTP client. The text of [`SyncError`] is for developers (`docs/ui/text.md`, "The
-/// messages of the backend"), and the text of a hostile service would read as words of the app
-/// (`docs/security.md`, "Outbound connections"), so no message takes it.
+/// the HTTP client. The text of [`SyncError`] is for developers, and the text of a
+/// hostile service would read as words of the app, so no message takes it.
 pub(crate) fn sync_error(service: &str) -> impl Fn(SyncError) -> ApiError + '_ {
     move |error| {
         if let Some(fault) = error.net_fault() {
@@ -55,8 +54,7 @@ pub(crate) fn sync_error(service: &str) -> impl Fn(SyncError) -> ApiError + '_ {
 pub(crate) fn sync_words(service: &str, error: &SyncError) -> String {
     match error {
         SyncError::Net { fault, .. } => ryn_host::network::net_fault(*fault).message(),
-        // The service has no developer key: Settings › Reading services takes one
-        // (`docs/features.md`, "Goodreads").
+        // The service has no developer key: Settings › Reading services takes one.
         SyncError::NotConfigured(_) => text!("core-service-needs-key", service = service),
         SyncError::NotConnected => text!("core-connect-account-first", service = service),
         SyncError::Network(_) => text!("core-service-unreachable", service = service),
@@ -106,14 +104,13 @@ pub(crate) fn secret_key(service: &dyn SyncService) -> String {
     format!("{}.credentials", service.id())
 }
 
-/// The Keychain key that holds the developer key that the user saved for a service
-/// (`docs/storage.md`).
+/// The Keychain key that holds the developer key that the user saved for a service.
 pub(crate) fn developer_key_secret(service: &dyn SyncService) -> String {
     format!("{}.developer-key", service.id())
 }
 
 /// The longest developer key and secret that the app takes, in bytes each. A key of
-/// Goodreads has 20 to 40 characters; the key goes into each request (`docs/security.md`).
+/// Goodreads has 20 to 40 characters; the key goes into each request.
 pub(crate) const MAX_DEVELOPER_KEY: usize = 1024;
 
 /// The service-independent view of a book's reading data.
@@ -134,10 +131,10 @@ pub(crate) fn book_state(state: &ReadingState) -> BookState {
 }
 
 /// The reading data of a book as a service gets it. A service keeps a start and a finish
-/// as a date: the day of the reader in the time zone of this computer, as Stats counts it
-/// (`docs/reading/stats.md`, "Days"), at midnight UTC: a finish at 09:00 on 1 January in
-/// Sydney is the date read 1 January. The sync compares days. A time at exactly midnight UTC
-/// is already a date and keeps its UTC date.
+/// as a date: the day of the reader in the time zone of this computer, as Stats counts it,
+/// at midnight UTC: a finish at 09:00 on 1 January in Sydney is the date read 1 January. The
+/// sync compares days. A time at exactly midnight UTC is already a date and keeps its UTC
+/// date.
 pub(crate) fn service_state(state: &ReadingState, zone: &dyn Zone) -> BookState {
     let day = |at: Timestamp| Timestamp(read_day(zone, at).days_from_epoch() * 86_400_000);
     let mut local = book_state(state);
@@ -198,8 +195,7 @@ pub(crate) struct Candidate {
     pub local: BookState,
     pub changed_at: Option<Timestamp>,
     pub last_synced: Option<Timestamp>,
-    /// The value of each field that the last sync sent or took (`docs/library/sync-services.md`,
-    /// "The base").
+    /// The value of each field that the last sync sent or took.
     pub base: Option<ServiceBase>,
     /// The last progress that the app sent to the service.
     pub progress_sent: Option<ServiceProgressSent>,
@@ -460,7 +456,7 @@ pub(crate) fn plan_books<'a>(
         // The stored identifier of the service is the remote book. It comes from the
         // calibre importer, an edit by the user, a metadata fetch, or an earlier sync.
         // "Add books" keeps no identifier of a reading service from a book file, because
-        // a file can name any remote book (`docs/security.md`).
+        // a file can name any remote book.
         let mut remote_id = candidate.remote_id.clone();
         let mut new_identifier = false;
         if remote_id.is_none()
@@ -503,7 +499,7 @@ pub(crate) fn plan_books<'a>(
         let remote_book = by_id.get(id.as_str()).copied();
         // A book that was on the service at its last sync and is on no shelf there now
         // left the service: the review offers to add it back or to clear it here, each
-        // without a tick (`docs/library/sync-services.md`, "Both directions").
+        // without a tick.
         let removed = remote_book.is_none()
             && !new_identifier
             && (candidate.last_synced.is_some() || candidate.base.is_some());
@@ -696,10 +692,9 @@ pub(crate) fn accepted(
 /// Sends the ticked changes. Of a book whose change `chosen` names, each ticked change that
 /// is still the same goes, with its link; a ticked change that differs changed after the
 /// review and goes into `report.left_out`. A change that `chosen` does not tick stays out,
-/// and its book counts in `report.unticked`. Each book keeps a base for its next sync
-/// (`docs/library/sync-services.md`, "The base"): a change that stayed out shows again. A book
-/// without a change syncs: it gets its identifier and its time of sync. It holds no
-/// library lock.
+/// and its book counts in `report.unticked`. Each book keeps a base for its next sync:
+/// a change that stayed out shows again. A book without a change syncs: it gets its
+/// identifier and its time of sync. It holds no library lock.
 pub(crate) fn exchange(
     service: &Arc<dyn SyncService>,
     credentials: &Credentials,
@@ -756,7 +751,7 @@ pub(crate) fn exchange(
         .into_iter()
         .any(|(direction, _)| {
             // A field that went in the other direction is no change left: both tabs show
-            // it (`docs/library/sync-services.md`, "Both directions").
+            // it.
             let ticked_fields: Vec<ServiceField> = ticked
                 .map(|t| {
                     let mut all = t.fields(ServiceDirection::ToService);
@@ -893,8 +888,7 @@ pub(crate) fn exchange(
 }
 
 /// Plans the books and sends every change that the review ticks at the start: the
-/// direction that the plan picked (`docs/library/sync-services.md`, "Both directions"). For
-/// the unit tests of the plan and the push.
+/// direction that the plan picked. For the unit tests of the plan and the push.
 #[cfg(test)]
 pub(crate) fn exchange_all(
     service: &Arc<dyn SyncService>,
@@ -929,7 +923,7 @@ pub(crate) fn exchange_all(
     outcomes
 }
 
-/// The record of the base of `book` on `service` (`docs/library/sync-services.md`, "The base").
+/// The record of the base of `book` on `service`.
 /// `remote_id` is the book of the service that the base is of.
 pub(crate) fn base_event(
     book: BookId,
@@ -1043,8 +1037,7 @@ pub(crate) fn pull_events(
         }
     }
     // A remote shelf name that is not a valid shelf here is skipped. The shelves are looked
-    // up in sets, so the time grows with the count of the shelves, not with its square
-    // (`docs/security.md`).
+    // up in sets, so the time grows with the count of the shelves, not with its square.
     let on: HashSet<&str> = state.shelves.iter().map(String::as_str).collect();
     let pulled_shelves: HashSet<&str> = pulled.shelves.iter().map(String::as_str).collect();
     let mut change = |shelf: &str, put_on: bool| {

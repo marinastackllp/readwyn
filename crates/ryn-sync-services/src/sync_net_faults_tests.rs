@@ -1,5 +1,5 @@
 //! The errors of a reading service under a fault of the network, and the finish of a
-//! connection that two copies of the app run (`docs/storage.md`, "Faults of the network").
+//! connection that two copies of the app run.
 
 use super::*;
 use parking_lot::Mutex;

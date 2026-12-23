@@ -299,7 +299,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &RemoteBook) -> Option<Servi
     if export.review.is_some() && !same_text {
         after.review = export.review.clone();
         // A review of which the library has only the start: a sync gives only the first
-        // 300 characters of a review (`docs/library/sync-services.md`, "Review texts").
+        // 300 characters of a review.
         let start = same_review_on_service(export.review.as_deref(), before.review.as_deref());
         if before.review.is_some() && !start {
             unticked.push(ServiceField::Review);
@@ -368,8 +368,7 @@ fn links(fields: &[ServiceField]) -> Vec<ServiceLink> {
 /// `state`. A book without the Goodreads ID gets the ID of the row. A book with a base of
 /// the sync keeps the values of the export as the values of Goodreads in its base: the
 /// export is what Goodreads has, so the next sync sends none of them back: Goodreads would
-/// date a review that the sync sends with the day of the sync (`docs/library/sync-services.md`,
-/// "The base").
+/// date a review that the sync sends with the day of the sync.
 pub(crate) fn import_events(
     found: &Found,
     fields: &[ServiceField],

@@ -1,6 +1,5 @@
 //! A book whose ISBN search meets a fault of the network is left out of the review with the
-//! message of the fault, never with the text of the error (`docs/storage.md`, "Faults of
-//! the computer").
+//! message of the fault, never with the text of the error.
 
 use super::*;
 

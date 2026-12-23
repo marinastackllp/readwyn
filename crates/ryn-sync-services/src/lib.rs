@@ -2,8 +2,9 @@
 //! the accounts in the secret store, the copies of the shelves, and the import of a Goodreads
 //! export (`ryn-sync` is the protocol of the services and stores nothing).
 //!
-//! The rules are in `docs/library/sync-services.md`. This crate joins `ryn-sync` to the
-//! libraries and to the secret store. `ryn-core` gives it the state of the services through
+//! `docs/information/conversion.md`, "Goodreads and other reading services", gives the rules
+//! for the keys and the decisions of the owner. This crate joins `ryn-sync` to the libraries
+//! and to the secret store. `ryn-core` gives it the state of the services through
 //! [`SyncHost`] (`crates/ryn-core/src/hosts/sync.rs`).
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
