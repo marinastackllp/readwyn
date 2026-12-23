@@ -185,10 +185,6 @@ pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     .flatten()
 }
 
-pub(crate) fn size_from_reader(reader: &mut dyn Read) -> Option<(u32, u32)> {
-    read_size(reader).ok().flatten()
-}
-
 pub(crate) fn read_size(reader: &mut dyn Read) -> std::io::Result<Option<(u32, u32)>> {
     let mut buf = Vec::new();
     let mut want = 64;

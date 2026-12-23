@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::Format;
 use sevenz_rust2::{BlockDecoder, Password};
 
-use super::image::{image_size, read_size, size_from_reader};
+use super::image::{image_size, read_size};
 use super::info::parse_comic_info;
 use super::order::{
     choose_comic_info, comic_info_before, is_comic_info_name, is_page_name, natural_order,
@@ -501,14 +501,22 @@ fn list_zip<R: Read + Seek>(
 }
 
 fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
+    let file = File::open(path)?;
+    let file_len = file.metadata()?.len();
+    let listing = list_tar(BufReader::new(file), file_len, probe, limits)?;
+    Ok((Archive::Tar(BufReader::new(File::open(path)?)), listing))
+}
+
+fn list_tar<R: Read + Seek>(
+    source: R,
+    file_len: u64,
+    probe: Probe,
+    limits: &Limits,
+) -> Result<Listing, FormatError> {
     let mut listing = Listing::default();
     let mut best_info: Option<(String, Vec<u8>)> = None;
-    let file_len;
     {
-        let file = File::open(path)?;
-        file_len = file.metadata()?.len();
-        let file = BufReader::new(file);
-        let mut archive = tar::Archive::new(file);
+        let mut archive = tar::Archive::new(source);
         // Raw entries: the `tar` crate would read a long name of any length into memory.
         let entries = archive
             .entries_with_seek()
@@ -524,6 +532,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
                 // is cut: keep the entries before it.
                 // Not UI text: an error of the reader of the file format, for developers.
                 Err(e) if first => return Err(read_failed("the TAR archive does not open", e)),
+                Err(e) if e.raw_os_error().is_some() => return Err(FormatError::Io(e)),
                 Err(_) => break,
             };
             first = false;
@@ -534,7 +543,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
             }
             let kind = entry.header().entry_type();
             if kind.is_gnu_longname() || kind.is_pax_local_extensions() {
-                long_name = extension_name(&mut entry, len);
+                long_name = extension_name(&mut entry, len)?;
                 continue;
             }
             if kind.is_gnu_longlink() || kind.is_pax_global_extensions() {
@@ -551,7 +560,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
             };
             if is_page_name(&name) {
                 let size = match probe {
-                    Probe::Sizes => size_from_reader(&mut entry),
+                    Probe::Sizes => unless_damaged(read_size(&mut entry))?.flatten(),
                     Probe::List => None,
                 };
                 listing.pages.push(Found {
@@ -566,11 +575,8 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
                     .is_none_or(|(best, _)| comic_info_before(&name, best))
             {
                 let mut bytes = Vec::new();
-                if (&mut entry)
-                    .take(INFO_LIMIT)
-                    .read_to_end(&mut bytes)
-                    .is_ok()
-                {
+                let read = (&mut entry).take(INFO_LIMIT).read_to_end(&mut bytes);
+                if unless_damaged(read)?.is_some() {
                     best_info = Some((name, bytes));
                 }
             }
@@ -583,32 +589,38 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
         .fold(0, u64::saturating_add);
     check_limits(&listing.pages, total, file_len, limits)?;
     listing.info = best_info;
-    Ok((Archive::Tar(BufReader::new(File::open(path)?)), listing))
+    Ok(listing)
 }
 
-fn extension_name<R: Read>(entry: &mut tar::Entry<'_, R>, len: u64) -> Option<Vec<u8>> {
+fn extension_name<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    len: u64,
+) -> Result<Option<Vec<u8>>, FormatError> {
     if len > MAX_TAR_NAME_BYTES {
-        return None;
+        return Ok(None);
     }
     if entry.header().entry_type().is_pax_local_extensions() {
         // Not UI text: a key of a PAX record of the TAR format.
-        return entry
-            .pax_extensions()
-            .ok()??
+        return Ok(unless_damaged(entry.pax_extensions())?
+            .flatten()
+            .into_iter()
+            .flatten()
             .flatten()
             .find(|record| matches!(record.key(), Ok("path")))
-            .map(|record| record.value_bytes().to_vec());
+            .map(|record| record.value_bytes().to_vec()));
     }
     let mut name = Vec::new();
-    entry
+    let read = entry
         .by_ref()
         .take(MAX_TAR_NAME_BYTES)
-        .read_to_end(&mut name)
-        .ok()?;
+        .read_to_end(&mut name);
+    if unless_damaged(read)?.is_none() {
+        return Ok(None);
+    }
     while name.last() == Some(&0) {
         name.pop();
     }
-    Some(name)
+    Ok(Some(name))
 }
 
 fn open_7z(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {

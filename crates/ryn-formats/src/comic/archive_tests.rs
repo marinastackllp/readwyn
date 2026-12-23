@@ -272,3 +272,53 @@ fn a_disk_error_in_the_scan_of_a_cbz_is_an_error_and_not_a_corrupt_page() {
         }
     }
 }
+
+#[test]
+fn a_disk_error_in_the_scan_or_the_copy_of_a_cbt_does_not_end_the_archive() {
+    use super::super::damaged_archives_tests::{blocks, long_name_header, tar_of};
+    let long = format!("{}/02.jpg", "folder".repeat(30));
+    let head = tar_of(&[("01.jpg", small_page(41))]);
+    let mut bytes = head[..512 + 3_072].to_vec();
+    let long_header = bytes.len() as u64;
+    bytes.extend(long_name_header(long.len() as u64));
+    bytes.extend(blocks(long.clone().into_bytes()));
+    let second = bytes.len() as u64;
+    bytes.extend(tar_of(&[
+        ("short.jpg", small_page(42)),
+        ("ComicInfo.xml", info_of("Zoo")),
+        ("03.jpg", small_page(43)),
+    ]));
+    let info = second + 512 + 3_072;
+    let third = info + 1_024;
+    let list = |range: std::ops::Range<u64>, faults: usize, probe: Probe| {
+        let source = FailingRange {
+            bytes: std::io::Cursor::new(bytes.clone()),
+            range,
+            faults: Arc::new(faults.into()),
+        };
+        list_tar(source, bytes.len() as u64, probe, &Limits::DEFAULT)
+    };
+    let listing = list(0..0, 0, Probe::Sizes).unwrap();
+    let names: Vec<&str> = listing.pages.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["01.jpg", long.as_str(), "03.jpg"]);
+    assert!(listing.pages.iter().all(|p| p.size.is_some()) && listing.info.is_some());
+    for (what, at, in_a_copy) in [
+        ("the header of the long name", long_header, true),
+        ("the long name", long_header + 512, true),
+        ("the header of page 2", second, true),
+        ("page 2", second + 512, false),
+        ("the header of ComicInfo.xml", info, true),
+        ("ComicInfo.xml", info + 512, true),
+        ("the header of page 3", third, true),
+        ("page 3", third + 512, false),
+    ] {
+        for faults in [1, usize::MAX] {
+            let result = list(at..at + 512, faults, Probe::Sizes);
+            assert!(is_disk_error(&result), "{what}, {faults}: {result:?}");
+            if in_a_copy {
+                let result = list(at..at + 512, faults, Probe::List);
+                assert!(is_disk_error(&result), "{what}, {faults}: {result:?}");
+            }
+        }
+    }
+}
