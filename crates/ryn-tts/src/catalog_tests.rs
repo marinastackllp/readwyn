@@ -95,7 +95,7 @@ fn the_voices_of_a_language_list_natural_first() {
 fn the_natural_download_adds_five_languages() {
     let natural = pack("natural").expect("natural");
     assert_eq!(natural.languages, ["en", "es", "fr", "pt", "it"]);
-    // The languages that passed the pronunciation check (docs/reading/listening-checks.md).
+    // The languages that passed the pronunciation check.
     let mut all = languages();
     all.sort();
     assert_eq!(
@@ -138,7 +138,7 @@ fn the_pocket_download_adds_german() {
         assert!(german.files.iter().any(|f| f.name == name), "{name}");
     }
     let voices = voices_for("de");
-    // The voices that passed the pronunciation check (docs/reading/listening-checks.md).
+    // The voices that passed the pronunciation check.
     assert!((2..=5).contains(&voices.len()));
     assert!(voices.iter().all(|v| v.pack == "natural-de"));
     assert!(!german.credits.is_empty());
@@ -292,10 +292,10 @@ fn the_site_serves_each_file_of_the_espeak_data_as_the_catalog_pins_it() {
     }
 }
 
-/// The app binary embeds no pronunciation data (`docs/reading/listening.md`, "Downloads"): a pack
-/// that phonemizes English downloads it. Kokoro English reads the lexicons and the tagger
-/// of misaki-rs, and the English dictionary of piper-plus-g2p for a word outside them. A
-/// Piper voice reads the English dictionary where espeak-ng is not found.
+/// The app binary embeds no pronunciation data: a pack that phonemizes English downloads
+/// it. Kokoro English reads the lexicons and the tagger of misaki-rs, and the English
+/// dictionary of piper-plus-g2p for a word outside them. A Piper voice reads the English
+/// dictionary where espeak-ng is not found.
 #[test]
 fn a_download_that_phonemizes_english_takes_the_pronunciation_data() {
     let names = |id: &str| -> Vec<&'static str> {

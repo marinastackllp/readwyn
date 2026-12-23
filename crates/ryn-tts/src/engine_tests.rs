@@ -132,7 +132,7 @@ fn the_chinese_voice_speaks_through_espeak_ng_with_the_data_of_its_pack() {
 
 /// Every pack of the catalog that `RYN_TTS_PACKS` holds loads and speaks its sample: with
 /// the ONNX Runtime of `tools/ort-build` (`ORT_LIB_LOCATION`), this shows that the build has
-/// every operator of the voices (`docs/build-and-test.md`, "ONNX Runtime").
+/// every operator of the voices.
 #[test]
 #[ignore = "on request, the speech checks: needs the packs of the real voices in RYN_TTS_PACKS"]
 fn every_downloaded_pack_speaks_its_sample() {

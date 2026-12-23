@@ -1,5 +1,4 @@
-//! Create audiobook: every sentence of a book in one voice, kept on this computer
-//! (`docs/reading/listening.md`, "Create audiobook").
+//! Create audiobook: every sentence of a book in one voice, kept on this computer.
 //!
 //! - The folder holds one Ogg Opus file for each sentence, by its key, and
 //!   `audiobook.json` ([`Manifest`]). The manifest is written last: a folder without it
@@ -29,8 +28,7 @@ use crate::text::audio_key;
 pub const MANIFEST: &str = "audiobook.json";
 
 /// The manifest of a complete audiobook: the voice and the revision of the voice that spoke
-/// it. The run writes it last, so a folder with a manifest holds a complete audiobook
-/// (`docs/storage.md`, "Voices").
+/// it. The run writes it last, so a folder with a manifest holds a complete audiobook.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub voice: String,

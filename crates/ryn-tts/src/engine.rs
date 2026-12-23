@@ -1,4 +1,4 @@
-//! The engines: Kokoro and Piper on ONNX Runtime (`docs/reading/listening.md`, "Voices and engines").
+//! The engines: Kokoro and Piper on ONNX Runtime.
 //!
 //! - Every session runs on the CPU: `AutoDevicePolicy::PreferCPU`. The default policy of
 //!   `ort` adds CoreML on macOS, and CoreML crashes on the Piper models.
@@ -38,8 +38,7 @@ pub trait Synth: Send {
     fn speak(&mut self, text: &str) -> Result<Vec<f32>, TtsError>;
 
     /// The text that the phonemizer or the model reads for `text`: `text` after the
-    /// steps of the text before the voice (`docs/reading/listening.md`, "Text to
-    /// sounds"). The check of a book shows it (`docs/reading/listening-checks.md`).
+    /// steps of the text before the voice. `tts-check book` shows it.
     fn input(&self, text: &str) -> String {
         text.to_owned()
     }
@@ -50,8 +49,7 @@ fn engine_error(e: impl std::fmt::Display) -> TtsError {
 }
 
 /// Where Linux finds the ONNX Runtime library: the knob `READWYN_ONNXRUNTIME`
-/// ([`ryn_knobs::ONNXRUNTIME`]), else `../lib/readwyn/libonnxruntime.so` from the program
-/// (`docs/platforms/linux.md`).
+/// ([`ryn_knobs::ONNXRUNTIME`]), else `../lib/readwyn/libonnxruntime.so` from the program.
 #[cfg(target_os = "linux")]
 fn runtime_library() -> PathBuf {
     if let Some(path) = ryn_knobs::ONNXRUNTIME.var_os() {
@@ -63,9 +61,8 @@ fn runtime_library() -> PathBuf {
 }
 
 /// Where Windows finds the ONNX Runtime library: `onnxruntime.dll` beside `readwyn.exe`, by
-/// its full path, else the knob `READWYN_ONNXRUNTIME` (`docs/platforms/windows.md`, "The
-/// platform services"). Windows 11 has an older `onnxruntime.dll` in `System32`: a load by
-/// its bare name can take that copy.
+/// its full path, else the knob `READWYN_ONNXRUNTIME`. Windows 11 has an older
+/// `onnxruntime.dll` in `System32`: a load by its bare name can take that copy.
 #[cfg(windows)]
 fn runtime_library() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -140,7 +137,7 @@ pub(crate) fn session(path: &Path) -> Result<Shared, TtsError> {
 /// Loads the model `path` with the options of a session of listening and writes the model to
 /// `out` as ONNX Runtime optimized it, or, if `optimize` is false, as ONNX Runtime read it,
 /// with the type of each value: the operators and the types that the build of ONNX Runtime
-/// needs (`tools/ort-build`, `docs/build-and-test.md`, "ONNX Runtime").
+/// needs (`tools/ort-build`).
 pub fn save_model(path: &Path, out: &Path, optimize: bool) -> Result<(), TtsError> {
     let env = environment()?;
     let level = if optimize {

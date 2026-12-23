@@ -1,6 +1,6 @@
 //! Reads a book aloud with a neural voice that runs on this computer, with no network.
 //!
-//! `docs/reading/listening.md` gives the rules. The parts:
+//! `docs/information/listening.md` gives the rules. The parts:
 //!
 //! - [`catalog`]: the curated voices and their downloads.
 //! - [`text`]: the sentences of a chapter, with their places in the canonical text.

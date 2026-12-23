@@ -1,6 +1,6 @@
 //! The sentences of a chapter split a sentence longer than `MAX_CHARS` in a loop, so a
 //! paragraph of millions of characters without a sentence end does not overflow the stack
-//! of the narrator thread (`docs/security.md`).
+//! of the narrator thread.
 //!
 //! A stack overflow aborts the whole test binary, so the call runs in a child process: the
 //! same test binary, with an environment variable that turns the child test on. The parent

@@ -1,5 +1,5 @@
 //! Where the audio of a sentence is kept: the audio cache of this computer, with a size
-//! limit, and the folder of an audiobook, without one (`docs/storage.md`, "Voices").
+//! limit, and the folder of an audiobook, without one.
 //!
 //! A file is the Ogg Opus file of one sentence ([`crate::audio::encode`]), named by its
 //! key ([`crate::text::audio_key`]): `<first two hex digits>/<key>.opus`.

@@ -5,7 +5,7 @@
 //! its render tree ([`chapter_sentences`]), so the same text gives the same sentences,
 //! and the same sentence has the same key in the audio cache ([`audio_key`]).
 //!
-//! The rules (`docs/reading/listening.md`, "Listening in the reader"):
+//! The rules:
 //!
 //! - Each text block is a paragraph: a heading, a paragraph, a list item, a caption, or a
 //!   cell of a table, in document order. A line break is a space.
@@ -70,12 +70,11 @@ pub struct Sentence {
     /// True for the last sentence of a paragraph: a pause follows it.
     pub ends_paragraph: bool,
     /// The formulas of the sentence, in order: the text has their words in place of their
-    /// characters (`docs/engine/maths.md`, "The speech to a screen reader").
+    /// characters.
     pub formulas: Vec<FormulaSpan>,
     /// The primary language of a passage that the book marks as another language than its
     /// chapter ("fr" for `<span lang="fr">` in a Dutch chapter): the voice of that
-    /// language reads it (`docs/reading/listening.md`, "Which voice speaks"). `None`: the
-    /// language of the chapter.
+    /// language reads it. `None`: the language of the chapter.
     pub lang: Option<String>,
 }
 
@@ -548,7 +547,7 @@ struct Initial {
 type Words = (String, std::ops::Range<u32>);
 
 /// The words that the voice speaks for `formula`: the description of the publisher, else
-/// the words of its structure (`docs/engine/maths.md`). `None` for a formula without a
+/// the words of its structure. `None` for a formula without a
 /// description that does not parse: the voice reads its text.
 fn formula_words(formula: &ryn_api::Formula) -> Option<Words> {
     let description = formula
@@ -896,7 +895,7 @@ fn sentence_ranges(chars: &[Placed]) -> Vec<(usize, usize)> {
         let lower_next = next.is_some_and(|c| c.is_lowercase());
         // The check of the word before a full stop runs only for a stop that could end
         // the sentence: in a long run of text without a space ("a.b.c.…"), each check
-        // would read the run back to its start, in quadratic time (`docs/security.md`).
+        // would read the run back to its start, in quadratic time.
         let ends = at_space
             && !lower_next
             && !(chars[i].c == '.' && end == i + 1 && stop_in_word(chars, i))
@@ -915,8 +914,7 @@ fn sentence_ranges(chars: &[Placed]) -> Vec<(usize, usize)> {
 
 /// Splits a sentence longer than [`MAX_CHARS`] into parts. A loop, not a recursion: a
 /// paragraph of a book can have millions of characters without a sentence end, and the
-/// threads of the narrator and of an audiobook have the default stack
-/// (`docs/security.md`).
+/// threads of the narrator and of an audiobook have the default stack.
 fn split_long(chars: &[Placed]) -> Vec<&[Placed]> {
     let mut parts = Vec::new();
     let mut rest = trim(chars);

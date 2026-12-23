@@ -1482,8 +1482,7 @@ fn is_name(word: &[char]) -> bool {
 }
 
 /// `text` with each Roman numeral that stands for a number as the language of `tag`
-/// reads it (`docs/reading/listening.md`, "Numbers"). A numeral counts only where it is
-/// one:
+/// reads it. A numeral counts only where it is one:
 ///
 /// - after a word of a part of a book ("Chapter XIV", "CHAPITRE IV"): the number;
 /// - alone, or at the start of the text before a full stop ("XIV.", "IV. The ball"): a

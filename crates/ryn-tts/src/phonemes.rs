@@ -1,4 +1,4 @@
-//! Text to sounds (`docs/reading/listening.md`, "Text to sounds").
+//! Text to sounds.
 //!
 //! - English for Kokoro: `misaki-rs` without its `espeak` feature. A word that its
 //!   lexicons do not have goes to espeak-ng, else to the English rules of
@@ -55,10 +55,9 @@ fn region(tag: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// The folder of the pronunciation data (`docs/reading/listening.md`, "Downloads"): `pronunciation/`
-/// of the folder of the pack. Without a pack (the tests and the tools), the knob
-/// `RYN_TTS_PRONUNCIATION` ([`ryn_knobs::TTS_PRONUNCIATION`]), else the copy for readwyn.com in
-/// the checkout.
+/// The folder of the pronunciation data: `pronunciation/` of the folder of the pack. Without a
+/// pack (the tests and the tools), the knob `RYN_TTS_PRONUNCIATION`
+/// ([`ryn_knobs::TTS_PRONUNCIATION`]), else the copy for readwyn.com in the checkout.
 pub fn pronunciation_folder(pack: Option<&Path>) -> PathBuf {
     match pack {
         Some(pack) => pack.join("pronunciation"),
@@ -236,11 +235,12 @@ fn nasal(c: char) -> Option<char> {
 }
 
 /// The text of a book as every voice reads it, before the phonemizer or the model
-/// (`docs/reading/listening.md`, "Text to sounds"), in the language of `tag`: a Roman
-/// numeral that stands for a number as the number ([`crate::numbers::roman_numerals`]),
-/// a year as the words of a year ([`crate::numbers::years`]), a run of words in capitals
-/// as words ([`capitals`]), "&" and "N°" as the words of the language, and the rules of
-/// one language ([`english`], [`spanish`], [`dutch`]).
+/// (`docs/information/listening.md`, "Repair a word that a voice misreads"), in the
+/// language of `tag`: a Roman numeral that stands for a number as the number
+/// ([`crate::numbers::roman_numerals`]), a year as the words of a year
+/// ([`crate::numbers::years`]), a run of words in capitals as words ([`capitals`]), "&" and
+/// "N°" as the words of the language, and the rules of one language ([`english`],
+/// [`spanish`], [`dutch`]).
 pub fn book_text(text: &str, tag: &str) -> String {
     let lang = crate::catalog::primary(tag);
     // The words of one language first: "D. Alonso" is "don Alonso" before "D" can be a
