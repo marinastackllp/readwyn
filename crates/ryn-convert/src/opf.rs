@@ -1170,6 +1170,8 @@ pub fn convert_noting(
     let mut id_map: HashMap<String, String> = HashMap::new();
     let mut items: Vec<SourceItem> = Vec::new();
     let mut seen_paths = HashSet::new();
+    // The new ID of the item of each file: a manifest can list a file under many IDs.
+    let mut id_of_file: HashMap<&str, String> = HashMap::new();
     // The paths of the converted book in ASCII lowercase: the paths of the archive, and
     // the new path of each twin.
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
@@ -1196,7 +1198,11 @@ pub fn convert_noting(
             let Some((actual, data)) = paths.get(&files, &full) else {
                 continue;
             };
+            let old_id = e.attr("id").unwrap_or_default().to_owned();
             if !seen_paths.insert(actual.clone()) {
+                if let Some(id) = id_of_file.get(actual.as_str()) {
+                    id_map.entry(old_id).or_insert_with(|| id.clone());
+                }
                 continue;
             }
             // `encryption.xml` goes into the new book beside the items (`extra_files`).
@@ -1207,7 +1213,6 @@ pub fn convert_noting(
             }
             let lower = actual.to_ascii_lowercase();
             let out = out_path(actual, &mut taken, &mut kept);
-            let old_id = e.attr("id").unwrap_or_default().to_owned();
             let declared = e
                 .attr("media-type")
                 .unwrap_or_default()
@@ -1244,6 +1249,7 @@ pub fn convert_noting(
             };
             let id = item_id(&old_id, &mut used_ids);
             id_map.insert(old_id, id.clone());
+            id_of_file.insert(actual, id.clone());
             items.push(SourceItem {
                 id,
                 full: actual.clone(),
@@ -1834,3 +1840,7 @@ mod opf_encrypted_files_tests;
 #[cfg(test)]
 #[path = "opf_written_names_tests.rs"]
 mod opf_written_names_tests;
+
+#[cfg(test)]
+#[path = "opf_manifest_lookups_tests.rs"]
+mod opf_manifest_lookups_tests;
