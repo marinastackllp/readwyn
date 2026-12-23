@@ -1,5 +1,5 @@
 //! The source tree of the repository, found at run time, for a test that reads it and for a
-//! tool of `tools/` (`docs/build-and-test.md`, "Checks that ran nothing").
+//! tool of `tools/`.
 //!
 //! `env!("CARGO_MANIFEST_DIR")` is the folder of the package when the binary was built. A
 //! worktree that gets its `target/` as a clone of another checkout (`git cow add`) also
