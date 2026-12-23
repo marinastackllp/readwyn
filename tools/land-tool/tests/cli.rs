@@ -144,6 +144,23 @@ impl Fixture {
         command
     }
 
+    /// The id of the changes to the documents, as the task text of the reviewer gives it.
+    fn docs_id(&self) -> String {
+        let r = self.run(&self.work(), &["docs-review"], &[]);
+        assert!(r.passed(), "{r:?}");
+        let (_, rest) = r.text.split_once("docs-review approve ").unwrap();
+        rest.chars().take_while(char::is_ascii_hexdigit).collect()
+    }
+
+    fn approve_docs(&self) {
+        let r = self.run(
+            &self.work(),
+            &["docs-review", "approve", &self.docs_id()],
+            &[],
+        );
+        assert!(r.passed(), "{r:?}");
+    }
+
     fn run(&self, dir: &Path, args: &[&str], env: &[(&str, String)]) -> Result {
         let out = self.land(dir, args, env).output().unwrap();
         Result {
@@ -574,6 +591,7 @@ fn a_branch_of_documents_only_skips_the_gate_and_the_macos_check() {
         "# Guide\n\nMore.\n",
         "A longer guide",
     );
+    f.approve_docs();
     let r = f.run(
         &f.work(),
         &[],
@@ -620,6 +638,7 @@ fn a_document_that_the_code_reads_is_no_document() {
         "# Guide\n\nMore.\n",
         "A longer guide",
     );
+    f.approve_docs();
     let r = f.run(
         &f.work(),
         &[],
@@ -627,6 +646,104 @@ fn a_document_that_the_code_reads_is_no_document() {
     );
     assert!(!r.passed(), "{r:?}");
     assert!(r.text.contains("the gate ran"), "{}", r.text);
+}
+
+const GUIDE: &str = "docs/information/process.md";
+
+#[test]
+fn an_addition_to_the_documents_lands_only_after_its_approval() {
+    let f = Fixture::new();
+    let before = f.main();
+    commit(&f.work(), GUIDE, "# Guide\n\nMore.\n", "A longer guide");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(!r.passed(), "{r:?}");
+    assert!(r.text.contains(GUIDE), "{}", r.text);
+    assert!(r.text.contains("tools/land docs-review"), "{}", r.text);
+    assert!(!r.text.contains("turn"), "it waits for no turn: {}", r.text);
+    assert_eq!(f.main(), before);
+
+    f.approve_docs();
+    // An edit after the approval needs a new one.
+    commit(&f.work(), GUIDE, "# Guide\n\nMuch more.\n", "More");
+    assert!(!f.run(&f.work(), &[], &[]).passed());
+    let old = f.run(&f.work(), &["docs-review", "approve", "0123"], &[]);
+    assert!(!old.passed(), "{old:?}");
+    f.approve_docs();
+    // A change of main, also of another line of the same document, keeps the approval.
+    f.move_main(GUIDE, "# The guide\n");
+    f.move_main("docs/information/server.md", "# Server\n");
+    let r = f.run(&f.work(), &["--dry-run"], &[]);
+    // The two changes of neighbouring lines conflict, which comes after the review.
+    assert!(!r.text.contains("no reviewer"), "{}", r.text);
+}
+
+#[test]
+fn the_landing_commit_names_the_review_and_the_next_addition_needs_its_own() {
+    let f = Fixture::new();
+    commit(&f.work(), GUIDE, "# Guide\n\nMore.\n", "A longer guide");
+    let id = f.docs_id();
+    f.approve_docs();
+    f.move_main("docs/information/server.md", "# Server\n");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let remote = f.root().join("remote.git");
+    let trailers = git(&remote, &["log", "-1", "--format=%(trailers)", "main"]);
+    assert!(
+        trailers.contains(&format!("Docs-review: approve {id}")),
+        "{trailers}"
+    );
+    assert!(trailers.contains("Landed-by: tools/land"), "{trailers}");
+    commit(&f.work(), GUIDE, "# Guide\n\nMore.\n\nAgain.\n", "Again");
+    let r = f.run(&f.work(), &["docs-review"], &[]);
+    assert!(r.text.contains("pass 1 of 3"), "{}", r.text);
+    assert!(!f.run(&f.work(), &[], &[]).passed());
+}
+
+#[test]
+fn after_three_rejections_the_text_comes_out_or_the_owner_decides() {
+    let f = Fixture::new();
+    for pass in 1..=3 {
+        let text = format!("# Guide\n\nMore {pass}.\n");
+        commit(&f.work(), GUIDE, &text, "A longer guide");
+        let task = f.run(&f.work(), &["docs-review"], &[]).text;
+        assert!(task.contains(&format!("pass {pass} of 3")), "{task}");
+        // Each later pass reads the reasons of the earlier ones.
+        assert_eq!(task.contains("Fault 1."), pass > 1, "{task}");
+        let why = format!("Fault {pass}.");
+        let id = f.docs_id();
+        let r = f.run(
+            &f.work(),
+            &["docs-review", "reject", &id, "--text", &why],
+            &[],
+        );
+        assert!(r.passed(), "{r:?}");
+    }
+    commit(&f.work(), GUIDE, "# Guide\n\nMore 4.\n", "A longer guide");
+    let r = f.run(&f.work(), &["docs-review"], &[]);
+    assert!(!r.passed() && r.text.contains("3 times"), "{r:?}");
+    let r = f.run(&f.work(), &["--dry-run"], &[]);
+    assert!(!r.passed() && r.text.contains("3 times"), "{r:?}");
+    // The error of a wrong id names the right one.
+    let r = f.run(&f.work(), &["docs-review", "approve", "0123"], &[]);
+    let (_, rest) = r.text.split_once("have the id ").unwrap();
+    let id: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+    let r = f.run(&f.work(), &["docs-review", "approve", &id], &[]);
+    assert!(!r.passed(), "{r:?}");
+    let owner = ["docs-review", "owner", &id, "--text", "Keep it"];
+    assert!(f.run(&f.work(), &owner, &[]).passed());
+    let r = f.run(&f.work(), &["--dry-run"], &[]);
+    assert!(r.passed(), "{r:?}");
+}
+
+#[test]
+fn a_deletion_a_plan_and_a_generated_document_need_no_review() {
+    let f = Fixture::new();
+    commit(&f.work(), GUIDE, "", "No guide");
+    commit(&f.work(), "docs/plan/work.md", "# Work\n", "A plan");
+    commit(&f.work(), "docs/map.md", "# Map\n", "The map");
+    let r = f.run(&f.work(), &["docs-review"], &[]);
+    assert!(r.text.contains("no review is necessary"), "{r:?}");
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
 }
 
 #[test]

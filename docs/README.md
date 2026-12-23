@@ -5,7 +5,7 @@ This file is the index of `docs/`. The folder `docs/information/` holds only wha
 - Read the code first. `docs/map.md` names the job of each crate and the places of each feature.
 - Load only the files of your task.
 - If a file and the code disagree, the code is right: correct the file.
-- Add a new fact only if the code does not give it and an agent needs it. Each fact has one home.
+- Add a new fact only if the code does not give it and an agent needs it. Each fact has one home. A reviewer approves each addition: `docs/information/process.md`, "Change a document".
 
 ## The work on each change
 

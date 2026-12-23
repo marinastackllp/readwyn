@@ -4,7 +4,7 @@ Read this file if you make a change, land a branch, work with a plan, run a work
 
 This area holds the steps around a change: what never goes into a commit, how a branch gets to `main`, how agents share the host, and how a plan or a release ends.
 
-`tools/land` lands a branch. Its program is `tools/land-tool`: start in `src/land.rs` (the steps), `src/check.rs` (`tools/land check`), `src/hook.rs` (the `pre-push` hook), and `src/host_disk.rs` (the free space of the host disk and its cleanup). `tools/agent-guard/src/lib.rs` checks each tool call of an agent against the safety rules; `.claude/settings.json` starts it.
+`tools/land` lands a branch. Its program is `tools/land-tool`: start in `src/land.rs` (the steps), `src/check.rs` (`tools/land check`), `src/docs_review.rs` (the review of the documents), `src/hook.rs` (the `pre-push` hook), and `src/host_disk.rs` (the free space of the host disk and its cleanup). `tools/agent-guard/src/lib.rs` checks each tool call of an agent against the safety rules; `.claude/settings.json` starts it.
 
 `tools/repo-rules/tests/` has the checks of the repository itself, for example `books.rs`. `tools/private-files` gets the files of the private repository. `tools/repair-tool` is the program of `tools/repair`, which runs the detectors and keeps the findings. `tools/journeys` runs the journeys that a release needs.
 
@@ -29,6 +29,11 @@ Before you use a VM or a work container, read `docs/information/vm-rules.md`. Fo
 - If a task changes what a user sees or does, update the matching manual page in `site/content/help/` and each document that the change makes wrong before the task ends. One update for the whole task is enough. If a manual screenshot no longer matches the app, make it again with `tools/site help`. No check finds an outdated page or screenshot.
 - Only if the owner asks, run the capture of every screen, the full set of manual screenshots, or macOS checks beyond those of `tools/land`.
 - Never split one change into several commits to lower the share of wide commits that the detector `co-change` of `tools/repair` measures.
+
+## Change a document
+
+- Do not only add. First try to change, merge, or delete a sentence that is there (the owner, 2026-12-23).
+- A new agent reviews each addition to `docs/`, with the output of `tools/land docs-review` as its task. If it rejects the text, correct the text and start a new reviewer, for three passes at most. `tools/land` refuses an addition without an approval, but it cannot see who approved: never approve your own text.
 
 ## Land on main
 

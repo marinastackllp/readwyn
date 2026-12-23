@@ -5,6 +5,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::docs_review;
 use crate::documents;
 use crate::git::Git;
 use crate::lease::OWNER_CLOSED;
@@ -289,7 +290,14 @@ fn checks(
 }
 
 /// The message of the landing commit: the branch, its commits, and the record.
-fn message(git: &Git, branch: &str, base: &str, tip: &str, checks: &[Check]) -> String {
+fn message(
+    git: &Git,
+    branch: &str,
+    base: &str,
+    tip: &str,
+    checks: &[Check],
+    review: Option<&str>,
+) -> String {
     let range = format!("{base}..{tip}");
     let subjects = git
         .lines(&["log", "--no-merges", "--format=%s", &range])
@@ -309,6 +317,10 @@ fn message(git: &Git, branch: &str, base: &str, tip: &str, checks: &[Check]) -> 
         text.push('\n');
     }
     text.push_str(&record::trailers(&tool(), checks));
+    if let Some(review) = review {
+        text.push('\n');
+        text.push_str(review);
+    }
     text.push('\n');
     text
 }
@@ -436,6 +448,13 @@ pub fn land(
         dir: git.folder("--git-dir")?.join("land"),
     };
     let _lock = lock_checkout(&logs)?;
+    let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
+    let shown = format!("{}/{}", options.remote, options.branch);
+    let refspec = format!("+refs/heads/{}:{target}", options.branch);
+    // Before the turn: a branch without its review does not wait in the queue. A later
+    // `main` cannot change the additions of the branch.
+    git.run(&["fetch", "-q", &options.remote, &refspec])?;
+    let review = docs_review::check(&git, &target, &branch, &head)?;
     let start = Instant::now();
     println!("waiting for the turn ...");
     let turn = Turn::take(&git.dir)?;
@@ -447,8 +466,6 @@ pub fn land(
         println!("{line}");
     }
     crate::landings::note(&disk);
-    let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
-    let shown = format!("{}/{}", options.remote, options.branch);
     let tree = Tree::open(&git, &head)?;
     let mac_closed = AtomicBool::new(false);
     for attempt in 1..=ATTEMPTS {
@@ -456,12 +473,7 @@ pub fn land(
             return Err(stopped(&shown));
         }
         let start = Instant::now();
-        git.run(&[
-            "fetch",
-            "-q",
-            &options.remote,
-            &format!("+refs/heads/{}:{target}", options.branch),
-        ])?;
+        git.run(&["fetch", "-q", &options.remote, &refspec])?;
         let base = git.run(&["rev-parse", &target])?;
         let tip = merge(&tree, &head, &base, &branch, &shown)?;
         println!("merged {shown} ({} s)", step::seconds(start));
@@ -514,7 +526,7 @@ pub fn land(
             continue;
         }
         let tree_id = format!("{tip}^{{tree}}");
-        let text = message(&git, &branch, &base, &tip, &checks);
+        let text = message(&git, &branch, &base, &tip, &checks, review.as_deref());
         let landed = git.run(&[
             "commit-tree",
             &tree_id,
@@ -564,6 +576,9 @@ pub fn land(
                 println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
             }
             drop(turn);
+            if let Err(e) = docs_review::forget(&git, &branch) {
+                println!("warning: the verdicts of the documents stay: {e}");
+            }
             // The hook goes in only after a push that passed: a landing that fails leaves
             // the clone as it was.
             match hook::ensure(&git) {

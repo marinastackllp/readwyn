@@ -11,6 +11,8 @@
 pub mod check;
 pub mod daily;
 #[cfg(unix)]
+pub mod docs_review;
+#[cfg(unix)]
 pub mod documents;
 #[cfg(unix)]
 mod git;
@@ -113,6 +115,11 @@ pub enum Command {
     MacosSpace {
         limit_gib: u64,
     },
+    /// The review of an addition to the documents (`docs_review`).
+    DocsReview {
+        action: docs_review::Action,
+        options: Options,
+    },
     Install,
     Help,
 }
@@ -124,6 +131,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     let mut positional = Vec::new();
     let mut macos = false;
     let mut limit = None;
+    let mut text = None;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -146,11 +154,13 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 crate::host_disk::check_roots(&roots)?;
                 options.worktree_roots = Some(roots);
             }
+            "--text" => text = Some(value("--text")?),
             "--limit" => {
-                let text = value("--limit")?;
+                let number = value("--limit")?;
                 limit = Some(
-                    text.parse::<u64>()
-                        .map_err(|_| format!("--limit takes a number of GiB, not {text:?}"))?,
+                    number
+                        .parse::<u64>()
+                        .map_err(|_| format!("--limit takes a number of GiB, not {number:?}"))?,
                 );
             }
             "-h" | "--help" | "help" => return Ok(Command::Help),
@@ -165,6 +175,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if limit.is_some() && positional.first().map(String::as_str) != Some("macos-space") {
         return Err("--limit is an option of macos-space".to_owned());
     }
+    if text.is_some() && positional.first().map(String::as_str) != Some("docs-review") {
+        return Err("--text is an option of docs-review".to_owned());
+    }
     match positional.first().map(String::as_str) {
         None => Ok(Command::Land(options)),
         Some("check") if macos && positional.len() == 1 => Ok(Command::CheckMacos(options)),
@@ -172,11 +185,42 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             range: positional.get(1).cloned(),
             options,
         }),
+        Some("docs-review") => Ok(Command::DocsReview {
+            action: docs_review_action(&positional[1..], text)?,
+            options,
+        }),
         Some("install") if positional.len() == 1 => Ok(Command::Install),
         Some("macos-space") if positional.len() == 1 => Ok(Command::MacosSpace {
             limit_gib: limit.unwrap_or(MIN_FREE_GIB),
         }),
         Some(other) => Err(format!("unknown command {other}")),
+    }
+}
+
+/// The action of `docs-review WORDS --text TEXT`.
+#[cfg(unix)]
+fn docs_review_action(
+    words: &[String],
+    text: Option<String>,
+) -> Result<docs_review::Action, String> {
+    use docs_review::{Action, Verdict};
+    match words {
+        [] if text.is_none() => Ok(Action::Task),
+        [word, id] => {
+            let verdict = Verdict::from_word(word).ok_or_else(|| {
+                format!("docs-review takes approve, reject, or owner, not {word}")
+            })?;
+            let text = text.unwrap_or_default();
+            if verdict != Verdict::Approved && text.trim().is_empty() {
+                return Err(format!("docs-review {word} needs --text TEXT"));
+            }
+            Ok(Action::Record {
+                verdict,
+                id: id.clone(),
+                text,
+            })
+        }
+        _ => Err("docs-review takes no word, or a verdict and the id of the changes".to_owned()),
     }
 }
 
@@ -189,6 +233,7 @@ usage: tools/land [--dry-run] [--remote NAME] [--branch NAME]
        tools/land check [RANGE] [--remote NAME] [--branch NAME]
        tools/land check --macos
        tools/land install
+       tools/land docs-review [approve ID | reject ID --text TEXT | owner ID --text WORDS]
        tools/land macos-space [--limit GIB]
 
 tools/land          lands the branch of this checkout on main: it waits for its turn,
@@ -206,6 +251,10 @@ tools/land check --macos
                     1 if it failed, 3 if the macOS VM did not answer.
 tools/land install  installs the pre-push hook that refuses a push to main that tools/land
                     did not start, for every worktree of this clone.
+tools/land docs-review
+                    prints the task text of the reviewer of an addition to docs/. A branch
+                    with an addition lands only after approve. After {passes} rejections, the
+                    text comes out, or owner records the words of the owner that let it in.
 --worktree-roots REPAIR_ROOT:ROOT
                     for a test only: the roots of the worktrees of the cleanup of the disk
                     of the host at a landing, in place of the roots of the user.
@@ -217,7 +266,8 @@ tools/land macos-space
                     removed; exit 1 if the disk stays under GIB free or the cleanup
                     refused to run, and 69 if the owner closed the pool.
 
-docs/information/process.md, \"Land on main\", gives the rules."
+docs/information/process.md, \"Land on main\", gives the rules.",
+        passes = docs_review::PASSES
     )
 }
 
