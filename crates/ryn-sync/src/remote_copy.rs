@@ -160,6 +160,7 @@ impl RemoteCopy {
                 title: title.to_owned(),
                 authors: Vec::new(),
                 state: BookState::default(),
+                review_cut: false,
                 updated_at: None,
             },
         };

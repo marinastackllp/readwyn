@@ -142,6 +142,7 @@ fn remote(remote_id: &str) -> RemoteBook {
         title: "Book A".to_owned(),
         authors: vec!["Some Author".to_owned()],
         state: BookState::default(),
+        review_cut: false,
         updated_at: Some(Timestamp(100)),
     }
 }

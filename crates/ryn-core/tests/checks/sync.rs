@@ -1510,3 +1510,115 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(sent_values(&env, "name").contains(&"to-read".to_owned()));
 }
+
+/// Goodreads has only Piranesi, on "read" with the review `body`.
+fn piranesi_reviewed(env: &Env, body: &str) {
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read"],
+            0,
+            &format!("<![CDATA[{body}]]>"),
+            "Mon Jan 08 10:00:00 +0000 2024",
+        )])),
+    );
+}
+
+/// The user writes `edit`. The review of the sync shows it, and a sync with the changes that
+/// start with a tick sends no review of Piranesi and keeps the text of the user.
+fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
+    env.core
+        .set_review(lib, BookId(7), Some(edit.to_owned()))
+        .unwrap();
+    let preview = env.core.preview_service_sync(lib, "goodreads").unwrap();
+    let change = preview
+        .changes
+        .iter()
+        .find(|c| c.book == BookId(7))
+        .unwrap();
+    assert!(
+        change
+            .fields(ServiceDirection::ToService)
+            .contains(&ServiceField::Review)
+    );
+    let report = sync_all(&env.core, lib, "goodreads").unwrap();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(
+        !sent_values(env, "review[review]")
+            .iter()
+            .any(|r| r.contains("hall")),
+        "the sync replaced the whole review on Goodreads"
+    );
+    let kept = env.core.book(lib, BookId(7)).unwrap().review;
+    assert_eq!(kept.as_deref(), Some(edit));
+}
+
+#[test]
+fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
+    // Goodreads gives 300 characters of a review without its line breaks.
+    let lines = format!("{}<br/>{}", "A long hall. ".repeat(12), "x".repeat(144));
+    // Text from a web page: the library keeps one space of each run of white space.
+    let pasted = format!(
+        " A long <i>hall</i>. {}{} ",
+        "On.\u{a0} ".repeat(20),
+        "x".repeat(180)
+    );
+    for body in [lines, pasted] {
+        let env = Env::new();
+        let lib = env.imported();
+        fake_goodreads(&env);
+        connect(&env);
+        piranesi_reviewed(&env, &body);
+        sync_all(&env.core, &lib, "goodreads").unwrap();
+        let pulled = env.core.book(&lib, BookId(7)).unwrap().review.unwrap();
+        assert!(pulled.starts_with("A long hall."), "{pulled}");
+        an_edit_waits_for_a_tick(&env, &lib, &pulled.replacen("long", "wide", 1));
+        an_edit_waits_for_a_tick(&env, &lib, &format!("{pulled} And a new end."));
+    }
+}
+
+#[test]
+fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
+    let long = "A long hall. ".repeat(23) + "x";
+    // The user wrote the review longer on Goodreads after a sync.
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    piranesi_reviewed(&env, "A long hall.");
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    piranesi_reviewed(&env, &long);
+    an_edit_waits_for_a_tick(&env, &lib, "A wide hall.");
+
+    // The first sync finds another review in the library.
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    piranesi_reviewed(&env, &long);
+    an_edit_waits_for_a_tick(&env, &lib, "My hall.");
+}
+
+#[test]
+fn an_edit_of_a_long_review_that_the_library_has_whole_goes_to_goodreads() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    let whole = "A long hall. ".repeat(40).trim().to_owned();
+    env.core
+        .set_review(&lib, BookId(7), Some(whole.clone()))
+        .unwrap();
+    piranesi_reviewed(&env, &whole[..300]);
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    let edit = whole.replacen("long", "wide", 1);
+    env.core
+        .set_review(&lib, BookId(7), Some(edit.clone()))
+        .unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "review[review]").contains(&edit));
+}

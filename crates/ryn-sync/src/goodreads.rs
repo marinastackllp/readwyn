@@ -128,6 +128,9 @@ pub const GOODREADS_ID: &str = "goodreads";
 /// The tests give the service a client without the pace.
 pub const GOODREADS_PACE: std::time::Duration = std::time::Duration::from_secs(1);
 const PAGE_SIZE: u32 = 200;
+/// A body of so many characters can be cut: the API gives at most 300 of a review. The margin
+/// is for white space, because a review that wrongly counts as cut costs the user only a tick.
+const CUT_REVIEW: usize = 290;
 /// A guard against a server that never reports the last page.
 const MAX_PAGES: u32 = 500;
 /// The most book ids of one request of `book.id_to_work_id` ([`SyncService::work_ids`]). The
@@ -739,6 +742,11 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
             started_at: day("started_at"),
             read_at: day("read_at"),
         },
+        // The body as it came: `review_text` drops white space. The API counts no line break.
+        review_cut: review.at("body").is_some_and(|body| {
+            let text = body.text.replace("<br />", "").replace("<br/>", "");
+            text.chars().count() >= CUT_REVIEW
+        }),
         updated_at: review
             .text_at("date_updated")
             .and_then(|text| parse_goodreads_date(&text)),

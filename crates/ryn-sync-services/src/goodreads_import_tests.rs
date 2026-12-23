@@ -59,6 +59,7 @@ fn export_row(id: &str, title: &str, author: &str, state: BookState) -> RemoteBo
         title: title.into(),
         authors: vec![author.into()],
         state,
+        review_cut: false,
         updated_at: None,
     }
 }

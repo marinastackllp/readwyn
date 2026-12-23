@@ -428,6 +428,7 @@ fn fetch_library_pages_and_maps_fields() {
                     started_at: time("2024-01-01T00:00:00Z"),
                     read_at: time("2024-01-03T00:00:00Z"),
                 },
+                review_cut: false,
                 updated_at: time("2024-01-04T20:30:00Z"),
             },
             RemoteBook {
@@ -447,6 +448,7 @@ fn fetch_library_pages_and_maps_fields() {
                     started_at: time("2024-03-02T00:00:00Z"),
                     read_at: None,
                 },
+                review_cut: false,
                 updated_at: time("2024-03-03T20:00:00Z"),
             },
             RemoteBook {
@@ -461,6 +463,7 @@ fn fetch_library_pages_and_maps_fields() {
                     shelves: vec!["sci-fi & fantasy".to_owned()],
                     ..BookState::default()
                 },
+                review_cut: false,
                 updated_at: time("2024-02-09T01:35:09Z"),
             },
             RemoteBook {
@@ -482,6 +485,7 @@ fn fetch_library_pages_and_maps_fields() {
                     started_at: time("2024-04-02T00:00:00Z"),
                     read_at: None,
                 },
+                review_cut: false,
                 updated_at: time("2024-04-10T10:00:00Z"),
             },
         ]
@@ -563,6 +567,7 @@ fn on_goodreads(state: BookState, review_id: Option<&str>) -> RemoteBook {
         title: "அறம்".to_owned(),
         authors: vec!["ஜெயமோகன்".to_owned()],
         state,
+        review_cut: false,
         updated_at: time("2024-01-04T20:30:00Z"),
     }
 }

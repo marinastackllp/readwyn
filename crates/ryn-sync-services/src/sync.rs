@@ -579,7 +579,9 @@ pub(crate) fn plan_books<'a>(
         if candidate.status_stays {
             plan.to_service.retain(|f| *f != ServiceField::Status);
         }
-        let change = change_of(&candidate, &id, remote_book, &plan, removed);
+        let review_cut = remote_book
+            .is_some_and(|r| r.review_cut && !has_whole_review(&candidate, &r.state.shown()));
+        let change = change_of(&candidate, &id, remote_book, &plan, removed, review_cut);
         planned.push(Planned {
             candidate,
             remote_id: id,
@@ -590,6 +592,21 @@ pub(crate) fn plan_books<'a>(
         });
     }
     planned
+}
+
+/// Whether the library or the last sync has the whole of the review of which `there`, the book
+/// on the service, gives the start. A review of the library that begins with the start that the
+/// last sync kept is no whole one: the user wrote on from that start.
+fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
+    let same = |state: &ServiceBookState| state.same(there, &ServiceField::Review);
+    let longer = |state: &ServiceBookState| {
+        !same(state) && state.same_on_service(there, &ServiceField::Review)
+    };
+    match candidate.base.as_ref().map(|b| &b.state) {
+        Some(base) if same(base) => false,
+        Some(base) if longer(base) => true,
+        _ => longer(&candidate.local.shown()),
+    }
 }
 
 /// The state that a push of `fields` makes on the service: the state there, with the
@@ -611,7 +628,8 @@ fn pushed_state(
 /// the other one without. Each change of a book that left the service (`removed`) starts
 /// without a tick: it can go back to the service, or the library can clear it. A status of
 /// the service starts without a tick over a status that the account cannot keep
-/// ([`Candidate::status_stays`]). The date read
+/// ([`Candidate::status_stays`]), and so does a review over one of which the library does
+/// not have the whole (`review_cut`). The date read
 /// stands only in a direction that can take it ([`ryn_sync::date_read_goes`]): a status "read"
 /// of the service brings its date, also if the plan sends the status of the library.
 fn change_of(
@@ -620,6 +638,7 @@ fn change_of(
     remote_book: Option<&RemoteBook>,
     plan: &SyncPlan,
     removed: bool,
+    review_cut: bool,
 ) -> Option<ServiceChange> {
     if plan.is_empty() {
         return None;
@@ -695,10 +714,13 @@ fn change_of(
     ] {
         let picked = plan.fields(direction);
         let starts_ticked = |f: &ServiceField| {
-            let stays = candidate.status_stays
-                && direction == ServiceDirection::FromService
-                && *f == ServiceField::Status;
-            picked.contains(f) && !stays
+            let waits = match direction {
+                ServiceDirection::ToService => review_cut && *f == ServiceField::Review,
+                ServiceDirection::FromService => {
+                    candidate.status_stays && *f == ServiceField::Status
+                }
+            };
+            picked.contains(f) && !waits
         };
         for field in fields {
             let link = links

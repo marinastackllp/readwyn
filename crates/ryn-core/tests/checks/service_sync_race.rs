@@ -137,6 +137,7 @@ pub(super) fn remote_piranesi(review: Option<&str>, updated_at: i64) -> RemoteBo
             started_at: None,
             read_at: None,
         },
+        review_cut: false,
         updated_at: Some(Timestamp(updated_at)),
     }
 }

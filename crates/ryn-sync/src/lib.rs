@@ -208,6 +208,8 @@ pub struct RemoteBook {
     pub title: String,
     pub authors: Vec<String>,
     pub state: BookState,
+    /// The review of `state` can be only the start of the review on the service.
+    pub review_cut: bool,
     pub updated_at: Option<Timestamp>,
 }
 

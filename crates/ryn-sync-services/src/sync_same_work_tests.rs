@@ -139,6 +139,7 @@ fn on_a_shelf(remote_id: &str, work_id: Option<&str>) -> RemoteBook {
             status: Some(ReadingStatus::Read),
             ..BookState::default()
         },
+        review_cut: false,
         updated_at: Some(Timestamp(100)),
     }
 }

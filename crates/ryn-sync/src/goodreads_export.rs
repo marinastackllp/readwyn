@@ -189,6 +189,7 @@ impl Columns {
                 started_at: None,
                 read_at: export_date(field(self.read)),
             },
+            review_cut: false,
             updated_at: None,
         })
     }
