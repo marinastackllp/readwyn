@@ -91,6 +91,9 @@ pub trait AddHost: Host {
     /// Removes a new library whose import did not end: the list of libraries first, then
     /// the folder (`Core::remove_unfinished_library`).
     fn remove_unfinished_library(&self, library: &LibraryId);
+    /// Reads the list of libraries (`libraries.json`) from disk again: another process may
+    /// have changed it (`Core::read_libraries_again`). A list that does not read is the error.
+    fn read_libraries_again(&self) -> ApiResult<()>;
     /// The libraries of the list of libraries (`libraries.json`).
     fn registered_libraries(&self) -> Vec<LibraryInfo>;
     /// The data folders of the list of libraries, also of each entry that does not read: a

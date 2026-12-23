@@ -75,6 +75,10 @@ impl dyn AddHost + '_ {
     /// libraries and imports. Such a core saw the import of a process that runs and removed
     /// its mark, so a kill of that process later kept the half library.
     ///
+    /// The undo goes by the list of libraries on disk: the process that held the libraries
+    /// before may have made a library since this core read the list. If the list does not
+    /// read, nothing goes, and `Core::ensure_a_library` gives the error.
+    ///
     /// An import that waits in `jobs-to-continue.json` never goes: the process that handed
     /// it over can end before the process that takes the libraries starts, and that process
     /// goes on with the import (`Core::continue_handed_jobs`). If the list does not read, no
@@ -86,6 +90,10 @@ impl dyn AddHost + '_ {
     /// library, and the books that arrived stay also if that process stops. The importer
     /// writes no mark again, and its end keeps the library as it is.
     pub fn undo_unfinished_imports(&self) {
+        if let Err(error) = self.read_libraries_again() {
+            log::warn!("the imports that did not end stay: {}", error.message);
+            return;
+        }
         let waiting = self.handed_import_libraries();
         let kept: Vec<(LibraryId, PathBuf)> = self
             .registered_libraries()

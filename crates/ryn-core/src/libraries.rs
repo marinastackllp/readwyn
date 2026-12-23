@@ -22,15 +22,21 @@ impl Core {
     /// libraries from disk first, because another process may have changed it. Returns
     /// the new library, or `None` if the server has a library.
     pub fn ensure_a_library(&self) -> ApiResult<Option<LibraryInfo>> {
-        {
-            let mut registry = self.registry.lock();
-            *registry = Registry::load(&self.paths)?;
-            if !registry.libraries.is_empty() {
-                return Ok(None);
-            }
+        self.read_libraries_again()?;
+        if !self.registry.lock().libraries.is_empty() {
+            return Ok(None);
         }
         use ryn_api::calls::*;
         self.create_library(first_library()).map(Some)
+    }
+
+    /// Reads the list of libraries from disk again: the process that held the libraries before
+    /// may have changed it since this core read it. If the list does not read, the list in
+    /// memory stays as it is.
+    pub(crate) fn read_libraries_again(&self) -> ApiResult<()> {
+        let mut registry = self.registry.lock();
+        *registry = Registry::load(&self.paths)?;
+        Ok(())
     }
 
     pub(crate) fn rename(&self, library: &LibraryId, name: &str) -> ApiResult<LibraryInfo> {
@@ -323,6 +329,10 @@ mod names_tests;
 #[cfg(test)]
 #[path = "libraries_unfinished_import_tests.rs"]
 mod unfinished_import_tests;
+
+#[cfg(test)]
+#[path = "libraries_list_of_another_process_tests.rs"]
+mod list_of_another_process_tests;
 
 /// True if the `library.json` of `folder` names `library`: the folder is the data folder
 /// of that library, and its deletion deletes nothing else.
