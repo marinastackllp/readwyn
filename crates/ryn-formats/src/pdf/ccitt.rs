@@ -455,12 +455,15 @@ pub fn decode(
     let columns = usize::try_from(int(b"Columns", width as i64))
         .unwrap_or(width)
         .max(1);
-    let rows = usize::try_from(int(b"Rows", height as i64))
+    let rows = usize::try_from(int(b"Rows", 0))
+        .ok()
+        .filter(|&rows| rows > 0)
         .unwrap_or(height)
         .max(1);
+    let out_rows = rows.max(height);
     // `Columns` and `Rows` replace the checked Width and Height of the image.
     if (columns as u64)
-        .checked_mul(rows as u64)
+        .checked_mul(out_rows as u64)
         .is_none_or(|pixels| pixels > super::image::MAX_PIXELS)
     {
         return Err(FormatError::Unsupported(
@@ -472,7 +475,7 @@ pub fn decode(
     let black_is_1 = flag(b"BlackIs1");
     let mut has_eol = flag(b"EndOfLine");
     let mut bits = Bits { data, position: 0 };
-    let mut out = Vec::with_capacity(columns.div_ceil(8) * rows);
+    let mut out = Vec::with_capacity(columns.div_ceil(8) * out_rows);
     let mut reference: Vec<usize> = vec![columns, columns];
     for _ in 0..rows {
         let mut changes = Vec::new();
@@ -509,7 +512,7 @@ pub fn decode(
         return Err(FormatError::Malformed("CCITT data does not decode".into()));
     }
     let row = columns.div_ceil(8);
-    out.resize(row * rows, if black_is_1 { 0 } else { 0xFF });
+    out.resize(row * out_rows, if black_is_1 { 0 } else { 0xFF });
     Ok(out)
 }
 

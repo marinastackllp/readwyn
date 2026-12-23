@@ -197,3 +197,26 @@ fn a_photo_whose_lzw_data_is_larger_than_its_pixels_decodes() {
     };
     assert!(data == pixels, "the pixels differ");
 }
+
+#[test]
+fn the_rows_that_a_fax_image_does_not_declare_are_not_black() {
+    let row = [255, 255, 0, 0, 0, 255, 255, 255];
+    for (rows, second) in [(0, row), (1, [255; 8])] {
+        let image = decode(&format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 8 /Height 2 /BitsPerComponent 1 \
+             /ColorSpace /DeviceGray /Filter /CCITTFaxDecode \
+             /DecodeParms << /K -1 /Columns 8 /Rows {rows} >> /Length 2 >>\nstream\n/x\nendstream endobj",
+        ))
+        .unwrap();
+        assert_eq!(
+            image,
+            PdfImage::Pixels {
+                width: 8,
+                height: 2,
+                channels: 1,
+                data: [row, second].concat(),
+            },
+            "Rows {rows}"
+        );
+    }
+}
