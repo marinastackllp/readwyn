@@ -358,84 +358,72 @@ fn is_ident_start(b: u8) -> bool {
     b.is_ascii_alphabetic() || matches!(b, b'-' | b'_' | b'\\') || b >= 0x80
 }
 
-/// Reads one CSS escape after its `\`, from `chars`: up to six hexadecimal digits and
-/// one white space, or one other character. Returns the character and the byte offset
-/// (in the text of `chars`) after the escape, or `None` for a `\` before a line break
-/// or the end.
-fn escape_at(
-    chars: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
-    text_len: usize,
-) -> Option<(char, usize)> {
-    let mut hex = String::new();
-    let mut end = 0;
-    while hex.len() < 6 {
-        match chars.peek() {
-            Some(&(at, h)) if h.is_ascii_hexdigit() => {
-                hex.push(h);
-                end = at + 1;
-                chars.next();
-            }
-            _ => break,
-        }
-    }
+/// The CSS escape whose `\` is at `at`: up to six hexadecimal digits and one white space,
+/// or one other character. Returns the character, or `None` for a `\` before a line break
+/// or the end, and the byte offset after the escape. CR LF is one white space.
+fn escape_at(text: &str, at: usize) -> (Option<char>, usize) {
+    let rest = text.get(at + 1..).unwrap_or_default();
+    let digits = rest
+        .bytes()
+        .take(6)
+        .take_while(u8::is_ascii_hexdigit)
+        .count();
+    let (hex, after) = rest.split_at(digits);
+    let next = after.chars().next();
+    let width = if after.starts_with("\r\n") {
+        2
+    } else {
+        next.map_or(0, char::len_utf8)
+    };
+    let end = at + 1 + digits;
     if hex.is_empty() {
-        let (at, c) = chars.next()?;
-        if c == '\n' {
-            return None;
-        }
-        return Some((c, at + c.len_utf8()));
+        let escaped = next.filter(|c| !matches!(c, '\n' | '\r' | '\u{C}'));
+        return (escaped, end + width);
     }
-    if let Some(&(at, w)) = chars.peek()
-        && w.is_ascii_whitespace()
-    {
-        end = at + 1;
-        chars.next();
-    }
-    let c = u32::from_str_radix(&hex, 16)
+    let decoded = u32::from_str_radix(hex, 16)
         .ok()
         .and_then(char::from_u32)
         .unwrap_or('\u{FFFD}');
-    Some((c, end.min(text_len)))
+    if next.is_some_and(|c| c.is_ascii_whitespace()) {
+        (Some(decoded), end + width)
+    } else {
+        (Some(decoded), end)
+    }
 }
 
 /// The CSS identifier at `start`, with its escapes decoded, and the byte offset after it.
 fn ident(css: &str, start: usize) -> (String, usize) {
-    let text = css.get(start..).unwrap_or_default();
     let mut name = String::new();
-    let mut end = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some(&(at, c)) = chars.peek() {
+    let mut end = start;
+    while let Some(c) = css.get(end..).and_then(|rest| rest.chars().next()) {
         if c == '\\' {
-            chars.next();
-            match escape_at(&mut chars, text.len()) {
-                Some((decoded, after)) => {
-                    name.push(decoded);
-                    end = after;
-                }
-                None => break,
-            }
+            let (Some(decoded), after) = escape_at(css, end) else {
+                break;
+            };
+            name.push(decoded);
+            end = after;
         } else if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') || !c.is_ascii() {
             name.push(c);
-            end = at + c.len_utf8();
-            chars.next();
+            end += c.len_utf8();
         } else {
             break;
         }
     }
-    (name, start + end)
+    (name, end)
 }
 
 /// The text of a CSS string or URL with its escapes decoded.
 fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut chars = text.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
+    let mut at = 0;
+    while let Some(c) = text.get(at..).and_then(|rest| rest.chars().next()) {
         if c == '\\' {
-            if let Some((decoded, _)) = escape_at(&mut chars, text.len()) {
-                out.push(decoded);
-            }
+            let (decoded, after) = escape_at(text, at);
+            out.extend(decoded);
+            at = after;
         } else {
             out.push(c);
+            at += c.len_utf8();
         }
     }
     out
@@ -443,14 +431,14 @@ fn unescaped(text: &str) -> String {
 
 /// The byte offset after the CSS string that starts with the quote at `open`: after its
 /// closing quote, or at the line break or the end where it stops.
-fn string_end(bytes: &[u8], open: usize) -> usize {
-    let quote = bytes[open];
+fn string_end(css: &str, open: usize) -> usize {
+    let bytes = css.as_bytes();
     let mut i = open + 1;
     while i < bytes.len() {
         match bytes[i] {
-            b'\\' => i += 2,
-            b'\n' => return i,
-            b if b == quote => return i + 1,
+            b'\\' => i = escape_at(css, i).1,
+            b'\n' | b'\r' | b'\x0C' => return i,
+            b if b == bytes[open] => return i + 1,
             _ => i += 1,
         }
     }
@@ -470,13 +458,14 @@ fn string_value(css: &str, open: usize, end: usize) -> String {
 
 /// The byte offset after the `)` that closes the bracket at `open`, with nested brackets
 /// and strings skipped, or the end of the text.
-fn function_end(bytes: &[u8], open: usize) -> usize {
+fn function_end(css: &str, open: usize) -> usize {
+    let bytes = css.as_bytes();
     let mut depth = 0usize;
     let mut i = open;
     while i < bytes.len() {
         match bytes[i] {
             b'"' | b'\'' => {
-                i = string_end(bytes, i);
+                i = string_end(css, i);
                 continue;
             }
             b'\\' => i += 1,
@@ -502,7 +491,7 @@ fn url_value(css: &str, open: usize, close: usize) -> String {
         start += 1;
     }
     if matches!(bytes.get(start), Some(b'"' | b'\'')) {
-        let end = string_end(bytes, start).min(close);
+        let end = string_end(css, start).min(close);
         return string_value(css, start, end);
     }
     let end = if bytes.get(close.wrapping_sub(1)) == Some(&b')') {
@@ -520,7 +509,7 @@ fn strings_in(css: &str, from: usize, to: usize) -> Vec<String> {
     let mut i = from;
     while i < to {
         if matches!(bytes[i], b'"' | b'\'') {
-            let end = string_end(bytes, i);
+            let end = string_end(css, i);
             out.push(string_value(css, i, end));
             i = end;
         } else {
@@ -545,7 +534,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
                     .and_then(|rest| rest.find("*/"))
                     .map_or(bytes.len(), |e| i + 2 + e + 2);
             }
-            b'"' | b'\'' => i = string_end(bytes, i),
+            b'"' | b'\'' => i = string_end(css, i),
             b'@' => {
                 let (name, end) = ident(css, i + 1);
                 let mut next = end;
@@ -555,7 +544,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
                 if name.eq_ignore_ascii_case("import")
                     && matches!(bytes.get(next), Some(b'"' | b'\''))
                 {
-                    let close = string_end(bytes, next);
+                    let close = string_end(css, next);
                     if unsafe_url(&string_value(css, next, close)) {
                         cuts.push((i, close));
                     }
@@ -567,7 +556,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
             b if is_ident_start(b) => {
                 let (name, end) = ident(css, i);
                 if end > i && bytes.get(end) == Some(&b'(') {
-                    let close = function_end(bytes, end);
+                    let close = function_end(css, end);
                     let lower = name.to_ascii_lowercase();
                     let unsafe_call = if lower == "url" {
                         Some(unsafe_url(&url_value(css, end, close)))
@@ -994,3 +983,7 @@ mod doctype_quotes_tests;
 #[cfg(test)]
 #[path = "safe_markup_package_tests.rs"]
 mod package_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_css_syntax_tests.rs"]
+mod css_syntax_tests;
