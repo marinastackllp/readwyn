@@ -408,6 +408,8 @@ impl ReaderModel {
         self.set_column_place(moved);
         self.place.anchor = None;
         self.place.jumped = false;
+        self.place.end = None;
+        self.place.moved_in = Some(self.shown_in());
         true
     }
 

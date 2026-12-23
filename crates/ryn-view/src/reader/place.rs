@@ -13,8 +13,11 @@ use ryn_text::text;
 
 use super::flow::{Column, Place};
 use super::folio;
+use super::geometry::Geometry;
 use super::layout::Measure;
-use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration};
+use super::model::{
+    KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
+};
 use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
@@ -221,6 +224,7 @@ impl ReaderPlace {
         self.column_chapters = (chapter, chapter);
         self.settled_page = None;
         self.jumped = true;
+        self.end = None;
     }
 }
 
@@ -296,11 +300,11 @@ impl ReaderModel {
             // At the end of the book, the place is the end of the text. After a jump to the
             // end of the column (⌘↓ puts the end of the text into the view), it is the line
             // at the top of the view: the jump did not read the book to its end.
-            if self.at_end_of_book() {
+            if self.at_last_spread() {
+                if self.place.jumped {
+                    return self.column().offset(self.column_place());
+                }
                 return layout.pages.last().map(|p| p.end);
-            }
-            if self.place.jumped && self.at_last_spread() {
-                return self.column().offset(self.column_place());
             }
             return self
                 .place
@@ -393,9 +397,25 @@ impl ReaderModel {
     /// text, so the book is read to its end. A jump to the last spread (End, the contents,
     /// the slider) and the open there do not read the book to its end: the place and the
     /// percent are those of the start of the spread, so a jump to the last page does not
-    /// mark the book finished (a choice of 2026-12-08).
+    /// mark the book finished (a choice of 2026-12-08). A new layout keeps the end that was
+    /// reached (`ReaderPlace::end`), also if it shows an earlier spread.
     pub fn at_end_of_book(&self) -> bool {
-        !self.place.jumped && self.at_last_spread()
+        self.place.end.is_some() || (!self.place.jumped && self.at_last_spread())
+    }
+
+    /// The geometry and the layout key of the pages that show (`ReaderPlace::moved_in`).
+    pub(super) fn shown_in(&self) -> (Option<Geometry>, Option<LayoutKey>) {
+        (self.pages.geometry, self.pages.layout_key)
+    }
+
+    /// Keeps the end of the book if a turn or a scroll reached it (`ReaderPlace::end`).
+    fn keep_end_of_book(&mut self) {
+        if self.place.end.is_none()
+            && self.place.moved_in == Some(self.shown_in())
+            && self.at_end_of_book()
+        {
+            self.place.end = self.book_end().map(|(_, _, end)| end);
+        }
     }
 
     /// Ends the page turn that runs. True if one ran: the front end stores the position.
@@ -410,7 +430,10 @@ impl ReaderModel {
         self.place.anchor = None;
         self.place.jumped = false;
         self.place.kept_jump = None;
+        self.place.end = None;
+        self.place.moved_in = Some(self.shown_in());
         self.resolve_last_spread();
+        self.keep_end_of_book();
         // A caret that stayed in the chapter that left is at the start of the new spread.
         if self
             .place
@@ -551,6 +574,8 @@ impl ReaderModel {
     /// always in the view Pages, and in the view Scroll only on a new page, or when the end
     /// of the book comes into the view.
     pub fn settle(&mut self, scroll: bool) -> bool {
+        // The last chapter can arrive after the turn that went to it.
+        self.keep_end_of_book();
         let page = (self.place.spread, self.at_last_spread());
         if !scroll || self.place.settled_page != Some(page) {
             self.place.settled_page = Some(page);
@@ -709,12 +734,15 @@ impl ReaderModel {
         // On the last spread of the book, the place is the end of the text: the book is
         // read to the end. At the end of the column of the view Scroll, the page at the top
         // of the view can be in an earlier chapter than the end of the book.
-        if self.at_end_of_book()
-            && let Some((chapter, _, end)) = self.book_end()
-        {
+        // A new layout keeps that end (`ReaderPlace::end`).
+        let end = self.place.end.or_else(|| {
+            let (_, _, end) = self.book_end().filter(|_| self.at_end_of_book())?;
+            Some(end)
+        });
+        if let Some(offset) = end {
             return Some(ReadingPosition {
-                chapter: self.doc.book.chapters.get(chapter as usize)?.clone(),
-                offset: end,
+                chapter: self.doc.book.chapters.last()?.clone(),
+                offset,
             });
         }
         Some(ReadingPosition {

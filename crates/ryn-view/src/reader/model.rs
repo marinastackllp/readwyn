@@ -232,6 +232,15 @@ pub struct ReaderPlace {
     /// the slider) does not read the book to its end: the last spread is the end of the
     /// book only if a turn or a scroll reached it (`ReaderModel::at_end_of_book`).
     pub jumped: bool,
+    /// The end of the text of the last chapter, once a turn or a scroll reached the end of
+    /// the book, until the next turn, scroll, or jump. After a new layout (the contents
+    /// panel, a larger text), the spread that shows can be before the last spread: the place
+    /// stays the end of the book, so the book stays read.
+    pub end: Option<u32>,
+    /// The geometry and the layout key in which the last turn or scroll moved the place. Only
+    /// there can the last spread become [`Self::end`]: a smaller text or a wider window can
+    /// show the last spread too, and the next layout can take it away again.
+    pub moved_in: Option<(Option<Geometry>, Option<LayoutKey>)>,
 }
 
 /// What the reader marks on the page: the selection, the highlight popover, and the
@@ -392,6 +401,8 @@ impl ReaderModel {
                 relaid: None,
                 opening: target.map(|offset| (chapter, offset)),
                 jumped: target.is_some(),
+                end: None,
+                moved_in: None,
             },
             marks: ReaderMarks {
                 selection: None,
