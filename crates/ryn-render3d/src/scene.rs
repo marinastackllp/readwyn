@@ -1,5 +1,5 @@
 //! The scene description: plain data that the scene logic fills and the renderer reads and
-//! uploads once, in `Renderer::new` (docs/engine/render3d.md, "The scene description").
+//! uploads once, in `Renderer::new`.
 //!
 //! Colours are linear RGB, not sRGB, unless a field says otherwise. Lengths are in metres.
 
@@ -12,8 +12,7 @@ pub struct Scene {
     pub books: Vec<BookInstance>,
     pub sun: Option<Sun>,
     /// Point and spot lamps, any number. The bake uses all; each frame lights the books and
-    /// the meshes directly with the [`MAX_LAMPS`] that matter most for its camera
-    /// (docs/engine/render3d.md, "Lamps").
+    /// the meshes directly with the [`MAX_LAMPS`] that matter most for its camera.
     pub lamps: Vec<Lamp>,
     pub environment: Environment,
     /// The colour where nothing is drawn, in linear HDR values. Without [`Scene::sky`], it
@@ -29,9 +28,8 @@ pub struct Scene {
     /// The materials whose surfaces the light level counts, for example the walls: a camera
     /// exposes for the walls of a room. Empty: every material.
     pub level_materials: Vec<usize>,
-    /// The reflection probes of the rooms (docs/engine/render3d.md, "Reflection probes"): the
-    /// meshes reflect the room they stand in, with the baked light. Empty: every mesh
-    /// reflects the one probe of [`Scene::environment`].
+    /// The reflection probes of the rooms: the meshes reflect the room they stand in, with the
+    /// baked light. Empty: every mesh reflects the one probe of [`Scene::environment`].
     pub reflection_probes: Vec<ReflectionProbe>,
 }
 
@@ -93,7 +91,7 @@ pub struct Mesh {
     /// Triangles, counter-clockwise seen from the front.
     pub indices: Vec<u32>,
     pub material: usize,
-    /// How the baked light reaches the mesh (docs/engine/render3d.md, "Baked light").
+    /// How the baked light reaches the mesh.
     pub lighting: MeshLighting,
     /// The texels per metre of the light map of this mesh. 0: the default of
     /// [`crate::LightBake::texels_per_metre`].
@@ -103,17 +101,16 @@ pub struct Mesh {
     /// different tone: one draw, not one draw for each tone. The bake uses the tint too.
     /// `None`: white.
     pub tints: Option<Vec<[f32; 3]>>,
-    /// The rounded edges of the faces (docs/engine/render3d.md, "Bevelled edges"): at each vertex,
-    /// its distance in metres from one corner of its face along the two edges of the face
-    /// (a, b), and the lengths of the two edges. The normal turns toward an edge within
-    /// [`Material::bevel`] of it. `None`: sharp edges.
+    /// The rounded edges of the faces: at each vertex, its distance in metres from one corner
+    /// of its face along the two edges of the face (a, b), and the lengths of the two edges.
+    /// The normal turns toward an edge within [`Material::bevel`] of it. `None`: sharp edges.
     pub edges: Option<Vec<[f32; 4]>>,
     /// The bake does not see the mesh, and it casts no shadow: for example the glass of a
     /// window, which the light of the sky passes. The mesh gets no baked light.
     pub bake_hidden: bool,
 }
 
-/// How a static mesh gets its baked light (docs/engine/render3d.md, "Baked light").
+/// How a static mesh gets its baked light.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MeshLighting {
     /// A light map: the renderer unwraps the mesh and bakes the light of each texel. For
@@ -139,9 +136,9 @@ pub struct Material {
     pub emissive: [f32; 3],
     /// An sRGB texture that multiplies `emissive`.
     pub emissive_texture: Option<usize>,
-    /// The factor of the emission in the light bake (docs/engine/render3d.md, "Baked light"): 0 for
-    /// a surface that only shows a light whose light a lamp of the scene already gives (the
-    /// glow under a shade), 1 for a surface that lights the room itself (a lit linen shade).
+    /// The factor of the emission in the light bake: 0 for a surface that only shows a light
+    /// whose light a lamp of the scene already gives (the glow under a shade), 1 for a surface
+    /// that lights the room itself (a lit linen shade).
     pub bake_emission: f32,
     /// Baked indirect light (linear RGB), on the second UV set. It replaces the diffuse
     /// light of the environment.
@@ -163,10 +160,10 @@ pub struct Material {
     /// of its share of that width. The bevel uses the tangent frame of the normal map (from
     /// the screen-space derivatives).
     pub bevel: f32,
-    /// Large-scale variation of the surface (docs/engine/render3d.md, "Variation"): the base colour
-    /// and the roughness change by a noise over metres and over centimetres in world space,
-    /// so that no two parts of a wall or a floor look the same: a value noise on the plane
-    /// of the surface. The bake does not see the variation. 0: none; 0.1 is subtle.
+    /// Large-scale variation of the surface: the base colour and the roughness change by a
+    /// noise over metres and over centimetres in world space, so that no two parts of a wall
+    /// or a floor look the same: a value noise on the plane of the surface. The bake does not
+    /// see the variation. 0: none; 0.1 is subtle.
     pub variation: f32,
     /// The emissive texture is an equirectangular panorama (x: the azimuth from +x toward
     /// +z, from the left edge; y: from straight up at the top), looked up by the direction
@@ -182,14 +179,12 @@ pub struct Material {
     /// the frame: the shade of a lamp keeps the falloff of its texture, however far the
     /// metering lifts a dark room. None: the glow as it is.
     pub glow_pull: Option<f32>,
-    /// The texture coordinates are metres on a floor, and the floor is laid in planks
-    /// (docs/engine/render3d.md, "Planks").
+    /// The texture coordinates are metres on a floor, and the floor is laid in planks.
     pub planks: Option<Planks>,
-    /// A decal (docs/engine/render3d.md, "Decals"): drawn after the opaque surfaces, it multiplies
-    /// the colour under it by mix(1, `base_color`, the red channel of the base-colour
-    /// texture). For contact shadows. The bake does not see it. A decal draws after the
-    /// opaque meshes and the cut-out meshes, with the depth test on and no depth write. The
-    /// shadow pass does not draw it.
+    /// A decal: drawn after the opaque surfaces, it multiplies the colour under it by mix(1,
+    /// `base_color`, the red channel of the base-colour texture). For contact shadows. The
+    /// bake does not see it. A decal draws after the opaque meshes and the cut-out meshes,
+    /// with the depth test on and no depth write. The shadow pass does not draw it.
     pub decal: bool,
 }
 
@@ -507,8 +502,7 @@ impl Mesh {
     }
 }
 
-/// The bands of a spine: strips in [`BookInstance::band_color`] (docs/engine/render3d.md, "The
-/// spine").
+/// The bands of a spine: strips in [`BookInstance::band_color`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Bands {
     #[default]
@@ -641,10 +635,10 @@ impl SpineStyle {
     }
 }
 
-/// The marker of a book (docs/library/3d.md, "Markers"). [`Marker::bits`] packs it into
-/// [`BookInstance::flags`]. The caller places the book: a book being read stands 4 cm
-/// forward, so that its ribbon hangs in front of the shelf edge. The renderer draws the
-/// marker in the frame of the book (`marker_box` in `shaders/scene.metal`).
+/// The marker of a book. [`Marker::bits`] packs it into [`BookInstance::flags`]. The caller
+/// places the book: a book being read stands 4 cm forward, so that its ribbon hangs in front
+/// of the shelf edge. The renderer draws the marker in the frame of the book (`marker_box` in
+/// `shaders/scene.metal`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Marker {
     #[default]
@@ -728,7 +722,7 @@ pub struct SpineText {
     pub direction: SpineDirection,
 }
 
-/// How the text of a spine runs (`docs/library/3d.md`, "Real covers and spines").
+/// How the text of a spine runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpineDirection {
     /// From the head to the tail, with the tops of the letters toward the front cover
@@ -762,8 +756,8 @@ pub enum SpineImageKind {
 
 impl SpineImageKind {
     /// The bits of the kind in [`BookInstance::style`]: bit 3 (a ground) and bit 15 (a
-    /// printed image) (docs/engine/render3d.md, "The instance bits"). The renderer sets them when
-    /// the image of a book arrives; [`SpineStyle::bits`] leaves them 0.
+    /// printed image). The renderer sets them when the image of a book arrives;
+    /// [`SpineStyle::bits`] leaves them 0.
     pub const MASK: u32 = 1 << 3 | 1 << 15;
 
     /// The bits of `kind` in [`BookInstance::style`]. `None`: no image (0).
@@ -785,13 +779,12 @@ impl SpineImageKind {
 }
 
 /// A bit of [`BookInstance::flags`] that the renderer sets for a book whose spine shows no
-/// text ([`SpineDirection::Blank`]): a far spine gets no print blocks (docs/engine/render3d.md,
-/// "The instance bits"). The renderer sets it on the GPU from the spine texts.
+/// text ([`SpineDirection::Blank`]): a far spine gets no print blocks. The renderer
+/// sets it on the GPU from the spine texts.
 pub const FLAG_NO_PRINT: u32 = 1 << 2;
 
 /// The spine image of one book (the atlas: the module doc of `src/atlas.rs`): a scan
-/// or a photograph of its real spine, or a ground made from its cover (`docs/library/3d.md`,
-/// "Real covers and spines").
+/// or a photograph of its real spine, or a ground made from its cover.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpineImage {
     pub kind: SpineImageKind,
@@ -834,10 +827,9 @@ pub struct MovedBook {
     pub instance: BookInstance,
     /// How far the book is in the hand: 0 on the shelf and while it slides out, 1 in the
     /// hand. A book in the hand draws in front of the room, as in a photograph of a hand
-    /// that holds a book near a shelf: its depth goes toward the near plane
-    /// (docs/engine/render3d.md, "Moved books"). So a book in the hand of a user who stands
-    /// against a bay or a cupboard still shows. `Library3d::moved_book` of `ryn-scene3d`
-    /// gives `hand` and `light_shift`.
+    /// that holds a book near a shelf: its depth goes toward the near plane.
+    /// So a book in the hand of a user who stands against a bay or a cupboard still shows.
+    /// `Library3d::moved_book` of `ryn-scene3d` gives `hand` and `light_shift`.
     pub hand: f32,
     /// The shift from the book to the point where its light is sampled (the probes and the
     /// shadow of the sun): to the part of the way from the eye to the book that is in the
@@ -845,8 +837,7 @@ pub struct MovedBook {
     /// invalid and the bay shades the sun, and the book in the hand took the dark of the bay.
     pub light_shift: [f32; 3],
     /// The angle of the front board, opened about the joint beside the spine (radians; 0 is
-    /// closed): docs/engine/render3d.md, "The open book". The shape (`open_shape` in
-    /// `shaders/scene.metal`):
+    /// closed). The shape (`open_shape` in `shaders/scene.metal`):
     /// - Nothing read: the front board turns about the joint. A little more than π lets its
     ///   fore-edge rest on the table, a book thickness below the spine
     ///   (`ryn_scene3d::read::open_on_table`).
@@ -865,8 +856,7 @@ pub struct MovedBook {
     pub lying: f32,
     /// The book opens: the renderer draws its first printed page (a half-title or a title
     /// page with its title and its author) once, on its worker thread, so that the page is
-    /// ready when the cover opens (docs/engine/render3d.md, "The open book"). The pages of
-    /// `Renderer::set_open_pages` take its place.
+    /// ready when the cover opens. The pages of `Renderer::set_open_pages` take its place.
     ///
     /// The made-up page comes from the title and the author of the spine text of the book,
     /// in the title face of its spine. A book opens on a title page or a half-title, by its
@@ -908,9 +898,9 @@ impl MovedBook {
     }
 
     /// The book open by `open` (radians), lying on a surface with a contact shadow of the
-    /// strength `lying` (docs/engine/render3d.md, "The open book"). A book that opens shows its
-    /// first printed page under the front board ([`MovedBook::pages`]): give it from the
-    /// first frame of the read, also while the cover is still closed.
+    /// strength `lying`. A book that opens shows its first printed page under the front board
+    /// ([`MovedBook::pages`]): give it from the first frame of the read, also while the cover
+    /// is still closed.
     pub fn opened(self, open: f32, lying: f32) -> MovedBook {
         MovedBook {
             open,
@@ -921,7 +911,7 @@ impl MovedBook {
     }
 
     /// The book opens at the share `share` (0 to 1) of its page block, where the pages of
-    /// `Renderer::set_open_pages` are (docs/engine/render3d.md, "The open book").
+    /// `Renderer::set_open_pages` are.
     pub fn at_share(self, share: f32) -> MovedBook {
         MovedBook {
             share: if share.is_finite() {

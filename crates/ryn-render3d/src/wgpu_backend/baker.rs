@@ -1,6 +1,5 @@
-//! The GPU work of the light bake on wgpu (docs/engine/render3d.md, "Baked light" and "Linux"): the
-//! software tracer and the kernels of shaders/wgsl/bake.wgsl. The CPU work is
-//! `src/light/baker.rs`.
+//! The GPU work of the light bake on wgpu: the software tracer and the kernels of
+//! shaders/wgsl/bake.wgsl. The CPU work is `src/light/baker.rs`.
 
 use std::time::Instant;
 

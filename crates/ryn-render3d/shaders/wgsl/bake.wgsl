@@ -1,8 +1,7 @@
-// The light bake (docs/engine/render3d.md, "Baked light"): compute kernels that trace rays through
+// The light bake: compute kernels that trace rays through
 // the bounding-volume hierarchy of the scene and gather the light of each light-map texel,
 // each book sample, and each probe direction. The translation of shaders/bake.metal with
-// the software tracer only: wgpu has no ray queries on every GPU of Linux (docs/engine/render3d.md,
-// "Linux").
+// the software tracer only: wgpu has no ray queries on every GPU of Linux.
 //
 // Every invocation bakes one point with a fixed sequence of samples: the result does not
 // depend on the dispatch, so that a bake is deterministic.
@@ -208,7 +207,7 @@ fn quat_conjugate(q: vec4<f32>) -> vec4<f32> { return vec4<f32>(-q.xyz, q.w); }
 
 // Tests one primitive of the hierarchy: a hit with `found` if it is nearer than `t_best`.
 // The functions of the tracer take and give a `Hit` by value: lavapipe crashed on a pointer
-// to a function variable that two calls of `trace` passed (docs/engine/render3d.md, "Linux").
+// to a function variable that two calls of `trace` passed.
 fn hit_prim(p: Prim, o: vec3<f32>, d: vec3<f32>, t_best: f32) -> Hit {
   var hit: Hit;
   hit.found = false;
@@ -340,7 +339,8 @@ fn complete_hit(found: Hit, o: vec3<f32>, d: vec3<f32>) -> Hit {
   }
   hit.local = clamp(rel, vec3<f32>(-0.5), vec3<f32>(0.5));
   // No write to a component by a dynamic index: FXC of DirectX 12 refuses it ("array
-  // reference cannot be used as an l-value", docs/engine/render3d.md, "Windows").
+  // reference cannot be used as an l-value"). `docs/information/3d-library.md`,
+  // "Change a shader", gives the check that finds such an error.
   let nl = select(vec3<f32>(0.0), vec3<f32>(sgn), vec3<u32>(0u, 1u, 2u) == vec3<u32>(axis));
   hit.normal = quat_rotate(b.rotation, nl);
   return hit;
@@ -590,7 +590,7 @@ fn probe_light_prev(g: ProbeGrid, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 // `shadow`: the hit needs a shadow ray toward the sun from `shadow_origin`; if the ray sees
 // the sky, `sun` adds to `light`. The gather traces that ray, not `radiance_at`: lavapipe
-// crashed on a second `trace` in the loop of the gather (docs/engine/render3d.md, "Linux").
+// crashed on a second `trace` in the loop of the gather.
 struct Radiance {
   light: vec3<f32>,
   backface: bool,

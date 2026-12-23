@@ -1,4 +1,4 @@
-// The mipmaps of a texture (docs/engine/render3d.md, "Linux"): wgpu has no counterpart of the blit
+// The mipmaps of a texture: wgpu has no counterpart of the blit
 // of Metal that makes them. Each level is the box filter of the level above it: one
 // bilinear sample at the middle of each 2 × 2 block. An sRGB texture is filtered in linear
 // light: the views of the passes have the sRGB format.

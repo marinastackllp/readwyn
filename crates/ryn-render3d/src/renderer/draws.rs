@@ -1,6 +1,6 @@
-//! The plans of the draws of both backends (docs/engine/render3d.md, "Passes"): which meshes, books,
-//! and markers a pass draws, in which order, and with which values. A backend only turns a
-//! plan into the commands of its GPU. The functions that make a plan also count the draws in
+//! The plans of the draws of both backends: which meshes, books, and markers a pass draws, in
+//! which order, and with which values. A backend only turns a plan into the commands of its
+//! GPU. The functions that make a plan also count the draws in
 //! [`FrameStats`](super::FrameStats).
 
 use crate::{
@@ -347,7 +347,7 @@ impl Renderer {
         let baked = baked && self.light.baked.is_some();
         let draw = hidden_books(moved);
         // Consecutive visible chunks make one draw. The near books are the book mesh, the
-        // others the box (docs/engine/render3d.md, "The book mesh").
+        // others the box.
         let ranges = self.book_ranges(frustum);
         let (mesh_ranges, box_ranges) = self.book_lod_ranges(frustum, eye);
         let spine_mesh = crate::book_mesh::SPINE_VERTICES as u64;

@@ -1,4 +1,4 @@
-// The light bake (docs/engine/render3d.md, "Baked light"): compute kernels that trace rays
+// The light bake: compute kernels that trace rays
 // through the bounding-volume hierarchy of the scene and gather the light of each
 // light-map texel, each book sample, and each probe direction.
 //

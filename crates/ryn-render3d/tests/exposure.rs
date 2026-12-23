@@ -1,4 +1,4 @@
-//! The room metering of the exposure (docs/engine/render3d.md, "Exposure"): the light level of each
+//! The room metering of the exposure: the light level of each
 //! room from the bake, and an exposure that follows the room of the view. Offscreen renders
 //! open no window, so these tests run on the host.
 //!

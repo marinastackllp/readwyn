@@ -1,6 +1,5 @@
 // The environment light: the prefiltered specular cube map and the diffuse irradiance cube
-// map, filtered once from the cube map that the renderer draws from the probe
-// (docs/engine/render3d.md, "Environment").
+// map, filtered once from the cube map that the renderer draws from the probe.
 
 #include "common.h"
 

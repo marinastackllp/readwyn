@@ -1,6 +1,6 @@
 //! The GPU work of the renderer of the systems other than macOS (Linux, Windows): wgpu over
 //! Vulkan or DirectX 12,
-//! with the shaders of `shaders/wgsl` (docs/engine/render3d.md, "Linux"). It has the types of the
+//! with the shaders of `shaders/wgsl`. It has the types of the
 //! Metal shape of the API that the tests and the tools use (`Device`, `CommandQueue`,
 //! `CommandBufferRef`, `PixelBuffer`, `PixelBufferRing`). The CPU work is `src/renderer/`,
 //! `src/atlas.rs`, and `src/light/`.

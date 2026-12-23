@@ -1,4 +1,4 @@
-//! Baked global illumination (docs/engine/render3d.md, "Baked light").
+//! Baked global illumination.
 //!
 //! The rooms do not change while the user walks, so the renderer bakes their light once:
 //! a light map for the static meshes, eight samples for each book, and a grid of

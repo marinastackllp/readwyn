@@ -62,7 +62,7 @@ fn the_frame_takes_four_lamps_at_half_the_render_scale_before_the_scale_goes_low
     assert_eq!(c.levels[few - 1].scale, 0.5);
     assert_eq!(c.levels[few].scale, 0.5);
     // Below half the render scale: two more steps, about 0.58 × the pixels of 0.5, for
-    // a GPU that other processes keep busy (docs/engine/render3d.md, "Adaptive quality").
+    // a GPU that other processes keep busy.
     let lower: Vec<f32> = c.levels[few + 1..].iter().map(|l| l.scale).collect();
     assert_eq!(lower.len(), 2, "{lower:?}");
     assert!((lower[0] - 0.435).abs() < 1e-3, "{lower:?}");

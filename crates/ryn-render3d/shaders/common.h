@@ -1,4 +1,4 @@
-// The shared types and the lighting of the 3D library renderer (docs/engine/render3d.md).
+// The shared types and the lighting of the 3D library renderer.
 // Each struct has the layout of the Rust struct of the same name, with or without `Gpu`,
 // in src/gpu.rs or src/scene.rs.
 
@@ -45,7 +45,7 @@ using namespace metal;
 #define TEX_SOURCE 0
 
 #define MAX_LAMPS 8
-// The baked light samples of one book (docs/engine/render3d.md, "Baked light").
+// The baked light samples of one book.
 #define BOOK_LIGHT_SAMPLES 8
 
 struct MeshVertex {
@@ -84,7 +84,7 @@ struct FrameUniforms {
   float4 refl_dims; // x: the last mip of the reflection probes, yzw: the cells of the grid
 };
 
-// A reflection probe (docs/engine/render3d.md, "Reflection probes").
+// A reflection probe.
 struct ReflProbe {
   float4 capture; // w: 1 when its cube map is drawn
   float4 lo;      // w: the border with the probe before it, along the room (or far away)
@@ -126,9 +126,9 @@ struct BookDraw {
   uint hidden_count;
   uint cover; // 1: the front (+x) shows the cover texture
   uint moved; // 1: a moved book: the probes light it
-  uint mesh;  // 1: the modelled mesh of the book (docs/engine/render3d.md, "The book mesh"); 0: the box
+  uint mesh;  // 1: the modelled mesh of the book; 0: the box
   uint list;  // 1: the instance is the place of the book in the list of the visible books (BOOK_LIST)
-  float hand; // a moved book: 0 on the shelf to 1 in the hand (docs/engine/render3d.md, "Moved books")
+  float hand; // a moved book: 0 on the shelf to 1 in the hand
   packed_float3 light_shift; // a moved book: the shift of the point where its light is sampled
   float open; // a moved book: the angle of its front board, opened about the joint (radians)
   uint page;  // a moved book: what the leaves show from TEX_PAGE (PAGE_TITLE, PAGE_SPREAD, PAGE_LEFT)
@@ -192,7 +192,7 @@ struct SurfaceParams {
   // Replaces the diffuse light of the environment if `has_light_map`.
   float3 light_map;
   bool has_light_map;
-  // The baked light (docs/engine/render3d.md, "Baked light"): the diffuse light of everything
+  // The baked light: the diffuse light of everything
   // but the sun (as irradiance / π), the visibility of the sun, and whether the baked
   // light holds the diffuse light of the lamps.
   bool baked;
@@ -211,7 +211,7 @@ struct SurfaceParams {
   float sun_contact;
   // A factor of the reflection of the environment: 2 for the two panes of a window.
   float reflection;
-  // The reflection of the probe of the room (docs/engine/render3d.md, "Reflection probes"), and
+  // The reflection of the probe of the room, and
   // the luminance of the light of that probe from the side of the normal.
   bool local;
   float3 local_specular;
@@ -247,7 +247,7 @@ inline SurfaceParams surface_defaults() {
 // The screen-space occlusion at the fragment `pos` ([[position]]): the blurred occlusion of
 // the half-resolution pass, upsampled with the weights of the four nearest texels by their
 // distance, so that the occlusion of a far wall does not bleed onto the edge of a near
-// book (docs/engine/render3d.md, "Screen-space occlusion").
+// book.
 inline void ssao_apply(thread SurfaceParams &sp, float4 pos, constant FrameUniforms &f,
                        texture2d<float> ao) {
   if (f.ao.x <= 0.0) {
@@ -481,7 +481,7 @@ inline float sun_visibility(float3 position, float3 normal, constant FrameUnifor
   return few ? sum / 20.0 : sum / 16.0;
 }
 
-// The visibility of the sun on a book in the hand (docs/engine/render3d.md, "Moved books"): the
+// The visibility of the sun on a book in the hand: the
 // soft filter at every quality of the shadows, as the light of the room. Without
 // the filter, the room takes the soft visibility of the bake: the disc is three times as
 // wide, so that a window bar does not draw a hard dark line over the book. 1 where the map
@@ -661,10 +661,10 @@ inline float4 probe_reflection(thread const SurfaceParams &s, float3 r, ReflProb
                 luminance(cubes.sample(cube, s.normal, slice, level(mips)).rgb));
 }
 
-// The reflection of the probes of the room at `p` (docs/engine/render3d.md, "Reflection
-// probes"): the grid gives the probe of the point a little in front of the surface. Within
-// `PROBE_BLEND` of the border of two parts of one room, the two probes blend: else the floor
-// changed its tone at a hard line. False if no drawn probe covers the point.
+// The reflection of the probes of the room at `p`: the grid gives the probe of the point a
+// little in front of the surface. Within `PROBE_BLEND` of the border of two parts of one
+// room, the two probes blend: else the floor changed its tone at a hard line. False if no
+// drawn probe covers the point.
 constant float PROBE_BLEND = 1.5;
 inline bool local_reflection(thread SurfaceParams &s, float3 v, constant FrameUniforms &f,
                              constant ReflProbe *probes, texture3d<ushort> grid,

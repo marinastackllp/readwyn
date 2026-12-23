@@ -1,8 +1,7 @@
-// The screen-space ambient occlusion (docs/engine/render3d.md, "Screen-space occlusion"): a depth
-// pass at half the resolution, the horizon-based occlusion of each pixel (GTAO, Jimenez et
-// al., "Practical Realtime Strategies for Accurate Indirect Occlusion", 2016), and a blur
-// over the 4 × 4 pattern of its directions. The scene pass reads the result
-// (`ssao_factor` in common.h).
+// The screen-space ambient occlusion: a depth pass at half the resolution, the
+// horizon-based occlusion of each pixel (GTAO, Jimenez et al., "Practical Realtime
+// Strategies for Accurate Indirect Occlusion", 2016), and a blur over the 4 × 4 pattern of
+// its directions. The scene pass reads the result (`ssao_apply` in common.h).
 
 #include "common.h"
 
@@ -64,10 +63,10 @@ inline float2 ao_pixel(float3 q, constant AoUniforms &u) {
 #define SUN_REACH 1.2
 #define SUN_THICKNESS 0.12
 
-// The screen-space shadow of the sun (docs/engine/render3d.md, "Screen-space occlusion"): the
-// ray from the point toward the sun, over SUN_REACH metres, meets a surface of the depth
-// in front of it, at most SUN_THICKNESS thick. The baked visibility of the sun misses the
-// casters narrower than a texel of the light map (a chair leg, a book, a lamp post).
+// The screen-space shadow of the sun: the ray from the point toward the sun, over SUN_REACH
+// metres, meets a surface of the depth in front of it, at most SUN_THICKNESS thick. The
+// baked visibility of the sun misses the casters narrower than a texel of the light map (a
+// chair leg, a book, a lamp post).
 inline float sun_contact(float3 p, float3 n, float t, uint k, texture2d<float> depth,
                          constant AoUniforms &u) {
   float3 l = u.sun.xyz;

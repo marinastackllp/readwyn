@@ -1,6 +1,5 @@
-// The occlusion culling (docs/engine/render3d.md, "Occlusion culling"): each box that passed the
-// frustum test of the CPU is tested against the depth of the occluders. The translation of
-// shaders/cull.metal.
+// The occlusion culling: each box that passed the frustum test of the CPU is tested against
+// the depth of the occluders. The translation of shaders/cull.metal.
 
 // One box to test. kind 0: a mesh, `a` is its indirect draw; kind 1: a chunk of books, `a`
 // is its first book and `b` the number of books.

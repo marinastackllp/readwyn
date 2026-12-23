@@ -1,4 +1,4 @@
-//! The renderer of the 3D library (docs/engine/render3d.md).
+//! The renderer of the 3D library.
 //!
 //! The scene logic fills a [`Scene`]; [`Renderer::new`] uploads it once and creates every
 //! pipeline state. Each frame, [`Renderer::encode_frame`] encodes the render of one
@@ -68,8 +68,8 @@ pub use wgpu_backend::gpu::{
     CommandBufferRef, CommandQueue, Device, PixelBuffer, new_pixel_buffer, read_pixel_buffer,
 };
 
-/// The quality settings of the renderer. The app lowers them on a slow Mac: first the
-/// shadows, then the render scale (docs/engine/render3d.md, "Quality").
+/// The quality settings of the renderer. If the GPU is too slow, the adaptive quality lowers
+/// them in the order that [`quality`] gives.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     /// The size of the 3D render relative to the output, from 0.25 to 1. A render scale
@@ -81,48 +81,45 @@ pub struct Settings {
     pub msaa_samples: u32,
     pub shadows: ShadowQuality,
     /// The screen-space occlusion of the indirect light: the darker contact of objects,
-    /// shelf backs, and crevices, finer than the baked light (docs/engine/render3d.md,
-    /// "Screen-space occlusion"). The baked light holds the occlusion of shapes of 10 cm and
-    /// more. The screen-space occlusion adds the finer contact: the foot of a chair, the gap
-    /// between a book and the shelf above it, the back corners of a bay, the edge of a rug.
-    /// It multiplies the indirect light only: the baked light (with the light of the lamps)
-    /// and the reflections of the environment probe and the reflection probes. The direct
-    /// sun keeps its baked shadow; with [`Settings::fine_detail`], it also takes the
-    /// screen-space shadow of the sun. The adaptive quality turns it off after the shadows
-    /// and before the render scale falls.
+    /// shelf backs, and crevices, finer than the baked light. The baked light holds the
+    /// occlusion of shapes of 10 cm and more. The screen-space occlusion adds the finer
+    /// contact: the foot of a chair, the gap between a book and the shelf above it, the back
+    /// corners of a bay, the edge of a rug. It multiplies the indirect light only: the baked
+    /// light (with the light of the lamps) and the reflections of the environment probe and
+    /// the reflection probes. The direct sun keeps its baked shadow; with
+    /// [`Settings::fine_detail`], it also takes the screen-space shadow of the sun. The
+    /// adaptive quality turns it off after the shadows and before the render scale falls.
     pub ambient_occlusion: bool,
     /// The fine detail of the full quality: the large-scale variation of the materials and
-    /// the screen-space shadow of the sun (docs/engine/render3d.md, "Variation" and "Screen-space
-    /// occlusion"). The adaptive quality turns it off first, with the lens.
+    /// the screen-space shadow of the sun. The adaptive quality turns it off first, with the
+    /// lens.
     pub fine_detail: bool,
-    /// The occlusion culling of the models and the books behind the walls (docs/engine/render3d.md,
-    /// "Occlusion culling"). It does not change the picture: a render with and without it
-    /// differs by at most 1 of 255 in a few pixels, as two renders without it do. On by
-    /// default.
+    /// The occlusion culling of the models and the books behind the walls. It does not change
+    /// the picture: a render with and without it differs by at most 1 of 255 in a few pixels,
+    /// as two renders without it do. On by default.
     pub occlusion_culling: bool,
     /// The lamps that a frame lights directly, at most [`MAX_LAMPS`]: the nearest to the
-    /// camera (docs/engine/render3d.md, "Lamps"). With the baked light they add their highlights.
+    /// camera. With the baked light they add their highlights.
     /// The lowest level of the adaptive quality takes 4.
     pub max_lamps: u32,
     /// The factor of the HDR colour in the tone-map pass, before the curve of `tone_map`.
     pub exposure: f32,
     /// How much the exposure follows the room of the camera, from 0 (one exposure for the
     /// whole scene) to 1 (each room exposed for its own light level). It needs the baked
-    /// light and `Scene::interior` (docs/engine/render3d.md, "Exposure").
+    /// light and `Scene::interior`.
     pub room_metering: f32,
     /// How much the exposure follows the picture itself, from 0 to 1: a camera that meters
-    /// what it sees, centre-weighted, so that the mean of the view comes to `view_key`
-    /// (docs/engine/render3d.md, "Exposure"). Each sample of the metering is clamped, so that
-    /// a burnt-out window does not count more than white. A close view of a dark bay, a view
-    /// into a dim room, and the book in the hand at dusk are then exposed for what they
-    /// show, as an automatic exposure does it. 0: off.
+    /// what it sees, centre-weighted, so that the mean of the view comes to `view_key`. Each
+    /// sample of the metering is clamped, so that a burnt-out window does not count more than
+    /// white. A close view of a dark bay, a view into a dim room, and the book in the hand at
+    /// dusk are then exposed for what they show, as an automatic exposure does it. 0: off.
     pub view_metering: f32,
     /// The centre-weighted geometric mean of the linear luminance that the view metering
     /// aims at.
     pub view_key: f32,
     pub tone_map: ToneMap,
     /// The look of the picture after the exposure: contrast, colour, white balance, vignette,
-    /// and grain (docs/engine/render3d.md, "Tone map"). The default changes nothing. The white
+    /// and grain. The default changes nothing. The white
     /// balance and the vignette come before the curve; the saturation of the shadows, the
     /// saturation, the contrast, and the grain after it. The grain is fixed on the output
     /// pixels and does not move from frame to frame. The lens comes after the tone map.
@@ -147,7 +144,7 @@ pub struct Grade {
     /// The strength of a fixed sensor grain (0: none; 0.03 is faint).
     pub grain: f32,
     /// The glow of the bright parts, as the glass of a lens spreads them (0: none; 0.1 is
-    /// soft). See docs/engine/render3d.md, "Lens".
+    /// soft).
     pub bloom: f32,
     /// The lateral chromatic aberration: red is this much larger than green at the corners,
     /// and blue this much smaller (0: none; 0.001 is faint). Where the fringe is less than a
@@ -166,7 +163,7 @@ pub struct Grade {
 
 impl Grade {
     /// True if the frame has a lens pass: the bloom, the chromatic aberration, the
-    /// distortion, or the softness is above 0 (docs/engine/render3d.md, "Lens"). At a render
+    /// distortion, or the softness is above 0. At a render
     /// scale below 1, the lens pass replaces the upscale pass (the same cubic samples), so
     /// there it costs only the bloom chain. At the full render scale it is a pass of its own.
     /// The adaptive quality turns the lens off first, and it stays off at every lower level.

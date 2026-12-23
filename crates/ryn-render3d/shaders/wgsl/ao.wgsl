@@ -1,7 +1,6 @@
-// The screen-space ambient occlusion (docs/engine/render3d.md, "Screen-space occlusion"): the
-// horizon-based occlusion of each pixel and the blur over the 4 × 4 pattern of its
-// directions. The translation of shaders/ao.metal; the depth pass is `ao_depth_fragment`
-// in scene.wgsl.
+// The screen-space ambient occlusion: the horizon-based occlusion of each pixel and the
+// blur over the 4 × 4 pattern of its directions. The translation of shaders/ao.metal; the
+// depth pass is `ao_depth_fragment` in scene.wgsl.
 
 // The values of the occlusion passes (AoUniforms of src/gpu.rs).
 struct AoUniforms {
@@ -52,7 +51,7 @@ const SUN_STEPS: i32 = 12;
 const SUN_REACH: f32 = 1.2;
 const SUN_THICKNESS: f32 = 0.12;
 
-// The screen-space shadow of the sun (docs/engine/render3d.md, "Screen-space occlusion").
+// The screen-space shadow of the sun.
 fn sun_contact(p: vec3<f32>, n: vec3<f32>, t: f32, k: u32) -> f32 {
   let l = u.sun.xyz;
   if (u.sun.w < 0.5 || dot(n, l) <= 0.0) {

@@ -1,4 +1,4 @@
-// The occlusion culling (docs/engine/render3d.md, "Occlusion culling"): each box that passed the
+// The occlusion culling: each box that passed the
 // frustum test of the CPU is tested against the depth of the occluders (the walls, the
 // floors, and the furniture of the light map), drawn at an eighth of the output. A box
 // whose nearest point lies behind the farthest occluder over its rectangle (one texel wider

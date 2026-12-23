@@ -1,8 +1,7 @@
-//! The CPU work of the spine image atlas and of the cover images (docs/engine/render3d.md, "The
-//! spine image atlas" and "The book taken out"): the worker thread of the spines scales a
-//! spine image to its slot, paints the panel behind the title, takes the mean colour, and
-//! makes the mip levels, all in linear light. The Metal renderer and the renderer of Linux
-//! share this code.
+//! The CPU work of the spine image atlas and of the cover images: the worker thread of the
+//! spines scales a spine image to its slot, paints the panel behind the title, takes the
+//! mean colour, and makes the mip levels, all in linear light. The Metal renderer and the
+//! renderer of Linux share this code.
 
 use crate::{
     SpineImage, SpineImageKind, Texture,

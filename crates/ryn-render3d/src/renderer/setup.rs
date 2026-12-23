@@ -1,5 +1,5 @@
-//! The upload of the scene (docs/engine/render3d.md, "The scene description"): the shared part of
-//! [`Renderer::new`], the merge of the meshes, and the chunks of the books.
+//! The upload of the scene: the shared part of [`Renderer::new`], the merge of the meshes, and
+//! the chunks of the books.
 
 use std::sync::{
     Arc,
@@ -469,8 +469,8 @@ pub(crate) fn upload_meshes(
 type DenseParts = (Vec<f32>, Vec<Vec<Vec<u32>>>);
 
 /// The far levels of a dense mesh, split into its parts: its triangles by the cell of
-/// [`FAR_PART`] metres that holds their centre, at each level (docs/engine/render3d.md, "The far
-/// detail of the models"). A part has its own bounds and its own distance.
+/// [`FAR_PART`] metres that holds their centre, at each level. A part has its own bounds and
+/// its own distance.
 fn dense_parts(mesh: &crate::Mesh) -> DenseParts {
     let far = far_levels(mesh);
     let all: Vec<&Vec<u32>> = std::iter::once(&mesh.indices)
@@ -497,12 +497,11 @@ fn dense_parts(mesh: &crate::Mesh) -> DenseParts {
     )
 }
 
-/// The far levels of detail of a dense mesh (docs/engine/render3d.md, "The far detail of the
-/// models"): for each cell of [`FAR_CELLS`], the clustered triangles, if they are at most
-/// [`FAR_KEEP`] of the level before. Each level clusters the level before it. The meshes
-/// that the bake uploads get them (also on a cache hit). If `LightBake::enabled` is false,
-/// the meshes have no far detail. The shadow pass, the environment probe, and the
-/// reflection probes draw the full detail.
+/// The far levels of detail of a dense mesh: for each cell of [`FAR_CELLS`], the clustered
+/// triangles, if they are at most [`FAR_KEEP`] of the level before. Each level clusters the
+/// level before it. The meshes that the bake uploads get them (also on a cache hit). If
+/// `LightBake::enabled` is false, the meshes have no far detail. The shadow pass, the
+/// environment probe, and the reflection probes draw the full detail.
 fn far_levels(mesh: &crate::Mesh) -> Vec<(f32, Vec<u32>)> {
     let mut levels: Vec<(f32, Vec<u32>)> = Vec::new();
     for cell in FAR_CELLS {
@@ -541,7 +540,7 @@ pub(super) fn chunk_bounds(books: &[BookInstance]) -> Aabb {
 
 /// The noise texture: random values in R, G, and B (the grain of the books), and in A a
 /// tileable value noise of three octaves (periods of 64, 16, and 4 texels): the large-scale
-/// variation of the materials in one sample (docs/engine/render3d.md, "Variation").
+/// variation of the materials in one sample.
 fn noise_image(size: u32) -> crate::Texture {
     let mut x: u32 = 0x1234_5678;
     let mut next = move || {

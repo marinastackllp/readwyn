@@ -1,4 +1,4 @@
-//! The GPU of the wgpu renderer (docs/engine/render3d.md, "Linux"): one device for the process,
+//! The GPU of the wgpu renderer: one device for the process,
 //! its shader modules, layouts, samplers, and pipelines, and the small types that give
 //! the Metal shape of the API to the tests and the tools (`Device`, `CommandQueue`,
 //! `CommandBufferRef`, `PixelBuffer`, `PixelBufferRing`).
@@ -303,9 +303,9 @@ static SHARED: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
 /// The GPU of the process, made at the first call: the best adapter (a discrete GPU before an
 /// integrated one, before a software one) of the first backend that has one: Vulkan on
-/// Linux; DirectX 12, then Vulkan on Windows (`docs/engine/render3d.md`, "Windows"). Snapdragon
-/// PCs have no Vulkan driver, and WARP, the software adapter of DirectX 12, takes the place
-/// of a GPU in a VM.
+/// Linux; DirectX 12, then Vulkan on Windows. Snapdragon PCs have no
+/// Vulkan driver, and WARP, the software adapter of DirectX 12, takes the place of a GPU in
+/// a VM.
 pub(crate) fn shared() -> Result<Arc<Gpu>, Error> {
     SHARED
         .get_or_init(|| Gpu::new().map(Arc::new).map_err(|e| e.0))
@@ -1350,7 +1350,7 @@ pub fn read_pixel_buffer(buffer: &PixelBuffer) -> Result<Image, Error> {
 }
 
 /// The time that a submission took from its submit to its completion, in milliseconds: the
-/// GPU time of a frame on Linux, for the adaptive quality (docs/engine/render3d.md, "Linux").
+/// GPU time of a frame on Linux, for the adaptive quality.
 pub(crate) fn time_submission(gpu: &Gpu, sink: impl FnOnce(f64) + Send + 'static) {
     let start = Instant::now();
     gpu.queue.on_submitted_work_done(move || {

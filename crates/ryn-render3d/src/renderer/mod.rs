@@ -1,11 +1,10 @@
-//! The renderer of the 3D library (docs/engine/render3d.md): it uploads a [`Scene`] once and encodes
-//! one frame at a time.
+//! The renderer of the 3D library: it uploads a [`Scene`] once and encodes one frame at a time.
 //!
 //! This module tree holds the CPU work of both backends: the state of the renderer, the
 //! upload of the scene, the flow of a frame, the culling of the chunks, the level of detail,
 //! the metering, the lamps, and the plans of the draws. A backend (`src/metal_backend`,
 //! `src/wgpu_backend`) adds the GPU work: its resources, its encoders, its pipelines, and its
-//! shaders ("Parts").
+//! shaders.
 
 mod api;
 mod draws;
@@ -54,17 +53,15 @@ pub(crate) const AO_DISTANCE: f32 = 14.0;
 /// The indices of a mesh lit by the probes above which the occlusion depth leaves it out.
 pub(crate) const AO_DENSE_INDICES: u64 = 3 * 20_000;
 
-/// The far detail of the models (docs/engine/render3d.md, "The far detail of the models"): the
-/// cells of the vertex clustering in metres, the finest first. A mesh lit by the probes with
-/// at least [`FAR_MIN_TRIANGLES`] gets them; a level is kept if it has at most
-/// [`FAR_KEEP`] of the triangles of the level before it.
+/// The far detail of the models: the cells of the vertex clustering in metres, the finest
+/// first. A mesh lit by the probes with at least [`FAR_MIN_TRIANGLES`] gets them; a level is
+/// kept if it has at most [`FAR_KEEP`] of the triangles of the level before it.
 pub(crate) const FAR_CELLS: [f32; 5] = [0.02, 0.04, 0.08, 0.16, 0.32];
 pub(crate) const FAR_MIN_TRIANGLES: usize = 2_000;
 pub(crate) const FAR_KEEP: f32 = 0.7;
 /// The pixels that a cell of the far detail may cover where the mesh draws it.
 pub(crate) const FAR_PIXELS: f32 = 2.0;
-/// The occlusion culling (docs/engine/render3d.md, "Occlusion culling"): the occluder depth has an
-/// eighth of the output in each direction.
+/// The occlusion culling: the occluder depth has an eighth of the output in each direction.
 pub(crate) const CULL_SCALE: u64 = 8;
 /// The frames whose culling buffers can be in flight at once.
 pub(crate) const CULL_SLOTS: usize = 4;
@@ -154,8 +151,7 @@ pub struct PassTime {
     pub total_ms: f64,
 }
 
-/// The books and the models that the occlusion culling of a frame tested and drew
-/// (docs/engine/render3d.md, "Occlusion culling").
+/// The books and the models that the occlusion culling of a frame tested and drew.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Occlusion {
     /// The books of the far chunks in the view (the boxes), and of those that the culling
@@ -208,7 +204,7 @@ pub(crate) const FAR_PART: f32 = 3.0;
 /// book, and the shadow in front of a spine is 0.5 to 2 cm deep. Beyond 0.04 × the focal
 /// length, 2 cm cover less than half a pixel, and the scene pass leaves them out.
 pub(crate) const SMALL_DETAIL: f32 = 0.04;
-/// A window meters the view in one frame of this many (docs/engine/render3d.md, "Exposure").
+/// A window meters the view in one frame of this many.
 pub(crate) const METER_EVERY: u64 = 4;
 
 /// The rows of the screen-space occlusion: its scale keeps it at this height, from 0.18 to
@@ -234,7 +230,7 @@ pub(crate) const BOOK_VERTICES: u64 = 36;
 /// The first 6 vertices of a book box are its spine.
 pub(crate) const SPINE_VERTICES: u64 = 6;
 /// The books of one chunk of the level of detail: the chunks within [`MESH_DISTANCE`] of the
-/// camera draw the book mesh (docs/engine/render3d.md, "The book mesh").
+/// camera draw the book mesh.
 pub(crate) const LOD_CHUNK: usize = 32;
 
 /// A range of books: the first and the count.
@@ -253,17 +249,15 @@ pub(crate) const REFL_PER_FRAME: usize = 1;
 
 /// The most books that one frame draws at another place than their place in the scene
 /// (`Frame::moved_books`), for example the book that the user takes out. The renderer
-/// refuses a frame with more, with an error (`check_frame`, `docs/engine/render3d.md`, "Moved
-/// books").
+/// refuses a frame with more, with an error (`check_frame`).
 pub const MAX_MOVED_BOOKS: usize = 8;
 
-/// The pages of an open book as the reader shows them (docs/engine/render3d.md, "The open
-/// book"): the ink of the left page and of the right page on white paper, side by side.
-/// Each half has the shape of a leaf of the book ([`crate::book_mesh::leaf_size`]). The
-/// shader prints the ink on the paper of the book: it multiplies the tone of the paper by
-/// the image. The caller makes the image (`docs/library/3d.md`, "Reading at a table"). A page
-/// in a patch of sun burns out to white with its thin strokes: the highlight roll-off of a
-/// book (`book_shoulder` in `shaders/scene.metal`) keeps only bold print there.
+/// The pages of an open book as the reader shows them: the ink of the left page and of the
+/// right page on white paper, side by side. Each half has the shape of a leaf of the book
+/// ([`crate::book_mesh::leaf_size`]). The shader prints the ink on the paper of the book: it
+/// multiplies the tone of the paper by the image. The caller makes the image. A page in a
+/// patch of sun burns out to white with its thin strokes: the highlight roll-off of a book
+/// (`book_shoulder` in `shaders/scene.metal`) keeps only bold print there.
 #[derive(Clone, Debug)]
 pub struct OpenPages {
     /// RGBA8, rows from the top.
@@ -296,17 +290,16 @@ pub struct FrameStats {
     pub drawn_books: u32,
     pub draw_calls: u32,
     /// The books of `drawn_books` that the book mesh draws: the near chunks and the moved
-    /// books (docs/engine/render3d.md, "The book mesh").
+    /// books.
     pub mesh_books: u32,
-    /// The triangles of the static meshes of the scene pass (docs/engine/render3d.md, "The far
-    /// detail of the models").
+    /// The triangles of the static meshes of the scene pass.
     pub mesh_triangles: u32,
     /// The markers and the contact shadows of the books in their places that the scene pass
     /// draws: those of the visible chunks within the reach of `SMALL_DETAIL`.
     pub drawn_markers: u32,
     pub drawn_contacts: u32,
-    /// The frame metered the view (docs/engine/render3d.md, "Exposure"): every fourth frame of a
-    /// window (`METER_EVERY`), and each offscreen render.
+    /// The frame metered the view: every fourth frame of a window (`METER_EVERY`), and each
+    /// offscreen render.
     pub metered: bool,
 }
 
@@ -331,12 +324,11 @@ pub(crate) struct MeshDraw {
     /// A dense model lit by the probes: more than [`AO_DENSE_INDICES`] in the mesh of the
     /// scene (its parts may have fewer). The occlusion depth leaves it out.
     pub(crate) dense: bool,
-    /// The occlusion culling (docs/engine/render3d.md, "Occlusion culling"): a mesh of the light
-    /// map hides what is behind it; a mesh of the probes (a model) is hidden.
+    /// The occlusion culling: a mesh of the light map hides what is behind it; a mesh of the
+    /// probes (a model) is hidden.
     pub(crate) occluder: bool,
     pub(crate) cullable: bool,
-    /// The far detail of a dense model, the finest first (docs/engine/render3d.md, "The far
-    /// detail of the models").
+    /// The far detail of a dense model, the finest first.
     pub(crate) far: Vec<FarDetail>,
 }
 
@@ -403,7 +395,7 @@ pub(crate) struct MovedDraw {
     pub(crate) under: ([f32; 4], [f32; 4]),
 }
 
-/// The reflection probes of the rooms (docs/engine/render3d.md, "Reflection probes").
+/// The reflection probes of the rooms.
 pub(crate) struct Reflections {
     pub(crate) probes: Vec<crate::ReflectionProbe>,
     /// Each probe's prefiltered cube map: one slice of 6 faces each, one mip per roughness.
@@ -559,12 +551,11 @@ pub struct Renderer {
     pub(crate) dummy_buffer: Buffer,
     /// The factor of the room metering in the last frame, and the time of that frame.
     pub(crate) metering: Option<(f32, Instant)>,
-    /// The camera of the last frame: a cut (docs/engine/render3d.md, "Adaptive quality").
+    /// The camera of the last frame: [`is_cut`] compares the camera of this frame with it.
     pub(crate) last_camera: Option<Camera>,
 }
 
-/// The baked light: the configuration, the bake thread, and the result in use
-/// (docs/engine/render3d.md, "Baked light").
+/// The baked light: the configuration, the bake thread, and the result in use.
 ///
 /// While the light bakes, the frames use the light without the bake (the cube maps of the
 /// environment probe and the shadow map, with the one-tap filter: these frames are

@@ -1,6 +1,5 @@
-//! The flow of a frame of both backends (docs/engine/render3d.md, "The flow of a frame in the app"
-//! and "Passes"): the work of the frame up to the scene pass, the passes that the renderer
-//! draws once, the culling, the lens, and the render targets.
+//! The flow of a frame of both backends: the work of the frame up to the scene pass, the
+//! passes that the renderer draws once, the culling, the lens, and the render targets.
 
 use std::mem::size_of;
 
@@ -45,7 +44,7 @@ pub(crate) struct FramePlan {
     pub(crate) cull_slot: Option<usize>,
 }
 
-/// A pass of the bloom (docs/engine/render3d.md, "Lens").
+/// A pass of the bloom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BloomStep {
     /// The bright parts of the picture.
@@ -55,7 +54,7 @@ pub(crate) enum BloomStep {
     Up,
 }
 
-/// A filter of a cube map (docs/engine/render3d.md, "Environment").
+/// A filter of a cube map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CubeFilter {
     Prefilter,
@@ -262,10 +261,10 @@ impl Renderer {
         }
     }
 
-    /// The place in a ring of `ring` buffers for the result of the metering of the view
-    /// (docs/engine/render3d.md, "Exposure"), or `None` if this frame does not meter. A pass of
-    /// compute at the end of a frame gives the work of other processes on a busy GPU a place
-    /// to come in: a window meters one frame of [`super::METER_EVERY`].
+    /// The place in a ring of `ring` buffers for the result of the metering of the view,
+    /// or `None` if this frame does not meter. A pass of compute at the end of a frame gives
+    /// the work of other processes on a busy GPU a place to come in: a window meters
+    /// one frame of [`super::METER_EVERY`].
     pub(crate) fn next_meter(&mut self, ring: usize) -> Option<usize> {
         if self.active.view_metering <= 0.0
             || (!self.offscreen && !self.frame_number.is_multiple_of(super::METER_EVERY))
@@ -335,7 +334,7 @@ impl Renderer {
 
     /// Draws the cube maps of the reflection probes that are not drawn yet: all of them in
     /// an offscreen render, else [`REFL_PER_FRAME`] a frame, the nearest to the camera
-    /// first, after the environment of the bake (docs/engine/render3d.md, "Reflection probes").
+    /// first, after the environment of the bake.
     fn encode_reflections(&mut self, commands: &mut Commands<'_>) -> Result<(), Error> {
         let Some(r) = &self.reflections else {
             return Ok(());
@@ -610,9 +609,9 @@ impl Renderer {
         Ok(draws)
     }
 
-    /// The occlusion culling of the frame (docs/engine/render3d.md, "Occlusion culling"): the boxes
-    /// of the meshes and of the far chunks of books in the view go to the culling kernel,
-    /// which tests them against the depth of the occluders. Gives the slot of the frame.
+    /// The occlusion culling of the frame: the boxes of the meshes and of the far chunks of
+    /// books in the view go to the culling kernel, which tests them against the depth of the
+    /// occluders. Gives the slot of the frame.
     fn encode_culling(
         &mut self,
         commands: &mut Commands<'_>,
@@ -738,9 +737,8 @@ impl Renderer {
         Ok(Some(slot))
     }
 
-    /// What the occlusion culling of the last frame tested and drew (docs/engine/render3d.md,
-    /// "Occlusion culling"), or `None` if it was off. Call it after the GPU completed the
-    /// frame.
+    /// What the occlusion culling of the last frame tested and drew, or `None` if it was off.
+    /// Call it after the GPU completed the frame.
     pub fn last_occlusion(&self) -> Option<Occlusion> {
         let s = &self.culling.slots[self.culling.last?];
         let (drawn_books, drawn_meshes) = backend::read_culling(&self.device, s)?;
@@ -753,8 +751,8 @@ impl Renderer {
     }
 
     /// The lens over the tone-mapped picture `ldr`, whose render area is `area`, into the
-    /// output (docs/engine/render3d.md, "Lens"): the bloom chain at a quarter of the output and
-    /// below, then one pass that samples the picture through the lens and adds the glow.
+    /// output: the bloom chain at a quarter of the output and below, then one pass that
+    /// samples the picture through the lens and adds the glow.
     pub(crate) fn encode_lens(
         &mut self,
         commands: &mut Commands<'_>,

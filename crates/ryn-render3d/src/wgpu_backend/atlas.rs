@@ -1,8 +1,7 @@
-//! The GPU work of the spine atlases and the covers on wgpu (docs/engine/render3d.md, "The
-//! spine-title atlas" and "Linux"): upload buffers of the CPU, and writes through the queue:
-//! wgpu copies them before the commands of the next submission, in the order of the queue,
-//! so a frame that the GPU has not drawn yet still sees the slots of the time when it was
-//! submitted. The CPU work is `src/atlas.rs`.
+//! The GPU work of the spine atlases and the covers on wgpu: upload buffers of the
+//! CPU, and writes through the queue: wgpu copies them before the commands of the next
+//! submission, in the order of the queue, so a frame that the GPU has not drawn yet still
+//! sees the slots of the time when it was submitted. The CPU work is `src/atlas.rs`.
 
 use std::sync::Arc;
 

@@ -1,4 +1,4 @@
-//! The modelled mesh of a near book (docs/engine/render3d.md, "The book mesh"): two boards that
+//! The modelled mesh of a near book: two boards that
 //! overhang the page block, a spine that is round across (or flat with rounded corners),
 //! and a page block set back between the boards. A box has perfectly flat faces and sharp
 //! edges; a real book does not.
@@ -95,8 +95,8 @@ pub mod part {
     pub const INNER: u32 = 6;
     /// The head, the tail, and the fore-edge of the page block.
     pub const PAGES: u32 = 7;
-    /// The top leaf of the page block on the back board: it shows when the board opens
-    /// (docs/engine/render3d.md, "The open book"). Only a moved book draws it.
+    /// The top leaf of the page block on the back board: it shows when the board opens.
+    /// Only a moved book draws it.
     pub const LEAF: u32 = 8;
     /// The leaves that the user has read, which turn with the front board: their last
     /// page (the left page of the open book).
@@ -111,7 +111,7 @@ pub const OPEN_VERTICES: usize = 30;
 
 /// The size in millimetres (across, from the joint to the fore-edge; and high) of a leaf of
 /// the page block under the front board of a book of the style `style` and the size `size`
-/// (metres): the shape of a page of the open book (docs/engine/render3d.md, "The open book").
+/// (metres): the shape of a page of the open book.
 pub fn leaf_size(style: u32, size: [f32; 3]) -> [f32; 2] {
     let s = BookShape::of(style, size);
     [
@@ -506,7 +506,7 @@ pub fn template() -> Vec<BookMeshVertex> {
         1,
         part::PAGES,
     );
-    // The open book (docs/engine/render3d.md, "The open book"). The top leaf of the block: the
+    // The open book. The top leaf of the block: the
     // face of the page block under the front board, from the fore-edge to the joint, where
     // the board turns when the book opens. The shader moves it down to the split of the
     // block at the share read.

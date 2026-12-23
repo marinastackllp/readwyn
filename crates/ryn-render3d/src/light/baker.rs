@@ -1,6 +1,5 @@
-//! The GPU light bake (docs/engine/render3d.md, "Baked light"): it runs on a background thread, in
-//! chunks of a few milliseconds of GPU time, so that the frames of the window go on while it
-//! bakes. The passes:
+//! The GPU light bake: it runs on a background thread, in chunks of a few milliseconds
+//! of GPU time, so that the frames of the window go on while it bakes. The passes:
 //!
 //! 1. The direct light: the visibility of the sun, the light of every lamp with soft
 //!    shadows, and the light of the emissive surfaces.

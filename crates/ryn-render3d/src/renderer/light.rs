@@ -1,5 +1,4 @@
-//! The light of a frame: the bake, the metering, the lamps, and the uniforms of the frame
-//! (docs/engine/render3d.md, "Baked light", "Exposure", and "Lamps").
+//! The light of a frame: the bake, the metering, the lamps, and the uniforms of the frame.
 
 use std::{
     sync::{
@@ -23,9 +22,9 @@ use super::{
 };
 
 impl Renderer {
-    /// Sets the configuration of the light bake (docs/engine/render3d.md, "Baked light"). Call it
-    /// before the first frame: the bake starts with the first frame. A later call starts a
-    /// new bake; the light of the old bake stays until the new one is done.
+    /// Sets the configuration of the light bake. Call it before the first frame: the bake
+    /// starts with the first frame. A later call starts a new bake; the light of the old bake
+    /// stays until the new one is done.
     pub fn set_light_bake(&mut self, config: LightBake) {
         if config == self.light.config && (self.light.job.is_some() || self.light.baked.is_some()) {
             return;
@@ -56,8 +55,7 @@ impl Renderer {
     /// finer light map does not count more): the radiance of a white diffuse surface at the
     /// median place, the sun included. A photograph of a room is exposed for the room, not
     /// for the sun outside: an exposure of about 0.5 / level shows the room as a photograph
-    /// exposed for its walls in daylight (`ryn_scene3d::exposure`; docs/engine/render3d.md,
-    /// "Exposure").
+    /// exposed for its walls in daylight (`ryn_scene3d::exposure`).
     pub fn light_level(&self) -> Option<f32> {
         self.light
             .baked
@@ -166,10 +164,10 @@ impl Renderer {
         }
     }
 
-    /// The factor of the exposure from the room metering (docs/engine/render3d.md, "Exposure"): a
-    /// camera meters what it looks at. The light level of the rooms at the camera and at 1.5,
-    /// 3, and 5 m along the view give the level of the view (their geometric mean); the
-    /// factor is (the light level of the scene / the level of the view) to the power
+    /// The factor of the exposure from the room metering: a camera meters what it
+    /// looks at. The light level of the rooms at the camera and at 1.5, 3, and 5 m along the
+    /// view give the level of the view (their geometric mean); the factor is (the
+    /// light level of the scene / the level of the view) to the power
     /// `Settings::room_metering`. It follows the view into another room over about
     /// [`METERING_TIME`].
     pub(crate) fn metering_factor(&mut self, camera: &Camera) -> f32 {
@@ -259,10 +257,10 @@ impl Renderer {
         factor
     }
 
-    /// The light map of the surface under a moved book that lies on it (docs/engine/render3d.md,
-    /// "The open book"): the light-map coordinates of the highest chart that faces up within
-    /// 12 cm under the middle of the book, and its share of the light (`MovedBook::lying`).
-    /// Zeros: none (a book in the air, or no light map under it).
+    /// The light map of the surface under a moved book that lies on it: the light-map
+    /// coordinates of the highest chart that faces up within 12 cm under the middle of the
+    /// book, and its share of the light (`MovedBook::lying`). Zeros: none (a book in
+    /// the air, or no light map under it).
     ///
     /// A book that lies on a surface takes the light of that surface. The unwrap keeps each
     /// chart of the light map that faces up (the tops of the tables, the shelves, the

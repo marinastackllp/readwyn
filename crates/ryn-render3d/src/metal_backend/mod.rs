@@ -1,6 +1,5 @@
-//! The GPU work of the renderer of macOS: Metal, with the shaders of `shaders/`
-//! (docs/engine/render3d.md). The CPU work is `src/renderer/`, `src/atlas.rs`, and
-//! `src/light/`.
+//! The GPU work of the renderer of macOS: Metal, with the shaders of `shaders/`.
+//! The CPU work is `src/renderer/`, `src/atlas.rs`, and `src/light/`.
 
 pub(crate) mod atlas;
 pub(crate) mod baker;

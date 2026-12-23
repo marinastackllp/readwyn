@@ -1,5 +1,4 @@
-//! The light-map coordinates of the static meshes: charts, packing, and the texels to bake
-//! (docs/engine/render3d.md, "The unwrap").
+//! The light-map coordinates of the static meshes: charts, packing, and the texels to bake.
 //!
 //! A chart is a group of triangles that share edges and face about the same way. The
 //! renderer projects each chart onto its plane, scales it to the texel density, and packs
@@ -76,7 +75,7 @@ pub struct Unwrapped {
     /// [`CURVED`].
     pub chart_ids: Vec<u32>,
     /// The charts that face up (a top of a table, a shelf, a floor): a book that lies on
-    /// one takes its light (docs/engine/render3d.md, "The open book").
+    /// one takes its light.
     pub tops: Vec<TopChart>,
 }
 

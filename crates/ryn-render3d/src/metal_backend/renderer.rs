@@ -1,5 +1,5 @@
 //! The GPU work of the Metal renderer: the pipelines, the encoders, and the resources. The
-//! CPU work of a frame is `src/renderer/` (docs/engine/render3d.md).
+//! CPU work of a frame is `src/renderer/`.
 
 use std::{collections::VecDeque, ffi::c_void, mem::size_of, sync::Arc, time::Duration};
 
@@ -83,8 +83,8 @@ struct Pipelines {
     tone_map: RenderPipelineState,
     /// The upscale of the tone-mapped picture at a render scale below 1.
     upscale: RenderPipelineState,
-    /// The lens (docs/engine/render3d.md, "Lens"): the bright parts, the steps down and up of the
-    /// bloom, and the pass that draws the lens over the picture into the output.
+    /// The lens: the bright parts, the steps down and up of the bloom, and the
+    /// pass that draws the lens over the picture into the output.
     bloom_bright: RenderPipelineState,
     bloom_down: RenderPipelineState,
     bloom_up: RenderPipelineState,
@@ -488,11 +488,10 @@ pub(crate) fn cube_mips(
 
 impl Renderer {
     /// Writes the passes of a frame whose commands grow with the scene to command buffers of
-    /// their own (docs/engine/render3d.md, "The command buffers of a frame"). On by default on the
-    /// paravirtual driver of a VM, and off elsewhere: these are the passes up to the scene
-    /// pass. The reason is a defect of that driver (docs/engine/render3d.md, "Known traps of
-    /// Metal", "The paravirtual driver after a full chunk"). No public call shows how full a
-    /// chunk is, but a new command buffer starts with a clean state.
+    /// their own. On by default on the paravirtual driver of a VM, and off elsewhere: these
+    /// are the passes up to the scene pass. The reason is a defect of that driver
+    /// (`docs/information/3d-library.md`, "Check the Metal backend"). No public call shows how
+    /// full a chunk is, but a new command buffer starts with a clean state.
     pub fn set_split_long_passes(&mut self, on: bool) {
         self.gpu.split_long_passes = on;
     }
@@ -512,7 +511,7 @@ impl Renderer {
     /// the fragment stage, and of the whole pass of each render pass. On an Apple GPU the
     /// vertex stage of a pass starts while the passes before it still run: the whole pass
     /// overlaps them, and the stages are the measure. `runbench ... passes` prints them over
-    /// the frames of a run (`docs/library/3d.md`, "Recorded runs").
+    /// the frames of a recorded run.
     pub fn set_pass_timing(&mut self, on: bool) -> bool {
         self.gpu.pass_timer = if on {
             super::pass_timer::PassTimer::new(&self.device).map(Arc::new)
@@ -746,9 +745,9 @@ impl Renderer {
         Ok(self.stats)
     }
 
-    /// The metering of the view (docs/engine/render3d.md, "Exposure"): one thread reads a grid of
-    /// the output and writes the centre-weighted log luminance of the scene into a shared
-    /// buffer; the completion handler keeps it for the next frames.
+    /// The metering of the view: one thread reads a grid of the output and writes the
+    /// centre-weighted log luminance of the scene into a shared buffer; the completion
+    /// handler keeps it for the next frames.
     fn encode_meter(&mut self, command_buffer: &CommandBufferRef, output: &Texture, exposure: f32) {
         let Some(at) = self.next_meter(self.gpu.meter_buffers.len()) else {
             return;
@@ -1077,9 +1076,9 @@ impl Renderer {
         Ok(())
     }
 
-    /// The screen-space occlusion of the frame (docs/engine/render3d.md, "Screen-space
-    /// occlusion"): the depth pass of [`Renderer::ao_plan`], the occlusion of each pixel, and
-    /// the blur over its 4 × 4 pattern. Gives the blurred occlusion and the size of its area.
+    /// The screen-space occlusion of the frame: the depth pass of [`Renderer::ao_plan`],
+    /// the occlusion of each pixel, and the blur over its 4 × 4 pattern. Gives the blurred
+    /// occlusion and the size of its area.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn encode_ao(
         &mut self,

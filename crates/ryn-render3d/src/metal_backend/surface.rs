@@ -1,5 +1,5 @@
 //! The output of the renderer: BGRA8 pixel buffers backed by an IOSurface, which GPUI
-//! draws with `Window::paint_surface` (docs/engine/render3d.md, "The pixel-buffer ring").
+//! draws with `Window::paint_surface`.
 
 use core_foundation::{
     base::{CFType, TCFType},

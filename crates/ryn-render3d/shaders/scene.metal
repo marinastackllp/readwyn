@@ -1,5 +1,4 @@
-// The scene passes: static meshes, the instanced books, and their shadow-map passes
-// (docs/engine/render3d.md, "Passes").
+// The scene passes: static meshes, the instanced books, and their shadow-map passes.
 
 #include "common.h"
 
@@ -95,7 +94,7 @@ inline float3 perturb_normal_d(float3 n, float3 dp1, float3 dp2, float2 duv1, fl
   return normalize(t * inv * m.x - b * inv * m.y + n * m.z);
 }
 
-// A floor of planks (docs/engine/render3d.md, "Planks"): rows across v, planks of random lengths
+// A floor of planks: rows across v, planks of random lengths
 // along u. Gives the texture coordinates of the plank, its tint, the darkening of the
 // groove, and the factor of its roughness.
 struct Plank {
@@ -139,7 +138,7 @@ inline Plank plank_at(float2 fu, constant MaterialUniforms &m) {
   return pl;
 }
 
-// The rounded edges of a face (docs/engine/render3d.md, "Bevelled edges"): the normal turns toward
+// The rounded edges of a face: the normal turns toward
 // an edge within the radius. Far away the rounding widens to a pixel and fades, so that it
 // does not flicker.
 inline float3 bevel_normal(float3 n, float3 p, float4 edge, float radius) {
@@ -295,7 +294,7 @@ inline float4 mesh_shade(MeshOut in, bool front, constant FrameUniforms &f, cons
   s.albedo = m.base_color.rgb * base.rgb * tint * groove;
   s.roughness = saturate(m.params.x * orm.g * rough_factor);
   if (m.emissive.w > 0.0 && f.gi.z > 0.5) {
-    // Large-scale variation (docs/engine/render3d.md, "Variation"): the value noise of three
+    // Large-scale variation: the value noise of three
     // octaves of the noise texture (A), in world space on the plane of the surface: about
     // 3 m, 75 cm, and 19 cm.
     constexpr sampler ns(filter::linear, mip_filter::linear, address::repeat);
@@ -352,7 +351,7 @@ inline float4 mesh_shade(MeshOut in, bool front, constant FrameUniforms &f, cons
     // The baked visibility of the sun has the texels of the light map (4 to 10 cm): a chair
     // leg, a lamp post, or the gap under a table casts no shadow in it, and the edge of a sun
     // patch is a blur of its texels. Where the surface faces the sun, the shadow map gives
-    // the crisp shadow (docs/engine/render3d.md, "Shadows"), and the baked visibility only where the
+    // the crisp shadow, and the baked visibility only where the
     // map does not cover the point or the shadows are off.
     if (f.sun_direction.w > 0.5 && dot(gn, f.sun_direction.xyz) > 0.0) {
       float map = sun_visibility(in.world, gn, f, shadow_map, false, -1.0, false, true);
@@ -393,7 +392,7 @@ fragment float4 mesh_cutout_fragment(MESH_FRAGMENT_ARGS) {
                     nt, true);
 }
 
-// A decal (docs/engine/render3d.md, "Decals"): the colour under it times mix(1, base colour, the red
+// A decal: the colour under it times mix(1, base colour, the red
 // channel of its texture times the red tint of its vertices).
 fragment float4 decal_fragment(MeshOut in [[stage_in]],
                                constant MaterialUniforms &m [[buffer(FRAG_MATERIAL)]],
@@ -467,7 +466,7 @@ inline float4 book_shape(uint style, float3 size_mm) {
   return float4(min(s.x, t * 0.25), min(s.y, d * 0.03), min(s.z, d * 0.05), min(s.w, t * 0.18));
 }
 
-// The open book (docs/engine/render3d.md, "The open book"), in mm from the centre of the book.
+// The open book, in mm from the centre of the book.
 struct OpenShape {
   // The angle of the front board and of the leaves read (radians).
   float angle;
@@ -585,12 +584,12 @@ struct BookIn {
   float4 atlas_rect;
   float4 rotation;
   uint cover;
-  // 1: the first leaf shows the title page of `page_map` (docs/engine/render3d.md, "The open book").
+  // What the leaves show from `page_map` (PAGE_TITLE, PAGE_SPREAD, PAGE_LEFT).
   uint page;
   uint index;
   uint moved;
   float3 light_shift;
-  // The turn of the front board of an open book (docs/engine/render3d.md, "The open book"): the
+  // The turn of the front board of an open book: the
   // identity for every other part.
   float4 board;
   OpenShape open;
@@ -631,7 +630,7 @@ inline BookIn book_in(BookOut out, device const BookInstance *books, constant Bo
   return in;
 }
 
-// The depth of a book in the hand (docs/engine/render3d.md, "Moved books"): reverse Z puts the
+// The depth of a book in the hand: reverse Z puts the
 // near plane at 1; the book goes into the last HAND_DEPTH of the range in front of it, so
 // that no solid of the room hides it, and its own faces keep their order.
 #define HAND_DEPTH 0.02
@@ -658,9 +657,9 @@ inline bool is_hidden(constant BookDraw &draw, uint index) {
   return false;
 }
 
-// The level of detail of the book mesh (docs/engine/render3d.md, "The book mesh"): the full shape
+// The level of detail of the book mesh: the full shape
 // nearer than MESH_NEAR metres, the box beyond MESH_FAR. The renderer draws the chunks of
-// books within MESH_FAR with the mesh (renderer.rs, MESH_DISTANCE).
+// books within MESH_FAR with the mesh (src/renderer/mod.rs, MESH_DISTANCE).
 #define MESH_NEAR 3.0
 #define MESH_FAR 4.5
 
@@ -670,8 +669,7 @@ vertex BookOut book_vertex(uint vid [[vertex_id]], uint instance [[instance_id]]
                            constant BookDraw &draw [[buffer(BOOK_DRAW)]],
                            device const BookMeshVertex *mesh [[buffer(BOOK_MESH)]],
                            device const uint *visible [[buffer(BOOK_LIST)]]) {
-  // The occlusion culling draws the list of the visible books (docs/engine/render3d.md,
-  // "Occlusion culling").
+  // The occlusion culling draws the list of the visible books.
   uint iid = draw.list != 0u ? visible[instance] : instance;
   BookInstance b = books[iid];
   BookOut out;
@@ -722,9 +720,9 @@ vertex float4 book_shadow_vertex(uint vid [[vertex_id]], uint iid [[instance_id]
 }
 
 // ---------------------------------------------------------------------------------------
-// The spine shader (docs/engine/render3d.md, "The spine"). Lengths are in millimetres of the book.
+// The spine shader. Lengths are in millimetres of the book.
 
-// The bits of BookInstance::style (docs/engine/render3d.md, "The instance bits").
+// The bits of BookInstance::style.
 #define STYLE_BANDS(s) ((s) & 7u)
 #define STYLE_MATERIAL(s) (((s) >> 4) & 3u)
 #define STYLE_HARD(s) ((((s) >> 6) & 1u) != 0)
@@ -954,10 +952,9 @@ inline SurfaceParams book_surface(BookIn in, constant FrameUniforms &f,
   if (SPINE) {
     float from_top = H - m.y;
     float4 r = in.atlas_rect;
-    // The spine image (docs/engine/render3d.md, "The spine image atlas"): the albedo of the
-    // spine, without bands. It fades into the far colour of the book (its mean colour)
-    // over the last metre of the atlas, so that the spine does not change when it loses
-    // its slot.
+    // The spine image: the albedo of the spine, without bands. It fades into the far colour
+    // of the book (its mean colour) over the last metre of the atlas, so that the spine
+    // does not change when it loses its slot.
     uint image = STYLE_IMAGE(st);
     float rib_slope = 0.0;
     float band = 0.0;
@@ -1135,7 +1132,7 @@ inline SurfaceParams book_surface(BookIn in, constant FrameUniforms &f,
       ao *= 0.85;
     }
   } else if (in.part == PART_LEAF || in.part == PART_READ_LEAF) {
-    // The pages of an open book (docs/engine/render3d.md, "The open book"): the top leaf of the
+    // The pages of an open book: the top leaf of the
     // rest of the block (the right page) and the last leaf read (the left page), on paper
     // of the tone of the pages, in the shade of the gutter by the spine and of the boards
     // at its edges. `page_map` is white paper with the ink: the first printed page of a
@@ -1388,7 +1385,7 @@ inline void book_baked_light(thread SurfaceParams &s, BookIn in, constant FrameU
     float w = draw.under_v.w;
     if (w > 0.0) {
       // A book that lies on a surface takes the light of the surface under it, as the
-      // surface around it has it (docs/engine/render3d.md, "The open book"): the pools of the
+      // surface around it has it: the pools of the
       // lamps and the shadows of the sun go on over the book. The probes, 0.3 to 0.5 m
       // apart, gave a cover under a lamp twice the light of the table, and the sides of
       // the page block the dark under the top. A face that looks up takes all of it, a
@@ -1766,9 +1763,9 @@ vertex ContactOut contact_vertex(uint vid [[vertex_id]], uint iid [[instance_id]
   float2 c = quad_corner[vid];
   ContactOut out;
   if (draw.moved != 0u) {
-    // A moved book that lies on a surface on its back cover (docs/engine/render3d.md, "The open
-    // book"): a soft shadow around its outline, and around its open front board beyond
-    // the spine. `reach` is the strength of the shadow.
+    // A moved book that lies on a surface on its back cover: a soft shadow around its
+    // outline, and around its open front board beyond the spine. `reach` is the strength of
+    // the shadow.
     const float m = 0.03;
     float d = size.z;
     float beyond = draw.open > 1.6 ? d : 0.0;

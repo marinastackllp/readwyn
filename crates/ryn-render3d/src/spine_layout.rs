@@ -1,5 +1,5 @@
 //! The layout of the spine titles, the plain covers, and the title pages of both text
-//! engines (docs/engine/render3d.md, "The spine-title atlas"): which face, size, and place each line
+//! engines: which face, size, and place each line
 //! takes. `src/spine.rs` shapes and draws with Core Text on macOS, and `src/spine_cosmic.rs`
 //! with cosmic-text and tiny-skia on the other systems. Each engine implements
 //! [`TextEngine`], [`SpineSurface`], and [`PageSurface`].
@@ -682,11 +682,11 @@ fn book_author(text: &SpineText) -> &str {
 /// The ink of a printed page, in sRGB: a near black.
 pub(crate) const PAGE_INK: f64 = 0.13;
 
-/// The first printed page of an open book (docs/engine/render3d.md, "The open book"), of `w` × `h`
-/// pixels: the title, centred, in the face of the spine, with wide margins. About seven books
-/// in ten open on a title page: the title a third of the way down, a short rule, the author
-/// in spaced capitals, and the mark of the imprint near the foot. The others open on a
-/// half-title: the title alone, smaller.
+/// The first printed page of an open book, of `w` × `h` pixels: the title, centred,
+/// in the face of the spine, with wide margins. About seven books in ten open on a title
+/// page: the title a third of the way down, a short rule, the author in spaced capitals,
+/// and the mark of the imprint near the foot. The others open on a half-title: the title
+/// alone, smaller.
 pub(crate) fn title_page_text<P: PageSurface>(
     page: &mut P,
     faces: &FaceTable<P::Face>,

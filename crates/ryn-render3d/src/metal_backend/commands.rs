@@ -1,4 +1,4 @@
-//! The command buffers of one frame (docs/engine/render3d.md, "The command buffers of a frame").
+//! The command buffers of one frame.
 
 use std::ops::Deref;
 

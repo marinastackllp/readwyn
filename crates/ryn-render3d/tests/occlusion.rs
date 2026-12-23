@@ -1,7 +1,6 @@
-//! The screen-space occlusion (docs/engine/render3d.md, "Screen-space occlusion"): the darker
-//! contact at the foot of an object and in an inner corner, no change on open surfaces, and
-//! a picture that does not crawl while the camera moves. Offscreen renders open no window,
-//! so these tests run on the host.
+//! The screen-space occlusion: the darker contact at the foot of an object and in an inner
+//! corner, no change on open surfaces, and a picture that does not crawl while the camera
+//! moves. Offscreen renders open no window, so these tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

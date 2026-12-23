@@ -158,21 +158,21 @@ pub struct BookDraw {
     pub cover: u32,
     /// 1: a moved book: the probes light it.
     pub moved: u32,
-    /// 1: the modelled mesh of the book (docs/engine/render3d.md, "The book mesh"); 0: the box.
+    /// 1: the modelled mesh of the book; 0: the box.
     pub mesh: u32,
     /// 1: the instance of a vertex is the index of its book in the list of the visible books
-    /// (`BOOK_LIST`, docs/engine/render3d.md, "Occlusion culling"); 0: the index of the book.
+    /// (`BOOK_LIST`); 0: the index of the book.
     pub list: u32,
     /// A moved book: how far it is in the hand (0 to 1), and the shift of the point where
     /// its light is sampled (`MovedBook::in_hand`).
     pub hand: f32,
     pub light_shift: [f32; 3],
-    /// A moved book: the angle of its front board, opened about the joint beside the spine
-    /// (docs/engine/render3d.md, "The open book"); 0 is closed.
+    /// A moved book: the angle of its front board, opened about the joint beside the spine;
+    /// 0 is closed.
     pub open: f32,
-    /// A moved book: what the leaves of the open book show from `TEX_PAGE`
-    /// (docs/engine/render3d.md, "The open book"): 1 the first printed page; 2 the pages of the
-    /// reader, the right page in the right half, plus 4 if the left half has a page.
+    /// A moved book: what the leaves of the open book show from `TEX_PAGE`: 1 the first
+    /// printed page; 2 the pages of the reader, the right page in the right half, plus 4 if
+    /// the left half has a page.
     pub page: u32,
     /// A moved book with the pages of the reader: the share of the page block read.
     pub share: f32,
@@ -208,8 +208,7 @@ pub struct BookUniforms {
     /// rgb: the accent colour of the slips, linear.
     pub accent: [f32; 4],
     /// x: the distance in metres where the spine images begin to fade into the far colour
-    /// of their books; y: where they end, `SpineAtlasConfig::max_distance` (docs/engine/render3d.md,
-    /// "The spine image atlas").
+    /// of their books; y: where they end, `SpineAtlasConfig::max_distance`.
     pub spine: [f32; 4],
 }
 

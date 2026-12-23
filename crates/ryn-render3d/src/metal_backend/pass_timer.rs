@@ -1,5 +1,5 @@
-//! The GPU time of each pass of a frame, for the benchmarks (docs/engine/render3d.md, "Pass
-//! times"): Metal counter samples at the stage boundaries of each render pass.
+//! The GPU time of each pass of a frame, for the benchmarks: Metal counter samples at the
+//! stage boundaries of each render pass.
 
 use crate::PassTime;
 use metal::{

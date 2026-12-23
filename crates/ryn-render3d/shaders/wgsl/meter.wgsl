@@ -1,4 +1,4 @@
-// The metering of the view (docs/engine/render3d.md, "Exposure"): the centre-weighted mean of the
+// The metering of the view: the centre-weighted mean of the
 // log luminance of the picture, over a grid of 32 × 18 samples, without the exposure of the
 // frame. The translation of `meter_kernel` in shaders/post.metal. One workgroup of 64
 // invocations takes 9 samples each (the limits of WebGPU allow 256 invocations, fewer than

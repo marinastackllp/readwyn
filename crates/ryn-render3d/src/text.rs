@@ -45,11 +45,11 @@ pub struct TextRun {
     pub tracking: f32,
 }
 
-/// The letters of an upright spine (`SpineDirection::Upright`, docs/engine/render3d.md, "The
-/// spine-title atlas") on a spine of `w_mm` with `length` mm of room between the bands: each
-/// letter takes a square cell of its size. Gives the size of the `title` letters in mm and
-/// how many of them fit, and the size of the `name` letters at the tail. The title shrinks
-/// to 30 % of the width before it loses letters at its end.
+/// The letters of an upright spine (`SpineDirection::Upright`) on a spine of `w_mm` with
+/// `length` mm of room between the bands: each letter takes a square cell of its size. Gives
+/// the size of the `title` letters in mm and how many of them fit, and the size of the
+/// `name` letters at the tail. The title shrinks to 30 % of the width before it loses
+/// letters at its end.
 pub(crate) fn upright_cells(
     w_mm: f64,
     length: f64,

@@ -1,6 +1,5 @@
-//! The GPU work of the light bake on Metal (docs/engine/render3d.md, "Baked light"): its own command
-//! queue, the kernels of `shaders/`, and Metal ray tracing if the GPU has it. The CPU work
-//! is `src/light/baker.rs`.
+//! The GPU work of the light bake on Metal: its own command queue, the kernels of
+//! `shaders/`, and Metal ray tracing if the GPU has it. The CPU work is `src/light/baker.rs`.
 
 use std::{ffi::c_void, mem::size_of};
 

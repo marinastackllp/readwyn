@@ -1,6 +1,6 @@
 // The shared types and functions of the WGSL shaders of the wgpu renderer (Linux): the
-// translation of shaders/common.h (docs/engine/render3d.md, "Linux"). The renderer puts this
-// file in front of each shader file, so each file has these declarations.
+// translation of shaders/common.h. The renderer puts this file in front of each shader file,
+// so each file has these declarations.
 //
 // The derivatives and the samples with implicit derivatives run in non-uniform control
 // flow, as in the Metal shaders. The derivatives of a quad stay defined there on every GPU
@@ -11,7 +11,7 @@ const PI: f32 = 3.14159265358979;
 const HALF_PI: f32 = 1.57079632679490;
 
 const MAX_LAMPS: u32 = 8u;
-// The baked light samples of one book (docs/engine/render3d.md, "Baked light").
+// The baked light samples of one book.
 const BOOK_LIGHT_SAMPLES: u32 = 8u;
 
 // The grid of the irradiance probes: the first probe and the spacing (w), and the number
@@ -39,7 +39,7 @@ struct FrameUniforms {
   refl_dims: vec4<f32>,     // x: the last mip of the reflection probes, yzw: the cells of the grid
 }
 
-// A reflection probe (docs/engine/render3d.md, "Reflection probes").
+// A reflection probe.
 struct ReflProbe {
   capture: vec4<f32>, // w: 1 when its cube map is drawn
   lo: vec4<f32>,

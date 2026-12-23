@@ -1,7 +1,7 @@
-//! The far level of detail of a dense mesh (docs/engine/render3d.md, "The far detail of the
-//! models"): vertex clustering. The vertices of a mesh fall into the cells of a grid; each
-//! cell keeps one of its vertices, and a triangle with two corners in one cell goes. The far
-//! detail is only a list of indices into the vertices of the mesh: it needs no new vertices.
+//! The far level of detail of a dense mesh: vertex clustering. The vertices of a mesh
+//! fall into the cells of a grid; each cell keeps one of its vertices, and a triangle with two
+//! corners in one cell goes. The far detail is only a list of indices into the vertices of the
+//! mesh: it needs no new vertices.
 //!
 //! A model lit by the irradiance probes (a plant, a chair, a cup) has many small triangles.
 //! Far away, a pixel covers several of them. The vertex stage pays for all of them, and the

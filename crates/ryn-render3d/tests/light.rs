@@ -1,4 +1,4 @@
-//! The baked light (docs/engine/render3d.md, "Baked light"): bounces, colour bleeding, corners,
+//! The baked light: bounces, colour bleeding, corners,
 //! contact shadows, the cache, and determinism. Offscreen renders open no window, so these
 //! tests run on the host.
 //!
@@ -750,8 +750,8 @@ fn render_moved_with(
     image
 }
 
-/// A book that lies on a table takes the light of the table under it (docs/engine/render3d.md,
-/// "The open book"): where the pool of a lamp ends on the table, it ends on the book too,
+/// A book that lies on a table takes the light of the table under it:
+/// where the pool of a lamp ends on the table, it ends on the book too,
 /// and the book in the pool is as bright as the table in the pool. The probes, 0.5 m
 /// apart, gave the book one even light: at dusk a cover under a lamp came out washed out,
 /// and another in the dark between two lamps.

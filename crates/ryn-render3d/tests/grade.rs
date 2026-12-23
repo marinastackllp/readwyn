@@ -1,5 +1,5 @@
-//! The grade of the picture after the tone map (docs/engine/render3d.md, "Tone map"). Offscreen
-//! renders open no window, so these tests run on the host.
+//! The grade of the picture after the tone map. Offscreen renders open no window, so
+//! these tests run on the host.
 
 use ryn_render3d::{Camera, Frame, Grade, Material, Mesh, Renderer, Scene, Settings};
 
@@ -172,7 +172,7 @@ fn below_half_the_render_scale_the_upscale_is_one_bilinear_sample() {
         ryn_test_rules::skip("the GPU is the paravirtual GPU of a VM: the test does not run");
         return;
     }
-    // The lowest levels of the adaptive quality (docs/engine/render3d.md, "Adaptive quality"):
+    // The lowest levels of the adaptive quality:
     // below the render scale 0.5, the upscale takes one bilinear sample, which spreads an
     // edge over two texels of the render area. The cubic of five samples spreads it over
     // four, at about 0.5 ms more of a 5K frame.
