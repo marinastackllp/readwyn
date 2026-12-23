@@ -132,7 +132,7 @@ struct ConnectionFile {
 }
 
 /// The bit of the ID of a job of the local `Core` among the jobs of another server
-/// (`Client::jobs`). A core counts its jobs from 1.
+/// (`Client::jobs`). No core gives an ID as large as this bit.
 const LOCAL_JOB: u64 = 1 << 62;
 
 pub struct Client {

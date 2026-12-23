@@ -441,7 +441,7 @@ impl Core {
         });
         let unread_keys = load_developer_keys(&services);
         let mtp = ryn_mtp::Devices::new(paths.app_support.join(mtp::MIRRORS_FOLDER));
-        let core = Core {
+        let mut core = Core {
             paths,
             services,
             access,
@@ -473,6 +473,7 @@ impl Core {
             known_health: health::KnownHealth::default(),
             queue_marks: queued::QueueMarks::default(),
         };
+        core.jobs.ids = ryn_host::jobs::JobIds::new(core.paths.last_job_file());
         Ok(core)
     }
 

@@ -151,6 +151,11 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    /// The number of the last job ([`crate::jobs::JobIds`]).
+    pub fn last_job_file(&self) -> PathBuf {
+        self.app_support.join("last-job.json")
+    }
+
     /// The reading sessions that were open when a process gave up the libraries, for the
     /// process that takes them next.
     pub fn sessions_to_continue_file(&self) -> PathBuf {
