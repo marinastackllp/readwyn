@@ -8,10 +8,11 @@
 use std::sync::Arc;
 
 use ryn_api::{
-    BookId, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition, RenderBlock,
-    RenderChapter,
+    BookId, Bookmark, ImageBlock, LibraryId, ReaderBook, ReaderSettings, ReadingPosition,
+    RenderBlock, RenderChapter, Timestamp,
 };
 
+use crate::reader::bookmarks::{BookmarkToggle, RemovedBookmarks};
 use crate::reader::geometry::Geometry;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
 use crate::reader::layout::{Need, Spacing};
@@ -195,10 +196,9 @@ fn go_to_page_of_each_page_around_a_picture_shows_that_page() {
     each_page_is_reached_by_go_to_page(opened(None));
 }
 
-#[test]
-fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
-    // `<body><img/><p>After the picture.</p></body>`: the picture and "After" are at 0.
-    let opens_with_a_picture = RenderChapter {
+/// `<body><img/><p>After the picture.</p></body>`: the picture and "After" are at 0.
+fn opens_with_a_picture() -> RenderChapter {
+    RenderChapter {
         index: 0,
         path: "c0.xhtml".into(),
         blocks: vec![
@@ -215,8 +215,12 @@ fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
         highlights: Vec::new(),
         length: 18,
         ..Default::default()
-    };
-    let mut model = opened_with(opens_with_a_picture);
+    }
+}
+
+#[test]
+fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
+    let mut model = opened_with(opens_with_a_picture());
     let picture = picture_page(&model);
     assert_eq!(picture, 0, "the picture is the first page of the chapter");
     // A contents entry or a bookmark at the start of the chapter.
@@ -227,4 +231,80 @@ fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
         Some(1),
         "the start of the chapter shows the picture"
     );
+}
+
+/// ⌘D on the page of the spread that shows. True if it adds a bookmark, false if it removes
+/// one.
+fn press(model: &mut ReaderModel) -> bool {
+    match model.begin_toggle_bookmark().expect("a change") {
+        BookmarkToggle::Add(request) => {
+            model.apply_add_bookmark(Ok(Bookmark {
+                id: "m".into(),
+                position: request.position,
+                title: None,
+                text: String::new(),
+                created: Timestamp(0),
+            }));
+            true
+        }
+        BookmarkToggle::Remove(request) => {
+            model.apply_remove_bookmarks(RemovedBookmarks {
+                ids: request.ids,
+                gone: Ok(()),
+            });
+            false
+        }
+    }
+}
+
+/// On each page of the chapter, ⌘D shows the ribbon and fills the button, and a second ⌘D
+/// removes the bookmark.
+fn each_page_takes_and_loses_its_bookmark(mut model: ReaderModel) {
+    model.pages.geometry = Some(geometry());
+    let pages = model
+        .pages
+        .layout(0)
+        .expect("the chapter is laid out")
+        .pages
+        .len();
+    for page in 0..pages {
+        model.place.spread.page = page;
+        assert!(press(&mut model), "page {page} has no bookmark yet");
+        assert!(
+            model.page_is_marked(0, page) && model.bookmark_button("⌘D").marked,
+            "page {page} of {pages} shows its new bookmark"
+        );
+        assert!(!press(&mut model), "the second press on page {page}");
+        assert!(model.doc.book.bookmarks.is_empty());
+    }
+}
+
+#[test]
+fn each_page_around_a_picture_takes_and_loses_its_bookmark() {
+    each_page_takes_and_loses_its_bookmark(opened(None));
+    each_page_takes_and_loses_its_bookmark(opened_with(opens_with_a_picture()));
+}
+
+#[test]
+fn each_of_two_picture_pages_takes_and_loses_its_bookmark() {
+    let mut two = chapter();
+    two.blocks.insert(1, two.blocks[1].clone());
+    let model = opened_with(two);
+    let layout = model.pages.layout(0).expect("the chapter is laid out");
+    let pictures = layout.pages.iter().filter(|p| p.lines.is_empty()).count();
+    assert_eq!(pictures, 2, "each picture has a page of its own");
+    each_page_takes_and_loses_its_bookmark(model);
+}
+
+#[test]
+fn a_spread_shows_one_ribbon_for_a_picture_and_the_text_beside_it() {
+    let mut model = opened_with(opens_with_a_picture());
+    model.pages.geometry = Some(Geometry {
+        pages: 2,
+        ..geometry()
+    });
+    assert!(press(&mut model));
+    assert!(model.page_is_marked(0, 0), "the picture on the left page");
+    assert!(!model.page_is_marked(0, 1), "the text on the right page");
+    assert_eq!(model.shown_bookmarks(), ["m"]);
 }

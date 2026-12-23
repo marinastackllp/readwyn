@@ -128,13 +128,15 @@ pub fn column_ribbon_right(padding: f32) -> f32 {
         .max(0.0)
 }
 
-/// The bookmarks of `marks` on page `page` of `chapter`. A place belongs to the page that
-/// holds its offset in this layout.
+/// The bookmarks of `marks` on page `page` of `chapter`, in spreads of `per` pages. A page of
+/// a picture and the page after it can start at one offset: a place there belongs to both, and
+/// in one spread only to the first.
 pub fn on_page<'a, 'b>(
     marks: &'a [(u32, &'b Bookmark)],
     layout: &ChapterLayout,
     chapter: u32,
     page: usize,
+    per: usize,
 ) -> impl Iterator<Item = &'b Bookmark> + use<'a, 'b> {
     let start = layout.pages.get(page).map(|p| p.start);
     // The last page of a chapter that is laid out in part ends where its text ends.
@@ -143,11 +145,17 @@ pub fn on_page<'a, 'b>(
         None if layout.complete => None,
         None => layout.pages.get(page).map(|p| p.end),
     };
+    let before = page
+        .checked_sub(1)
+        .filter(|_| !page.is_multiple_of(per.max(1)))
+        .and_then(|before| layout.pages.get(before))
+        .map(|p| p.start);
     marks
         .iter()
         .filter(move |(c, b)| {
             *c == chapter
                 && match (page, start) {
+                    (_, Some(start)) if start == b.position.offset => before != Some(start),
                     // The first page holds what comes before its first line too.
                     (0, Some(_)) => next.is_none_or(|end| b.position.offset < end),
                     (_, Some(start)) => {
@@ -263,7 +271,7 @@ impl ReaderModel {
                 }
                 let offset = bookmark.position.offset;
                 let one = std::slice::from_ref(mark);
-                let held = on_page(one, layout, strip.chapter, strip.page)
+                let held = on_page(one, layout, strip.chapter, strip.page, 1)
                     .map(|_| flow::top_of(page, offset));
                 let top = flow::items(page)
                     .filter(|(start, _)| *start == offset)
@@ -283,7 +291,10 @@ impl ReaderModel {
             return false;
         };
         let marks = self.placed_marks();
-        on_page(&marks, layout, chapter, number).next().is_some()
+        let per = self.pages.pages_per_spread();
+        on_page(&marks, layout, chapter, number, per)
+            .next()
+            .is_some()
     }
 
     /// The bookmarks that show now: a ribbon of the view Scroll that is in the view, or a
@@ -313,7 +324,15 @@ impl ReaderModel {
         let marks = self.placed_marks();
         (0..geometry.pages)
             .map(|index| self.place.spread.page.saturating_add(index))
-            .flat_map(|page| on_page(&marks, layout, self.place.spread.chapter, page))
+            .flat_map(|page| {
+                on_page(
+                    &marks,
+                    layout,
+                    self.place.spread.chapter,
+                    page,
+                    geometry.pages,
+                )
+            })
             .map(|bookmark| bookmark.id.clone())
             .collect()
     }

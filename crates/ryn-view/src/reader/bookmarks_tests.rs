@@ -71,7 +71,7 @@ fn a_place_belongs_to_the_page_that_holds_its_offset() {
     let (before, first, edge, last) = (mark(0), mark(99), mark(100), mark(900));
     let marks = [(0, &before), (0, &first), (0, &edge), (0, &last)];
     let ids = |number: usize| -> Vec<String> {
-        on_page(&marks, &layout, 0, number)
+        on_page(&marks, &layout, 0, number, 1)
             .map(|b| b.id.clone())
             .collect()
     };
@@ -79,7 +79,7 @@ fn a_place_belongs_to_the_page_that_holds_its_offset() {
     assert_eq!(ids(1), ["100"]);
     assert_eq!(ids(2), ["900"]);
     assert!(ids(3).is_empty());
-    assert_eq!(on_page(&marks, &layout, 1, 0).count(), 0);
+    assert_eq!(on_page(&marks, &layout, 1, 0, 1).count(), 0);
 }
 
 #[test]
