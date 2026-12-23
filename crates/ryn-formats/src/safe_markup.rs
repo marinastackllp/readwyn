@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_parse::{bytes, entities, escape, percent};
 
-use crate::markup::{Token, Tokenizer, declaration_parts, local_name};
+use crate::markup::{MAX_TAG_ATTRIBUTES, Token, Tokenizer, declaration_parts, local_name};
 use crate::meta::{decode_text_file, is_binary_document};
 
 /// The void elements of the canonical-text rules (`booktext.rs`): an element of these
@@ -897,7 +897,8 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if action != Action::Keep {
                     continue;
                 }
-                let mut changed = false;
+                // The tokenizer drops the later attributes, so nothing checked them.
+                let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES;
                 let mut kept: Vec<(&str, Cow<'_, str>)> = Vec::with_capacity(attrs.len());
                 for (n, v) in &attrs {
                     match clean_attribute(&local, n, v, Some(folder)) {
