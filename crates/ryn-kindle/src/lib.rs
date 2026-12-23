@@ -336,15 +336,14 @@ pub fn is_sdr(name: &str) -> bool {
 /// symbolic links: a link on a crafted volume can point out of the volume or form a loop
 /// (`docs/security.md`). It goes at most [`MAX_WALK_DEPTH`] folders deep and visits at
 /// most [`MAX_WALK_FOLDERS`] folders. A `root` that is a symbolic link gives nothing.
-/// The copy of a Kindle for the server of another Mac walks the device with it too
-/// (`ryn_client::device`).
 pub fn walk(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     walk_in(root, false).unwrap_or_default()
 }
 
 /// As [`walk`], but a folder that the disk cannot read is an error, not an empty folder
-/// ([`no_data`]): a sync must not take the books of the folder as gone.
-fn walk_checked(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), KindleError> {
+/// ([`no_data`]): a sync must not take the books of the folder as gone. The copy of a Kindle
+/// for the server of another Mac walks the device with it too (`ryn_client::device`).
+pub fn walk_checked(root: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), KindleError> {
     walk_in(root, true)
 }
 
@@ -365,7 +364,7 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
     };
     let mut stack = vec![(root.to_owned(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
-        let entries = match fs::read_dir(&dir) {
+        let entries = match ryn_device::files::read_folder(&dir) {
             Ok(entries) => entries,
             Err(error) => {
                 fault(dir.as_path(), error)?;
@@ -1185,20 +1184,21 @@ impl KindleDevice {
     /// whose position is no clipping location. The device copy for another Mac needs only
     /// them, and the whole read took 3.7 s for a Kindle of 100,000 books (`docs/security.md`).
     /// A device without a `.sdr` folder and without a `.mbp` file has none, and no book is
-    /// looked up.
-    pub fn read_sidecar_annotations(&self) -> Vec<DeviceAnnotation> {
-        let (folders, files) = walk(&self.mount.join(DOCUMENTS));
+    /// looked up. A fault of the disk is an error, as in
+    /// [`KindleDevice::read_annotations_checked`].
+    pub fn read_sidecar_annotations(&self) -> Result<Vec<DeviceAnnotation>, KindleError> {
+        let (folders, files) = walk_checked(&self.mount.join(DOCUMENTS))?;
         self.sidecar_annotations_in(&folders, &files)
     }
 
     /// [`KindleDevice::read_sidecar_annotations`] with the folders and the files of a walk of
-    /// `documents/` that the caller made ([`walk`]): a device of 200,000 folders is not
-    /// walked twice.
+    /// `documents/` that the caller made ([`walk_checked`]): a device of 200,000 folders is
+    /// not walked twice.
     pub fn sidecar_annotations_in(
         &self,
         folders: &[PathBuf],
         files: &[PathBuf],
-    ) -> Vec<DeviceAnnotation> {
+    ) -> Result<Vec<DeviceAnnotation>, KindleError> {
         let named = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned());
         let has_sidecar = folders.iter().filter_map(|f| named(f)).any(|n| is_sdr(&n))
             || files
@@ -1206,14 +1206,18 @@ impl KindleDevice {
                 .filter_map(|f| named(f))
                 .any(|n| n.to_ascii_lowercase().ends_with(".mbp"));
         if !has_sidecar {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let mut finder = FileFinder::new();
         let fat = FatFolders::default();
-        books_in(&self.mount, files)
-            .iter()
-            .flat_map(|path| self.book_state_with(path, &mut finder, &fat).annotations)
-            .collect()
+        let mut found = Vec::new();
+        for path in books_in(&self.mount, files) {
+            found.extend(
+                self.book_state_checked_with(&path, &mut finder, &fat)?
+                    .annotations,
+            );
+        }
+        Ok(found)
     }
 
     /// The paths of the books of `files` whose files beside them (`.mbp`, a `.sdr` folder)

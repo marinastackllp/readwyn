@@ -40,6 +40,10 @@ pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
 /// checked with the type of the entry. Another error of the open stays as it is
 /// (`docs/security.md`).
 pub fn open_device_file(path: &Path) -> io::Result<fs::File> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(error) = test_faults::fault_of(path) {
+        return Err(error);
+    }
     let not_a_file = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -740,8 +744,9 @@ pub fn stored_entry_checked(dir: &Path, name: &str) -> io::Result<Option<PathBuf
     Ok(FolderNames::read(dir)?.and_then(|names| names.entry(name)))
 }
 
-/// Opens the folder `dir` of a device for a read of its names.
-fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
+/// Opens the folder `dir` of a device for a read of its names. The walk of a Kindle
+/// (`ryn_kindle::walk_checked`) opens its folders with it.
+pub fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(error) = test_faults::fault_of(dir) {
         return Err(error);
@@ -749,8 +754,8 @@ fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
     fs::read_dir(dir)
 }
 
-/// Folders of a device whose read fails, for the tests of faults: the tests run as root,
-/// and root reads a folder without permission, so no real folder of a test fails to read.
+/// Folders and files of a device whose read fails, for the tests of faults: the tests run as
+/// root, and root reads a folder or a file without permission, so none of a test fails to read.
 /// Only the tests of this crate and the `dev-dependencies` with the feature `test-support`
 /// have it.
 #[cfg(any(test, feature = "test-support"))]
@@ -760,32 +765,33 @@ pub mod test_faults {
 
     static FAILING: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::const_mutex(Vec::new());
 
-    /// The folders of [`FAILING`] go back to normal when their value goes.
+    /// The path of [`FAILING`] goes back to normal when its value goes.
     #[must_use]
-    pub struct FailingFolder(PathBuf);
+    pub struct FailingPath(PathBuf);
 
-    impl Drop for FailingFolder {
+    impl Drop for FailingPath {
         fn drop(&mut self) {
             let mut failing = FAILING.lock();
-            if let Some(at) = failing.iter().position(|dir| *dir == self.0) {
+            if let Some(at) = failing.iter().position(|path| *path == self.0) {
                 failing.remove(at);
             }
         }
     }
 
-    /// Makes each read of the names of the folder `dir` fail with a disk error (`EIO`),
-    /// until the value goes. The paths of the tests are temporary folders of their own,
-    /// so the tests that run at the same time do not see the fault.
-    pub fn fail_reads_of(dir: &Path) -> FailingFolder {
-        FAILING.lock().push(dir.to_owned());
-        FailingFolder(dir.to_owned())
+    /// Makes each read of `path` fail with a disk error (`EIO`), until the value goes: a
+    /// folder in [`super::read_folder`], a file in [`super::open_device_file`]. The paths of
+    /// the tests are temporary folders of their own, so the tests that run at the same time
+    /// do not see the fault.
+    pub fn fail_reads_of(path: &Path) -> FailingPath {
+        FAILING.lock().push(path.to_owned());
+        FailingPath(path.to_owned())
     }
 
-    pub(super) fn fault_of(dir: &Path) -> Option<io::Error> {
+    pub(super) fn fault_of(path: &Path) -> Option<io::Error> {
         FAILING
             .lock()
             .iter()
-            .any(|failing| failing == dir)
+            .any(|failing| failing == path)
             .then(disk_error)
     }
 

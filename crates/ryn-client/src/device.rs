@@ -336,6 +336,15 @@ fn device_io(mount: &Path, path: &Path, error: std::io::Error) -> ApiError {
     }
 }
 
+/// The error of a checked read of the Kindle at `mount`: the message of its fault, never the
+/// path and the error.
+fn kindle_error(mount: &Path, error: ryn_kindle::KindleError) -> ApiError {
+    match error.fault() {
+        Some(fault) => device_fault_error(mount, fault),
+        None => ApiError::other(error.to_string()),
+    }
+}
+
 /// The error of a read of the file `path` of the e-reader at `mount`: a link that took the
 /// place of the file names the link (`client-device-link`); another entry than a regular
 /// file (a folder, a pipe) is a change of the e-reader (`client-device-changed`); another
@@ -526,6 +535,7 @@ impl DeviceCopy {
         copy.listing = books == BookFiles::Listing;
         if copy.kindle {
             copy.copy_kindle()?;
+            copy.still_there()?;
             copy.check_whole()?;
             return Ok(copy);
         }
@@ -556,11 +566,16 @@ impl DeviceCopy {
         let device = ryn_kobo::detect(mount.parent().unwrap_or(mount))
             .into_iter()
             .find(|d| d.mount == mount);
-        // The books with highlights on the device: the sync reads their text.
-        let annotations = device
-            .as_ref()
-            .and_then(|device| device.read_annotations().ok())
-            .unwrap_or_default();
+        // The books with highlights on the device: the sync reads their text. A fault of the
+        // disk gives its message; a database that does not read for another reason gives none.
+        let annotations = match device.as_ref().map(ryn_kobo::KoboDevice::read_annotations) {
+            Some(Ok(annotations)) => annotations,
+            Some(Err(error)) => match error.fault() {
+                Some(fault) => return Err(device_fault_error(mount, fault)),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        };
         let annotated = |on_card: bool| {
             let mut paths: Vec<String> = annotations
                 .iter()
@@ -806,10 +821,14 @@ impl DeviceCopy {
             }
         }
         self.copy_folder(ID_FOLDER)?;
-        // The walk of the local sync (`ryn_kindle::walk`): it follows no symbolic link,
-        // and it has the limits of depth and of folders of that walk. The copy walks the
-        // device once: a Kindle of 200,000 folders took seconds for each walk.
-        let (folders, files) = ryn_kindle::walk(&self.mount.join(ryn_kindle::DOCUMENTS));
+        // The walk of the local sync (`ryn_kindle::walk_checked`): it follows no symbolic
+        // link, and it has the limits of depth and of folders of that walk. The copy walks
+        // the device once: a Kindle of 200,000 folders took seconds for each walk. A folder
+        // or a book that does not read stops the copy with the fault: without them, the
+        // server would take the books or their highlights as gone (`docs/devices/kindle.md`,
+        // "A sync that stops").
+        let (folders, files) = ryn_kindle::walk_checked(&self.mount.join(ryn_kindle::DOCUMENTS))
+            .map_err(|e| kindle_error(&self.mount, e))?;
         let device = ryn_kindle::KindleDevice::at(&self.mount);
         // The books whose highlights have byte offsets: the sync reads their text. A
         // highlight from `My Clippings.txt` needs only that file. Only the files of the
@@ -817,17 +836,17 @@ impl DeviceCopy {
         // (`KindleDevice::sidecar_annotations_in`).
         let annotated: std::collections::HashSet<String> = device
             .as_ref()
-            .map(|d| {
-                d.sidecar_annotations_in(&folders, &files)
-                    .into_iter()
-                    .filter(|a| {
-                        !a.position
-                            .starts_with(ryn_kindle::clippings::LOCATION_PREFIX)
-                    })
-                    .map(|a| ryn_device::nfc(&a.book_path))
-                    .collect()
+            .map(|d| d.sidecar_annotations_in(&folders, &files))
+            .transpose()
+            .map_err(|e| kindle_error(&self.mount, e))?
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| {
+                !a.position
+                    .starts_with(ryn_kindle::clippings::LOCATION_PREFIX)
             })
-            .unwrap_or_default();
+            .map(|a| ryn_device::nfc(&a.book_path))
+            .collect();
         // The `.sdr` folder of each book file (`Dune.sdr` beside `Dune.mobi`,
         // `ryn_kindle::krds::sdr_folder`): the sync reads no other one, and a Kindle of
         // 199,990 empty `.sdr` folders took more than 10 s to copy (`docs/security.md`).
@@ -842,7 +861,9 @@ impl DeviceCopy {
             if !sdr || !of_books.contains(&folder) {
                 continue;
             }
-            for file in ryn_kindle::walk(&folder).1 {
+            let (_, state_files) =
+                ryn_kindle::walk_checked(&folder).map_err(|e| kindle_error(&self.mount, e))?;
+            for file in state_files {
                 if let Some(relative) = relative_to(&self.mount, &file) {
                     self.copy_file(&relative)?;
                 }
@@ -893,12 +914,35 @@ impl DeviceCopy {
     /// symbolic link ([`on_device`]), and the file is a regular file
     /// (`ryn_device::files::open_device_file`). A path of the device database that leaves
     /// the device, a file behind a link, a pipe, and a missing file give `None`: the copy
-    /// leaves them out (`docs/security.md`).
-    fn device_file(&self, relative: &str) -> Option<(fs::File, fs::Metadata)> {
-        let path = on_device(&self.mount, relative)?;
-        let file = ryn_device::files::open_device_file(&path).ok()?;
-        let meta = file.metadata().ok()?;
-        Some((file, meta))
+    /// leaves them out (`docs/security.md`). A fault is an error
+    /// ([`DeviceCopy::no_file`]).
+    fn device_file(&self, relative: &str) -> ApiResult<Option<(fs::File, fs::Metadata)>> {
+        let Some(path) = on_device(&self.mount, relative) else {
+            return Ok(None);
+        };
+        let opened = ryn_device::files::open_device_file(&path).and_then(|file| {
+            let meta = file.metadata()?;
+            Ok((file, meta))
+        });
+        match opened {
+            Ok(opened) => Ok(Some(opened)),
+            Err(error) => self.no_file(&error).map(|()| None),
+        }
+    }
+
+    /// The meaning of the error of a read of a file of the device: no file in the copy, or
+    /// the fault. The device left while this Mac read it, or its disk could not read the
+    /// file: the server must not sync a copy without the file (`docs/storage.md`, "Faults
+    /// of the computer").
+    fn no_file(&self, error: &std::io::Error) -> ApiResult<()> {
+        // A file that the device does not have: the copy has none either.
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return self.still_there();
+        }
+        match Fault::of_device_io(error) {
+            Some(fault) => Err(device_fault_error(&self.mount, fault)),
+            None => Ok(()),
+        }
     }
 
     /// The Palm header and record 0 of a MOBI book, which hold its title and its text
@@ -923,7 +967,7 @@ impl DeviceCopy {
         }
         // A book through a link, or another entry than a file (a named pipe), is no book of
         // the device: one open of a regular file (`ryn_device::files::open_device_file`).
-        let Some((head, modified)) = self.palm_head(relative) else {
+        let Some((head, modified)) = self.palm_head(relative)? else {
             return Ok(());
         };
         let target = self.root.join(relative);
@@ -937,20 +981,33 @@ impl DeviceCopy {
 
     /// The Palm header and record 0 of the MOBI book `relative` of the device, and the
     /// modification time of its file ([`DeviceCopy::copy_head`]); no bytes for a file that
-    /// is no Palm database. `None` for a path that [`DeviceCopy::device_file`] refuses.
-    fn palm_head(&self, relative: &str) -> Option<(Vec<u8>, Option<std::time::SystemTime>)> {
+    /// is no Palm database. `None` for a path that [`DeviceCopy::device_file`] refuses. A
+    /// fault at the read is an error.
+    fn palm_head(
+        &self,
+        relative: &str,
+    ) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
         use std::io::{Read, Seek, SeekFrom};
-        let (mut file, meta) = self.device_file(relative)?;
-        let mut head = || -> Option<Vec<u8>> {
-            let mut header = vec![0u8; palm::HEADER_LENGTH + 16];
-            file.read_exact(&mut header).ok()?;
-            let end = palm::record_0_end(&header, meta.len())?;
-            let mut bytes = vec![0u8; usize::try_from(end).ok()?];
-            file.seek(SeekFrom::Start(0)).ok()?;
-            file.read_exact(&mut bytes).ok()?;
-            Some(bytes)
+        let Some((mut file, meta)) = self.device_file(relative)? else {
+            return Ok(None);
         };
-        Some((head().unwrap_or_default(), meta.modified().ok()))
+        let mut head = || -> std::io::Result<Vec<u8>> {
+            let mut header = vec![0u8; palm::HEADER_LENGTH + 16];
+            file.read_exact(&mut header)?;
+            let end = palm::record_0_end(&header, meta.len());
+            let Some(end) = end.and_then(|end| usize::try_from(end).ok()) else {
+                return Ok(Vec::new());
+            };
+            let mut bytes = vec![0u8; end];
+            file.seek(SeekFrom::Start(0))?;
+            file.read_exact(&mut bytes)?;
+            Ok(bytes)
+        };
+        let head = match head() {
+            Ok(head) => head,
+            Err(error) => self.no_file(&error).map(|()| Vec::new())?,
+        };
+        Ok(Some((head, meta.modified().ok())))
     }
 
     /// The parts of the Kindle book `relative` that its text needs
@@ -958,15 +1015,19 @@ impl DeviceCopy {
     /// their compression, never the images. The server reads a book with highlights only for
     /// its text, and a whole copy of a sparse book of a gigabyte took a gigabyte of memory
     /// and of disk (`docs/security.md`). A file that is not a MOBI book gets an empty file. A
-    /// path that [`DeviceCopy::device_file`] refuses gets no file in the copy.
+    /// path that [`DeviceCopy::device_file`] refuses gets no file in the copy. A fault at
+    /// the read is an error: the server would drop the highlights of a book without text.
     fn copy_text(&mut self, relative: &str) -> ApiResult<()> {
         if self.leaves_out(relative) {
             return Ok(());
         }
-        let Some((_, meta)) = self.device_file(relative) else {
+        let Some((_, meta)) = self.device_file(relative)? else {
             return Ok(());
         };
-        let part = ryn_kindle::capture::text_part(&self.mount.join(relative)).unwrap_or_default();
+        let path = self.mount.join(relative);
+        let part = ryn_kindle::capture::text_part_checked(&path)
+            .map_err(|e| device_io(&self.mount, &path, e))?
+            .unwrap_or_default();
         let target = self.root.join(relative);
         if let Some(parent) = target.parent() {
             self.make_copy_folder(parent)?;
@@ -1008,17 +1069,7 @@ impl DeviceCopy {
         let (bytes, modified) = match read {
             Ok(Some(read)) => read,
             Ok(None) => return Ok(()),
-            // A file that the device does not have: the copy has none either.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return self.still_there();
-            }
-            // The device left while this Mac read it, or its disk could not read the file:
-            // the server must not sync a copy without the file (`docs/storage.md`, "Faults
-            // of the computer").
-            Err(error) => match Fault::of_device_io(&error) {
-                Some(fault) => return Err(device_fault_error(&self.mount, fault)),
-                None => return Ok(()),
-            },
+            Err(error) => return self.no_file(&error),
         };
         let target = self.root.join(relative);
         if let Some(parent) = target.parent() {
@@ -1654,7 +1705,7 @@ impl DeviceCopy {
             self.make_copy_folder(parent)?;
         }
         let (head, modified) = if self.kindle && palm_extension(relative) {
-            self.palm_head(relative).unwrap_or_default()
+            self.palm_head(relative)?.unwrap_or_default()
         } else {
             (Vec::new(), None)
         };
@@ -2129,6 +2180,10 @@ mod device_left_out_rows_tests;
 #[cfg(test)]
 #[path = "device_read_faults_tests.rs"]
 mod device_read_faults_tests;
+
+#[cfg(test)]
+#[path = "device_kindle_copy_read_faults_tests.rs"]
+mod device_kindle_copy_read_faults_tests;
 
 #[cfg(test)]
 #[path = "device_write_back_wal_removal_tests.rs"]
