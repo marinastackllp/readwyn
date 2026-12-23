@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension};
@@ -266,9 +266,9 @@ pub struct SentFiles {
 /// The books of the device at the first list of a send ([`SentFiles`]).
 #[derive(Debug)]
 struct Listed {
-    /// The `ContentID` of the row of each device key in the form of [`fat_form`]: the first
-    /// row of the list for the key.
-    rows: HashMap<String, String>,
+    /// The `ContentID`s of the rows of each device key in the form of [`fat_form`]: more
+    /// than one for files whose names differ only in their Unicode form.
+    rows: HashMap<String, Vec<String>>,
     /// The keys of the book files that have no row.
     without_row: Vec<String>,
 }
@@ -282,29 +282,68 @@ impl SentFiles {
         self.new.contains(&fat_form(key))
     }
 
-    /// The `ContentID` of the row of the book at the device key `relative`, from the books
-    /// of `device` that the send listed once. The key compares in its [`fat_form`]: the rows
-    /// are read in NFC, but the recorded path keeps the title as the library has it, which
-    /// can write a letter and its accent as two characters (NFD). An exact compare would
-    /// find no row, and the send would write the new file without the new size in the row.
-    fn row_of(&mut self, device: &KoboDevice, relative: &str) -> Result<Option<String>, KoboError> {
+    /// The `ContentID` of the row of the file `target`, which the finder found at the device
+    /// key `relative`, from the books of `device` that the send listed once. The keys compare
+    /// in their [`fat_form`], as the row and the recorded path can write a letter and its
+    /// accent in two ways (NFC and NFD). Without the row, the send would write the new file
+    /// without the new size in the row.
+    ///
+    /// The Kobo keeps two names apart that differ only in their Unicode form. So the row
+    /// with the path of `target` wins, then the row with that path in another letter case. A
+    /// row in another Unicode form is the row of `target` only if the volume finds the same
+    /// file at its path: else it is the row of another book.
+    fn row_of(
+        &mut self,
+        device: &KoboDevice,
+        relative: &str,
+        target: &Path,
+    ) -> Result<Option<String>, KoboError> {
         if self.listed.is_none() {
-            let mut rows = HashMap::new();
+            let mut rows: HashMap<String, Vec<String>> = HashMap::new();
             let mut without_row = Vec::new();
             for book in device.list_books()? {
                 if book.in_database {
-                    rows.entry(fat_form(&book.key())).or_insert(book.content_id);
+                    rows.entry(fat_form(&book.key()))
+                        .or_default()
+                        .push(book.content_id);
                 } else {
                     without_row.push(book.key());
                 }
             }
             self.listed = Some(Listed { rows, without_row });
         }
-        Ok(self
+        let Some(rows) = self
             .listed
             .as_ref()
             .and_then(|listed| listed.rows.get(&fat_form(relative)))
-            .cloned())
+        else {
+            return Ok(None);
+        };
+        let (root, relative) = device.storage_of(relative)?;
+        // The rows of one key are on one storage: the key of a book on the card has a prefix.
+        let rows: Vec<(&String, &str)> = rows
+            .iter()
+            .filter_map(|id| Some((id, crate::raw_place(id)?.0)))
+            .collect();
+        let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+        let lower_target = lower(target);
+        let own = rows
+            .iter()
+            .find(|(_, path)| root.join(path) == target)
+            .or_else(|| {
+                rows.iter()
+                    .find(|(_, path)| lower(&root.join(path)) == lower_target)
+            });
+        if let Some((id, _)) = own {
+            return Ok(Some((*id).clone()));
+        }
+        let stored = self.finder.stored_checked(root, relative)?;
+        for (id, path) in rows {
+            if stored.is_some() && self.finder.stored_checked(root, path)? == stored {
+                return Ok(Some(id.clone()));
+            }
+        }
+        Ok(None)
     }
 
     /// The book files without a row that this send did not write, in the order of their
@@ -375,9 +414,7 @@ impl KoboDevice {
         if unchanged {
             return Ok(false);
         }
-        // The rows are read in composed form (NFC), and the recorded path keeps the title
-        // as the library has it. The FAT volume finds a name in any letter case.
-        let Some(content_id) = sent.row_of(self, relative)? else {
+        let Some(content_id) = sent.row_of(self, relative, &target)? else {
             return self.write_book_with(bytes, relative, &mut sent.finder);
         };
         if !only_package_differs(&target, bytes)? {
@@ -470,3 +507,7 @@ mod tests;
 #[cfg(test)]
 #[path = "send_read_faults_tests.rs"]
 mod read_faults_tests;
+
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "send_twin_paths_tests.rs"]
+mod twin_paths_tests;
