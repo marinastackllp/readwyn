@@ -613,3 +613,14 @@ fn the_metadata_comes_from_the_package() {
     assert_eq!(m.language.as_deref(), Some("en"));
     assert_ne!(m.uid, 0);
 }
+
+#[test]
+fn a_document_whose_head_has_no_end_tag_keeps_its_text() {
+    let document = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>T<body><p>Zoo text.</p></body></html>";
+    let nav = xhtml("<nav><ol><li><a href=\"a.xhtml\">One</a></li></ol></nav>");
+    let (_dir, path) = epub_file(&epub3(&[("a.xhtml", document)], &nav, &[]));
+    let output = epub_to_mobi6(&path, &meta("Zoo")).unwrap();
+    assert_sections(&path, &output);
+    let stream = String::from_utf8(text_stream(&output.bytes)).unwrap();
+    assert!(stream.contains("Zoo text."), "{stream}");
+}

@@ -660,6 +660,10 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
             } => {
                 let name = local_name(name);
                 let void = self_closing || VOID.contains(&name.as_str());
+                // HTML lets a document leave out `</head>`: its `body` ends the head.
+                while name == "body" && builder.open_names.get("head").is_some_and(|&n| n > 0) {
+                    builder.close("head");
+                }
                 builder.open(name, &attrs, void);
             }
             Token::End { name } => builder.close(&local_name(name)),

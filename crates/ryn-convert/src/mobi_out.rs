@@ -858,6 +858,36 @@ struct Open {
     skips: bool,
 }
 
+/// Gives the count of the closed elements that skip their text.
+fn close_named(
+    name: &str,
+    stack: &mut Vec<Open>,
+    open: &mut HashMap<String, usize>,
+    out: &mut String,
+) -> usize {
+    if !open.contains_key(name) {
+        return 0;
+    }
+    let mut skipped = 0;
+    if let Some(at) = stack.iter().rposition(|o| o.name == name) {
+        for element in stack.drain(at..).rev() {
+            let left = open.get_mut(&element.name).map(|count| {
+                *count -= 1;
+                *count
+            });
+            if left == Some(0) {
+                open.remove(&element.name);
+            }
+            if element.skips {
+                skipped += 1;
+            } else {
+                out.push_str(&element.close);
+            }
+        }
+    }
+    skipped
+}
+
 #[derive(Default)]
 struct Images {
     records: Vec<Vec<u8>>,
@@ -1088,6 +1118,9 @@ impl<'p> Writer<'p> {
                     self_closing,
                 } => {
                     let name = local_name(name);
+                    while name == "body" && open.contains_key("head") {
+                        skip -= close_named("head", &mut stack, &mut open, &mut self.out);
+                    }
                     let void = self_closing || VOID.contains(&name.as_str());
                     if !void && stack.len() >= MAX_OPEN_ELEMENTS {
                         return Err(too_long());
@@ -1132,25 +1165,7 @@ impl<'p> Writer<'p> {
                 }
                 Token::End { name } => {
                     let name = local_name(name);
-                    if !open.contains_key(&name) {
-                        continue;
-                    }
-                    if let Some(at) = stack.iter().rposition(|o| o.name == name) {
-                        for element in stack.drain(at..).rev() {
-                            let left = open.get_mut(&element.name).map(|count| {
-                                *count -= 1;
-                                *count
-                            });
-                            if left == Some(0) {
-                                open.remove(&element.name);
-                            }
-                            if element.skips {
-                                skip -= 1;
-                            } else {
-                                self.out.push_str(&element.close);
-                            }
-                        }
-                    }
+                    skip -= close_named(&name, &mut stack, &mut open, &mut self.out);
                 }
                 Token::Text(text) => {
                     if skip == 0 {

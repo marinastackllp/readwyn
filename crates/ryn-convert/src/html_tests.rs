@@ -434,3 +434,18 @@ fn a_line_break_of_text_that_keeps_its_line_ends_stays_one_line_break() {
         assert_eq!(body(&assert_same_text(&html)), html);
     }
 }
+
+#[test]
+fn a_document_whose_head_has_no_end_tag_keeps_its_body() {
+    for head in [
+        "<head><title>T</title>",
+        "<head><title>T",
+        "<head><head><title>T</title><meta name=\"a\">",
+    ] {
+        let html = format!("<html>{head}<body class=\"c\"><p>Text</p></body></html>");
+        let out = assert_same_text(&html);
+        assert_eq!(body(&out), "<p>Text</p>", "{html}");
+        assert!(out.contains("<title>T</title>"), "{out}");
+        assert!(out.contains("<body class=\"c\">"), "{out}");
+    }
+}

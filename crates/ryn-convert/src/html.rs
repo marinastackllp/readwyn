@@ -377,6 +377,32 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
         }
     }
 
+    fn close_named(
+        name: &str,
+        phantoms: &mut Phantoms,
+        stack: &mut Vec<(Open, Vec<Item>)>,
+        top: &mut Vec<Item>,
+        gaps: &mut Gaps,
+        skip: &mut usize,
+        open_names: &mut HashMap<String, usize>,
+    ) {
+        if !open_names.contains_key(name) {
+            return;
+        }
+        if let Some(pos) = phantoms.open.iter().rposition(|p| p.name == name) {
+            while phantoms.open.len() > pos {
+                close_phantom(phantoms, stack, top, gaps, skip, open_names);
+            }
+        } else if let Some(pos) = stack.iter().rposition(|(o, _)| o.element.name == name) {
+            while !phantoms.open.is_empty() {
+                close_phantom(phantoms, stack, top, gaps, skip, open_names);
+            }
+            while stack.len() > pos {
+                close(stack, top, gaps, skip, open_names);
+            }
+        }
+    }
+
     for token in Tokenizer::new(html) {
         let bare = match &token {
             Token::Start {
@@ -407,6 +433,18 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
                 self_closing,
             } => {
                 let local = local_name(name);
+                // HTML lets a document leave out `</head>`: its `body` ends the head.
+                while local == "body" && open_names.contains_key("head") {
+                    close_named(
+                        "head",
+                        &mut phantoms,
+                        &mut stack,
+                        &mut top,
+                        &mut gaps,
+                        &mut skip,
+                        &mut open_names,
+                    );
+                }
                 let void = self_closing || VOID.contains(&local.as_str());
                 let skipped = matches!(local.as_str(), "head" | "title");
                 if bare {
@@ -520,35 +558,15 @@ pub fn parse_within(html: &str, max_nodes: usize) -> Within {
             }
             Token::End { name } => {
                 let local = local_name(name);
-                if !open_names.contains_key(local.as_str()) {
-                    continue;
-                }
-                if let Some(pos) = phantoms.open.iter().rposition(|p| p.name == local) {
-                    while phantoms.open.len() > pos {
-                        close_phantom(
-                            &mut phantoms,
-                            &mut stack,
-                            &mut top,
-                            &mut gaps,
-                            &mut skip,
-                            &mut open_names,
-                        );
-                    }
-                } else if let Some(pos) = stack.iter().rposition(|(o, _)| o.element.name == local) {
-                    while !phantoms.open.is_empty() {
-                        close_phantom(
-                            &mut phantoms,
-                            &mut stack,
-                            &mut top,
-                            &mut gaps,
-                            &mut skip,
-                            &mut open_names,
-                        );
-                    }
-                    while stack.len() > pos {
-                        close(&mut stack, &mut top, &mut gaps, &mut skip, &mut open_names);
-                    }
-                }
+                close_named(
+                    &local,
+                    &mut phantoms,
+                    &mut stack,
+                    &mut top,
+                    &mut gaps,
+                    &mut skip,
+                    &mut open_names,
+                );
             }
             Token::Text(text) => {
                 if skip == 0 {
