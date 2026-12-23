@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::Format;
 use sevenz_rust2::{BlockDecoder, Password};
 
-use super::image::{image_size, size_from_reader};
+use super::image::{image_size, read_size, size_from_reader};
 use super::info::parse_comic_info;
 use super::order::{
     choose_comic_info, comic_info_before, is_comic_info_name, is_page_name, natural_order,
@@ -80,9 +80,9 @@ pub(crate) struct Stats {
     pub most_waiting: u64,
 }
 
-pub(crate) struct SevenZ {
+pub(crate) struct SevenZ<R = BufReader<File>> {
     archive: sevenz_rust2::Archive,
-    source: BufReader<File>,
+    source: R,
     password: Password,
     threads: u32,
     kept: HashMap<usize, Vec<u8>>,
@@ -105,6 +105,15 @@ pub(crate) fn read_failed(what: &str, error: std::io::Error) -> FormatError {
         return FormatError::Io(error);
     }
     malformed(what, error)
+}
+
+/// Damage of the file gives `None`.
+fn unless_damaged<T>(read: std::io::Result<T>) -> Result<Option<T>, FormatError> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.raw_os_error().is_some() => Err(FormatError::Io(e)),
+        Err(_) => Ok(None),
+    }
 }
 
 pub(crate) fn zip_failed(what: &str, error: zip::result::ZipError) -> FormatError {
@@ -536,7 +545,16 @@ fn extension_name<R: Read>(entry: &mut tar::Entry<'_, R>, len: u64) -> Option<Ve
 fn open_7z(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
     let file = File::open(path)?;
     let file_len = file.metadata()?.len();
-    let mut source = BufReader::new(file);
+    let (sevenz, listing) = read_7z(BufReader::new(file), file_len, probe, limits)?;
+    Ok((Archive::SevenZ(Box::new(sevenz)), listing))
+}
+
+fn read_7z<R: Read + Seek>(
+    mut source: R,
+    file_len: u64,
+    probe: Probe,
+    limits: &Limits,
+) -> Result<(SevenZ<R>, Listing), FormatError> {
     let password = Password::empty();
     let archive = sevenz_rust2::Archive::read(&mut source, &password)
         // Not UI text: an error of the reader of the file format, for developers.
@@ -583,7 +601,7 @@ fn open_7z(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listi
     if probe == Probe::Sizes && !listing.pages.is_empty() {
         listing.info = sevenz.probe(&mut listing.pages)?;
     }
-    Ok((Archive::SevenZ(Box::new(sevenz)), listing))
+    Ok((sevenz, listing))
 }
 
 enum Step {
@@ -626,7 +644,7 @@ fn release(
     Ok(())
 }
 
-impl SevenZ {
+impl<R: Read + Seek> SevenZ<R> {
     fn pass(
         &mut self,
         blocks: std::ops::Range<usize>,
@@ -735,7 +753,7 @@ impl SevenZ {
         let result = self.pass(self.all_blocks(), false, &mut |index, reader| {
             if Some(index) == info_index {
                 let mut bytes = Vec::new();
-                if reader.take(INFO_LIMIT).read_to_end(&mut bytes).is_ok() {
+                if unless_damaged(reader.take(INFO_LIMIT).read_to_end(&mut bytes))?.is_some() {
                     if let Some(info) = parse_comic_info(&bytes) {
                         let (shown, at) = kept_and_cover(&page_entries(Some(&info)), order.len());
                         cover = shown.get(at).and_then(|&i| order.get(i)).copied();
@@ -748,12 +766,12 @@ impl SevenZ {
                     let mut bytes = Vec::new();
                     let read = CutAtImageEnd::new(&mut *reader).read_to_end(&mut bytes);
                     let size = image_size(&bytes);
-                    if read.is_ok() {
+                    if unless_damaged(read)?.is_some() {
                         kept.insert(index, bytes);
                     }
                     size
                 } else {
-                    size_from_reader(reader)
+                    unless_damaged(read_size(reader))?.flatten()
                 };
                 pages[page].size = size;
                 sized += usize::from(size.is_some());
@@ -761,8 +779,7 @@ impl SevenZ {
             Ok(Step::Next)
         });
         self.kept = kept;
-        let damaged = result.unwrap_or_else(Some);
-        if let Some(e) = damaged
+        if let Some(e) = result?
             && sized == 0
         {
             return Err(e);
@@ -829,10 +846,8 @@ impl SevenZ {
         let result = self.pass(self.all_blocks(), true, &mut |index, reader| {
             if Some(index) == info_index {
                 let mut bytes = Vec::new();
-                match reader.take(INFO_LIMIT).read_to_end(&mut bytes) {
-                    Ok(_) => info_bytes = Some(bytes),
-                    Err(e) if e.raw_os_error().is_some() => return Err(FormatError::Io(e)),
-                    Err(_) => {}
+                if unless_damaged(reader.take(INFO_LIMIT).read_to_end(&mut bytes))?.is_some() {
+                    info_bytes = Some(bytes);
                 }
                 return Ok(Step::Next);
             }

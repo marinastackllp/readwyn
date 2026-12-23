@@ -5,6 +5,14 @@ fn corpus(name: &str) -> Option<std::path::PathBuf> {
 }
 
 pub(crate) fn make_cb7(dir: &Path, files: &[(&str, Vec<u8>)]) -> Option<std::path::PathBuf> {
+    make_cb7_with(dir, files, &[])
+}
+
+fn make_cb7_with(
+    dir: &Path,
+    files: &[(&str, Vec<u8>)],
+    options: &[&str],
+) -> Option<std::path::PathBuf> {
     let src = dir.join("src");
     for (name, bytes) in files {
         let path = src.join(name);
@@ -15,6 +23,7 @@ pub(crate) fn make_cb7(dir: &Path, files: &[(&str, Vec<u8>)]) -> Option<std::pat
     let status = std::process::Command::new("7zz")
         .current_dir(&src)
         .args(["a", "-bso0", "-t7z"])
+        .args(options)
         .arg(&out)
         .args(files.iter().map(|(n, _)| *n))
         .status()
@@ -156,4 +165,71 @@ fn an_error_of_the_system_stays_an_io_error_and_another_error_is_a_malformed_fil
         zip_failed("the CBZ does not write", zip_bad),
         FormatError::Malformed(_)
     ));
+}
+
+struct FailingRange {
+    bytes: std::io::Cursor<Vec<u8>>,
+    range: std::ops::Range<u64>,
+    faults: usize,
+}
+
+impl Read for FailingRange {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.faults > 0 && self.range.contains(&self.bytes.position()) {
+            self.faults -= 1;
+            return Err(std::io::Error::from_raw_os_error(5));
+        }
+        self.bytes.read(buf)
+    }
+}
+
+impl Seek for FailingRange {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.bytes.seek(to)
+    }
+}
+
+#[test]
+fn a_disk_error_in_the_scan_of_a_cb7_is_an_error_and_not_a_corrupt_page() {
+    let page = |width: u16| {
+        let mut bytes = super::super::image::tests::jpeg_header(width, 60, 0xC0, 0);
+        bytes.resize(30_000, width as u8);
+        bytes
+    };
+    let info = format!(
+        "<ComicInfo><Title>{}</Title></ComicInfo>",
+        "Zoo ".repeat(50)
+    );
+    let files = [
+        ("001.jpg", page(41)),
+        ("002.jpg", page(42)),
+        ("ComicInfo.xml", info.into_bytes()),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = make_cb7_with(dir.path(), &files, &["-mx=0", "-ms=off"]) else {
+        ryn_test_rules::skip("7zz is missing: the test does not run");
+        return;
+    };
+    let bytes = std::fs::read(path).unwrap();
+    let scan = |range: std::ops::Range<u64>, faults: usize| {
+        let source = FailingRange {
+            bytes: std::io::Cursor::new(bytes.clone()),
+            range,
+            faults,
+        };
+        read_7z(source, bytes.len() as u64, Probe::Sizes, &Limits::DEFAULT)
+            .map(|(_, listing)| listing)
+    };
+    let listing = scan(0..0, 0).unwrap();
+    assert!(listing.pages.iter().all(|p| p.size.is_some()) && listing.info.is_some());
+    for (name, data) in &files {
+        let at = bytes.windows(data.len()).position(|w| w == data).unwrap() as u64;
+        for faults in [1, usize::MAX] {
+            let result = scan(at..at + data.len() as u64, faults);
+            assert!(
+                matches!(&result, Err(FormatError::Io(e)) if e.raw_os_error() == Some(5)),
+                "{name}, {faults} faults: {result:?}"
+            );
+        }
+    }
 }
