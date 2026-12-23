@@ -1,50 +1,5 @@
-//! `ryn-server`: the headless Readwyn server, for a machine without a display, for
-//! example a Linux NAS or a home server.
-//!
-//! `ryn-server` (or `ryn-server run`) holds the libraries of its user and serves the
-//! Readwyn apps through the socket and TCP, as the background server of a Mac does: it
-//! takes the lock of the libraries in the same way, and waits for it. It has the same
-//! routes and the same levels as the server of a Mac. Reader apps cannot use it yet: no
-//! command turns on the catalogue or adds a reader app, and Settings does not show "Reader
-//! apps" while the app shows another device.
-//! - At its first start (no `server.json`), it listens on every network
-//!   (`ListenAddress::AllNetworks`) on port 7313, because the server is for the other
-//!   devices. At each start it sets `enabled: true`. A `server.json` that does not read or
-//!   parse stays as it is: sharing is off, and `run` and `status` print the message.
-//! - It keeps its secrets (the tokens of the reading services and its key,
-//!   `server-identity`) in `secrets.json` in the app folder, mode `0600` (`FileSecrets`),
-//!   because a machine without a display has no Secret Service.
-//! - `StopServer` from a Readwyn app of the same user stops it with status 0.
-//! - The control commands (`ryn-server help`) talk to the server that runs, through its
-//!   socket, as its user. Without a server that runs, they say so and exit with status 1.
-//! - A service manager runs it: the packages install the systemd unit
-//!   `readwyn-server@.service` (`linux/server/readwyn-server@.service`).
-//!   `sudo systemctl enable --now readwyn-server@USER` runs the server of USER from the
-//!   start of the system, without a login. `Restart=on-failure` starts it again after a
-//!   crash, 5 s later, not after `StopServer`.
-//! - The packages (`tools/make-linux-packages server`, `linux/server/units.sh`) reload
-//!   systemd, restart the servers that run after an update, and stop and disable every
-//!   instance before a removal. A removal keeps the libraries.
-//!
-//! The other commands talk to the server that runs, through its Unix socket, as its
-//! user. The owner pairs a device with a code:
-//!
-//! ```text
-//! ryn-server code
-//! ```
-//!
-//! | Command | Does |
-//! |---|---|
-//! | `run` | Runs the server. It is the command without arguments. |
-//! | `code [guest\|reading\|admin]` | A new pairing code, with the level Read by default. |
-//! | `status` | The state of the server: its addresses and its devices. |
-//! | `devices` | The paired devices, the requests to pair with their pairing numbers, and the access requests. |
-//! | `allow DEVICE [LEVEL]` | Allows a request to pair, with the level Read by default, or an access request, with the level that the device asks for. |
-//! | `deny DEVICE` | Denies a request to pair or an access request. |
-//! | `level DEVICE LEVEL` | Changes the level of a device. |
-//! | `remove DEVICE` | Removes a device. |
-//! | `listen all\|local [PORT]` | Listens on every network or on this machine only. |
-//! | `version` | The version of Readwyn. |
+//! `ryn-server`: the headless Readwyn server, for a machine without a display, for example a Linux
+//! NAS or a home server.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -68,8 +23,7 @@ fn main() {
         fail("no home folder");
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // The language of the messages of the server, before its first text. The server
-    // draws nothing, so each language draws.
+    // Before the first text of the server. The server draws nothing, so each language draws.
     ryn_text::set_language(ryn_core::languages::decide(&Paths::for_home(&home), |_| {
         true
     }));
@@ -91,7 +45,6 @@ fn fail(message: &str) -> ! {
     std::process::exit(1);
 }
 
-/// The core with the secrets in the file of the app folder.
 fn core(home: &Path) -> Arc<Core> {
     let secrets = Arc::new(FileSecrets::new(Paths::for_home(home).secrets_file()));
     match Core::production_with_secrets(home, secrets) {
@@ -100,10 +53,6 @@ fn core(home: &Path) -> Arc<Core> {
     }
 }
 
-/// Writes `enabled: true` to `server.json`. At the first start (no file), the server
-/// listens on every network. A file that does not read or parse stays as it is
-/// ([`ServerConfig::read`]): `Server::with_lock` reads it again, runs with sharing off, and
-/// gives its message in the status.
 fn turn_on(app_support: &Path) -> ApiResult<()> {
     let missing = matches!(ServerConfig::file(app_support).try_exists(), Ok(false));
     let mut config = if missing {
@@ -121,8 +70,6 @@ fn turn_on(app_support: &Path) -> ApiResult<()> {
     config.save(app_support)
 }
 
-/// One line for each network whose address another device can enter
-/// (`ServerStatus::addresses`): "Ethernet · 192.168.1.20:7313".
 fn network_lines(status: &ServerStatus) -> Vec<String> {
     status
         .networks
@@ -133,17 +80,12 @@ fn network_lines(status: &ServerStatus) -> Vec<String> {
         .collect()
 }
 
-/// Runs the server until a service manager stops it. The server is for the other
-/// devices: each start turns it on ([`turn_on`]).
 fn serve(home: &Path) -> ! {
     let core = core(home);
     let app_support = core.paths().app_support.clone();
     if let Err(error) = turn_on(&app_support) {
         fail(&error.message);
     }
-    // Another process can hold the libraries for a moment. The command host of
-    // `readwyn-cli` holds them while commands come: the server asks it for them every 5 s,
-    // as the background server of the app does.
     let identity = Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
@@ -175,8 +117,7 @@ fn serve(home: &Path) -> ! {
     if let Err(error) = server.start() {
         fail(&format!("cannot listen: {}", error.message));
     }
-    // `StopServer` from a Readwyn app of this user: the server stops; the service
-    // manager does not start it again after a clean exit.
+    // The service manager does not start the server again after a clean exit.
     server.set_on_stop({
         let server = server.clone();
         move || {
@@ -265,13 +206,9 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
                 );
             }
         }
-        // A paired device that asks for a higher level has an access request; another
-        // device has a request to pair.
         "allow" | "deny" => {
             let allow = command == "allow";
             let device = arg(0);
-            // The answer goes to the request that `devices` lists now: its level and its
-            // time `at`. The server refuses it if another request replaced it since.
             let macs = server.connected_macs()?;
             if let Some(request) = macs.access_requests.iter().find(|r| r.id == device) {
                 server.answer_access_request(device, allow, request.level, request.at)?;
