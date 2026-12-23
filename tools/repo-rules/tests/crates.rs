@@ -248,7 +248,7 @@ fn ratchet(what: &str, constant: &str, limit: usize, count: usize, grows: &str) 
     format!(
         "{what}: {count}, more than {constant} ({limit}) of tools/repo-rules/tests/crates.rs. \
          {grows} Do not raise the constant. After a step of the split of ryn-core, lower the \
-         constant as its doc comment says."
+         constant to the count."
     )
 }
 
