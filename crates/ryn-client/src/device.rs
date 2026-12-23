@@ -824,6 +824,7 @@ impl DeviceCopy {
             let name = entry.file_name();
             let text = name.to_string_lossy();
             // Windows makes this folder on each volume and can refuse to read it.
+            // Not UI text: the name of a folder.
             if text.starts_with('.') || text == "System Volume Information" {
                 continue;
             }
