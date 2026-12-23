@@ -45,7 +45,6 @@ fn named_zones_have_daylight_saving_time() {
     let berlin = Named::new("Europe/Berlin").unwrap();
     assert_eq!(berlin.offset(at("2026-07-01T12:00:00Z").0 / 1000), 7200);
     assert_eq!(berlin.offset(at("2026-12-01T12:00:00Z").0 / 1000), 3600);
-    // Daylight saving time ends on 25 October 2026: the day after has its own midnight.
     assert_eq!(
         day_start(&berlin, Day::new(2026, 10, 26)),
         at("2026-10-25T23:00:00Z").0 / 1000
@@ -57,8 +56,6 @@ fn named_zones_have_daylight_saving_time() {
     assert!(Named::new("Nowhere/Nothing").is_none());
 }
 
-/// The kept changes of a zone give the offset of macOS at every time, also in zones
-/// that change at midnight, by half an hour, or by a change of the standard offset.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_kept_changes_give_the_offset_of_macos() {
@@ -76,7 +73,6 @@ fn the_kept_changes_give_the_offset_of_macos() {
             &objc2_foundation::NSString::from_str(name),
         )
         .unwrap();
-        // Every 7 hours and 13 minutes from 1975 to 2040.
         let mut utc = 157_766_400i64;
         while utc < 2_208_988_800 {
             let date = objc2_foundation::NSDate::dateWithTimeIntervalSince1970(utc as f64);
@@ -90,8 +86,6 @@ fn the_kept_changes_give_the_offset_of_macos() {
     }
 }
 
-/// The next change of the offset after a time: Berlin moves its clocks on 29 March
-/// 2026 at 01:00 UTC and on 25 October 2026 at 01:00 UTC.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn the_next_change_of_a_zone() {

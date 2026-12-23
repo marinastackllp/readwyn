@@ -1,7 +1,6 @@
 use super::*;
 use crate::config::Settings;
 
-/// `settings.json` of a build of 2026-12-12.
 const EARLY: &str = r#"{
   "device": {"convert_to_kepub": true, "kindle_content_type": "PDOC"},
   "devices": {"kindle:1": {"kindle_content_type": "PDOC"}},

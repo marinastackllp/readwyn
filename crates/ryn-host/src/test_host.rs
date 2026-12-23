@@ -1,7 +1,3 @@
-//! The host of the tests of an area crate: a [`Host`] with the folders of the app in a
-//! temporary folder, a fake HTTP client, and libraries with real stores. The feature
-//! `test-support` gives it, and only a test build turns that feature on.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -15,36 +11,18 @@ use crate::Host;
 use crate::config::Paths;
 use crate::store::{LibrarySlot, StoreLock, libraries_closed, store_error};
 
-/// A [`Host`] for a test. The folders of the app are in a temporary folder, which goes when
-/// the host drops. Each request goes to the fake client [`TestHost::http`], which answers
-/// 404 to a request without a route. A library of [`TestHost::add_library`] has a real
-/// store in the temporary folder. The first host of a process starts the check for
-/// deadlocks of the `parking_lot` locks (`ryn_test_rules::deadlock`).
 pub struct TestHost {
-    /// The folders of the app, under the temporary folder.
     pub paths: Paths,
-    /// The fake client: a test adds its routes, and reads the requests.
     pub http: Arc<FakeHttp>,
-    /// The clock of the stores and of [`Host::clock`]: the clock of the system, unless the
-    /// test sets another one before it adds a library.
     pub clock: Arc<dyn ryn_store::Clock>,
-    /// The owner of the changes ([`Host::owner`]).
     pub owner: String,
-    /// The ID of this computer ([`Host::device_id`]).
     pub device: String,
-    /// True: the libraries are with another process, and [`Host::store`] and
-    /// [`Host::refuse_if_released`] give `libraries_closed`.
     pub released: std::sync::atomic::AtomicBool,
-    // The libraries of [`TestHost::add_library`], with the slot of each store.
     libraries: Mutex<BTreeMap<LibraryId, (LibraryInfo, Arc<LibrarySlot>)>>,
-    // The temporary folder of `paths` and of the libraries. It goes when the host drops.
     _home: tempfile::TempDir,
 }
 
 impl TestHost {
-    /// A host with the folder of the app and the cache folder made, a fake client without
-    /// routes, and no library. Panics if the temporary folder cannot be made: a test without
-    /// its folder cannot run.
     pub fn new() -> TestHost {
         ryn_test_rules::deadlock::start();
         let home = tempfile::tempdir().expect("a temporary folder");
@@ -64,9 +42,6 @@ impl TestHost {
         }
     }
 
-    /// Adds a library with the name `name` and an empty data folder in the temporary folder,
-    /// beside the folder of the app. Its store opens at the first [`Host::store`]. Panics if
-    /// the folder cannot be made.
     pub fn add_library(&self, name: &str) -> LibraryId {
         let id = LibraryId(format!("library-{name}"));
         let data_folder = self._home.path().join("test-libraries").join(&id.0);
@@ -140,7 +115,6 @@ impl Host for TestHost {
             .map(|(_, slot)| slot.clone())
     }
 
-    /// The error as it is: the test host probes no folder.
     fn refine_store_error(&self, _library: &LibraryId, error: ApiError) -> ApiError {
         error
     }
@@ -154,7 +128,6 @@ impl Host for TestHost {
             .ok_or_else(|| ApiError::not_found(format!("no library {}", id.0)))
     }
 
-    /// The detail of the cache, without the facts that `Core::detail` adds.
     fn detail(&self, store: &Store, book: BookId) -> ApiResult<BookDetail> {
         store
             .cache()
@@ -164,7 +137,6 @@ impl Host for TestHost {
             .ok_or_else(|| ApiError::not_found(format!("no book {book}")))
     }
 
-    /// True: the test host runs outside the App Sandbox.
     fn open_access(&self, _path: &Path) -> bool {
         true
     }
@@ -182,19 +154,6 @@ impl Host for TestHost {
     }
 }
 
-/// Implements [`Host`] for the struct `$type` by forwarding each method to its field
-/// `$field`, which holds a [`Host`], most often a [`TestHost`]. The test of an area crate
-/// keeps the state of the area beside the host and implements only the host trait of the
-/// area:
-///
-/// ```ignore
-/// struct TestStatsHost { host: ryn_host::TestHost, figures: Mutex<Vec<Figure>> }
-/// ryn_host::forward_host!(TestStatsHost, host);
-/// impl StatsHost for TestStatsHost { /* the methods of the area */ }
-/// ```
-///
-/// The test `the_macro_forwards_each_method_of_host` (`test_host_tests.rs`) calls each method
-/// through a wrapper: a new method of [`Host`] without its line here does not compile.
 #[macro_export]
 macro_rules! forward_host {
     ($type:ty, $field:ident) => {

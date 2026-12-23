@@ -71,7 +71,6 @@ fn a_changed_entry_keeps_its_unknown_values_only_through_its_ids() {
         written(held.clone(), &now, &["id"]),
         json!({"entries": [{"id": "a", "level": "top", "x": 1, "seen": 5}], "port": 0})
     );
-    // Without ids, a changed entry is a new entry.
     assert_eq!(
         written(held, &now, &[]),
         json!({"entries": [{"id": "a", "level": "low", "seen": 5}], "port": 0})
@@ -139,8 +138,6 @@ fn another_variant_of_an_enum_takes_no_key_of_the_variant_of_the_file() {
     );
 }
 
-/// A value that the user set goes into the file, also when it is the value that this
-/// version read in place of a value of a newer version. The other values stay.
 #[test]
 fn a_value_that_the_user_set_goes_into_the_file_also_as_the_value_that_was_read() {
     let held = json!({

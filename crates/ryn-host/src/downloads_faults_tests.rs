@@ -1,12 +1,8 @@
-//! The faults of the computer in a download of pinned files: the user reads the message of
-//! the fault, and a download into an app folder that is gone makes no folder.
-
 use ryn_api::fault::Fault;
 use ryn_http::{HttpError, Response};
 
 use super::*;
 
-/// A server that sends `body` for each request.
 struct Sends(Vec<u8>);
 
 impl ryn_http::HttpClient for Sends {
@@ -83,8 +79,6 @@ fn a_download_makes_its_own_folders_under_the_app_folder() {
     assert_eq!(fs::read(folder.join("inner/a.bin")).expect("a"), body);
 }
 
-/// The portal of a network sends its web page instead of the file: the user reads the
-/// message of the portal, and no part of the page stays on the disk.
 #[test]
 fn a_web_page_instead_of_the_file_gives_the_message_of_the_portal() {
     let dir = tempfile::tempdir().expect("dir");
@@ -103,8 +97,6 @@ fn a_web_page_instead_of_the_file_gives_the_message_of_the_portal() {
     assert!(!folder.join("a.bin").exists());
 }
 
-/// A body that moves the folder of the download away after its bytes, as a disk that
-/// leaves in the middle of the download does.
 struct MovesAway {
     body: io::Cursor<Vec<u8>>,
     folder: PathBuf,
@@ -146,8 +138,6 @@ impl ryn_http::HttpClient for SendsThenMoves {
     }
 }
 
-/// The folder of the download goes away while the file is written: the user reads the
-/// message of the missing folder, not that the connection was lost.
 #[test]
 fn a_folder_that_goes_away_in_the_middle_gives_the_message_of_the_fault() {
     let dir = tempfile::tempdir().expect("dir");
@@ -170,16 +160,12 @@ fn a_folder_that_goes_away_in_the_middle_gives_the_message_of_the_fault() {
     assert_eq!(end, Err(Fault::FolderGone.message()));
 }
 
-/// While a download into a folder holds its lock, a second download into the same folder
-/// (a second copy of the app) waits; a stop ends the wait.
 #[test]
 fn a_second_download_into_the_same_folder_waits_for_the_first() {
     let dir = tempfile::tempdir().expect("dir");
     let lock = beside(&dir.path().join("pack"));
     let first = hold(&lock, &AtomicBool::new(false)).expect("first");
     assert!(first.is_some());
-    // The second hold is in another process in the app; here a second open file of the same
-    // lock file stands for it.
     let stop = Arc::new(AtomicBool::new(false));
     let stopper = {
         let stop = stop.clone();
@@ -199,9 +185,6 @@ fn a_second_download_into_the_same_folder_waits_for_the_first() {
     );
 }
 
-/// The lock of a download is beside its folder, not in it: on Windows a folder with an open
-/// file does not rename, and a removal renames the folder while a stopped download can still
-/// hold its lock.
 #[test]
 fn the_lock_of_a_download_is_beside_its_folder() {
     let dir = tempfile::tempdir().expect("dir");
@@ -223,8 +206,6 @@ fn the_lock_of_a_download_is_beside_its_folder() {
     assert!(dir.path().join("pack.download.lock").is_file());
 }
 
-/// A removal with no lock file finds no download: it makes no file, so a full disk does not
-/// stop it.
 #[test]
 fn a_removal_without_a_lock_file_makes_none() {
     let dir = tempfile::tempdir().expect("dir");
@@ -233,8 +214,6 @@ fn a_removal_without_a_lock_file_makes_none() {
     assert!(!lock.exists());
 }
 
-/// A removal waits for a download that holds the lock, at most its limit; then it goes on
-/// without the lock.
 #[test]
 fn a_removal_waits_for_a_download_at_most_its_limit() {
     let dir = tempfile::tempdir().expect("dir");
@@ -250,8 +229,6 @@ fn a_removal_waits_for_a_download_at_most_its_limit() {
     assert!(hold_for_removal(&lock).expect("free").is_some());
 }
 
-/// A download that a removal stopped before it began makes no folder and asks the server
-/// nothing.
 #[test]
 fn a_stopped_download_makes_no_folder() {
     let dir = tempfile::tempdir().expect("dir");
@@ -263,8 +240,6 @@ fn a_stopped_download_makes_no_folder() {
     assert!(!folder.exists());
 }
 
-/// The work after a download runs while the download holds its lock: a removal that waits
-/// for the lock finds that work done.
 #[test]
 fn the_work_after_a_download_holds_the_lock() {
     let dir = tempfile::tempdir().expect("dir");
@@ -295,8 +270,6 @@ fn the_work_after_a_download_holds_the_lock() {
     );
 }
 
-/// A server that sets the stop of the job when it answers: the stop of a removal that comes
-/// while the request runs.
 struct StopsOnAnswer {
     body: Vec<u8>,
     stop: Arc<AtomicBool>,
@@ -318,8 +291,6 @@ impl ryn_http::HttpClient for StopsOnAnswer {
     }
 }
 
-/// A stop that comes while the request runs keeps the bytes of the `.part` file: the
-/// download opens no file after the answer.
 #[test]
 fn a_stop_during_the_request_keeps_the_bytes() {
     let dir = tempfile::tempdir().expect("dir");
@@ -346,8 +317,6 @@ fn a_stop_during_the_request_keeps_the_bytes() {
     );
 }
 
-/// A download that waited for the lock while a removal renamed its folder makes the folder
-/// again after it takes the lock, and does not report a folder that is gone.
 #[test]
 fn a_download_makes_its_folder_after_it_takes_the_lock() {
     let dir = tempfile::tempdir().expect("dir");

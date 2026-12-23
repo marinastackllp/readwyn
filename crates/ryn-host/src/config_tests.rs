@@ -20,8 +20,6 @@ fn write_if_changed_leaves_an_equal_file_alone() {
     assert!(write_if_changed(&file, b"two").unwrap());
 }
 
-/// A key that the settings do not hold changes nothing: the other values load, and the key
-/// stays in the file.
 #[test]
 fn settings_load_their_values_and_keep_an_unknown_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -58,7 +56,6 @@ fn settings_load_their_values_and_keep_an_unknown_key() {
     assert_eq!(Settings::load(&paths), settings);
 }
 
-/// A file of the cache can be made again with its folders.
 #[test]
 fn a_cache_file_makes_its_folders() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,14 +65,10 @@ fn a_cache_file_makes_its_folders() {
     assert_eq!(fs::read(&file).unwrap(), b"one");
 }
 
-/// Settings whose file does not read are not saved: a save of the defaults with one change
-/// would lose the other settings of the user. The step fails with the fault of the read,
-/// and the file stays as it was.
 #[test]
 fn settings_that_did_not_read_are_not_saved() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(dir.path());
-    // A folder in place of the file: the read fails, and not because the file is missing.
     fs::create_dir_all(paths.settings_file()).unwrap();
     let mut settings = Settings::load(&paths);
     assert_eq!(settings.reader.font_size, None);
@@ -86,8 +79,6 @@ fn settings_that_did_not_read_are_not_saved() {
     assert_eq!(fs::read_dir(&paths.app_support).unwrap().count(), 1);
 }
 
-/// A file of settings that is missing in an app folder that is there gives the defaults, and
-/// a save writes it.
 #[test]
 fn missing_settings_are_the_defaults_and_save() {
     let dir = tempfile::tempdir().unwrap();
@@ -105,7 +96,6 @@ fn missing_settings_are_the_defaults_and_save() {
     );
 }
 
-/// A file of settings that does not read for a missing permission is not replaced.
 #[cfg(unix)]
 #[test]
 fn settings_without_access_are_not_replaced() {
@@ -117,7 +107,6 @@ fn settings_without_access_are_not_replaced() {
     fs::write(paths.settings_file(), text).unwrap();
     fs::set_permissions(paths.settings_file(), fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read(paths.settings_file()).is_ok() {
-        // The superuser reads every file: the check needs a normal user.
         ryn_test_rules::skip("the test runs as the superuser, who reads every file");
         return;
     }
@@ -133,17 +122,12 @@ fn settings_without_access_are_not_replaced() {
     assert_eq!(fs::read_to_string(paths.settings_file()).unwrap(), text);
 }
 
-/// A file of settings that does not read gives the error of its fault to a read for the
-/// app, not the defaults: the app sends a value back whole, and its save through a later
-/// read that works would replace the other settings of the user with the defaults.
 #[test]
 fn a_read_of_settings_that_do_not_read_gives_the_fault() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(dir.path());
     fs::create_dir_all(&paths.app_support).unwrap();
-    // A missing file: the defaults.
     assert_eq!(Settings::read(&paths).unwrap(), Settings::default());
-    // A folder in place of the file: the read fails, and not because the file is missing.
     fs::create_dir_all(paths.settings_file()).unwrap();
     assert_eq!(
         Settings::read(&paths).unwrap_err().kind,
@@ -151,9 +135,6 @@ fn a_read_of_settings_that_do_not_read_gives_the_fault() {
     );
 }
 
-/// A value that this version does not read (an accent of a newer version) loses only its
-/// own key, also inside a group of settings, and goes back to the file until the user
-/// changes that setting here.
 #[test]
 fn a_value_of_a_newer_version_loses_only_its_key_and_stays_in_the_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -177,7 +158,6 @@ fn a_value_of_a_newer_version_loses_only_its_key_and_stays_in_the_file() {
     assert_eq!(saved["dictionary_order"][0], "Oxford");
     assert_eq!(saved["reader"]["always_one_page"], true);
 
-    // The user changes the scheme here: the accent of the newer version stays.
     let mut settings = Settings::load(&paths);
     settings.appearance = Some(ryn_api::Appearance {
         scheme: ryn_api::Scheme::Light,
@@ -189,7 +169,6 @@ fn a_value_of_a_newer_version_loses_only_its_key_and_stays_in_the_file() {
     assert_eq!(saved["appearance"]["accent"], "rose");
     assert_eq!(saved["appearance"]["scheme"], "light");
 
-    // The user picks an accent here: the new value wins.
     let mut settings = Settings::load(&paths);
     settings.appearance = Some(ryn_api::Appearance {
         accent: ryn_api::Accent::Mint,
@@ -205,8 +184,6 @@ fn a_value_of_a_newer_version_loses_only_its_key_and_stays_in_the_file() {
     );
 }
 
-/// A key that this version does not know inside a group of settings stays in the file
-/// after a change of another setting of the group; a key that the user removed here goes.
 #[test]
 fn a_key_of_a_newer_version_inside_a_group_stays_and_a_removed_entry_goes() {
     let dir = tempfile::tempdir().unwrap();
@@ -234,8 +211,6 @@ fn a_key_of_a_newer_version_inside_a_group_stays_and_a_removed_entry_goes() {
     assert_eq!(saved["update_later"]["dictionaries"], "7", "{saved}");
 }
 
-/// A map that becomes empty here, which the file leaves out, keeps each entry that this
-/// version did not read; the entries that the user removed here go.
 #[test]
 fn an_emptied_map_keeps_the_entries_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -289,8 +264,6 @@ fn an_emptied_map_keeps_the_entries_of_a_newer_version() {
     assert!(again.library_3d.libraries.is_empty());
 }
 
-/// A device that the user removed here goes whole, also with a key of a newer version in
-/// its options, and also if it was the last device.
 #[test]
 fn a_removed_device_goes_with_its_keys_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -319,8 +292,6 @@ fn a_removed_device_goes_with_its_keys_of_a_newer_version() {
     assert!(Settings::load(&paths).devices.is_empty());
 }
 
-/// A map that this version reads as empty, which the file leaves out, keeps each entry that
-/// this version did not read when the user adds the first entry here.
 #[test]
 fn a_first_entry_in_a_map_read_as_empty_keeps_the_entries_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -358,8 +329,6 @@ fn a_first_entry_in_a_map_read_as_empty_keeps_the_entries_of_a_newer_version() {
         ..Default::default()
     };
     settings.devices.insert("kobo-1".into(), merge_off);
-    // A device of the same key as an entry that this version did not read: the options
-    // of the user replace that entry.
     settings.devices.insert("kobo-8".into(), merge_off);
     settings.library_3d.libraries.insert(
         "home".into(),
@@ -402,9 +371,6 @@ fn a_first_entry_in_a_map_read_as_empty_keeps_the_entries_of_a_newer_version() {
     assert_eq!(again.library_3d.libraries.len(), 1);
 }
 
-/// A `settings.json` that does not parse goes aside under a name that no later save
-/// writes over, and then the save writes the new file. The app never deletes or
-/// overwrites the file that did not parse.
 #[test]
 fn a_settings_file_that_does_not_parse_goes_aside_before_a_save() {
     let dir = tempfile::tempdir().unwrap();
@@ -435,14 +401,12 @@ fn a_settings_file_that_does_not_parse_goes_aside_before_a_save() {
     assert_eq!(aside.len(), 1, "{aside:?}");
     assert_eq!(fs::read(&aside[0]).unwrap(), damaged);
     assert_eq!(Settings::load(&paths).language.as_deref(), Some("fr"));
-    // The new file parses: a later save writes no file aside.
     Settings::update(&paths, |s| {
         s.language = Some("it".into());
         Ok(())
     })
     .unwrap();
     assert_eq!(asides(), aside);
-    // A second file that does not parse goes aside too, and the first stays.
     fs::write(paths.settings_file(), b"[1, 2").unwrap();
     Settings::update(&paths, |s| {
         s.language = Some("es".into());
