@@ -1,7 +1,7 @@
 //! The speech of a Linux system, through speech-dispatcher. The tests need the service
 //! with its espeak-ng module (the packages `speech-dispatcher` and
-//! `speech-dispatcher-espeak-ng`) and a sound card; `docs/platforms/linux.md`, "The Linux VMs",
-//! gives the check setup of the Linux VM. The muted tests speak at the lowest volume.
+//! `speech-dispatcher-espeak-ng`) and a sound card. `tools/readwyn-linux setup` installs
+//! them in the Linux VM. The muted tests speak at the lowest volume.
 //! `linux_speaks_until_a_stop` makes sound, so it is ignored: run it in the Linux VM with
 //! `--ignored`.
 //!
