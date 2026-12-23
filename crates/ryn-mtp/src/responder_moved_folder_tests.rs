@@ -1,8 +1,3 @@
-//! A device that gives its objects new handles, or takes its storage away, after a listing
-//! named a folder: the folder did not read, so it is not an empty folder and not a folder
-//! that left. A mirror that takes it as one of these drops its files, and a sync then
-//! removes their highlights from the library.
-
 use std::path::Path;
 
 use mtp_rs::virtual_device as hooks;
@@ -12,14 +7,11 @@ use super::*;
 use crate::Maker;
 use crate::mirror::Mirror;
 
-/// The files of the device whose loss removes highlights.
 const HIGHLIGHTS: [&str; 2] = [
     band_fixtures::DUNE_ANNOTATIONS,
     "documents/My Clippings.txt",
 ];
 
-/// The Kindle of a test: its folder, its responder, and the serial number for the hooks of
-/// `mtp-rs`.
 struct Kindle {
     _dir: tempfile::TempDir,
     device: std::path::PathBuf,
@@ -29,7 +21,6 @@ struct Kindle {
 }
 
 impl Kindle {
-    /// A Kindle whose mirror holds its files.
     fn new() -> Kindle {
         let dir = tempfile::tempdir().unwrap();
         let device = dir.path().join("device");
@@ -65,7 +56,6 @@ impl Kindle {
     }
 }
 
-/// Gives each object at `paths` a new handle, as a media scan of the device does.
 fn rekey(serial: &str, paths: &[&str]) {
     for path in paths {
         assert!(
@@ -75,7 +65,6 @@ fn rekey(serial: &str, paths: &[&str]) {
     }
 }
 
-/// A responder that calls `before` before the first list of `at`.
 struct Moving<'a> {
     inner: &'a mut MtpResponder,
     at: &'a str,
@@ -123,9 +112,6 @@ impl Responder for Moving<'_> {
     }
 }
 
-/// The device gives new handles between the list of `documents/` and the list of the folder
-/// of a book, of that folder alone and of `documents/` too: the refresh finds the folder
-/// again, and the mirror keeps the highlights.
 #[test]
 fn a_refresh_finds_a_folder_whose_handle_changed_during_the_walk() {
     let mut kindle = Kindle::new();
@@ -145,8 +131,6 @@ fn a_refresh_finds_a_folder_whose_handle_changed_during_the_walk() {
     }
 }
 
-/// A folder that left the device after the list of its parent is not there: the list of the
-/// parent, made again, no longer names it.
 #[test]
 fn a_folder_that_left_after_the_list_of_its_parent_is_not_there() {
     let mut kindle = Kindle::new();
@@ -162,14 +146,10 @@ fn a_folder_that_left_after_the_list_of_its_parent_is_not_there() {
     assert!(!kindle.responder.list("documents").unwrap().is_empty());
 }
 
-/// The device no longer knows its storage (`InvalidStorageID`) when a refresh lists the
-/// root: the refresh stops, and the mirror keeps its files.
 #[test]
 fn a_refresh_of_a_storage_that_left_stops() {
     let mut kindle = Kindle::new();
     let (_, handle) = hooks::rekey_virtual_object(&kindle.serial, Path::new("documents")).unwrap();
-    // The virtual device keeps its storage: the description of one object of the root gives
-    // the answer.
     const INVALID_STORAGE_ID: u16 = 0x2008;
     assert!(hooks::force_object_info_error(
         &kindle.serial,
@@ -179,20 +159,14 @@ fn a_refresh_of_a_storage_that_left_stops() {
     let refreshed = kindle.mirror.refresh(&mut kindle.responder);
     kindle.assert_mirror_holds_the_highlights(&format!("{refreshed:?}"));
     assert_eq!(refreshed, Err(MtpError::Busy));
-    // The next refresh opens a new session.
     kindle.mirror.refresh(&mut kindle.responder).unwrap();
 }
 
-/// A device that shows no storage (the user turned the file transfer off) is busy, not a
-/// device without files. The virtual device always has a storage, so the test gives the
-/// list.
 #[test]
 fn a_device_without_a_storage_is_busy() {
     assert_eq!(user_storage(Vec::new()).err(), Some(MtpError::Busy));
 }
 
-/// A delete of a file whose handle changed after the list of its folder deletes the file:
-/// the write-back takes [`MtpError::NotFound`] as a file that is gone.
 #[test]
 fn a_delete_finds_a_file_whose_handle_changed() {
     let mut kindle = Kindle::new();

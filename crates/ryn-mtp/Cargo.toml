@@ -6,20 +6,13 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# `ryn_mtp::testing`, the test devices of the firmware bands on the virtual device of
-# `mtp-rs`. Only `dev-dependencies` turn it on.
 test-support = ["mtp-rs/virtual-device"]
 
 [dependencies]
 ryn-hash.workspace = true
 log.workspace = true
-# MTP: MIT OR Apache-2.0, pure Rust on nusb, and the Windows Portable Devices stack on
-# Windows. Readwyn uses only its high-level API `mtp_rs::mtp`, never the features
-# `unstable-raw` or `fuzzing`. Only the tests use `unstable-raw`.
 mtp-rs = "0.41"
-# The chunks of an upload of mtp-rs.
 bytes = "1"
-# Runs the futures of mtp-rs on the thread of each device (`worker`).
 futures.workspace = true
 parking_lot.workspace = true
 ryn-api.workspace = true
@@ -32,10 +25,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-# The virtual devices of the unit tests (`testing`), and a PTP session on a test device that
-# sends without end (`unstable-raw`, `worker_endless_tests.rs`).
 mtp-rs = { version = "0.41", features = ["virtual-device", "unstable-raw"] }
-# The transport trait of `mtp-rs` for that test device.
 async-trait = "0.1"
 ryn-fixtures.workspace = true
 tempfile.workspace = true

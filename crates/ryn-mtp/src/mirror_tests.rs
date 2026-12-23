@@ -1,5 +1,3 @@
-//! The mirror against a virtual device of `mtp-rs` with the rules of a firmware band.
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -15,9 +13,6 @@ use crate::{Bus, KINDLE, Limits, Plugged};
 #[path = "mirror_names_of_windows_tests.rs"]
 mod names_of_windows_tests;
 
-/// A responder that counts the reads of the files of the device, and the bytes that the
-/// device sends for each file. A device without a partial read (`partial_reads`) sends a
-/// file from its start: a read of a range sends each byte before the range too.
 struct Counting {
     inner: Box<dyn Responder>,
     reads: Arc<AtomicUsize>,
@@ -87,7 +82,6 @@ struct Setup {
     mirror: Mirror,
     responder: Counting,
     reads: Arc<AtomicUsize>,
-    /// The bytes that the device sent for each file ([`Counting`]).
     sent: Arc<Mutex<HashMap<String, u64>>>,
 }
 
@@ -99,7 +93,6 @@ fn setup(band: Band, supports_rename: bool) -> Setup {
     setup_with(band, |device| device.supports_rename = supports_rename)
 }
 
-/// The setup of `band`, with the virtual device that `change` changes.
 fn setup_with(band: Band, change: impl FnOnce(&mut VirtualDevice)) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let device = dir.path().join("device");
@@ -142,8 +135,6 @@ fn a_refresh_holds_what_the_sync_reads_and_a_second_refresh_reads_nothing_new() 
     s.mirror.refresh(&mut s.responder).unwrap();
     let volume = s.mirror.volume().to_owned();
     assert_eq!(volume.file_name().unwrap(), "Kindle");
-    // The book with a highlight is the parts that its text needs; the other MOBI book is
-    // its head; the PDF is a stand-in.
     let dune = band_fixtures::DUNE_PATH;
     let text = ryn_kindle::capture::text_part(&s.device.join(dune)).expect("the text of Dune");
     assert_eq!(fs::read(volume.join(dune)).unwrap(), text);
@@ -155,7 +146,6 @@ fn a_refresh_holds_what_the_sync_reads_and_a_second_refresh_reads_nothing_new() 
     assert_eq!(len(&volume.join(band_fixtures::PDF_PATH)), 0);
     assert!(volume.join(band_fixtures::DUNE_ANNOTATIONS).is_file());
     assert!(volume.join("documents/My Clippings.txt").is_file());
-    // 5.17.1 hides `system/`: the mirror has the folder, empty, for the detection.
     assert!(!s.mirror.system_shown());
     assert!(volume.join("system").is_dir());
     assert_eq!(fs::read_dir(volume.join("system")).unwrap().count(), 0);
@@ -168,7 +158,6 @@ fn a_refresh_holds_what_the_sync_reads_and_a_second_refresh_reads_nothing_new() 
         "a second refresh downloads nothing"
     );
 
-    // A mirror opened again, as after a new start of the app, keeps its manifest.
     let mut again = Mirror::open(volume.parent().unwrap(), Maker::Kindle);
     again.refresh(&mut s.responder).unwrap();
     assert_eq!(s.reads.load(Ordering::SeqCst), 0);
@@ -210,13 +199,11 @@ fn a_write_back_writes_a_changed_file_and_backs_up_the_old_one() {
                 .ends_with("-kindle")
         );
         assert_eq!(fs::read(backup.join(clippings)).unwrap(), old);
-        // No temporary file stays on the device.
         let names: Vec<String> = fs::read_dir(s.device.join("documents"))
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert!(names.iter().all(|n| !temporary(n)), "{names:?}");
-        // The next write-back has nothing to do.
         let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
         assert_eq!(report, WriteReport::default());
     }
@@ -227,7 +214,6 @@ fn a_file_that_changed_on_the_device_is_not_written_and_the_reason_is_named() {
     let mut s = setup(Band::Kindle5_17_1, true);
     s.mirror.refresh(&mut s.responder).unwrap();
     let clippings = "documents/My Clippings.txt";
-    // The reader adds a highlight on the device after the refresh.
     fs::write(s.device.join(clippings), b"a highlight made on the Kindle").unwrap();
     assert!(s.bus.rescan(7));
     fs::write(s.mirror.volume().join(clippings), b"the sync's change").unwrap();
@@ -249,7 +235,6 @@ fn a_file_that_changed_on_the_device_is_not_written_and_the_reason_is_named() {
             .message("Kindle")
             .contains("My Clippings.txt")
     );
-    // The next refresh brings the new file of the device.
     s.mirror.refresh(&mut s.responder).unwrap();
     assert_eq!(
         fs::read(s.mirror.volume().join(clippings)).unwrap(),
@@ -279,7 +264,6 @@ fn a_removed_book_goes_with_its_sdr_folder_contents_first() {
     assert!(report.skipped.is_empty(), "{:?}", report.skipped);
     assert!(!s.device.join(band_fixtures::DUNE_PATH).exists());
     assert!(!s.device.join("documents/Dune - Frank Herbert.sdr").exists());
-    // The annotation file has a backup; the book has none.
     let backup = report.backup.expect("a backup");
     assert!(backup.join(band_fixtures::DUNE_ANNOTATIONS).is_file());
     assert!(!backup.join(band_fixtures::DUNE_PATH).exists());
@@ -290,7 +274,6 @@ fn a_head_or_a_stand_in_never_goes_back_unless_the_sync_wrote_the_file() {
     let mut s = setup(Band::Kindle5_17_1, true);
     s.mirror.refresh(&mut s.responder).unwrap();
     let volume = s.mirror.volume().to_owned();
-    // A new time on the head of a book: the same bytes.
     let other = volume.join(band_fixtures::OTHER_PATH);
     fs::File::options()
         .write(true)
@@ -307,13 +290,11 @@ fn a_head_or_a_stand_in_never_goes_back_unless_the_sync_wrote_the_file() {
 #[test]
 fn a_refresh_deletes_the_part_of_a_write_that_stopped() {
     let mut s = setup(Band::Kindle5_16_3, true);
-    // The part of a send that stopped when the device left the bus during the upload.
     let part = format!(
         "documents/{}",
         ryn_api::fs_temp::temporary_name("Emma - Jane Austen.mobi")
     );
     fs::write(s.device.join(&part), b"BOOKMOBI part").unwrap();
-    // A file of another program with a name of the same form but no ID stays.
     let other = "documents/.notes.tmp";
     fs::write(s.device.join(other), b"x").unwrap();
     assert!(s.bus.rescan(7));
@@ -323,9 +304,6 @@ fn a_refresh_deletes_the_part_of_a_write_that_stopped() {
     assert!(s.device.join(other).is_file());
 }
 
-/// A write that stopped between its two renames left the old book under a name of the
-/// write, and the new book under a temporary name: the next refresh puts the old book back
-/// at its path, whole (`crate::replace::recover`).
 #[test]
 fn a_refresh_puts_back_the_old_file_of_a_write_that_stopped_between_its_renames() {
     let mut s = setup(Band::Kindle5_16_3, true);
@@ -345,9 +323,6 @@ fn a_refresh_puts_back_the_old_file_of_a_write_that_stopped_between_its_renames(
     assert!(!s.mirror.volume().join(&kept).exists());
 }
 
-/// A write without a rename that stopped after its whole copy of the new file: the next
-/// refresh puts the copy in place. A copy whose bytes do not give its hash is a part of the
-/// copy: it goes, and the old file stays.
 #[test]
 fn a_refresh_finishes_a_write_without_a_rename_from_its_whole_copy_only() {
     let mut s = setup(Band::Kindle5_16_3, false);
@@ -373,7 +348,6 @@ fn a_refresh_finishes_a_write_without_a_rename_from_its_whole_copy_only() {
     assert_eq!(fs::read(s.mirror.volume().join(clippings)).unwrap(), new);
 }
 
-/// A folder of the mirror that does not read: a `.sdr` folder of a book.
 fn sdr_does_not_read(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
     if dir.extension().is_some_and(|e| e == "sdr") {
         return Err(std::io::Error::other("a read error of the test"));
@@ -381,16 +355,12 @@ fn sdr_does_not_read(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
     read_folder(dir)
 }
 
-/// A folder of the mirror that does not read is no folder without files: the write-back
-/// stops before any change, and the files of the folder stay on the device. A refresh stops
-/// too.
 #[test]
 fn a_folder_of_the_mirror_that_does_not_read_deletes_nothing_on_the_device() {
     let mut s = setup(Band::Kindle5_16_3, true);
     s.mirror.refresh(&mut s.responder).unwrap();
     let annotations = s.device.join(band_fixtures::DUNE_ANNOTATIONS);
     let before = fs::read(&annotations).unwrap();
-    // A change that the write-back would write, beside the folder that does not read.
     let clippings = "documents/My Clippings.txt";
     let device_clippings = fs::read(s.device.join(clippings)).unwrap();
     fs::write(s.mirror.volume().join(clippings), b"the sync's change").unwrap();
@@ -413,15 +383,12 @@ fn a_folder_of_the_mirror_that_does_not_read_deletes_nothing_on_the_device() {
         s.mirror.refresh(&mut s.responder),
         Err(MtpError::Local(_))
     ));
-    // The folder reads again: the write-back writes the change, and deletes nothing.
     s.mirror.read_folder = read_folder;
     let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
     assert!(report.deleted.is_empty(), "{report:?}");
     assert_eq!(fs::read(&annotations).unwrap(), before);
 }
 
-/// A write with a rename and a write without one leave the new file at its path, and no
-/// other file of the write on the device.
 #[test]
 fn a_write_back_leaves_no_file_of_the_write() {
     let names = |folder: &Path| {
@@ -452,7 +419,6 @@ fn a_write_back_leaves_no_file_of_the_write() {
     }
 }
 
-/// The files of the folder `folder`, with their bytes.
 fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
     let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(folder)
         .unwrap()
@@ -468,8 +434,6 @@ fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// A read of the words in the mirror changes no file of `vocab.db` there, so the
-/// write-back writes no file of `vocab.db` to the device and removes none.
 #[test]
 fn a_read_of_the_words_in_the_mirror_writes_nothing_back_to_the_device() {
     use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
@@ -497,9 +461,6 @@ fn a_read_of_the_words_in_the_mirror_writes_nothing_back_to_the_device() {
     assert_eq!(files_in(&vocabulary), before);
 }
 
-/// A Kindle that stopped in a write of `vocab.db` leaves a hot `-journal` file: the database
-/// file holds pages of the write that did not commit. The mirror holds the journal too, so
-/// a read of the mirror gives the committed words, and the write-back sends nothing back.
 #[test]
 fn a_mirror_of_a_hot_journal_gives_the_committed_words() {
     use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
@@ -527,14 +488,10 @@ fn a_mirror_of_a_hot_journal_gives_the_committed_words() {
     assert_eq!(files_in(&vocabulary), before);
 }
 
-/// A book with a highlight that is larger than [`select::MAX_FULL_FILE`]: the mirror holds
-/// the parts of the book that its text needs (`ryn_kindle::capture::text_part`), not the
-/// whole file, and the highlight of the book comes in with its text.
 #[test]
 fn a_large_book_with_a_highlight_is_held_as_its_text_and_its_highlight_comes_in() {
     let mut s = setup(Band::Kindle5_17_1, true);
     let dune = band_fixtures::DUNE_PATH;
-    // The same book, with a hole after its last record.
     let file = fs::OpenOptions::new()
         .write(true)
         .open(s.device.join(dune))
@@ -564,8 +521,6 @@ fn a_large_book_with_a_highlight_is_held_as_its_text_and_its_highlight_comes_in(
     );
 }
 
-/// A responder whose listings give the size `size` to the file `path`: a device that gives
-/// one size and then sends another number of bytes.
 struct Resized<'a> {
     inner: &'a mut dyn Responder,
     path: &'static str,
@@ -614,8 +569,6 @@ impl Responder for Resized<'_> {
     }
 }
 
-/// A whole read takes at most the size that the listing gave: a device that sends more
-/// bytes gives a fault, and the mirror holds none of the file.
 #[test]
 fn a_file_that_sends_more_bytes_than_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
     let mut s = setup(Band::Kindle5_17_1, true);
@@ -632,8 +585,6 @@ fn a_file_that_sends_more_bytes_than_its_size_is_a_fault_and_the_mirror_holds_no
     assert!(!held.exists(), "the mirror holds {} bytes", len(&held));
 }
 
-/// A whole read takes the size that the listing gave: a device that ends the stream before
-/// that size gives a fault, and the mirror holds none of the file.
 #[test]
 fn a_file_whose_stream_ends_before_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
     let mut s = setup(Band::Kindle5_17_1, true);
@@ -649,18 +600,11 @@ fn a_file_whose_stream_ends_before_its_size_is_a_fault_and_the_mirror_holds_none
     assert!(!held.exists(), "the mirror holds {} bytes", len(&held));
 }
 
-/// On a device without a partial read, each read of a range sends the file from its start.
-/// The mirror reads the text of a book with a highlight from one read of the start of the
-/// book, so the device sends each byte of the book once, and the mirror holds the same text
-/// as on a device with a partial read. The first pass of the refresh reads the head of
-/// each MOBI book (the Palm header and record 0) before the mirror knows its highlights:
-/// only that head goes twice.
 #[test]
 fn a_device_without_a_partial_read_sends_a_book_with_a_highlight_once() {
     use ryn_fixtures::books::{BookSpec, MobiCompression, mobi, paragraphs};
     let mut s = setup_with(Band::Kindle5_17_1, |device| device.partial_reads = false);
     let dune = band_fixtures::DUNE_PATH;
-    // A book of about 4 MiB of text, in place of the book of the highlight.
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![paragraphs(4000, 200, "spice")];
     fs::write(s.device.join(dune), mobi(&spec, MobiCompression::None)).unwrap();
@@ -681,9 +625,7 @@ fn a_device_without_a_partial_read_sends_a_book_with_a_highlight_once() {
 const CAPITALS: &str = "ΦΩΣ.mobi";
 const FINAL: &str = "Φως.mobi";
 
-/// A device that lists the book [`CAPITALS`] of `documents/` a second time as [`FINAL`]: two
-/// books, also if the disk of the test holds only one of the names. It records each delete
-/// and carries none out.
+/// The disk of the test can hold only one of the two names, so the second book is only in the list.
 struct TwoNames<'a> {
     inner: &'a mut dyn Responder,
     deleted: Vec<String>,
@@ -733,8 +675,6 @@ impl Responder for TwoNames<'_> {
     }
 }
 
-/// A folder of the mirror as Windows holds it: it compares the names by their capitals, so
-/// of two names with the same capitals the folder has only the first.
 fn one_name_of_the_same_capitals(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
     let mut found = read_folder(dir)?;
     found.sort_by(|a, b| a.0.cmp(&b.0));
@@ -743,10 +683,6 @@ fn one_name_of_the_same_capitals(dir: &Path) -> std::io::Result<Vec<(String, Fou
     Ok(found)
 }
 
-/// `ς` and `σ` have one capital, `Σ`, so the folder of the mirror on Windows holds one file
-/// for `ΦΩΣ.mobi` and `Φως.mobi`. The mirror takes one of the two books and names the other
-/// as left out. If it took both, the write-back took the name that the folder does not have
-/// as a removed book, and deleted that book from the device.
 #[test]
 fn a_write_back_deletes_no_book_whose_name_differs_only_in_a_final_sigma() {
     let mut s = setup(Band::Kindle5_17_1, true);
