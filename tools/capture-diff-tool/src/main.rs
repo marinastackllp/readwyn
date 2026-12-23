@@ -1,6 +1,5 @@
-//! `ryn-capture-diff`: compares the captures of the screens with the last approved captures
-//! (`docs/platforms/vm-linux.md`, "The comparison with the approved captures"). `tools/capture-diff`
-//! starts it from the root of the repository.
+//! `ryn-capture-diff`: compares the captures of the screens with the last approved captures.
+//! `tools/capture-diff` starts it from the root of the repository.
 
 use ryn_capture_diff::{DEFAULT_MIN_PIXELS, DEFAULT_THRESHOLD, Options, Verdict};
 use std::path::PathBuf;

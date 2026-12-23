@@ -1,5 +1,4 @@
-//! Compares the captures of the screens with the last approved captures
-//! (`docs/platforms/vm-linux.md`, "The comparison with the approved captures").
+//! Compares the captures of the screens with the last approved captures.
 //!
 //! A capture is a PNG file `<theme>-<screen>.png` of a folder that a capture command writes,
 //! for example `target/linux-box-captures/`. The approved captures are the files of the
