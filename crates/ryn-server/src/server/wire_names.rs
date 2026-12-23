@@ -6,8 +6,8 @@ use std::path::Component;
 
 const UPLOADS: &str = "uploads";
 
-/// The other fields can hold the text of a book or of its reader, and that text can name a path of
-/// this computer too. The empty name is a reply that is only a path.
+/// A new field that holds a path must be here. The other fields can hold the text of a book or of
+/// its reader, which can name a path too. The empty name is a reply that is only a path.
 const PATH_FIELDS: [&str; 17] = [
     "",
     "added_to",
