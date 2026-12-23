@@ -423,15 +423,18 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let limit = ctx.number::<u32>("--limit")?.unwrap_or(20);
     let peer = format!("service:{id}");
+    let api = ctx.api()?;
     // The records of the library hold the devices too: ask for more, and keep the service.
-    let records: Vec<Value> = ctx
-        .api()?
-        .recent_syncs(&library.id, limit.saturating_mul(4).max(50))?
-        .iter()
-        .filter(|r| r.peer == peer)
-        .take(limit as usize)
-        .map(json::value)
-        .collect();
+    let mut asked = limit.saturating_mul(4).max(50);
+    let records: Vec<Value> = loop {
+        let all = api.recent_syncs(&library.id, asked)?;
+        let of_service = all.iter().filter(|r| r.peer == peer);
+        let found: Vec<Value> = of_service.take(limit as usize).map(json::value).collect();
+        if found.len() >= limit as usize || all.len() < asked as usize {
+            break found;
+        }
+        asked = asked.saturating_mul(2);
+    };
     Ok(Output::List(Value::Array(records), &[""]))
 }
 
