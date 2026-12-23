@@ -1179,7 +1179,7 @@ impl ryn_api::PartialBackend for Fake {
             color: new.color,
             note: new.note.clone(),
         });
-        let made = highlight("made", "c.xhtml");
+        let made = anchored("made", new.start, new.end, new.color);
         for detail in self.details.lock().unwrap().iter_mut() {
             if detail.row.id == book {
                 detail.annotations.push(made.clone());

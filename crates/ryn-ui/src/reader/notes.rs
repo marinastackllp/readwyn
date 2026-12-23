@@ -106,6 +106,9 @@ impl ReaderView {
                 };
                 let colour = made.made.color;
                 let applied = view.model.apply_highlight_selection(made, pressing);
+                if view.panels.panel == Some(ReaderPanel::Contents) {
+                    view.load_highlights(cx);
+                }
                 // A screen reader hears that the highlight is made, in which colour, and
                 // over which words: the dialog that opens says only its colour.
                 if applied != NewHighlightApplied::Stale {

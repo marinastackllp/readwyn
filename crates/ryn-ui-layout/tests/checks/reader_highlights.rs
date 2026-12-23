@@ -111,6 +111,20 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
     );
 }
 
+#[test]
+fn a_new_highlight_comes_into_the_open_tab() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(Vec::new()));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert!(vcx.debug_bounds("highlight-none").is_some());
+    update_reader(&view, vcx, |r, _, cx| {
+        r.select(5..19, cx);
+        r.pick_color(HighlightColor::Green, cx);
+    });
+    assert_eq!(read_reader(&view, vcx, |r| r.highlight_rows().len()), 1);
+    assert!(vcx.debug_bounds("reader-highlights-export").is_some());
+}
+
 /// The arrow keys on the tabs go from tab to tab, also to the third one.
 #[test]
 fn the_arrow_keys_reach_the_tab_highlights() {
