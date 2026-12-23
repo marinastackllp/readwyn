@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
-    actions, point, px, size,
+    App, AppContext, Application, Bounds, Context, KeyBinding, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, actions, point, px, size,
 };
 
 pub mod a11y;
@@ -156,6 +156,26 @@ pub fn app_bindings() -> Vec<KeyBinding> {
 /// quit goes on. It must not run inside an update of the library window: that window then
 /// cannot take the quit, and the quit goes on without the question.
 fn quit_may_go_on(cx: &mut App) -> bool {
+    end_may_go_on(LibraryWindow::close_may_go_on, cx)
+}
+
+/// Ends the app and starts it again, for example in another language. A restart ends the
+/// process as a quit does, so the library window asks first in the same cases
+/// ([`quit_may_go_on`]). It can run inside the update of a window.
+pub(crate) fn restart(cx: &mut App) {
+    cx.defer(|cx| {
+        if end_may_go_on(LibraryWindow::restart_may_go_on, cx) {
+            cx.restart();
+        }
+    });
+}
+
+/// Whether the app may end now: `ask` asks the library window, which comes to the front if
+/// it shows a question.
+fn end_may_go_on(
+    ask: fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>) -> bool,
+    cx: &mut App,
+) -> bool {
     let library = cx
         .active_window()
         .and_then(|w| w.downcast::<LibraryWindow>())
@@ -167,7 +187,7 @@ fn quit_may_go_on(cx: &mut App) -> bool {
     let goes_on = library.is_none_or(|handle| {
         handle
             .update(cx, |view, window, cx| {
-                let goes_on = view.close_may_go_on(window, cx);
+                let goes_on = ask(view, window, cx);
                 if !goes_on {
                     window.activate_window();
                 }

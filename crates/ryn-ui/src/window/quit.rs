@@ -7,6 +7,9 @@
 //! The same quits ask "Discard N changes?" first while "Edit details" (of one book or of
 //! many books) has changes that the library does not have, as Escape and "Cancel" of the
 //! sheet do. The app does not quit after the answer: the user quits again.
+//!
+//! A restart of the app (`crate::restart`) asks the same questions, and "Stop and Quit"
+//! then starts the app again.
 
 use ryn_text::text;
 use ryn_view::import::{QuitStep, quit};
@@ -26,7 +29,7 @@ pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
 impl LibraryWindow {
     /// Quit (⌘Q, the menu): the app quits, or the alert shows first.
     pub fn request_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.quit_step(window, cx) == QuitStep::Now {
+        if self.quit_step(false, window, cx) == QuitStep::Now {
             cx.quit();
         }
     }
@@ -34,7 +37,7 @@ impl LibraryWindow {
     /// The close of the library window: the app quits with it (`crate::run`), so the close
     /// asks as Quit does.
     pub fn request_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.quit_step(window, cx) == QuitStep::Now {
+        if self.quit_step(false, window, cx) == QuitStep::Now {
             window.remove_window();
         }
     }
@@ -43,13 +46,27 @@ impl LibraryWindow {
     /// of macOS, the window manager of Linux, the sign-out of Windows) may go on now. False
     /// shows the alert in its place.
     pub fn close_may_go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.quit_step(window, cx) == QuitStep::Now
+        self.quit_step(false, window, cx) == QuitStep::Now
     }
 
-    /// The step of a quit, with the alert in focus if it shows. The jobs of now decide: a
-    /// logout can come while the app is hidden, and then the jobs of the window are old
-    /// (`crate::presence`).
-    fn quit_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> QuitStep {
+    /// Whether a restart of the app may go on now. False shows the alert in its place.
+    pub(crate) fn restart_may_go_on(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.quit_step(true, window, cx) == QuitStep::Now
+    }
+
+    /// The step of a quit, or of a `restart`, with the alert in focus if it shows. The jobs
+    /// of now decide: a logout can come while the app is hidden, and then the jobs of the
+    /// window are old (`crate::presence`).
+    fn quit_step(
+        &mut self,
+        restart: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> QuitStep {
         // Before the question of the import: its "Stop and Quit" ends the app.
         if self.unsaved_details(cx) {
             self.ask_discard(window, cx);
@@ -61,7 +78,11 @@ impl LibraryWindow {
         {
             self.jobs_found(found, false, cx);
         }
-        let step = self.state.ask_quit();
+        let step = if restart {
+            self.state.ask_restart()
+        } else {
+            self.state.ask_quit()
+        };
         if step == QuitStep::Ask {
             window.focus(&self.focus.quit_alert);
             if let Some(view) = &self.library3d {
@@ -151,9 +172,9 @@ impl LibraryWindow {
         )
     }
 
-    /// "Stop and Quit": the import stops as "Stop import" does, and the app quits when it
-    /// has ended (`ryn_view::import::quit::stop_import_for_quit`). The app also quits if the
-    /// stop fails: the import then did not end, as before the alert.
+    /// "Stop and Quit": the import stops as "Stop import" does, and the app quits, or starts
+    /// again, when it has ended (`ryn_view::import::quit::stop_import_for_quit`). The app also
+    /// quits if the stop fails: the import then did not end, as before the alert.
     fn confirm_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.state.confirm_quit() else {
             return;
@@ -164,7 +185,16 @@ impl LibraryWindow {
             Some(busy),
             cx,
             move |backend| quit::stop_import_for_quit(backend, job, &std::thread::sleep),
-            |_, _, cx| cx.quit(),
+            |this, _, cx| {
+                if this.state.quit.restart {
+                    // The system can refuse the restart, and then the app goes on: a later
+                    // quit must not wait for this stop.
+                    this.state.quit.stopping = false;
+                    cx.restart();
+                } else {
+                    cx.quit();
+                }
+            },
         );
     }
 

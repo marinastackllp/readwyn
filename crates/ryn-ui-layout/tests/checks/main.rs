@@ -72,6 +72,7 @@ mod reader_scroll_keeps_place;
 mod reader_shapes;
 mod reader_text_panel;
 mod remove_double_click;
+mod restart_while_importing;
 mod review;
 mod save_that_fails;
 mod screen_reader_gaps;

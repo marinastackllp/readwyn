@@ -62,6 +62,22 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
     assert_eq!(state.ask_quit(), QuitStep::Wait);
 }
 
+/// A restart asks as a quit does. The last request decides what the app does after the stop.
+#[test]
+fn a_restart_asks_while_an_import_runs_in_the_app() {
+    let mut state = state_with(vec![import(2, JobState::Running)]);
+    assert_eq!(state.ask_restart(), QuitStep::Ask);
+    assert_eq!(state.confirm_quit(), Some(JobId(2)));
+    assert!(state.quit.restart);
+
+    // A quit while the import stops: the app does not start again.
+    assert_eq!(state.ask_quit(), QuitStep::Wait);
+    assert!(!state.quit.restart);
+
+    let mut state = state_with(vec![import(1, JobState::Stopped)]);
+    assert_eq!(state.ask_restart(), QuitStep::Now);
+}
+
 #[test]
 fn a_quit_without_an_import_of_the_app_quits_at_once() {
     // No import runs.

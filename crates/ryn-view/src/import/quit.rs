@@ -5,6 +5,8 @@
 //! as an import that did not end (`docs/storage.md`, "An import that did not end"). So the
 //! quit asks first, and "Stop and Quit" stops the import as "Stop import" does: the books
 //! that arrived stay, and the app quits when the import has ended, or after [`STOP_WAIT`].
+//! A restart of the app ends the process too: it asks the same, and the app starts again
+//! after the stop.
 
 use std::time::Duration;
 
@@ -35,6 +37,9 @@ pub struct QuitQuestion {
     pub asked: Option<JobId>,
     /// "Stop and Quit" waits for the import to end.
     pub stopping: bool,
+    /// The app starts again after "Stop and Quit": the last request was a restart
+    /// ([`ViewState::ask_restart`]), not a quit.
+    pub restart: bool,
 }
 
 /// What a quit does now.
@@ -80,6 +85,17 @@ impl ViewState {
     /// A quit (Quit, the close of the last library window, or a quit by the system): asks
     /// first if a quit stops an import ([`ViewState::import_that_a_quit_stops`]).
     pub fn ask_quit(&mut self) -> QuitStep {
+        self.ask_end(false)
+    }
+
+    /// A restart of the app ("Restart now" of the language of the app): asks as a quit does,
+    /// and the app starts again after "Stop and Quit".
+    pub fn ask_restart(&mut self) -> QuitStep {
+        self.ask_end(true)
+    }
+
+    fn ask_end(&mut self, restart: bool) -> QuitStep {
+        self.quit.restart = restart;
         if self.quit.stopping {
             return QuitStep::Wait;
         }

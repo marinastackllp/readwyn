@@ -724,6 +724,14 @@ pub fn under(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     all
 }
 
+/// Presses the button whose name starts with `start`, as a screen reader does.
+pub fn press_button(vcx: &mut VisualTestContext, start: &str) {
+    let nodes = tree(vcx);
+    let (id, _) = find_with_id(&nodes, Role::Button, start)
+        .unwrap_or_else(|| panic!("no {start}: {:?}", names_of(&nodes, Role::Button)));
+    a11y_press(vcx, id);
+}
+
 /// The nodes of `role` with their names.
 pub fn with_role(nodes: &HashMap<NodeId, Node>, role: Role) -> Vec<(&Node, String)> {
     nodes
