@@ -4,6 +4,9 @@ use std::sync::Arc;
 
 const FRAGMENT_GAP: f64 = 0.8;
 const SCRIPT_SIZE: f64 = 0.88;
+/// A drop cap is at least this many times as large as the text beside it: two lines fit
+/// beside it.
+const DROP_CAP_SIZE: f64 = 2.2;
 /// One count for all steps, bands, and columns of a page. Real text needs some millions; a hostile
 /// page can hold hundreds of thousands of spans.
 const MAX_PAIR_CHECKS: usize = 20_000_000;
@@ -174,6 +177,27 @@ fn is_initial(text: &str, size: f64, other: f64) -> bool {
         && text.chars().count() <= 3
 }
 
+/// Whether `line` is a line of the text beside the drop cap `cap`. `near` holds the other
+/// fragments around it: a formula with a large letter has no second line beside the letter.
+fn is_beside_drop_cap<'a>(
+    line: &Fragment,
+    cap: &Fragment,
+    mut near: impl Iterator<Item = &'a Fragment>,
+) -> bool {
+    let text: String = cap.pieces.iter().map(|p| p.text.as_str()).collect();
+    let beside = |f: &Fragment| {
+        cap.size >= DROP_CAP_SIZE * f.size
+            && f.x0 >= cap.x1 - 0.5
+            && f.x0 <= cap.x1 + 2.0 * f.size
+            && f.baseline >= cap.top()
+            && f.baseline <= cap.baseline + 0.1 * cap.size
+    };
+    is_initial(&text, cap.size, line.size)
+        && text.chars().any(char::is_uppercase)
+        && beside(line)
+        && near.any(|f| beside(f) && (f.baseline - line.baseline).abs() >= 0.9 * line.size)
+}
+
 fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
     let mut sorted: Vec<&TextSpan> = spans.to_vec();
     sorted.sort_by(|a, b| {
@@ -289,6 +313,13 @@ fn attach_scripts(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Fragm
         let Some((j, _)) = best else {
             continue;
         };
+        if !spend(checks, end - start) {
+            break;
+        }
+        let near = by_baseline[start..end].iter().map(|&k| &fragments[k]);
+        if is_beside_drop_cap(f, &fragments[j], near) {
+            continue;
+        }
         let pieces = std::mem::take(&mut fragments[i].pieces);
         removed[i] = true;
         let g = &mut fragments[j];

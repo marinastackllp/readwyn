@@ -125,3 +125,40 @@ fn a_table_is_not_two_columns() {
     let lines = page_lines(&content, 0);
     assert_eq!(texts(&lines)[0], "cell 42");
 }
+
+/// The lines of a page with these spans.
+fn lines_of(spans: Vec<TextSpan>) -> Vec<Line> {
+    let content = PageContent {
+        width: 400.0,
+        height: 600.0,
+        spans,
+        ..PageContent::default()
+    };
+    page_lines(&content, 0)
+}
+
+#[test]
+fn short_lines_beside_a_drop_cap_stay_lines() {
+    let lines = lines_of(vec![
+        span("T", 50.0, 74.0, 124.0, 44.0),
+        span("he sun rose", 76.0, 130.0, 100.0, 10.0),
+        span("and shone", 76.0, 122.0, 112.0, 10.0),
+        span("upon the sea", 76.0, 134.0, 124.0, 10.0),
+    ]);
+    assert_eq!(texts(&lines), ["The sun rose", "and shone", "upon the sea"]);
+    let pieces = lines.iter().flat_map(|line| &line.pieces);
+    assert!(pieces.into_iter().all(|p| p.script == Script::Normal));
+}
+
+#[test]
+fn a_formula_with_a_large_letter_keeps_its_scripts() {
+    let lines = lines_of(vec![
+        span("E", 50.0, 66.0, 100.0, 24.0),
+        span("2", 66.5, 71.5, 90.0, 10.0),
+        span("i", 66.5, 69.5, 105.0, 10.0),
+        span("the energy of the body", 50.0, 170.0, 140.0, 12.0),
+    ]);
+    assert_eq!(lines.len(), 2);
+    let scripts: Vec<Script> = lines[0].pieces.iter().map(|p| p.script).collect();
+    assert_eq!(scripts, [Script::Normal, Script::Super, Script::Sub]);
+}
