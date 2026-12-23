@@ -59,7 +59,6 @@ fn a_folder_gives_the_locales_that_choose_it() {
     assert_eq!(locales("zh-Hans"), ["zh_CN", "zh_SG"]);
     assert_eq!(locales("zh-Hant"), ["zh_TW", "zh_HK", "zh_MO"]);
     assert_eq!(locales("pt-BR"), ["pt"]);
-    // The app chooses the folder for each of its locales (`ryn_text::language_of_system`).
     for folder in [
         "ta", "de", "fr", "es", "ja", "zh-Hans", "zh-Hant", "nl", "it", "pt-BR", "ko", "pl",
     ] {
@@ -71,7 +70,6 @@ fn a_folder_gives_the_locales_that_choose_it() {
             );
         }
     }
-    // Portuguese of Portugal gets the translation of Brazil, as in the app.
     assert_eq!(
         ryn_text::language_of_system(&["pt_PT.UTF-8"], &["pt-BR"]),
         Some("pt-BR")
@@ -89,8 +87,6 @@ fn a_chinese_folder_gives_one_key_for_each_of_its_locales() {
     );
 }
 
-/// The menu entry and the metadata of the repository give their English text, and each
-/// line that names the app comes from `locales/`.
 #[test]
 fn the_menu_entry_and_the_metadata_of_the_repository_expand() {
     let Some(repo) = ryn_test_rules::tree::source_tree() else {

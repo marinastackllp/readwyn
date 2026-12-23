@@ -1,27 +1,12 @@
-//! The declarations of the languages of the app to the systems. The packages of the app declare
-//! each language of the app (each folder of `locales/`) to the system. The system then draws its
-//! own parts of the app in the language of the app: the open and save dialogs, the standard menu
-//! items, and the name of the app in the launcher. The languages are the folders of `locales/` that
-//! the build embeds in `ryn-text`, so a new folder needs no change of code and no fixed list.
-//!
-//! | System | What the package declares | Where |
-//! |---|---|---|
-//! | macOS | `CFBundleLocalizations`, and `<folder>.lproj/InfoPlist.strings` with the translated keys | [`macos`], `tools/make-app` |
-//! | Linux | The keys `Name[<locale>]`, `GenericName[<locale>]`, `Comment[<locale>]`, and `Keywords[<locale>]` of the menu entry, and the elements `xml:lang="<locale>"` of the AppStream metadata | [`linux`], `tools/make-linux-packages` |
-//! | Windows | `<Resource Language="<folder>"/>` in `<Resources>` of the manifest | `tools/make-windows-packages` |
+//! The declarations of the languages of the app to the systems.
 
 pub mod linux;
 pub mod macos;
 
 use ryn_text::Texts;
 
-/// The files of one language folder, each with its name and its text.
 pub type Files<'a> = &'a [(&'a str, &'a str)];
 
-/// The messages that the packages give the system (`locales/en/package.ftl`). Each needs
-/// no argument other than `system`: the tool gives `system` of the target system. The tool
-/// names each message by its id here, not with `text!`: `crates/ryn-text/tests/ui_text.rs`
-/// reads the ids of the folders of `DECLARING`, so these messages count as used.
 pub const MESSAGES: [&str; 6] = [
     "package-name",
     "package-generic-name",
@@ -31,7 +16,6 @@ pub const MESSAGES: [&str; 6] = [
     "package-local-network",
 ];
 
-/// The language folders of `locales/` that the build embedded, each with its files.
 pub fn embedded() -> Vec<(&'static str, Files<'static>)> {
     ryn_text::languages()
         .into_iter()
@@ -39,16 +23,11 @@ pub fn embedded() -> Vec<(&'static str, Files<'static>)> {
         .collect()
 }
 
-/// The messages of each language of the app, each language alone, without English for a
-/// missing message.
 pub struct Catalog {
-    /// English first, then the other folders in their order.
     languages: Vec<(String, Texts)>,
 }
 
 impl Catalog {
-    /// The catalog of `sources`: each language folder with its files. It needs the folder
-    /// of English.
     pub fn new(sources: &[(&str, Files<'_>)]) -> Result<Catalog, String> {
         if !sources
             .iter()
@@ -68,8 +47,6 @@ impl Catalog {
         let languages = english
             .chain(others)
             .map(|(language, _)| {
-                // Each language alone: a message that its folder does not have is missing,
-                // not English.
                 let texts = Texts::from_sources(sources, &[*language]);
                 ((*language).to_owned(), texts)
             })
@@ -77,7 +54,6 @@ impl Catalog {
         Ok(Catalog { languages })
     }
 
-    /// The languages: English, then the other folders in their order.
     pub fn languages(&self) -> Vec<&str> {
         self.languages
             .iter()
@@ -85,10 +61,6 @@ impl Catalog {
             .collect()
     }
 
-    /// The text of message `id` in English, then in each other language whose folder has
-    /// the message, with `system` as the value of `$system`. A translation that does not
-    /// format is left out: the system then takes the English text. An error if English
-    /// does not have the message.
     pub fn translations(&self, id: &str, system: &str) -> Result<Vec<(&str, String)>, String> {
         let mut out = Vec::new();
         for (language, texts) in &self.languages {
