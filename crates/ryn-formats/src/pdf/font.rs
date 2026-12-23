@@ -23,6 +23,10 @@ const MAX_FONT_NAME: usize = 256;
 /// fonts can share one array, and each font reads it.
 pub(super) const MAX_DIFFERENCES: usize = 1024;
 
+/// The large signs of a TeX maths font are almost 4 em high. Some bitmap fonts have a `FontMatrix`
+/// of 1 and glyphs in pixels: a larger glyph shows such a font, and its size is about one em.
+const MAX_GLYPH_EMS: f64 = 5.0;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FontFace {
     pub name: String,
@@ -225,6 +229,16 @@ fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
     data.windows(needle.len()).position(|w| w == needle)
 }
 
+fn numbers<const N: usize>(doc: &Document, dict: &Dict, key: &[u8]) -> Option<[f64; N]> {
+    let items = doc.get(dict, key)?.as_array()?;
+    let numbers: Vec<f64> = items
+        .iter()
+        .take(N + 1)
+        .filter_map(|o| doc.resolve(o).as_f64())
+        .collect();
+    numbers.try_into().ok()
+}
+
 type BuiltinEncoding = Vec<Option<Vec<u8>>>;
 
 type CodeTexts = Vec<Option<String>>;
@@ -409,23 +423,10 @@ impl Font {
             };
         }
 
-        let mut width_scale = 0.001;
-        let mut size_scale = 1.0;
-        if subtype == b"Type3"
-            && let Some(matrix) = doc.get(dict, b"FontMatrix").and_then(Object::as_array)
-        {
-            let m: Vec<f64> = matrix
-                .iter()
-                .filter_map(|o| doc.resolve(o).as_f64())
-                .collect();
-            if m.len() == 6 {
-                width_scale = m[0];
-                size_scale = (m[3] * 1000.0).abs();
-                if !(size_scale.is_finite() && size_scale > 0.0) {
-                    size_scale = 1.0;
-                }
-            }
-        }
+        let matrix = (subtype == b"Type3")
+            .then(|| numbers::<6>(doc, dict, b"FontMatrix"))
+            .flatten();
+        let width_scale = matrix.map_or(0.001, |m| m[0]);
         let (encoding_name, differences) = match doc.get(dict, b"Encoding") {
             Some(Object::Name(name)) => (Some(name.as_slice()), None),
             Some(Object::Dict(encoding)) => (
@@ -524,6 +525,17 @@ impl Font {
             }
             None => {}
         }
+        let size_scale = matrix.map_or(1.0, |m| {
+            let bbox = numbers::<4>(doc, dict, b"FontBBox").unwrap_or_default();
+            let height = ((bbox[3] - bbox[1]) * m[3]).abs();
+            let widest = widths.iter().fold(0.0, |a: f64, w| a.max((w * m[0]).abs()));
+            let em = height.max(widest);
+            if em.is_finite() && em > MAX_GLYPH_EMS {
+                em
+            } else {
+                1.0
+            }
+        });
         if let Some(map) = &to_unicode {
             for (code, t) in text.iter_mut().enumerate() {
                 if let Some(mapped) = map.lookup(&[code as u8]) {

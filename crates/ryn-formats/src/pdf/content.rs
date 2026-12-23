@@ -698,8 +698,7 @@ impl<'d> Interpreter<'d> {
     ) -> bool {
         // A mark has no width of its own, or only that of the letter spacing.
         if !unicode_normalization::char::is_combining_mark(letter) {
-            // The size of a bitmap font can be far above its line distance: half of the width
-            // limits both directions.
+            // Two thin equal letters of a word can stand closer than `COPY_OFFSET`.
             self.copy_reach = (COPY_OFFSET * size).min(width / 2.0);
         }
         let reach = self.copy_reach;

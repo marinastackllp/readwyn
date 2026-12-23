@@ -91,5 +91,5 @@ fn type3_widths_use_the_font_matrix() {
     let chars = f.decode(b"a");
     assert_eq!(chars[0].text, "a");
     assert!((chars[0].width - 0.5).abs() < 1e-9);
-    assert!((f.size_scale - 10.0).abs() < 1e-9);
+    assert!((f.size_scale - 1.0).abs() < 1e-9);
 }

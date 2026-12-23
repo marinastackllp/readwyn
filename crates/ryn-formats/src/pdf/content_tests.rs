@@ -348,7 +348,7 @@ fn equal_letters_side_by_side_all_stay() {
 
 #[test]
 fn a_bitmap_font_keeps_the_equal_letters_of_two_lines() {
-    // A pixel of a 10 pt bitmap font of TeX at 600 dpi: the size of the text is not in points.
+    // A pixel of a 10 pt bitmap font of TeX at 600 dpi.
     let matrix = "/FontMatrix [0.012 0 0 0.012 0 0]";
     let widths = DOC.find("/Widths [250 0").unwrap();
     let end = widths + DOC[widths..].find(']').unwrap();
@@ -365,6 +365,47 @@ fn a_bitmap_font_keeps_the_equal_letters_of_two_lines() {
     );
     let texts: Vec<&str> = page.spans.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(texts, ["then the station", "that the lantern", "there"]);
+}
+
+fn type3_page(font: &str, content: &str) -> PageContent {
+    let source = format!(
+        "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /MediaBox [0 0 600 800] >> endobj\n\
+         3 0 obj << /Type /Page /Resources << /Font << /F1 9 0 R >> >> >> endobj\n\
+         9 0 obj << /Type /Font /Subtype /Type3 /FirstChar 97 {font} >> endobj\n"
+    );
+    run(&source, content)
+}
+
+#[test]
+fn the_words_of_a_type3_font_have_the_size_of_the_text() {
+    let fonts = [
+        "/FontMatrix [0.001 0 0 0.001 0 0] /Widths [500 500 500 500]",
+        "/FontMatrix [0.012 0 0 0.012 0 0] /Widths [42 42 42 42]",
+        "/FontMatrix [0.00048828 0 0 -0.00048828 0 0] /Widths [1024 1024 1024 1024]",
+    ];
+    for font in fonts {
+        let page = type3_page(
+            font,
+            "BT /F1 10 Tf 72 700 Td [(ab) -330 (c) -100 (d)] TJ ET",
+        );
+        assert_eq!(page.spans[0].text, "ab cd", "{font}");
+        assert!((page.spans[0].size - 10.0).abs() < 0.1, "{font}");
+    }
+}
+
+#[test]
+fn a_type3_font_in_pixels_has_the_size_of_its_glyphs() {
+    for bbox in ["[0 -20 80 63]", "[0 0 0 0]"] {
+        let font = format!("/FontMatrix [1 0 0 1 0 0] /FontBBox {bbox} /Widths [42 42 42 80]");
+        let page = type3_page(
+            &font,
+            "q 0.12 0 0 0.12 72 700 cm BT /F1 1 Tf [(ab) -28000 (c) -3000 (d)] TJ ET Q",
+        );
+        assert_eq!(page.spans[0].text, "ab cd", "{bbox}");
+        let size = page.spans[0].size;
+        assert!((9.0..11.0).contains(&size), "{bbox}: {size}");
+    }
 }
 
 #[test]
