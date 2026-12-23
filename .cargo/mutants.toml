@@ -1,6 +1,3 @@
-# cargo-mutants (docs/information/build-and-test.md, "Run mutants").
-# Each exclusion is a mutant that no test can tell from the original code, or a mutant that does not compile
-# (unviable). The reason is in the comment above it.
 exclude_re = [
   # Without the arm the page falls back to list_books_in with the same LIMIT/OFFSET; its order 'b.sort_title IS NULL, b.sort_title ASC, b.sort_title ASC, b.id ASC' equals the indexed 'b.sort_title ASC, b.id ASC' because sort_title is NOT NULL, 
   'delete match arm \(SortKey::Title, false\) in Cache::list_books_page',
@@ -14,7 +11,8 @@ exclude_re = [
   'ryn-store/src/cache\.rs.*: replace \* with \+$',
   # CACHE_KIB is only the SQLite page cache size. 8 / 1024 = 0 gives cache_size 0 (the minimum cache), which changes only speed, not any query result.
   'ryn-store/src/cache\.rs.*: replace \* with /$',
-  # unwrap_or(-1) becomes unwrap_or(1) for a file whose user_version cannot be read. Both values differ from SCHEMA_VERSION (20), so the cache is rebuilt in both cases. The same regex also matches the mutant at 342:48, which is equivalent too.
+  # The mutant drops the minus of `-CACHE_KIB`: SQLite then counts its page cache in pages, not in
+  # KiB. Only speed and memory change.
   'ryn-store/src/cache\.rs.*: delete - in Cache::open$',
   # ChapterText::quote (crates/ryn-formats/src/booktext.rs) returns None for start > end and for start == end (it needs start < end). So `from == to -> None` gives the same result as calling quote, and with from > to the mutant calls quote, whi
   'kepub\.rs.*replace > with == in locate$',
