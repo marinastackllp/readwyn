@@ -221,3 +221,62 @@ fn a_delete_takes_every_book_off_and_the_books_stay() {
     env.core.rename_shelf(&lib, "Book club", "Club").unwrap();
     assert_eq!(shelves(&env, &lib), [shelf("Victorian", 2)]);
 }
+
+#[test]
+fn a_shelf_stored_with_decomposed_accents_goes_off_its_books() {
+    let mut env = Env::new();
+    let lib = env.core.create_library("Home library").unwrap();
+    let stored = "Cafe\u{301} Zoo";
+    let mut records = events();
+    for book in [1, 2] {
+        records.push(Event::ShelfAdded {
+            book: BookId(book),
+            shelf: stored.into(),
+        });
+    }
+    support::write_records(&lib.data_folder, Timestamp(START), &records);
+    env.restart();
+    let lib = lib.id;
+    let shown = |book| env.core.book(&lib, BookId(book)).unwrap().row.shelves;
+    assert!(shown(1).iter().any(|name| name == stored), "{:?}", shown(1));
+
+    env.core.set_shelf(&lib, BookId(1), stored, false).unwrap();
+    assert_eq!(shown(1), ["Victorian"]);
+    env.core
+        .set_books_shelf(&lib, &[BookId(1), BookId(2)], stored, false)
+        .unwrap();
+    assert_eq!(shown(2), ["Book club", "Victorian"]);
+}
+
+#[test]
+fn a_shelf_of_calibre_with_decomposed_accents_is_the_shelf_that_i_add_a_book_to() {
+    let env = Env::new();
+    let root = env.calibre_library();
+    let db = rusqlite::Connection::open(root.join("metadata.db")).unwrap();
+    let column: i64 = db
+        .query_row(
+            "SELECT id FROM custom_columns WHERE label = 'goodreads_shelves'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    db.execute(
+        &format!("UPDATE custom_column_{column} SET value = ?1 WHERE value = 'owned'"),
+        ["Cafe\u{301} Zoo"],
+    )
+    .unwrap();
+    drop(db);
+    let lib = env.core.import_calibre(None).unwrap().library.id;
+    let cafes = || -> Vec<(String, u32)> {
+        let mut all = shelves(&env, &lib);
+        all.retain(|(name, _)| name.starts_with("Caf"));
+        all
+    };
+    let before = cafes();
+    let [(name, count)] = before.as_slice() else {
+        panic!("{before:?}");
+    };
+
+    env.core.set_shelf(&lib, BookId(3), name, true).unwrap();
+    assert_eq!(cafes(), [shelf("Caf\u{e9} Zoo", count + 1)]);
+}
