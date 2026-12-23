@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::ConvertError;
 use crate::html::is_block;
 use crate::mobi::{COMPRESSION_PALMDOC, ENCODING_UTF8, NO_INDEX};
-use crate::opf::{check_drm, lookup, opf_path, read_listed};
+use crate::opf::{check_drm, href_path, lookup, opf_path, read_listed};
 use crate::xml::{self, XmlElement};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -124,9 +124,18 @@ pub fn epub_bytes_to_mobi6(epub: &[u8], meta: &MobiMeta) -> Result<MobiOutput, C
 
 struct Item {
     id: String,
+    /// The path that `ryn_formats` gives the item: a `\` of the manifest stays in it.
+    name: String,
+    /// The path in `Package::files`.
     href: String,
     media_type: String,
     properties: String,
+}
+
+/// The `name` and the `href` of an [`Item`].
+struct SpineDocument {
+    name: String,
+    path: String,
 }
 
 struct Package {
@@ -136,7 +145,7 @@ struct Package {
     items: Vec<Item>,
     /// In reading order. Each file is here once, so that a short package cannot repeat a large
     /// document.
-    spine: Vec<String>,
+    spine: Vec<SpineDocument>,
     by_path: HashMap<String, usize>,
     by_lowercase: HashMap<String, usize>,
     lowercase: HashMap<String, String>,
@@ -210,7 +219,8 @@ impl Package {
                     .filter(|e| e.local() == "item")
                     .map(|e| Item {
                         id: e.attr("id").unwrap_or_default().to_owned(),
-                        href: resolve_href(&base, e.attr("href").unwrap_or_default()),
+                        name: resolve_href(&base, e.attr("href").unwrap_or_default()),
+                        href: href_path(&base, e.attr("href").unwrap_or_default()),
                         media_type: e
                             .attr("media-type")
                             .unwrap_or_default()
@@ -225,7 +235,7 @@ impl Package {
             by_id.entry(item.id.as_str()).or_insert(item);
         }
         // Read the spine as `ryn_formats::Epub::spine_documents` does.
-        let spine: Vec<String> = opf
+        let spine: Vec<SpineDocument> = opf
             .find("spine")
             .map(|spine| {
                 spine
@@ -239,21 +249,27 @@ impl Package {
                             || [".xhtml", ".html", ".htm"]
                                 .iter()
                                 .any(|ext| item.href.to_ascii_lowercase().ends_with(ext));
-                        is_document.then(|| item.href.clone())
+                        is_document.then(|| SpineDocument {
+                            name: item.name.clone(),
+                            path: item.href.clone(),
+                        })
                     })
                     .collect()
             })
             .unwrap_or_default();
         drop(by_id);
-        if spine.is_empty() {
+        let lowercase = lowercase_names(&files);
+        if !spine
+            .iter()
+            .any(|document| find_entry(&files, &lowercase, &document.path).is_some())
+        {
             // Not UI text: a detail of the converter, for developers.
             return Err(ConvertError::corrupt("the EPUB has no spine documents"));
         }
-        let lowercase = lowercase_names(&files);
         let mut seen: HashSet<String> = HashSet::new();
-        let spine: Vec<String> = spine
+        let spine: Vec<SpineDocument> = spine
             .into_iter()
-            .filter(|path| {
+            .filter(|SpineDocument { path, .. }| {
                 let key = find_entry(&files, &lowercase, path)
                     .map_or_else(|| path.to_ascii_lowercase(), |(entry, _)| entry.clone());
                 seen.insert(key)
@@ -261,7 +277,7 @@ impl Package {
             .collect();
         let mut by_path = HashMap::new();
         let mut by_lowercase = HashMap::new();
-        for (index, path) in spine.iter().enumerate() {
+        for (index, SpineDocument { path, .. }) in spine.iter().enumerate() {
             by_path.entry(path.clone()).or_insert(index);
             by_lowercase
                 .entry(path.to_ascii_lowercase())
@@ -306,7 +322,7 @@ impl Package {
         let path = if path.is_empty() {
             from.to_owned()
         } else {
-            resolve_href(directory(from), path)
+            href_path(directory(from), path)
         };
         let document = self.document_index(&path)?;
         Some(
@@ -338,6 +354,7 @@ impl Package {
             .iter()
             .find(|item| item.id == content)
             .or_else(|| {
+                let content = content.replace('\\', "/");
                 let after_slash = format!("/{content}");
                 self.items.iter().find(|item| {
                     !content.is_empty()
@@ -936,7 +953,7 @@ impl<'p> Writer<'p> {
             self.out.push_str(" />");
         }
         self.out.push_str("</guide></head><body>");
-        for (index, path) in package.spine.iter().enumerate() {
+        for (index, SpineDocument { name, path }) in package.spine.iter().enumerate() {
             if index > 0 {
                 self.out.push_str("<mbp:pagebreak/>");
             }
@@ -952,7 +969,7 @@ impl<'p> Writer<'p> {
                 return Err(too_long());
             }
             self.sections.push(MobiSection {
-                chapter: path.clone(),
+                chapter: name.clone(),
                 start: start as u32,
                 end: self.out.len() as u32,
             });
@@ -993,7 +1010,7 @@ impl<'p> Writer<'p> {
                         && stylesheet
                         && let Some(href) = attribute(&attrs, "href")
                     {
-                        let sheet = resolve_href(directory(path), href);
+                        let sheet = href_path(directory(path), href);
                         let sheet = self
                             .package
                             .entry(&sheet)
@@ -1216,7 +1233,7 @@ impl<'p> Writer<'p> {
                 };
                 let index = src
                     .filter(|s| !is_external(s) && !s.starts_with("data:"))
-                    .map(|s| resolve_href(directory(path), s))
+                    .map(|s| href_path(directory(path), s))
                     .and_then(|file| self.images.index(self.package, &file));
                 if let Some(index) = index {
                     self.out
@@ -1756,3 +1773,7 @@ mod unlisted_entries_tests;
 #[cfg(test)]
 #[path = "mobi_out_cover_fallback_tests.rs"]
 mod cover_fallback_tests;
+
+#[cfg(test)]
+#[path = "mobi_out_backslash_paths_tests.rs"]
+mod backslash_paths_tests;

@@ -161,7 +161,7 @@ fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     paths
 }
 
-fn href_path(dir: &str, href: &str) -> String {
+pub(crate) fn href_path(dir: &str, href: &str) -> String {
     ryn_formats::archive_path(&resolve_href(dir, &href.replace('\\', "/")))
 }
 
@@ -1376,7 +1376,7 @@ pub fn convert_noting(
                     .filter(|i| i.media_type.starts_with("image/"))
                     .find(|i| {
                         i.full == cover
-                            || i.full == resolve_href(&dir, cover)
+                            || i.full == href_path(&dir, cover)
                             || i.full.ends_with(&format!("/{cover}"))
                     })
                     .map(|i| i.id.clone())
