@@ -975,3 +975,20 @@ fn an_empty_cell_of_a_matrix_says_blank() {
         );
     }
 }
+
+#[test]
+fn an_intent_can_repeat_an_argument_and_nest() {
+    check(
+        "<msup intent=\"times($x,$x)\"><mi arg=\"x\">x</mi><mn>2</mn></msup>",
+        "times of x, x",
+    );
+    let levels = 20;
+    check(
+        &format!(
+            "{}<mi arg=\"a\">x</mi>{}",
+            "<mrow arg=\"a\" intent=\"f($a)\">".repeat(levels),
+            "</mrow>".repeat(levels)
+        ),
+        &format!("{}x", "f of ".repeat(levels)),
+    );
+}

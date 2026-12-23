@@ -1333,7 +1333,7 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
             }
             true
         }
-        Intent::Reference(name) => match find_argument(node, name) {
+        Intent::Reference(name) => match intent::find_argument(node, name).0 {
             Some(argument) => {
                 node_words(argument, ctx.deeper(), out);
                 true
@@ -1359,15 +1359,4 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
             true
         }
     }
-}
-
-fn find_argument<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
-    let mut stack: Vec<&Node> = node.children.iter().rev().collect();
-    while let Some(next) = stack.pop() {
-        if next.attr(names::ARG) == Some(name) {
-            return Some(next);
-        }
-        stack.extend(next.children.iter().rev());
-    }
-    None
 }
