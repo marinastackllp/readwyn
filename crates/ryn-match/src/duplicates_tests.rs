@@ -47,6 +47,30 @@ fn groups_come_strongest_first_and_a_weaker_group_inside_a_stronger_one_goes() {
 }
 
 #[test]
+fn a_pair_shows_once_if_one_of_its_books_is_also_in_a_stronger_group() {
+    let print = Some("0123456789abcdef".repeat(4));
+    let mut a = row(1, "Dune Deluxe", "Frank Herbert");
+    let mut b = row(2, "Dune", "Frank Herbert");
+    let mut c = row(3, "Dune", "Frank Herbert");
+    a.identifiers.insert("isbn".into(), "9780441013593".into());
+    b.identifiers.insert("isbn".into(), "9780441013593".into());
+    b.print = print.clone();
+    c.print = print;
+    let groups = groups(&[a, b, c], &NotDuplicateMarks::default());
+    let found: Vec<_> = groups
+        .iter()
+        .map(|g| (g.strength, g.books.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (MatchStrength::SameEdition, vec![BookId(1), BookId(2)]),
+            (MatchStrength::SameText, vec![BookId(2), BookId(3)]),
+        ]
+    );
+}
+
+#[test]
 fn two_editions_of_one_open_library_work_are_the_same_book() {
     let mut a = row(1, "Der Prozess", "Franz Kafka");
     let mut b = row(2, "The Trial", "Franz Kafka");

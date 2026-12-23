@@ -169,7 +169,7 @@ pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Gro
             .unwrap_or_default()
     };
     let mut out: Vec<Group> = Vec::new();
-    let mut member_of: HashMap<u64, usize> = HashMap::new();
+    let mut groups_of: HashMap<u64, Vec<usize>> = HashMap::new();
     for strength in [
         MatchStrength::SameEdition,
         MatchStrength::SameText,
@@ -233,8 +233,15 @@ pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Gro
             }
             members.sort_by_key(|&i| rows[i].id.0);
             let books: Vec<BookId> = members.iter().map(|&i| rows[i].id).collect();
-            let first = member_of.get(&books[0].0).copied();
-            if first.is_some() && books.iter().all(|b| member_of.get(&b.0).copied() == first) {
+            let has_every_book = |group: &usize| {
+                books
+                    .iter()
+                    .all(|b| groups_of.get(&b.0).is_some_and(|of| of.contains(group)))
+            };
+            if groups_of
+                .get(&books[0].0)
+                .is_some_and(|of| of.iter().any(has_every_book))
+            {
                 continue;
             }
             let reason = members
@@ -252,7 +259,7 @@ pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Gro
         for group in level {
             let index = out.len();
             for book in &group.books {
-                member_of.entry(book.0).or_insert(index);
+                groups_of.entry(book.0).or_default().push(index);
             }
             out.push(group);
         }
