@@ -6,7 +6,8 @@ publish.workspace = true
 license.workspace = true
 
 # The Windows package ships it next to `readwyn.exe`, and the deb and rpm packages ship it as
-# `/usr/bin/readwyn-cli` (`docs/engine/cli.md`, "The program"). macOS has a link to `readwyn` instead.
+# `/usr/bin/readwyn-cli`. macOS has a link to `readwyn` instead (`docs/information/server.md`,
+# "Decisions about the program").
 # It uses only the standard library: it adds a few hundred KB, not the app.
 [[bin]]
 name = "readwyn-cli"

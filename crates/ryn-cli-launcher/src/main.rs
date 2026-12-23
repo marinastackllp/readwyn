@@ -1,5 +1,4 @@
-//! `readwyn-cli.exe`: runs `readwyn --cli ARGS` with the terminal of this program
-//! (`docs/engine/cli.md`, "The program").
+//! `readwyn-cli.exe`: runs `readwyn --cli ARGS` with the terminal of this program.
 //!
 //! The program `readwyn.exe` of Windows is a program of the desktop (`windows_subsystem =
 //! "windows"`): the command prompt does not wait for it and gives it no console. This console
