@@ -263,6 +263,8 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
 pub(crate) enum ReviewOnService {
     None,
     At(Timestamp),
+    /// With the last change of the whole entry of the book: a date only if none is stored.
+    Unchanged(Timestamp),
     Sent,
 }
 
@@ -760,6 +762,16 @@ pub(crate) fn accepted(
     (accepted, changed)
 }
 
+fn review_is_of_last_sync(p: &Planned) -> bool {
+    let (Some(base), Some(remote)) = (&p.candidate.base, p.remote_book) else {
+        return false;
+    };
+    let there = remote.state.shown();
+    [ServiceField::Review, ServiceField::Spoilers]
+        .iter()
+        .all(|f| base.state.same_on_service(&there, f, remote.review_cut))
+}
+
 pub(crate) fn exchange(
     service: &Arc<dyn SyncService>,
     credentials: &Credentials,
@@ -834,6 +846,7 @@ pub(crate) fn exchange(
         let mut failed = false;
         let remote_review = remote_book.filter(|r| r.state.review.is_some());
         let mut review = match remote_review.and_then(|r| r.updated_at) {
+            Some(at) if review_is_of_last_sync(&p) => ReviewOnService::Unchanged(at),
             Some(at) => ReviewOnService::At(at),
             None => ReviewOnService::None,
         };
@@ -1196,6 +1209,7 @@ pub(crate) fn review_date_event(
     let updated = match review {
         ReviewOnService::None => None,
         ReviewOnService::At(at) => Some(at),
+        ReviewOnService::Unchanged(at) => stored.or(Some(at)),
         ReviewOnService::Sent => Some(now),
     };
     (updated != stored).then(|| Event::ServiceReviewUpdated {

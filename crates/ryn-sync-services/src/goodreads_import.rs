@@ -274,6 +274,13 @@ fn shown(state: &BookState) -> ServiceBookState {
     }
 }
 
+/// A sync gives only the first 300 characters of a review.
+fn is_start_of_review(review: Option<&str>, row: &ExportBook) -> bool {
+    let count = |text: &str| text.chars().filter(|c| !c.is_whitespace()).count();
+    let long = |text: &str| row.review_start.is_some_and(|start| count(text) >= start);
+    review.is_some_and(long) && same_review_on_service(row.book.state.review.as_deref(), review)
+}
+
 pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<ServiceChange> {
     let before = shown(&candidate.local);
     let export = shown(&row.book.state);
@@ -303,14 +310,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
     let same_text = same_review(before.review.as_deref(), export.review.as_deref());
     if export.review.is_some() && !same_text {
         after.review = export.review.clone();
-        // A sync gives only the first 300 characters of a review.
-        let long = |review: &String| {
-            let count = review.chars().filter(|c| !c.is_whitespace()).count();
-            row.review_start.is_some_and(|start| count >= start)
-        };
-        let start = before.review.as_ref().is_some_and(long)
-            && same_review_on_service(export.review.as_deref(), before.review.as_deref());
-        if before.review.is_some() && !start {
+        if before.review.is_some() && !is_start_of_review(before.review.as_deref(), row) {
             unticked.push(ServiceField::Review);
         }
     }
@@ -424,6 +424,16 @@ pub(crate) fn import_events(
                 found.candidate.remote_id.as_deref(),
                 &new_base,
             ));
+            let same_review = new_base.state.same(&base.state, &ServiceField::Review)
+                || is_start_of_review(base.state.review.as_deref(), &found.row);
+            if !same_review || !new_base.state.same(&base.state, &ServiceField::Spoilers) {
+                // The export has no date of a review: the next sync takes the one of the service.
+                events.push(Event::ServiceReviewUpdated {
+                    book,
+                    service: service.to_owned(),
+                    updated: None,
+                });
+            }
         }
     }
     Ok(events)
