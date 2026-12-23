@@ -882,9 +882,11 @@ impl KoboDevice {
     }
 
     /// The IDs of the visible `Bookmark` rows that [`KoboDevice::read_annotations`] leaves
-    /// out because a value is longer than [`crate::MAX_TEXT_BYTES`]. Such a highlight is on
-    /// the device: a sync does not take it as deleted there, and an insert of its ID fails.
-    pub fn highlights_over_limit(&self) -> Result<Vec<String>, KoboError> {
+    /// out because a value is longer than [`crate::MAX_TEXT_BYTES`], each with the
+    /// `ContentID` of its book (`VolumeID`; empty if that value does not read). Such a
+    /// highlight is on the device: a sync does not take it as deleted there, and an insert
+    /// of its ID fails.
+    pub fn highlights_over_limit(&self) -> Result<Vec<(String, String)>, KoboError> {
         let (conn, schema) = self.open_checked()?;
         if !schema.bookmark.readable {
             return Ok(Vec::new());
@@ -901,13 +903,16 @@ impl KoboDevice {
             .map(|column| format!("octet_length({column}) > ?1"))
             .collect();
         let mut stmt = conn.prepare(&format!(
-            "SELECT BookmarkID FROM Bookmark
+            "SELECT BookmarkID, {} FROM Bookmark
              WHERE octet_length(BookmarkID) <= ?1 AND ({}) AND NOT {}",
+            // Not UI text: a column of the device database.
+            crate::bounded("VolumeID"),
             long.join(" OR "),
             hidden_sql()
         ))?;
         stmt.query_map([crate::MAX_TEXT_BYTES], |r| {
-            Ok(crate::schema::exact(r.get_ref(0)?))
+            let book = crate::schema::exact(r.get_ref(1)?).unwrap_or_default();
+            Ok(crate::schema::exact(r.get_ref(0)?).map(|id| (id, book)))
         })?
         .filter_map(Result::transpose)
         .collect::<Result<_, _>>()

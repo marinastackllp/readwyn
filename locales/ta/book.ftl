@@ -444,6 +444,10 @@ book-syncing-from-device = சாதனத்திலிருந்து ஒ�
 # The error if the sync before a send or a removal did not complete. Nothing went to the
 # device and nothing left it. $reason is the message of the error of the sync.
 book-sync-first-failed = சாதனம் → { -brand-name } ஒத்திசைவு முடியவில்லை, எனவே { $device } மாறவில்லை. { $reason }
+# The reason of book-sync-first-failed if the device has a highlight or a note that the sync
+# cannot bring to the library. "without syncing" is the other button of the alert:
+# book-remove-device-now, book-send-again-now, or settings-ereaders-restore-now.
+book-sync-first-highlights-unread = சாதனத்தில் உள்ள சில ஹைலைட்டுகளை அல்லது குறிப்புகளைப் படிக்க முடியாது, அல்லது அவை ஒத்திசைக்க முடியாத அளவுக்கு நீளமானவை. அவை இல்லாமல் தொடர, ஒத்திசைக்காமல் மீண்டும் முயலவும்.
 
 ### The alert of "Send progress to …" (BookSendProgress.dc.html).
 

@@ -130,7 +130,9 @@ pub fn sync_book_from_device(
 /// applies the changes that the review ticks when it opens. It merges whatever "Merge
 /// highlights, notes and words" of the device says: it adds to the library, and never
 /// deletes a highlight, a note, or a word there. Without a change, it applies nothing and
-/// gives `None`.
+/// gives `None`. If the device has a highlight or a note of these books that the sync cannot
+/// bring to the library ([`ryn_api::SyncPreview::unread_highlights`]), it applies nothing
+/// and gives an error: the action would destroy data that the library does not have.
 pub fn sync_from_device(
     backend: &dyn Backend,
     library: &LibraryId,
@@ -144,6 +146,12 @@ pub fn sync_from_device(
     };
     let preview =
         backend.preview_device_sync_with(library, mount, SyncDirection::FromDevice, &options)?;
+    let unread = &preview.unread_highlights;
+    if only.map_or(!unread.is_empty(), |book| unread.contains(&book)) {
+        return Err(ApiError::invalid(ryn_text::text!(
+            "book-sync-first-highlights-unread"
+        )));
+    }
     let id = preview.id;
     let review = SyncDialog::new(preview).with_options(options);
     let of_the_sync = |row: &ryn_api::SyncRow| only.is_none_or(|book| row.book == book);

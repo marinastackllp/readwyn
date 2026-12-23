@@ -368,6 +368,7 @@ fn the_lines_of_the_sync_review_hold_no_drawn_text() {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     let (view, vcx) = open_fake(&mut cx, fake);

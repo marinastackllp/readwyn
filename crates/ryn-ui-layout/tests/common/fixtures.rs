@@ -501,6 +501,7 @@ pub fn preview(id: u64, direction: SyncDirection, rows: Vec<SyncRow>) -> SyncPre
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     }
 }
@@ -648,6 +649,7 @@ pub fn sync_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake
@@ -742,6 +744,7 @@ pub fn sync_fake_with_words() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake

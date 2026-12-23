@@ -51,6 +51,7 @@ fn review_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     fake
@@ -134,6 +135,7 @@ fn a_word_that_merging_keeps_is_at_the_body_size() {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     let mut cx = TestAppContext::single();
@@ -1116,6 +1118,7 @@ fn two_changes_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake

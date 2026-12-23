@@ -113,6 +113,7 @@ fn dialog(device_path: Option<&str>) -> SyncDialog {
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     dialog.device = device_path.map(PathBuf::from);

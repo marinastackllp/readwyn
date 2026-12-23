@@ -106,6 +106,7 @@ fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
             text: None,
             reason: "Not on the device. Send it from its book page first.".into(),
         }],
+        unread_highlights: Vec::new(),
         notice: None,
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);

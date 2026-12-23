@@ -444,6 +444,10 @@ book-syncing-from-device = Synchronisierung vom Gerät
 # The error if the sync before a send or a removal did not complete. Nothing went to the
 # device and nothing left it. $reason is the message of the error of the sync.
 book-sync-first-failed = Die Synchronisierung Gerät → { -brand-name } wurde nicht abgeschlossen, daher wurde { $device } nicht verändert. { $reason }
+# The reason of book-sync-first-failed if the device has a highlight or a note that the sync
+# cannot bring to the library. "without syncing" is the other button of the alert:
+# book-remove-device-now, book-send-again-now, or settings-ereaders-restore-now.
+book-sync-first-highlights-unread = Einige Markierungen oder Notizen auf dem Gerät können nicht gelesen werden oder sind zu lang für eine Synchronisierung. Um ohne sie fortzufahren, versuche es erneut ohne Synchronisierung.
 
 ### The alert of "Send progress to …" (BookSendProgress.dc.html).
 

@@ -549,6 +549,8 @@ struct DeviceState {
     /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
     /// takes none of them as deleted there.
     too_long: HashSet<String>,
+    /// The keys of the books of the highlights of `too_long`.
+    books_too_long: HashSet<String>,
 }
 
 impl DeviceState {
@@ -603,8 +605,20 @@ impl DeviceState {
         let unread_highlights = left_out
             .unread
             .contains(&ryn_kobo::schema::Part::Highlights);
+        let books = device.read_books().map_err(device_error)?;
+        let over_limit: HashMap<String, String> = device
+            .highlights_over_limit()
+            .map_err(device_error)?
+            .into_iter()
+            .collect();
+        let volumes: HashSet<&str> = over_limit.values().map(String::as_str).collect();
+        let books_too_long = books
+            .iter()
+            .filter(|book| volumes.contains(book.content_id.as_str()))
+            .map(DeviceBook::key)
+            .collect();
         Ok(clean_texts(DeviceState {
-            books: device.read_books().map_err(device_error)?,
+            books,
             calibre: device.calibre_books_checked().map_err(device_error)?,
             annotations: device.read_annotations().map_err(device_error)?,
             words,
@@ -616,11 +630,8 @@ impl DeviceState {
             write_notes,
             unread_highlights,
             unread_books: HashSet::new(),
-            too_long: device
-                .highlights_over_limit()
-                .map_err(device_error)?
-                .into_iter()
-                .collect(),
+            too_long: over_limit.into_keys().collect(),
+            books_too_long,
         }))
     }
 
@@ -671,6 +682,7 @@ impl DeviceState {
             unread_highlights: false,
             unread_books: annotations.unread,
             too_long: HashSet::new(),
+            books_too_long: HashSet::new(),
         })
     }
 
@@ -701,6 +713,7 @@ impl DeviceState {
             unread_highlights: false,
             unread_books: state.shared,
             too_long: HashSet::new(),
+            books_too_long: HashSet::new(),
         })
     }
 }
@@ -720,13 +733,14 @@ fn fs_entry_missing(path: &Path) -> bool {
 /// A highlight whose text or note is longer than `ryn_device::MAX_ANNOTATION_TEXT` stays
 /// on the device: the sync leaves it out with the note `core-sync-highlight-too-long`, so
 /// that a crafted device file cannot fill the log and the disk. Its ID goes to
-/// [`DeviceState::too_long`].
+/// [`DeviceState::too_long`], and the key of its book to [`DeviceState::books_too_long`].
 fn clean_texts(mut state: DeviceState) -> DeviceState {
-    let too_long = &mut state.too_long;
+    let (too_long, books_too_long) = (&mut state.too_long, &mut state.books_too_long);
     state.annotations.retain(|annotation| {
         let within = annotation.within_text_limit();
         if !within {
             too_long.insert(annotation.id.clone());
+            books_too_long.insert(annotation.book_key());
         }
         within
     });
@@ -849,6 +863,11 @@ struct BookPlanner<'a> {
     unread_books: &'a HashSet<String>,
     /// The highlights of the device that stay out for their length (`DeviceState::too_long`).
     too_long: &'a HashSet<String>,
+    /// The books of the highlights of `too_long` (`DeviceState::books_too_long`).
+    books_too_long: &'a HashSet<String>,
+    /// The books with a highlight on the device that the sync leaves out
+    /// ([`SyncPreview::unread_highlights`]).
+    books_unread: Vec<BookId>,
     /// The files of the books, and the files beside them on a Kindle, found through one
     /// read of each folder of the device for the whole plan: a read of the folder for each
     /// book made the plan of a large device quadratic in the number of books when the
@@ -938,6 +957,9 @@ impl BookPlanner<'_> {
             unread_highlights: self.unread_highlights || unread_book,
             reading: device_reading(device_book, self.direction == SyncDirection::ToDevice),
         };
+        if device.unread_highlights || self.books_too_long.contains(&device_key) {
+            self.books_unread.push(book);
+        }
         let mut changes = match self.direction {
             SyncDirection::FromDevice => plan::plan_book(&device, &library),
             SyncDirection::ToDevice => plan::plan_book(&library, &device),
@@ -2885,6 +2907,8 @@ fn build(
         unread_highlights: state.unread_highlights,
         unread_books: &state.unread_books,
         too_long: &state.too_long,
+        books_too_long: &state.books_too_long,
+        books_unread: Vec::new(),
         finder: FileFinder::new(),
         folders: FatFolders::default(),
     };
@@ -3014,6 +3038,7 @@ fn build(
         captures,
         notes,
         left_out: left_out_highlights,
+        books_unread,
         ..
     } = planner;
     let mut left_out_rows: Vec<LeftOutRow> = left_out
@@ -3058,6 +3083,7 @@ fn build(
         notes,
         left_out,
         left_out_rows,
+        unread_highlights: books_unread,
         notice,
     };
     let pending = PendingSync {

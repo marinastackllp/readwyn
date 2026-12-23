@@ -27,7 +27,11 @@ fn the_ids_of_long_highlights_leave_out_short_and_hidden_ones() {
         let device = crate::detect(root.path()).remove(0);
         let mut over = device.highlights_over_limit().unwrap();
         over.sort();
-        assert_eq!(over, ["long-note", "long-text"]);
+        let book = "file:///mnt/onboard/Books/A - B.kepub.epub".to_owned();
+        assert_eq!(
+            over,
+            ["long-note", "long-text"].map(|id| (id.to_owned(), book.clone()))
+        );
         let read = device.read_annotations().unwrap();
         let read: Vec<&str> = read.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(read, ["most"]);
