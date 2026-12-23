@@ -1860,3 +1860,30 @@ fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
         assert_eq!(v.state.book.selected, Some(BookId(1)));
     });
 }
+
+/// The menu of a right click on a book that the next list leaves out (a shelf that the user
+/// ticked, a filter of the library): the menu stays, and ⌘E edits its book as its item does.
+#[test]
+fn the_menu_of_a_right_click_stays_when_the_list_leaves_its_book_out() {
+    let mut cx = TestAppContext::single();
+    let mut books = two_books_on_shelves();
+    books.rows.retain(|row| row.id != BookId(2));
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_menu(BookId(2), MenuSpot::Pointer(400, 300), cx)
+    });
+    settle(vcx);
+    let shelves = bounds(vcx, "more-shelves");
+    vcx.simulate_click(shelves.center(), Modifiers::none());
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    press(vcx, &shortcut("cmd-e"));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.edit_open(), "the sheet opens");
+        assert_eq!(v.state.book.selected, Some(BookId(2)));
+    });
+}

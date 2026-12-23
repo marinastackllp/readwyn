@@ -61,6 +61,15 @@ impl LibraryWindow {
         }
     }
 
+    /// The book whose menu shows over the library, the page of a series, or Stats: the keys
+    /// that its items show act on it.
+    pub(crate) fn open_menu_book(&self) -> Option<BookId> {
+        match self.desk.menu {
+            Some(Menu::Library(LibraryMenu::Book, _)) => self.state.book.picked,
+            _ => self.book_menu_in_place().map(|(book, _)| book),
+        }
+    }
+
     /// The menu of a book at the pointer, over the window. `None` while no such menu is
     /// open, and for a menu at a book ([`Self::library_menu_at_book`]).
     pub(crate) fn render_library_menu(

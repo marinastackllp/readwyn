@@ -11,7 +11,15 @@ impl LibraryWindow {
         match self.state.edit_target() {
             Some(EditTarget::Many) => self.open_edit_many(cx),
             Some(EditTarget::One(detail)) => self.open_edit_of(&detail, window, cx),
-            None => {}
+            None => {
+                // The list can leave out the book of an open menu: it is not selected then.
+                let detail = self
+                    .open_menu_book()
+                    .and_then(|book| self.state.held_menu_detail(book).cloned());
+                if let Some(detail) = detail {
+                    self.open_edit_of(&detail, window, cx);
+                }
+            }
         }
     }
 

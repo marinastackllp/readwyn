@@ -5,6 +5,7 @@ use ryn_api::{
 };
 
 use super::*;
+use crate::library::actions::RefreshReply;
 use crate::state::Screen;
 
 fn detail(id: u64, readable: bool, percent: Option<f32>) -> BookDetail {
@@ -134,6 +135,35 @@ fn a_book_that_is_away_opens_no_menu() {
     assert!(state.selection.is_empty());
     state.library.offline.insert(BookId(4));
     assert_eq!(state.book_menu_of(BookId(4)), BookMenuOf::Book(BookId(4)));
+}
+
+/// A new shelf can take the book out of the list, and the page of a series shows books that
+/// the filters of the list leave out: the menu of a right click keeps its book.
+#[test]
+fn a_list_without_the_book_of_the_menu_keeps_the_book_and_its_details() {
+    for screen in [Screen::Library, Screen::Series] {
+        let mut state = library();
+        state.screen = screen;
+        state.book_menu_of(BookId(4));
+        state.book.detail = Some(detail(4, true, None));
+        let request = state.refresh_request().expect("a library shows");
+        let next = state.apply_refresh(
+            RefreshReply {
+                rows: vec![detail(1, true, None).row],
+                facets: Default::default(),
+                query_facets: Default::default(),
+                notebook_counts: None,
+                offline: Vec::new(),
+            },
+            request.generation,
+        );
+        assert_eq!(state.book.selected, Some(BookId(4)), "{screen:?}");
+        assert_eq!(state.book.picked, Some(BookId(4)), "{screen:?}");
+        let kept = state.book.detail.as_ref().map(|d| d.row.id);
+        assert_eq!(kept, Some(BookId(4)), "{screen:?}");
+        // The check boxes of its shelves show the new shelves.
+        assert_eq!(next.load_detail, Some(BookId(4)), "{screen:?}");
+    }
 }
 
 #[test]

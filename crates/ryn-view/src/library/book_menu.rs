@@ -54,11 +54,8 @@ impl ViewState {
             self.selection.clear();
             self.selection.toggle(book);
         }
-        self.book.selected = Some(book);
+        self.hold_book_menu(book);
         self.book.picked = Some(book);
-        if self.book.detail.as_ref().is_some_and(|d| d.row.id != book) {
-            self.book.detail = None;
-        }
         BookMenuOf::Book(book)
     }
 

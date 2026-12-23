@@ -260,7 +260,7 @@ impl EditForm {
 impl ViewState {
     /// What Cmd+E edits. On the library with the selection bar, the selected books. Else
     /// an Admin edits the book of the book screen, or the book of the menu of a book in the
-    /// library ([`ViewState::acts_on_book`]). `None`: nothing opens.
+    /// library ([`ViewState::acts_on_book`]). `None`: no such book.
     pub fn edit_target(&self) -> Option<EditTarget> {
         if self.screen == Screen::Library && self.selection.shows_bar() {
             return Some(EditTarget::Many);
