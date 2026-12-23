@@ -1269,3 +1269,7 @@ pub(crate) fn time_submission(gpu: &Gpu, sink: impl FnOnce(f64) + Send + 'static
 #[cfg(test)]
 #[path = "gpu_memory_tests.rs"]
 mod memory_tests;
+
+#[cfg(test)]
+#[path = "gpu_scene_pipelines_tests.rs"]
+mod scene_pipelines_tests;

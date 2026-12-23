@@ -168,6 +168,7 @@ impl GpuState {
         };
         for kind in [
             SceneKind::Mesh,
+            SceneKind::MeshCutout,
             SceneKind::Book,
             SceneKind::Spine,
             SceneKind::Marker,
