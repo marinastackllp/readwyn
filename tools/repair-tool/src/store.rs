@@ -751,6 +751,13 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
     finding.kind = seen.kind;
     finding.main = run.main.clone();
     finding.command = seen.command.clone();
+    if NO_RERUN.contains(&finding.detector.as_str()) && finding.output != seen.output {
+        finding.notes.push(format!(
+            "{}: another text replaced this one: {}",
+            run.now,
+            finding.output.join(" | ")
+        ));
+    }
     finding.output = seen.output.clone();
     finding.cause = seen.cause;
     finding.alone = seen.alone.clone();

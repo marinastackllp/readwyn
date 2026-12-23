@@ -4,10 +4,11 @@
 //! kind `not-run`: it never reports "no fault".
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::finding::{Kind, Observation, Why, last_lines, slug};
+use crate::finding::{Kind, Observation, State, Why, id_of, last_lines, slug};
 use crate::parse::{self, Verdict};
 use crate::run::{self, Ended};
 use crate::store::Pass;
@@ -110,7 +111,25 @@ impl Outcome {
     }
 }
 
+/// The name of the finding of the inbox file `file`: `slow-start` for `slow-start.txt`. Each
+/// other file name can give the same slug as another file, so its name ends with a hash of
+/// the file name. With `text`, the name is of a second fault in a file of the same name.
+fn inbox_name(file: &OsStr, text: Option<&str>) -> String {
+    let stem = Path::new(file).file_stem().unwrap_or(file);
+    let stem = slug(&stem.to_string_lossy());
+    if text.is_none() && !stem.is_empty() && file == OsStr::new(&format!("{stem}.txt")) {
+        return stem;
+    }
+    let whole = [file.as_encoded_bytes(), text.unwrap_or_default().as_bytes()].concat();
+    let hash = ryn_hash::fnv1a_32(&whole);
+    format!("{stem}-{hash:08x}")
+        .trim_start_matches('-')
+        .to_owned()
+}
+
 /// The detector `owner`: each file of `inbox/` becomes a finding, and moves to `inbox/read/`.
+/// A file with the name of an earlier one finds its fault again. If that fault is not landed
+/// yet and the text is another one, the file is a fault of its own.
 /// Its pass confirms each landed finding of `owner` whose landing the checked commit holds.
 pub fn owner(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
@@ -130,15 +149,25 @@ pub fn owner(context: &Context) -> Outcome {
         })
         .unwrap_or_default();
     files.sort();
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
     for file in files {
+        let Some(file_name) = file.file_name() else {
+            continue;
+        };
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;
         };
-        let stem = file
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let name = slug(&stem);
+        let output: Vec<String> = text.lines().take(200).map(str::to_owned).collect();
+        let mut name = inbox_name(file_name, None);
+        let earlier = store.get(&id_of("owner", &name, "any", Kind::Fault));
+        if earlier.ok().flatten().is_some_and(|f| {
+            matches!(f.state, State::Open | State::InRepair | State::Escalated)
+                && f.output != output
+        }) {
+            name = inbox_name(file_name, Some(&text));
+        }
         let seen = Observation::new(
             "owner",
             Kind::Fault,
@@ -146,12 +175,16 @@ pub fn owner(context: &Context) -> Outcome {
             &name,
             "none: the owner wrote the fault in free text",
         )
-        .with_output(text.lines().take(200).map(str::to_owned).collect());
+        .with_output(output);
         outcome.found.push(seen);
         let _ = std::fs::create_dir_all(&read);
-        if let Some(file_name) = file.file_name() {
-            let _ = std::fs::rename(&file, read.join(file_name));
+        let mut kept = read.join(file_name);
+        let mut number = 1;
+        while kept.exists() {
+            number += 1;
+            kept = read.join(format!("{number}-{}", file_name.to_string_lossy()));
         }
+        let _ = std::fs::rename(&file, kept);
     }
     // The pass confirms only a landed finding of `owner` (`store::NO_RERUN`).
     outcome.passed.push(Pass::all("owner", "any"));
@@ -274,10 +307,7 @@ fn landing_of<'a>(
     finding: &'a crate::finding::Finding,
     head: &str,
 ) -> Option<&'a str> {
-    let after_fix = matches!(
-        finding.state,
-        crate::finding::State::Landed | crate::finding::State::Confirmed
-    );
+    let after_fix = matches!(finding.state, State::Landed | State::Confirmed);
     finding
         .landing
         .as_deref()

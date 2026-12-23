@@ -20,7 +20,7 @@ fn an_inbox_file_becomes_a_finding_of_the_owner_and_moves_to_read() {
     let inbox = dir.path().join("inbox");
     std::fs::create_dir_all(&inbox).expect("inbox");
     std::fs::write(
-        inbox.join("Slow start.txt"),
+        inbox.join("slow-start.txt"),
         "The app takes 9 s to start.\n",
     )
     .expect("write");
@@ -30,8 +30,8 @@ fn an_inbox_file_becomes_a_finding_of_the_owner_and_moves_to_read() {
     let seen = &outcome.found[0];
     assert_eq!(seen.id(), "owner-slow-start-any");
     assert_eq!(seen.output, ["The app takes 9 s to start."]);
-    assert!(!inbox.join("Slow start.txt").exists());
-    assert!(inbox.join("read/Slow start.txt").exists());
+    assert!(!inbox.join("slow-start.txt").exists());
+    assert!(inbox.join("read/slow-start.txt").exists());
 }
 
 #[test]
@@ -40,6 +40,93 @@ fn a_run_of_owner_passes_each_finding_of_owner_so_that_a_landed_one_is_confirmed
     let outcome = owner(&context(dir.path()));
     assert!(outcome.found.is_empty());
     assert_eq!(outcome.passed, [crate::store::Pass::all("owner", "any")]);
+}
+
+/// Runs `owner` on the inbox of `store`, and records the outcome.
+fn record_owner(store: &crate::store::Store, now: &str) -> crate::store::Tally {
+    let outcome = owner(&context(&store.dir));
+    let run = crate::store::Run {
+        main: "c2".into(),
+        now: now.into(),
+        found: outcome.found,
+        passed: outcome.passed,
+    };
+    store.record(&run, &|_, _| true).expect("record")
+}
+
+/// The text of each finding of `store`.
+fn texts(store: &crate::store::Store) -> Vec<String> {
+    let all = store.all().expect("all");
+    let mut texts: Vec<String> = all.iter().map(|f| f.output.join("\n")).collect();
+    texts.sort();
+    texts
+}
+
+#[test]
+fn each_inbox_file_gives_its_own_finding_whatever_its_name() {
+    for names in [
+        ["a b.txt", "a-b.md"],
+        ["a-b.txt", "A B.txt"],
+        ["மெதுவான தொடக்கம்.txt", "本が開かない.txt"],
+    ] {
+        let (_dir, store) = store_with(vec![]);
+        let inbox = store.dir.join("inbox");
+        std::fs::write(inbox.join(names[0]), "first fault\n").expect("write");
+        std::fs::write(inbox.join(names[1]), "second fault\n").expect("write");
+        record_owner(&store, "t2");
+        assert_eq!(texts(&store), ["first fault", "second fault"], "{names:?}");
+    }
+}
+
+#[test]
+fn a_second_fault_in_a_file_of_the_same_name_does_not_replace_a_fault_in_repair() {
+    let (_dir, store) = store_with(vec![]);
+    let file = store.dir.join("inbox/slow-start.txt");
+    let id = "owner-slow-start-any";
+    std::fs::write(&file, "first fault\n").expect("write");
+    record_owner(&store, "t2");
+    store
+        .start(id, &format!("repair/{id}"), "t3")
+        .expect("start");
+    std::fs::write(&file, "second fault\n").expect("write");
+    record_owner(&store, "t4");
+    assert_eq!(texts(&store), ["first fault", "second fault"]);
+    assert_eq!(store.need(id).expect("first").output, ["first fault"]);
+    let mut kept: Vec<String> = std::fs::read_dir(store.dir.join("inbox/read"))
+        .expect("read")
+        .flatten()
+        .map(|e| std::fs::read_to_string(e.path()).expect("text"))
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["first fault\n", "second fault\n"]);
+}
+
+#[test]
+fn a_file_with_the_name_of_a_landed_fault_finds_it_again_and_keeps_the_first_text() {
+    let (_dir, store) = store_with(vec![]);
+    let file = store.dir.join("inbox/slow-start.txt");
+    let id = "owner-slow-start-any";
+    std::fs::write(&file, "first text\n").expect("write");
+    record_owner(&store, "t2");
+    store
+        .start(id, &format!("repair/{id}"), "t3")
+        .expect("start");
+    let changes = crate::store::Changes {
+        files: vec!["a_tests.rs".into()],
+    };
+    store
+        .landed(id, "l1", "t3", &|_| Ok(changes.clone()))
+        .expect("landed");
+    std::fs::write(&file, "it is back\n").expect("write");
+    let tally = record_owner(&store, "t4");
+    assert_eq!(tally.failed_repairs, [id], "{tally:?}");
+    let finding = store.need(id).expect("again");
+    assert_eq!(finding.output, ["it is back"]);
+    assert!(
+        finding.notes.iter().any(|n| n.contains("first text")),
+        "{:?}",
+        finding.notes
+    );
 }
 
 #[test]
