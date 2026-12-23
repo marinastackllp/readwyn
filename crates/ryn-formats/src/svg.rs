@@ -465,7 +465,6 @@ impl Box2 {
     }
 }
 
-/// Where a group draws: the drawing, a layer, or the picture of a pattern.
 #[derive(Debug, Clone, Copy)]
 struct Canvas {
     transform: usvg::Transform,

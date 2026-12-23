@@ -149,7 +149,6 @@ fn pixels(length: svgtypes::Length) -> f64 {
     }
 }
 
-/// The children that usvg reads. In a text, it reads only the parts of a text.
 pub(super) fn read_children<'a, 'i>(
     node: Node<'a, 'i>,
     tag: &'a str,
@@ -198,7 +197,6 @@ impl Lines {
         self.ended.saturating_add(shaped).saturating_add(searched)
     }
 
-    /// `true` if the part has a letter. `linked` gives the text of a `tref`.
     pub(super) fn read<'a, 'i>(
         &mut self,
         part: Node<'a, 'i>,

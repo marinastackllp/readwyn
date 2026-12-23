@@ -4,8 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
 use ryn_api::ApiResult;
 
-/// The places of one open book. Their stores run in the background, where a later one can start
-/// first.
+/// The stores of places run in the background, where a later one can start first.
 #[derive(Debug, Clone, Default)]
 pub struct PlaceOrder(Arc<Order>);
 

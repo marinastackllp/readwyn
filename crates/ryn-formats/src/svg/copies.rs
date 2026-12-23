@@ -1,6 +1,5 @@
 //! usvg converts the content of a pattern, a mask, a clip path, a marker, or a `use` again for
-//! each reference to it, with no limit on the copies and on the depth of the references. This walk
-//! takes the same steps as its conversion, but only counts the copies.
+//! each reference to it, with no limit. This walk must take the same steps as its conversion.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -16,7 +15,6 @@ use super::{MAX_SVG_BYTES, MAX_SVG_DEPTH, MAX_SVG_NODES, MAX_SVG_XML_NODES, SvgR
 /// The attributes and the characters of all copies.
 const MAX_COPIED_BYTES: u64 = 16 * MAX_SVG_BYTES;
 
-/// Besides the text of its value.
 const ATTRIBUTE_BYTES: u64 = 32;
 
 /// A list that each shape or text inherits costs nothing up to this length. The bytes for each
@@ -25,7 +23,6 @@ const SHORT_LIST: usize = 64;
 const FONTS_BYTES: u64 = 32;
 const DASHES_BYTES: u64 = 16;
 
-/// For each byte of the path of a `textPath`.
 const FLOW_BYTES: u64 = 4;
 
 /// The spans, their layout, and their outlines each hold the paints of a text.
@@ -57,7 +54,6 @@ const FILTER: usize = 7;
 const DISPLAY: usize = 8;
 const DECORATION: usize = 9;
 
-/// A value, and if it is `!important`.
 type Value<'a> = (&'a str, bool);
 
 struct Declared<'a> {
@@ -66,7 +62,6 @@ struct Declared<'a> {
     long: Long,
 }
 
-/// The characters above [`SHORT_LIST`] in the values that the content inherits.
 #[derive(Clone, Copy, Default)]
 struct Long {
     fonts: u64,
@@ -157,17 +152,14 @@ enum Role {
     Drawn,
     /// The target of a `use`: only there, a `symbol` is drawn.
     Used,
-    /// The target of a paint, a marker, a clip path, a mask, or a filter.
     Content,
     Text,
-    /// The target of a `tref`: only its characters count.
     Characters,
 }
 
 struct Copy<'a, 'i> {
     node: Node<'a, 'i>,
     role: Role,
-    /// Of the parent.
     style: Rc<Style<'a>>,
     depth: usize,
     times: u64,
@@ -177,13 +169,11 @@ struct Copy<'a, 'i> {
 struct Style<'a> {
     values: [Option<Value<'a>>; PROPERTIES.len()],
     links: [Option<Link>; INHERITED],
-    /// The paints of the underline, the overline, and the line through a text.
     decorations: [[Option<Link>; 2]; DECORATIONS.len()],
     decorated: [bool; DECORATIONS.len()],
     context: Option<Rc<Context>>,
     long: Long,
     placed: u64,
-    /// The bytes of the path of a `textPath`.
     flow: u64,
     /// usvg removes a reference to the element whose content holds it.
     owner: Option<NodeId>,
@@ -196,11 +186,9 @@ struct Style<'a> {
 #[derive(Clone, Copy, PartialEq)]
 enum Link {
     To(NodeId),
-    /// `context-fill` or `context-stroke`.
     Context(usize),
 }
 
-/// The fill and the stroke of the shape with the marker, or of the `use`.
 struct Context {
     paints: [Option<(NodeId, Option<Rc<Context>>)>; 2],
 }
@@ -461,7 +449,6 @@ impl<'a, 'i> Walk<'a, 'i> {
         lines.work()
     }
 
-    /// The copies of the style of a text: one for each line that starts in it.
     fn spans(
         &mut self,
         copy: &Copy<'a, 'i>,
@@ -658,8 +645,7 @@ impl<'a, 'i> Walk<'a, 'i> {
         Ok(())
     }
 
-    /// A pattern, a gradient, or a filter takes its attributes, and its content if it has none,
-    /// from the element of its `href`. usvg follows a circle of these links without an end.
+    /// usvg follows a circle of these links without an end.
     fn holder(&self, node: Node<'a, 'i>, tag: &str) -> Result<Option<Node<'a, 'i>>, SvgRefusal> {
         let family: &[&str] = match tag {
             "pattern" => &["pattern"],

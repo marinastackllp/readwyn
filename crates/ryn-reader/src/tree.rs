@@ -182,7 +182,6 @@ struct RunBuild {
     ruby: Option<String>,
 }
 
-/// `ended`: the last element that gave text is closed.
 #[derive(Default)]
 struct Generated {
     text: String,

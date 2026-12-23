@@ -282,7 +282,6 @@ impl Jobs {
         self.state.lock().stopped
     }
 
-    /// `None` if the worker stopped before the call or during it.
     fn ask(&self, source: &dyn SpineImages, books: &[u32]) -> Option<Vec<Option<SpineImage>>> {
         let go_on = |asks_source: bool| {
             let mut state = self.state.lock();

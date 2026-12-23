@@ -404,8 +404,8 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
             .flatten();
         let mut closes = match fence {
             Some(Fence::Close) => frame_of_close(&stack, child),
-            // No use of the attribute `form` for the side: pandoc writes "postfix" on both bars
-            // of \|x\|, and "prefix" on both bars of \bigl|x\bigr|.
+            // No use of the attribute `form`: pandoc writes "postfix" on both bars of \|x\|, and
+            // "prefix" on both bars of \bigl|x\bigr|.
             Some(Fence::Both) => {
                 let operand_follows = children
                     .get(at + 1)
