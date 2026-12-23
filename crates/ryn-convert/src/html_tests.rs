@@ -247,3 +247,14 @@ fn the_direction_of_the_html_element_goes_to_the_body() {
         []
     );
 }
+
+#[test]
+fn an_alternate_style_sheet_is_left_out() {
+    let link = "<link rel='stylesheet' href='day.css'/>\
+                <link rel='Alternate StyleSheet' type='text/css' href='night.css'/>";
+    let in_head = format!("<html><head>{link}</head><body><p>x</p></body></html>");
+    let in_body = format!("<html><body>{link}<p>x</p></body></html>");
+    for html in [in_head, in_body] {
+        assert_eq!(take_head(parse(&html)).1.stylesheets, ["day.css"]);
+    }
+}

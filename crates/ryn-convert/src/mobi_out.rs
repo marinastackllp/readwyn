@@ -1137,8 +1137,9 @@ impl<'p> Writer<'p> {
                     let name = local_name(name);
                     in_style = name == "style";
                     let stylesheet = attribute(&attrs, "rel").is_some_and(|r| {
-                        r.split_whitespace()
-                            .any(|r| r.eq_ignore_ascii_case("stylesheet"))
+                        let names =
+                            |rel: &str| r.split_whitespace().any(|r| r.eq_ignore_ascii_case(rel));
+                        names("stylesheet") && !names("alternate")
                     });
                     if name == "link"
                         && stylesheet

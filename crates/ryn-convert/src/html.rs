@@ -901,6 +901,9 @@ fn stylesheet_href(e: &Element) -> Option<String> {
     let rel = e.attr("rel").unwrap_or_default().to_ascii_lowercase();
     let kind = e.attr("type").unwrap_or_default().to_ascii_lowercase();
     let href = e.attr("href")?.trim();
+    if rel.split_whitespace().any(|r| r == "alternate") {
+        return None;
+    }
     (rel.split_whitespace().any(|r| r == "stylesheet") || kind == "text/css")
         .then(|| href.to_owned())
         .filter(|h| !h.is_empty())
