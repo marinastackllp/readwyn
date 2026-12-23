@@ -1,22 +1,3 @@
-//! `ryn-make-library --home HOME --work WORK [--sizes 10,100,1000,10000] [--genres] [--cover-width PIXELS] SOURCE...`
-//! `ryn-make-library --home HOME --retag --sizes 3000`
-//! `ryn-make-library --home HOME --reading-time --sizes 60000`
-//! `ryn-make-library --home HOME --reading-time --library NAME [--until DATE]`
-//! `ryn-make-library --home HOME --library NAME --finish TITLE=DATE...`
-//!
-//! Makes one test library of each size under the home folder HOME, from the book files
-//! of each SOURCE (a book file, or a folder that is searched for EPUB, MOBI, AZW3, and
-//! PRC files). WORK holds the EPUB 3 of each source. `tools/readwyn-vm perf-libraries`
-//! runs it in the VM. With `--genres`, each book gets a tag from the genres of the 3D
-//! library and a page count around the median of that genre, so that the books fill its
-//! sections and its shelves (`--retag` gives the tags and the page counts to the
-//! libraries of HOME made without them); `--cover-width` makes the covers at most
-//! that wide (`tools/readwyn-vm 3d-libraries`). `--reading-time` gives the libraries
-//! of HOME three years of reading time in the reader, for reading stats. `--library NAME`
-//! gives that time to the library NAME instead, up to the day before DATE (RFC 3339) with
-//! `--until`. `--finish TITLE=DATE` (repeated) finishes the book TITLE of the library NAME at
-//! DATE (RFC 3339), with a read that starts 12 days before.
-
 use std::path::PathBuf;
 
 fn book_files(path: PathBuf, out: &mut Vec<PathBuf>) {

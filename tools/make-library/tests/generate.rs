@@ -7,7 +7,6 @@ use ryn_api::{BookDetail, BookQuery, LibraryInfo};
 use ryn_fixtures::books::{BookSpec, cover_jpeg_sized, epub, paragraphs};
 use ryn_make_library::{library_name, make_libraries, prepare_sources};
 
-/// Three source books in EPUB 2: the generator converts them to EPUB 3 first.
 fn sources(dir: &Path) -> Vec<PathBuf> {
     ["Walden", "Meditations", "Persuasion"]
         .iter()
@@ -29,8 +28,6 @@ fn core(home: &Path) -> Arc<ryn_core::Core> {
     Arc::new(ryn_make_library::core(home, Arc::new(ryn_make_library::GenClock::default())).unwrap())
 }
 
-/// Every book of the library, with paths relative to the home and annotation IDs left
-/// out: the core makes a new UUID for each highlight.
 fn books(home: &Path, library: &LibraryInfo) -> Vec<BookDetail> {
     let core = core(home);
     let rows = core.list_books(&library.id, &BookQuery::default()).unwrap();
@@ -128,8 +125,6 @@ fn each_book_has_its_own_cover_and_realistic_data() {
         );
         assert!(rows.iter().all(|r| r.readable));
 
-        // The book that the library shows first (the latest added) is read now and has
-        // highlights.
         let first = rows.iter().max_by_key(|r| r.date_added).unwrap();
         assert_eq!(first.status, Some(ryn_api::ReadingStatus::CurrentlyReading));
         assert!(first.highlights > 0);
@@ -152,16 +147,13 @@ fn jpeg_size(path: &Path) -> (u32, u32) {
     panic!("{} has no SOF marker", path.display());
 }
 
-/// `--reading-time` gives a library reading in the reader: about six sessions a week,
-/// each of 10 to 50 minutes. Three weeks of it here; the tool makes three years.
 #[test]
 fn reading_time_fills_the_reading_stats() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let work = dir.path().join("work");
     let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    // Size 9: the scratch folder of a size is per process, and other tests make 6, 7, 8, 10,
-    // and 20.
+    // Each test needs its own size: the scratch folder of a size is per process.
     make_libraries(&home, &prepared, &[9]).unwrap();
     let sessions = ryn_make_library::add_reading_time_between(
         &home,
@@ -171,7 +163,6 @@ fn reading_time_fills_the_reading_stats() {
     )
     .unwrap();
     assert!((15..=21).contains(&sessions), "{sessions}");
-    // The stats of 1 October 2026: the days of September are in all time.
     let clock = Arc::new(ryn_make_library::GenClock::default());
     clock.set(ryn_api::Timestamp::parse_rfc3339("2026-10-01T12:00:00Z").unwrap());
     let core = ryn_make_library::core(&home, clock).unwrap();
@@ -198,8 +189,6 @@ fn reading_time_fills_the_reading_stats() {
     assert!(stats.longest_streak.is_some_and(|s| s.days >= 2));
 }
 
-/// A comic of the library (the home `stats` of the speech checks) has no text to read in the
-/// reader: the reading time leaves it out.
 #[test]
 fn reading_time_leaves_out_a_comic() {
     let Some(comic) = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
@@ -210,7 +199,6 @@ fn reading_time_leaves_out_a_comic() {
     let home = dir.path().join("home");
     let work = dir.path().join("work");
     let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    // Size 8: the scratch folder of a size is per process.
     make_libraries(&home, &prepared, &[8]).unwrap();
     let core = core(&home);
     let library = core
@@ -231,15 +219,12 @@ fn reading_time_leaves_out_a_comic() {
     assert!((15..=21).contains(&sessions), "{sessions}");
 }
 
-/// `finish_books` gives a book a read that ends at the given time (the home `stats` of the
-/// speech checks).
 #[test]
 fn a_finished_book_has_a_read_that_ends_at_its_time() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let work = dir.path().join("work");
     let prepared = prepare_sources(&sources(dir.path()), &work).unwrap();
-    // Size 7: the scratch folder of a size is per process, and each test has its own size.
     make_libraries(&home, &prepared, &[7]).unwrap();
     let before = core(&home);
     let library = before
