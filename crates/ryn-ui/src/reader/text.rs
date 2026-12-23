@@ -156,8 +156,8 @@ impl ReaderView {
                     .model
                     .doc
                     .apply_add_font_files(added, |font| crate::fonts::load_added(vec![font], cx));
-                for id in applied.forget {
-                    view.forget_font(id, cx);
+                for (id, new_files) in applied.forget {
+                    view.forget_font(id, new_files, cx);
                 }
                 if let Some(font) = applied.chosen {
                     view.change_settings(|s| s.font = font, cx);
@@ -166,10 +166,10 @@ impl ReaderView {
         );
     }
 
-    fn forget_font(&mut self, id: u64, cx: &mut Context<Self>) {
+    fn forget_font(&mut self, id: u64, new_files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.call(
             cx,
-            move |backend| ryn_view::reader::text::forget_font(backend, id),
+            move |backend| ryn_view::reader::text::forget_font(backend, id, &new_files),
             |_, (), _| {},
         );
     }

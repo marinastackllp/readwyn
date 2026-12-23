@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ryn_api::{AddedFont, ApiResult, Backend, ReaderFont, ReaderSettings};
+use ryn_api::{AddedFont, ApiResult, Backend, FontAdd, ReaderFont, ReaderSettings};
 
 use super::model::ReaderDoc;
 
@@ -50,11 +50,11 @@ fn font_failed(file: &Path, reason: &str) -> String {
     ryn_text::text!("reader-font-failed", name = name, reason = reason)
 }
 
-pub type AddedFontFile = (PathBuf, ApiResult<AddedFont>);
+pub type AddedFontFile = (PathBuf, ApiResult<FontAdd>);
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FontsAdded {
-    pub forget: Vec<u64>,
+    pub forget: Vec<(u64, Vec<PathBuf>)>,
     pub chosen: Option<ReaderFont>,
 }
 
@@ -68,12 +68,12 @@ pub fn add_font_files(backend: &dyn Backend, files: Vec<PathBuf>) -> ApiResult<V
         .collect::<Vec<_>>())
 }
 
-pub fn forget_font(backend: &dyn Backend, id: u64) -> ApiResult<()> {
-    backend.remove_reader_font(id)
+pub fn forget_font(backend: &dyn Backend, id: u64, new_files: &[PathBuf]) -> ApiResult<()> {
+    backend.remove_reader_font(id, Some(new_files))
 }
 
 pub fn remove_font(backend: &dyn Backend, id: u64) -> ApiResult<()> {
-    backend.remove_reader_font(id)
+    backend.remove_reader_font(id, None)
 }
 
 impl ReaderDoc {
@@ -87,20 +87,29 @@ impl ReaderDoc {
         mut load: impl FnMut(AddedFont) -> Result<(), String>,
     ) -> FontsAdded {
         let mut applied = FontsAdded::default();
-        let mut loaded = Vec::new();
         for (file, result) in added {
             match result {
-                Ok(font) => {
+                Ok(FontAdd {
+                    font,
+                    other_faces,
+                    new_files,
+                }) => {
                     let id = font.id;
-                    let other_faces = font.faces.len() > 1;
+                    let others = AddedFont {
+                        id,
+                        family: font.family.clone(),
+                        faces: other_faces,
+                    };
                     match load(font) {
                         Ok(()) => {
-                            loaded.push(id);
+                            if !others.faces.is_empty() {
+                                let _ = load(others);
+                            }
                             applied.chosen = Some(ReaderFont::Added(id));
                         }
                         Err(reason) => {
-                            if !other_faces {
-                                applied.forget.push(id);
+                            if !new_files.is_empty() {
+                                applied.forget.push((id, new_files));
                             }
                             self.font_error = Some(font_failed(&file, &reason));
                         }
@@ -111,9 +120,6 @@ impl ReaderDoc {
                 }
             }
         }
-        // `Backend::remove_reader_font` removes every face of a family: a family with a face that
-        // loaded keeps its files.
-        applied.forget.retain(|id| !loaded.contains(id));
         applied
     }
 

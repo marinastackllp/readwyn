@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use parking_lot::Mutex;
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::{
-    Accent, AddedFont, ApiError, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs,
-    Connection, DeviceOptions, DictionaryInfo, Job, JobId, Library3dSettings, LibraryId,
-    LibraryInfo, LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus,
-    ServiceInfo,
+    Accent, ApiError, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs, Connection,
+    DeviceOptions, DictionaryInfo, Job, JobId, Library3dSettings, LibraryId, LibraryInfo,
+    LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus, ServiceInfo,
+    StoredFonts,
 };
 
 use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
@@ -67,7 +67,7 @@ pub fn load_dictionaries(backend: &dyn Backend) -> ApiResult<Vec<DictionaryInfo>
     backend.dictionaries()
 }
 
-pub fn load_reader_fonts(backend: &dyn Backend) -> ApiResult<Vec<AddedFont>> {
+pub fn load_reader_fonts(backend: &dyn Backend) -> ApiResult<StoredFonts> {
     backend.reader_fonts()
 }
 

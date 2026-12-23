@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use ryn_api::fault::Fault;
-use ryn_api::{AddedFont, ApiError, ApiResult, ErrorKind};
+use ryn_api::{AddedFont, ApiError, ApiResult, ErrorKind, FontAdd, StoredFonts};
 use ryn_formats::font::{FontFace, MAX_FONT_FILE, read_faces, reserved_family};
 use ryn_host::config::{Paths, make_folder, replace_file};
 
@@ -71,15 +71,21 @@ fn read_stored_face(path: &Path) -> ApiResult<Option<FontFace>> {
         .and_then(|faces| faces.into_iter().next()))
 }
 
-pub fn list(paths: &Paths) -> ApiResult<Vec<AddedFont>> {
-    list_of(&face_files(paths)?)
+pub fn list(paths: &Paths) -> ApiResult<StoredFonts> {
+    Ok(list_of(&face_files(paths)?))
 }
 
-fn list_of(files: &[PathBuf]) -> ApiResult<Vec<AddedFont>> {
+fn list_of(files: &[PathBuf]) -> StoredFonts {
     let mut fonts: Vec<AddedFont> = Vec::new();
+    let mut fault = None;
     for file in files {
-        let Some(face) = listed_face(file)? else {
-            continue;
+        let face = match listed_face(file) {
+            Ok(Some(face)) => face,
+            Ok(None) => continue,
+            Err(error) => {
+                fault.get_or_insert(error);
+                continue;
+            }
         };
         let id = family_id(&face.family);
         match fonts.iter_mut().find(|font| font.id == id) {
@@ -92,10 +98,10 @@ fn list_of(files: &[PathBuf]) -> ApiResult<Vec<AddedFont>> {
         }
     }
     fonts.sort_by_key(|font| font.family.to_lowercase());
-    Ok(fonts)
+    StoredFonts { fonts, fault }
 }
 
-pub fn add(paths: &Paths, file: &Path) -> ApiResult<AddedFont> {
+pub fn add(paths: &Paths, file: &Path) -> ApiResult<FontAdd> {
     let bytes = read_limited(file)?
         .ok_or_else(|| ApiError::invalid(ryn_formats::font::FontError::NotAFont.to_string()))?;
     let faces = read_faces(&bytes).map_err(|e| ApiError::invalid(e.to_string()))?;
@@ -113,25 +119,41 @@ pub fn add(paths: &Paths, file: &Path) -> ApiResult<AddedFont> {
         return Err(ApiError::invalid(text!("core-font-too-many")));
     }
     make_folder(&paths.fonts_dir())?;
+    let mut own = Vec::new();
+    let mut new_files = Vec::new();
     for face in &faces {
         let name = format!("{}.{EXTENSION}", ryn_hash::sha256_hex(&face.data));
         let target = paths.fonts_dir().join(name);
+        if fs::symlink_metadata(&target).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            new_files.push(target.clone());
+        }
         if !ryn_api::fs_temp::holds(&target, &face.data) {
             replace_file(&target, &face.data)?;
         }
-        if read_stored_face(&target)?.is_none() {
-            return Err(ApiError::other(text!("core-font-not-kept")));
+        match read_stored_face(&target)? {
+            Some(face) => own.push(face.data),
+            None => return Err(ApiError::other(text!("core-font-not-kept"))),
         }
     }
     let id = family_id(&family);
-    list(paths)?
-        .into_iter()
-        .find(|font| font.id == id)
-        .ok_or_else(|| ApiError::other(text!("core-font-not-kept")))
+    let stored = list(paths)?.fonts.into_iter().find(|font| font.id == id);
+    let mut other_faces = stored.map(|font| font.faces).unwrap_or_default();
+    other_faces.retain(|face| !own.contains(face));
+    Ok(FontAdd {
+        font: AddedFont {
+            id,
+            family,
+            faces: own,
+        },
+        other_faces,
+        new_files,
+    })
 }
 
-pub fn remove(paths: &Paths, id: u64) -> ApiResult<()> {
-    remove_of(&face_files(paths)?, id)
+pub fn remove(paths: &Paths, id: u64, only: Option<&[PathBuf]>) -> ApiResult<()> {
+    let mut files = face_files(paths)?;
+    files.retain(|file| only.is_none_or(|only| only.contains(file)));
+    remove_of(&files, id)
 }
 
 /// If another copy of the app removed a face file, sync the folder too: the other copy can be

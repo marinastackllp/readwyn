@@ -1390,9 +1390,9 @@ impl ryn_api::PartialBackend for DesignBackend {
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
         Ok(ReaderSettings::default())
     }
-    fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<StoredFonts> {
         if self.screen != "reader-text-added" {
-            return Ok(Vec::new());
+            return Ok(StoredFonts::default());
         }
         let mut face = ryn_ui::fonts::data("Literata-Regular").unwrap().to_vec();
         for (from, to) in [("Literata", "Vollkorn")] {
@@ -1410,11 +1410,14 @@ impl ryn_api::PartialBackend for DesignBackend {
                 }
             }
         }
-        Ok(vec![AddedFont {
-            id: ADDED_FONT,
-            family: "Vollkorn".into(),
-            faces: vec![face],
-        }])
+        Ok(StoredFonts {
+            fonts: vec![AddedFont {
+                id: ADDED_FONT,
+                family: "Vollkorn".into(),
+                faces: vec![face],
+            }],
+            fault: None,
+        })
     }
     fn reading_time_left(
         &self,

@@ -3102,16 +3102,16 @@ impl AppCalls for Client {
         self.local.set_reader_settings(settings)
     }
 
-    fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<StoredFonts> {
         self.local.reader_fonts()
     }
 
-    fn add_reader_font(&self, file: &Path) -> ApiResult<AddedFont> {
+    fn add_reader_font(&self, file: &Path) -> ApiResult<FontAdd> {
         self.local.add_reader_font(file)
     }
 
-    fn remove_reader_font(&self, id: u64) -> ApiResult<()> {
-        self.local.remove_reader_font(id)
+    fn remove_reader_font(&self, id: u64, only: Option<&[PathBuf]>) -> ApiResult<()> {
+        self.local.remove_reader_font(id, only)
     }
 
     fn appearance(&self) -> ApiResult<Appearance> {

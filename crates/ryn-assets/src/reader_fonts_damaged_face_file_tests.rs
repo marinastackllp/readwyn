@@ -13,9 +13,17 @@ fn an_add_replaces_a_damaged_face_file() {
     };
     let whole = fs::read(face).unwrap();
     fs::write(face, &whole[..whole.len() / 2]).unwrap();
-    assert!(list(&paths).unwrap().is_empty(), "the face is damaged");
+    assert!(
+        list(&paths).unwrap().fonts.is_empty(),
+        "the face is damaged"
+    );
 
     let again = add(&paths, &file).unwrap();
-    assert_eq!(again.id, added.id);
+    assert_eq!(again.font.id, added.font.id);
+    assert_eq!(added.new_files, std::slice::from_ref(face));
+    assert!(
+        again.new_files.is_empty(),
+        "the file was there before the add"
+    );
     assert!(fs::read(face).unwrap() == whole);
 }

@@ -1551,15 +1551,15 @@ impl AppCalls for Wired {
         not_here()
     }
 
-    fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<StoredFonts> {
         not_here()
     }
 
-    fn add_reader_font(&self, _file: &Path) -> ApiResult<AddedFont> {
+    fn add_reader_font(&self, _file: &Path) -> ApiResult<FontAdd> {
         not_here()
     }
 
-    fn remove_reader_font(&self, _id: u64) -> ApiResult<()> {
+    fn remove_reader_font(&self, _id: u64, _only: Option<&[PathBuf]>) -> ApiResult<()> {
         not_here()
     }
 

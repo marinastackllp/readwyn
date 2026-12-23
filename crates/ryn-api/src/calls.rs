@@ -958,9 +958,11 @@ AppCalls {
         fn remember_folder(&self, folder: &std::path::Path, with: FolderUse) -> ApiResult<()> = Ok(());
         fn reader_settings(&self) -> ApiResult<ReaderSettings>;
         fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()>;
-        fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> = Ok(Vec::new());
-        fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<AddedFont>;
-        fn remove_reader_font(&self, id: u64) -> ApiResult<()> = Ok(());
+        fn reader_fonts(&self) -> ApiResult<StoredFonts> = Ok(StoredFonts::default());
+        fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<FontAdd>;
+        /// `only`: `None` removes each face file of the font.
+        fn remove_reader_font(&self, id: u64, only: Option<&[std::path::PathBuf]>)
+            -> ApiResult<()> = Ok(());
         fn appearance(&self) -> ApiResult<Appearance>;
         fn set_appearance(&self, appearance: Appearance) -> ApiResult<()>;
         fn accent_icon(&self, accent: Accent, program: &std::path::Path)

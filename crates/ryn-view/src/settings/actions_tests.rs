@@ -47,25 +47,25 @@ fn a_failed_read_gives_the_default_appearance() {
     assert_eq!(stored_appearance(&Stored(None)), Appearance::default());
 }
 
-struct Fonts(Vec<AddedFont>);
+struct Fonts(StoredFonts);
 
 impl PartialBackend for Fonts {
-    fn reader_fonts(&self) -> ApiResult<Vec<AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<StoredFonts> {
         Ok(self.0.clone())
     }
 }
 
 #[test]
 fn the_added_fonts_come_from_the_backend() {
-    let font = AddedFont {
-        id: 7,
-        family: "Garamond".to_owned(),
-        faces: vec![vec![1, 2, 3]],
+    let stored = StoredFonts {
+        fonts: vec![ryn_api::AddedFont {
+            id: 7,
+            family: "Garamond".to_owned(),
+            faces: vec![vec![1, 2, 3]],
+        }],
+        fault: None,
     };
-    assert_eq!(
-        load_reader_fonts(&Fonts(vec![font.clone()])),
-        Ok(vec![font])
-    );
+    assert_eq!(load_reader_fonts(&Fonts(stored.clone())), Ok(stored));
 }
 
 struct Services(Vec<ServiceInfo>);

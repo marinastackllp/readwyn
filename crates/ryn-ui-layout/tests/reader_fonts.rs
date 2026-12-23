@@ -6,6 +6,7 @@ mod common;
 use std::sync::{Mutex, PoisonError};
 
 use common::*;
+use gpui::accesskit::Role;
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::reader::ReaderPanel;
@@ -87,6 +88,60 @@ fn a_double_click_on_the_remove_of_a_font_removes_only_that_font() {
         }
     }
     assert_eq!(left, [ReaderFont::Added(82), ReaderFont::Added(83)]);
+}
+
+struct Stored(ApiResult<StoredFonts>);
+
+impl PartialBackend for Stored {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(Vec::new())
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn reader_fonts(&self) -> ApiResult<StoredFonts> {
+        self.0.clone()
+    }
+}
+
+#[test]
+fn a_font_file_that_does_not_read_at_the_start_gives_a_message_and_keeps_the_other_fonts() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let fault = ryn_api::fault::Fault::NoAccess;
+    let good = StoredFonts {
+        fonts: vec![AddedFont {
+            id: 91,
+            family: "Dahlia".into(),
+            faces: vec![vec![0]],
+        }],
+        fault: Some(fault.error()),
+    };
+    for (stored, shown) in [
+        (Err(fault.error()), vec![]),
+        (Ok(good), vec![ReaderFont::Added(91)]),
+    ] {
+        let mut cx = TestAppContext::single();
+        cx.update(|cx| {
+            ryn_ui::install(cx);
+            ryn_ui::theme::apply(Appearance::default(), cx);
+        });
+        let backend = std::sync::Arc::new(Stored(stored));
+        let (_, vcx) =
+            cx.add_window_view(move |window, cx| ryn_ui::LibraryWindow::new(backend, window, cx));
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        settle(vcx);
+        let fonts = ryn_ui::fonts::added();
+        ryn_ui::fonts::hide_added(91);
+        assert_eq!(fonts, shown);
+        let alerts = names_of_role(vcx, Role::Alert);
+        assert!(
+            alerts.iter().any(|a| a.contains(&fault.message())),
+            "{alerts:?}"
+        );
+    }
 }
 
 fn click(vcx: &mut VisualTestContext, selector: String) {

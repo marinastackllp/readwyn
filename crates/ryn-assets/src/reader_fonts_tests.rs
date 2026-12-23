@@ -42,6 +42,17 @@ fn a_font_file_that_is_gone_gives_the_message_of_the_fault() {
     assert!(!paths.fonts_dir().exists());
 }
 
+#[test]
+fn a_face_that_does_not_read_leaves_the_other_fonts_in_the_list_and_gives_its_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, mut listing, id) = one_font(dir.path());
+    listing.insert(0, dir.path().join("gone/unread.font"));
+    let stored = list_of(&listing);
+    assert_eq!(stored.fonts.len(), 1);
+    assert_eq!(stored.fonts[0].id, id);
+    assert_eq!(stored.fault, Some(Fault::FolderGone.error()));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_face_that_does_not_read_stops_the_removal() {
@@ -51,7 +62,7 @@ fn a_face_that_does_not_read_stops_the_removal() {
     fs::create_dir_all(&paths.app_support).unwrap();
     let file = dir.path().join("Booker.ttf");
     fs::write(&file, renamed("Booker")).unwrap();
-    let font = add(&paths, &file).unwrap();
+    let font = add(&paths, &file).unwrap().font;
     let faces = face_files(&paths).unwrap();
     assert_eq!(faces.len(), 1);
     fs::set_permissions(&faces[0], fs::Permissions::from_mode(0o000)).unwrap();
@@ -59,10 +70,10 @@ fn a_face_that_does_not_read_stops_the_removal() {
         ryn_test_rules::skip("the test runs as the superuser, who reads every file");
         return;
     }
-    let error = remove(&paths, font.id).unwrap_err();
+    let error = remove(&paths, font.id, None).unwrap_err();
     assert_eq!(error.message, Fault::NoAccess.message());
     fs::set_permissions(&faces[0], fs::Permissions::from_mode(0o600)).unwrap();
-    remove(&paths, font.id).unwrap();
+    remove(&paths, font.id, None).unwrap();
     assert!(face_files(&paths).unwrap().is_empty());
 }
 
@@ -79,8 +90,8 @@ fn a_face_that_another_copy_removed_after_the_listing_is_removed_already() {
     let booker = family_id("Booker");
     let listing = face_files(&paths).unwrap();
     assert_eq!(listing.len(), 2);
-    remove(&paths, booker).unwrap();
-    let fonts = list_of(&listing).unwrap();
+    remove(&paths, booker, None).unwrap();
+    let fonts = list_of(&listing).fonts;
     assert_eq!(fonts.len(), 1);
     assert_eq!(fonts[0].family, "Paging");
     remove_of(&listing, booker).unwrap();
@@ -94,11 +105,11 @@ fn a_face_whose_folder_is_gone_gives_the_fault_of_the_folder() {
     fs::create_dir_all(&paths.app_support).unwrap();
     let file = dir.path().join("Booker.ttf");
     fs::write(&file, renamed("Booker")).unwrap();
-    let font = add(&paths, &file).unwrap();
+    let font = add(&paths, &file).unwrap().font;
     let listing = face_files(&paths).unwrap();
     fs::remove_dir_all(&paths.app_support).unwrap();
     assert_eq!(
-        list_of(&listing).unwrap_err().message,
+        list_of(&listing).fault.unwrap().message,
         Fault::FolderGone.message()
     );
     assert_eq!(
@@ -129,7 +140,7 @@ fn one_font(dir: &Path) -> (Paths, Vec<PathBuf>, u64) {
     fs::create_dir_all(&paths.app_support).unwrap();
     let file = dir.join("Booker.ttf");
     fs::write(&file, renamed("Booker")).unwrap();
-    let font = add(&paths, &file).unwrap();
+    let font = add(&paths, &file).unwrap().font;
     let listing = face_files(&paths).unwrap();
     (paths, listing, font.id)
 }
@@ -252,7 +263,7 @@ fn an_unlink_that_fails_stops_the_removal_with_its_fault() {
 
 #[cfg(unix)]
 #[test]
-fn a_face_in_a_folder_without_access_stops_the_list_and_the_removal() {
+fn a_face_in_a_folder_without_access_gives_its_fault_and_stops_the_removal() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let (paths, listing, id) = one_font(dir.path());
@@ -265,7 +276,8 @@ fn a_face_in_a_folder_without_access_stops_the_list_and_the_removal() {
         ryn_test_rules::skip("the test runs as the superuser, who reads every file");
         return;
     }
-    assert_eq!(list.unwrap_err().message, Fault::NoAccess.message());
+    assert!(list.fonts.is_empty());
+    assert_eq!(list.fault.unwrap().message, Fault::NoAccess.message());
     assert_eq!(removal.unwrap_err().message, Fault::NoAccess.message());
     assert_eq!(face_files(&paths).unwrap(), listing);
 }

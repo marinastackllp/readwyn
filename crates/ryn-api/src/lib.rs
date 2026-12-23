@@ -162,8 +162,8 @@ pub use reader::{
     MatchContext, OpenFile, PageStarts, ReaderBook, ReadingPosition,
 };
 pub use reader_settings::{
-    AddedFont, LineSpacing, PageTheme, PageTurn, RESERVED_FONT_FAMILIES, ReaderFont, ReaderMargins,
-    ReaderSettings, ReaderStyle, ReadingView, TextLook, TextSpacing,
+    AddedFont, FontAdd, LineSpacing, PageTheme, PageTurn, RESERVED_FONT_FAMILIES, ReaderFont,
+    ReaderMargins, ReaderSettings, ReaderStyle, ReadingView, StoredFonts, TextLook, TextSpacing,
 };
 pub use reading_time::TimeLeft;
 pub use render::{

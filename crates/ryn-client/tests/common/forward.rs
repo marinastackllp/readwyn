@@ -162,14 +162,14 @@ impl ryn_api::PartialBackend for Stopper {
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
         self.core.set_reader_settings(settings)
     }
-    fn reader_fonts(&self) -> ApiResult<Vec<ryn_api::AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<ryn_api::StoredFonts> {
         self.core.reader_fonts()
     }
-    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::AddedFont> {
+    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::FontAdd> {
         self.core.add_reader_font(file)
     }
-    fn remove_reader_font(&self, id: u64) -> ApiResult<()> {
-        self.core.remove_reader_font(id)
+    fn remove_reader_font(&self, id: u64, only: Option<&[std::path::PathBuf]>) -> ApiResult<()> {
+        self.core.remove_reader_font(id, only)
     }
     fn appearance(&self) -> ApiResult<Appearance> {
         self.core.appearance()

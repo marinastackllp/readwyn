@@ -5,10 +5,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use gpui::App;
+use gpui::{App, Context};
 use parking_lot::Mutex;
-use ryn_api::{AddedFont, ReaderFont};
+use ryn_api::{AddedFont, ReaderFont, StoredFonts};
 use ryn_view::settings::fonts::AddedFonts;
+
+use crate::LibraryWindow;
 
 macro_rules! bundled {
     ($($name:literal),* $(,)?) => {
@@ -84,41 +86,62 @@ static ADDED: Mutex<Added> = Mutex::new(Added {
     faces: Vec::new(),
 });
 
-pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut App) {
-    cx.spawn(async move |cx| {
-        let fonts = cx
+pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut Context<LibraryWindow>) {
+    cx.spawn(async move |window, cx| {
+        let stored = cx
             .background_executor()
             .spawn(async move { ryn_view::settings::actions::load_reader_fonts(&*backend) })
             .await;
-        if let Ok(fonts) = fonts
-            && !fonts.is_empty()
-        {
+        let StoredFonts { fonts, fault } = stored.unwrap_or_else(|error| StoredFonts {
+            fonts: Vec::new(),
+            fault: Some(error),
+        });
+        if !fonts.is_empty() {
             let _ = cx.update(|cx| {
                 let _ = load_added(fonts, cx);
                 cx.refresh_windows();
             });
+        }
+        if let Some(fault) = fault {
+            let _ = window.update(cx, |window, cx| window.error(fault.message, cx));
         }
     })
     .detach();
 }
 
 pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
-    let mut added = ADDED.lock();
+    load_faces(&mut ADDED.lock(), fonts, |face| {
+        let loaded = cx
+            .text_system()
+            .add_fonts(vec![Cow::Owned(face.to_vec())])
+            .is_ok();
+        #[cfg(target_os = "macos")]
+        if loaded {
+            register_face_with_core_text(face.clone());
+        }
+        loaded
+    })
+}
+
+fn load_faces(
+    added: &mut Added,
+    fonts: Vec<AddedFont>,
+    mut load: impl FnMut(&Arc<Vec<u8>>) -> bool,
+) -> Result<(), String> {
+    let mut result = Ok(());
     for font in fonts {
         let at = added.faces.iter().position(|(id, _)| *id == font.id);
         let known: &[Arc<Vec<u8>>] = at.map_or(&[], |i| &added.faces[i].1);
-        let new: Vec<Vec<u8>> = font
+        let (old, new): (Vec<_>, Vec<_>) = font
             .faces
             .into_iter()
-            .filter(|face| !known.iter().any(|k| **k == *face))
-            .collect();
-        cx.text_system()
-            .add_fonts(new.iter().cloned().map(Cow::Owned).collect())
-            .map_err(|_| ryn_text::text!("fonts-not-loaded").to_owned())?;
-        let new: Vec<Arc<Vec<u8>>> = new.into_iter().map(Arc::new).collect();
-        #[cfg(target_os = "macos")]
-        for face in &new {
-            register_face_with_core_text(face.clone());
+            .map(Arc::new)
+            .partition(|face| known.contains(face));
+        let had_new = !new.is_empty();
+        let new: Vec<Arc<Vec<u8>>> = new.into_iter().filter(&mut load).collect();
+        if had_new && new.is_empty() && old.is_empty() {
+            result = Err(ryn_text::text!("fonts-not-loaded").to_owned());
+            continue;
         }
         match at {
             Some(i) => added.faces[i].1.extend(new),
@@ -130,7 +153,7 @@ pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
         });
     }
     added.list.sort();
-    Ok(())
+    result
 }
 
 pub fn hide_added(id: u64) {
@@ -256,3 +279,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fonts_latin_letters_tests.rs"]
 mod latin_letters_tests;
+
+#[cfg(test)]
+#[path = "fonts_refused_face_tests.rs"]
+mod refused_face_tests;

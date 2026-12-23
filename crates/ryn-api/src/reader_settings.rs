@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::ApiError;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReaderFont {
@@ -59,6 +61,21 @@ pub struct AddedFont {
     pub id: u64,
     pub family: String,
     pub faces: Vec<Vec<u8>>,
+}
+
+/// `font` has only the faces of the added file, `other_faces` the stored faces of its family, and
+/// `new_files` the face files that the app folder did not have before the add.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontAdd {
+    pub font: AddedFont,
+    pub other_faces: Vec<Vec<u8>>,
+    pub new_files: Vec<std::path::PathBuf>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StoredFonts {
+    pub fonts: Vec<AddedFont>,
+    pub fault: Option<ApiError>,
 }
 
 /// An added font with one of these names would replace a face of the app. The case of the name does
