@@ -30,6 +30,11 @@ Before you use a VM or a work container, read `docs/information/vm-rules.md`. Fo
 - Only if the owner asks, run the capture of every screen, the full set of manual screenshots, or macOS checks beyond those of `tools/land`.
 - Never split one change into several commits to lower the share of wide commits that the detector `co-change` of `tools/repair` measures.
 
+## Change a document
+
+- Before you add a sentence, try to change, merge, or delete one that is there (the owner, 2026-12-23).
+- After you commit an addition to `docs/`, run `tools/land docs-review`, and give the task that it prints to a new agent. Never approve your own text: `tools/land` cannot see who approved.
+
 ## Land on main
 
 - Start `tools/land` as a background task of your tool, never in the foreground, and read its output after it ends. If another branch lands, the command waits in a queue: the wait and the checks can last longer than a foreground command may run.

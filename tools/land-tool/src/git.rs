@@ -1,7 +1,8 @@
 //! The calls of `git` in one checkout.
 
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 /// A checkout: the folder that `git` runs in.
 pub struct Git {
@@ -69,6 +70,30 @@ impl Git {
                 String::from_utf8_lossy(&out.stderr).trim()
             ))
         }
+    }
+
+    /// The patch id of `diff`: a hash of its changed lines and their files.
+    pub fn patch_id(&self, diff: &[u8]) -> Result<String, String> {
+        let mut child = self
+            .command(&["patch-id", "--stable"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("git patch-id: {e}"))?;
+        // git reads the whole diff before it prints the one line.
+        if let Some(mut input) = child.stdin.take() {
+            input
+                .write_all(diff)
+                .map_err(|e| format!("git patch-id: {e}"))?;
+        }
+        let out = child
+            .wait_with_output()
+            .map_err(|e| format!("git patch-id: {e}"))?;
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .next()
+            .map(|id| id.chars().take(12).collect())
+            .ok_or_else(|| "git patch-id gave no id".to_owned())
     }
 
     /// True if `git ARGS` exits with 0.

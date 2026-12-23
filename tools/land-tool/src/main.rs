@@ -7,7 +7,7 @@ use std::process::ExitCode;
 #[cfg(unix)]
 use ryn_land::record::Outcome;
 #[cfg(unix)]
-use ryn_land::{Command, check, hook, land, parse, usage};
+use ryn_land::{Command, check, docs_review, hook, land, parse, usage};
 
 #[cfg(not(unix))]
 fn main() -> ExitCode {
@@ -50,6 +50,12 @@ fn main() -> ExitCode {
             Ok(code) => return ExitCode::from(code),
             Err(e) => Err(e),
         },
+        Command::DocsReview { action, options } => {
+            docs_review::run(&action, &options).map(|text| {
+                println!("{text}");
+                true
+            })
+        }
         Command::Install => hook::install().map(|path| {
             println!(
                 "installed {}: a push to main that tools/land did not start fails in every \

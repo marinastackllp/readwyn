@@ -51,6 +51,25 @@ fn the_arguments_name_the_command_and_its_options() {
     assert!(parse(&args("macos-space --limit many")).is_err());
     assert!(parse(&args("check --limit 45")).is_err());
     assert_eq!(parse(&args("--help")), Ok(Command::Help));
+    let review = |text: &str| match parse(&args(text)) {
+        Ok(Command::DocsReview { action, .. }) => Some(action),
+        _ => None,
+    };
+    assert_eq!(review("docs-review"), Some(docs_review::Action::Task));
+    assert_eq!(
+        review("docs-review reject 0123 --text Shorter"),
+        Some(docs_review::Action::Record {
+            verdict: docs_review::Verdict::Rejected,
+            id: "0123".to_owned(),
+            text: "Shorter".to_owned(),
+        })
+    );
+    assert!(review("docs-review approve 0123").is_some());
+    // A rejection gives its reason, and the owner their words.
+    for wrong in ["reject 0123", "owner 0123", "approve", "pass 0123"] {
+        assert_eq!(review(&format!("docs-review {wrong}")), None, "{wrong}");
+    }
+    assert!(parse(&args("--text words")).is_err());
     assert!(parse(&args("--force")).is_err());
     assert!(parse(&args("--remote")).is_err());
     assert!(parse(&args("push")).is_err());
