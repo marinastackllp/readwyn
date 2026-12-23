@@ -3,7 +3,7 @@
 //! whose braces balance, and drops text outside rules. The declarations stay as they
 //! are; the canonical text does not depend on CSS.
 
-use ryn_formats::safe_markup::{split_declarations, without_comments};
+use ryn_formats::safe_markup::{has_open_string, split_declarations, string_end, without_comments};
 
 pub fn clean(css: &str) -> String {
     clean_with(css, &|_| true)
@@ -22,35 +22,30 @@ pub fn clean_with(css: &str, keep_url: &dyn Fn(&str) -> bool) -> String {
     for marker in ["<![CDATA[", "]]>", "<!--", "-->"] {
         text = text.replace(marker, " ");
     }
-    // One copy of the sheet as characters: a nested block is cleaned in place, as a
-    // range of this copy.
-    let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
-    clean_rules(&chars, keep_url, 0, &mut out);
+    clean_rules(&text, keep_url, 0, &mut out);
     out
 }
 
-/// Cleans the rules of `chars` (a style sheet, or the inner text of a block nested
+/// Cleans the rules of `css` (a style sheet, or the inner text of a block nested
 /// `depth` levels deep) into `out`.
-fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, out: &mut String) {
+fn clean_rules(css: &str, keep_url: &dyn Fn(&str) -> bool, depth: usize, out: &mut String) {
     let mut prelude = String::new();
     let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '/' && chars.get(i + 1) == Some(&'*') {
-            let end = find(chars, i + 2, "*/").map_or(chars.len(), |e| e + 2);
-            i = end;
+    while let Some(c) = css[i..].chars().next() {
+        if css[i..].starts_with("/*") {
+            i = comment_end(css, i);
             continue;
         }
         match c {
             '{' => {
-                let Some((end, nested)) = block_end(chars, i) else {
+                let Some((end, nested)) = block_end(css, i) else {
                     // An unclosed block: the rest is dropped.
                     break;
                 };
                 let selector = clean_prelude(&prelude);
                 if !selector.is_empty() {
-                    clean_block(&selector, &chars[i + 1..end], nested, keep_url, depth, out);
+                    clean_block(&selector, &css[i + 1..end], nested, keep_url, depth, out);
                 }
                 prelude.clear();
                 i = end + 1;
@@ -72,48 +67,41 @@ fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, ou
             }
             _ => {
                 prelude.push(c);
-                i += 1;
+                i += c.len_utf8();
             }
         }
     }
 }
 
-fn find(chars: &[char], from: usize, needle: &str) -> Option<usize> {
-    let n: Vec<char> = needle.chars().collect();
-    (from..chars.len().saturating_sub(n.len() - 1)).find(|&k| chars[k..k + n.len()] == n[..])
+/// The byte offset after the comment that starts at `start`.
+fn comment_end(css: &str, start: usize) -> usize {
+    let inner = start + 2;
+    css[inner..]
+        .find("*/")
+        .map_or(css.len(), |end| inner + end + 2)
 }
 
-/// The index of the brace that closes the block opened at `open`, with strings and
+/// The byte offset of the brace that closes the block opened at `open`, with strings and
 /// comments skipped, and whether the block holds nested blocks.
-fn block_end(chars: &[char], open: usize) -> Option<(usize, bool)> {
+fn block_end(css: &str, open: usize) -> Option<(usize, bool)> {
     let mut depth = 0usize;
     let mut nested = false;
     let mut i = open;
-    let mut quote: Option<char> = None;
-    while i < chars.len() {
-        let c = chars[i];
-        if let Some(q) = quote {
-            if c == '\\' {
-                i += 2;
+    while let Some(&b) = css.as_bytes().get(i) {
+        match b {
+            b'/' if css[i..].starts_with("/*") => {
+                i = comment_end(css, i);
                 continue;
             }
-            if c == q {
-                quote = None;
+            b'"' | b'\'' => {
+                i = string_end(css, i).0;
+                continue;
             }
-            i += 1;
-            continue;
-        }
-        if c == '/' && chars.get(i + 1) == Some(&'*') {
-            i = find(chars, i + 2, "*/").map_or(chars.len(), |e| e + 2);
-            continue;
-        }
-        match c {
-            '"' | '\'' => quote = Some(c),
-            '{' => {
+            b'{' => {
                 nested |= depth > 0;
                 depth += 1;
             }
-            '}' => {
+            b'}' => {
                 depth -= 1;
                 if depth == 0 {
                     return Some((i, nested));
@@ -152,7 +140,7 @@ fn clean_prelude(prelude: &str) -> String {
 /// the rules around the block. A block with nested blocks deeper than [`MAX_DEPTH`] is dropped.
 fn clean_block(
     selector: &str,
-    inner: &[char],
+    inner: &str,
     nested: bool,
     keep_url: &dyn Fn(&str) -> bool,
     depth: usize,
@@ -167,13 +155,12 @@ fn clean_block(
         clean_rules(inner, keep_url, depth + 1, out);
         out.push_str("}\n");
     } else {
-        let inner: String = inner.iter().collect();
         out.push_str(selector);
         out.push_str(" {");
-        for declaration in split_declarations(&without_comments(&inner)) {
+        for declaration in split_declarations(&without_comments(inner)) {
             let d = declaration.trim();
             let d = d.trim_end_matches(';').trim();
-            if d.is_empty() || d.starts_with("//") {
+            if d.is_empty() || d.starts_with("//") || has_open_string(d) {
                 continue;
             }
             if d.contains(':') && !d.contains('<') && urls(d).iter().all(|u| keep_url(u)) {
