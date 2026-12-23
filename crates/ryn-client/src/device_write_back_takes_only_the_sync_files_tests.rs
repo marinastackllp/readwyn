@@ -42,6 +42,7 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
         &[
             DATABASE,
             ".kobo/KoboReader.sqlite-wal",
+            ".kobo/KoboReader.sqlite-journal",
             ".kobo/version",
             ".kobo/dict/dicthtml-fr.zip",
             ".readwyn/device-id",
@@ -50,6 +51,7 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
         &[
             DATABASE,
             ".kobo/KoboReader.sqlite-wal",
+            ".kobo/KoboReader.sqlite-journal",
             ".kobo/version",
             ".readwyn/device-id",
         ],
@@ -59,6 +61,7 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
         (".kobo/KoboReader.sqlite-wal", true),
         (".kobo/KoboReader.sqlite-shm", true),
         (".kobo/KoboReader.sqlite-wal", false),
+        (".kobo/KoboReader.sqlite-journal", false),
         (".readwyn/device-id", true),
         ("Books/Herbert - Dune.kepub.epub", true),
         ("Books/Herbert - Dune.cbz", true),
@@ -78,6 +81,8 @@ fn a_kobo_write_back_takes_only_the_files_of_the_sync() {
         (".kobo/dict/dicthtml-fr.zip", false),
         (".kobo/dict/dicthtml-fr.zip", true),
         (DATABASE, false),
+        // A `-journal` file can name a file that SQLite deletes after the rollback.
+        (".kobo/KoboReader.sqlite-journal", true),
         (".kobo/version", false),
         (".readwyn/device-id", false),
         (".kobo/kepub/store.epub", true),

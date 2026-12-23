@@ -288,6 +288,11 @@ fn a_kindle_book_keeps_the_time_of_its_last_reading() {
 /// Piranesi on a Kobo at `mount`, as the KEPUB of the standard book, opened, with no Kobo
 /// highlight.
 fn piranesi_on_kobo(mount: &Path) {
+    piranesi_with_highlights(mount, Vec::new());
+}
+
+/// [`piranesi_on_kobo`] with the Kobo highlights `highlights`.
+fn piranesi_with_highlights(mount: &Path, highlights: Vec<KoboHighlight>) {
     let mut book = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
         "Piranesi",
@@ -303,6 +308,7 @@ fn piranesi_on_kobo(mount: &Path) {
             Some("The Drowned Halls".into()),
         ),
     ];
+    book.highlights = highlights;
     write_device(mount, std::slice::from_ref(&book));
 }
 
@@ -1592,4 +1598,51 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     std::fs::remove_file(mount.join(emma_with_a_long_name())).unwrap();
     b.client.remove_from_device(&library, emma, &mount).unwrap();
     assert!(recorded().is_empty());
+}
+
+/// A write to the database of a Kobo stopped during its commit: `KoboReader.sqlite` holds
+/// pages that were not committed, and its `-journal` file holds the pages before them. The
+/// sync through another Mac reads the committed rows, and its rows stay on the Kobo: no old
+/// `-journal` file goes over the new database at the next open.
+#[test]
+fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    // The count of the highlights, and the reading states: 1 is "Reading", 0 is "Unread".
+    let state = |mac: &Mac| -> (usize, Vec<i64>) {
+        let device = ryn_kobo::detect(&mac.paths.mount_roots[0]).remove(0);
+        let books = device.list_books().unwrap();
+        (
+            device.read_annotations().unwrap().len(),
+            books.iter().map(|book| book.read_status).collect(),
+        )
+    };
+    for mac in [&a, &b] {
+        piranesi_with_highlights(
+            &mac.kobo(),
+            vec![KoboHighlight::new(
+                "kobo-1",
+                "text/chapter1.xhtml",
+                "Made on the Kobo.",
+                None,
+            )],
+        );
+        let database = mac.kobo().join(".kobo/KoboReader.sqlite");
+        ryn_fixtures::sqlite::write_hot_journal(&database, "DELETE FROM Bookmark;");
+        assert_eq!(state(mac), (1, vec![1]), "the committed rows");
+    }
+
+    // Control: the sync on the Mac of the library, where Piranesi is unread.
+    let direct = a.sync(&library, &a.kobo(), SyncDirection::ToDevice);
+    assert_eq!(state(&a), (1, vec![0]), "control: {direct:?}");
+
+    let through = b.sync(&library, &b.kobo(), SyncDirection::ToDevice);
+    let journal = b.kobo().join(".kobo/KoboReader.sqlite-journal");
+    assert_eq!(
+        (journal.exists(), state(&b)),
+        (false, (1, vec![0])),
+        "the old journal is beside the new database, and the rows of the Kobo: {through:?}"
+    );
 }

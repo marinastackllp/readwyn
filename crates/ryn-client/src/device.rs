@@ -90,8 +90,9 @@
 //! once, one file at a time, into a new folder of `device-write-back` in the app folder, and
 //! removes the folder when the write-back ends. Before it writes the changes to a Kobo, it
 //! checks that the database on the Kobo did not change since the copy, and backs up the
-//! database to `kobo-backups` in the app folder. Then it writes the changed files
-//! (`place_files`).
+//! database to `kobo-backups` in the app folder. It puts the changes of the `-wal` or
+//! `-journal` file on the Kobo into the old database and removes these files
+//! (`KoboDevice::fold_journals`). Then it writes the changed files (`place_files`).
 
 use ryn_text::text;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -106,7 +107,7 @@ use sha2::{Digest, Sha256};
 
 use ryn_device::identity::ID_FOLDER;
 use ryn_kobo::files::{
-    DATABASE, DATABASE_JOURNALS, DATABASE_NAME, DATABASE_WAL, DATABASE_WAL_NAME,
+    DATABASE, DATABASE_CHANGES, DATABASE_JOURNAL, DATABASE_JOURNALS, DATABASE_NAME,
 };
 
 use crate::wired::Wired;
@@ -469,19 +470,28 @@ fn check_kobo_database(mount: &Path) -> ApiResult<()> {
     if !odd_folder && !database {
         return Ok(());
     }
-    let device = ryn_kobo::KoboDevice {
+    kobo_at(mount)
+        .checked_database()
+        .map(|_| ())
+        .map_err(|e| kobo_error(mount, e))
+}
+
+/// The Kobo at `mount`, for the calls that need only its files.
+fn kobo_at(mount: &Path) -> ryn_kobo::KoboDevice {
+    ryn_kobo::KoboDevice {
         mount: mount.to_owned(),
         name: String::new(),
         card: None,
-    };
-    device
-        .checked_database()
-        .map(|_| ())
-        // A fault of the disk gives its message, never the path and the error.
-        .map_err(|e| match e.fault() {
-            Some(fault) => device_fault_error(mount, fault),
-            None => ApiError::other(e.to_string()),
-        })
+    }
+}
+
+/// The error of a call of the Kobo at `mount`: a fault of the disk gives its message, never
+/// the path and the error.
+fn kobo_error(mount: &Path, error: ryn_kobo::KoboError) -> ApiError {
+    match error.fault() {
+        Some(fault) => device_fault_error(mount, fault),
+        None => ApiError::other(error.to_string()),
+    }
 }
 
 /// The relative path of `path` under `mount`, with `/` between its parts.
@@ -1267,28 +1277,34 @@ impl DeviceCopy {
             if self.hashes.get(DATABASE) != Some(&sha256_hex(&now)) {
                 return Err(ApiError::invalid(text!("client-device-changed")));
             }
-            // The `-wal` file of the database as it is now, if it is not empty: a backup of
-            // the database without it does not match the device (`KoboDevice::backup` of a
-            // sync on this Mac does the same). SQLite can change it on a read, so the copy
-            // does not compare it.
-            let wal = match on_device(&self.mount, DATABASE_WAL) {
-                Some(path) => match ryn_device::files::read_whole_device_file(&path) {
-                    Ok(bytes) => Some(bytes).filter(|b| !b.is_empty()),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                    Err(e) => return Err(device_read_error(&self.mount, &path, e)),
-                },
-                None => return Err(ApiError::invalid(text!("client-device-link"))),
-            };
-            // The backup of the database and its `-wal` file ([`DeviceCopy::write_backup`]).
+            // The backup of the database ([`DeviceCopy::write_backup`]), and of its `-wal` and
+            // `-journal` files as they are now, if they are not empty: a backup of the
+            // database without them does not match the device (`KoboDevice::backup` of a sync
+            // on this Mac does the same). SQLite can change the `-wal` file on a read, so the
+            // copy does not compare them.
             let mut files = vec![(DATABASE_NAME.to_owned(), now)];
-            if let Some(wal) = wal {
-                files.push((DATABASE_WAL_NAME.to_owned(), wal));
+            for (relative, name) in DATABASE_CHANGES {
+                let path = on_device(&self.mount, relative)
+                    .ok_or_else(|| ApiError::invalid(text!("client-device-link")))?;
+                match ryn_device::files::read_whole_device_file(&path) {
+                    Ok(bytes) if bytes.is_empty() => {}
+                    Ok(bytes) => files.push((name.to_owned(), bytes)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(device_read_error(&self.mount, &path, e)),
+                }
             }
             // The backups of each Kobo stay apart (`ryn_device::backups::device_suffix`).
             let id = ryn_device::identity::read_device_id(&self.mount);
             let suffix = ryn_device::backups::device_suffix("", id.as_deref());
             let folder = self.write_backup(&suffix, &files)?;
             self.backup = Some(folder.join(DATABASE_NAME));
+            // The old database takes its changes, and the files go: SQLite would put their
+            // pages over the new database at the next open. The server cannot name a file
+            // that came after the copy, and a stop before the new database comes must leave
+            // the committed state of the old one.
+            kobo_at(&self.mount)
+                .fold_journals()
+                .map_err(|e| kobo_error(&self.mount, e))?;
         }
         place_files(&self.mount, changes)
     }
@@ -1486,10 +1502,12 @@ impl DeviceCopy {
     /// sync of the copy can make it (`docs/security.md`):
     ///
     /// - a write of a file that the copy holds in full, of the device database and its
-    ///   journal files (a Kobo), of the collections file (a classic Kindle,
-    ///   `system/collections.json`, also a new one), of a file in `.readwyn/`, or of a book file that the
-    ///   sync sends (a book file that the Kobo imports, `ryn_kobo::is_book_file`, or a book
-    ///   extension of a Kindle under `documents/`; no hidden folder);
+    ///   `-wal` and `-shm` files (a Kobo; never of its `-journal` file: a write that ended
+    ///   leaves none, and that file can name a file that SQLite deletes at the rollback), of
+    ///   the collections file (a classic Kindle, `system/collections.json`, also a new one), of
+    ///   a file in `.readwyn/`, or of a book file that the sync sends (a book file that the
+    ///   Kobo imports, `ryn_kobo::is_book_file`, or a book extension of a Kindle under
+    ///   `documents/`; no hidden folder);
     /// - a removal of a book file that the copy holds, of a sidecar of a Kindle book that
     ///   the copy holds (`.mbp`, a file of a `.sdr` folder), or of a journal file of the
     ///   Kobo database that the copy holds.
@@ -1540,7 +1558,8 @@ impl DeviceCopy {
             } else {
                 small_files().any(|file| file == relative)
             };
-            return self.hashes.contains_key(relative) || database || own || book;
+            let known = self.hashes.contains_key(relative) || database || own || book;
+            return known && relative != DATABASE_JOURNAL;
         }
         if !self.empty.contains(relative) && !regular_file(&self.root.join(relative)) {
             return false;
@@ -2188,3 +2207,7 @@ mod device_kindle_copy_read_faults_tests;
 #[cfg(test)]
 #[path = "device_write_back_wal_removal_tests.rs"]
 mod device_write_back_wal_removal_tests;
+
+#[cfg(test)]
+#[path = "device_write_back_rolls_back_the_journal_tests.rs"]
+mod device_write_back_rolls_back_the_journal_tests;
