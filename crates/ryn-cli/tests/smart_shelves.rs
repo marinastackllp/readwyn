@@ -150,6 +150,25 @@ fn a_rule_that_says_nothing_is_a_usage_error_that_names_the_choices() {
 }
 
 #[test]
+fn a_misspelt_matching_is_a_usage_error_and_keeps_the_saved_rules() {
+    let home = Home::new();
+    two_books(&home);
+    let save = ["smart-shelf", "save", "Finished", "--rules", "-"];
+    home.run_with(&with_input(READ), &save).json();
+    let misspelt = with_input(&READ.replace("all", "Any"));
+    for args in [&["smart-shelf", "preview", "--rules", "-"][..], &save] {
+        let run = home.run_with(&misspelt, args);
+        assert_eq!(run.code, 2, "{args:?}: {}", run.stdout);
+        let error = run.error();
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains("all, any"), "{message}");
+    }
+    let shown = home.run(&["smart-shelf", "show", "Finished"]).json();
+    assert_eq!(shown["rules"]["matching"], "all");
+    assert_eq!(shown["books"], 1);
+}
+
+#[test]
 fn a_smart_shelf_that_is_not_there_is_not_found() {
     let home = Home::new();
     for args in [
