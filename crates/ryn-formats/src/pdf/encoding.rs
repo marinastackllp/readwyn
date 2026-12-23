@@ -1,5 +1,6 @@
 use crate::meta::decode_cp1252;
 use ryn_parse::entities;
+use skrifa::raw::ps::agl;
 
 pub fn decode_text_string(bytes: &[u8]) -> String {
     let utf16 = |rest: &[u8], big_endian: bool| -> String {
@@ -238,7 +239,7 @@ fn glyph_name_text(name: &str) -> Option<&'static str> {
         "section" => "§",
         "paragraph" => "¶",
         "copyright" => "©",
-        "registered" => "®",
+        "registered" | "registersans" | "registerserif" => "®",
         "trademark" => "\u{2122}",
         "degree" => "°",
         "plusminus" => "±",
@@ -273,10 +274,10 @@ fn glyph_name_text(name: &str) -> Option<&'static str> {
         "yen" => "¥",
         "quotesingle" => "'",
         "visiblespace" => "\u{2423}",
-        "nbspace" | "space" => " ",
+        "nbspace" | "nonbreakingspace" | "space" => " ",
         "sfthyphen" | "softhyphen" => "\u{AD}",
         "hyphen" | "minus" => "-",
-        "afii10017" => "А",
+        "threequartersemdash" => "\u{2014}",
         _ => return None,
     })
 }
@@ -369,6 +370,47 @@ const GREEK: [(&str, char); 49] = [
     ("psi", 'ψ'),
     ("omega", 'ω'),
 ];
+
+// Not UI text: the names of glyphs of PDF fonts, data of the file format.
+const STYLED_FORMS: [(&str, &str); 11] = [
+    ("oldstyle", ""),
+    ("small", ""),
+    ("superior", ""),
+    ("inferior", ""),
+    ("fitted", ""),
+    ("sans", ""),
+    ("serif", ""),
+    ("upperleftthai", "thai"),
+    ("lowleftthai", "thai"),
+    ("lowrightthai", "thai"),
+    ("leftthai", "thai"),
+];
+
+fn listed_text(name: &str) -> Option<String> {
+    // The list has the cedilla of old encodings here. Romanian text has a comma below.
+    if name.eq_ignore_ascii_case("tcommaaccent") {
+        return None;
+    }
+    // `skrifa` also gives the dingbats `a1` to `a206`, but many fonts number their letters so.
+    if name
+        .strip_prefix('a')
+        .is_some_and(|number| number.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let text: String = agl::name_to_chars(name).collect();
+    if text.is_empty() || text.contains(char::is_control) {
+        return None;
+    }
+    // The Adobe list gives a styled form a private character, which other fonts do not have.
+    if name != "apple" && text.contains(|c| ('\u{E000}'..='\u{F8FF}').contains(&c)) {
+        return STYLED_FORMS.iter().find_map(|(suffix, plain)| {
+            let base = name.strip_suffix(suffix)?;
+            glyph_text(format!("{base}{plain}").as_bytes())
+        });
+    }
+    Some(text)
+}
 
 pub fn glyph_text(name: &[u8]) -> Option<String> {
     let name = std::str::from_utf8(name).ok()?;
@@ -488,7 +530,7 @@ pub fn glyph_text(name: &[u8]) -> Option<String> {
             if let Some(c) = entities::named(base) {
                 return Some(c.to_string());
             }
-            return accented(base);
+            return listed_text(base).or_else(|| accented(base));
         }
     };
     Some(text.to_owned())

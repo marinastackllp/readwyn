@@ -51,3 +51,12 @@ fn maps_codes_through_the_font_program() {
     assert_eq!(MAC_NAMES[257], "dcroat");
     assert_eq!(MAC_NAMES[37], "B");
 }
+
+#[test]
+fn each_name_of_the_mac_order_gives_a_text() {
+    let nameless: Vec<&str> = MAC_NAMES
+        .into_iter()
+        .filter(|name| super::super::encoding::glyph_text(name.as_bytes()).is_none())
+        .collect();
+    assert_eq!(nameless, [".notdef", ".null", "nonmarkingreturn"]);
+}

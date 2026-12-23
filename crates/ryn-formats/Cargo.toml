@@ -26,7 +26,7 @@ image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "we
 png.workspace = true
 gif.workspace = true
 jpeg-decoder.workspace = true
-skrifa.workspace = true
+skrifa = { workspace = true, features = ["agl"] }
 symphonia.workspace = true
 
 [dev-dependencies]
