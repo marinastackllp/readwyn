@@ -1,5 +1,5 @@
 //! The libraries, the books, their details, their reading status, and the shelves through
-//! `readwyn-cli` (`docs/engine/cli.md`).
+//! `readwyn-cli`.
 
 mod common;
 

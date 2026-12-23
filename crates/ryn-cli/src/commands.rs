@@ -1,5 +1,5 @@
 //! The commands of `readwyn-cli`: their words, arguments, options, and help, and the context
-//! that a command runs in. `docs/engine/cli.md` and the manual page name each command
+//! that a command runs in. The help and the manual page name each command
 //! (`tests/program.rs`).
 
 use std::io::Write;

@@ -1,6 +1,6 @@
 //! Comics, the split of a book, the conversion of a library, audiobooks, dictionaries, the
 //! computers of Readwyn server, another computer, and the offline books through
-//! `readwyn-cli` (`docs/engine/cli.md`).
+//! `readwyn-cli`.
 
 mod common;
 

@@ -1,7 +1,7 @@
-//! The files of the user that the program reads or writes itself, in the App Sandbox
-//! (`docs/engine/cli.md`, "In the App Sandbox"). The program opens the folder that the user
-//! allowed in Settings › Libraries › Command line before it reads or writes a file in it. A
-//! file that the sandbox refuses gets a message that names its folder.
+//! The files of the user that the program reads or writes itself, in the App Sandbox.
+//! The program opens the folder that the user allowed in Settings › Libraries › Command line
+//! before it reads or writes a file in it. A file that the sandbox refuses gets a message that
+//! names its folder.
 
 use std::path::{Path, PathBuf};
 

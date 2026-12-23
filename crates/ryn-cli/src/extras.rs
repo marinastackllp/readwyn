@@ -6,8 +6,8 @@
 //!   `--timeout` limits the wait, and the work goes on after the command ends. The work is
 //!   no job of `jobs`: `audiobook ID` and `dictionaries` show its progress.
 //! - The audiobook uses the voice of the book, as "Create audiobook" does. The program has
-//!   no command for the voices: the settings of the app choose them (`docs/engine/cli.md`,
-//!   "Known limits").
+//!   no command for the voices: the settings of the app choose them
+//!   (`docs/information/server.md`, "Add or change a command").
 
 use ryn_api::{ApiError, AudiobookState, DictionaryInfo, DictionaryState, SplitPart, SplitRequest};
 use serde_json::{Value, json};

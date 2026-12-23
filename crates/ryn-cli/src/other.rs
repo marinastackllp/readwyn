@@ -157,7 +157,7 @@ pub(crate) fn calibre_scan(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let scan = api.scan_calibre(calibre_source(ctx)?)?;
     // A match with the books of the library: the import of a library with books skips
-    // them (`docs/library/health.md`, "Match strengths").
+    // them.
     let matches = if scan.list.is_empty() {
         Vec::new()
     } else {

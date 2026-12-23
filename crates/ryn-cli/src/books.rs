@@ -228,7 +228,7 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let action = ctx.value("--if-matched").map(add_action).transpose()?;
     let files: Vec<PathBuf> = ctx.args_from(0).iter().map(|f| absolute(f)).collect();
     // In the App Sandbox, a file in a folder that the user did not allow fails with a
-    // message that names the folder (`docs/engine/cli.md`, "In the App Sandbox").
+    // message that names the folder.
     let (files, refused) = crate::user_files::readable(files);
     let mut report = if files.is_empty() {
         AddReport::default()

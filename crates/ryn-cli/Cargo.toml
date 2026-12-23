@@ -6,8 +6,8 @@ publish.workspace = true
 license.workspace = true
 
 # The program `readwyn` of `ryn-app` runs this crate when it starts as `readwyn-cli` or with
-# `--cli` (`docs/engine/cli.md`, "The program"). The crate has no binary of its own: a second program
-# with the business logic would add the size of `ryn-core` to the app.
+# `--cli`. The crate has no binary of its own: a second program with the business logic would
+# add the size of `ryn-core` to the app.
 [dependencies]
 # The knob `READWYN_HOST_IDLE` of the command host.
 ryn-knobs.workspace = true

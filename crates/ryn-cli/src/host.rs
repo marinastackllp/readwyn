@@ -1,6 +1,5 @@
 //! The command host: the process `readwyn --cli-host` that holds the libraries for the
-//! commands while no app and no background server runs (`docs/engine/cli.md`, "The command
-//! host").
+//! commands while no app and no background server runs.
 //!
 //! A command never holds the libraries itself. It connects to the process that holds them
 //! ([`Finder`]): the app, the background server, or the command host. If no process holds
@@ -10,8 +9,7 @@
 //! The command host serves the Unix socket only ([`Server::for_command_host`]). It stops
 //! after [`IDLE`] without a connection, a call, or a running job, when the app or the
 //! background server asks for the libraries, and on `readwyn-cli host stop`. Before it gives
-//! up the libraries, it drains ([`Server::drain`]) and hands its running jobs over
-//! (`docs/engine/server.md`, "Which process holds the libraries").
+//! up the libraries, it drains ([`Server::drain`]) and hands its running jobs over.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

@@ -1,5 +1,5 @@
 //! The help, the usage errors, the form of the output, and the commands of the jobs, the
-//! stats, the devices, and the state of `readwyn-cli` (`docs/engine/cli.md`).
+//! stats, the devices, and the state of `readwyn-cli`.
 
 mod common;
 
