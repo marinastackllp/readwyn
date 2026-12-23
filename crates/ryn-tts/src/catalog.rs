@@ -1295,13 +1295,16 @@ pub fn voice(id: &str) -> Option<&'static VoiceSpec> {
     VOICES.iter().find(|v| v.id == id)
 }
 
-/// The primary language of a BCP 47 tag, in lower case: "en" for "en-GB" or "EN_us".
+/// The primary language of a tag or a code of a book, in lower case and with two letters if
+/// it has such a code: "en" for "en-GB", "EN_us", or "eng".
 pub fn primary(tag: &str) -> String {
-    tag.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+    ryn_api::language_code::two_letter_of(tag).unwrap_or_else(|| {
+        tag.trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    })
 }
 
 /// The voices of `language` (a BCP 47 tag; only its primary language counts), Natural

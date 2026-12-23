@@ -1004,6 +1004,25 @@ fn a_passage_of_another_language_is_a_sentence_of_its_own() {
 }
 
 #[test]
+fn a_language_code_of_three_letters_names_its_language() {
+    for code in ["fra", "fre", "FRA", "fra-FR"] {
+        let mut ch = chapter(vec![block(
+            BlockRole::Paragraph,
+            vec![run("Hij zeide: ", 0), run_in("mais non!", 11, code)],
+        )]);
+        ch.lang = Some("dut".to_owned());
+        let sentences = chapter_sentences(&ch);
+        assert_eq!(langs(&sentences), [None, Some("fr")], "{code}");
+    }
+    let mut ch = chapter(vec![block(
+        BlockRole::Paragraph,
+        vec![run("It was ", 0), run_in("late", 7, "en"), run(".", 11)],
+    )]);
+    ch.lang = Some("eng".to_owned());
+    assert_eq!(texts(&chapter_sentences(&ch)), ["It was late."]);
+}
+
+#[test]
 fn a_quote_mark_goes_with_its_passage_and_the_language_of_the_chapter_is_no_passage() {
     // Eline Vere, Project Gutenberg #19563: the quote of a dialogue in French.
     let mut ch = chapter(vec![block(

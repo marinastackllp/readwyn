@@ -167,13 +167,6 @@ fn chapter_of(request: &ListenRequest) -> u32 {
         .unwrap_or(0) as u32
 }
 
-/// The two-letter primary tag of a language of a book: "en" for "eng" or "en-GB".
-pub(crate) fn primary_language(language: &str) -> String {
-    let first = language.split(['-', '_']).next().unwrap_or(language);
-    let code = ryn_api::language_code::two_letter_of(first).unwrap_or_else(|| first.to_owned());
-    code.to_ascii_lowercase()
-}
-
 fn quality(q: Quality) -> VoiceQuality {
     match q {
         Quality::Natural => VoiceQuality::Natural,
@@ -390,7 +383,7 @@ impl Listening {
     }
 
     fn ready_specs(&self, host: &dyn Host, language: &str) -> Vec<&'static VoiceSpec> {
-        catalog::voices_for(&primary_language(language))
+        catalog::voices_for(language)
             .into_iter()
             .filter(|v| catalog::pack(v.pack).is_some_and(|p| self.pack_ready(host, p)))
             .collect()
@@ -419,7 +412,7 @@ impl Listening {
         language: &str,
         book: Option<&BookVoice>,
     ) -> Option<&'static VoiceSpec> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         let ready = |id: &str| {
             catalog::voice(id).filter(|v| {
                 catalog::primary(v.tag) == lang
@@ -442,7 +435,7 @@ impl Listening {
     /// The download to offer for `language` when none of its voices is ready: its
     /// Natural download, else its first one.
     fn offer(&self, host: &dyn Host, language: &str) -> Option<VoicePack> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         let packs: Vec<&Pack> = catalog::packs()
             .iter()
             .filter(|p| p.languages.contains(&lang.as_str()))
@@ -458,7 +451,7 @@ impl Listening {
         let settings = config::Settings::load(host.paths());
         let mut langs: Vec<String> = Vec::new();
         for language in languages.iter().chain(settings.speak_languages.iter()) {
-            let lang = primary_language(language);
+            let lang = catalog::primary(language);
             if !lang.is_empty() && !langs.contains(&lang) {
                 langs.push(lang);
             }
@@ -533,7 +526,7 @@ impl Listening {
     }
 
     pub fn add_language_to_speak(&self, host: &dyn Host, language: &str) -> ApiResult<()> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         if lang.is_empty() {
             return Err(ApiError::invalid(text!("core-voice-language-needed")));
         }
@@ -551,7 +544,7 @@ impl Listening {
         language: &str,
         voice: Option<&str>,
     ) -> ApiResult<()> {
-        let lang = primary_language(language);
+        let lang = catalog::primary(language);
         if let Some(id) = voice {
             let spec = catalog::voice(id).ok_or_else(|| not_found(id))?;
             if catalog::primary(spec.tag) != lang {
@@ -682,7 +675,7 @@ impl Listening {
         host: &dyn Host,
         language: &str,
     ) -> HashMap<String, narrator::OtherVoice> {
-        let own = primary_language(language);
+        let own = catalog::primary(language);
         let mut languages: Vec<String> = catalog::voices()
             .iter()
             .filter(|v| catalog::pack(v.pack).is_some_and(|p| self.pack_ready(host, p)))
@@ -806,7 +799,7 @@ impl Listening {
             return Ok(ListenStart::Narration);
         }
         let Some(spec) = self.listening_voice(host, &language, book_voice.as_ref()) else {
-            let lang = primary_language(&language);
+            let lang = catalog::primary(&language);
             return Ok(ListenStart::NoVoice {
                 offer: self.offer(host, &lang),
                 language: lang,
@@ -1232,7 +1225,7 @@ impl Listening {
             };
         }
         let language = language.unwrap_or(ryn_api::voice::DEFAULT_LANGUAGE_TAG);
-        let voices = catalog::voices_for(&primary_language(language))
+        let voices = catalog::voices_for(language)
             .into_iter()
             .map(|v| self.option(host, v))
             .filter(|v| v.ready)
