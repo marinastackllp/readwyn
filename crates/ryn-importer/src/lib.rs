@@ -73,6 +73,14 @@ impl ImportError {
     }
 }
 
+fn skippable(error: impl Into<ImportError>) -> Result<(), ImportError> {
+    let error = error.into();
+    match error {
+        ImportError::Database(_) if error.fault().is_none() => Ok(()),
+        _ => Err(error),
+    }
+}
+
 impl From<DeviceError> for ImportError {
     fn from(error: DeviceError) -> ImportError {
         match error {
@@ -458,7 +466,7 @@ struct ReadRule {
 }
 
 impl ReadRule {
-    fn of(conn: &Connection) -> rusqlite::Result<ReadRule> {
+    fn of(conn: &Connection) -> Result<ReadRule, ImportError> {
         let mut tables = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
         let names: Vec<String> = tables
             .query_map([], |row| {
@@ -484,7 +492,8 @@ impl ReadRule {
                         generated.insert((table.clone(), column));
                     }
                 }
-                Err(_) => {
+                Err(error) => {
+                    skippable(error)?;
                     unchecked.insert(table);
                 }
             }
@@ -589,11 +598,12 @@ fn custom_columns(
         return Ok(Vec::new());
     }
     match read_columns(conn, budget) {
-        Err(ImportError::Database(_)) => {
+        Err(error) => {
+            skippable(error)?;
             warnings.push(text!("importer-table-skipped", table = "custom_columns"));
             Ok(Vec::new())
         }
-        other => other,
+        columns => columns,
     }
 }
 
@@ -657,11 +667,13 @@ fn custom_values(
                         .push((column.clone(), value));
                 }
             }
-            Err(ImportError::Database(_)) => warnings.push(text!(
-                "importer-column-skipped",
-                column = clean_value(&column.label).unwrap_or_default()
-            )),
-            Err(other) => return Err(other),
+            Err(error) => {
+                skippable(error)?;
+                warnings.push(text!(
+                    "importer-column-skipped",
+                    column = clean_value(&column.label).unwrap_or_default()
+                ));
+            }
         }
     }
     Ok(values)
@@ -972,19 +984,24 @@ struct Found<T> {
 /// which has no index.
 /// `None` also if a column name is not UTF-8: `rusqlite` panics on such a name before it calls the
 /// authorizer.
-fn rowid_name(conn: &Connection, table: &str) -> Option<&'static str> {
-    let mut stmt = conn
+fn rowid_name(conn: &Connection, table: &str) -> Result<Option<&'static str>, ImportError> {
+    let columns: rusqlite::Result<Vec<String>> = conn
         .prepare("SELECT name FROM pragma_table_info(?1)")
-        .ok()?;
-    let columns: Vec<String> = stmt
-        .query_map([table], |r| r.get::<_, String>(0))
-        .ok()?
-        .map(|name| name.map(|name| name.to_ascii_lowercase()))
-        .collect::<rusqlite::Result<_>>()
-        .ok()?;
-    ["rowid", "_rowid_", "oid"]
+        .and_then(|mut stmt| {
+            stmt.query_map([table], |r| r.get::<_, String>(0))?
+                .map(|name| name.map(|name| name.to_ascii_lowercase()))
+                .collect()
+        });
+    let columns = match columns {
+        Ok(columns) => columns,
+        Err(error) => {
+            skippable(error)?;
+            return Ok(None);
+        }
+    };
+    Ok(["rowid", "_rowid_", "oid"]
         .into_iter()
-        .find(|name| !columns.iter().any(|column| column == name))
+        .find(|name| !columns.iter().any(|column| column == name)))
 }
 
 struct Scan<'a> {
@@ -1012,7 +1029,7 @@ impl<'a> Scan<'a> {
     }
 
     fn links(mut self) -> Result<Links, ImportError> {
-        let comment_key = rowid_name(self.conn, "comments");
+        let comment_key = rowid_name(self.conn, "comments")?;
         let comments = match comment_key {
             Some(key) => self.pass(
                 "comments",
@@ -1090,12 +1107,13 @@ impl<'a> Scan<'a> {
         distinct: bool,
     ) -> Result<Lists<T>, ImportError> {
         match self.rows(sql, read, distinct) {
-            Err(ImportError::Database(_)) => {
+            Err(error) => {
+                skippable(error)?;
                 self.warnings
                     .push(text!("importer-table-skipped", table = table));
                 Ok(HashMap::new())
             }
-            other => other,
+            lists => lists,
         }
     }
 
@@ -1185,6 +1203,15 @@ impl CalibreLibrary {
             return Err(ImportError::NotALibrary(source.to_owned()));
         };
         let (conn, left_out) = open_read_only(&db)?;
+        CalibreLibrary::read(source, root, conn, &left_out)
+    }
+
+    fn read(
+        source: &Path,
+        root: PathBuf,
+        conn: ReadConnection,
+        left_out: &LeftOut,
+    ) -> Result<CalibreLibrary, ImportError> {
         // Not UI text: an argument of `ImportError::TooLarge`, an error for developers.
         let mut budget = MemoryBudget::new(MAX_SCAN_BYTES, "the books");
         let mut warnings = Vec::new();
@@ -1198,12 +1225,13 @@ impl CalibreLibrary {
         // authorizer finds it only at a prepare.
         if let Some(key) = links.comment_key
             && !links.comment_row_keys.is_empty()
-            && conn.prepare_cached(&description_sql(key)).is_err()
+            && let Err(error) = conn.prepare_cached(&description_sql(key))
         {
+            skippable(error)?;
             warnings.push(text!("importer-table-skipped", table = "comments"));
             links.comment_row_keys.clear();
         }
-        warnings.extend(left_out_warnings(&left_out));
+        warnings.extend(left_out_warnings(left_out));
         let mut books = Vec::with_capacity(rows.len());
         let mut found = HashSet::new();
         let found_cost = |path: &Path| std::mem::size_of::<PathBuf>() + path.as_os_str().len();
@@ -1237,6 +1265,12 @@ impl CalibreLibrary {
                 found.insert(cover);
             }
             books.push(scanned);
+        }
+        if !matches!(
+            library_file(&root, &source.join("metadata.db")),
+            LibraryFile::File { .. }
+        ) {
+            return Err(ImportError::Fault(gone(&root, source)));
         }
         Ok(CalibreLibrary {
             source: source.to_owned(),
@@ -1963,6 +1997,10 @@ mod values_over_a_record_tests;
 #[cfg(test)]
 #[path = "lib_library_in_use_tests.rs"]
 mod library_in_use_tests;
+
+#[cfg(test)]
+#[path = "lib_faults_during_the_scan_tests.rs"]
+mod faults_during_the_scan_tests;
 
 #[cfg(test)]
 #[path = "lib_bare_bracket_tests.rs"]
