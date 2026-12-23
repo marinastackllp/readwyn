@@ -726,7 +726,7 @@ impl KoboDevice {
 
     pub fn books_being_added(&self) -> Result<Vec<String>, KoboError> {
         let mut keys: Vec<String> = self
-            .list_books()?
+            .list_books_checked()?
             .iter()
             .filter(|b| !b.in_database)
             .map(ryn_device::DeviceBook::key)
@@ -1673,3 +1673,7 @@ fn copy_backup(folder: &Path, files: &[(PathBuf, PathBuf)]) -> Result<(), KoboEr
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "write_folder_read_faults_tests.rs"]
+mod folder_read_faults_tests;

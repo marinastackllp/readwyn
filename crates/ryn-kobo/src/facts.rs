@@ -79,19 +79,16 @@ impl KoboDevice {
         if !file.is_file() {
             return Ok(false);
         }
-        let books = self.list_books()?;
         let fat = ryn_device::files::fat_form(key);
-        let in_database = books
+        let in_database = self
+            .read_books()?
             .iter()
-            .any(|b| b.in_database && ryn_device::files::fat_form(&b.key()) == fat);
-        if in_database && books.iter().any(|b| !b.in_database) {
-            let mut adding: Vec<String> = books
-                .iter()
-                .filter(|b| !b.in_database)
-                .map(ryn_device::DeviceBook::key)
-                .collect();
-            adding.sort();
-            return Err(crate::write::still_adding(&adding, false));
+            .any(|b| ryn_device::files::fat_form(&b.key()) == fat);
+        if in_database {
+            let adding = self.books_being_added()?;
+            if !adding.is_empty() {
+                return Err(crate::write::still_adding(&adding, false));
+            }
         }
         let _write = begin_write(&self.mount);
         ryn_api::fs_temp::remove(&file).map_err(io_error(&file))?;

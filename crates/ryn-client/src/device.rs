@@ -409,7 +409,10 @@ impl DeviceCopy {
                 .any(|relative| ryn_kobo::is_book_file(relative))
         };
         if leaves_out_books(&copy) || copy.card.as_deref().is_some_and(leaves_out_books) {
-            let books = match device.as_ref().map(ryn_kobo::KoboDevice::list_books) {
+            let books = match device
+                .as_ref()
+                .map(ryn_kobo::KoboDevice::list_books_checked)
+            {
                 Some(Ok(books)) => Some(books),
                 Some(Err(error)) => match error.fault() {
                     Some(fault) => return Err(device_fault_error(mount, fault)),

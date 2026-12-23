@@ -108,22 +108,15 @@ impl AndroidTolino {
     }
 
     pub fn book_paths(&self) -> Vec<String> {
-        let searched = |folder: &str| {
-            let top = folder.split('/').next().unwrap_or(folder);
-            SEARCHED.iter().any(|s| s.eq_ignore_ascii_case(top))
-                && !folder
-                    .split('/')
-                    .any(|part| part.starts_with('.') || part.starts_with('$'))
-        };
-        crate::files::files_below(&self.mount, &searched)
-            .into_iter()
-            .filter(|path| {
-                let name = path.rsplit('/').next().unwrap_or(path);
-                !name.starts_with('.')
-                    && !path.eq_ignore_ascii_case(notes::NOTES)
-                    && is_book_name(name)
-            })
-            .collect()
+        let mut files = crate::files::files_below(&self.mount, &is_searched);
+        files.retain(|path| is_listed(path));
+        files
+    }
+
+    pub fn book_paths_checked(&self) -> Result<Vec<String>, DeviceError> {
+        let mut files = crate::files::files_below_checked(&self.mount, &is_searched)?;
+        files.retain(|path| is_listed(path));
+        Ok(files)
     }
 
     /// A read that fails is an error, so that a sync does not take the entries as gone.
@@ -193,6 +186,19 @@ impl AndroidTolino {
         ryn_api::fs_temp::remove(&file).map_err(crate::io_error(&file))?;
         Ok(true)
     }
+}
+
+fn is_searched(folder: &str) -> bool {
+    let top = folder.split('/').next().unwrap_or(folder);
+    SEARCHED.iter().any(|s| s.eq_ignore_ascii_case(top))
+        && !folder
+            .split('/')
+            .any(|part| part.starts_with('.') || part.starts_with('$'))
+}
+
+fn is_listed(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    !name.starts_with('.') && !path.eq_ignore_ascii_case(notes::NOTES) && is_book_name(name)
 }
 
 pub fn is_book_name(name: &str) -> bool {

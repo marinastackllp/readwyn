@@ -59,10 +59,13 @@ pub(crate) fn unavailable(tolino: &AndroidTolino) -> Vec<UnavailableFeature> {
 }
 
 /// A book without its author would match a library book of the same title by another author.
-pub(crate) fn list_books(tolino: &AndroidTolino, calibre: &[CalibreEntry]) -> Vec<DeviceBook> {
+pub(crate) fn list_books(
+    tolino: &AndroidTolino,
+    paths: Vec<String>,
+    calibre: &[CalibreEntry],
+) -> Vec<DeviceBook> {
     let calibre = CalibreIndex::new(calibre);
-    tolino
-        .book_paths()
+    paths
         .into_iter()
         .map(|path| {
             let entry = calibre.get(false, &path);
@@ -117,7 +120,8 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     let calibre = ryn_device::calibre::read_calibre_list_checked(&tolino.mount, false)
         .map_err(device_error)?;
     let mut found = tolino.notes_checked().map_err(device_error)?;
-    let books = list_books(tolino, &calibre);
+    let paths = tolino.book_paths_checked().map_err(device_error)?;
+    let books = list_books(tolino, paths, &calibre);
     let names: Vec<(String, Vec<String>)> = books
         .iter()
         .map(|book| {
@@ -150,3 +154,7 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
         shared: by_book.shared,
     })
 }
+
+#[cfg(test)]
+#[path = "tolino_folder_read_faults_tests.rs"]
+mod folder_read_faults_tests;

@@ -236,7 +236,11 @@ impl Ereader {
         match self {
             Ereader::Kobo(d) => d.list_books().map_err(device_error),
             Ereader::Kindle(d) => d.list_books_checked().map_err(device_error),
-            Ereader::Tolino(d) => Ok(crate::tolino::list_books(d, &self.calibre_books())),
+            Ereader::Tolino(d) => Ok(crate::tolino::list_books(
+                d,
+                d.book_paths(),
+                &self.calibre_books(),
+            )),
         }
     }
 

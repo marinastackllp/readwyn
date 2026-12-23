@@ -281,22 +281,18 @@ pub struct SentFiles {
     new: HashSet<String>,
     finder: FileFinder,
     listed: Option<Listed>,
+    without_row: Option<Vec<String>>,
 }
 
 #[derive(Debug)]
 struct Listed {
     rows: HashMap<String, Vec<String>>,
-    without_row: Vec<String>,
     stopped: HashSet<String>,
 }
 
 impl SentFiles {
     fn wrote(&mut self, relative: &str) {
         self.new.insert(fat_form(relative));
-    }
-
-    fn holds(&self, key: &str) -> bool {
-        self.new.contains(&fat_form(key))
     }
 
     /// The Kobo keeps two names apart that differ only in their Unicode form. A row in another form
@@ -309,19 +305,13 @@ impl SentFiles {
     ) -> Result<Option<String>, KoboError> {
         if self.listed.is_none() {
             let mut rows: HashMap<String, Vec<String>> = HashMap::new();
-            let mut without_row = Vec::new();
-            for book in device.list_books()? {
-                if book.in_database {
-                    rows.entry(fat_form(&book.key()))
-                        .or_default()
-                        .push(book.content_id);
-                } else {
-                    without_row.push(book.key());
-                }
+            for book in device.read_books()? {
+                rows.entry(fat_form(&book.key()))
+                    .or_default()
+                    .push(book.content_id);
             }
             self.listed = Some(Listed {
                 rows,
-                without_row,
                 stopped: device.stopped_sends()?,
             });
         }
@@ -364,21 +354,17 @@ impl SentFiles {
             .is_some_and(|listed| listed.stopped.contains(content_id))
     }
 
-    fn still_adding(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self
-            .listed
-            .as_ref()
-            .map(|listed| {
-                listed
-                    .without_row
-                    .iter()
-                    .filter(|key| !self.holds(key))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        keys.sort();
-        keys
+    fn still_adding(&mut self, device: &KoboDevice) -> Result<Vec<String>, KoboError> {
+        let without_row = match self.without_row.take() {
+            Some(keys) => keys,
+            None => device.books_being_added()?,
+        };
+        let without_row = self.without_row.insert(without_row);
+        Ok(without_row
+            .iter()
+            .filter(|key| !self.new.contains(&fat_form(key)))
+            .cloned()
+            .collect())
     }
 }
 
@@ -418,7 +404,7 @@ impl KoboDevice {
             return self.write_book_with(bytes, relative, &mut sent.finder);
         };
         self.check_layout()?;
-        let adding = sent.still_adding();
+        let adding = sent.still_adding(self)?;
         if !adding.is_empty() {
             return Err(crate::write::still_adding(&adding, false));
         }
