@@ -29,6 +29,7 @@ pub use ryn_http::NetFault;
 mod google;
 mod json;
 mod open_library;
+mod title;
 
 pub use google::GoogleBooksSource;
 pub use open_library::OpenLibrarySource;
