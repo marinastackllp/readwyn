@@ -165,3 +165,40 @@ fn a_comma_between_two_semicolons_belongs_to_the_name() {
         ["Smith J", "Jones K", "Lee A"]
     );
 }
+
+fn inline_image(resources: &str, space: &str) -> Result<PdfImage, FormatError> {
+    let content = format!("q 20 0 0 10 50 50 cm BI /W 2 /H 1 /BPC 8 /CS {space} ID abcdef EI Q");
+    let pdf = format!(
+        "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >> endobj\n\
+         3 0 obj << /Type /Page /Parent 2 0 R /Resources << /ColorSpace << {resources} >> >> \
+         /Contents 4 0 R >> endobj\n\
+         4 0 obj << /Length {} >>\nstream\n{content}\nendstream endobj\n\
+         5 0 obj << /N 3 /Length 1 >>\nstream\nx\nendstream endobj\n\
+         6 0 obj [/ICCBased 5 0 R] endobj\n\
+         trailer << /Root 1 0 R >>\n%%EOF\n",
+        content.len()
+    );
+    let document = PdfDocument::load(pdf.as_bytes()).unwrap();
+    let pages = document.pages(1);
+    document.image(&pages[0], &pages[0].content.images[0].source)
+}
+
+#[test]
+fn an_inline_image_finds_its_colour_space_in_the_resources_of_the_page() {
+    let rgb = PdfImage::Pixels {
+        width: 2,
+        height: 1,
+        channels: 3,
+        data: b"abcdef".to_vec(),
+    };
+    for resources in ["/Cs1 [/ICCBased 5 0 R]", "/Cs1 6 0 R", "/Cs1 /DeviceRGB"] {
+        assert_eq!(inline_image(resources, "/Cs1").unwrap(), rgb, "{resources}");
+    }
+    assert_eq!(inline_image("/RGB /DeviceGray", "/RGB").unwrap(), rgb);
+}
+
+#[test]
+fn an_inline_image_of_an_unknown_colour_space_does_not_show_wrong_pixels() {
+    assert!(inline_image("/Cs1 6 0 R", "/Cs2").is_err());
+}

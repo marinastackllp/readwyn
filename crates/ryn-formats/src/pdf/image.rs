@@ -198,6 +198,25 @@ impl ColorSpace {
     }
 }
 
+const UNKNOWN_SPACE: ColorSpace = ColorSpace::Other(0, None);
+
+fn named_space(name: &[u8]) -> Option<ColorSpace> {
+    match name {
+        b"DeviceGray" | b"G" | b"CalGray" => Some(ColorSpace::Gray),
+        b"DeviceRGB" | b"RGB" | b"CalRGB" => Some(ColorSpace::Rgb),
+        b"DeviceCMYK" | b"CMYK" => Some(ColorSpace::Cmyk),
+        _ => None,
+    }
+}
+
+pub(super) fn resource_space_name(image: &Dict) -> Option<&[u8]> {
+    let name = image
+        .get(b"ColorSpace")
+        .or_else(|| image.get(b"CS"))?
+        .as_name()?;
+    named_space(name).is_none().then_some(name)
+}
+
 fn color_space(
     doc: &Document,
     object: Option<&Object>,
@@ -210,14 +229,8 @@ fn color_space(
     if depth > 8 {
         return ColorSpace::Gray;
     }
-    let named = |name: &[u8]| match name {
-        b"DeviceGray" | b"G" | b"CalGray" => Some(ColorSpace::Gray),
-        b"DeviceRGB" | b"RGB" | b"CalRGB" => Some(ColorSpace::Rgb),
-        b"DeviceCMYK" | b"CMYK" => Some(ColorSpace::Cmyk),
-        _ => None,
-    };
     match object {
-        Object::Name(name) => named(name).unwrap_or(ColorSpace::Gray),
+        Object::Name(name) => named_space(name).unwrap_or(UNKNOWN_SPACE),
         Object::Array(items) => {
             let family = items
                 .first()
@@ -267,7 +280,7 @@ fn color_space(
                         Some(Box::new(color_space(doc, items.get(2), depth + 1, spent))),
                     )
                 }
-                Some(name) => named(name).unwrap_or(ColorSpace::Gray),
+                Some(name) => named_space(name).unwrap_or(UNKNOWN_SPACE),
                 None => ColorSpace::Gray,
             }
         }
@@ -522,7 +535,7 @@ impl Document {
         if !space.is_valid() {
             return Err(FormatError::Unsupported(
                 // Not UI text: an error of the reader of the file format, for developers.
-                "an image colour space without components or with more than 32".into(),
+                "an unknown image colour space, or one with more than 32 components".into(),
             ));
         }
         let components = space.components();
