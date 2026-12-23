@@ -5,7 +5,8 @@
 mod support;
 
 use ryn_api::calls::*;
-use ryn_api::health::BookMerge;
+use ryn_api::health::{AddAction, AddChoice, BookMerge};
+use ryn_api::reading_place::share_at;
 use ryn_api::{BookId, Format, LibraryId, ReadingPosition};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
@@ -31,16 +32,71 @@ fn prose(seed: u64, count: usize) -> Vec<String> {
 
 fn spec(title: &str, author: &str, seed: u64) -> BookSpec {
     let mut spec = BookSpec::new(title, author);
-    let body = prose(seed, 6_000);
-    spec.chapters = body.chunks(10).map(<[String]>::to_vec).collect();
+    spec.chapters = cut(&prose(seed, 6_000), 10);
     spec
+}
+
+/// The chapters of `body` with `size` paragraphs each: `text/chapter1.xhtml` and so on.
+fn cut(body: &[String], size: usize) -> Vec<Vec<String>> {
+    body.chunks(size).map(<[String]>::to_vec).collect()
+}
+
+/// Reads `book` up to `offset` of chapter `chapter`, and closes it.
+fn read_to(
+    env: &Env,
+    lib: &LibraryId,
+    book: BookId,
+    chapter: usize,
+    offset: u32,
+) -> ReadingPosition {
+    let reader = env.core.open_reader(lib, book).unwrap();
+    let place = ReadingPosition {
+        chapter: reader.chapters[chapter].clone(),
+        offset,
+    };
+    env.core.set_reading_position(lib, book, &place).unwrap();
+    env.core.close_reader(lib, book).unwrap();
+    place
+}
+
+/// "Combine": keeps `keep`, with the EPUB of `epub_of` if it is another book.
+fn merge(env: &Env, lib: &LibraryId, keep: BookId, other: BookId, epub_of: BookId) {
+    env.core
+        .merge_duplicates(
+            lib,
+            &BookMerge {
+                keep,
+                others: vec![other],
+                files: vec![(Format::Epub, epub_of)],
+            },
+        )
+        .unwrap();
+}
+
+/// The place where the reader opens `book`, and its share of the text in percent.
+fn opened(env: &Env, lib: &LibraryId, book: BookId) -> (Option<ReadingPosition>, f32) {
+    let reader = env.core.open_reader(lib, book).unwrap();
+    env.core.close_reader(lib, book).unwrap();
+    let percent = reader.position.as_ref().map_or(0.0, |place| {
+        let chapter = reader.chapter_index(&place.chapter).unwrap() as u32;
+        share_at(&reader.chapter_lengths, chapter, place.offset) * 100.0
+    });
+    (reader.position, percent)
 }
 
 fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
     let path = env.file(name, &books::epub(spec));
-    let report = env.core.add_books(lib, &[path]).unwrap();
-    assert!(report.review.is_empty(), "{report:?}");
-    report.added[0]
+    let report = env
+        .core
+        .add_books(lib, std::slice::from_ref(&path))
+        .unwrap();
+    if report.review.is_empty() {
+        return report.added[0];
+    }
+    // A second copy of one text: the user adds it as a book of its own.
+    let action = AddAction::NewBook;
+    let choice = AddChoice { path, action };
+    env.core.add_reviewed(lib, &[choice]).unwrap().added[0]
 }
 
 #[test]
@@ -99,4 +155,123 @@ fn a_merge_keeps_the_reading_place_of_the_removed_book() {
          `reading_position_set`, so the kept book opens at its start and compaction \
          deletes the place for good"
     );
+}
+
+/// The user read the other copy, and later only looked at the first page of the kept copy.
+#[test]
+fn a_look_at_the_first_page_of_the_kept_book_is_no_reading_place() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let kept = added(&env, &lib, "a.epub", &spec("Persuasion", "Jane Austen", 11));
+    let other = added(
+        &env,
+        &lib,
+        "b.epub",
+        &spec("Persuasion (1818)", "Anne Elliot", 12),
+    );
+    let place = read_to(&env, &lib, other, 3, 500);
+    read_to(&env, &lib, kept, 0, 0);
+
+    merge(&env, &lib, kept, other, other);
+
+    assert_eq!(opened(&env, &lib, kept).0, Some(place));
+}
+
+/// As above, but the kept book keeps its own file, where the place of the other copy is
+/// not: the book opens at the progress that it got.
+#[test]
+fn a_look_at_the_first_page_does_not_hide_the_progress_of_the_other_copy() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let kept = added(&env, &lib, "a.epub", &spec("Persuasion", "Jane Austen", 11));
+    let other = added(
+        &env,
+        &lib,
+        "b.epub",
+        &spec("Persuasion (1818)", "Anne Elliot", 12),
+    );
+    read_to(&env, &lib, other, 3, 500);
+    read_to(&env, &lib, kept, 0, 0);
+
+    merge(&env, &lib, kept, other, kept);
+
+    let shown = env.core.book(&lib, kept).unwrap().row.percent_read.unwrap();
+    let (_, percent) = opened(&env, &lib, kept);
+    assert!(
+        (percent - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {percent} %"
+    );
+}
+
+/// Two editions of one text with the same chapter file names and other cuts: 10 chapters,
+/// and 40 chapters.
+fn two_cuts(env: &Env, lib: &LibraryId) -> (BookId, BookId) {
+    let body = prose(11, 8_000);
+    let mut long = BookSpec::new("Persuasion", "Jane Austen");
+    long.chapters = cut(&body, 8);
+    let mut short = BookSpec::new("Persuasion (1818)", "Anne Elliot");
+    short.chapters = cut(&body, 2);
+    let kept = added(env, lib, "a.epub", &long);
+    let other = added(env, lib, "b.epub", &short);
+    (kept, other)
+}
+
+/// The kept book was read to 90 % of 10 chapters, and gets the file of 40 chapters: the
+/// place of the file that goes is chapter 9 of 40 there.
+#[test]
+fn the_place_of_a_replaced_file_is_not_used_in_the_new_file() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    read_to(&env, &lib, kept, 8, 4_000);
+
+    merge(&env, &lib, kept, other, other);
+
+    let shown = env.core.book(&lib, kept).unwrap().row.percent_read.unwrap();
+    assert!(shown > 80.0, "setup: the kept book was read to {shown} %");
+    let (_, percent) = opened(&env, &lib, kept);
+    assert!(
+        (percent - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {percent} %"
+    );
+}
+
+/// As above, but the user read both copies: a place of the other copy that is not at the
+/// progress of the kept book does not move the kept book back.
+#[test]
+fn the_kept_book_stays_at_its_progress_in_the_file_of_a_copy_that_was_read_less() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    read_to(&env, &lib, kept, 8, 4_000);
+    read_to(&env, &lib, other, 4, 100);
+
+    merge(&env, &lib, kept, other, other);
+
+    let shown = env.core.book(&lib, kept).unwrap().row.percent_read.unwrap();
+    assert!(shown > 80.0, "the kept book keeps its progress: {shown} %");
+    let (_, percent) = opened(&env, &lib, kept);
+    assert!(
+        (percent - shown).abs() <= 1.0,
+        "the book shows {shown} % and opens at {percent} %"
+    );
+}
+
+/// The user read both copies to the same percent: the kept book opens at the exact place
+/// of the copy whose file it gets.
+#[test]
+fn the_kept_book_takes_the_place_of_the_copy_whose_file_it_gets_at_the_same_progress() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    let (kept, other) = two_cuts(&env, &lib);
+    // The same word of the text in both files: chapter 9 of 10 starts where chapter 33 of
+    // 40 starts.
+    let place = read_to(&env, &lib, other, 32, 200);
+    read_to(&env, &lib, kept, 8, 200);
+    let progress = |book| env.core.book(&lib, book).unwrap().row.percent_read;
+    assert_eq!(progress(kept), progress(other), "setup: one progress");
+
+    merge(&env, &lib, kept, other, other);
+
+    assert_eq!(opened(&env, &lib, kept).0, Some(place));
 }

@@ -1025,12 +1025,14 @@ impl Offline {
         books: &[BookId],
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
+        let now = ryn_api::Timestamp::now();
         let changes: Vec<Queued> = books
             .iter()
             .map(|&book| Queued::Status {
                 library: library.clone(),
                 book,
                 status,
+                at: Some(now),
             })
             .collect();
         self.push_all(&changes)?;

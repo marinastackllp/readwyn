@@ -470,6 +470,18 @@ impl dyn HealthHost + '_ {
         })
     }
 
+    /// The books of each duplicate group that has `book`, from every group of the count and
+    /// not only from the first [`MAX_GROUPS`] that the panel shows.
+    pub fn duplicate_groups_of(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<Vec<Vec<BookId>>> {
+        let counted = self.counted(library)?;
+        let groups = counted.groups.iter().map(|g| &g.books);
+        Ok(groups.filter(|g| g.contains(&book)).cloned().collect())
+    }
+
     pub fn merge_plan_of(
         &self,
         library: &LibraryId,
@@ -480,18 +492,30 @@ impl dyn HealthHost + '_ {
     }
 
     pub fn merge_books_of(&self, library: &LibraryId, merge: &BookMerge) -> ApiResult<()> {
-        let (hashes, new_language) = self.with_store(library, |store| {
-            let mut hashes = Vec::new();
-            for other in &merge.others {
-                hashes.extend(self.detail(store, *other)?.comic_hashes());
+        // The places of the bookmarks in the file of the kept book, from the step before. The
+        // next step asks again if the library changed since.
+        let mut carried = None;
+        let (hashes, new_language) = loop {
+            let step = self.with_store(library, |store| {
+                let events = match merge::events(self, store, merge, carried.as_ref())? {
+                    merge::Step::Append(events) => events,
+                    merge::Step::Find(carry) => return Ok(Err(carry)),
+                };
+                let mut hashes = Vec::new();
+                for other in &merge.others {
+                    hashes.extend(self.detail(store, *other)?.comic_hashes());
+                }
+                let new_language = events
+                    .iter()
+                    .any(|e| matches!(e, Event::LanguagesSet { .. }));
+                append(store, events)?;
+                Ok(Ok((hashes, new_language)))
+            })?;
+            match step {
+                Ok(done) => break done,
+                Err(carry) => carried = Some(carry.find()?),
             }
-            let events = merge::events(self, store, merge)?;
-            let new_language = events
-                .iter()
-                .any(|e| matches!(e, Event::LanguagesSet { .. }));
-            append(store, events)?;
-            Ok((hashes, new_language))
-        })?;
+        };
         // A comic whose archive did not move to the kept book drops its cache files.
         let kept = self.book(library, merge.keep)?;
         let keep_hashes = kept.comic_hashes();

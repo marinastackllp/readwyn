@@ -4,6 +4,8 @@
 //!
 //! The keyboard and a screen reader on the selection, its bar, and Escape.
 
+use std::time::Duration;
+
 use crate::common;
 
 use common::*;
@@ -881,4 +883,59 @@ fn undo_stands_after_a_note_and_a_mixed_field_of_names_is_as_high_as_a_text_fiel
         f(undo.right()) < f(was.right()) - 40.,
         "Undo at the end of the row: {undo:?} in {was:?}"
     );
+}
+
+/// The connection to the libraries of another computer with full access.
+fn admin_of(address: &str, state: LinkState) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: address.into(),
+        },
+        state,
+        level: Some(Level::Admin),
+        ..Connection::this_mac("Sid’s iMac")
+    }
+}
+
+/// The network goes for a moment while the sheet for many books is open. The books are the
+/// same when the server comes back: the sheet keeps the typed changes, and the selection
+/// stays. The books of another server are other books: there both go.
+#[test]
+fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(numbered_books(3));
+    fake.connection = admin_of("192.168.1.20:7313", LinkState::Connected);
+    let next = fake.next_connection.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    vcx.simulate_keystrokes(&shortcut("cmd-e"));
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| {
+        let form = v.many_form_mut().expect("the sheet is open");
+        form.set_mode(ryn_view::many::ManyField::Tags, ryn_view::many::Mode::Add);
+        form.tags.names.push("To sort".into());
+        v.many_changed(cx);
+    });
+    // Each check of the server (every 2 s) reads the connection.
+    let mut check = |address: &str, state: LinkState| {
+        *next.lock().unwrap() = Some(admin_of(address, state.clone()));
+        for _ in 0..4 {
+            vcx.executor().advance_clock(Duration::from_secs(1));
+            vcx.run_until_parked();
+        }
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.server.connection.state, state);
+            let typed = v.many_form().map(|form| form.tags.names.clone());
+            (typed, v.selection().len())
+        })
+    };
+    let kept = (Some(vec!["To sort".to_owned()]), 2);
+    assert_eq!(check("192.168.1.20:7313", LinkState::Unreachable), kept);
+    assert_eq!(check("192.168.1.20:7313", LinkState::Connected), kept);
+    assert_eq!(check("192.168.1.30:7313", LinkState::Connected), (None, 0));
 }

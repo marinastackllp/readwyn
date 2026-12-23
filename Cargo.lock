@@ -8234,6 +8234,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "windows 0.61.3",
+ "zbus",
 ]
 
 [[package]]

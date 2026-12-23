@@ -119,15 +119,11 @@ impl Core {
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
+            let now = store.now();
             let mut events = Vec::new();
             for book in unique(books) {
                 let state = ryn_host::store::reading_state(store, book)?;
-                events.extend(reading::app_status_events(
-                    book,
-                    &state,
-                    status,
-                    store.now(),
-                ));
+                events.extend(reading::app_status_events(book, &state, status, now));
             }
             ryn_host::store::append(store, events)
         })

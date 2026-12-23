@@ -49,6 +49,8 @@ impl LibraryWindow {
         if follow_up.other_server {
             // The books of another server are other books (`many/sheet.rs`).
             self.clear_many_books();
+        }
+        if follow_up.load_libraries {
             self.reload_libraries(cx);
         }
         shared::publish(Change::Connection(self.state.server.connection.clone()), cx);
@@ -168,9 +170,9 @@ impl LibraryWindow {
     /// the store of the library changed, also by another Mac), the window loads the
     /// libraries, the list, and the open book again. The reader and the edit sheet wait
     /// until they close.
-    pub(crate) fn watch_server(&self, cx: &mut Context<Self>) -> Task<()> {
+    pub(crate) fn watch_server(&self, window: &Window, cx: &mut Context<Self>) -> Task<()> {
         let backend = self.backend.clone();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let mut ticks: u32 = 0;
             loop {
                 cx.background_executor()
@@ -190,7 +192,7 @@ impl LibraryWindow {
                         ryn_view::server::actions::poll_server(backend.as_ref(), request)
                     })
                     .await;
-                let alive = this.update(cx, |view, cx| {
+                let alive = this.update_in(cx, |view, window, cx| {
                     view.open_urls(cx);
                     let open = view.reader.is_some() || view.comic.is_some() || view.edit.is_some();
                     let started = view.session.started;
@@ -212,7 +214,7 @@ impl LibraryWindow {
                         view.after_connection(connection, cx);
                     }
                     if let Some(show) = &follow_up.show {
-                        view.show_page(show, cx);
+                        view.show_page(show, window, cx);
                     }
                     if follow_up.redraw {
                         cx.notify();
@@ -225,16 +227,28 @@ impl LibraryWindow {
         })
     }
 
-    fn show_page(&mut self, show: &ryn_api::ShowRequest, cx: &mut Context<Self>) {
+    /// Opens the URLs of `show` and comes to the front: Settings if a URL opened it, else the
+    /// library window. The activation of the app is not enough: on Linux and Windows it does
+    /// nothing, and only the activation of a window raises that window.
+    fn show_page(
+        &mut self,
+        show: &ryn_api::ShowRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut urls = crate::OPEN_URLS.lock();
         urls.push(show.url.clone());
         urls.extend(show.more.iter().cloned());
         drop(urls);
-        self.open_urls(cx);
+        let settings_opened = self.open_urls(cx);
+        if !settings_opened {
+            window.activate_window();
+        }
         cx.activate(true);
     }
 
-    pub(crate) fn open_urls(&mut self, cx: &mut Context<Self>) {
+    /// Opens the URLs of [`crate::OPEN_URLS`]. Returns true if one of them opened Settings.
+    pub(crate) fn open_urls(&mut self, cx: &mut Context<Self>) -> bool {
         let mut urls: Vec<String> = std::mem::take(&mut *crate::OPEN_URLS.lock());
         let files = Self::take_file_urls(&mut urls);
         match self.state.queued_files(files) {
@@ -244,6 +258,7 @@ impl LibraryWindow {
                 crate::OPEN_URLS.lock().extend(waiting);
             }
         }
+        let mut settings_opened = false;
         for url in urls {
             let Some(link) = ryn_api::server::ServerLink::parse(&url) else {
                 continue;
@@ -251,6 +266,7 @@ impl LibraryWindow {
             let Some(handle) = settings::open(Some(Tab::Devices), cx) else {
                 continue;
             };
+            settings_opened = true;
             let _ = handle.update(cx, |view, _, cx| match link {
                 ryn_api::server::ServerLink::Pair => view.open_pairing(ryn_api::Level::Reading, cx),
                 // The user hid the menu bar icon: the tab shows where to show it again.
@@ -261,6 +277,7 @@ impl LibraryWindow {
                 ryn_api::server::ServerLink::Server => {}
             });
         }
+        settings_opened
     }
 
     /// Opens Settings at `tab` (⌘, and Settings in the sidebar open it at the tab that

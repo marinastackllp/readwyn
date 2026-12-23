@@ -146,6 +146,7 @@ Reading false {"call":"health_findings","library":"l","check":"small-cover"}
 Admin false {"call":"check_library_files","library":"l"}
 Admin false {"call":"set_not_duplicates","library":"l","books":[1]}
 Admin false {"call":"undo_not_duplicates","library":"l","books":[1]}
+Reading false {"call":"duplicate_groups","library":"l","book":1}
 Reading false {"call":"merge_plan","library":"l","keep":1,"others":[1]}
 Admin false {"call":"merge_duplicates","library":"l","merge":{"keep":1,"others":[2],"files":[]}}
 Admin false {"call":"ignore_finding","library":"l","book":1,"check":"small-cover","ignored":true}

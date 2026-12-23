@@ -412,7 +412,7 @@ impl LibraryWindow {
         view.watches._device_watch = view.watch_device(cx);
         view.watches._review_card_watch = view.watch_review_card(cx);
         view.watches._update_watch = view.watch_updates(cx);
-        view.watches._server_watch = view.watch_server(cx);
+        view.watches._server_watch = view.watch_server(window, cx);
         view.watches._jobs_watch = view.watch_jobs(cx);
         view.load_crash_report(cx);
         view.load_languages(cx);

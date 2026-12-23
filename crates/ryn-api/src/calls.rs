@@ -1415,6 +1415,14 @@ HealthCalls {
             library: by_ref LibraryId,
             books: list BookId,
         ) -> ApiResult<()> = Ok(());
+        /// The books of each duplicate group that has `book`, in the order of
+        /// [`health::LibraryHealth::duplicates`], also of a group past [`health::MAX_GROUPS`].
+        Reading lib DuplicateGroups
+        fn duplicate_groups(
+            &self,
+            library: by_ref LibraryId,
+            book: copy BookId,
+        ) -> ApiResult<Vec<Vec<BookId>>> = Ok(Vec::new());
         /// What a merge into `keep` does: the formats, and the data that the kept book gets.
         Reading lib MergePlan
         fn merge_plan(

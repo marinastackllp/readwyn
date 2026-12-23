@@ -14,8 +14,8 @@ use ryn_api::{CoverImage, CoverSource, SpineSource};
 use ryn_text::text;
 use ryn_view::edit::actions;
 use ryn_view::edit::{
-    AuthorChoice, AuthorPicked, EditBook, EditForm, EditTarget, Field, NewSpine, SectionItem,
-    identifier_label, identifier_spoken, language_choices,
+    AuthorChoice, AuthorPicked, EditBook, EditForm, Field, NewSpine, SectionItem, identifier_label,
+    identifier_spoken, language_choices,
 };
 
 use super::menus::{named_menu, voice_menu_width};
@@ -27,10 +27,14 @@ use crate::window::prelude::*;
 mod cover;
 #[path = "sheet_names.rs"]
 mod names;
+#[path = "sheet_open.rs"]
+mod open;
 #[path = "sheet_save.rs"]
 mod save;
 #[path = "sheet_spine.rs"]
 mod spine;
+#[path = "sheet_voice.rs"]
+mod voice;
 use names::{Leaving, Names};
 
 actions!(readwyn_edit, [EditDetails, ChooseCover, PasteCover]);
@@ -360,45 +364,19 @@ impl LibraryWindow {
         }
     }
 
-    pub fn open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // On the library, Cmd+E edits the selected books (`many/sheet.rs`).
-        match self.state.edit_target() {
-            Some(EditTarget::Many) => self.open_edit_many(cx),
-            Some(EditTarget::One(detail)) => self.open_edit_of(&detail, window, cx),
-            None => {}
-        }
-    }
-
-    /// ⌘E in the reader: the reader closes, and the page of its book shows with the sheet
-    /// open. The Voices dialog of the reader sends the reader to Edit details. The sheet
-    /// opens once the first action of the page has the focus, so that the focus goes back
-    /// to the page when the sheet closes. The page says that the reader closed: otherwise
-    /// the focus comes back to the page after the sheet, and nothing says that the reader
-    /// closed or that listening stopped. Without the Admin level nothing happens: the sheet
-    /// needs it.
-    pub fn edit_from_reader(&mut self, cx: &mut Context<Self>) {
-        if !self.state.is_admin() {
-            return;
-        }
-        let (Some(reader), Some(book)) = (self.reader.clone(), self.state.book.selected) else {
-            return;
-        };
-        self.select_book(book, cx);
-        self.book.after_focus = Some(crate::book::screen::AfterFocus::EditDetails);
-        self.say_on_page(text!("edit-reader-closed-spoken").to_owned());
-        reader.update(cx, |reader, cx| reader.close_book(cx));
-        cx.notify();
-    }
-
     /// Opens the edit details sheet for `detail`, over the screen that shows: the book
     /// screen, or Library health, whose fixes edit a book in place
-    /// (`HealthEditDetails.dc.html`).
+    /// (`HealthEditDetails.dc.html`). A sheet that is open stays as it is
+    /// ([`Self::an_edit_sheet_is_open`]).
     pub(crate) fn open_edit_of(
         &mut self,
         detail: &BookDetail,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.an_edit_sheet_is_open() {
+            return;
+        }
         let Some(form) = self.state.edit_form(detail) else {
             return;
         };
@@ -510,34 +488,6 @@ impl LibraryWindow {
             window.focus(&edit.text(Text::Title).focus_handle(cx));
         }
         self.load_voice(cx);
-        cx.notify();
-    }
-
-    /// Asks the backend for the voice of the book (it detects it if the book has none
-    /// yet) and the voices of its language on this Mac, for the Voice field.
-    fn load_voice(&mut self, cx: &mut Context<Self>) {
-        let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
-            return;
-        };
-        let request = edit.form.voice_request(library);
-        let asked = request.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| actions::load_voice(backend, &request),
-            move |view, reply, _| {
-                if let Some(edit) = &mut view.edit {
-                    edit.form.apply_voice(reply, &asked);
-                }
-            },
-        );
-    }
-
-    fn set_voice(&mut self, voice: Option<String>, cx: &mut Context<Self>) {
-        if let Some(edit) = self.edit_to_change() {
-            edit.form.set_voice(voice);
-        }
-        self.desk.menu = None;
         cx.notify();
     }
 
@@ -758,8 +708,9 @@ impl LibraryWindow {
     }
 
     fn undo_field(&mut self, field: Field, cx: &mut Context<Self>) {
+        let mut voices = None;
         if let Some(edit) = self.edit_to_change() {
-            edit.form.undo(&field);
+            voices = edit.form.undo(&field);
             if field == Field::Cover {
                 edit.cover = None;
             }
@@ -767,29 +718,10 @@ impl LibraryWindow {
                 edit.spine = None;
             }
         }
+        if let Some(request) = voices {
+            self.load_language_voices(request, cx);
+        }
         self.sync_inputs(cx);
-    }
-
-    /// Chooses the language. The voice goes back to automatic, and the Voice menu lists
-    /// the voices of the new language.
-    fn set_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
-        self.desk.menu = None;
-        let Some(edit) = self.edit_to_change() else {
-            return cx.notify();
-        };
-        let request = edit.form.set_language(language);
-        let asked = request.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| actions::set_language(backend, &request),
-            move |view, voices, _| {
-                if let Some(edit) = &mut view.edit {
-                    edit.form.apply_language_voices(&asked, voices);
-                }
-            },
-        );
-        cx.notify();
     }
 
     fn add_identifier(&mut self, scheme: &str, window: &mut Window, cx: &mut Context<Self>) {

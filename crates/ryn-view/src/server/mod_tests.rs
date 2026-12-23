@@ -43,6 +43,7 @@ fn a_new_connection_gives_the_one_before_and_tells_if_the_server_is_another() {
         Some(ConnectionChange {
             before,
             other_server: true,
+            load_libraries: true,
         })
     );
     assert_eq!(server.connection, new);
@@ -58,7 +59,26 @@ fn a_new_connection_gives_the_one_before_and_tells_if_the_server_is_another() {
     let change = same_server
         .apply_connection_change(with_message)
         .expect("the message changed");
-    assert!(!change.other_server);
+    assert!(!change.other_server && !change.load_libraries);
+}
+
+#[test]
+fn the_same_server_that_comes_back_loads_the_libraries_and_is_no_other_server() {
+    let mut server = ServerState {
+        connection: another_mac(LinkState::Connected),
+        connection_seen: true,
+        ..ServerState::default()
+    };
+    let away = server.apply_new_connection(another_mac(LinkState::Unreachable));
+    let back = server.apply_new_connection(another_mac(LinkState::Connected));
+    let follow_up = |load_libraries| {
+        Some(ConnectionFollowUp {
+            other_server: false,
+            load_libraries,
+            open_pairing: false,
+        })
+    };
+    assert_eq!((away, back), (follow_up(false), follow_up(true)));
 }
 
 #[test]
@@ -385,6 +405,7 @@ fn a_new_connection_opens_pairing_by_the_connection_seen_before_and_is_then_seen
         follow_up,
         Some(ConnectionFollowUp {
             other_server: true,
+            load_libraries: true,
             open_pairing: true,
         })
     );
@@ -394,6 +415,7 @@ fn a_new_connection_opens_pairing_by_the_connection_seen_before_and_is_then_seen
         follow_up,
         Some(ConnectionFollowUp {
             other_server: true,
+            load_libraries: true,
             open_pairing: false,
         })
     );
@@ -470,6 +492,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             version: VersionStep::Ignore,
             connection: Some(ConnectionFollowUp {
                 other_server: true,
+                load_libraries: true,
                 open_pairing: false,
             }),
             show: Some(page),

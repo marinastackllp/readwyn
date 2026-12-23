@@ -297,6 +297,10 @@ fn library_health_is_seen_at_read_and_changed_at_admin() {
             library: library.clone(),
             check,
         },
+        Call::DuplicateGroups {
+            library: library.clone(),
+            book: BookId(1),
+        },
         Call::MergePlan {
             library: library.clone(),
             keep: BookId(1),

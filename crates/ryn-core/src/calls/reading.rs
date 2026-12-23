@@ -10,9 +10,7 @@ impl ReadingCalls for Core {
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
-            let state = ryn_host::store::reading_state(store, book)?;
-            let events = reading::app_status_events(book, &state, status, store.now());
-            ryn_host::store::append(store, events)
+            reading::set_app_status(store, book, status, None)
         })
     }
 

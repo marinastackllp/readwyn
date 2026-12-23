@@ -108,7 +108,7 @@ pub mod reading {
     pub use ryn_host::reading::{MAX_REVIEW, MAX_SHELF_NAME};
     pub(crate) use ryn_host::reading::{
         app_status_events, check_review, check_shelf_name, has_newer_place, page_number,
-        progress_events, rating_events, review_events, shelf_change, shelf_events,
+        progress_events, rating_events, review_events, set_app_status, shelf_change, shelf_events,
         shelf_events_with, spoiler_events,
     };
 }

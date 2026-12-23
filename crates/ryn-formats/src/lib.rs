@@ -42,7 +42,7 @@ mod words;
 mod test_zip;
 
 pub use accessibility::read_accessibility;
-pub use anchor::{ANCHOR_CONTEXT, Placement, make_anchor, place, place_in_group};
+pub use anchor::{ANCHOR_CONTEXT, Placement, carry_bookmarks, make_anchor, place, place_in_group};
 pub use booktext::{
     BookText, CANONICAL_RULES, ChapterText, Link, MAX_CONTEXT, WalkEvent, carry_range,
     footnote_aside, hidden_by_markup, walk,
