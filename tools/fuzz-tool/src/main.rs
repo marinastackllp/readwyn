@@ -1,6 +1,6 @@
 //! Builds and runs the fuzz targets of the parsers (`fuzz/<crate>/`), and minimizes their
-//! artifacts. `docs/fuzzing.md`, "Fuzzing",
-//! tells where they are and what to do with a crash. `tools/fuzz` starts this program.
+//! artifacts. `docs/information/build-and-test.md`, "Write a test: its file and its name",
+//! tells what to do with a minimized input. `tools/fuzz` starts this program.
 //!
 //! A run reads and grows `fuzz/<crate>/corpus/<target>/` and writes each crash,
 //! timeout, or out-of-memory input to `fuzz/<crate>/artifacts/<target>/`. Both
@@ -48,7 +48,7 @@ const OUT: &str = "target/fuzz";
 /// The repository root as a path prefix: `main` enters the root, so it is the current
 /// folder. A test gives another root.
 const REPO_ROOT: &str = "";
-/// The limits of one run of a target (`docs/fuzzing.md`, "Fuzzing").
+/// The limits of one run of a target.
 const RUN_LIMITS: [&str; 2] = ["-rss_limit_mb=2048", "-timeout=10"];
 const TMIN_TIME: Duration = Duration::from_secs(300);
 
