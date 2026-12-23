@@ -78,6 +78,8 @@ core-audiobook-not-removed = Het luisterboek is niet weggehaald. Probeer het opn
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = geen EPUB-, MOBI-, PDF-, OEB- of stripbestand
 core-file-does-not-read = het bestand is beschadigd, of het is geen volledig boek
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = het bestand heeft een kopieerbeveiliging, en { -brand-name } opent het niet
 core-file-changed-while-added = het bestand is gewijzigd tijdens het toevoegen; voeg het bestand opnieuw toe
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = het bestand kan niet worden gelezen: het inlezen van dit bestand is mislukt

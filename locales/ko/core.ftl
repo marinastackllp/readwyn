@@ -78,6 +78,8 @@ core-audiobook-not-removed = 오디오북을 제거하지 못했습니다. 다�
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = EPUB, MOBI, PDF, OEB 또는 만화 파일이 아닙니다
 core-file-does-not-read = 파일이 손상되었거나 완전한 책이 아닙니다
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = 파일에 복사 방지가 있어 { -brand-name }에서 열지 않습니다
 core-file-changed-while-added = 추가하는 동안 파일이 변경되었습니다. 파일을 다시 추가하십시오
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = 파일을 읽을 수 없습니다: 파일 읽기 기능이 이 파일을 처리하지 못했습니다

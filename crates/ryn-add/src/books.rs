@@ -296,7 +296,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
             Err(ryn_formats::FormatError::NoPages) => {
                 return Ok(Parsed::Skipped(ryn_api::SkipReason::NoPages));
             }
-            Err(e) => return Err(read_error(path, e, comic_reason)),
+            Err(e) => return Err(read_error(path, format, e, comic_reason)),
         };
         let metadata = Box::new(ryn_formats::comic::metadata(&scan));
         return Ok(Parsed::Comic {
@@ -309,7 +309,7 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
     // refusal is a message of `locales/en/`, not the bare error of the reader.
     // A fault of the computer gives the message of its fault ([`read_error`]).
     let metadata = ryn_formats::read_metadata(path, format).map_err(|e| {
-        read_error(path, e, |e| {
+        read_error(path, format, e, |e| {
             log::warn!("a book file does not read: {}: {e}", path.display());
             text!("core-file-does-not-read").to_owned()
         })
@@ -321,10 +321,12 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
 }
 
 /// The error of a book file at `path` that does not read. A fault of the computer (a file
-/// that is gone, a disk error) gives the message of the fault; any other error
-/// is a file that the reader refuses, with the reason that `reason` gives.
+/// that is gone, a disk error) gives the message of the fault, and a file with copy
+/// protection gives its own message; any other error is a file that the reader refuses, with
+/// the reason that `reason` gives.
 fn read_error(
     path: &Path,
+    format: Format,
     error: ryn_formats::FormatError,
     reason: impl FnOnce(ryn_formats::FormatError) -> String,
 ) -> ApiError {
@@ -332,6 +334,9 @@ fn read_error(
         && let Some(fault) = ryn_api::fault::Fault::of_io(path, e)
     {
         return fault.error();
+    }
+    if matches!(ryn_formats::is_protected(path, format), Ok(true)) {
+        return ApiError::invalid(text!("core-file-protected"));
     }
     ApiError::invalid(reason(error))
 }

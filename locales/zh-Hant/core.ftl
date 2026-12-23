@@ -78,6 +78,8 @@ core-audiobook-not-removed = 有聲書未移除。請再試一次。
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = 不是 EPUB、MOBI、PDF、OEB 或漫畫檔案
 core-file-does-not-read = 檔案已損毀，或不是完整的書籍
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = 檔案有防拷保護，{ -brand-name } 不會開啟它
 core-file-changed-while-added = 檔案在加入時已變更；請重新加入檔案
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = 無法讀取檔案：讀取程式無法處理這個檔案

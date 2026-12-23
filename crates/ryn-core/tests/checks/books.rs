@@ -467,3 +467,25 @@ fn a_file_named_pdf_without_the_pdf_header_is_no_book_file() {
     );
     assert!(!message.contains("%PDF"), "{message}");
 }
+
+#[test]
+fn an_encrypted_pdf_is_refused_with_the_message_of_a_protected_file() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let whole = books::pdf(&BookSpec::new("Notes", "A. Writer"));
+    let whole = String::from_utf8(whole).unwrap();
+    let encrypted = whole.replace(
+        "trailer\n<<",
+        "trailer\n<< /Encrypt << /Filter /Standard >>",
+    );
+    assert_ne!(encrypted, whole);
+    let file = env.file("notes.pdf", encrypted.as_bytes());
+    let report = env
+        .core
+        .add_books(&lib, std::slice::from_ref(&file))
+        .unwrap();
+    assert_eq!(
+        report.failed,
+        [(file, ryn_text::text!("core-file-protected").to_owned())]
+    );
+}

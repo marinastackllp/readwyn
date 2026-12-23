@@ -78,6 +78,8 @@ core-audiobook-not-removed = オーディオブックは取り除かれません
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = EPUB、MOBI、PDF、OEB、コミックのいずれのファイルでもありません
 core-file-does-not-read = ファイルが破損しているか、本の全体ではありません
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = ファイルにコピープロテクトがあるため、{ -brand-name }では開けません
 core-file-changed-while-added = 追加中にファイルが変更されました。ファイルをもう一度追加してください
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = ファイルを読み込めません：このファイルの読み込み処理が失敗しました

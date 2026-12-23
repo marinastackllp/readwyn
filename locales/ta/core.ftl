@@ -78,6 +78,8 @@ core-audiobook-not-removed = ஒலிப்புத்தகம் அகற�
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = EPUB, MOBI, PDF, OEB அல்லது காமிக் கோப்பு அல்ல
 core-file-does-not-read = கோப்பு சேதமடைந்துள்ளது, அல்லது அது முழுமையான புத்தகம் அல்ல
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = கோப்பில் நகல் பாதுகாப்பு உள்ளது, { -brand-name } அதைத் திறக்காது
 core-file-changed-while-added = சேர்க்கும்போது கோப்பு மாறியது; கோப்பை மீண்டும் சேர்க்கவும்
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = கோப்பைப் படிக்க முடியவில்லை: இந்தக் கோப்பில் படிக்கும் நிரல் தோல்வியடைந்தது

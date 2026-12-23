@@ -78,6 +78,8 @@ core-audiobook-not-removed = L’audiolibro non è stato rimosso. Riprova.
 # The reason of a file that "Add books" skipped.
 core-not-a-book-file = non è un file EPUB, MOBI, PDF, OEB o di fumetto
 core-file-does-not-read = il file è danneggiato o non è un libro completo
+# The reason of a book file that "Add books" refused, after its name.
+core-file-protected = il file ha una protezione dalla copia, e { -brand-name } non lo apre
 core-file-changed-while-added = il file è cambiato durante l’aggiunta; aggiungilo di nuovo
 # "The reader" is the part of the app that reads the file, not the reader view of a book.
 core-reader-failed = impossibile leggere il file: l’analisi di questo file non è riuscita
