@@ -628,3 +628,55 @@ fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
         }
     }
 }
+
+/// The id of the message that names a target, if a message names it.
+fn message_id(target: &Target) -> Option<&str> {
+    match &target.name {
+        Name::Message(message) => Some(&message.id),
+        _ => None,
+    }
+}
+
+/// The first step that wants the page of the footer as a button while the footer offers
+/// the way back after a jump to a chapter.
+fn page_button_during_the_way_back(steps: &[Step]) -> Option<&str> {
+    let mut way_back = false;
+    for step in steps {
+        match &step.verb {
+            Verb::Press(t) if message_id(t) == Some("reader-contents-row-page") => way_back = true,
+            Verb::Press(t)
+                if matches!(
+                    message_id(t),
+                    Some("reader-stay-here" | "reader-back-to-place")
+                ) =>
+            {
+                way_back = false;
+            }
+            Verb::Start {} | Verb::Quit {} => way_back = false,
+            Verb::Press(t) | Verb::Click(t) | Verb::Focus(t) | Verb::See(t)
+                if way_back && t.role == "button" && message_id(t) == Some("reader-page-line") =>
+            {
+                return Some(&step.name);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// While the footer offers "Back to p. 1" and "Stay here", its page is text, not the
+/// button of "Go to page" (`design/quire/ReaderBackAfterJump.dc.html`). The test
+/// `the_page_of_the_footer_is_text_while_the_way_back_shows` of `ryn-ui-layout` holds the
+/// app to it.
+#[test]
+fn no_journey_wants_the_page_button_while_the_way_back_shows() {
+    for path in crate::journey_files().unwrap() {
+        let journey = Journey::read(&path).unwrap();
+        assert_eq!(
+            page_button_during_the_way_back(&journey.steps),
+            None,
+            "{}: the page is text until \"Stay here\" or \"Back to\"",
+            journey.id
+        );
+    }
+}
