@@ -161,3 +161,29 @@ fn a_formula_with_a_large_letter_keeps_its_scripts() {
     let scripts: Vec<Script> = lines[0].pieces.iter().map(|p| p.script).collect();
     assert_eq!(scripts, [Script::Normal, Script::Super, Script::Sub]);
 }
+
+#[test]
+fn the_parts_of_a_row_go_left_to_right_if_one_is_slightly_lower() {
+    let lines = lines_of(vec![
+        span("Name", 50.0, 80.0, 100.0, 10.0),
+        span("Age", 150.0, 170.0, 100.2, 10.0),
+        span("City", 250.0, 270.0, 100.0, 10.0),
+    ]);
+    assert_eq!(texts(&lines), ["Name Age City"]);
+}
+
+#[test]
+fn a_drop_cap_joins_the_first_word_if_the_words_beside_it_are_slightly_higher() {
+    let lines = lines_of(vec![
+        span("T", 50.0, 72.0, 124.0, 36.0),
+        span("he", 74.0, 82.0, 100.2, 10.0),
+        span("old", 91.0, 106.0, 100.0, 10.0),
+        span("by", 74.0, 82.0, 112.2, 10.0),
+        span("sea", 91.0, 106.0, 112.0, 10.0),
+        span("and slept in the long evening", 50.0, 180.0, 136.0, 10.0),
+    ]);
+    assert_eq!(
+        texts(&lines),
+        ["The old", "by sea", "and slept in the long evening"]
+    );
+}
