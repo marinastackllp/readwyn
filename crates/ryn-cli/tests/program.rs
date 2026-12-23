@@ -38,6 +38,15 @@ fn the_help_of_device_sync_says_that_it_is_experimental() {
 }
 
 #[test]
+fn the_help_of_service_sync_names_the_changes_that_apply_leaves_out() {
+    let home = Home::new();
+    let run = home.run(&["help", "service", "sync"]);
+    assert_eq!(run.code, 0);
+    assert!(run.stdout.contains("`unpicked`"), "{}", run.stdout);
+    assert!(!run.stdout.contains("every change"), "{}", run.stdout);
+}
+
+#[test]
 fn the_help_of_a_command_gives_its_usage_and_options() {
     let home = Home::new();
     let run = home.run(&["help", "book", "edit"]);

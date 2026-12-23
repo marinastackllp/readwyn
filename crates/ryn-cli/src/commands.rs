@@ -1309,7 +1309,10 @@ pub static COMMANDS: &[Command] = &[
         path: &["service", "sync"],
         args: "SERVICE",
         summary: "Syncs the library with a connected reading service: shows the changes, and applies them with --apply.",
-        options: &[Opt::flag("--apply", "Applies every change of the preview.")],
+        options: &[Opt::flag(
+            "--apply",
+            "Applies the changes of the preview, except those that it lists as `unpicked`.",
+        )],
         run: other::service_sync,
     },
     Command {
