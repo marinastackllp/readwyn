@@ -1,6 +1,3 @@
-//! The rules of the manifests: the shared lints, the shared dependencies, and the crates
-//! that stay below the others.
-
 use std::collections::BTreeMap;
 
 use ryn_repo_rules::crates::TEST_SUPPORT;
@@ -30,7 +27,6 @@ fn each_member_takes_the_lints_of_the_workspace() {
 #[test]
 fn a_dependency_of_two_members_comes_from_the_workspace() {
     let Some(root) = root() else { return };
-    // name -> (member, table, from the workspace)
     let mut uses: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
     for member in members(&root) {
         let manifest = toml_of(&root, &format!("{member}/Cargo.toml"));
@@ -69,34 +65,22 @@ fn a_dependency_of_two_members_comes_from_the_workspace() {
     );
 }
 
-/// The workspace crates that each crate must not depend on. `*` is every crate.
 const BELOW: [(&str, &[&str]); 10] = [
-    // The home of the byte readers, the escapes, and the clean text rule.
     ("crates/ryn-parse", &["*"]),
-    // The home of the hashes of bytes: below every crate that stores or sends a hash.
     ("crates/ryn-hash", &["ryn-*"]),
-    // The developer knobs: below every crate that reads one.
     ("crates/ryn-knobs", &["*"]),
-    // The loader of the text of the UI. It reads the knob `RYN_LANGUAGE`.
     ("crates/ryn-text", &["ryn-*"]),
-    // The protocol: the server and the client use it.
     ("crates/ryn-protocol", &["ryn-server", "ryn-client"]),
-    // What Kobo and Kindle share.
     ("crates/ryn-device", &["ryn-kobo", "ryn-kindle"]),
     ("crates/ryn-kindle", &["ryn-kobo"]),
     ("crates/ryn-kobo", &["ryn-kindle"]),
-    // The fixtures describe the layouts of the Kobo database apart from the code
-    // (`crates/ryn-fixtures/src/kobo_layouts.rs`), so that a mistake in one shows in the tests.
     ("crates/ryn-fixtures", &["ryn-kobo"]),
-    // The readers of the formats of a book: no UI and no storage.
     (
         "crates/ryn-formats",
         &["gpui", "ryn-ui", "ryn-view", "ryn-store", "ryn-core"],
     ),
 ];
 
-/// The exceptions of [`BELOW`]: a crate of `BELOW` that may depend on these crates all the
-/// same. `ryn-text` reads the knob `RYN_LANGUAGE`, and `ryn-knobs` depends on no crate.
 const ALLOWED_BELOW: [(&str, &[&str]); 1] = [("crates/ryn-text", &["ryn-knobs"])];
 
 #[test]
@@ -135,17 +119,12 @@ fn the_crates_of_the_shared_helpers_depend_on_no_crate_above_them() {
     );
 }
 
-/// The part of the split of `ryn-core` that a crate is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Part {
-    /// A crate below the area crates: what two or more areas share.
     Base,
-    /// The crate of one area of `ryn-core`.
     Area,
 }
 
-/// The crates of the split of `ryn-core`, one line for each crate, in the order of the
-/// names. A step of the split adds the line of its crate.
 const CORE_SPLIT: &[(&str, Part)] = &[
     ("ryn-add", Part::Area),
     ("ryn-assets", Part::Area),
@@ -201,7 +180,6 @@ fn an_area_crate_depends_on_no_other_area_crate_and_not_on_ryn_core() {
     );
 }
 
-/// The crates that depend on `ryn-host` and are not in [`CORE_SPLIT`], each with its reason.
 const HOST_USERS_OUTSIDE_THE_SPLIT: &[(&str, &str)] = &[(
     "ryn-core",
     "it implements Host for Core and joins the crates of the split",
@@ -239,8 +217,6 @@ fn each_crate_that_depends_on_ryn_host_is_in_the_split() {
     );
 }
 
-/// The crates of the workspace that `ryn-ui` may depend on: the API, the shared view state,
-/// the text, and the 3D library with its renderer.
 const UI_REACHES: [&str; 7] = [
     "ryn-api",
     "ryn-knobs",
@@ -302,10 +278,8 @@ fn each_equivalent_mutant_has_its_reason() {
     );
 }
 
-/// The patches of the root workspace that the fuzz workspace takes too.
 const FUZZ_PATCHES: [&str; 2] = ["misaki-rs", "xattr"];
 
-/// The path of the patch of `name` in the `[patch.crates-io]` of `manifest`.
 fn patch_path<'a>(manifest: &'a toml::Table, name: &str) -> Option<&'a str> {
     manifest
         .get("patch")
@@ -382,7 +356,6 @@ fn the_tls_library_is_at_least_the_version_without_the_known_faults() {
     );
 }
 
-/// The value of the line `NAME=VALUE` of a shell script.
 fn shell_value(script: &str, name: &str) -> Option<String> {
     script
         .lines()
@@ -446,7 +419,6 @@ fn only_a_dev_dependency_turns_on_the_test_support() {
     );
 }
 
-/// The members whose feature `knobs` turns on the knobs of a release build, for the checks.
 const KNOB_FEATURES: [&str; 2] = ["crates/ryn-app", "crates/ryn-ui"];
 
 #[test]
@@ -500,7 +472,6 @@ fn only_a_check_build_turns_on_the_knobs() {
     );
 }
 
-/// The HTTP client crates that only `ryn-http` may depend on.
 const HTTP_CLIENTS: [&str; 3] = ["ureq", "reqwest", "hyper"];
 
 #[test]
@@ -551,7 +522,6 @@ fn the_app_never_links_espeak_ng() {
                     .get("features")
                     .and_then(|f| f.as_array())
                     .is_some_and(|f| f.iter().any(|f| f.as_str() == Some("espeak")));
-                // The default features of misaki-rs turn on `espeak`.
                 let defaults = spec
                     .get("default-features")
                     .and_then(|d| d.as_bool())
@@ -585,8 +555,6 @@ fn the_app_never_links_espeak_ng() {
     );
 }
 
-/// The folders of the crates that the root `Cargo.toml` keeps out of the workspace
-/// (`exclude`): the crates of `vendor/` with the Readwyn patches.
 fn excluded_crates(root: &std::path::Path) -> Vec<String> {
     toml_of(root, "Cargo.toml")
         .get("workspace")
@@ -598,8 +566,6 @@ fn excluded_crates(root: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// True if a line of `source` outside a comment names the crate `name` as the start of a
-/// path (`name::`), in `use name`, or in `extern crate name`.
 fn names_crate(source: &str, name: &str) -> bool {
     let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == ':';
     source
@@ -626,18 +592,12 @@ fn names_crate_finds_a_path_a_use_and_an_extern_crate_but_not_a_longer_name() {
     assert!(!names_crate("// env_logger::init();", "env_logger"));
 }
 
-/// The rule of the fault `owner-gpui-examples-fail-clippy-all-targets-any`.
-/// `cargo clippy -p gpui --all-targets` builds the examples of a crate of `vendor/` too. Cargo
-/// resolves the dev-dependencies of a member of the workspace only, and the crates of `vendor/`
-/// are not members: an example that takes a dev-dependency does not build, and the clippy of
-/// the crate fails.
 #[test]
 fn an_example_of_a_vendored_crate_takes_no_dev_dependency() {
     let Some(root) = root() else { return };
     let mut wrong = Vec::new();
     for folder in excluded_crates(&root) {
         let manifest = toml_of(&root, &format!("{folder}/Cargo.toml"));
-        // name -> the features of its entries
         let mut normal: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut dev: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (kind, table) in dependency_tables(&manifest) {
@@ -656,8 +616,6 @@ fn an_example_of_a_vendored_crate_takes_no_dev_dependency() {
                 );
             }
         }
-        // A dev-dependency that no other table has, or that turns on a feature that no other
-        // table turns on (`lyon` with `extra`).
         let dev_only: Vec<&String> = dev
             .iter()
             .filter(|(name, features)| {

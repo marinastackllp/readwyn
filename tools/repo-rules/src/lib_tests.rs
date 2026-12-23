@@ -1,11 +1,7 @@
 use super::*;
 
-/// The test that the child process of
-/// [`a_rule_without_the_source_tree_never_passes`] runs.
 const RULE: &str = "tests::the_rules_read_the_checkout_of_the_run";
 
-/// Cargo and nextest start a test in the folder of its package. A binary from a `target/`
-/// that a worktree cloned from another checkout reads this checkout too.
 #[test]
 fn the_rules_read_the_checkout_of_the_run() {
     let Some(root) = root() else { return };
@@ -18,11 +14,8 @@ fn the_rules_read_the_checkout_of_the_run() {
     assert!(tracked_files(&root).contains(&"tools/repo-rules/src/lib.rs".to_owned()));
 }
 
-/// A rule without the source tree skips with a skip line, and fails if `RYN_REQUIRE_ALL`
-/// is set. It never passes.
 #[test]
 fn a_rule_without_the_source_tree_never_passes() {
-    // The binary of the child is a copy outside each tree, and its package does not exist.
     let place = std::env::temp_dir().join(format!("readwyn-no-tree-{}", std::process::id()));
     std::fs::create_dir_all(&place).unwrap();
     let exe = place.join("rules");

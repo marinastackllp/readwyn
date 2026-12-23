@@ -1,8 +1,3 @@
-//! The text of `docs/map.md`: the job of each crate, the places of each feature in the layers of the app, and
-//! the search of the code. The test `the_map_is_the_text_of_the_tree`
-//! (`tests/documents.rs`) checks that the file in git is this text, and
-//! `cargo run -p ryn-repo-rules --bin write-map` writes the file again.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -10,21 +5,14 @@ use std::path::Path;
 use crate::crates::{crate_doc, first_sentence, workspace};
 use crate::{read, toml_of, tracked_files};
 
-/// The path of the document, relative to the root.
 pub const PATH: &str = "docs/map.md";
 
-/// The command that writes the document again.
 pub const WRITE_COMMAND: &str = "cargo run -p ryn-repo-rules --bin write-map";
 
-/// The crates whose top-level modules name the features: the types, the logic, the view
-/// state and the actions, and the screens.
 pub const LAYERS: [&str; 4] = ["ryn-api", LOGIC, "ryn-view", "ryn-ui"];
 
-/// The layer of the logic. Its cell of a feature names the module in `ryn-core`, or the
-/// module of the area crate that holds it ([`moved_modules`]).
 pub const LOGIC: &str = "ryn-core";
 
-/// The text of `docs/map.md` for the tree at `root`.
 pub fn text(root: &Path) -> String {
     let files = tracked_files(root);
     let mut out = String::new();
@@ -41,7 +29,6 @@ pub fn text(root: &Path) -> String {
     out
 }
 
-/// The part "The crates": the job of each crate, the first sentence of its documentation.
 fn crates_part(root: &Path, out: &mut String) {
     out.push_str(CRATES);
     for member in workspace(root) {
@@ -51,8 +38,6 @@ fn crates_part(root: &Path, out: &mut String) {
     out.push('\n');
 }
 
-/// The top-level modules of a crate that `src/lib.rs` declares with `mod NAME;`, except
-/// the modules of tests.
 pub fn top_modules(lib: &str) -> BTreeSet<String> {
     lib.lines()
         .filter_map(|line| {
@@ -69,18 +54,8 @@ pub fn top_modules(lib: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The modules of other crates that `src/lib.rs` re-exports at the path of a top-level
-/// module, with the crate that holds each and its module there: `pub use ryn_listening as
-/// listening;` gives `listening` in `ryn-listening` (the crate itself, `None`), and
-/// `pub use ryn_host::reading;` gives `reading` in `ryn-host` (`Some("reading")`). A `pub mod`
-/// that moved keeps its path as an inline module of re-exports by name: `pub mod crash {`
-/// with `pub use ryn_platform::crash::{…};` in its body gives `crash` in `ryn-platform`
-/// (`Some("crash")`), and `pub mod stats {` with `pub use ryn_stats::{…};` gives `stats` in
-/// the crate `ryn-stats` itself (`None`). The split of `ryn-core` leaves such a line or module
-/// at the path of each module that moved to an area crate. A private import of an item of
-/// another crate (`use ryn_text::text;`, a macro) reads as a moved module too: it gives no
-/// row, because `features_part` keeps a moved module only if its crate declares a top-level
-/// module of that name.
+/// A private import of an item (`use ryn_text::text;`) reads as a moved module too: `features_part`
+/// drops it.
 pub fn moved_modules(lib: &str) -> BTreeMap<String, (String, Option<String>)> {
     let is_name =
         |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
@@ -94,7 +69,6 @@ pub fn moved_modules(lib: &str) -> BTreeMap<String, (String, Option<String>)> {
     let mut moved = BTreeMap::new();
     let mut lines = lib.lines();
     while let Some(line) = lines.next() {
-        // An inline module at the top level: `pub mod NAME {` up to the line `}`.
         if !line.starts_with(char::is_whitespace)
             && let Some(name) = without_visibility(line)
                 .strip_prefix("mod ")
@@ -102,9 +76,6 @@ pub fn moved_modules(lib: &str) -> BTreeMap<String, (String, Option<String>)> {
                 .map(|name| name.trim().to_owned())
         {
             let body: Vec<&str> = lines.by_ref().take_while(|l| *l != "}").collect();
-            // The first line `use ryn_<crate>::…` of the body names the source: a module
-            // of the crate (`ryn_platform::crash::{…}`), else the root of the crate
-            // (`ryn_stats::{…}`, `ryn_stats::figures;`).
             let source = body.iter().find_map(|l| {
                 let rest = without_visibility(l);
                 let (krate, rest) = rest.strip_prefix("use ryn_")?.split_once("::")?;
@@ -129,9 +100,6 @@ pub fn moved_modules(lib: &str) -> BTreeMap<String, (String, Option<String>)> {
     moved
 }
 
-/// The module that a line `[pub |pub(crate) ]use ryn_<crate> as <name>;` or
-/// `[pub |pub(crate) ]use ryn_<crate>::<module>;` re-exports, with its crate and its module
-/// there ([`moved_modules`]).
 fn reexport(
     line: &str,
     is_name: impl Fn(&str) -> bool,
@@ -156,7 +124,6 @@ fn reexport(
     })
 }
 
-/// The place of module `name` of crate `krate`: its folder, if it has one, or its file.
 fn module_place(root: &Path, krate: &str, name: &str) -> String {
     let folder = format!("crates/{krate}/src/{name}/");
     if root.join(&folder).is_dir() {
@@ -166,10 +133,6 @@ fn module_place(root: &Path, krate: &str, name: &str) -> String {
     }
 }
 
-/// The area crates of `ryn-core`, each with its top-level modules, in name order: each crate
-/// of `[dependencies]` of `core` (the manifest of `ryn-core`) whose own `[dependencies]` have
-/// `ryn-host`. `crate_of` gives the manifest and the text of `src/lib.rs` of a crate, or
-/// `None` for a crate outside the tree.
 pub fn area_crates(
     core: &toml::Table,
     crate_of: impl Fn(&str) -> Option<(toml::Table, String)>,
@@ -193,13 +156,8 @@ pub fn area_crates(
         .collect()
 }
 
-/// The part "The features": one row for each name of a top-level module that is in two
-/// or more of the [`LAYERS`]. If `ryn-core` declares no module of a name, the logic cell
-/// names the module of that name of an area crate ([`area_crates`]).
 fn features_part(root: &Path, files: &[String], out: &mut String) {
     let mut layers_of: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    // The places of the logic: the modules of `ryn-core`, and the modules that moved to an
-    // area crate and that `ryn-core` re-exports at their old paths.
     let mut logic: BTreeMap<String, String> = BTreeMap::new();
     for layer in LAYERS {
         let lib = read(root, &format!("crates/{layer}/src/lib.rs"));
@@ -303,19 +261,15 @@ fn features_part(root: &Path, files: &[String], out: &mut String) {
     out.push('\n');
 }
 
-/// Whether the file stem `stem` of a document names module `name`: the same words, with
-/// `-` or `_` between them.
 fn is_name_of(stem: &str, name: &str) -> bool {
     stem.replace('-', "_") == name
 }
 
-/// The part "The crates": the pointer to the table of the crates.
 const CRATES: &str = "## The crates\n\n\
 The job of each crate of the workspace. `docs/information/architecture.md`, \"The crates\", \
 gives the crates that it may depend on.\n\n\
 | Crate | Folder | Job |\n|---|---|---|\n";
 
-/// The part "The search".
 const SEARCH: &str = "## The search\n\n\
 - The production code only: `rg PATTERN -g '!*_tests.rs' -g '!**/tests/**'`. A unit test of a \
 module is in a file `<stem>_tests.rs` or `<stem>_<what_it_checks>_tests.rs` beside it, and an \
