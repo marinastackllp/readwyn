@@ -1,5 +1,5 @@
 use ryn_text::text;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, ReadOutcome, ReadingStatus, ServiceBookState,
     ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceField, ServiceLeftOut,
     ServiceLeftReason, ServiceProgressNote, ServiceProgressSent, ServiceStateChange,
-    ServiceSyncPreview, ServiceSyncReport, Timestamp,
+    ServiceSyncPreview, ServiceSyncReport, Timestamp, same_shelf,
 };
 use ryn_store::{Event, ReadingState, ServiceBase, Store};
 use ryn_sync::{
@@ -428,6 +428,23 @@ fn syncing_books(
     first.values().map(|(c, _, _)| c.book).collect()
 }
 
+/// By the name in the library. A push with that name would make a second shelf on the service.
+fn shelf_spellings(remote: &[RemoteBook]) -> HashMap<String, &str> {
+    let there: BTreeSet<&str> = remote
+        .iter()
+        .flat_map(|r| r.state.shelves.iter().map(String::as_str))
+        .collect();
+    let mut spellings = HashMap::new();
+    for name in there.iter().filter(|name| !name.is_ascii()) {
+        if let Ok(here) = reading::check_shelf_name(name)
+            && !there.contains(here.as_str())
+        {
+            spellings.entry(here).or_insert(*name);
+        }
+    }
+    spellings
+}
+
 pub(crate) fn plan_books<'a>(
     service: &dyn SyncService,
     credentials: &Credentials,
@@ -444,8 +461,14 @@ pub(crate) fn plan_books<'a>(
         .collect();
     let mut found = Vec::new();
     let mut shelf_works = ShelfWorks::new(remote);
+    let spellings = shelf_spellings(remote);
     let mut stopped: Option<String> = None;
-    for candidate in candidates {
+    for mut candidate in candidates {
+        for shelf in &mut candidate.local.shelves {
+            if let Some(there) = spellings.get(shelf.as_str()) {
+                *shelf = (*there).to_owned();
+            }
+        }
         let mut remote_id = candidate.remote_id.clone();
         let mut new_identifier = false;
         if remote_id.is_none()
@@ -1129,7 +1152,6 @@ pub(crate) fn pull_events(
         }
     }
     let on: HashSet<&str> = state.shelves.iter().map(String::as_str).collect();
-    let pulled_shelves: HashSet<&str> = pulled.shelves.iter().map(String::as_str).collect();
     let mut change = |shelf: &str, put_on: bool| {
         if let Ok(shelf) = reading::check_shelf_name(shelf) {
             let has = on.contains(shelf.as_str());
@@ -1140,7 +1162,7 @@ pub(crate) fn pull_events(
         change(shelf, true);
     }
     for shelf in &local.shelves {
-        if !pulled_shelves.contains(shelf.as_str()) {
+        if !pulled.shelves.iter().any(|s| same_shelf(s, shelf)) {
             change(shelf, false);
         }
     }

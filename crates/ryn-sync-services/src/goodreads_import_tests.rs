@@ -748,3 +748,18 @@ fn an_import_without_the_date_read_leaves_the_day_of_a_finished_read() {
         vec![(None, Some(MARCH_7), ReadOutcome::Finished)]
     );
 }
+
+#[test]
+fn a_shelf_of_the_export_in_another_unicode_form_is_the_shelf_of_the_library() {
+    let on = |shelf: &str| vec![shelf.to_owned()];
+    let state = ReadingState {
+        shelves: on("caf\u{e9}"),
+        ..ReadingState::default()
+    };
+    let exported = BookState {
+        shelves: on("cafe\u{301}"),
+        ..BookState::default()
+    };
+    let row = export_row("1", "Book 1", "A", exported);
+    assert_eq!(change_of(&candidate(1, &state), &row), None);
+}

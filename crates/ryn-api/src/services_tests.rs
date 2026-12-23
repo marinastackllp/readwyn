@@ -239,3 +239,20 @@ fn the_start_of_a_review_on_the_service_is_no_change_if_the_service_can_have_cut
         [ServiceField::Review]
     );
 }
+
+#[test]
+fn a_shelf_name_in_two_unicode_forms_is_one_shelf() {
+    let on = |shelves: &[&str]| ServiceBookState {
+        shelves: shelves.iter().map(|&s| s.to_owned()).collect(),
+        ..ServiceBookState::default()
+    };
+    let (composed, decomposed) = ("caf\u{e9}", "cafe\u{301}");
+    assert_eq!(on(&[composed]).fields_that_differ(&on(&[decomposed])), []);
+    let both = on(&[decomposed, composed]);
+    assert_eq!(both.fields_that_differ(&on(&[composed])), []);
+    let fields = both.fields_that_differ(&on(&[]));
+    assert_eq!(fields.len(), 1, "{fields:?}");
+    let mut left = both.clone();
+    left.take(&fields[0], &on(&[]));
+    assert_eq!(left, on(&[]));
+}

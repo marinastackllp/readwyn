@@ -188,7 +188,7 @@ pub use services::{
     ServiceChangeLeftOut, ServiceDirection, ServiceField, ServiceInfo, ServiceKey, ServiceLeftOut,
     ServiceLeftReason, ServiceLink, ServiceProgress, ServiceProgressNote, ServiceProgressSent,
     ServiceStateChange, ServiceSyncPreview, ServiceSyncReport, progress_percent, same_review,
-    same_review_on_service,
+    same_review_on_service, same_shelf,
 };
 pub use smart::{
     RuleState, SmartCondition, SmartField, SmartMatch, SmartPreview, SmartRule, SmartRules,

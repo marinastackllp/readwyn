@@ -1,5 +1,6 @@
 use ryn_api::{
     ReadingStatus, ServiceBookState, ServiceDirection, ServiceField, ServiceLink, Timestamp,
+    same_shelf,
 };
 
 use crate::{BookState, RemoteBook};
@@ -206,8 +207,8 @@ impl BookState {
                 self.started_at = from.started_at;
             }
             ServiceField::Shelf(name) => {
-                self.shelves.retain(|s| s != name);
-                if from.shelves.iter().any(|s| s == name) {
+                self.shelves.retain(|s| !same_shelf(s, name));
+                if from.shelves.iter().any(|s| same_shelf(s, name)) {
                     self.shelves.push(name.clone());
                 }
                 self.shelves.sort();
