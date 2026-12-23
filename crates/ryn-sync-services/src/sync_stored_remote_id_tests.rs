@@ -1,18 +1,10 @@
-//! A book file must not choose the remote book of a reading service.
-//! "Add books" keeps no identifier of a reading service from a book file (`books.rs`).
-//! The sync itself trusts the stored identifier: it comes from the calibre importer, an
-//! edit by the user, a metadata fetch, or an earlier sync. These tests keep that trust,
-//! so that a book with such an identifier still syncs.
-
 use super::*;
 use std::sync::Mutex;
 
-/// A reading service that records the calls of the sync. It finds `found` for any ISBN.
 struct FakeService {
     found: Option<String>,
     pushed: Mutex<Vec<String>>,
     looked_up: Mutex<Vec<String>>,
-    /// Each push fails with the status 500.
     refuses: bool,
 }
 
@@ -112,7 +104,6 @@ fn credentials() -> Credentials {
     }
 }
 
-/// A read and rated book that never synced, with the stored remote id `remote_id`.
 fn candidate(remote_id: Option<&str>, isbn: Option<&str>) -> Candidate {
     Candidate {
         book: BookId(1),
@@ -147,8 +138,6 @@ fn remote(remote_id: &str) -> RemoteBook {
 
 #[test]
 fn fix_a_stored_remote_id_without_an_isbn_is_sent() {
-    // An identifier that the calibre importer kept, for a book that is off the user's
-    // shelves, never synced, and has no ISBN.
     let fake = Arc::new(FakeService::new(Some("678")));
     let service: Arc<dyn SyncService> = fake.clone();
     let mut errors = Vec::new();
@@ -172,8 +161,6 @@ fn fix_a_stored_remote_id_without_an_isbn_is_sent() {
 
 #[test]
 fn fix_a_stored_remote_id_is_not_replaced_by_the_book_of_the_isbn() {
-    // The ISBN lookup could give another edition: the identifier that the calibre user or
-    // the owner chose stays.
     let fake = Arc::new(FakeService::new(Some("678")));
     let service: Arc<dyn SyncService> = fake.clone();
     let mut errors = Vec::new();
@@ -234,7 +221,6 @@ fn fix_a_remote_id_on_the_users_shelves_needs_no_lookup() {
 
 #[test]
 fn a_ticked_book_takes_the_remote_id_of_its_review_without_a_second_lookup() {
-    // The review searched for the ISBN of the book: the sync takes the id that the user saw.
     let fake = Arc::new(FakeService::new(Some("678")));
     let known = HashMap::from([(BookId(1), "999".to_owned())]);
     let mut left_out = Vec::new();
@@ -270,7 +256,6 @@ fn a_change_that_differs_from_the_ticked_change_is_not_sent() {
     };
     let reviewed = plan(vec![candidate(Some("12345"), None)]);
     let mut ticked = reviewed[0].change.clone().unwrap();
-    // The user saw another rating: the book changed after the review.
     ticked.to_service.as_mut().unwrap().after.rating = Some(2);
     let mut report = ServiceSyncReport::default();
     let outcomes = exchange(
@@ -336,7 +321,6 @@ fn a_push_that_fails_names_its_book_and_the_reason() {
     assert_eq!(report.failed.len(), 1);
     assert_eq!(report.failed[0].book, BookId(1));
     assert_eq!(report.failed[0].title, "Book A");
-    // The reason gives the words of the app, not the status of the service.
     assert_eq!(
         report.failed[0].reason,
         ryn_text::text!("core-service-failed", service = "Fake"),

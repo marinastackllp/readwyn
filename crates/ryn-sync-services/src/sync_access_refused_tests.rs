@@ -1,6 +1,3 @@
-//! A service that refuses the access gets a message of the app that takes no text of the
-//! answer.
-
 use super::*;
 
 #[test]

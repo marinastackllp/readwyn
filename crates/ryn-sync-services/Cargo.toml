@@ -8,19 +8,12 @@ license.workspace = true
 [dependencies]
 ryn-api.workspace = true
 ryn-text.workspace = true
-# The paths, the clock, and the stores of the libraries through `Host`; the time zone of the
-# dates (`zone`), the reading events, and the faults of the network.
 ryn-host.workspace = true
-# The HTTP client of the services (`default_sync_services`).
 ryn-http.workspace = true
-# The match of a row of a Goodreads export to a book of the library (`goodreads_import`).
 ryn-match.workspace = true
-# The credentials and the developer keys of the services.
 ryn-secrets.workspace = true
 ryn-store.workspace = true
-# The protocol of the reading services: `SyncService`, Goodreads, and the plan of a sync.
 ryn-sync.workspace = true
-# The lock of the connections that wait for the browser.
 parking_lot.workspace = true
 serde_json.workspace = true
 

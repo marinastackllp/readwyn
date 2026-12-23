@@ -1,10 +1,5 @@
-//! A book whose ISBN search meets a fault of the network is left out of the review with the
-//! message of the fault, never with the text of the error.
-
 use super::*;
 
-/// A reading service that loses the connection: at the ISBN search if `search`, else at the
-/// push.
 struct Lost {
     search: bool,
 }
@@ -148,7 +143,6 @@ fn a_book_whose_isbn_search_loses_the_connection_is_left_out_with_the_message_of
     );
 }
 
-/// A push that loses the connection names its book with the message of the fault.
 #[test]
 fn a_push_that_loses_the_connection_names_its_book_with_the_message_of_the_fault() {
     let service: Arc<dyn SyncService> = Arc::new(Lost { search: false });

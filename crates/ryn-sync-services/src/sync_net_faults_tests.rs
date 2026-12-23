@@ -1,6 +1,3 @@
-//! The errors of a reading service under a fault of the network, and the finish of a
-//! connection that two copies of the app run.
-
 use super::*;
 use parking_lot::Mutex;
 use ryn_secrets::MemorySecrets;
@@ -22,7 +19,6 @@ fn a_fault_of_the_network_of_a_service_gives_the_message_of_the_fault() {
         assert_eq!(sync_words("Goodreads", &error), message);
         let error = sync_error("Goodreads")(error);
         assert_eq!(error.message, message);
-        // A service that does not answer is no loss of the server (`web_fault_error`).
         assert_eq!(error.kind, ErrorKind::Other);
     }
 }
@@ -33,18 +29,15 @@ fn another_error_of_a_service_keeps_its_words() {
         "the review list has no reviews".to_owned(),
     ));
     assert_eq!(error.kind, ErrorKind::Other);
-    // The message gives the words of the app, not the detail of the parse.
     assert_eq!(
         error.message,
         ryn_text::text!("core-service-unreadable", service = "Goodreads")
     );
     assert!(!error.message.contains("the review list has no reviews"));
     let error = sync_error("Goodreads")(SyncError::Status(500, "down".to_owned()));
-    // A service that answers with an error is no loss of the server either.
     assert_eq!(error.kind, ErrorKind::Other);
 }
 
-/// A reading service whose exchange of the tokens takes some time, as a request does.
 #[derive(Default)]
 struct SlowService {
     exchanges: AtomicUsize,
@@ -155,8 +148,6 @@ fn started(service: &SlowService) -> Mutex<HashMap<String, PendingAuth>> {
 
 #[test]
 fn two_finishes_of_one_connection_both_end_with_the_account_connected() {
-    // Two copies of the app share the core that holds the libraries. The second copy
-    // waits for the exchange of the first copy, then finds the account connected.
     let service = SlowService::default();
     let pending_auth = started(&service);
     let secrets = MemorySecrets::default();
@@ -197,6 +188,5 @@ fn a_finish_that_a_fault_stopped_can_be_tried_again() {
     let error = finish_connect(&pending_auth, &secrets, &service).unwrap_err();
     assert_eq!(error.message, text!("fault-network-lost"));
     assert!(secrets.get(&secret_key(&service)).unwrap().is_none());
-    // The start of the connection stays: the user clicks Finish connecting again.
     assert!(pending_auth.lock().contains_key("slow"));
 }

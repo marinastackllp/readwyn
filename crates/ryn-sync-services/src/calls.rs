@@ -1,8 +1,3 @@
-//! The calls of the reading services of `ryn_api::calls::SyncCalls`: the accounts, the
-//! developer keys, the review and the sync of a library, the import of a Goodreads export, and
-//! the progress that a book sends. `crates/ryn-core/src/calls/sync.rs` gives each call to the
-//! function of the same name.
-
 use std::collections::HashMap;
 
 use ryn_api::{
@@ -71,7 +66,6 @@ pub fn disconnect_service(host: &dyn SyncHost, service: &str) -> ApiResult<()> {
 pub fn set_service_key(host: &dyn SyncHost, service: &str, key: &ServiceKey) -> ApiResult<()> {
     let service = sync_service_by_id(host, service)?;
     let name = service.name();
-    // A key copied from a page often ends in a space or a line break.
     let key = ryn_sync::DeveloperKey {
         key: key.key.trim().to_owned(),
         secret: key.secret.trim().to_owned(),
@@ -96,7 +90,6 @@ pub fn set_service_key(host: &dyn SyncHost, service: &str, key: &ServiceKey) -> 
         secret: key.secret.clone(),
     })
     .map_err(|e| ApiError::other(e.to_string()))?;
-    // The key goes to the Keychain, never to a library data folder or `config.json`.
     let secret = sync::developer_key_secret(service.as_ref());
     change_key(host, service.as_ref(), Some(key), |secrets| {
         secrets.set(&secret, &json)
@@ -169,10 +162,8 @@ pub fn sync_service(
             let Some(state) = store.cache().reading_state(book).map_err(store_error)? else {
                 continue;
             };
-            // A book that changed here while the network calls ran (the Review tab, or
-            // another Mac) keeps its change: the pull of the older state does not apply,
-            // and the book is not synced, so the next sync sends the change. If the sync
-            // sent an older value of the book, the base has it (`base_of_changed_book`).
+            // A book that changed here during the network calls keeps its change: it takes no pull
+            // and is not synced, so the next sync sends the change.
             let stale = state.changed_at != outcome.changed_at;
             let mut events = Vec::new();
             if outcome.new_identifier {
@@ -190,7 +181,6 @@ pub fn sync_service(
                 }
                 events.extend(pulled_events);
             }
-            // The date of the review on the service, for the Review tab.
             let stored = host
                 .detail(store, book)?
                 .service_reviews
@@ -236,7 +226,6 @@ pub fn sync_service(
                 report.pushed.push(book);
             }
             if let Some(done) = outcome.done {
-                // A book that changed here while the sync ran took nothing.
                 let taken: Vec<_> = done.fields(ServiceDirection::FromService);
                 let (done, left) = if stale && !taken.is_empty() {
                     let sent = done.fields(ServiceDirection::ToService);
@@ -253,8 +242,8 @@ pub fn sync_service(
                 report.done.extend(done);
             }
             if outcome.complete && outcome.base.is_some() && !stale {
-                // The sync time comes after the pulled records, so they do not
-                // count as local changes at the next sync.
+                // The sync time comes after the pulled records, so they do not count as local
+                // changes at the next sync.
                 let at = store.now();
                 append(
                     store,
@@ -266,7 +255,6 @@ pub fn sync_service(
                 )?;
             }
         }
-        // The record of the sync, for "Recent syncs".
         let mut books = report.pushed.clone();
         books.extend(report.pulled.iter().copied());
         books.sort();
@@ -312,8 +300,7 @@ pub fn import_goodreads(
     let service = sync_service_by_id(host, ryn_sync::GOODREADS_ID)?;
     let zone = ryn_host::zone::zone(None);
     with_store(host, library, |store| {
-        // The plan and the records come in one hold of the store: no book changes
-        // between them.
+        // The plan and the records come in one hold of the store: no book changes between them.
         let plan = goodreads_import::plan_in(store, service.as_ref(), books)?;
         goodreads_import::import(&plan, changes, |found, fields| {
             let book = found.candidate.book;
