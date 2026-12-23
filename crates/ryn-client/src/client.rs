@@ -3262,7 +3262,8 @@ impl Client {
 impl Client {
     fn stats_query(&self, query: &ryn_api::StatsQuery) -> ryn_api::StatsQuery {
         let mut query = query.clone();
-        // A rule has only the changes of today, and the zone of this process has also the past ones.
+        // `local_zone_name` can give a POSIX rule, and a rule leaves out the past changes of the
+        // zone.
         if query.zone.is_none() && self.libraries_are_elsewhere() {
             query.zone = ryn_core::stats::zone::local_zone_name();
         }

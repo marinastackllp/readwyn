@@ -280,7 +280,7 @@ fn library_file(root: &Path, path: &Path) -> LibraryFile {
 }
 
 /// calibre makes a folder for the author and a folder for the book. A crafted `books.path` can have
-/// 131,000 parts, and each part costs a search of a folder.
+/// 131,000 parts, and each part costs a call to the file system.
 const MAX_PATH_PARTS: usize = 32;
 
 /// calibre stores a name in NFC, but a library that a Mac copied can hold it in NFD, or the other
