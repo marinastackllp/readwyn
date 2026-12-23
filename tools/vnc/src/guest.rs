@@ -18,8 +18,7 @@ pub struct Output {
 /// The words of the program that runs `command` in the guest: `tart exec VM bash -lc
 /// COMMAND`. A prefix (the words of `RYN_VNC_EXEC`, split at white space) takes the place
 /// of `tart exec VM`, for a guest that another program reaches, for example `incus exec
-/// REMOTE:VM --user 1000 --group 1000 --` for the VM of the build server
-/// (docs/platforms/vm-linux.md, "The VM on the build server").
+/// REMOTE:VM --user 1000 --group 1000 --` for the VM of the build server.
 pub fn guest_command(vm: &str, prefix: Option<&str>, command: &str) -> Vec<String> {
     let mut words: Vec<String> = prefix
         .map(|p| p.split_whitespace().map(str::to_owned).collect())

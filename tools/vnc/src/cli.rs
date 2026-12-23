@@ -1,4 +1,4 @@
-//! `ryn-vnc`: the VNC client of the tart VMs (docs/platforms/vm-macos.md, "The VNC client").
+//! `ryn-vnc`: the VNC client of the tart VMs.
 //!
 //! ```text
 //! ryn-vnc do SERVER PASSWORD ACTION...      one connection for the actions
