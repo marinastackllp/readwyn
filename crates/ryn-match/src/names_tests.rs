@@ -208,3 +208,37 @@ fn a_word_that_ends_like_a_marker_of_a_series_is_no_series() {
         Some(2.0)
     );
 }
+
+#[test]
+fn a_suffix_after_a_comma_is_not_a_first_name() {
+    let king = author_key("Martin Luther King Jr.");
+    for name in [
+        "Martin Luther King, Jr.",
+        "King, Martin Luther, Jr.",
+        "King, Martin Luther Jr.",
+        "King, Jr., Martin Luther",
+        "King Jr., Martin Luther",
+        "King| Martin Luther| Jr.",
+    ] {
+        assert_eq!(author_key(name), king, "{name}");
+    }
+    assert_ne!(author_key("Martin Luther King"), king);
+    assert_eq!(author_key("Time, Inc."), author_key("Time Inc."));
+    assert_eq!(author_key("Ben Carson, M.D."), author_key("Ben Carson MD"));
+}
+
+#[test]
+fn a_first_name_or_initials_like_a_suffix_stay_a_first_name() {
+    for (one, other) in [
+        ("Rahman, Md.", "Md. Rahman"),
+        ("Rahman, Md. Abdul", "Md. Abdul Rahman"),
+        ("Smith, I.V.", "I.V. Smith"),
+        ("Ward, J.R.", "J.R. Ward"),
+        ("Ward, JR", "J. R. Ward"),
+        ("Ward, J.R., Jr.", "J.R. Ward Jr."),
+        ("Smith, C.O.", "C.O. Smith"),
+        ("van Dijk, M.D.", "M.D. van Dijk"),
+    ] {
+        assert_eq!(author_key(one), author_key(other), "{one} and {other}");
+    }
+}

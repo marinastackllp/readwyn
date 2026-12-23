@@ -108,7 +108,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-make-fonts` | `ryn-hash`, `ryn-parse`, `ryn-test-rules`, `ryn-text` | – |
 | `ryn-make-library` | `ryn-api`, `ryn-core`, `ryn-dict`, `ryn-http`, `ryn-parse`, `ryn-speech`, `ryn-store` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-make-windows-packages` | `ryn-api`, `ryn-language-declarations`, `ryn-parse`, `ryn-text` | – |
-| `ryn-match` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-store`, `ryn-text` | – |
+| `ryn-match` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-parse`, `ryn-store`, `ryn-text` | – |
 | `ryn-math` | `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-metadata` | `ryn-formats`, `ryn-http`, `ryn-library3d`, `ryn-parse` | `ryn-fixtures` |
 | `ryn-mtp` | `ryn-api`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-kindle`, `ryn-text` | `ryn-fixtures` |

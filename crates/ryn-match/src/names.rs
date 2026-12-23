@@ -1,3 +1,4 @@
+use ryn_parse::names::{can_be_last_name, is_name_ending, is_name_suffix};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -113,16 +114,41 @@ pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
 }
 
 /// calibre stores the comma of an author as "|": "Miller| Madeline".
+fn in_reading_order(name: &str) -> String {
+    let mut parts = name
+        .split([',', '|'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let last = parts.next().unwrap_or_default();
+    let parts: Vec<&str> = parts.collect();
+    // "Rahman, Md." and "Ward, J.R.": two letters after only a last name are not an ending.
+    let first_is_short_name = can_be_last_name(last)
+        && parts.split_first().is_some_and(|(first, others)| {
+            first.chars().filter(|c| c.is_alphabetic()).count() <= 2
+                && others.iter().all(|part| is_name_ending(last, part))
+        });
+    let mut first_names: Vec<&str> = Vec::new();
+    let mut endings: Vec<&str> = Vec::new();
+    for (at, part) in parts.iter().enumerate() {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let names = if is_name_ending(last, part) && !(at == 0 && first_is_short_name) {
+            0
+        } else {
+            words
+                .iter()
+                .rposition(|word| !is_name_suffix(word))
+                .map_or(words.len(), |at| at + 1)
+        };
+        first_names.extend(&words[..names]);
+        endings.extend(&words[names..]);
+    }
+    first_names.push(last);
+    first_names.extend(endings);
+    first_names.join(" ")
+}
+
 pub fn author_key(name: &str) -> String {
-    let name = name.trim().replace('|', ",");
-    let name = name.as_str();
-    let ordered = match name.split_once(',') {
-        Some((last, first)) if !first.trim().is_empty() && !last.trim().is_empty() => {
-            format!("{} {}", first.trim(), last.trim())
-        }
-        _ => name.to_owned(),
-    };
-    let folded = fold(&ordered);
+    let folded = fold(&in_reading_order(name));
     let mut out: Vec<String> = Vec::new();
     let mut initials = String::new();
     for word in folded.split(' ').filter(|w| !w.is_empty()) {
