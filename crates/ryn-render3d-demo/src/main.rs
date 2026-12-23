@@ -1,5 +1,5 @@
 //! A GPUI window that shows a small 3D room drawn by `ryn-render3d`, under a GPUI text
-//! label (docs/engine/render3d.md, "The GPUI frame hook").
+//! label.
 //!
 //! Each frame, the view paints the next pixel buffer of a ring with
 //! `Window::paint_surface` and asks for the next animation frame. The Metal frame encoder of
@@ -7,7 +7,8 @@
 //! before GPUI's own pass. The encoder logs the time between frames.
 //!
 //! The window opens only with `RENDER3D_DEMO_WINDOW=1`, so that a run on the host by
-//! mistake opens nothing: the window runs only in the VM (docs/platforms/vm-macos.md).
+//! mistake opens nothing: the window runs only in the VM
+//! (`docs/information/3d-library.md`, "Show the demo window in the macOS VM").
 //! `RENDER3D_DEMO_SECONDS=N` quits after N seconds and prints the frame times.
 //! `RENDER3D_DEMO_SKIP_3D=1` encodes no 3D work: the frame times of GPUI alone.
 //! `render3d-demo --offscreen OUT.png` renders the room without a window.
@@ -388,8 +389,7 @@ mod demo {
                 ..Settings::default()
             };
             let mut renderer = library_renderer(1400, light, settings);
-            // Expose as a camera does: for the walls of the room (docs/engine/render3d.md,
-            // "Exposure").
+            // Expose as a camera does: for the walls of the room.
             println!("light: {:?}", renderer.wait_for_light());
             if let Some(level) = renderer.light_level() {
                 let key = if light == Light::Day { 0.55 } else { 0.2 };
