@@ -22,6 +22,7 @@ mod device_import;
 mod edit;
 mod edit_key_in_a_sheet;
 mod edit_menu;
+mod edit_paste_cover;
 mod edit_typed_names;
 mod first_run;
 mod first_run_reader_settings;

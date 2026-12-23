@@ -327,6 +327,8 @@ pub struct Fake {
     pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
+    /// The sources that `cover_image` got. It answers with a cover without bytes.
+    pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
     pub cover_3d: Option<Vec<u8>>,
     /// `library_3d_cover` fails, as a remote Mac that is offline does.
     pub cover_3d_fails: bool,
@@ -442,6 +444,7 @@ impl Fake {
             jobs: Arc::default(),
             spine_preview: None,
             spine_sources: Arc::default(),
+            cover_sources: Arc::default(),
             cover_3d: None,
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
@@ -671,6 +674,17 @@ impl ryn_api::PartialBackend for Fake {
         self.spine_preview
             .clone()
             .ok_or_else(|| ApiError::other("no spine image"))
+    }
+    fn cover_image(&self, _: &LibraryId, _: BookId, source: &CoverSource) -> ApiResult<CoverImage> {
+        self.cover_sources.lock().unwrap().push(source.clone());
+        Ok(CoverImage {
+            bytes: Vec::new(),
+            extension: "png".into(),
+            width: 882,
+            height: 1200,
+            origin: CoverOrigin::Chosen,
+            replaces: None,
+        })
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
         Ok(self.settings_3d.lock().unwrap().clone())
