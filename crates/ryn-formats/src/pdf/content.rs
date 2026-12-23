@@ -52,8 +52,7 @@ pub const WORD_GAP: f64 = 0.15;
 const MAX_LETTER_SPACING: f64 = 0.9;
 /// In ems. A bold look or a shadow draws the same letter again at most this far away.
 const COPY_OFFSET: f64 = 0.1;
-/// The letters of one page that the search for a second copy holds. A dense real page has some ten
-/// thousand.
+/// A dense real page has some ten thousand letters.
 const MAX_DRAWN: usize = 65_536;
 
 /// `[a b c d e f]` as PDF writes it, for row vectors.
@@ -254,7 +253,6 @@ struct Interpreter<'d> {
     gaps: Vec<(usize, f64)>,
     last_glyph: Option<(u16, f64, f64, f64)>,
     drawn: HashMap<DrawnKey, (f64, f64)>,
-    /// How far a second copy of the last letter that is not a combining mark can be from it.
     copy_reach: f64,
     pending_accent: Option<PendingAccent>,
     width: f64,

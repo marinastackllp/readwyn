@@ -428,7 +428,6 @@ fn a_column_group_keeps_its_columns() {
 
 #[test]
 fn a_line_break_of_text_that_keeps_its_line_ends_stays_one_line_break() {
-    // The style sheet of the book can give the class any `white-space`.
     for attr in ["class=\"verse\"", "style=\"white-space: pre-line\""] {
         let html = format!("<p {attr}>one<br/>two<br/>three</p>");
         assert_eq!(body(&assert_same_text(&html)), html);
