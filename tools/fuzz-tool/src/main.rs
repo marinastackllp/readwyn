@@ -1,18 +1,7 @@
 //! Builds and runs the fuzz targets of the parsers (`fuzz/<crate>/`), and minimizes their
-//! artifacts. `docs/information/build-and-test.md`, "Write a test: its file and its name",
-//! tells what to do with a minimized input. `tools/fuzz` starts this program.
-//!
-//! A run reads and grows `fuzz/<crate>/corpus/<target>/` and writes each crash,
-//! timeout, or out-of-memory input to `fuzz/<crate>/artifacts/<target>/`. Both
-//! folders are ignored. libFuzzer exits with 77 for a crash and 70 for a timeout. A timeout
-//! of a run beside other work can be a slow input and not a hang: run the input alone
-//! (`tools/fuzz run CRATE TARGET 0 ARTIFACT`) before you call it a hang.
-//!
-//! `run-all` fails if it finds no target, if a target has no binary, if a target crashes
-//! (it exits with a status other than 0, or it writes a new artifact), or if a run cannot
-//! start. At the end it prints a count of each result.
-//!
-//! The program never deletes a file. It overwrites only its own logs and scratch files.
+//! artifacts.
+//! A timeout of a run beside other work can be a slow input and not a hang: run the input alone
+//! (`tools/fuzz run CRATE TARGET 0 ARTIFACT`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -45,10 +34,7 @@ path) and of the fixtures of the crate. A minimized input that is a changed copy
 goes to the same path of the private repository, not into git.";
 
 const OUT: &str = "target/fuzz";
-/// The repository root as a path prefix: `main` enters the root, so it is the current
-/// folder. A test gives another root.
 const REPO_ROOT: &str = "";
-/// The limits of one run of a target.
 const RUN_LIMITS: [&str; 2] = ["-rss_limit_mb=2048", "-timeout=10"];
 const TMIN_TIME: Duration = Duration::from_secs(300);
 
@@ -112,7 +98,6 @@ fn targets() -> Vec<(String, String)> {
     out
 }
 
-/// The folder of the fuzz binaries: `target/fuzz/<host triple>/release`.
 fn bin_dir() -> Result<PathBuf, String> {
     let out = Command::new("rustup")
         .args(["run", "nightly", "rustc", "-vV"])
@@ -134,10 +119,9 @@ fn build(crates: &[String]) -> Result<(), String> {
     };
     let logs = PathBuf::from(format!("{OUT}/logs"));
     fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
-    // sevenz-rust2 also builds a cdylib. The cdylib does not link with the libFuzzer
-    // instrumentation (undefined _sancov symbols), and nothing loads it: let the linker
-    // leave those symbols open. -s none: no address sanitizer (the parsers are safe Rust;
-    // debug assertions and overflow checks stay on).
+    // sevenz-rust2 also builds a cdylib, which does not link with the libFuzzer instrumentation
+    // (undefined _sancov symbols). Nothing loads it, so the linker leaves those symbols open.
+    // `-s none`: no address sanitizer, because the parsers are safe Rust.
     let flags = if cfg!(target_os = "macos") {
         "-Clink-arg=-Wl,-undefined,dynamic_lookup"
     } else {
@@ -183,7 +167,6 @@ fn build(crates: &[String]) -> Result<(), String> {
     }
 }
 
-/// The folder `fuzz/<c>/<kind>/<t>` under `root`, the repository root.
 fn run_folder(root: &Path, kind: &str, c: &str, t: &str) -> PathBuf {
     root.join(format!("fuzz/{c}/{kind}/{t}"))
 }
@@ -224,7 +207,6 @@ fn run(args: &[String]) -> Result<(), String> {
     let root = Path::new(REPO_ROOT);
     make_run_folders(root, c, t)?;
     let mut command = Command::new(&bin);
-    // With SECS 0 and an input file, the binary only runs that input.
     if !extra.first().is_some_and(|a| Path::new(a).is_file()) {
         command.arg(run_folder(root, "corpus", c, t));
     }
@@ -247,22 +229,15 @@ fn count_files(dir: &Path) -> usize {
     fs::read_dir(dir).map(|d| d.count()).unwrap_or(0)
 }
 
-/// The result of the run of one target by `run-all`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Outcome {
-    /// The run exited with 0 and wrote no new artifact.
     Clean,
-    /// The run exited with another status (libFuzzer: 77 for a crash, 70 for a timeout,
-    /// another code for out of memory; -1 for a signal), or it wrote new artifacts.
     Crash { code: i32, new_artifacts: usize },
-    /// The target has no binary in the folder of the fuzz binaries.
     NoBinary,
-    /// The run could not start: a folder, the log, or the binary failed.
     Error(String),
 }
 
 impl Outcome {
-    /// The outcome of a run that ended with the exit `code` and wrote `new_artifacts`.
     fn of_run(code: i32, new_artifacts: usize) -> Self {
         if code == 0 && new_artifacts == 0 {
             Self::Clean
@@ -274,7 +249,6 @@ impl Outcome {
         }
     }
 
-    /// The line that `run-all` prints for target `t` of crate `c`.
     fn line(&self, c: &str, t: &str) -> String {
         match self {
             Self::Clean => format!("{c} {t} exit=0 new-artifacts=0"),
@@ -288,8 +262,6 @@ impl Outcome {
     }
 }
 
-/// The count of each result of a run of `run-all`. It is an error if there is no outcome,
-/// or if an outcome is not clean.
 fn tally(outcomes: &[Outcome]) -> Result<String, String> {
     if outcomes.is_empty() {
         return Err("run-all: no fuzz target in fuzz/<crate>/fuzz_targets/".into());
@@ -335,9 +307,6 @@ fn run_all(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs each of `targets` for `secs` seconds, `jobs` at one time, with the binaries of
-/// `bin`, the logs in `runs`, and the corpus and artifacts under `root`. Prints the line of
-/// each target and gives the tally of the outcomes.
 fn run_targets(
     root: &Path,
     bin: &Path,
@@ -348,7 +317,6 @@ fn run_targets(
 ) -> Result<String, String> {
     let queue = Mutex::new(targets);
     let outcomes = Mutex::new(Vec::new());
-    // A thread that panics while it holds a lock leaves the data whole: take it.
     let next = || queue.lock().unwrap_or_else(|e| e.into_inner()).pop();
     std::thread::scope(|scope| {
         for _ in 0..jobs.max(1) {
@@ -367,7 +335,6 @@ fn run_targets(
     tally(&outcomes.into_inner().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Runs target `t` of crate `c` once, with the corpus and the artifacts under `root`.
 fn run_one(root: &Path, bin: &Path, runs: &Path, secs: &str, c: &str, t: &str) -> Outcome {
     if let Err(e) = make_run_folders(root, c, t) {
         return Outcome::Error(format!("cannot make its folders: {e}"));
@@ -436,7 +403,6 @@ fn minimize(bin: &Path, scratch: &Path, c: &str, artifact: &Path) -> Result<Stri
         .unwrap_or_default();
     let kind = name.split('-').next().unwrap_or("crash");
     let bytes = fs::read(artifact).map_err(|e| format!("{}: {e}", artifact.display()))?;
-    // The name holds the SHA-1 prefix of the artifact, so a known artifact is not done again.
     let hash = hex::encode(Sha1::digest(&bytes));
     let fixtures = PathBuf::from(format!("crates/{c}/tests/fixtures/fuzz"));
     let dest = fixtures.join(format!("{t}-{kind}-{}", &hash[..12]));
@@ -475,7 +441,6 @@ fn minimize(bin: &Path, scratch: &Path, c: &str, artifact: &Path) -> Result<Stri
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    // An input that does not minimize (often a timeout) goes in as it is.
     let minimized = fs::read(&min).unwrap_or_default();
     let keep = if minimized.is_empty() {
         &bytes
