@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiError, ErrorKind};
 
-use crate::CliError;
+use crate::{CliError, CliResult};
 
 /// Opens, for this process, each remembered bookmark that holds `path`: a folder allowed
 /// for the command line (read-write), and a folder of a task of the app
@@ -32,6 +32,20 @@ pub(crate) fn error(path: &Path, error: &std::io::Error, other: CliError) -> Cli
         Some(message) => ApiError::new(ErrorKind::Io, message).into(),
         None => other,
     }
+}
+
+/// The text of `file` of the command line.
+pub(crate) fn text(file: &str) -> CliResult<String> {
+    text_after(file, open)
+}
+
+fn text_after(file: &str, open: impl FnOnce(&Path)) -> CliResult<String> {
+    let path = crate::books::absolute(file);
+    open(&path);
+    std::fs::read_to_string(&path).map_err(|e| {
+        let other = CliError::not_found(format!("cannot read {file}: {e}"));
+        error(&path, &e, other)
+    })
 }
 
 /// The files of `book add` that this process can read, and each file that the App Sandbox

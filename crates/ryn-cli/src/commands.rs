@@ -203,12 +203,7 @@ impl<'a> Ctx<'a> {
         if file == "-" {
             return self.input();
         }
-        let path = std::path::Path::new(file);
-        crate::user_files::open(path);
-        std::fs::read_to_string(path).map_err(|e| {
-            let other = CliError::not_found(format!("cannot read {file}: {e}"));
-            crate::user_files::error(path, &e, other)
-        })
+        crate::user_files::text(file)
     }
 
     /// The book of option `name`, if it is given.

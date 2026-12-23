@@ -21,3 +21,12 @@ fn a_file_names_its_folder_and_a_folder_names_itself() {
     assert_eq!(folder_of(&file), dir.path());
     assert_eq!(folder_of(dir.path()), dir.path());
 }
+
+#[test]
+fn a_relative_file_opens_the_access_of_its_absolute_folder() {
+    let mut opened = PathBuf::new();
+    let _ = text_after("rules.json", |path| opened = path.to_owned());
+    let here = std::env::current_dir().unwrap();
+    assert_eq!(opened, here.join("rules.json"));
+    assert_eq!(folder_of(&opened), here);
+}
