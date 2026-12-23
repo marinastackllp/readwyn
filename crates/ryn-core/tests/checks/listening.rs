@@ -1365,3 +1365,26 @@ fn a_picture_of_a_letter_in_a_paragraph_is_a_word_of_its_own() {
         ]
     );
 }
+
+/// The chapter names no language: the language of the book tells that "UN" is an article.
+#[test]
+fn an_abbreviation_that_starts_a_chapter_keeps_its_capitals() {
+    for (language, text) in [
+        ("en", "AI is changing the way we work."),
+        ("en", "UN troops arrived in the morning."),
+        ("fr", "Un homme entra dans la salle."),
+    ] {
+        let written = match language {
+            "fr" => text.replacen("Un", "UN", 1),
+            _ => text.to_owned(),
+        };
+        let said = said(
+            &["natural"],
+            language,
+            &format!("<h2>1865</h2><p>{written}</p>"),
+            ".",
+            false,
+        );
+        assert_eq!(said.last().unwrap().1, text);
+    }
+}

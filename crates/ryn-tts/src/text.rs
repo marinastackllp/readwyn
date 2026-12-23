@@ -482,12 +482,35 @@ fn join_line(last: &mut Sentence, next: Sentence) {
         }));
 }
 
+/// Abbreviations with a vowel, each with the languages in which it is a common word ("UN
+/// jour"). Readwyn's own selection.
+const VOWEL_ABBREVIATIONS: [(&str, &[&str]); 17] = [
+    ("AI", &["fi", "fr", "it", "pt"]),
+    ("CIA", &[]),
+    ("EEUU", &[]),
+    ("EU", &["pt"]),
+    ("EUA", &[]),
+    ("FBI", &[]),
+    ("IA", &["pt"]),
+    ("KI", &[]),
+    ("NASA", &[]),
+    ("NATO", &[]),
+    ("ONU", &[]),
+    ("OTAN", &[]),
+    ("UE", &[]),
+    ("UK", &[]),
+    ("UN", &["es", "fr", "it"]),
+    ("US", &[]),
+    ("USA", &["es", "it", "pt"]),
+];
+
 /// The first word of a paragraph after a drop cap or of the first paragraph after a
 /// heading, in small capitals before a word in lower case ("IT is a truth", from
 /// `<span class="letra">I</span>T is`), in lower case after its first letter: "It is a
 /// truth". A word in capitals before a name ("MR. BENNET") stays for [`crate::phonemes`],
-/// and so does a word without a vowel ("BBC is").
-fn small_capitals(chars: &mut [Placed]) {
+/// and so does an abbreviation: a word without a vowel ("BBC is"), or one of
+/// [`VOWEL_ABBREVIATIONS`].
+fn small_capitals(chars: &mut [Placed], chapter_lang: Option<&str>) {
     let end = chars
         .iter()
         .position(|p| !p.c.is_alphabetic())
@@ -505,6 +528,13 @@ fn small_capitals(chars: &mut [Placed]) {
                 .any(|c| "aeiouyàáâäãåæèéêëìíîïòóôöõøùúûüýœаеёиоуыэюяії".contains(c))
         })
     {
+        return;
+    }
+    let word: String = chars[..end].iter().map(|p| p.c).collect();
+    let lang = chars[0].lang.as_deref().or(chapter_lang);
+    if VOWEL_ABBREVIATIONS.iter().any(|(abbreviation, words)| {
+        *abbreviation == word && lang.is_none_or(|l| !words.contains(&l))
+    }) {
         return;
     }
     for p in &mut chars[1..end] {
@@ -683,9 +713,9 @@ fn paragraph(
         };
         let space = own_word.then(|| placed(' '));
         chars.splice(0..0, std::iter::once(placed(c)).chain(space));
-        small_capitals(&mut chars);
+        small_capitals(&mut chars, chapter_lang);
     } else if opening {
-        small_capitals(&mut chars);
+        small_capitals(&mut chars, chapter_lang);
     }
     let heading = matches!(block.role, BlockRole::Heading(_));
     let first = out.len();

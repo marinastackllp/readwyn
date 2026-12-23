@@ -143,14 +143,24 @@ struct BookJob {
 }
 
 /// A book read through a [`Fetch`].
-/// The chapters of a book, and the fewest words of one sentence of its engine
-/// ([`ryn_tts::catalog::Engine::min_words`]).
-struct FetchBook(Fetch, usize);
+struct FetchBook {
+    fetch: Fetch,
+    language: String,
+    /// The fewest words of one sentence of the engine of the voice of the book
+    /// ([`Engine::min_words`]).
+    min_words: usize,
+}
 
 impl Book for FetchBook {
     fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
-        match (self.0)(chapter) {
-            Ok(Some(chapter)) => Ok(Some(join_short(chapter_sentences(&chapter), self.1))),
+        match (self.fetch)(chapter) {
+            Ok(Some(mut chapter)) => {
+                chapter.lang.get_or_insert_with(|| self.language.clone());
+                Ok(Some(join_short(
+                    chapter_sentences(&chapter),
+                    self.min_words,
+                )))
+            }
             Ok(None) => Ok(None),
             Err(e) => Err(e.message),
         }
@@ -824,7 +834,11 @@ impl Listening {
             .unwrap_or(1.0);
         let output = self.sound();
         let narrator = Narrator::start(Setup {
-            book: Arc::new(FetchBook(fetch.clone(), pack.engine.min_words())),
+            book: Arc::new(FetchBook {
+                fetch: fetch.clone(),
+                language: language.clone(),
+                min_words: pack.engine.min_words(),
+            }),
             chapter,
             offset: request.from.offset,
             word: request.word,
@@ -1302,13 +1316,17 @@ impl Listening {
         sweep_audiobook(folder.dir());
         let loader = self.voice_maker_for(host, spec);
         let others = self.other_voices(host, language);
+        let book_text = FetchBook {
+            fetch,
+            language: language.to_owned(),
+            min_words: pack.engine.min_words(),
+        };
         let cache = self.audio_cache(host);
         let jobs = self.audiobooks.clone();
         std::thread::Builder::new()
             // Not UI text: the name of a thread.
             .name("create audiobook".to_owned())
             .spawn(move || {
-                let book_text = FetchBook(fetch, pack.engine.min_words());
                 let stamp = pack.audio_stamp();
                 let mark = Mark {
                     voice: spec.id.to_owned(),

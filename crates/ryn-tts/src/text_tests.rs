@@ -859,6 +859,41 @@ fn the_first_word_of_a_chapter_in_small_capitals_is_a_word() {
 }
 
 #[test]
+fn an_abbreviation_at_the_start_of_a_chapter_keeps_its_capitals() {
+    let first = |lang: Option<&str>, text: &str| {
+        let mut ch = chapter(vec![
+            block(BlockRole::Heading(2), vec![run("Chapter 1", 0)]),
+            block(BlockRole::Paragraph, vec![run(text, 10)]),
+        ]);
+        ch.lang = lang.map(str::to_owned);
+        chapter_sentences(&ch)[1].text.clone()
+    };
+    for (lang, text) in [
+        (None, "US forces landed at dawn."),
+        (Some("en"), "US forces landed at dawn."),
+        (Some("en-GB"), "AI is changing the way we work."),
+        (Some("en"), "UN troops arrived."),
+        (Some("de"), "EU und Schweiz einigen sich."),
+        (Some("es"), "EEUU es un gran país."),
+    ] {
+        assert_eq!(first(lang, text), text);
+    }
+    // The same letters are a word of another language in small capitals.
+    for (lang, text, spoken) in [
+        ("en", "IT is a truth.", "It is a truth."),
+        ("fr", "UN jour, il partit.", "Un jour, il partit."),
+        ("es", "UN hombre entró.", "Un hombre entró."),
+        ("pt", "EU nasci no mar.", "Eu nasci no mar."),
+        ("it", "AI tempi di Roma.", "Ai tempi di Roma."),
+        ("pt", "AI de mim!", "Ai de mim!"),
+        ("fi", "AI niin, hän sanoi.", "Ai niin, hän sanoi."),
+        ("it", "USA la forza.", "Usa la forza."),
+    ] {
+        assert_eq!(first(Some(lang), text), spoken);
+    }
+}
+
+#[test]
 fn messieurs_in_capitals_does_not_end_a_sentence() {
     // Le tour du monde en quatre-vingts jours, Project Gutenberg #800.
     let ch = chapter(vec![block(
