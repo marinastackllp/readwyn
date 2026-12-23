@@ -1,7 +1,3 @@
-//! Sample libraries for the screenshots and the benchmark of the demo: bays of books with
-//! varied formats, materials, bands, titles, and markers.
-//! The app makes its scene in `ryn-library3d`; this is only test data.
-
 use ryn_render3d::{
     Bands, BookInstance, CoverMaterial, Environment, Ink, Lamp, LampKind, Marker, Material, Mesh,
     MeshLighting, Scene, SpineStyle, SpineText, Sun, SunShadow, Typeface,
@@ -269,8 +265,6 @@ fn quat_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-/// A bay of 7 shelves, 0.9 m wide and 0.3 m deep, filled with books. `origin` is the
-/// middle of its foot at the front; `yaw` turns it (0: the books face +z).
 pub struct Bay {
     pub origin: [f32; 3],
     pub yaw: f32,
@@ -278,8 +272,6 @@ pub struct Bay {
 
 pub const SHELF_YS: [f32; 7] = [0.08, 0.42, 0.76, 1.10, 1.44, 1.78, 2.12];
 
-/// Fills `bay` with books from `next` on and adds its wood to `wood`. Returns the next
-/// book number.
 pub fn fill_bay(
     bay: &Bay,
     mut next: u32,
@@ -369,7 +361,6 @@ pub fn fill_bay(
             } else {
                 0.005 + 0.015 * hash(i, 4)
             };
-            // A ribbon of a book in line lies on the shelf to the edge, then hangs.
             let marker = match marker {
                 Marker::Ribbon { progress, .. } if pull == 0.0 => Marker::Ribbon {
                     progress,
@@ -449,8 +440,6 @@ pub fn library(book_count: usize, light: Light) -> (Scene, Vec<SpineText>) {
     ];
     let mut books = Vec::new();
     let mut texts = Vec::new();
-    // The bays get a finer light map than the room: the contact shadows of the books on
-    // the shelves are a few centimetres wide.
     let mut wood = Mesh {
         material: birch,
         light_map_density: std::env::var("RENDER3D_WOOD_DENSITY")
