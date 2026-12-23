@@ -275,9 +275,20 @@ impl PdfDocument {
     }
 
     pub fn image(&self, page: &PdfPage, source: &ImageSource) -> Result<PdfImage, FormatError> {
+        self.image_counted(page, source, &mut 0)
+    }
+
+    /// Decodes as [`PdfDocument::image`] does, and adds the bytes that the filters of the
+    /// image gave to `spent`, also on an error.
+    pub fn image_counted(
+        &self,
+        page: &PdfPage,
+        source: &ImageSource,
+        spent: &mut u64,
+    ) -> Result<PdfImage, FormatError> {
         match source {
             ImageSource::XObject(id) => match self.doc.object(*id) {
-                object::Object::Stream(stream) => self.doc.image(stream),
+                object::Object::Stream(stream) => self.doc.image(stream, spent),
                 // Not UI text: an error of the reader of the file format, for developers.
                 _ => Err(FormatError::Malformed("an image is not a stream".into())),
             },
@@ -288,7 +299,7 @@ impl PdfDocument {
                     .get(*index)
                     // Not UI text: an error of the reader of the file format, for developers.
                     .ok_or_else(|| FormatError::Malformed("no such inline image".into()))?;
-                self.doc.inline_image(dict, data)
+                self.doc.inline_image(dict, data, spent)
             }
         }
     }

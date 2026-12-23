@@ -59,7 +59,7 @@ const STYLE_PATH: &str = "styles/pdf.css";
 // The budgets of the images of one conversion. A small hostile PDF
 // can declare thousands of large images with empty streams (the decoder pads each to
 // its declared size), or a chain of filters that inflates a few bytes into hundreds of
-// megabytes of "JPEG" data. In the PDFs of `corpus/pdf/`, the decoded images hold at
+// megabytes of image data. In the PDFs of `corpus/pdf/`, the decoded images hold at
 // most 288 Mpx in one book and at most 72 px for each byte of the file, and a JPEG holds
 // at most 0.7 bytes a pixel. Each budget is far above that.
 
@@ -89,10 +89,9 @@ const IMAGE_PIXELS_PER_BYTE: u64 = 2048;
 const MIN_IMAGE_BYTES: u64 = 1 << 30;
 /// ...and this many bytes for each byte of the file.
 const IMAGE_BYTES_PER_BYTE: u64 = 8;
-/// A JPEG that passes through holds at most the larger of this many bytes...
-const MIN_JPEG_LIMIT: u64 = 8 << 20;
-/// ...and this many bytes for each pixel of its declared size.
-const JPEG_BYTES_PER_PIXEL: u64 = 8;
+/// The decoded data of a pixel that counts in the pixel budget only: the bytes of a CMYK
+/// pixel. The data above that counts in the byte budget.
+const DATA_BYTES_PER_PIXEL: u64 = 4;
 
 /// The most rectangle tests that the search for the links of the pieces of one page
 /// makes. A piece tests only the links at its height, in the order
@@ -699,82 +698,53 @@ struct DecodedImage {
     file: Result<(Vec<u8>, &'static str), String>,
     /// The pixels that the decoder made (not counted for a JPEG).
     pixels: u64,
-    /// The bytes of JPEG data that the decoder read out of the filters.
-    jpeg_bytes: u64,
+    /// The bytes that the filters gave above [`DATA_BYTES_PER_PIXEL`] for each of `pixels`.
+    data_bytes: u64,
 }
 
 /// Decodes one image and makes it a file: a JPEG stays as it is, another image becomes a
-/// PNG. A JPEG with far more data than its declared size can hold (the output of a
-/// chain of filters, not a real JPEG) gets no file.
+/// PNG.
 fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) -> DecodedImage {
-    let image = match document.image(page, source) {
-        Ok(image) => image,
-        Err(e) => {
-            return DecodedImage {
-                file: Err(e.to_string()),
-                pixels: 0,
-                jpeg_bytes: 0,
-            };
-        }
-    };
-    match image {
-        PdfImage::Jpeg {
-            data,
-            width,
-            height,
-            ..
-        } => {
-            let read = data.len() as u64;
-            let limit = MIN_JPEG_LIMIT
-                .max(JPEG_BYTES_PER_PIXEL.saturating_mul(u64::from(width) * u64::from(height)));
-            let file = if read > limit {
-                Err(format!(
-                    // Not UI text: a detail of the converter, for developers.
-                    "its JPEG data ({read} bytes) is too large for an image of \
-                     {width} x {height} pixels"
-                ))
-            } else {
-                Ok((data, "jpg"))
-            };
-            DecodedImage {
-                file,
-                pixels: 0,
-                jpeg_bytes: read,
-            }
-        }
-        PdfImage::Pixels {
+    let mut spent = 0;
+    let (file, pixels) = match document.image_counted(page, source, &mut spent) {
+        Err(e) => (Err(e.to_string()), 0),
+        Ok(PdfImage::Jpeg { data, .. }) => (Ok((data, "jpg")), 0),
+        Ok(PdfImage::Pixels {
             width,
             height,
             channels,
             data,
-        } => DecodedImage {
-            file: Ok((png::encode(width, height, channels, &data), "png")),
+        }) => (
+            Ok((png::encode(width, height, channels, &data), "png")),
             // An alpha channel came from a soft mask or a stencil mask, which the decoder
             // made too.
-            pixels: u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
-            jpeg_bytes: 0,
-        },
-        PdfImage::Indexed {
+            u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
+        ),
+        Ok(PdfImage::Indexed {
             width,
             height,
             bits,
             channels,
             palette,
             data,
-        } => DecodedImage {
-            file: Ok((
+        }) => (
+            Ok((
                 png::encode_indexed(width, height, bits, channels, &palette, &data),
                 "png",
             )),
-            pixels: u64::from(width) * u64::from(height),
-            jpeg_bytes: 0,
-        },
+            u64::from(width) * u64::from(height),
+        ),
+    };
+    DecodedImage {
+        file,
+        pixels,
+        data_bytes: spent.saturating_sub(DATA_BYTES_PER_PIXEL * pixels),
     }
 }
 
 /// Decodes the images of `keys` in parallel, in runs of `IMAGE_RUN`, within the
 /// budgets of one conversion of a file of `file_size` bytes. After a run, if the
-/// decoded pixels or the JPEG data that was read reach their budget, the images of the
+/// decoded pixels or the data of the filters reach their budget, the images of the
 /// later runs get no file. An image whose file would take the kept bytes over their
 /// budget gets no file either. The budgets apply in the order of the images, so the
 /// result does not depend on the number of threads.
@@ -785,18 +755,32 @@ fn decode_images(
     file_size: usize,
 ) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let file_size = file_size as u64;
-    let pixel_budget = MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size));
-    let byte_budget = MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size));
+    decode_images_within(
+        document,
+        pages,
+        keys,
+        MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size)),
+        MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size)),
+    )
+}
+
+fn decode_images_within(
+    document: &PdfDocument,
+    pages: &[PdfPage],
+    keys: &[(usize, ImageSource)],
+    pixel_budget: u64,
+    byte_budget: u64,
+) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let over = || OVER_LIMIT.to_owned();
     let mut pixels = 0u64;
-    let mut jpeg_bytes = 0u64;
+    let mut data_bytes = 0u64;
     let mut kept = 0u64;
     let mut files = 0usize;
     let mut out = Vec::with_capacity(keys.len());
     for run in image_runs(keys, |(page, source)| {
         document.image_pixels(&pages[*page], source)
     }) {
-        if pixels >= pixel_budget || jpeg_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
+        if pixels >= pixel_budget || data_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
             out.extend(run.iter().map(|_| Err(over())));
             continue;
         }
@@ -805,7 +789,7 @@ fn decode_images(
         });
         for image in decoded {
             pixels = pixels.saturating_add(image.pixels);
-            jpeg_bytes = jpeg_bytes.saturating_add(image.jpeg_bytes);
+            data_bytes = data_bytes.saturating_add(image.data_bytes);
             out.push(match image.file {
                 Ok((bytes, extension)) => {
                     let size = bytes.len() as u64;

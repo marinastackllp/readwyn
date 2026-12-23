@@ -18,7 +18,7 @@ fn decode_image(pdf: &[u8]) -> Result<PdfImage, FormatError> {
     let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)).clone() else {
         panic!("object 1 is not a stream");
     };
-    doc.image(&stream)
+    doc.image(&stream, &mut 0)
 }
 
 /// An error, or pixels whose data has exactly `width * height * channels` bytes.
