@@ -49,6 +49,7 @@ mod listen;
 mod many;
 mod menus;
 mod notebook;
+mod notebook_fresh_highlights;
 mod notebook_typed_notes;
 mod omnibus;
 mod pairing;

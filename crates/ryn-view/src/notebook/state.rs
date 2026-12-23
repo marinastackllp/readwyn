@@ -357,10 +357,10 @@ impl NotebookState {
     }
 
     /// Shows the books with highlights that `asked` loaded. Gives the book that the front
-    /// end selects next: the current book, if it stays and has no detail yet, else the
-    /// first book. An empty list clears the book and its detail. The reply of an earlier
-    /// load changes nothing and gives `None`: after a switch of the library, its books
-    /// are books of the library before.
+    /// end selects next: the current book, if it stays, else the first book. The current book
+    /// loads again, because its highlights can have changed. An empty list clears the book
+    /// and its detail. The reply of an earlier load changes nothing and gives `None`: after a
+    /// switch of the library, its books are books of the library before.
     pub fn apply_books(
         &mut self,
         asked: &NotebookBooksRequest,
@@ -371,15 +371,12 @@ impl NotebookState {
         }
         self.books = rows;
         let keep = self.book.filter(|b| self.books.iter().any(|r| r.id == *b));
-        match keep.or_else(|| self.books.first().map(|r| r.id)) {
-            Some(book) if keep.is_none() || self.detail.is_none() => Some(book),
-            Some(_) => None,
-            None => {
-                self.book = None;
-                self.detail = None;
-                None
-            }
+        let next = keep.or_else(|| self.books.first().map(|r| r.id));
+        if next.is_none() {
+            self.book = None;
+            self.detail = None;
         }
+        next
     }
 
     /// A new load of the words of the Words view, with the text of its search. Every
