@@ -171,9 +171,16 @@ pub fn edit_events_with_cover(
         );
     }
     if let Some(pages) = edit.page_count
-        && pages != current.page_count
+        && (pages != current.page_count || current.page_count_estimated)
     {
-        push(Event::PageCountSet { book, pages }, "pages");
+        push(
+            Event::PageCountSet {
+                book,
+                pages,
+                estimated: false,
+            },
+            "pages",
+        );
     }
     if let Some(genres) = &edit.genres {
         let genres = names(genres);

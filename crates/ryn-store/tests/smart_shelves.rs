@@ -65,6 +65,7 @@ fn library(d: &Dirs) -> Store {
     let pages = |id, pages| Event::PageCountSet {
         book: BookId(id),
         pages: Some(pages),
+        estimated: false,
     };
     let language = |id, language: &str| Event::LanguagesSet {
         book: BookId(id),

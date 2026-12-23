@@ -204,6 +204,7 @@ fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
         events.push(Event::PageCountSet {
             book,
             pages: Some(ryn_formats::estimate_pages(stored.words)),
+            estimated: true,
         });
     }
     events

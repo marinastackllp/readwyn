@@ -742,8 +742,6 @@ impl Core {
             .map_err(store_error)?
             // Another window or another copy of the app can remove the book that this one shows.
             .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))?;
-        detail.page_count_estimated = detail.page_count.is_some()
-            && detail.word_count.map(ryn_formats::estimate_pages) == detail.page_count;
         // The section of the 3D library.
         detail.section.automatic = ryn_library3d::automatic_genre(&detail.genres, &detail.tags);
         // The calibre importer keeps the calibre book ID and the calibre UUID. A book that

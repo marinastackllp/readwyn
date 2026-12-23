@@ -316,10 +316,13 @@ fn new_details(kept: &Part, others: &[Part]) -> Vec<Event> {
     // of an estimate. An estimate comes only with the word count that gives it.
     if kept.page_count.is_none() || kept.page_count_estimated {
         let pages = first(&|d| d.page_count.is_some() && !d.page_count_estimated)
-            .or(words.filter(|_| kept.page_count.is_none()))
-            .and_then(|d| d.page_count);
-        if pages.is_some() {
-            events.push(Event::PageCountSet { book, pages });
+            .or(words.filter(|d| kept.page_count.is_none() && d.page_count.is_some()));
+        if let Some(d) = pages {
+            events.push(Event::PageCountSet {
+                book,
+                pages: d.page_count,
+                estimated: d.page_count_estimated,
+            });
         }
     }
     events
