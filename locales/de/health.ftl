@@ -120,6 +120,13 @@ health-rules-save = Speichern
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = Lesedurchgänge
 health-rules-identifiers = Kennungen
+health-rules-reading-data = Lesedaten
+health-rules-data-status = Status
+health-rules-data-progress = Fortschritt
+health-rules-data-rating = Bewertung
+health-rules-data-review = Rezension
+health-rules-data-bookmarks = Lesezeichen
+health-rules-data-time-read = Lesezeit
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

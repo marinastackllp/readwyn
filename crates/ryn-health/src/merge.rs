@@ -8,13 +8,13 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
+use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan, ReadingData};
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Bookmark, FileInfo, Format, ReadOutcome, ReadRecord,
     ReadingStatus, Timestamp,
 };
 use ryn_formats::{BookText, FormatError};
-use ryn_store::{Event, ReadingState, Store, StoredFormat};
+use ryn_store::{Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
 use ryn_host::store::reading_state;
@@ -397,6 +397,70 @@ fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<(&'a Part, &'a Book
     out
 }
 
+/// The first other book whose reading state has a value, if the kept book has none.
+fn first_with<'a>(
+    kept: &Part,
+    others: &'a [Part],
+    has: impl Fn(&ReadingState) -> bool,
+) -> Option<&'a Part> {
+    if has(&kept.state) {
+        return None;
+    }
+    others.iter().find(|p| has(&p.state))
+}
+
+/// The time read that a device recorded and its date, and the times in the reader, that the
+/// kept book gets.
+type NewTime = (Option<(u64, Option<Timestamp>)>, Vec<StatsSession>);
+
+fn new_time(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<NewTime> {
+    let sessions_of = |p: &Part| {
+        let sessions = store.cache().reading_time_of(p.detail.row.id);
+        sessions.map_err(store_error)
+    };
+    let device_time = |p: &Part, sessions: &[StatsSession]| {
+        let reader = sessions
+            .iter()
+            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
+        p.state.time_spent.unwrap_or(0).saturating_sub(reader)
+    };
+    let wants_device = device_time(kept, &sessions_of(kept)?) == 0;
+    let mut device = None;
+    let mut new = Vec::new();
+    for p in others {
+        let sessions = sessions_of(p)?;
+        let seconds = device_time(p, &sessions);
+        if wants_device && device.is_none() && seconds > 0 {
+            device = Some((seconds, p.state.time_spent_at));
+        }
+        new.extend(sessions);
+    }
+    Ok((device, new))
+}
+
+/// The kinds of reading data, beside the shelves, the reads, and the highlights, that the
+/// kept book gets.
+fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<ReadingData>> {
+    let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
+    let (device, sessions) = new_time(store, kept, others)?;
+    let kinds = [
+        (ReadingData::Status, gets(|s| s.status.is_some())),
+        (ReadingData::Progress, gets(|s| s.percent_read.is_some())),
+        (ReadingData::Rating, gets(|s| s.rating.is_some())),
+        (ReadingData::Review, gets(|s| s.review.is_some())),
+        (
+            ReadingData::Bookmarks,
+            !new_bookmarks(kept, others).is_empty(),
+        ),
+        (
+            ReadingData::TimeRead,
+            device.is_some() || !sessions.is_empty(),
+        ),
+    ];
+    let new = kinds.into_iter().filter(|(_, new)| *new);
+    Ok(new.map(|(kind, _)| kind).collect())
+}
+
 /// Bookmarks that belong to another file than the EPUB `file`, which the kept book reads
 /// after the merge.
 #[derive(Debug, Clone, PartialEq)]
@@ -504,6 +568,7 @@ pub(crate) fn plan(
             .into_iter()
             .map(|(s, _)| s)
             .collect(),
+        reading: new_reading(store, &kept, &others)?,
     })
 }
 
@@ -661,10 +726,7 @@ pub(crate) fn events(
     }
     // Status, progress, rating, and review (with "Contains spoilers"): the values of the kept
     // book; a missing one comes from the first other book that has it.
-    let first = |f: &dyn Fn(&ReadingState) -> bool| others.iter().find(|p| f(&p.state));
-    if kept.state.status.is_none()
-        && let Some(p) = first(&|s| s.status.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.status.is_some()) {
         events.push(Event::StatusSet {
             book: keep,
             status: p.state.status,
@@ -756,9 +818,7 @@ pub(crate) fn events(
     // The progress. If the kept book gets the progress of another book but not its place, the
     // progress comes after the place that the kept book has: the reader opens at the later of
     // the two.
-    if kept.state.percent_read.is_none()
-        && let Some(p) = first(&|s| s.percent_read.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.percent_read.is_some()) {
         let at = p.state.progress_at.unwrap_or(now);
         events.push(Event::ProgressRecorded {
             book: keep,
@@ -780,18 +840,14 @@ pub(crate) fn events(
             source: kept.state.progress_source.clone(),
         });
     }
-    if kept.state.rating.is_none()
-        && let Some(p) = first(&|s| s.rating.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.rating.is_some()) {
         events.push(Event::RatingSet {
             book: keep,
             rating: p.state.rating,
             at: p.state.rating_at.unwrap_or(now),
         });
     }
-    if kept.state.review.is_none()
-        && let Some(p) = first(&|s| s.review.is_some())
-    {
+    if let Some(p) = first_with(&kept, &others, |s| s.review.is_some()) {
         events.push(Event::ReviewSet {
             book: keep,
             review: p.state.review.clone(),
@@ -844,52 +900,29 @@ pub(crate) fn events(
             rating: read.rating,
         });
     }
-    let mut sessions = Vec::with_capacity(others.len());
-    for p in &others {
-        sessions.push(
-            store
-                .cache()
-                .reading_time_of(p.detail.row.id)
-                .map_err(store_error)?,
-        );
-    }
     // The time read of the device: the time read of a book less its time in the reader,
     // which each `reading_time_recorded` record already added to it. It comes over only
     // if the kept book has none, from the first other book where it is above 0. So the time
     // in the reader of the kept book does not stop it. The record replaces the time read of
     // the kept book, so it holds the time in the reader of the kept book too; the copies of
     // the records below add the time in the reader of the other books.
-    let device_time = |time_spent: Option<u64>, sessions: &[ryn_store::StatsSession]| {
-        let reader = sessions
-            .iter()
-            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
-        time_spent.unwrap_or(0).saturating_sub(reader)
-    };
-    let kept_sessions = store.cache().reading_time_of(keep).map_err(store_error)?;
-    if device_time(kept.state.time_spent, &kept_sessions) == 0 {
-        let device = others.iter().zip(&sessions).find_map(|(p, sessions)| {
-            let seconds = device_time(p.state.time_spent, sessions);
-            (seconds > 0).then_some((seconds, p.state.time_spent_at))
+    let (device, sessions) = new_time(store, &kept, &others)?;
+    if let Some((seconds, at)) = device {
+        events.push(Event::TimeSpentRecorded {
+            book: keep,
+            seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
+            at: at.unwrap_or(now),
         });
-        if let Some((seconds, at)) = device {
-            events.push(Event::TimeSpentRecorded {
-                book: keep,
-                seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
-                at: at.unwrap_or(now),
-            });
-        }
     }
-    for sessions in sessions {
-        for session in sessions {
-            events.push(Event::ReadingTimeRecorded {
-                book: keep,
-                started: session.started,
-                seconds: session.seconds,
-                sample_words: session.sample_words,
-                sample_seconds: session.sample_seconds,
-                sample_pages: session.sample_pages,
-            });
-        }
+    for session in sessions {
+        events.push(Event::ReadingTimeRecorded {
+            book: keep,
+            started: session.started,
+            seconds: session.seconds,
+            sample_words: session.sample_words,
+            sample_seconds: session.sample_seconds,
+            sample_pages: session.sample_pages,
+        });
     }
     // Highlights and notes: all of them move, with their anchors and their device
     // positions. The placement rules place them in the kept book when it opens.

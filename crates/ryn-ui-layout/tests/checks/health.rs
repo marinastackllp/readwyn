@@ -559,6 +559,7 @@ fn the_merge_sheet_keeps_the_spacing_of_the_board() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -599,6 +600,7 @@ fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
@@ -788,6 +790,7 @@ fn a_tall_merge_sheet_reaches_the_bottom_of_the_window() {
         reads: 1,
         highlights: 3,
         identifiers: vec!["goodreads".into()],
+        reading: Vec::new(),
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));

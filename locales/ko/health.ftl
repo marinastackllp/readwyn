@@ -120,6 +120,13 @@ health-rules-save = 저장
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = 독서 기록
 health-rules-identifiers = 식별자
+health-rules-reading-data = 독서 데이터
+health-rules-data-status = 상태
+health-rules-data-progress = 진행률
+health-rules-data-rating = 평점
+health-rules-data-review = 리뷰
+health-rules-data-bookmarks = 책갈피
+health-rules-data-time-read = 읽은 시간
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

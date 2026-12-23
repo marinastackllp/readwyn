@@ -120,6 +120,13 @@ health-rules-save = 儲存
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = 閱讀記錄
 health-rules-identifiers = 識別碼
+health-rules-reading-data = 閱讀資料
+health-rules-data-status = 狀態
+health-rules-data-progress = 進度
+health-rules-data-rating = 評分
+health-rules-data-review = 書評
+health-rules-data-bookmarks = 書籤
+health-rules-data-time-read = 閱讀時間
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

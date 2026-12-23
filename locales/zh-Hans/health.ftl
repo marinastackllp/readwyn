@@ -120,6 +120,13 @@ health-rules-save = 保存
 # start, its finish, and its outcome (a noun, not the verb).
 health-rules-reads = 阅读记录
 health-rules-identifiers = 标识符
+health-rules-reading-data = 阅读数据
+health-rules-data-status = 状态
+health-rules-data-progress = 进度
+health-rules-data-rating = 评分
+health-rules-data-review = 书评
+health-rules-data-bookmarks = 书签
+health-rules-data-time-read = 阅读时长
 health-rules-goodreads = Goodreads
 health-rules-open-library = Open Library
 health-rules-google-books = Google Books

@@ -520,6 +520,21 @@ pub struct MergePlan {
     pub highlights: u32,
     /// The identifier schemes that the kept book gets, for example `goodreads`.
     pub identifiers: Vec<String>,
+    /// The other reading data that the kept book gets from the other books.
+    #[serde(default)]
+    pub reading: Vec<ReadingData>,
+}
+
+/// A kind of reading data of [`MergePlan::reading`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReadingData {
+    Status,
+    Progress,
+    Rating,
+    Review,
+    Bookmarks,
+    TimeRead,
 }
 
 /// A merge that the user confirmed.

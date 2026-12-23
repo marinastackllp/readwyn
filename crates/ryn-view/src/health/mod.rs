@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use ryn_api::health::{
     AddAction, AddChoice, AddMatch, BookMerge, Check, CheckFix, CheckGroup, DetailField,
     DuplicateBook, DuplicateGroup, Findings, FixChange, FixPreview, FixRequest, LibraryHealth,
-    MergePlan,
+    MergePlan, ReadingData,
 };
 use ryn_api::{AddReport, ApiError, BookId, CoverImage, CoverOrigin, Format, LibraryId};
 
@@ -1111,7 +1111,25 @@ pub fn plan_rows(plan: &MergePlan) -> Vec<(&'static str, String)> {
             ryn_text::join_list(&names),
         ));
     }
+    if !plan.reading.is_empty() {
+        let kinds = plan.reading.iter().copied().map(reading_data_label);
+        rows.push((
+            ryn_text::text!("health-rules-reading-data"),
+            ryn_text::join_list(kinds),
+        ));
+    }
     rows
+}
+
+fn reading_data_label(kind: ReadingData) -> &'static str {
+    match kind {
+        ReadingData::Status => ryn_text::text!("health-rules-data-status"),
+        ReadingData::Progress => ryn_text::text!("health-rules-data-progress"),
+        ReadingData::Rating => ryn_text::text!("health-rules-data-rating"),
+        ReadingData::Review => ryn_text::text!("health-rules-data-review"),
+        ReadingData::Bookmarks => ryn_text::text!("health-rules-data-bookmarks"),
+        ReadingData::TimeRead => ryn_text::text!("health-rules-data-time-read"),
+    }
 }
 
 fn identifier_name(scheme: &str) -> String {

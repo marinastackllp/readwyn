@@ -1329,6 +1329,7 @@ impl ryn_api::PartialBackend for Fake {
                 reads: 0,
                 highlights: 0,
                 identifiers: Vec::new(),
+                reading: Vec::new(),
             }))
     }
     fn merge_duplicates(&self, _: &LibraryId, merge: &ryn_api::health::BookMerge) -> ApiResult<()> {

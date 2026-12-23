@@ -39,6 +39,7 @@ fn plan(keep: u64) -> MergePlan {
         reads: 0,
         highlights: 0,
         identifiers: Vec::new(),
+        reading: Vec::new(),
     }
 }
 
