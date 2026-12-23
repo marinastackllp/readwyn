@@ -1,6 +1,3 @@
-//! The client of the app sends https only. The servers here are sockets on this
-//! computer, so no test makes a call to the network.
-
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -10,7 +7,6 @@ use std::time::{Duration, Instant};
 
 use ryn_http::{HttpClient, MAX_REDIRECTS, Request, UreqClient};
 
-/// A server that answers each request with a redirect to itself, and counts the requests.
 fn redirect_loop() -> (u16, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -45,7 +41,6 @@ fn sec_the_client_of_the_app_refuses_plain_http() {
     let url = format!("http://127.0.0.1:{port}/");
     assert!(client.send(&Request::get(url.clone())).is_err());
     assert!(client.download(&Request::get(url)).is_err());
-    // The client refuses before it connects.
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(300) {
         thread::sleep(Duration::from_millis(20));

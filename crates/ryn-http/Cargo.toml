@@ -11,8 +11,6 @@ rustls.workspace = true
 ryn-parse.workspace = true
 thiserror.workspace = true
 ureq = { workspace = true, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-# The host of a redirect, read as the client reads it: a name, or an IPv4 or IPv6 address in
-# each of its forms (`redirect_allowed`).
 url = "2.5"
 
 [dev-dependencies]

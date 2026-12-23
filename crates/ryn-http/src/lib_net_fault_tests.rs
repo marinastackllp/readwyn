@@ -1,15 +1,10 @@
-//! The kinds of the faults of the network: a failed request names its fault, and a web
-//! page of a portal shows as one.
-
 use super::*;
 use std::net::TcpListener;
 
-/// The fault of an error of ureq.
 fn of(error: ureq::Error) -> Option<NetFault> {
     ureq_fault(&error)
 }
 
-/// The fault of an error of a socket of the kind `kind`.
 fn of_kind(kind: io::ErrorKind) -> Option<NetFault> {
     io_fault(&io::Error::from(kind))
 }

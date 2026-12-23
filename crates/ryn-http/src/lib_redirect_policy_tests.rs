@@ -1,6 +1,3 @@
-//! The redirect policy of the client of the app: https only, never into the local network,
-//! and a pinned request stays on its hosts.
-
 use super::*;
 
 fn allowed(request: &Request, hop: u32, url: &str) -> bool {
@@ -18,7 +15,6 @@ fn sec_a_redirect_into_the_local_network_is_refused_in_each_form_of_the_address(
         "https://169.254.169.254/latest/meta-data/",
         "https://0.0.0.0/",
         "https://100.64.0.1/",
-        // 127.0.0.1 as one decimal number, as a short form, in hex, and in octal.
         "https://2130706433/epping_forest_02.jpg",
         "https://127.1/",
         "https://0x7f.0.0.1/",
