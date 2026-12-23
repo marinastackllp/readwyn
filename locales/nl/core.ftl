@@ -68,6 +68,7 @@ core-page-too-complex = De pagina is te complex om te tonen. Blader om verder te
 core-page-names-files = De pagina gebruikt bestanden van buiten de strip en wordt daarom niet getoond. Blader om verder te lezen.
 core-book-needs-title = Een boek heeft een titel nodig.
 core-cover-not-image = De omslag is geen JPEG-, PNG- of GIF-afbeelding. Kies een andere afbeelding.
+core-cover-no-font = { -brand-name } heeft geen lettertype gevonden voor de tekst van de omslag. Kies een andere afbeelding.
 core-file-has-no-cover = Het boekbestand heeft geen omslag.
 core-bookmark-too-long = De tekst van de bladwijzer is te lang. Gebruik een kortere tekst.
 

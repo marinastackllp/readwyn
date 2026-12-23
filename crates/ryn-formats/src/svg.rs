@@ -58,9 +58,19 @@ pub enum SvgRefusal {
     /// The renderer of the window would read the file, also `/dev/zero`, which never ends. A
     /// `data:` URL is inside the image.
     NamesFiles,
+    /// Only from [`svg_to_png`]: the system has no font for a text, so the PNG would lose it.
+    NoFont,
 }
 
-type Fonts = fn() -> Arc<usvg::fontdb::Database>;
+type LoadFonts = fn() -> Arc<usvg::fontdb::Database>;
+
+#[derive(Clone, Copy)]
+struct Fonts {
+    load: LoadFonts,
+    /// The window does not draw a text whose fonts, and whose default font, are not installed.
+    /// Many Linux systems name a default font that they do not have.
+    any_face: bool,
+}
 
 /// The fonts with which GPUI draws the texts of an SVG image. The load reads each font file of the
 /// system.
@@ -78,16 +88,27 @@ fn font_resolver(fonts: Fonts) -> usvg::FontResolver<'static> {
     usvg::FontResolver {
         select_font: Box::new(move |font, database| {
             if database.is_empty() {
-                *database = fonts();
+                *database = (fonts.load)();
             }
-            select_font(font, database)
+            select_font(font, database).or_else(|| {
+                let upright = |face: &&usvg::fontdb::FaceInfo| {
+                    let slanted = face.style != usvg::fontdb::Style::Normal;
+                    (slanted, face.weight.0.abs_diff(font.weight()))
+                };
+                let faces = database.faces().filter(|_| fonts.any_face);
+                faces.min_by_key(upright).map(|face| face.id)
+            })
         }),
         select_fallback: usvg::FontResolver::default_fallback_selector(),
     }
 }
 
 pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal> {
-    check_svg_with(bytes, max_pixels, system_fonts)
+    let fonts = Fonts {
+        load: system_fonts,
+        any_face: false,
+    };
+    check_svg_with(bytes, max_pixels, fonts)
 }
 
 fn check_svg_with(bytes: &[u8], max_pixels: u64, fonts: Fonts) -> Result<(u32, u32), SvgRefusal> {
@@ -175,13 +196,34 @@ fn check_svg_with(bytes: &[u8], max_pixels: u64, fonts: Fonts) -> Result<(u32, u
 }
 
 pub fn svg_to_png(bytes: &[u8]) -> Result<SvgPicture, SvgRefusal> {
-    check_svg(bytes, crate::MAX_COVER_PIXELS)?;
+    svg_to_png_with(bytes, system_fonts)
+}
+
+fn svg_to_png_with(bytes: &[u8], load: LoadFonts) -> Result<SvgPicture, SvgRefusal> {
+    let fonts = Fonts {
+        load,
+        any_face: true,
+    };
+    check_svg_with(bytes, crate::MAX_COVER_PIXELS, fonts)?;
     let text = svg_text(bytes)?;
     let text = std::str::from_utf8(&text).map_err(|_| SvgRefusal::NotSvg)?;
     let xml = usvg::roxmltree::Document::parse_with_options(text, xml_options())
         .map_err(|_| SvgRefusal::NotSvg)?;
+    let no_font = Arc::new(AtomicBool::new(false));
+    let without_font = no_font.clone();
+    let resolver = font_resolver(fonts);
     let options = usvg::Options {
         resources_dir: None,
+        font_resolver: usvg::FontResolver {
+            select_font: Box::new(move |font, database| {
+                let found = (resolver.select_font)(font, database);
+                if found.is_none() {
+                    without_font.store(true, Ordering::Relaxed);
+                }
+                found
+            }),
+            select_fallback: resolver.select_fallback,
+        },
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_data: Box::new(
                 |_: &str, _: Arc<Vec<u8>>, _: &usvg::Options<'_>| -> Option<usvg::ImageKind> {
@@ -195,6 +237,9 @@ pub fn svg_to_png(bytes: &[u8]) -> Result<SvgPicture, SvgRefusal> {
         ..usvg::Options::default()
     };
     let tree = usvg::Tree::from_xmltree(&xml, &options).map_err(|_| SvgRefusal::NotSvg)?;
+    if no_font.load(Ordering::Relaxed) {
+        return Err(SvgRefusal::NoFont);
+    }
     let size = tree.size();
     let (width, height) = (f64::from(size.width()), f64::from(size.height()));
     let fit = (MAX_SVG_COVER_PIXELS as f64 / (width * height)).sqrt();

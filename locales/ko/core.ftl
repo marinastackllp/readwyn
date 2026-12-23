@@ -68,6 +68,7 @@ core-page-too-complex = 페이지가 너무 복잡하여 표시할 수 없습니
 core-page-names-files = 이 페이지는 만화 밖의 파일을 사용하므로 표시하지 않습니다. 페이지를 넘겨 계속 읽으십시오.
 core-book-needs-title = 책에는 제목이 필요합니다.
 core-cover-not-image = 표지가 JPEG, PNG 또는 GIF 이미지가 아닙니다. 다른 이미지를 선택하십시오.
+core-cover-no-font = { -brand-name }이 표지의 텍스트에 사용할 서체를 찾지 못했습니다. 다른 이미지를 선택하십시오.
 core-file-has-no-cover = 책 파일에 표지가 없습니다.
 core-bookmark-too-long = 책갈피의 텍스트가 너무 깁니다. 더 짧은 텍스트를 사용하십시오.
 

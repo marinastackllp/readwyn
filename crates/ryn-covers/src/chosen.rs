@@ -1,5 +1,6 @@
 use image::metadata::Orientation;
 use ryn_api::{ApiError, ApiResult, CoverImage, CoverOrigin};
+use ryn_formats::svg::SvgRefusal;
 use ryn_text::text;
 
 pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
@@ -9,7 +10,10 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
 fn checked_within(bytes: &[u8], max_pixels: u64) -> ApiResult<CoverImage> {
     let invalid = || ApiError::invalid(text!("core-cover-not-image"));
     let Some(format) = ryn_formats::raster::format_of(bytes) else {
-        let picture = ryn_formats::svg::svg_to_png(bytes).map_err(|_| invalid())?;
+        let picture = ryn_formats::svg::svg_to_png(bytes).map_err(|refusal| match refusal {
+            SvgRefusal::NoFont => ApiError::invalid(text!("core-cover-no-font")),
+            _ => invalid(),
+        })?;
         return Ok(CoverImage {
             bytes: picture.png,
             extension: "png".to_owned(),
