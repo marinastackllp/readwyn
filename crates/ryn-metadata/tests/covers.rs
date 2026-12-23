@@ -1,5 +1,4 @@
-//! The cover of a fetch: the tallest cover of the sources, scaled down to the cap
-//! (`docs/features.md`, "Metadata sources").
+//! The cover of a fetch: the tallest cover of the sources, scaled down to the cap.
 
 use std::sync::Arc;
 use std::time::Duration;

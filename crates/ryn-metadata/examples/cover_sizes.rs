@@ -1,5 +1,5 @@
 //! Measures the size of the covers that a fetch stores: the tallest cover of Open Library
-//! and Google Books, capped at `MAX_COVER_SIDE` (`docs/storage.md`, "Covers").
+//! and Google Books, capped at `MAX_COVER_SIDE`.
 //!
 //! `cargo run --release -p ryn-metadata --example cover_sizes -- CORPUS` asks the sources
 //! about each title of `CORPUS/manifest.json`, with the title and the first author of the

@@ -1,11 +1,11 @@
-//! The bounded read of a JSON answer of a source (`docs/security.md`, "Outbound
-//! connections"). The read builds a [`Value`] of the fields that the sources use, and skips
-//! the rest without a tree: a field of another name, an item of a list after
-//! [`MAX_JSON_ITEMS`], a value deeper than [`MAX_JSON_DEPTH`], and each value after the
-//! first [`MAX_JSON_VALUES`] of the answer. A string longer than [`MAX_JSON_STRING_BYTES`]
-//! keeps only its head. So the memory of the tree stays near the size of the fields that the
-//! app reads, a count out of the range of a number in a skipped field does not fail the
-//! answer, and a deep nesting does not reach the recursion limit of `serde_json`.
+//! The bounded read of a JSON answer of a source. The read builds a [`Value`] of the
+//! fields that the sources use, and skips the rest without a tree: a field of another name,
+//! an item of a list after [`MAX_JSON_ITEMS`], a value deeper than [`MAX_JSON_DEPTH`], and
+//! each value after the first [`MAX_JSON_VALUES`] of the answer. A string longer than
+//! [`MAX_JSON_STRING_BYTES`] keeps only its head. So the memory of the tree stays near the
+//! size of the fields that the app reads, a count out of the range of a number in a skipped
+//! field does not fail the answer, and a deep nesting does not reach the recursion limit of
+//! `serde_json`.
 
 use std::cell::Cell;
 use std::fmt;
@@ -28,7 +28,7 @@ pub(crate) const MAX_JSON_ITEMS: usize = 1000;
 /// real answer keeps some hundred values: a page of Google Books has 10 volumes of about 30,
 /// and a work of Open Library a few hundred subjects. Without this bound, lists of lists
 /// within [`MAX_JSON_ITEMS`] and [`MAX_JSON_DEPTH`] keep any number of values: 30,000,000
-/// zeros of an edition took more than 1 GB as a tree (`docs/security.md`).
+/// zeros of an edition took more than 1 GB as a tree.
 pub(crate) const MAX_JSON_VALUES: usize = 20_000;
 
 /// The longest string of an answer that the read keeps, in bytes: the bound of a

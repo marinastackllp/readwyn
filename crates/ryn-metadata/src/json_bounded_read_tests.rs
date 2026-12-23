@@ -1,4 +1,4 @@
-//! The bounded read of a JSON answer (`docs/security.md`, "Outbound connections").
+//! The bounded read of a JSON answer.
 
 use super::*;
 

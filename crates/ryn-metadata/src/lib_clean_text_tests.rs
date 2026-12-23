@@ -1,4 +1,4 @@
-//! What a source answers gets the clean text rule (`docs/security.md`, "Clean text").
+//! What a source answers gets the clean text rule (`ryn_parse::clean`).
 
 use super::*;
 

@@ -1,7 +1,7 @@
-//! The memory of the cap of a large fetched cover (`docs/security.md`, "Outbound
-//! connections"): a cover over the cap whose decode in full would take more than
-//! `MAX_DECODE_BYTES` decodes at a reduced size (a JPEG at 1/2, 1/4, or 1/8 of its size).
-//! A JPEG of 8000 x 8000 pixels took 355 MiB when it decoded in full.
+//! The memory of the cap of a large fetched cover: a cover over the cap whose decode
+//! in full would take more than `MAX_DECODE_BYTES` decodes at a reduced size (a JPEG at
+//! 1/2, 1/4, or 1/8 of its size). A JPEG of 8000 x 8000 pixels took 355 MiB when it decoded
+//! in full.
 //!
 //! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
 //! test only: another test that runs at the same time would count too.
