@@ -119,7 +119,7 @@ fn quotation_marks(text: &str) -> String {
         let before = i.checked_sub(1).map(|b| chars[b]);
         let after = chars.get(i + 1).copied();
         match c {
-            '‚' | '‘' => continue,
+            '‚' | '‘' | '›' | '‹' => continue,
             '\'' if !before.is_some_and(char::is_alphanumeric)
                 && after.is_some_and(char::is_alphabetic) =>
             {
