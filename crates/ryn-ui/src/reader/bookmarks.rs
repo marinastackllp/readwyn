@@ -23,15 +23,9 @@ pub enum ContentsTab {
     Highlights,
 }
 
-/// The date of a row: "Today", "Yesterday", "2 Oct", in the time zone of this Mac (`shared::local_offset`).
+/// The date of a row: "Today", "Yesterday", "2 Oct", in the time zone of this computer.
 pub fn date_text(created: Timestamp, now: Timestamp) -> String {
-    date_text_at(created, now, crate::shared::local_offset())
-}
-
-/// [`date_text`] at a UTC offset of `offset` seconds.
-fn date_text_at(created: Timestamp, now: Timestamp, offset: i64) -> String {
-    let shift = |t: Timestamp| Timestamp(t.0.saturating_add(offset.saturating_mul(1000)));
-    ryn_view::state::short_date(Some(shift(created)), shift(now))
+    ryn_view::state::short_date(Some(created), now)
 }
 
 fn ribbon(t: &Theme, selector: String) -> gpui::Svg {
