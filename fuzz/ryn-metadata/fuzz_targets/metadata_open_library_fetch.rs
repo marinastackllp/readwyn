@@ -7,11 +7,6 @@ use libfuzzer_sys::fuzz_target;
 use ryn_http::{FakeHttp, Method, Response};
 use ryn_metadata::{LookupQuery, MetadataSource, OpenLibrarySource};
 
-// Input: the bodies of the Open Library responses. The byte 0xFF (never valid in UTF-8,
-// so never in JSON) separates them: the first part answers the search, the second the
-// edition (by ISBN and by edition ID), the third the work. A missing part is the first
-// part. An input without 0xFF, for example a real response, answers every request.
-// The target looks a book up once by its ISBN and once by its title and author.
 fuzz_target!(|data: &[u8]| {
     let parts: Vec<&[u8]> = data.split(|&b| b == 0xFF).collect();
     let part = |i: usize| parts.get(i).copied().unwrap_or(parts[0]).to_vec();
