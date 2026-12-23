@@ -862,10 +862,12 @@ impl SyncState {
         })
     }
 
-    /// Opens the review sheet. A new preview of the open review (the same device and the
-    /// same direction, for example after "Keep finished books") keeps the ticks that the
-    /// user changed. The review of the other direction of the same device stays kept
-    /// ([`SyncDialog::kept`]), and a preview of the other direction keeps the open review.
+    /// Opens the review sheet. A new preview of a review of the same device and the same
+    /// direction, the open one or the one that it kept (for example after "Keep finished
+    /// books"), keeps the ticks and the merge option as the user left them
+    /// ([`SyncDialog::keep_choices_of`]). The review of the other direction of the same
+    /// device stays kept ([`SyncDialog::kept`]), and a preview of the other direction keeps
+    /// the open review.
     pub fn apply_preview(&mut self, reply: SyncPreviewReply, device: PathBuf) {
         let mut dialog = SyncDialog::new(reply.preview).with_options(reply.options);
         if let Some(mut open) = self
@@ -874,10 +876,13 @@ impl SyncState {
             .filter(|open| open.device.as_ref() == Some(&device))
         {
             if open.preview.direction == dialog.preview.direction {
-                dialog.keep_ticks_of(&open);
+                dialog.keep_choices_of(&open);
                 dialog.kept = open.kept.take();
             } else {
-                open.kept = None;
+                // The user can turn the tabs while the device is read.
+                if let Some(earlier) = open.kept.take() {
+                    dialog.keep_choices_of(&earlier);
+                }
                 open.turning = None;
                 dialog.kept = Some(Box::new(open));
             }
@@ -1512,11 +1517,17 @@ impl SyncDialog {
         self
     }
 
-    /// Takes the ticks of the rows of `open`, a review of an earlier preview. The backend
-    /// numbers the rows of each preview anew, and a new preview can leave rows out, so a row
-    /// takes the tick of the row of `open` with the same book and the same item. A row that
-    /// `open` does not have keeps its default.
-    pub fn keep_ticks_of(&mut self, open: &SyncDialog) {
+    /// Takes the merge option and the ticks of the rows of `open`, a review of an earlier
+    /// preview of the same direction. The options of the new preview have the merge option
+    /// from before the read of the device, and the user can change it during the read: then
+    /// "Apply" would delete the highlights that the user chose to keep. The plan of the
+    /// backend is the same with and without merge.
+    ///
+    /// The backend numbers the rows of each preview anew, and a new preview can leave rows
+    /// out, so a row takes the tick of the row of `open` with the same book and the same
+    /// item. A row that `open` does not have keeps its default.
+    pub fn keep_choices_of(&mut self, open: &SyncDialog) {
+        self.merge = open.merge;
         for row in &self.preview.rows {
             let before = open
                 .preview
@@ -1778,6 +1789,9 @@ pub fn apply_label(count: usize) -> String {
 #[cfg(test)]
 #[path = "state_card_hints_tests.rs"]
 mod card_hints_tests;
+#[cfg(test)]
+#[path = "state_keep_merge_tests.rs"]
+mod keep_merge_tests;
 #[cfg(test)]
 #[path = "state_keep_unticked_tests.rs"]
 mod keep_unticked_tests;
