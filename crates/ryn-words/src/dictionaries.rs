@@ -155,7 +155,7 @@ struct Counted<'a, R> {
 impl<R: Read> Read for Counted<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.job.stop.load(Ordering::SeqCst) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+            return Err(io::Error::other("stopped"));
         }
         let n = self.inner.read(buf)?;
         self.done += n as u64;
@@ -518,6 +518,10 @@ mod dictionaries_faults_tests;
 #[cfg(test)]
 #[path = "dictionaries_removal_and_leftovers_tests.rs"]
 mod dictionaries_removal_and_leftovers_tests;
+
+#[cfg(test)]
+#[path = "dictionaries_stop_of_the_build_tests.rs"]
+mod dictionaries_stop_of_the_build_tests;
 
 #[cfg(test)]
 #[path = "dictionaries_two_copies_tests.rs"]
