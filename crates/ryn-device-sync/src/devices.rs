@@ -229,13 +229,13 @@ impl DeviceSync<'_> {
         forgotten
     }
 
-    pub fn options_for(&self, key: &str) -> DeviceOptions {
-        let settings = config::Settings::load(self.host.paths());
-        settings
+    pub fn options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
+        let settings = config::Settings::read(self.host.paths())?;
+        Ok(settings
             .devices
             .get(key)
             .copied()
-            .unwrap_or(settings.device)
+            .unwrap_or(settings.device))
     }
 
     pub fn set_options_for(&self, key: &str, options: DeviceOptions) -> ApiResult<()> {
@@ -254,8 +254,8 @@ impl DeviceSync<'_> {
         })
     }
 
-    pub fn connect_action(&self) -> OnDeviceConnect {
-        config::Settings::load(self.host.paths()).on_device_connect
+    pub fn connect_action(&self) -> ApiResult<OnDeviceConnect> {
+        Ok(config::Settings::read(self.host.paths())?.on_device_connect)
     }
 
     pub fn set_connect_action(&self, action: OnDeviceConnect) -> ApiResult<()> {

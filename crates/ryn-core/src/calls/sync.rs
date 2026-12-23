@@ -154,7 +154,7 @@ impl SyncCalls for Core {
     }
 
     fn device_options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
-        Ok(self.device_sync().options_for(key))
+        self.device_sync().options_for(key)
     }
 
     fn set_device_options_for(&self, key: &str, options: DeviceOptions) -> ApiResult<()> {
@@ -162,7 +162,7 @@ impl SyncCalls for Core {
     }
 
     fn on_device_connect(&self) -> ApiResult<ryn_api::OnDeviceConnect> {
-        Ok(self.device_sync().connect_action())
+        self.device_sync().connect_action()
     }
 
     fn set_on_device_connect(&self, action: ryn_api::OnDeviceConnect) -> ApiResult<()> {

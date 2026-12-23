@@ -5,7 +5,7 @@
 mod support;
 
 use ryn_api::calls::*;
-use ryn_api::{ReaderSettings, Script, ScriptFontUse};
+use ryn_api::{DeviceOptions, OnDeviceConnect, ReaderSettings, Script, ScriptFontUse};
 use support::Env;
 
 #[test]
@@ -206,4 +206,42 @@ fn choosing_the_first_script_font_keeps_the_choice_of_a_newer_version() {
          did not change here, is gone. The file is now:\n{after}"
     );
     assert_eq!(saved["reader"]["always_one_page"], true, "{after}");
+}
+
+#[test]
+fn the_options_of_an_e_reader_stay_when_the_settings_do_not_read_for_a_moment() {
+    let env = Env::new();
+    let key = "kobo:N418170123456";
+    let own = DeviceOptions {
+        skip_finished_when_reopened: true,
+        convert_to_kepub: false,
+        merge: false,
+        ..DeviceOptions::default()
+    };
+    env.core.set_device_options_for(key, own).unwrap();
+    env.core
+        .set_on_device_connect(OnDeviceConnect::Stay)
+        .unwrap();
+
+    // A folder in the place of the file gives a read error on each system, also as root.
+    let file = env.paths.settings_file();
+    let aside = file.with_extension("aside");
+    std::fs::rename(&file, &aside).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let shown = env.core.device_options_for(key);
+    let on_connect = env.core.on_device_connect();
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(&aside, &file).unwrap();
+
+    // The Sync screen sends the options that it shows back whole, with one change.
+    if let Ok(shown) = &shown {
+        let changed = DeviceOptions {
+            convert_to_kepub: !shown.convert_to_kepub,
+            ..*shown
+        };
+        env.core.set_device_options_for(key, changed).unwrap();
+    }
+    assert_eq!(env.core.device_options_for(key).unwrap(), own);
+    assert!(shown.is_err(), "the app showed {shown:?}");
+    assert!(on_connect.is_err(), "the app took {on_connect:?}");
 }
