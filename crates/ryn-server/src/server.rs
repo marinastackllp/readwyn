@@ -1105,15 +1105,21 @@ impl Server {
     /// after a fault the server and the file agree. The write never makes the app folder
     /// again: if it is gone, the call gives `fault-folder-gone` (`docs/storage.md`, "A
     /// folder that is gone"). A file that does not read or parse now stays as it is: the
-    /// call gives its error and changes nothing ([`ServerConfig::read`]).
+    /// call gives its error and changes nothing ([`ServerConfig::read`]). If the file did not
+    /// read or parse at the start and reads now, `config` holds only the defaults: the change
+    /// goes on the values of the file, and the server then runs with them.
     fn write_config<T>(
         &self,
         config: &mut ServerConfig,
         set: &[String],
         change: impl FnOnce(&mut ServerConfig) -> T,
     ) -> ApiResult<T> {
-        ServerConfig::read(&self.app_support)?;
-        let mut next = config.clone();
+        let held = ServerConfig::read(&self.app_support)?;
+        let mut next = if self.config_error.lock().is_some() {
+            held
+        } else {
+            config.clone()
+        };
         let value = change(&mut next);
         next.write_set(&self.app_support, set)?;
         *self.config_error.lock() = None;
@@ -1248,9 +1254,9 @@ impl Server {
 
     /// The reset of a `server.json` that does not parse: the file goes aside, and the
     /// settings that the server runs with replace it (`ryn_core::config::reset_unparsed_file`).
-    /// Those are the defaults: a file that did not read at the start lets no change of a
-    /// setting through. Readwyn server stays off. The paired devices (`macs.json`) and the
-    /// reader apps (`reader-apps.json`) stay.
+    /// If the file did not parse at the start, those are the defaults, and Readwyn server
+    /// stays off: no change of a setting goes through before the file parses. The paired
+    /// devices (`macs.json`) and the reader apps (`reader-apps.json`) stay.
     fn reset_settings(&self) -> ApiResult<()> {
         let config = self.config.lock();
         if !self.holds_libraries() {
@@ -1377,15 +1383,20 @@ impl Server {
     /// (`docs/engine/server.md`, "Which process holds the libraries"). The setting "Readwyn
     /// server" does not go through here ([`Server::save_enabled`]). The write keeps the
     /// rules of [`Server::write_config`].
-    fn change_config<T>(&self, change: impl FnOnce(&mut ServerConfig) -> T) -> ApiResult<T> {
+    fn change_config<T>(
+        self: &Arc<Self>,
+        change: impl FnOnce(&mut ServerConfig) -> T,
+    ) -> ApiResult<T> {
         self.set_config(&[], change)
     }
 
     /// [`Server::change_config`] for a change that sets the keys `set` of `server.json`:
     /// they go into the file also if they are the values that this version read in place
-    /// of values of a newer version ([`ServerConfig::write_set`]).
+    /// of values of a newer version ([`ServerConfig::write_set`]). If the change took the
+    /// values of a file that did not read at the start ([`Server::write_config`]), the
+    /// listeners start again with them.
     fn set_config<T>(
-        &self,
+        self: &Arc<Self>,
         set: &[&str],
         change: impl FnOnce(&mut ServerConfig) -> T,
     ) -> ApiResult<T> {
@@ -1394,7 +1405,13 @@ impl Server {
             return Err(ryn_core::libraries_closed());
         }
         let set: Vec<String> = set.iter().map(|key| format!("/{key}")).collect();
-        self.write_config(&mut config, &set, change)
+        let ran_with_defaults = self.config_error.lock().is_some();
+        let value = self.write_config(&mut config, &set, change)?;
+        drop(config);
+        if ran_with_defaults && self.unix.lock().is_some() {
+            self.restart_tcp();
+        }
+        Ok(value)
     }
 
     /// Stores the setting "Readwyn server", and opens or closes the TCP port to match.
@@ -1476,7 +1493,7 @@ impl Server {
         }
     }
 
-    pub fn set_menu_bar_icon(&self, on: bool) -> ApiResult<()> {
+    pub fn set_menu_bar_icon(self: &Arc<Self>, on: bool) -> ApiResult<()> {
         self.change_config(|config| config.menu_bar_icon = on)?;
         self.changed();
         Ok(())

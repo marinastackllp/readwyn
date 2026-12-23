@@ -178,7 +178,7 @@ impl Server {
 
     /// Stores the other names of this Mac that the catalogue answers. The next request
     /// uses them: the catalogue does not restart.
-    pub fn set_reader_app_names(&self, names: &[String]) -> ApiResult<()> {
+    pub fn set_reader_app_names(self: &Arc<Self>, names: &[String]) -> ApiResult<()> {
         let names = crate::opds::names::clean_names(names)?;
         self.change_config(|config| config.opds_names = names)?;
         self.changed();
