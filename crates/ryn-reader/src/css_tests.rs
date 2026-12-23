@@ -156,6 +156,11 @@ fn a_content_reads_its_strings_and_escapes() {
     assert_eq!(content("'\\201C ' \"x\""), Some("\u{201c}x".to_owned()));
     assert_eq!(content("none"), Some(String::new()));
     assert_eq!(content("counter(item) \". \""), Some(". ".to_owned()));
+    assert_eq!(
+        content("url(\"../Images/ornament(1).png\")"),
+        Some(String::new())
+    );
+    assert_eq!(content("counters(item, \".\") \" \""), Some(" ".to_owned()));
     let long = format!("\"{}\"", "x".repeat(1_000_000));
     assert_eq!(content(&long).map(|t| t.len()), Some(64));
 }

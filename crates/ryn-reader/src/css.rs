@@ -592,11 +592,18 @@ fn zero_width(value: &str) -> bool {
 fn content(value: &str) -> String {
     let mut out = String::new();
     let mut chars = value.chars().peekable();
+    let mut depth = 0usize;
     while let Some(c) = chars.next() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
         if c != '"' && c != '\'' {
             continue;
         }
         let quote = c;
+        let start = out.len();
         while let Some(c) = chars.next() {
             if c == quote {
                 break;
@@ -626,6 +633,9 @@ fn content(value: &str) -> String {
             if let Some(c) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
                 out.push(c);
             }
+        }
+        if depth > 0 {
+            out.truncate(start);
         }
         if out.len() > MAX_CONTENT_BYTES {
             break;
