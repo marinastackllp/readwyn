@@ -997,6 +997,20 @@ fn russian(text: &str) -> String {
         ('ѳ', 'ф'),
         ('Ѳ', 'Ф'),
     ];
+    // Not UI text: names and words that end in "-аго" and "-яго" of today.
+    const TODAY: [&str; 11] = [
+        "Чикаго",
+        "Тобаго",
+        "Сантьяго",
+        "Сантяго",
+        "Картаго",
+        "Живаго",
+        "Мертваго",
+        "Бураго",
+        "Веселаго",
+        "Дубяго",
+        "люмбаго",
+    ];
     let text: String = text
         .chars()
         .map(|c| {
@@ -1016,11 +1030,11 @@ fn russian(text: &str) -> String {
             letters.pop();
         }
         let n = letters.len();
-        // Not UI text: names that end in "-аго" and "-яго" of today.
-        let name = ["Чикаго", "Тобаго", "Сантьяго"]
-            .iter()
-            .any(|w| w.chars().eq(letters.iter().copied()));
-        if n >= 6 && !name && letters[n - 2..] == ['г', 'о'] && matches!(letters[n - 3], 'а' | 'я')
+        let of_today = TODAY.iter().any(|w| w.chars().eq(letters.iter().copied()));
+        if n >= 6
+            && !of_today
+            && letters[n - 2..] == ['г', 'о']
+            && matches!(letters[n - 3], 'а' | 'я')
         {
             let soft =
                 matches!(letters[n - 3], 'я') || matches!(letters[n - 4], 'ж' | 'ш' | 'щ' | 'ч');

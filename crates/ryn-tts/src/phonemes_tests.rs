@@ -418,6 +418,17 @@ fn the_old_russian_spelling_is_read_as_the_spelling_of_today() {
 }
 
 #[test]
+fn a_russian_name_or_word_of_today_in_ago_stays() {
+    for text in [
+        "Юрий Живаго вышел",
+        "Мертваго, Бураго, Дубяго и Сантяго",
+        "у него люмбаго",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
+}
+
+#[test]
 fn the_old_german_sharp_s_after_a_short_vowel_is_read_as_ss() {
     assert_eq!(
         book_text(
