@@ -1505,6 +1505,18 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     out
 }
 
+/// True if `letters` in capitals are a word of the language `lang` that is a Roman numeral
+/// only by its letters: "CHAPITRE DIX" is not 509, and "LIBRO DI" is not 501.
+pub(crate) fn is_word_in_capitals(letters: &str, lang: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    match letters {
+        "MIX" => true,
+        "DIX" => lang == "fr",
+        "DI" | "MI" => matches!(lang, "it" | "es" | "pt"),
+        _ => false,
+    }
+}
+
 /// The letters at the start of `text`.
 fn first_word(text: &str) -> &str {
     text.split(|c: char| !c.is_alphabetic())
@@ -1616,6 +1628,9 @@ fn read_numeral(
         }
     }
     let n = roman(letters)?;
+    if is_word_in_capitals(letters, lang) {
+        return None;
+    }
     let before: Option<String> = k.checked_sub(1).map(|j| {
         chars[words[j].start..words[j].end]
             .iter()
@@ -1677,9 +1692,8 @@ fn read_numeral(
         let rest = rest.as_str();
         rest.starts_with(' ') || frame(rest.trim().trim_end_matches([',', ';']))
     };
-    // "DI", "MI", and "CI" alone are words of Italian, Spanish, and Portuguese ("DI" on
-    // its own line of a title page), not 501, 1001, and 101.
-    let common_word = matches!(letters, "DI" | "MI" | "CI") && matches!(lang, "it" | "es" | "pt");
+    // "CI" alone is a word of Italian, Spanish, and Portuguese, and "CAPITOLO CI" is 101.
+    let common_word = letters == "CI" && matches!(lang, "it" | "es" | "pt");
     // A letter that trails off or breaks off ("I...", "I . . .", "I—") is no heading.
     let one = letters.chars().count() == 1;
     let trails_off = one && trails_off(&after);

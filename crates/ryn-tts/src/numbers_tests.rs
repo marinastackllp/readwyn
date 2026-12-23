@@ -476,3 +476,29 @@ fn the_word_i_after_a_numeral_and_a_comma_stays_a_word() {
         assert_eq!(roman_numerals(text, "en-US"), spoken);
     }
 }
+
+#[test]
+fn a_word_in_capitals_that_is_a_numeral_stays_a_word() {
+    for (text, tag) in [
+        ("CHAPITRE DIX", "fr-FR"),
+        ("CHAPITRE DIX-SEPT", "fr-FR"),
+        ("DIX", "fr-FR"),
+        ("DIX PETITS", "fr-FR"),
+        ("MIX THE BUTTER", "en-GB"),
+        ("IL LIBRO DI GIOBBE", "it-IT"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), text);
+    }
+    // In capitals, espeak-ng spells the letters of the word.
+    for (text, tag, spoken) in [
+        ("CHAPITRE DIX", "fr-FR", "Chapitre Dix"),
+        ("DIX", "fr-FR", "Dix"),
+        ("DIX PETITS NÈGRES", "fr-FR", "Dix Petits Nègres"),
+        ("MIX THE BUTTER", "en-GB", "Mix The Butter"),
+        ("El agente del MI6", "es-ES", "El agente del MI6"),
+    ] {
+        assert_eq!(crate::phonemes::book_text(text, tag), spoken);
+    }
+    assert_eq!(roman_numerals("CHAPITRE XIX", "fr-FR"), "CHAPITRE 19");
+    assert_eq!(roman_numerals("CAPITOLO CI", "it-IT"), "CAPITOLO 101");
+}
