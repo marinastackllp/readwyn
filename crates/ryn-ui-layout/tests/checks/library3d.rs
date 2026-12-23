@@ -824,6 +824,51 @@ fn a_stopped_read_closes_the_prepared_reader() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
+fn read_until_the_book_opened(
+    l3d: &Entity<Library3dView>,
+    vcx: &mut VisualTestContext,
+    opens: &std::sync::Mutex<usize>,
+) {
+    let before = *opens.lock().unwrap();
+    l3d.update(vcx, |l, cx| l.read(cx));
+    while *opens.lock().unwrap() == before {
+        assert!(vcx.executor().tick(), "the open runs");
+    }
+}
+
+#[gpui::test(iterations = 4)]
+fn a_read_that_stops_while_the_book_opens_closes_the_book(cx: &mut TestAppContext) {
+    let fake = fake();
+    let (opens, closed) = (fake.opens.clone(), fake.closed_books.clone());
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    read_until_the_book_opened(&l3d, vcx, &opens);
+    l3d.update(vcx, |l, cx| l.cancel_read(cx));
+    settle(vcx);
+    assert_eq!(*closed.lock().unwrap(), [BookId(1)]);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}
+
+#[gpui::test(iterations = 4)]
+fn a_read_again_after_a_stop_keeps_the_book_open(cx: &mut TestAppContext) {
+    let fake = fake();
+    let (opens, closes) = (fake.opens.clone(), fake.closes.clone());
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    let slot = slot_of(&l3d, vcx, 1);
+    read_until_the_book_opened(&l3d, vcx, &opens);
+    l3d.update(vcx, |l, cx| l.cancel_read(cx));
+    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.book.book),
+        BookId(1)
+    );
+    assert_eq!(*opens.lock().unwrap(), 2, "the prepared reader shows");
+    assert_eq!(*closes.lock().unwrap(), 0);
+}
+
 #[gpui::test(iterations = 4)]
 fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
     let fake = fake();
