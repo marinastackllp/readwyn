@@ -256,6 +256,13 @@ fn takes_limits(node: &Node) -> bool {
     }
 }
 
+fn is_wide_bar(script: &Node, accent: fn(char) -> Option<Word>, bar: Word) -> bool {
+    let script = core(script);
+    script.kind == Kind::Operator
+        && script.attr(names::STRETCHY) != Some(names::FALSE)
+        && symbols::single(&script.text).and_then(accent) == Some(bar)
+}
+
 fn core(node: &Node) -> &Node {
     match node.kind {
         Kind::Row | Kind::Style | Kind::Padded if node.children.len() == 1 => {
@@ -439,7 +446,11 @@ fn usual_ink(c: char) -> (f32, f32) {
         '(' | ')' | '[' | ']' | '{' | '}' | '|' | '/' => (0.75, 0.2),
         '=' | '\u{2212}' | '\u{221E}' | '\u{2192}' => (0.42, -0.11),
         ',' | ';' => (0.52, 0.15),
-        c if c.is_lowercase() => (0.52, 0.0),
+        'a'..='z' | '\u{3B1}'..='\u{3C9}' => (0.52, 0.0),
+        'J' | 'Q' => (0.72, 0.22),
+        'A'..='Z' | '\u{391}'..='\u{3A9}' => (0.72, 0.0),
+        // The letters of other alphabets are of many heights: a line must not go through a tall one.
+        c if c.is_alphabetic() => (0.78, 0.22),
         _ => (0.72, 0.0),
     }
 }
@@ -934,7 +945,10 @@ impl Layout<'_> {
         ctx: Ctx,
     ) -> MathBox {
         let base = node.child(0);
-        if base.is_some_and(takes_limits) {
+        let over_bar = over.is_some_and(|o| is_wide_bar(o, symbols::accent_above, Word::Bar));
+        let under_bar =
+            under.is_some_and(|u| is_wide_bar(u, symbols::accent_below, Word::Underline));
+        if !over_bar && !under_bar && base.is_some_and(takes_limits) {
             if ctx.display {
                 return self.limits(base, under, over, ctx);
             }
@@ -958,6 +972,18 @@ impl Layout<'_> {
             });
         let under_accent = accent(under, names::ACCENTUNDER);
         let base = base.map_or_else(MathBox::default, |b| self.node(b, ctx));
+        let rule = ctx.rule();
+        let bar = MathBox {
+            width: base.width,
+            ascent: rule,
+            descent: 0.0,
+            items: vec![Item::Rule(Rule {
+                x: 0.0,
+                y: -rule,
+                width: base.width,
+                height: rule,
+            })],
+        };
         let script = |n: &Node, accent: bool| {
             let c = if accent {
                 ctx.scaled(1.0, 0)
@@ -966,23 +992,36 @@ impl Layout<'_> {
             };
             self.node(n, c)
         };
-        let under = under.map(|u| script(u, under_accent));
-        let over = over.map(|o| script(o, over_accent));
+        let under = under.map(|u| match under_bar {
+            true => bar.clone(),
+            false => script(u, under_accent),
+        });
+        let over = over.map(|o| match over_bar {
+            true => bar.clone(),
+            false => script(o, over_accent),
+        });
         let width = [Some(&base), under.as_ref(), over.as_ref()]
             .into_iter()
             .flatten()
             .map(|b| b.width)
             .fold(0.0, f32::max);
         let base_ascent = base.ascent;
-        let base_descent = base.descent;
         let base_width = base.width;
+        let bar_y = over_bar.then(|| -self.ink_of(&base).0 - LIMIT_GAP * em);
+        let foot = if under_bar {
+            self.ink_of(&base).1
+        } else {
+            base.descent
+        };
         let mut out = MathBox {
             width,
             ..MathBox::default()
         };
         out.put(base, (width - base_width) / 2.0, 0.0);
         if let Some(over) = over {
-            let y = if over_accent {
+            let y = if let Some(y) = bar_y {
+                y
+            } else if over_accent {
                 let text = self.metrics(GlyphStyle::default(), em);
                 -(base_ascent - text.0).max(0.0) - 0.25 * em
             } else {
@@ -991,7 +1030,7 @@ impl Layout<'_> {
             out.put(over.clone(), (width - over.width) / 2.0, y);
         }
         if let Some(under) = under {
-            let y = base_descent + LIMIT_GAP * em + under.ascent;
+            let y = foot + LIMIT_GAP * em + under.ascent;
             out.put(under.clone(), (width - under.width) / 2.0, y);
         }
         out

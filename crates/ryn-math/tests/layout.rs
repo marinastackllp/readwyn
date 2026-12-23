@@ -407,6 +407,67 @@ fn the_script_under_lim_stands_under_the_box_of_the_word() {
     );
 }
 
+fn bar_over(source: &str, first: &str, last: &str) -> (f32, f32) {
+    let b = draw(source);
+    let bars = rules(&b);
+    assert_eq!(bars.len(), 1, "{source}: {:?}", b.items);
+    let (x, y, width, height) = bars[0];
+    let (first, last) = (glyph(&b, first), glyph(&b, last));
+    let end = last.1 + last.0.chars().count() as f32 * 0.5 * last.3;
+    assert!(x <= first.1 + 0.01, "{source}: {x} {first:?}");
+    assert!(x + width >= end - 0.01, "{source}: {width} {last:?}");
+    assert!(x + width <= b.width + 0.01, "{source}");
+    assert!(-y <= b.ascent + 0.01 && y + height <= b.descent + 0.01);
+    (y, y + height)
+}
+
+#[test]
+fn a_bar_over_or_under_a_base_covers_its_full_width() {
+    let sum = "<mrow><mi>A</mi><mo>+</mo><mi>B</mi></mrow>";
+    for bar in ["\u{AF}", "\u{203E}", "\u{305}"] {
+        let digits = format!(
+            "<math><mn>0.</mn><mover accent=\"true\"><mn>142857</mn><mo>{bar}</mo></mover></math>"
+        );
+        assert!(bar_over(&digits, "142857", "142857").1 < -0.72 * SIZE);
+        let complement = format!("<math><mover>{sum}<mo accent=\"true\">{bar}</mo></mover></math>");
+        assert!(bar_over(&complement, "A", "B").1 < -0.72 * SIZE);
+    }
+    for bar in ["_", "\u{332}"] {
+        let line = format!("<math><munder>{sum}<mo>{bar}</mo></munder></math>");
+        assert!(bar_over(&line, "A", "B").0 > 0.0);
+    }
+    for display in ["inline", "block"] {
+        let limit = format!(
+            "<math display=\"{display}\"><mover><mi>lim</mi><mo>\u{AF}</mo></mover></math>"
+        );
+        assert!(bar_over(&limit, "lim", "lim").1 < -0.72 * SIZE);
+    }
+}
+
+#[test]
+fn a_bar_is_clear_of_a_tall_or_deep_letter_whose_ink_is_unknown() {
+    for letter in [
+        "\u{3D5}",
+        "\u{3D1}",
+        "\u{2113}",
+        "\u{210F}",
+        "\u{1D55C}",
+        "\u{1D524}",
+    ] {
+        let over = format!("<math><mover><mi>{letter}</mi><mo>\u{AF}</mo></mover></math>");
+        assert!(bar_over(&over, letter, letter).1 < -0.78 * SIZE, "{letter}");
+        let under = format!("<math><munder><mi>{letter}</mi><mo>_</mo></munder></math>");
+        assert!(bar_over(&under, letter, letter).0 > 0.22 * SIZE, "{letter}");
+    }
+}
+
+#[test]
+fn a_bar_that_may_not_stretch_stays_a_glyph() {
+    let b = draw("<math><mover><mi>x</mi><mo stretchy=\"false\">\u{AF}</mo></mover></math>");
+    assert!(rules(&b).is_empty());
+    assert!(near(glyph(&b, "\u{AF}").1, 0.02 * SIZE));
+}
+
 #[test]
 fn an_integral_in_a_display_formula_is_2_3_times_the_text_with_its_limits_at_the_side() {
     let b = draw(
