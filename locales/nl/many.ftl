@@ -76,6 +76,17 @@ many-remove-go-highlights = { $subject } verdwijnen, samen met hun bestanden en 
     [one] 1 markering
    *[other] { $highlights } markeringen
 }.
+many-remove-go-reviews = { $subject } verdwijnen, samen met hun bestanden en { $reviews ->
+    [one] je recensie
+   *[other] je recensies
+}.
+many-remove-go-highlights-reviews = { $subject } verdwijnen, samen met hun bestanden, { $highlights ->
+    [one] 1 markering
+   *[other] { $highlights } markeringen
+} en { $reviews ->
+    [one] je recensie
+   *[other] je recensies
+}.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = De kopieën op je { $kind } blijven.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

@@ -119,6 +119,7 @@ pub(crate) fn middlemarch() -> BookDetail {
             thumb_path: None,
             highlights: 14,
             notes: 3,
+            reviewed: false,
             series_group: None,
         },
         description: None,

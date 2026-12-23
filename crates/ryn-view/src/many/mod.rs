@@ -180,6 +180,7 @@ pub fn remove_alert(
     titles: &[String],
     library: &str,
     highlights: u32,
+    reviews: usize,
     on_device: Option<&str>,
 ) -> (String, String, String) {
     let count = titles.len();
@@ -202,14 +203,24 @@ pub fn remove_alert(
             others = count - 3
         ),
     };
-    let mut text = if highlights > 0 {
-        text!(
+    let mut text = match (highlights, reviews) {
+        (0, 0) => text!("many-remove-go", subject = subject),
+        (_, 0) => text!(
             "many-remove-go-highlights",
             subject = subject,
             highlights = highlights
-        )
-    } else {
-        text!("many-remove-go", subject = subject)
+        ),
+        (0, _) => text!(
+            "many-remove-go-reviews",
+            subject = subject,
+            reviews = reviews
+        ),
+        _ => text!(
+            "many-remove-go-highlights-reviews",
+            subject = subject,
+            highlights = highlights,
+            reviews = reviews
+        ),
     };
     if let Some(kind) = on_device {
         text.push_str(ryn_text::sentence_separator());

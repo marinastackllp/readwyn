@@ -24,6 +24,7 @@ fn row(cover: Option<&str>, thumb: Option<&str>) -> BookRow {
         thumb_path: thumb.map(Into::into),
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

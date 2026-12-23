@@ -47,6 +47,7 @@ fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {
         thumb_path: None,
         highlights: 22,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

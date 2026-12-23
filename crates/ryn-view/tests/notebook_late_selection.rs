@@ -60,6 +60,7 @@ fn detail(note: Option<String>) -> BookDetail {
             thumb_path: None,
             highlights: 1,
             notes: 1,
+            reviewed: false,
             series_group: None,
         },
         description: None,

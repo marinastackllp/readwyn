@@ -20,6 +20,7 @@ fn row(id: u64) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }
@@ -195,6 +196,30 @@ fn the_remove_alert_names_the_selected_books() {
         "“Book 1” and “Book 2” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
     );
     assert_eq!(button, "Remove 2 books");
+}
+
+#[test]
+fn the_remove_alert_names_the_reviews_of_the_selected_books() {
+    let mut state = state_with_books();
+    let goes = |state: &ViewState| {
+        let (_, text, _) = state.remove_selection_alert();
+        text.split(" The toast").next().unwrap().to_owned()
+    };
+    state.library.rows[2].reviewed = true;
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(goes(&state), "“Book 1” and “Book 2” go, with their files.");
+    state.library.rows[0].reviewed = true;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files and your review."
+    );
+    state.library.rows[1].reviewed = true;
+    state.library.rows[1].highlights = 9;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files, 9 highlights and your reviews."
+    );
 }
 
 #[test]

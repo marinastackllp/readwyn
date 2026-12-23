@@ -2576,7 +2576,7 @@ pub(crate) fn remove_cache_files(path: &Path) -> Result<(), StoreError> {
 /// from `fill_lists`: a query for each book cost the first list of 10,000 books a third
 /// of its time (the module doc, "The first read of a library").
 const BOOK_COLUMNS: &str = "b.id, b.title, b.series, b.series_index, b.status, b.rating,
-    b.percent_read, b.last_read, b.added_at, b.cover";
+    b.percent_read, b.last_read, b.added_at, b.cover, b.review";
 
 /// The statement of a list of the library: `columns` of the books of `query` in its order,
 /// and the values of its parameters. [`Cache::list_books_scoped`] and
@@ -2693,6 +2693,10 @@ fn book_row(r: &rusqlite::Row<'_>, blobs: &BlobStore) -> rusqlite::Result<BookRo
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: r
+            .get_ref(10)?
+            .as_str_or_null()?
+            .is_some_and(|review| !review.trim().is_empty()),
         series_group: None,
     })
 }

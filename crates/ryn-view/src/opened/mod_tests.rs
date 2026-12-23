@@ -365,6 +365,7 @@ fn a_match() -> ryn_api::health::AddMatch {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         strength: ryn_api::health::MatchStrength::SameEdition,

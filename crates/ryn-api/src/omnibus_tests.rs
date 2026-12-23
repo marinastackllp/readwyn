@@ -23,6 +23,7 @@ fn row(title: &str, author: &str, series: Option<(&str, f64)>) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }

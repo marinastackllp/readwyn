@@ -54,14 +54,14 @@ fn the_bar_and_the_remove_alert_count_the_books() {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let (title, text, button) = remove_alert(&titles, "Home library", 9, Some("Kobo"));
+    let (title, text, button) = remove_alert(&titles, "Home library", 9, 0, Some("Kobo"));
     assert_eq!(title, "Remove 4 books from Home library?");
     assert_eq!(
         text,
         "“Persuasion”, “Piranesi”, “Klara and the Sun” and 1 other book go, with their files and 9 highlights. The copies on your Kobo stay. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
     );
     assert_eq!(button, "Remove 4 books");
-    let (_, text, _) = remove_alert(&titles[..2], "Home library", 0, None);
+    let (_, text, _) = remove_alert(&titles[..2], "Home library", 0, 0, None);
     assert_eq!(
         text,
         "“Persuasion” and “Piranesi” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."

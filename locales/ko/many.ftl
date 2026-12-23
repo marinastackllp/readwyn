@@ -73,6 +73,14 @@ many-remove-go = { $subject }이(가) 파일과 함께 제거됩니다.
 many-remove-go-highlights = { $subject }이(가) 파일 및 하이라이트 { $highlights ->
    *[other] { $highlights }개
 }와 함께 제거됩니다.
+many-remove-go-reviews = { $subject }이(가) 파일 및 { $reviews ->
+   *[other] 리뷰
+}와 함께 제거됩니다.
+many-remove-go-highlights-reviews = { $subject }이(가) 파일, 하이라이트 { $highlights ->
+   *[other] { $highlights }개
+} 및 { $reviews ->
+   *[other] 리뷰
+}와 함께 제거됩니다.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = { $kind }에 있는 사본은 그대로 남습니다.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

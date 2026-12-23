@@ -326,6 +326,7 @@ impl ViewState {
         let rows = self.selected_rows();
         let titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
         let highlights: u32 = rows.iter().map(|r| r.highlights).sum();
+        let reviews = rows.iter().filter(|r| r.reviewed).count();
         let library = self.library.current_library().map_or_else(
             || ryn_text::text!("many-the-library").to_owned(),
             |l| l.name.clone(),
@@ -334,7 +335,7 @@ impl ViewState {
             .iter()
             .any(|r| self.sync.on_device(r.id))
             .then(|| device_label(self.sync.device()));
-        remove_alert(&titles, &library, highlights, device.as_deref())
+        remove_alert(&titles, &library, highlights, reviews, device.as_deref())
     }
 
     /// The toast of a save of the sheet. The window then reloads the list.

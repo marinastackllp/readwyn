@@ -195,6 +195,9 @@ pub struct BookRow {
     /// The number of highlights that have a note.
     #[serde(default)]
     pub notes: u32,
+    /// The book has a review of the user with words in it.
+    #[serde(default)]
+    pub reviewed: bool,
     /// The series that this row stands for, in a list with [`crate::BookQuery::group_series`]. The
     /// other fields are those of the book that gives the series its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -486,6 +489,7 @@ impl BookDetail {
         self.row.percent_read = None;
         self.row.last_read = None;
         self.row.rating = None;
+        self.row.reviewed = false;
         self.review = None;
         self.review_spoilers = false;
         self.service_reviews.clear();

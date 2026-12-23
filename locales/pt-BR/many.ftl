@@ -79,6 +79,20 @@ many-remove-go-highlights = Isto remove { $subject }, com os respectivos arquivo
     [many] { $highlights } de destaques
    *[other] { $highlights } destaques
 }.
+many-remove-go-reviews = Isto remove { $subject }, com os respectivos arquivos e { $reviews ->
+    [one] sua resenha
+    [many] suas resenhas
+   *[other] suas resenhas
+}.
+many-remove-go-highlights-reviews = Isto remove { $subject }, com os respectivos arquivos, { $highlights ->
+    [one] { $highlights } destaque
+    [many] { $highlights } de destaques
+   *[other] { $highlights } destaques
+} e { $reviews ->
+    [one] sua resenha
+    [many] suas resenhas
+   *[other] suas resenhas
+}.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = As cópias no seu { $kind } permanecem.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or
