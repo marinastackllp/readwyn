@@ -1,4 +1,4 @@
-//! The Kobo and the Kindle of the checks (docs/platforms/vm-windows.md, "Kobo and Kindle").
+//! The Kobo and the Kindle of the checks.
 //!
 //! - `upload` copies an image of this Mac (`~/kobo/kobo.img`, `~/kindle/kindle.img`) once
 //!   into a custom block volume of Incus: the volume goes to the Windows VM as an empty disk,

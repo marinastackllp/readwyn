@@ -1,6 +1,5 @@
-//! Copies files of the build container into the Windows VM, over the network of the server
-//! (docs/platforms/vm-windows.md, "The copy into the VM"). A path of the container is the same path on
-//! `C:` in the VM ([`crate::xwin::vm_path`]).
+//! Copies files of the build container into the Windows VM, over the network of the server.
+//! A path of the container is the same path on `C:` in the VM ([`crate::xwin::vm_path`]).
 //!
 //! The VM keeps the SHA-256 sum of each file that it got in [`MANIFEST`], so a copy sends
 //! only the files whose sum changed. The container packs them as one tar file and serves

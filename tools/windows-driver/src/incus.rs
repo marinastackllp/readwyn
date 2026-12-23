@@ -92,7 +92,7 @@ pub fn is_connection_error(stderr: &str) -> bool {
                 || rest.starts_with("read tcp")
                 || rest.starts_with("Unable to connect")
                 // The agent of the VM does not answer: it comes back, or a restart of the
-                // VM brings it back (docs/platforms/vm-windows.md, "A silent agent").
+                // VM brings it back.
                 || rest.starts_with("dial vsock")
                 || rest.starts_with("VM agent isn't currently running")
                 || rest.starts_with("Failed to connect to the agent")
@@ -146,8 +146,7 @@ impl Incus {
         let finished = AtomicBool::new(false);
         let ended = AtomicBool::new(false);
         let (errors, status) = std::thread::scope(|scope| {
-            // The watchdog: an exec whose agent stops answering never ends by itself
-            // (docs/platforms/vm-windows.md, "A silent agent").
+            // The watchdog: an exec whose agent stops answering never ends by itself.
             scope.spawn(|| {
                 let mut silent = Duration::ZERO;
                 while silent < SILENT_EXEC {
@@ -206,8 +205,7 @@ impl Incus {
         if size <= PART {
             return self.push_whole(local, vm, &guest);
         }
-        // The parts of a large file join in the guest: the size of the result decides
-        // (docs/platforms/vm-windows.md, "The memory of the server").
+        // The parts of a large file join in the guest: the size of the result decides.
         let mut last = String::new();
         for _ in 0..TRIES {
             match self.push_once(local, vm, &guest, size) {
@@ -333,8 +331,7 @@ impl Incus {
             }
             std::thread::sleep(Duration::from_secs(5));
             if self.wait_agent(vm, Duration::from_secs(600)).is_err() {
-                // An agent that stays silent comes back only with a new start of the VM
-                // (docs/platforms/vm-windows.md, "A silent agent").
+                // An agent that stays silent comes back only with a new start of the VM.
                 eprintln!("the agent of {vm} stays silent: restart of the VM");
                 let _ = self.run(&["restart", "--force", &self.name(vm)]);
                 let _ = self.wait_agent(vm, Duration::from_secs(600));

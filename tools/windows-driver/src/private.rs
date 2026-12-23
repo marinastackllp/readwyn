@@ -1,8 +1,9 @@
-//! The private files of Readwyn for the Windows runs (`docs/build-and-test.md`, "The private
-//! files"): the test books and the files of other people that some tests read. The tree
-//! does not hold them. A test run brings the files of the commit of the tree to the work
-//! container ([`to_container`]), at the path that `tools/readwyn-linux box sync` uses, and
-//! from there to the same path on `C:` of the Windows VM ([`files`]). The test binaries get
+//! The private files of Readwyn for the Windows runs
+//! (`docs/information/process.md`, "Data, processes, and secrets"): the test books and
+//! the files of other people that some tests read. The tree does not hold them. A test
+//! run brings the files of the commit of the tree to the work container
+//! ([`to_container`]), at the path that `tools/readwyn-linux box sync` uses, and from
+//! there to the same path on `C:` of the Windows VM ([`files`]). The test binaries get
 //! the folder in the variable `READWYN_PRIVATE`.
 
 use std::path::Path;

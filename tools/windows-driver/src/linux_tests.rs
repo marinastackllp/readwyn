@@ -59,8 +59,7 @@ fn the_windows_tests_leave_out_the_crates_that_draw_on_the_gpu() {
 
 /// `tools/readwyn-linux box` writes the same tree with rsync. Before each sync, the list of
 /// sums in the container is made again from the files there, so a file that `box` changed
-/// is sent again and not taken as unchanged (`docs/platforms/vm-windows.md`, "The Linux check
-/// container").
+/// is sent again and not taken as unchanged.
 #[test]
 fn the_sums_of_the_container_come_from_its_files() {
     let script = real_sums_script();
