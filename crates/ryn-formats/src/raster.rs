@@ -293,7 +293,8 @@ pub fn first_frame_decodes(bytes: &[u8]) -> bool {
     caught(|| gif_first_frame(bytes)).is_some()
 }
 
-pub fn decode_within(bytes: &[u8], max_pixels: u64) -> Option<DynamicImage> {
+/// `full_bytes` is the limit of the full decode of a JPEG that has no scaled decode.
+pub fn decode_within(bytes: &[u8], max_pixels: u64, full_bytes: u64) -> Option<DynamicImage> {
     caught(|| {
         let header = header(bytes)?;
         let pixels = header.pixels();
@@ -317,6 +318,9 @@ pub fn decode_within(bytes: &[u8], max_pixels: u64) -> Option<DynamicImage> {
                 let height = ((f64::from(header.height) * scale) as u32).max(1);
                 match jpeg_scaled(bytes, width, height, MAX_SCALED_PIXELS) {
                     Scaled::Image(image) => image,
+                    Scaled::Other if pixels <= MAX_COVER_PIXELS => {
+                        with_image(bytes, ImageFormat::Jpeg, full_bytes)?
+                    }
                     Scaled::Refused | Scaled::Other => return None,
                 }
             }

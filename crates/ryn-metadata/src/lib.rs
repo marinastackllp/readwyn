@@ -414,7 +414,7 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
         raster::decode(&cover.bytes, MAX_DECODE_BYTES)
     } else if matches!(format, ImageFormat::Jpeg | ImageFormat::Png) {
         let pixels = u64::from(stored_width) * u64::from(stored_height);
-        raster::decode_within(&cover.bytes, pixels)
+        raster::decode_within(&cover.bytes, pixels, MAX_DECODE_BYTES)
     } else {
         return Err(MetadataError::Parse(format!(
             // Not UI text: an error of a metadata source, for developers.

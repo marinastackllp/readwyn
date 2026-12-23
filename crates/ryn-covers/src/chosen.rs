@@ -18,8 +18,12 @@ pub fn checked_image(bytes: &[u8]) -> ApiResult<CoverImage> {
         });
     };
     let header = ryn_formats::raster::header(bytes).ok_or_else(invalid)?;
-    let decoded = ryn_formats::raster::decode_within(bytes, crate::MAX_CHOSEN_COVER_PIXELS)
-        .ok_or_else(invalid)?;
+    let decoded = ryn_formats::raster::decode_within(
+        bytes,
+        crate::MAX_CHOSEN_COVER_PIXELS,
+        ryn_formats::MAX_DECODED_IMAGE_BYTES,
+    )
+    .ok_or_else(invalid)?;
     let scaled = (decoded.width(), decoded.height()) != (header.width, header.height);
     let as_is = ryn_formats::raster::window_decodes_as_is(bytes);
     let (bytes, extension) = match format {

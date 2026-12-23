@@ -141,7 +141,9 @@ fn gif_with_frame(screen: u16, frame: u16) -> Vec<u8> {
 fn a_gif_frame_outside_its_screen_decodes_clipped_to_the_screen() {
     let gif = gif_with_frame(1, 300);
     assert_eq!(decoded_bytes(&gif), Some(u64::MAX));
-    let picture = decode_within(&gif, 16 << 20).unwrap().into_rgba8();
+    let picture = decode_within(&gif, 16 << 20, MAX_DECODED_IMAGE_BYTES)
+        .unwrap()
+        .into_rgba8();
     assert_eq!(picture.dimensions(), (1, 1));
     assert_eq!(picture.get_pixel(0, 0).0, [200, 100, 50, 255]);
     assert!(first_frame_decodes(&gif));
@@ -219,17 +221,17 @@ fn a_jpeg_of_too_many_scans_is_refused_before_its_decode() {
     assert!(decode_scaled(&many, 16, 16).is_none());
     assert!(decode(&many, MAX_DECODED_IMAGE_BYTES).is_none());
     assert!(!decodes(&many));
-    assert!(decode_within(&many, 16 << 20).is_none());
+    assert!(decode_within(&many, 16 << 20, MAX_DECODED_IMAGE_BYTES).is_none());
 }
 
 #[test]
 fn a_png_over_the_limit_decodes_scaled_down_row_by_row() {
     let png = grey_png(300, 200, 200, &[]);
-    let picture = decode_within(&png, 10_000).unwrap();
+    let picture = decode_within(&png, 10_000, MAX_DECODED_IMAGE_BYTES).unwrap();
     assert_eq!((picture.width(), picture.height()), (100, 67));
     let grey = picture.into_luma8();
     assert!(grey.pixels().all(|p| p.0 == [200]));
-    let picture = decode_within(&png, 60_000).unwrap();
+    let picture = decode_within(&png, 60_000, MAX_DECODED_IMAGE_BYTES).unwrap();
     assert_eq!((picture.width(), picture.height()), (300, 200));
     assert_eq!(scale_step(300, 200, 10_000), Some(3));
     assert_eq!(scale_step(12_000, 12_000, 16 << 20), Some(3));
@@ -290,4 +292,24 @@ fn the_size_of_a_file_tells_a_read_error_from_no_image() {
         let memory = std::path::PathBuf::from(format!("/proc/{}/mem", std::process::id()));
         assert!(file_size(&memory).is_err());
     }
+}
+
+#[test]
+fn a_jpeg_that_only_the_full_decode_reads_decodes_over_the_pixel_limit_too() {
+    let picture = RgbImage::from_pixel(100, 50, image::Rgb([40, 90, 160]));
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&picture)
+        .unwrap();
+    let scan = jpeg.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+    let length = usize::from(u16::from_be_bytes([jpeg[scan + 2], jpeg[scan + 3]]));
+    // jpeg-decoder refuses a baseline scan with a successive approximation, zune-jpeg ignores it.
+    jpeg[scan + 1 + length] = 1;
+    assert!(matches!(jpeg_scaled(&jpeg, 100, 50, 10_000), Scaled::Other));
+    let whole = decode_within(&jpeg, 10_000, MAX_DECODED_IMAGE_BYTES).unwrap();
+    assert_eq!((whole.width(), whole.height()), (100, 50));
+    let small = decode_within(&jpeg, 1_000, MAX_DECODED_IMAGE_BYTES)
+        .expect("the larger JPEG decodes in full and then scales down");
+    assert_eq!((small.width(), small.height()), (44, 22));
+    assert!(decode_within(&jpeg, 1_000, 100 * 50 * 3 - 1).is_none());
 }
