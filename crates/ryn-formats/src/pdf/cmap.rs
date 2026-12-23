@@ -19,6 +19,7 @@ pub struct CMap {
     range_index: RangeIndex,
     cid_index: RangeIndex,
     range_texts: Option<HashMap<Vec<u8>, Option<String>>>,
+    shortest_code: Option<usize>,
 }
 
 /// The largest number of codes that the ranges of a CMap can expand to.
@@ -236,6 +237,13 @@ impl CMap {
                 .map(|(lo, hi, _)| (lo.as_slice(), hi.as_slice())),
         );
         cmap.range_texts = cmap.expand_ranges();
+        cmap.shortest_code = cmap
+            .chars
+            .keys()
+            .map(Vec::len)
+            .chain(cmap.ranges.iter().map(|(lo, _, _)| lo.len()))
+            .filter(|&len| len > 0)
+            .min();
         cmap
     }
 
@@ -287,13 +295,11 @@ impl CMap {
             })
             .map(|(lo, _)| lo.len())
             .min();
-        matching.or_else(|| {
-            self.chars
-                .keys()
-                .map(Vec::len)
-                .chain(self.ranges.iter().map(|(lo, _, _)| lo.len()))
-                .next()
-        })
+        matching
+            .or_else(|| {
+                (1..=bytes.len().min(4)).find(|&len| self.lookup_ref(&bytes[..len]).is_some())
+            })
+            .or(self.shortest_code)
     }
 
     pub fn lookup(&self, code: &[u8]) -> Option<String> {
