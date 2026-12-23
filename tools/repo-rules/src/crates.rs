@@ -418,8 +418,8 @@ pub fn join_faults(
                  calls of area crates, or it holds what every area needs: the registry, the \
                  stores, the job list), add it to CORE_JOIN with its reason in one sentence. \
                  Else it holds the rules of one feature: put it in the crate of its area \
-                 (docs/architecture.md, \"The area crates of ryn-core\"), and call that crate \
-                 from calls/ or hosts/."
+                 (docs/information/architecture.md, \"`ryn-core` and the area crates\"), and \
+                 call that crate from calls/ or hosts/."
             )),
             (true, true) => faults.push(format!(
                 "crates/ryn-core/src/{file} is in CORE_JOIN and in CORE_AREAS_STILL_INSIDE. Remove it from \

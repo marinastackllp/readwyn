@@ -614,7 +614,7 @@ fn each_message_id_names_its_file_and_what_the_text_is() {
     assert!(
         faults.is_empty(),
         "an id is `<feature>-<what>`, in lowercase words with `-`, and the feature is the name \
-         of its file (docs/ui/text.md, \"Message ids\"): {faults:?}"
+         of its file (docs/information/text.md, \"A new or changed English message\"): {faults:?}"
     );
 }
 
@@ -705,7 +705,7 @@ fn the_tokens_of_the_app_are_a_copy_of_the_tokens_of_the_design() {
         read(&root, "crates/ryn-ui/assets/design/tokens.json")
             == read(&root, "design/quire/tokens.json"),
         "crates/ryn-ui/assets/design/tokens.json is a copy of design/quire/tokens.json: copy the \
-         file again (docs/ui/design-assets.md, \"The tokens\")"
+         file again"
     );
 }
 
@@ -749,7 +749,7 @@ fn a_page_of_the_manual_gives_at_most_seven_steps() {
     assert!(
         long.is_empty(),
         "a page of the manual gives at most 7 steps; a task that needs more is a fault of the \
-         app, not of the page (docs/website/site.md, \"The manual\"): {long:?}"
+         app, not of the page: {long:?}"
     );
 }
 
@@ -802,8 +802,7 @@ fn each_tag_of_the_blog_has_two_posts() {
         .collect();
     assert!(
         lonely.is_empty(),
-        "a tag of extra.tags joins at least two posts (docs/website/site.md, \"A post\"): \
-         {lonely:?}"
+        "a tag of extra.tags joins at least two posts: {lonely:?}"
     );
 }
 
@@ -836,8 +835,7 @@ fn the_name_and_the_keywords_of_the_store_name_no_other_trademark() {
     );
 }
 
-/// The calls of `AppCalls` that belong to this computer and never go over the wire
-/// (docs/storage.md).
+/// The calls of `AppCalls` that belong to this computer and never go over the wire.
 const LOCAL_CALLS: [&str; 4] = [
     "crash_report",
     "dismiss_crash_report",
@@ -856,7 +854,7 @@ fn the_calls_of_this_computer_are_no_calls_of_the_protocol() {
     assert!(
         wired.is_empty(),
         "the crash reports and the accent icons belong to this computer and never go over the \
-         wire (docs/storage.md): {wired:?}"
+         wire: {wired:?}"
     );
 }
 
@@ -1008,8 +1006,7 @@ fn a_post_links_to_no_post_that_goes_live_after_it() {
     assert!(
         early.is_empty(),
         "a post links only to posts whose go_live_at is not later than its own, so that no \
-         link is broken on the day of its release (docs/website/site.md, \"When a post goes live\"): \
-         {early:?}"
+         link is broken on the day of its release: {early:?}"
     );
 }
 
@@ -1033,7 +1030,7 @@ fn the_title_image_takes_a_high_priority_only_on_a_wide_screen() {
         faults.is_empty(),
         "on a phone the headline is the largest contentful paint, and the title image must not \
          take the bandwidth of its fonts: only a preload for a screen wider than 600 px takes \
-         fetchpriority=\"high\" (docs/website/site.md, \"The title image\"): {faults:?}"
+         fetchpriority=\"high\": {faults:?}"
     );
 }
 
@@ -1064,8 +1061,7 @@ fn each_image_of_the_site_has_its_size() {
     assert!(
         faults.is_empty(),
         "each image of the site has width and height, and no style sets aspect-ratio: auto, \
-         which takes away the ratio of an image until it loads (docs/website/site.md, \"No image \
-         without its size\"): {faults:?}"
+         which takes away the ratio of an image until it loads: {faults:?}"
     );
 }
 
@@ -1431,7 +1427,7 @@ fn only_the_credits_name_an_engine_of_speech() {
     assert!(
         faults.is_empty(),
         "no message names an engine of speech ({SPEECH_ENGINES:?}) except the credits \
-         (`tts-credit-*`): the user chooses a voice, never a model (docs/reading/listening.md). Name the \
+         (`tts-credit-*`): the user chooses a voice, never a model. Name the \
          voice or its quality (`tts-quality-natural`): {faults:?}"
     );
 }
@@ -1658,7 +1654,7 @@ fn the_download_page_names_the_packages_that_the_tool_makes() {
     assert!(
         made.len() == 10 && shown == made,
         "the files of site/templates/download.html are the packages of \
-         tools/make-linux-packages (docs/website/site.md, \"The version\"):\nonly on the page: {:?}\n\
+         tools/make-linux-packages:\nonly on the page: {:?}\n\
          only made: {:?}",
         shown.difference(&made).collect::<Vec<_>>(),
         made.difference(&shown).collect::<Vec<_>>()
@@ -1747,7 +1743,7 @@ fn the_notice_of_the_sample_clips_names_each_clip() {
     );
 }
 
-/// The review rounds that a post passes before it goes live (`docs/website/site.md`, "A post").
+/// The review rounds that a post passes before it goes live.
 const REVIEW_ROUNDS: i64 = 5;
 
 #[test]
@@ -1775,7 +1771,8 @@ fn a_live_or_scheduled_post_passed_its_review_rounds() {
     }
     assert!(
         faults.is_empty(),
-        "a new post stays a draft until its review (docs/website/site.md, \"A post\"):\n{}",
+        "a new post stays a draft until its review \
+         (docs/information/website.md, \"Write and review a blog post\"):\n{}",
         faults.join("\n")
     );
 }
@@ -1831,8 +1828,8 @@ const WORD_COUNTS_NOT_IN_THE_TABLE: [(&str, &str); 9] = [
 ];
 
 /// A post that links Project Gutenberg gives a count of hundreds (at least 10,000, not a
-/// round thousand) only if `site/data/blog-word-counts.md` has it (`docs/website/site.md`, "Word counts
-/// in a post"). A count of another method (48,900 for 49,000) fails.
+/// round thousand) only if `site/data/blog-word-counts.md` has it. A count of another
+/// method (48,900 for 49,000) fails.
 #[test]
 fn a_word_count_of_a_post_is_a_count_of_the_table() {
     let Some(root) = root() else { return };
@@ -1863,7 +1860,7 @@ fn a_word_count_of_a_post_is_a_count_of_the_table() {
     assert!(
         faults.is_empty(),
         "a post gives a word count that site/data/blog-word-counts.md does not have; count the \
-         book by its method and add the row first (docs/website/site.md, \"Word counts in a post\"):\n{}",
+         book by its method and add the row first:\n{}",
         faults.join("\n")
     );
 }

@@ -200,9 +200,9 @@ fn the_allowed_dependencies_point_in_one_direction() {
 
 /// The most production lines of `crates/ryn-core/src`: the lines of each `.rs` file whose
 /// name does not end in `_tests.rs`. `ryn-core` only joins the areas (rule 3 of
-/// `north-star.md`; `docs/architecture.md`, "The area crates of `ryn-core`"). The test fails
-/// only above the constant, so that two branches that change `ryn-core` do not change the same
-/// line. A change that lowers the count lowers the constant to it, rounded up to the next 500.
+/// `north-star.md`). The test fails only above the constant, so that two branches
+/// that change `ryn-core` do not change the same line. A change that lowers the count lowers
+/// the constant to it, rounded up to the next 500.
 const CORE_PRODUCTION_LINES: usize = 6_000;
 
 /// The most fields of the struct `Core` of `ryn-core`. The split of `ryn-core` moves the
@@ -212,8 +212,7 @@ const CORE_FIELDS: usize = 26;
 
 /// The modules of `crates/ryn-core/src` outside `calls/` and `hosts/` that join the areas,
 /// each with its reason. A module of the join orders the calls of two or more area crates,
-/// or holds what every area needs (`docs/architecture.md`, "The area crates of
-/// `ryn-core`"). The paths are relative to `crates/ryn-core/src`.
+/// or holds what every area needs. The paths are relative to `crates/ryn-core/src`.
 const CORE_JOIN: &[(&str, &str)] = &[
     (
         "lib.rs",
@@ -267,12 +266,12 @@ const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 /// The production lines of the modules of `crates/ryn-core/src` outside `calls/`, `hosts/`,
 /// and `lib.rs` (`crates::join_lines`). The test fails above and below the constant: a step
 /// that moves an area out of these modules writes its count here.
-const CORE_JOIN_LINES: usize = 1_943;
+const CORE_JOIN_LINES: usize = 1_938;
 
 /// The most lines of a function of the glue (`calls/`, `hosts/`) and of `lib.rs` that is
 /// not long: from the line of `fn` to the line of its closing brace, the unit of
-/// `docs/architecture.md`, "The length of a function" (`ryn_repo_rules::functions`). 12
-/// lines are one line of signature, 10 lines of body, and the closing brace.
+/// `ryn_repo_rules::functions`. 12 lines are one line of signature, 10 lines of
+/// body, and the closing brace.
 const LONG_FUNCTION_LINES: usize = 12;
 
 /// The functions with more than `LONG_FUNCTION_LINES` lines in each place of `ryn-core`
@@ -325,7 +324,7 @@ fn ryn_core_keeps_its_production_lines_at_the_ratchet() {
             "CORE_PRODUCTION_LINES",
             CORE_PRODUCTION_LINES,
             count,
-            "ryn-core only joins the areas (north-star.md, rule 3; docs/architecture.md): put the \
+            "ryn-core only joins the areas (north-star.md, rule 3): put the \
              new code in the crate of its area, or move code of the same size out of ryn-core.",
         )
     );
@@ -361,7 +360,7 @@ fn ryn_core_has_only_the_modules_of_the_join() {
     let faults = crates::join_faults(&files, CORE_JOIN, CORE_AREAS_STILL_INSIDE);
     assert!(
         faults.is_empty(),
-        "ryn-core only joins the areas (north-star.md, rule 3; docs/architecture.md): each \
+        "ryn-core only joins the areas (north-star.md, rule 3): each \
          production file of crates/ryn-core/src is in calls/, in hosts/, or in one list of \
          tools/repo-rules/tests/crates.rs: CORE_JOIN, or CORE_AREAS_STILL_INSIDE. Faults:\n{}",
         faults.join("\n")

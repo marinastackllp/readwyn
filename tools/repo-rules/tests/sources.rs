@@ -5,8 +5,7 @@ use std::path::Path;
 
 use ryn_repo_rules::{const_value, dependency_tables, members, read, root, toml_of, tracked_files};
 
-/// The crates of `crates/` that are not production code (`docs/build-and-test.md`,
-/// "Panics").
+/// The crates of `crates/` that are not production code.
 const NOT_PRODUCTION: [&str; 3] = [
     "crates/ryn-fixtures/",
     "crates/ryn-pdf-eval/",
@@ -38,8 +37,8 @@ fn each_root_of_the_production_code_warns_on_unwrap() {
         .collect();
     assert!(
         missing.is_empty(),
-        "each root of the production code has `{UNWRAP_LINT}` (docs/build-and-test.md, \
-         \"Panics\"). Add it to: {missing:?}"
+        "each root of the production code has `{UNWRAP_LINT}` (docs/information/architecture.md, \
+         \"Panics and untrusted values\"). Add it to: {missing:?}"
     );
 }
 
@@ -169,7 +168,7 @@ fn each_feature_of_the_view_crate_has_its_folder_in_the_ui_crate() {
 
 /// The source files of another language that `tools/` keeps, with the reason.
 const OTHER_LANGUAGES: [(&str, &str); 1] = [
-    // A third writer of AZW3 is a Go library, run as a black box (docs/conversion/ebook.md).
+    // A third writer of AZW3 is a Go library, run as a black box.
     ("tools/leotaku-mobi/main.go", "the Go library under test"),
 ];
 
@@ -232,8 +231,7 @@ fn the_byte_order_mark_has_one_home() {
     assert!(
         copies.is_empty(),
         "the production code reads the UTF-8 byte order mark only through `ryn_parse::bytes` \
-         (`without_utf8_bom`, `after_utf8_bom`, `text_without_boms`): docs/architecture.md, \
-         \"One home for each helper\". Private copies: {copies:?}"
+         (`without_utf8_bom`, `after_utf8_bom`, `text_without_boms`). Private copies: {copies:?}"
     );
 }
 
@@ -282,8 +280,8 @@ fn the_invisible_characters_of_a_word_have_one_home() {
     assert!(
         copies.is_empty(),
         "the production code knows the invisible characters inside a word only through \
-         `ryn_parse::chars::is_invisible_in_word` and `ryn_parse::clean`: docs/architecture.md, \
-         \"One home for each helper\". Private copies: {copies:?}"
+         `ryn_parse::chars::is_invisible_in_word` and `ryn_parse::clean`. Private copies: \
+         {copies:?}"
     );
 }
 
@@ -322,7 +320,7 @@ fn the_windows_of_the_ui_hold_one_component_for_each_feature() {
         assert!(
             fields.is_some_and(|n| n <= 25),
             "`{name}` ({path}) holds one component for each feature, not one field for each \
-             value: at most 25 fields (docs/architecture.md, \"View crate rule\"). It has {fields:?}."
+             value: at most 25 fields. It has {fields:?}."
         );
     }
 }
@@ -338,8 +336,8 @@ fn the_count_of_fields_reads_only_the_fields() {
 /// check, with their length then. Each one only gets shorter, and a file leaves the list when
 /// it is under the limit.
 const LONG_UI_FILES: [(&str, usize); 2] = [
-    ("crates/ryn-ui/src/edit/sheet.rs", 2134),
-    ("crates/ryn-ui/src/input.rs", 2246),
+    ("crates/ryn-ui/src/edit/sheet.rs", 2129),
+    ("crates/ryn-ui/src/input.rs", 2245),
 ];
 
 #[test]
@@ -564,9 +562,9 @@ fn a_stand_in_program_of_a_test_comes_from_the_script_home() {
         copies.is_empty(),
         "a test writes a stand-in program with `ryn_test_rules::script::write`, and copies a \
          program with `ryn_test_rules::script::copy`: a test that writes the file itself and \
-         sets its execute bit, rewrites it, or copies it can fail with \"Text file busy\" \
-         (docs/architecture.md, \"One home for each helper\"). Use the home in: {copies:?}. A \
-         place that is no stand-in program gets an entry with its reason in OWN_STAND_INS."
+         sets its execute bit, rewrites it, or copies it can fail with \"Text file busy\". \
+         Use the home in: {copies:?}. A place that is no stand-in program gets an entry \
+         with its reason in OWN_STAND_INS."
     );
     let stale: Vec<&str> = OWN_STAND_INS
         .iter()
@@ -656,8 +654,7 @@ fn each_tls_config_names_its_provider() {
         faults.is_empty(),
         "rustls has two providers in this build, so a config without its provider panics at run \
          time: build each config with `builder_with_provider` (crates/ryn-protocol/src/tls.rs), \
-         and never call `install_default` (docs/engine/server.md, \"Two providers in one build\"): \
-         {faults:?}"
+         and never call `install_default`: {faults:?}"
     );
 }
 
@@ -722,8 +719,8 @@ fn the_fuzz_api_of_a_crate_serves_only_its_own_fuzz_targets_and_tests() {
     }
     assert!(
         faults.is_empty(),
-        "`fuzz_api` is no API: only the fuzz targets and the tests of its own crate use it \
-         (docs/fuzzing.md): {faults:?}"
+        "`fuzz_api` is no API: only the fuzz targets and the tests of its own crate use it: \
+         {faults:?}"
     );
 }
 
@@ -751,8 +748,8 @@ fn each_shadow_comes_from_the_theme() {
         .collect();
     assert!(
         faults.is_empty(),
-        "make every shadow with `theme::shadows`, not with a `BoxShadow` of its own \
-         (docs/ui/gpui.md): {faults:?}"
+        "make every shadow with `theme::shadows`, not with a `BoxShadow` of its own: \
+         {faults:?}"
     );
 }
 
@@ -777,14 +774,12 @@ fn each_path_prompt_has_a_start_folder() {
     assert!(
         faults.is_empty(),
         "on Linux the file chooser of the portal opens in the start folder of the prompt: give \
-         every path prompt a sensible start folder (`start_folder`, docs/ui/accessibility.md, \
-         \"The robots\"): {faults:?}"
+         every path prompt a sensible start folder (`start_folder`): {faults:?}"
     );
 }
 
 /// The calls of `.truncate()` and `text_ellipsis` in `ryn-ui`, and their count in each file.
-/// The count only goes down: a new text that can be too long uses `fit::fit_text`
-/// (docs/ui/gpui.md, "Truncation").
+/// The count only goes down: a new text that can be too long uses `fit::fit_text`.
 const TRUNCATIONS: [(&str, usize); 14] = [
     ("crates/ryn-ui/src/edit/sheet.rs", 3),
     ("crates/ryn-ui/src/health/screen.rs", 1),
@@ -837,7 +832,7 @@ fn a_long_text_of_the_ui_fits_with_fit_text() {
         faults.is_empty(),
         "`.truncate()` and `text_ellipsis` keep the width of the first layout, so a long text is \
          clipped without \"…\" in a flex layout: use `fit::fit_text(text, lines)` in a `min_w_0` \
-         box (docs/ui/gpui.md, \"Truncation\"): {faults:?}"
+         box: {faults:?}"
     );
 }
 
@@ -871,8 +866,8 @@ fn the_names_in_the_app_folder_differ_without_their_case() {
     assert!(
         clashes.is_empty(),
         "the disk of a Mac ignores case, so two names of the app folder that differ only in \
-         their case are one folder (`Fonts/` is the folder `fonts/` of the added fonts; \
-         docs/storage.md): {clashes:?}"
+         their case are one folder (`Fonts/` is the folder `fonts/` of the added fonts): \
+         {clashes:?}"
     );
 }
 
@@ -887,7 +882,7 @@ fn the_names_of_the_app_folder_come_from_the_joins() {
 /// The `Option` fields of the serde structs of `ryn-api` without
 /// `#[serde(default, skip_serializing_if = "Option::is_none")]`, and their count in each file.
 /// The count only goes down: a new field of reply data has both, so that an older peer keeps
-/// working (docs/engine/backend-calls.md).
+/// working.
 const OPTION_FIELDS_WITHOUT_DEFAULT: [(&str, usize); 31] = [
     ("crates/ryn-api/src/annotation.rs", 10),
     ("crates/ryn-api/src/appearance.rs", 7),
@@ -989,8 +984,8 @@ fn a_new_option_field_of_the_api_keeps_older_peers_working() {
     assert!(
         faults.is_empty(),
         "a new Option field of reply data has #[serde(default, skip_serializing_if = \
-         \"Option::is_none\")], so that an older peer keeps working (docs/engine/backend-calls.md): \
-         {faults:?}"
+         \"Option::is_none\")], so that an older peer keeps working \
+         (docs/information/server.md, \"A change of the protocol\"): {faults:?}"
     );
 }
 
@@ -1003,7 +998,7 @@ fn an_option_field_counts_only_in_a_serde_struct_and_without_its_defaults() {
 /// The direct opens of files in the device crates (`File::open`, `fs::read`), and their count
 /// in each file: files that the app wrote itself, or a source that is no file of a device.
 /// The count only goes down: a file of a device opens through `ryn_api::fs_open`, which
-/// follows no symbolic link and waits for no writer (docs/security.md).
+/// follows no symbolic link and waits for no writer.
 const DIRECT_DEVICE_OPENS: [(&str, usize); 5] = [
     ("crates/ryn-device/src/journal.rs", 2),
     ("crates/ryn-kindle/src/header.rs", 1),
@@ -1056,14 +1051,15 @@ fn a_file_of_a_device_opens_through_fs_open() {
         faults.is_empty(),
         "a file that the app reads from a device opens through ryn_api::fs_open: it must be a \
          regular file, and the open follows no symbolic link and waits for no writer \
-         (docs/security.md): {faults:?}"
+         (docs/information/security.md, \"Files and folders of an e-reader or another program\"): \
+         {faults:?}"
     );
 }
 
 /// The case changes (`.to_lowercase()`, `.to_uppercase()`) of `ryn-ui` and `ryn-view`, and
 /// their count in each file. Most change the case of data: a key, an extension, a name to
 /// sort or to find. The count only goes down: the code does not change the case of a message,
-/// because another language writes its nouns with other capitals (docs/ui/text.md).
+/// because another language writes its nouns with other capitals.
 const CASE_CHANGES: [(&str, usize); 16] = [
     ("crates/ryn-ui/src/book/default_app.rs", 2),
     ("crates/ryn-ui/src/keys.rs", 1),
@@ -1118,7 +1114,7 @@ fn the_code_of_the_ui_changes_the_case_of_no_message() {
     assert!(
         faults.is_empty(),
         "the code of the UI does not change the case of a message: another language writes \
-         its nouns with other capitals, so a selector on an id chooses the form (docs/ui/text.md). \
+         its nouns with other capitals, so a selector on an id chooses the form. \
          A case change of data (a key, an extension, a name to sort or to find) gets its entry \
          in CASE_CHANGES: {faults:?}"
     );
@@ -1149,8 +1145,7 @@ fn only_the_run_of_the_app_turns_on_the_native_input_of_the_3d_library() {
             && callers[0].starts_with("crates/ryn-ui/src/lib.rs:")
             && run.contains("library3d::native::enable();"),
         "only ryn_ui::run turns on the native input of the 3D library (the pointer lock and \
-         the mouse), so that no test takes the pointer of the user (docs/library/3d.md). \
-         Calls: {callers:?}"
+         the mouse), so that no test takes the pointer of the user. Calls: {callers:?}"
     );
 }
 
@@ -1180,8 +1175,8 @@ fn each_package_carries_the_same_licences_of_the_fonts_and_the_credits_name_noto
     assert!(
         !mac.is_empty() && mac == windows,
         "the Windows package (FONT_LICENCES of tools/make-windows-packages/src/stage.rs) \
-         carries the licences of the fonts that tools/make-app carries \
-         (docs/ui/design-assets.md): macOS {mac:?}, Windows {windows:?}"
+         carries the licences of the fonts that tools/make-app carries: macOS {mac:?}, \
+         Windows {windows:?}"
     );
     let credit = read(&root, "locales/en/about.ftl");
     let credit = credit
@@ -1192,7 +1187,7 @@ fn each_package_carries_the_same_licences_of_the_fonts_and_the_credits_name_noto
     assert!(
         credit.contains("Noto") && thanks.contains("Noto"),
         "the credit of About Readwyn (about-credit) and the acknowledgements of the site \
-         name Noto, whose fonts the app carries (docs/ui/design-assets.md)"
+         name Noto, whose fonts the app carries"
     );
 }
 
@@ -1220,7 +1215,7 @@ fn a_test_beside_the_glob_of_gpui_names_the_test_of_rust() {
     assert!(
         faults.is_empty(),
         "beside `use gpui::*`, the plain #[test] is the test macro of gpui: write \
-         #[core::prelude::v1::test] (docs/ui/gpui.md): {faults:?}"
+         #[core::prelude::v1::test]: {faults:?}"
     );
 }
 
@@ -1335,14 +1330,14 @@ fn the_shaders_of_metal_and_of_wgsl_agree_on_their_numbers() {
         faults.is_empty(),
         "the Metal shaders and their WGSL copies give each named constant one value, and \
          book_shape of scene.metal and scene.wgsl takes the numbers of BookShape::of \
-         (docs/engine/render3d.md, \"The book mesh\" and \"Linux\"): {faults:?}"
+         (docs/information/3d-library.md, \"Change a shader\"): {faults:?}"
     );
 }
 
 /// The speech checks that move with a run of at least four Tab or Shift+Tab presses in one
 /// step. On 2026-12-05, 64 of the 86 checks that failed reached another control after a new
-/// Tab stop. A new check moves with a seek step (`docs/platforms/vm-linux.md`, "How to write a
-/// check"), so this count only goes down: lower it when a check changes to a seek step.
+/// Tab stop. A new check moves with a seek step, so this count only goes down: lower it
+/// when a check changes to a seek step.
 const COUNTED_TAB_PATHS: usize = 185;
 
 /// The longest run of Tab or Shift+Tab presses in the keys of one step.
@@ -1385,8 +1380,7 @@ fn a_new_speech_check_seeks_its_control() {
         counted <= COUNTED_TAB_PATHS,
         "{counted} speech checks move with four or more Tab presses in a row, more than \
          {COUNTED_TAB_PATHS}: a new Tab stop of the app breaks such a path. Reach the control \
-         with a seek step ({{\"seek\": \"Tab\", \"to\": \"<its name>\"}}, docs/platforms/vm-linux.md, \
-         \"How to write a check\")."
+         with a seek step ({{\"seek\": \"Tab\", \"to\": \"<its name>\"}})."
     );
     assert!(
         counted >= COUNTED_TAB_PATHS,
@@ -1469,7 +1463,7 @@ fn the_maths_crate_has_no_ui_and_no_io() {
     }
     assert!(
         faults.is_empty(),
-        "ryn-math has no UI and no I/O (docs/engine/maths.md): the caller gives it the MathML and the \
+        "ryn-math has no UI and no I/O: the caller gives it the MathML and the \
          measures of the font (`MathMeasure`), and it gives the tree, the words, the parts, and \
          the layout of the drawing. It depends on none of {NO_DEPENDENCY:?} and uses none of \
          {NO_IO:?}: give it the text or the measures as arguments. Found: {faults:?}"
@@ -1493,9 +1487,9 @@ fn no_buffer_of_the_gpu_is_made_with_its_contents() {
     assert!(
         faults.is_empty(),
         "no code makes a buffer with `create_buffer_init`: it maps the new buffer, and if the GPU \
-         could not make the buffer (\"Not enough memory left\"), the map panics in wgpu \
-         (docs/engine/render3d.md, \"Windows\"). Make the buffer with `create_buffer`, and write it \
-         through the queue (`queue.write_buffer`): {faults:?}"
+         could not make the buffer (\"Not enough memory left\"), the map panics in wgpu. \
+         Make the buffer with `create_buffer`, and write it through the queue \
+         (`queue.write_buffer`): {faults:?}"
     );
 }
 
@@ -1536,9 +1530,9 @@ fn the_bake_gather_of_wgsl_calls_the_tracer_once() {
         !body.is_empty() && calls == 1,
         "the kernel `bake_gather` of crates/ryn-render3d/shaders/wgsl/bake.wgsl calls `trace` \
          exactly once: a second call crashed the compiled shader of lavapipe on aarch64 (a \
-         segmentation fault in its JIT code), and the tests of Linux run on lavapipe \
-         (docs/engine/render3d.md, \"Lavapipe\"). Trace a second ray, for example the shadow ray of a hit, \
-         in the next step of the loop. Calls found: {calls}"
+         segmentation fault in its JIT code), and the tests of Linux run on lavapipe. \
+         Trace a second ray, for example the shadow ray of a hit, in the next step of the \
+         loop. Calls found: {calls}"
     );
 }
 
@@ -1558,8 +1552,7 @@ fn the_protocol_reads_no_frame_with_read_to_end() {
         "ryn-protocol reads the header and the body of a frame in pieces of `READ_PIECE` \
          (`read_up_to`, crates/ryn-protocol/src/wire.rs), never with `read_to_end`: through the \
          `BufReader` of a session of the server, `read_to_end` takes a time that grows with the \
-         square of the length (a header of 120 MB took 12 s, docs/security.md). Use \
-         `read_up_to`: {faults:?}"
+         square of the length (a header of 120 MB took 12 s). Use `read_up_to`: {faults:?}"
     );
 }
 
@@ -1600,9 +1593,9 @@ fn the_bidi_controls_have_one_home() {
     assert!(
         copies.is_empty(),
         "the production code removes the bidi controls (U+202A to U+202E, U+2066 to U+2069) only \
-         through `ryn_parse::clean` (crates/ryn-parse/src/clean.rs): docs/security.md, \"Clean \
-         text\". The rule has one home, so each name that the app shows gets the same rule. Call \
-         `clean_text` or `clean_value`. Private copies: {copies:?}"
+         through `ryn_parse::clean` (crates/ryn-parse/src/clean.rs). The rule has one \
+         home, so each name that the app shows gets the same rule. Call `clean_text` or \
+         `clean_value`. Private copies: {copies:?}"
     );
 }
 
@@ -1617,8 +1610,7 @@ fn the_flush_removes_the_sent_changes_before_the_server_forgets_their_marks() {
          crates/ryn-core/src/queued.rs ({kept:?}): the flush removes the sent changes at most \
          `BATCH` changes after it sent them, so a change that goes again after a lost answer \
          finds its mark among the marks that the server keeps, and the server does not apply it \
-         twice (docs/engine/server.md, \"When the server cannot be reached\"). Lower `BATCH` or raise \
-         `KEPT_MARKS`."
+         twice. Lower `BATCH` or raise `KEPT_MARKS`."
     );
 }
 
@@ -1654,7 +1646,7 @@ fn the_prototypes_stay_out_of_the_rust_code() {
     }
     assert!(
         faults.is_empty(),
-        "the web prototypes of prototypes/ stay out of the Rust code (docs/ui/prototypes.md): no \
+        "the web prototypes of prototypes/ stay out of the Rust code: no \
          member of the workspace is under prototypes/, and no code or manifest of crates/ reads a \
          file of prototypes/. A prototype changes without the tests of the app; copy the data that \
          a test needs into the crate. A comment can name a prototype as its source. Found: \
@@ -1675,7 +1667,7 @@ fn the_converter_runs_no_other_program() {
     }
     assert!(
         faults.is_empty(),
-        "ryn-convert runs no other program (docs/conversion/pdf.md): Readwyn needs no calibre, no \
+        "ryn-convert runs no other program: Readwyn needs no calibre, no \
          poppler, and no other external program at run time. Write the step in Rust: {faults:?}"
     );
 }
@@ -1715,9 +1707,8 @@ fn each_limit_has_its_comment() {
     assert!(
         faults.is_empty(),
         "each `const MAX_*` of the code of crates/*/src has a `///` comment directly above it that says what it limits, what happens at the limit, and the reason \
-         for the value if one is known: docs/security.md has no table of the limits, so the \
-         comment is the record. \
-         Without a comment: {faults:?}"
+         for the value if one is known: the comment is the record of the limit. Without a \
+         comment: {faults:?}"
     );
 }
 
@@ -1774,8 +1765,9 @@ fn the_ui_shows_no_text_of_an_error() {
         faults.is_empty(),
         "the UI shows no text of an error: the words of the system are not words of the user. \
          Show the message of its fault (Fault::message) or a message of its own, and write the \
-         text of the error to the log (docs/ui/text.md, \"Messages of failure\"). If the text \
-         goes only to the log, write the comment \"Not UI text\" on the line before: {faults:?}"
+         text of the error to the log (docs/information/text.md, \"Messages of failure\"). If the \
+         text goes only to the log, write the comment \"Not UI text\" on the line before: \
+         {faults:?}"
     );
 }
 
@@ -2055,7 +2047,7 @@ fn each_knob_says_what_it_is_for() {
 /// The serde enums whose variants are names and not values, in snake_case as the names of
 /// fields: the calls of the protocol (`Call`, tag `call`) and the records of the library log
 /// (`Event`, tag `type`). Each other enum value on the wire and in a stored file is in
-/// kebab-case (`docs/storage.md`, "Names in the files").
+/// kebab-case.
 const ENUMS_OF_NAMES: [&str; 2] = ["Call", "Event"];
 
 /// `item` without its visibility: `pub`, `pub(crate)`, `pub(super)`, or `pub(in path)`.
@@ -2172,8 +2164,7 @@ fn each_enum_value_on_the_wire_and_in_a_file_is_in_kebab_case() {
     assert!(
         faults.is_empty(),
         "each enum value on the wire and in a stored file is in kebab-case: give the enum \
-         #[serde(rename_all = \"kebab-case\")] (docs/storage.md, \"Names in the files\"): \
-         {faults:?}"
+         #[serde(rename_all = \"kebab-case\")]: {faults:?}"
     );
 }
 
@@ -2251,7 +2242,7 @@ fn build_path_lines(source: &str) -> Vec<usize> {
 /// A tool of `tools/` finds the repository at run time (`ryn_test_rules::tree`), never with
 /// `env!("CARGO_MANIFEST_DIR")`: a `target/` that `git cow add` cloned keeps the binaries of
 /// another checkout, and cargo does not build them again. Such a binary acts on the tree of
-/// the other checkout (`docs/build-and-test.md`, "Checks that ran nothing").
+/// the other checkout.
 #[test]
 fn no_tool_takes_the_repository_from_the_path_of_its_build() {
     let Some(root) = root() else { return };
@@ -2337,8 +2328,7 @@ const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 32] = [
 /// A test finds the source tree at run time (`ryn_test_rules::tree::source_tree`), never
 /// with `env!("CARGO_MANIFEST_DIR")`: a `target/` that `git cow add` cloned keeps the test
 /// binaries of another checkout, and cargo does not build them again. Such a test reads the
-/// files of the other checkout, and passes or fails falsely (`docs/build-and-test.md`,
-/// "Checks that ran nothing").
+/// files of the other checkout, and passes or fails falsely.
 #[test]
 fn no_test_reads_the_tree_of_its_build() {
     let Some(root) = root() else { return };
@@ -2418,7 +2408,7 @@ let p = env!(\"OTHER\");
 }
 
 /// The homes of the trait `Clock` of `ryn-store`: the clock of the app and the clock of the
-/// tests (`docs/architecture.md`, "One home for each helper").
+/// tests.
 const CLOCK_HOMES: [&str; 2] = [
     "crates/ryn-store/src/store.rs",
     "crates/ryn-store/src/test_clock.rs",
@@ -2651,8 +2641,8 @@ fn no_test_runs_the_cleanup_of_the_macos_vm_outside_a_stand_in_folder() {
         wrong.is_empty(),
         "a test runs the cleanup of the macOS VM only in a stand-in folder \
          (`ryn_land::macos::space::Where::StandIn`): only the three runners of `orchard ssh` \
-         make `Where::vm_over_orchard_ssh`, and no test names a temporary folder of the VM \
-         (docs/platforms/vm-macos.md, \"The disk of the VM\"). Found: {wrong:?}"
+         make `Where::vm_over_orchard_ssh`, and no test names a temporary folder of the VM. \
+         Found: {wrong:?}"
     );
 }
 
@@ -2671,7 +2661,7 @@ fn the_rule_of_the_cleanup_finds_the_place_of_the_vm_and_its_temporary_folders()
 }
 
 /// The functions of the cleanup of the host disk that reach the worktrees of the host: the
-/// roots of the user in the passwd database (`docs/process.md`, "The disk of the host").
+/// roots of the user in the passwd database.
 const HOST_ROOT_CALLS: [&str; 3] = ["user_roots", "with_host", "at_landing"];
 
 /// The calls of [`HOST_ROOT_CALLS`] in `source`, outside comments.
@@ -2753,9 +2743,9 @@ fn a_small_button_with_a_label_comes_from_its_helper() {
     assert!(
         copies.is_empty(),
         "make a small button with a label with `ui::small_button(id, kind, label)`, not with \
-         `ui::button(..).size(Size::Small).label(..)`: docs/architecture.md, \"One home for \
-         each helper\". A button with another look keeps its code under a comment that names \
-         `ui::small_button` and says what differs. Private copies: {copies:?}"
+         `ui::button(..).size(Size::Small).label(..)`. A button with another look keeps its \
+         code under a comment that names `ui::small_button` and says what differs. Private \
+         copies: {copies:?}"
     );
 }
 

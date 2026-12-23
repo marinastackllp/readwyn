@@ -1,6 +1,6 @@
 //! The rule of the book files: this repository is public, and it holds no e-book file. The
-//! test books are private files (`docs/build-and-test.md`, "The private files"), and a test
-//! that needs a book of its own makes it at run time (`ryn-fixtures`).
+//! test books are private files, and a test that needs a book of its own makes it at run time
+//! (`ryn-fixtures`).
 
 use std::io::Read;
 use std::path::Path;
@@ -75,9 +75,9 @@ fn no_tracked_file_is_an_e_book_file() {
     assert!(
         found.is_empty(),
         "this repository is public and holds no e-book file. A test book is a private file \
-         (docs/build-and-test.md, \"The private files\"), or the test makes it at run time \
-         (ryn-fixtures). If the file is the work of Readwyn and must be in git, add it to \
-         KEPT of tools/repo-rules/tests/books.rs with the reason. Found: {found:#?}"
+         (docs/information/process.md, \"Data, processes, and secrets\"), or the test makes it \
+         at run time (ryn-fixtures). If the file is the work of Readwyn and must be in git, \
+         add it to KEPT of tools/repo-rules/tests/books.rs with the reason. Found: {found:#?}"
     );
 }
 

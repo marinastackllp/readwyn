@@ -1,7 +1,7 @@
 //! The rules of the repository as tests (`tests/`). This library gives the tests the tree
 //! of the repository: its root, the members of the workspace, their manifests, and the
 //! files that git tracks. [`map`] makes the text of `docs/map.md`, and [`crates`] reads the
-//! table of the crates of `docs/architecture.md`.
+//! table of the crates of `docs/information/architecture.md`.
 //!
 //! A test of this crate reads the source tree of the run, also with a `target/` that a
 //! worktree cloned from another checkout ([`ryn_test_rules::tree`]). If the tree or its git
