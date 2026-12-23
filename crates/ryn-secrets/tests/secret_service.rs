@@ -1,6 +1,6 @@
-//! The secrets of a Linux desktop go to its Secret Service (`docs/platforms/linux.md`). The test
-//! needs a D-Bus session with an unlocked Secret Service. A work container has no keyring,
-//! so `tools/readwyn-windows linux test` leaves these tests out.
+//! The secrets of a Linux desktop go to its Secret Service. The test needs a D-Bus
+//! session with an unlocked Secret Service. A work container has no keyring, so
+//! `tools/readwyn-windows linux test` leaves these tests out.
 //!
 //! To run them on the build server, build them in the work container
 //! (`tools/readwyn-linux box cargo test --no-run -p ryn-secrets --test secret_service`; the
@@ -53,8 +53,8 @@ fn a_secret_round_trips_through_the_secret_service() {
 
 /// A secret in a collection that is not the default (another keyring that was the default
 /// before) is found, replaced in that collection, and deleted: the app never reads a
-/// secret that the keyring holds as no secret (`docs/process.md`). The session collection
-/// of the Secret Service is such a collection.
+/// secret that the keyring holds as no secret. The session collection of the Secret Service is
+/// such a collection.
 #[test]
 fn a_secret_of_another_collection_is_found_through_the_secret_service() {
     let service = format!("readwyn-test-other-{}", std::process::id());

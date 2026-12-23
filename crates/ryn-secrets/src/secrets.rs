@@ -61,8 +61,7 @@ impl KeychainSecrets {
 }
 
 /// The message of the UI for an error of the keychain (a locked Keychain of macOS): the text
-/// of the keyring crate and of the system never reaches the user (`docs/storage.md`,
-/// "Faults of the computer").
+/// of the keyring crate and of the system never reaches the user.
 #[cfg(target_os = "macos")]
 fn keychain_error(_: keyring::Error) -> String {
     ryn_text::text!("core-secret-store-failed").to_owned()
@@ -251,7 +250,7 @@ impl DpapiSecrets {
     /// True if `error` of a read in the folder of the secrets means no secret: the file is
     /// missing, or the folder of the secrets is missing in an app folder that is there. The
     /// first [`SecretStore::set`] makes that folder, so a new home has none. A missing app
-    /// folder is a fault (`docs/storage.md`, "A folder that is gone").
+    /// folder is a fault.
     fn holds_none(&self, path: &std::path::Path, error: &std::io::Error) -> bool {
         let unmade = error.kind() == std::io::ErrorKind::NotFound
             && !self.folder.exists()

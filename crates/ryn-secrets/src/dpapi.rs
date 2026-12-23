@@ -1,6 +1,6 @@
 //! The Data Protection API of Windows: `CryptProtectData` and `CryptUnprotectData` with
 //! the scope of the user. Only the same user on the same computer can read a protected
-//! value. `docs/storage.md`, "Requirements", gives the folder `secrets\` of the values.
+//! value.
 
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{

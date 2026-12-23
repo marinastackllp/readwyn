@@ -103,8 +103,7 @@ fn the_dpapi_secrets_of_a_new_home_are_empty_and_a_gone_app_folder_fails() {
 }
 
 /// The file of the secrets never makes the app folder again: a folder that went away gives
-/// the message of the fault, and nothing is made (`docs/storage.md`, "A folder that is
-/// gone").
+/// the message of the fault, and nothing is made.
 #[test]
 fn a_secret_file_in_a_folder_that_is_gone_fails_and_makes_no_folder() {
     let dir = tempfile::tempdir().unwrap();
@@ -155,8 +154,8 @@ fn a_secret_file_that_does_not_read_is_not_replaced() {
 }
 
 /// A keychain that does not answer (a locked Keychain of macOS) gives the message of the UI,
-/// never the text of the keyring crate or of the system (`docs/storage.md`, "Faults of the
-/// computer"). Linux has its own test (`secrets_linux_tests.rs`).
+/// never the text of the keyring crate or of the system. Linux has its own test
+/// (`secrets_linux_tests.rs`).
 #[cfg(target_os = "macos")]
 #[test]
 fn a_keychain_that_does_not_answer_gives_the_message_of_the_ui() {
