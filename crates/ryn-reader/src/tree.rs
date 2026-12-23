@@ -1,7 +1,7 @@
 //! Every character of a run comes from a `WalkEvent::Char`, so its offset is its position in the
 //! canonical text of the chapter.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -92,6 +92,7 @@ struct List {
     ordered: bool,
     style: ListStyle,
     next: i64,
+    step: i64,
     id: u32,
     items: u32,
 }
@@ -392,7 +393,7 @@ struct Builder<'a> {
     first_links: HashMap<String, usize>,
     table: Option<TableBuild>,
     table_depth: usize,
-    sheets: HashSet<String>,
+    sheets: HashMap<String, Option<String>>,
     markers: Vec<usize>,
     lists: Vec<usize>,
     deep: Vec<String>,
@@ -402,6 +403,8 @@ struct Builder<'a> {
     after_display: Option<usize>,
     space_after_picture: bool,
     list_items: Vec<u32>,
+    list_counts: Option<Vec<u32>>,
+    counts_items: bool,
     notes: u32,
     note_end: Option<usize>,
 }
@@ -649,10 +652,13 @@ impl<'a> Builder<'a> {
                 && of_screen()
                 && !self.css_full()
                 && let Some(href) = attribute(attrs, "href")
-                && self.sheets.insert(href.to_owned())
-                && let Some(css) = (self.resolver.style_sheet)(href)
+                && !self.sheets.contains_key(href)
             {
-                self.add_css(css);
+                let css = (self.resolver.style_sheet)(href);
+                self.sheets.insert(href.to_owned(), css.clone());
+                if let Some(css) = css {
+                    self.add_css(css);
+                }
             }
             return;
         }
@@ -1080,12 +1086,22 @@ impl<'a> Builder<'a> {
                     .or_else(|| attribute(attrs, "type").and_then(ListStyle::of_type))
                     .unwrap_or(default);
                 frame.list_style = Some(style);
+                let reversed = name == "ol"
+                    && attrs
+                        .iter()
+                        .any(|(n, _)| n.eq_ignore_ascii_case("reversed"));
+                let start = attribute(attrs, "start").and_then(|s| s.parse().ok());
+                self.counts_items |= reversed && start.is_none();
+                let count = self
+                    .list_counts
+                    .as_ref()
+                    .and_then(|counts| counts.get(self.list_items.len()))
+                    .filter(|_| reversed);
                 frame.list = Some(List {
                     ordered: name == "ol",
                     style,
-                    next: attribute(attrs, "start")
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(1),
+                    next: start.unwrap_or(count.map_or(1, |&count| i64::from(count))),
+                    step: if reversed { -1 } else { 1 },
                     id: self.list_items.len() as u32,
                     items: 0,
                 });
@@ -1104,7 +1120,7 @@ impl<'a> Builder<'a> {
                     }
                     let style = own.or(parent.list_style).unwrap_or(list.style);
                     frame.marker = style.marker(list.next);
-                    list.next = list.next.saturating_add(1);
+                    list.next = list.next.saturating_add(list.step);
                     list.items = list.items.saturating_add(1);
                     if let Some(count) = self.list_items.get_mut(list.id as usize) {
                         *count = list.items;
@@ -2334,6 +2350,29 @@ pub fn build_chapter(html: &str, resolver: &Resolver) -> Built {
 }
 
 pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&ParsedSheets>) -> Built {
+    let builder = walk_chapter(html, resolver, parsed, None);
+    if !builder.counts_items {
+        return builder.finish();
+    }
+    // A reversed list starts at the count of its items, which is known only at its end.
+    let Builder {
+        list_items, sheets, ..
+    } = builder;
+    // The resolver gives a style sheet only once.
+    let style_sheet = |href: &str| sheets.get(href).cloned().flatten();
+    let resolver = Resolver {
+        style_sheet: &style_sheet,
+        ..*resolver
+    };
+    walk_chapter(html, &resolver, parsed, Some(list_items)).finish()
+}
+
+fn walk_chapter<'a>(
+    html: &str,
+    resolver: &'a Resolver<'a>,
+    parsed: Option<&'a ParsedSheets>,
+    list_counts: Option<Vec<u32>>,
+) -> Builder<'a> {
     let root = Frame {
         name: Arc::from(""),
         block: true,
@@ -2410,7 +2449,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         first_links: HashMap::new(),
         table: None,
         table_depth: 0,
-        sheets: HashSet::new(),
+        sheets: HashMap::new(),
         markers: Vec::new(),
         lists: Vec::new(),
         deep: Vec::new(),
@@ -2420,6 +2459,8 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         after_display: None,
         space_after_picture: false,
         list_items: Vec::new(),
+        list_counts,
+        counts_items: false,
         notes: 0,
         note_end: None,
     };
@@ -2448,7 +2489,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
             }
         }
     });
-    builder.finish()
+    builder
 }
 
 #[cfg(test)]

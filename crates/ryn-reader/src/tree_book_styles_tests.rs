@@ -2243,3 +2243,36 @@ fn a_style_sheet_for_another_medium_does_not_apply() {
     let both = format!("{}<style>p {{ display: none }}</style>", style("print"));
     assert!(shown(&both).is_empty());
 }
+
+#[test]
+fn a_reversed_list_counts_down() {
+    let blocks = blocks(
+        "",
+        "<ol reversed=\"\"><li>a</li><li>b<ol reversed=\"reversed\"><li>x</li><li>y</li></ol></li>\
+         <li>c</li></ol>\
+         <ol reversed=\"reversed\" start=\"10\"><li>d</li><li>e</li><li value=\"5\">f</li><li>g</li>\
+         </ol><ol><li>h</li><li>i</li></ol>",
+    );
+    let markers: Vec<(String, Option<&str>)> = texts(&blocks)
+        .iter()
+        .map(|b| (text(b), b.marker.as_deref()))
+        .collect();
+    let markers: Vec<(&str, Option<&str>)> =
+        markers.iter().map(|(t, m)| (t.as_str(), *m)).collect();
+    assert_eq!(
+        markers,
+        vec![
+            ("a", Some("3.")),
+            ("b", Some("2.")),
+            ("x", Some("2.")),
+            ("y", Some("1.")),
+            ("c", Some("1.")),
+            ("d", Some("10.")),
+            ("e", Some("9.")),
+            ("f", Some("5.")),
+            ("g", Some("4.")),
+            ("h", Some("1.")),
+            ("i", Some("2.")),
+        ]
+    );
+}

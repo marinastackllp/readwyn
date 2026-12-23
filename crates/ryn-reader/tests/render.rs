@@ -221,6 +221,7 @@ fn zip_book(chapter: &str) -> (tempfile::TempDir, ReaderDoc) {
             "<package><manifest><item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
         ),
         ("a.xhtml", chapter),
+        ("s.css", "p { text-indent: 2em }"),
     ] {
         zip.start_file(name, options).unwrap();
         zip.write_all(content.as_bytes()).unwrap();
@@ -353,4 +354,17 @@ fn a_link_that_leaves_the_book_keeps_its_address() {
         "only http, https, and mailto are links; the app opens their address, and they have no \
          place in the book"
     );
+}
+
+#[test]
+fn a_chapter_with_a_reversed_list_keeps_its_linked_style_sheet() {
+    let (_dir, doc) = zip_book(
+        "<html><head><link rel=\"stylesheet\" href=\"s.css\"/></head><body><p>Top two</p>\
+         <ol reversed=\"\"><li>Second</li><li>First</li></ol></body></html>",
+    );
+    let chapter = doc.chapter(0).unwrap();
+    let texts = text_blocks(&chapter.blocks);
+    assert_eq!(texts[0].text_indent, 2.0);
+    assert_eq!(texts[1].marker.as_deref(), Some("2."));
+    assert_eq!(texts[2].marker.as_deref(), Some("1."));
 }
