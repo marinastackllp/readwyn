@@ -146,9 +146,9 @@ impl Folder {
 
     pub fn put(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
         let path = file_of(&self.dir, key);
-        // Makes only these two folders: if a folder above them is missing, it went away.
+        // Never the folder of the audiobook: a removal takes it while a run still speaks.
         if let Some(fan) = path.parent() {
-            ryn_api::fs_temp::make_folders(fan, 2)?;
+            ryn_api::fs_temp::make_folders(fan, 1)?;
         }
         write_whole(&path, bytes)
     }

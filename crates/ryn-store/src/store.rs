@@ -707,6 +707,9 @@ pub(crate) struct Commit {
 }
 
 pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, StoreError> {
+    if !log::folder_exists(log_root)? {
+        return Ok(None);
+    }
     let file = log_root.join(COMMIT_FILE);
     let bytes = match fs::read(&file) {
         Ok(bytes) => bytes,
@@ -717,15 +720,38 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         // Not UI text: an error of the storage, for developers.
         StoreError::Invalid(format!("{}: {e}", file.display()))
     })?;
-    for (temp, segment) in &commit.renames {
-        let temp = log_root.join(temp);
+    let renames = commit
+        .renames
+        .iter()
+        .map(|(temp, segment)| paths_of_rename(log_root, temp, segment))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            StoreError::Invalid(format!(
+                // Not UI text: an error of the storage, for developers.
+                "{}: a rename is not of a rewritten segment",
+                file.display()
+            ))
+        })?;
+    for (temp, segment) in renames {
         if temp.exists() {
-            let segment = log_root.join(segment);
             fs::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
         }
     }
     sync_dir(log_root)?;
     Ok(Some(commit))
+}
+
+fn paths_of_rename(log_root: &Path, temp: &str, segment: &str) -> Option<(PathBuf, PathBuf)> {
+    let in_log = |name: &str| {
+        let path = log_root.join(name);
+        let is_one_name = path.parent() == Some(log_root) && file_name(&path) == name;
+        is_one_name.then_some(path)
+    };
+    let temp = in_log(temp).filter(|path| {
+        file_name(path).starts_with(".tmp-") && !crate::blob::is_not_regular(path)
+    })?;
+    let segment = in_log(segment).filter(|path| path.extension().is_some_and(|e| e == "jsonl"))?;
+    Some((temp, segment))
 }
 
 fn plain_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {

@@ -1,20 +1,9 @@
-//! A `plain` entry generates its `Call` variant, its `Wired` and `Client` methods, and its server
-//! route. For a `special` entry, write them by hand.
+//! An entry of `plain` generates the `Call` variant, the `Wired` and `Client` methods, and the
+//! server route. An entry of `special` generates only the trait method: write the rest by hand. The
+//! answer after `=` is only for `PartialBackend`, the fake of the tests.
 //!
-//! ```text
-//! LEVEL PATH VARIANT
-//! fn method(&self, name: MODE Type, ...) -> ApiResult<Answer> = answer_of_a_fake;
-//! ```
-//!
-//! `LEVEL` is the lowest `Level` that may make the call. `MODE` is a rule of `call_arg!`. `PATH` is
-//! the way through `Client`:
-//!
-//! - `lib`: the server that the app shows.
-//! - `after_queue`: sends the changes that wait first, else fails with the network error.
-//! - `or_default`: as `lib`, but a network error gives the default value.
-//! - `host`: the server of this Mac, also while the app shows another Mac.
-//!
-//! No method has a default body, so a real backend that misses a method does not compile:
+//! No method of an area trait has a default body, so a real backend that misses a method does not
+//! compile:
 //!
 //! ```compile_fail,E0046
 //! use ryn_api::calls::OfflineCalls;
@@ -38,7 +27,7 @@
 //! }
 //! ```
 //!
-//! With `remove_offline_books`, the same backend compiles:
+//! With the fifth method, the same backend compiles:
 //!
 //! ```
 //! use ryn_api::calls::OfflineCalls;
@@ -84,16 +73,16 @@ LibraryCalls {
         fn create_library(&self, name: text) -> ApiResult<LibraryInfo>;
         Admin lib RenameLibrary
         fn rename_library(&self, library: by_ref LibraryId, name: text) -> ApiResult<LibraryInfo>;
-        Admin lib DeleteLibrary
+        Admin removes DeleteLibrary
         fn delete_library(&self, library: by_ref LibraryId) -> ApiResult<()>;
         Admin lib SetLibraryOrder
         fn set_library_order(&self, libraries: list LibraryId) -> ApiResult<()> = Ok(());
         Guest lib LibraryStats
         fn library_stats(&self, library: by_ref LibraryId) -> ApiResult<LibraryStats> =
             Ok(LibraryStats::default());
-        Admin lib Compact
+        Admin frees Compact
         fn compact(&self, library: by_ref LibraryId) -> ApiResult<CompactReport>;
-        Admin lib StartCompact
+        Admin frees StartCompact
         fn start_compact(&self, library: by_ref LibraryId) -> ApiResult<Job>;
         Admin lib CalibreMatches
         fn calibre_matches(
@@ -106,6 +95,7 @@ LibraryCalls {
     special {
         fn libraries(&self) -> ApiResult<Vec<LibraryInfo>>;
         fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
+        fn app_jobs(&self) -> ApiResult<Vec<Job>> = self.jobs();
         fn stop_job(&self, job: JobId) -> ApiResult<()> =
             // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));
@@ -136,7 +126,7 @@ BookCalls {
         Admin lib ConvertLibrary
         fn convert_library(&self, library: by_ref LibraryId) -> ApiResult<ConversionReport> =
             Ok(ConversionReport::default());
-        Admin lib RemoveBook
+        Admin removes RemoveBook
         fn remove_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<()>;
         Guest lib BooksDetails
         fn books_details(
@@ -157,7 +147,7 @@ BookCalls {
             books: list BookId,
             edit: by_ref BooksEdit,
         ) -> ApiResult<BooksEditReport>;
-        Admin lib RemoveBooks
+        Admin removes RemoveBooks
         fn remove_books(&self, library: by_ref LibraryId, books: list BookId) -> ApiResult<()> =
             books
                 .iter()
@@ -891,7 +881,7 @@ HealthCalls {
             keep: copy BookId,
             others: list BookId,
         ) -> ApiResult<health::MergePlan>;
-        Admin lib MergeDuplicates
+        Admin removes MergeDuplicates
         fn merge_duplicates(
             &self,
             library: by_ref LibraryId,
@@ -919,7 +909,7 @@ HealthCalls {
         ) -> ApiResult<()>;
         Admin lib SetHealthFields
         fn set_health_fields(&self, fields: list health::DetailField) -> ApiResult<()>;
-        Admin lib MergeBooks
+        Admin removes MergeBooks
         fn merge_books(
             &self,
             library: by_ref LibraryId,
@@ -931,7 +921,7 @@ HealthCalls {
             library: by_ref LibraryId,
             book: copy BookId,
         ) -> ApiResult<SplitOutline>;
-        Admin lib SplitBook
+        Admin removes SplitBook
         fn split_book(
             &self,
             library: by_ref LibraryId,

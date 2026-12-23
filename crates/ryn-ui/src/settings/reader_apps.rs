@@ -66,7 +66,7 @@ impl ReaderAppsView {
 impl SettingsWindow {
     pub(super) fn load_reader_apps(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("reader-apps"),
+            Some(("reader-apps", Self::load_reader_apps)),
             cx,
             actions::load_reader_apps,
             |view, apps, cx| {

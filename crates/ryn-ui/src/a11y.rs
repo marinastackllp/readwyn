@@ -1,5 +1,5 @@
 use gpui::{App, Window};
-use ryn_api::{Accessibility, LargerText, SystemAccessibility};
+use ryn_api::{Accessibility, LargerText, PageTheme, ReaderSettings, SystemAccessibility};
 
 pub fn choices(cx: &App) -> Accessibility {
     crate::theme::appearance(cx).accessibility
@@ -23,6 +23,10 @@ pub fn less_motion(cx: &App) -> bool {
 
 pub fn stronger_contrast(cx: &App) -> bool {
     choices(cx).stronger_contrast(system())
+}
+
+pub fn page_colour(settings: &ReaderSettings, cx: &App) -> PageTheme {
+    settings.page_colour(stronger_contrast(cx))
 }
 
 pub fn shapes(cx: &App) -> bool {

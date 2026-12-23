@@ -170,25 +170,6 @@ fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<Paire
     })
 }
 
-/// The ID comes from the other Mac: an absolute ID or an ID with `..` must not leave `Remote`.
-fn cache_folder(server_id: &str) -> String {
-    let name: String = server_id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if name.is_empty() {
-        "_".to_owned()
-    } else {
-        name
-    }
-}
-
 fn pending_secret_name(address: &str) -> String {
     // Not UI text: a key of the keychain.
     format!("pending-key:{address}")
@@ -450,7 +431,7 @@ impl Client {
             .cache_root
             // Not UI text: the name of a folder.
             .join("Remote")
-            .join(cache_folder(server_id))
+            .join(ryn_api::id_folder_name(server_id))
             .join("files")
     }
 
@@ -512,6 +493,14 @@ impl Client {
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
+    fn local_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let mut jobs = self.local.jobs()?;
+        for job in &mut jobs {
+            job.id.0 |= LOCAL_JOB;
+        }
+        Ok(jobs)
+    }
+
     fn libraries_backend(&self) -> Arc<dyn Backend> {
         match self.remote_wired() {
             Some(wired) => wired,
@@ -540,6 +529,11 @@ impl Client {
             return f(holder.as_ref());
         }
         result
+    }
+
+    fn remove_gone_audiobooks(&self, b: &dyn Backend, library: &LibraryId) {
+        let listening = self.local.listening();
+        listening.remove_gone_audiobooks(&*self.local, b, library);
     }
 
     fn on_host<T>(&self, f: impl Fn(&Host) -> ApiResult<T>) -> ApiResult<T> {
@@ -942,8 +936,6 @@ impl Client {
         result
     }
 
-    /// If the answer is lost, the change waits with the same mark: the server must not apply it
-    /// again over a newer change of another Mac.
     fn change_once(
         &self,
         change: Queued,
@@ -965,9 +957,9 @@ impl Client {
         if detail.is_comic() || self.offline.is_reading(library, book) {
             return;
         }
-        if let Ok(Some(position)) = wired.open_position(library, book) {
+        if let Ok(position) = wired.open_position(library, book) {
             self.offline
-                .remember_server_position(library, book, &position);
+                .remember_server_position(library, book, position.as_ref());
         }
     }
 
@@ -1333,6 +1325,22 @@ macro_rules! client_path {
     (lib $client:ident $method:ident ($($arg:expr),*)) => {
         $client.lib(|b| b.$method($($arg),*))
     };
+    (removes $client:ident $method:ident ($library:expr $(, $arg:expr)*)) => {
+        $client.lib(|b| {
+            let answer = b.$method($library $(, $arg)*)?;
+            $client.remove_gone_audiobooks(b, $library);
+            Ok(answer)
+        })
+    };
+    // Before the call: the compaction holds the lock of the library. The version tells that the
+    // server has the library.
+    (frees $client:ident $method:ident ($library:expr)) => {
+        $client.lib(|b| {
+            b.version(Some($library))?;
+            $client.remove_gone_audiobooks(b, $library);
+            b.$method($library)
+        })
+    };
     (after_queue $client:ident $method:ident ($($arg:expr),*)) => {
         $client.change_after_queue(|b| b.$method($($arg),*))
     };
@@ -1431,16 +1439,18 @@ impl LibraryCalls for Client {
             for device in jobs.iter_mut().filter_map(|j| j.device.as_mut()) {
                 device.here = false;
             }
-            let local = self
-                .local
-                .jobs()?
-                .into_iter()
-                .filter(|j| j.device.is_some());
-            jobs.extend(local.map(|job| ryn_api::Job {
-                id: ryn_api::JobId(job.id.0 | LOCAL_JOB),
-                ..job
-            }));
+            let local = self.local_jobs()?.into_iter();
+            jobs.extend(local.filter(|j| j.device.is_some()));
         }
+        Ok(jobs)
+    }
+
+    /// The local `Core` still lists the jobs that it gave to the background server. Only an import
+    /// from an e-reader still runs in the app.
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let in_app = self.in_process().is_some();
+        let mut jobs = self.local_jobs()?;
+        jobs.retain(|job| in_app || job.device.is_some());
         Ok(jobs)
     }
 
@@ -1992,9 +2002,13 @@ impl Client {
                             if let (Ok(detail), Ok(file)) =
                                 (wired.book(&library, book), wired.book_file(&library, book))
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
-                                && let Some(position) = position
+                                // After the details: the reading can end meanwhile.
+                                && let Some(place) = wired
+                                    .open_position(&library, book)
+                                    .ok()
+                                    .or(position.map(Some))
                             {
-                                offline.remember_server_position(&library, book, &position);
+                                offline.remember_server_position(&library, book, place.as_ref());
                             }
                         });
                 }
@@ -2042,6 +2056,22 @@ impl ReaderCalls for Client {
     ) -> ApiResult<ryn_api::Bookmark> {
         if self.offline.is_open(library, book) {
             return self.offline.queue_bookmark(library, book, position);
+        }
+        // The bookmark is made here, so a send with a lost answer and the queued change are one
+        // bookmark.
+        if self.remote_wired().is_some()
+            && let Some(bookmark) = self.offline.comic_bookmark(library, book, position)
+        {
+            self.change_once(
+                Queued::Bookmark {
+                    library: library.clone(),
+                    book,
+                    bookmark: bookmark.clone(),
+                },
+                |b| b.put_bookmark(library, book, &bookmark),
+                || self.offline.queue_made_bookmark(library, book, &bookmark),
+            )?;
+            return Ok(bookmark);
         }
         self.change(
             |b| {
@@ -2166,14 +2196,27 @@ impl ReaderCalls for Client {
             let _ = self.queue_sent();
             return Ok(());
         }
-        match self.change_once(
+        let mut queued = false;
+        let result = self.change_once(
             Queued::Close {
                 library: library.clone(),
                 book,
             },
             |b| b.close_reader(library, book),
-            || self.offline.queue_close(library, book),
-        ) {
+            || {
+                queued = true;
+                self.offline.queue_close(library, book)
+            },
+        );
+        // Details that came while the book was open did not move the place of its copy.
+        if result.is_ok()
+            && !queued
+            && let Some(wired) = self.remote_wired()
+            && let Some(copy) = self.offline.copy_detail(library, book)
+        {
+            self.follow_reading(&wired, library, &copy);
+        }
+        match result {
             Err(error) if error.kind == ErrorKind::Network => Ok(()),
             other => other,
         }
@@ -2475,9 +2518,14 @@ impl DictionaryCalls for Client {
         let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook of this computer shows also while the other Mac cannot be reached.
         let (language, voice) = (language.ok().flatten(), voice.ok());
-        Ok(self
-            .local
-            .audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
+        let listening = self.local.listening();
+        Ok(listening.audiobook_state_with(
+            &*self.local,
+            library,
+            book,
+            language.as_deref(),
+            voice.as_ref(),
+        ))
     }
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

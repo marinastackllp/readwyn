@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] 系統匣圖示已隱藏
 }
 agent-hidden-body = 若要再次顯示，請打開設定 › 其他裝置。
+agent-not-off-title = { -brand-name } 伺服器未能關閉
+agent-not-off-body = 它仍在分享你的書庫。{ $reason }
 agent-allow = 允許
 agent-deny = 拒絕
 agent-app-name = { -brand-name }

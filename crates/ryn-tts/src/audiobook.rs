@@ -45,9 +45,7 @@ fn write_kept(folder: &Folder, voice: &str, percent: u32) {
         voice: voice.to_owned(),
         percent,
     };
-    if let Ok(json) = serde_json::to_vec(&kept)
-        && std::fs::create_dir_all(folder.dir()).is_ok()
-    {
+    if let Ok(json) = serde_json::to_vec(&kept) {
         let _ = ryn_api::fs_temp::replace(&folder.dir().join(PROGRESS), &json);
     }
 }

@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] 시스템 트레이 아이콘이 숨겨졌습니다
 }
 agent-hidden-body = 다시 표시하려면 설정 › 다른 기기를 여십시오.
+agent-not-off-title = { -brand-name } 서버를 끄지 못했습니다
+agent-not-off-body = 서버가 서재를 계속 공유하고 있습니다. { $reason }
 agent-allow = 허용
 agent-deny = 거부
 agent-app-name = { -brand-name }

@@ -16,6 +16,7 @@ use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
 pub struct LibrariesReply {
     pub libraries: Vec<LibraryInfo>,
     pub stats: HashMap<LibraryId, LibraryStats>,
+    pub stats_unread: HashMap<LibraryId, String>,
     pub jobs: Vec<Job>,
     pub command_line: Option<ryn_api::CommandLine>,
     pub command_line_folders: Option<ApiResult<Vec<std::path::PathBuf>>>,
@@ -75,13 +76,22 @@ pub fn load_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     // check.
     let version = load_libraries_version(backend);
     let libraries = backend.libraries()?;
-    let stats = libraries
-        .iter()
-        .filter_map(|l| Some((l.id.clone(), backend.library_stats(&l.id).ok()?)))
-        .collect::<HashMap<_, _>>();
+    let mut stats = HashMap::new();
+    let mut stats_unread = HashMap::new();
+    for LibraryInfo { id, .. } in &libraries {
+        match backend.library_stats(id) {
+            Ok(figures) => {
+                stats.insert(id.clone(), figures);
+            }
+            Err(error) => {
+                stats_unread.insert(id.clone(), error.message);
+            }
+        }
+    }
     Ok(LibrariesReply {
         libraries,
         stats,
+        stats_unread,
         jobs: backend.jobs().unwrap_or_default(),
         command_line: backend.command_line().unwrap_or_default(),
         command_line_folders: backend.sandboxed().then(|| backend.command_line_folders()),

@@ -7148,6 +7148,7 @@ name = "ryn-app"
 version = "0.1.0"
 dependencies = [
  "async-channel 2.5.0",
+ "async-io",
  "block",
  "embed-resource",
  "futures-lite 2.6.1",
@@ -7582,6 +7583,7 @@ dependencies = [
  "ryn-api",
  "ryn-client",
  "ryn-core",
+ "ryn-protocol",
  "ryn-server",
  "ryn-store",
  "ryn-text",
@@ -7755,6 +7757,7 @@ name = "ryn-land"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "regex",
  "ryn-api",
  "ryn-test-rules",
  "tempfile",

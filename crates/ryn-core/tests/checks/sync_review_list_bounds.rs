@@ -56,7 +56,7 @@ fn connect_goodreads(env: &Env, list: String) {
     http.on(
         Method::Post,
         &format!("{GR}/review.xml"),
-        Response::new(201, "<review/>"),
+        Response::new(201, "<review><id>901</id></review>"),
     );
     http.on(
         Method::Post,

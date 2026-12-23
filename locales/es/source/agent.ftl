@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] The system tray icon is hidden
 }
 agent-hidden-body = To show it again, open Settings › Other devices.
+agent-not-off-title = { -brand-name } server was not turned off
+agent-not-off-body = It still shares your libraries. { $reason }
 agent-allow = Allow
 agent-deny = Deny
 agent-app-name = { -brand-name }

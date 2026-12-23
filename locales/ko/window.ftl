@@ -70,6 +70,8 @@ window-quit-importing-device-title = { $device }에서 가져오기를 중단하
 window-quit-importing-text = { $count ->
    *[other] 현재 책을 마친 후 가져오기가 중단됩니다. 도착한 책 { $count }권은 “{ $library }”에 그대로 남습니다.
 }
+window-quit-imports-title = 모든 가져오기를 중단하고 종료하겠습니까?
+window-quit-imports-text = 각 가져오기는 현재 책을 마친 후 중단됩니다. 도착한 책은 각 라이브러리에 그대로 남습니다.
 window-quit-importing-keep = 계속 가져오기
 window-quit-importing-quit = 중단 후 종료
 window-quit-stopping-import = 가져오기를 중단하는 중…

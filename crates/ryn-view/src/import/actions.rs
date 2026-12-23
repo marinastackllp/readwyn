@@ -76,6 +76,8 @@ pub fn poll_jobs(backend: &dyn Backend, request: JobsRequest) -> JobsFound {
         .flatten();
     JobsFound {
         jobs,
+        app_jobs: backend.app_jobs().ok(),
+        this_mac: None,
         pending,
         macs,
     }

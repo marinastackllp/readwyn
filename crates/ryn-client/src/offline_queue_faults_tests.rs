@@ -227,7 +227,7 @@ fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {
         chapter: "ch1.xhtml".into(),
         offset: 10,
     };
-    offline.remember_server_position(&library, book, &server);
+    offline.remember_server_position(&library, book, Some(&server));
 
     let kept: ReadingPosition =
         serde_json::from_slice(&fs::read(dir.join("position.json")).unwrap()).unwrap();

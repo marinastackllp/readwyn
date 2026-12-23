@@ -206,7 +206,7 @@ fn perform(action: MenuAction) {
             }
             refresh_on_main_thread();
             let (title, body) = super::hidden_notification();
-            toast(title, body, None);
+            notify_text("hidden", title, body);
             super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
@@ -283,6 +283,10 @@ fn toast(title: &str, body: &str, request: Option<Request>) {
     if let Err(error) = shown {
         eprintln!("{title} {body} ({error})");
     }
+}
+
+pub fn notify_text(_id: &str, title: &str, body: &str) {
+    toast(title, body, None);
 }
 
 pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body: &str) {

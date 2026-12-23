@@ -572,19 +572,22 @@ pub struct Listing {
     pub highest: u64,
 }
 
-/// Through a symbolic link, the store would read and write the log of another library.
-pub fn list(log_root: &Path) -> Result<Listing, StoreError> {
+pub(crate) fn folder_exists(log_root: &Path) -> Result<bool, StoreError> {
     match fs::symlink_metadata(log_root) {
-        Ok(metadata) if !metadata.file_type().is_dir() => {
-            return Err(StoreError::Invalid(format!(
-                // Not UI text: an error of the storage, for developers.
-                "{}: the log is not a folder",
-                log_root.display()
-            )));
-        }
-        Ok(_) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Listing::default()),
-        Err(e) => return Err(StoreError::io(log_root, e)),
+        Ok(metadata) if !metadata.file_type().is_dir() => Err(StoreError::Invalid(format!(
+            // Not UI text: an error of the storage, for developers.
+            "{}: the log is not a folder",
+            log_root.display()
+        ))),
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(StoreError::io(log_root, e)),
+    }
+}
+
+pub fn list(log_root: &Path) -> Result<Listing, StoreError> {
+    if !folder_exists(log_root)? {
+        return Ok(Listing::default());
     }
     let (paths, highest) = segment_files(log_root)?;
     Ok(Listing { paths, highest })

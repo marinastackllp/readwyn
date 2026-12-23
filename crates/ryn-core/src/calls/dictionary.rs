@@ -111,7 +111,13 @@ impl DictionaryCalls for Core {
         let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook shows also if its book cannot be read.
         let (language, voice) = (language.ok().flatten(), voice.ok());
-        Ok(self.audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
+        Ok(self.listening.audiobook_state_with(
+            self,
+            library,
+            book,
+            language.as_deref(),
+            voice.as_ref(),
+        ))
     }
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

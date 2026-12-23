@@ -212,6 +212,34 @@ build: FAIL gate at step \"the release build and the package\": the stage of the
 }
 
 #[test]
+fn the_landing_commit_names_no_address_of_a_failed_first_run() {
+    let text = "\
+build: FAIL gate at step \"the release build and the package\": the stage of the deb content: exit status: 1
+  Error: Get \"https://192.0.2.7:8443/1.0/instances\": read tcp 192.0.2.1:5->192.0.2.7:8443: i/o timeout
+  record: /t/target/journeys/1-2/linux
+1 runs: 0 PASS, 1 FAIL, 0 NOT RUN
+";
+    let run = run_of(End::Exit(Some(1)), text, Path::new("/t"), &open);
+    let (outcome, note) = outcome_of(&run, Some(&Ended::Pass));
+    assert_eq!(outcome, Outcome::Pass);
+    let check = Check {
+        name: record::JOURNEY.to_owned(),
+        outcome,
+        seconds: Some(9),
+        note,
+    };
+    let message = record::trailers("0123abcde of origin/main", std::slice::from_ref(&check));
+    assert!(!message.contains("192.0.2."), "{message}");
+    assert!(
+        message.contains("the stage of the deb content"),
+        "{message}"
+    );
+    assert!(message.contains("i/o timeout"), "{message}");
+    let line = crate::landings::line("t", "b", "c", &[check], &|_| Vec::new());
+    assert!(line.contains("192.0.2.1:5->192.0.2.7:8443"), "{line}");
+}
+
+#[test]
 fn a_line_of_the_error_that_starts_with_record_stays_in_the_error() {
     let text = "\
 build: FAIL gate at step \"x\": y

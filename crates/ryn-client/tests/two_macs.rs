@@ -1,12 +1,14 @@
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FileOpening, Filter, HighlightChange,
-    HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
-    PendingChanges, ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
+    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FacetKind, FileOpening, Filter,
+    HighlightChange, HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState,
+    NewHighlight, PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter, Target,
+    UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -164,6 +166,7 @@ enum Road {
     Open,
     Cut,
     Held(std::sync::mpsc::Sender<()>),
+    AnswersLost,
 }
 
 struct Relay {
@@ -183,10 +186,11 @@ impl Relay {
             held: Arc::default(),
         };
         let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
+        let passes = road.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 match &*road.lock().unwrap() {
-                    Road::Open => forward(stream, &to),
+                    Road::Open | Road::AnswersLost => forward(stream, &to, &passes),
                     Road::Cut => drop(stream),
                     Road::Held(came) => {
                         held.lock().unwrap().push(stream);
@@ -204,6 +208,10 @@ impl Relay {
         comes
     }
 
+    fn lose_answers(&self) {
+        *self.road.lock().unwrap() = Road::AnswersLost;
+    }
+
     fn cut(&self) {
         *self.road.lock().unwrap() = Road::Cut;
         self.held.lock().unwrap().clear();
@@ -216,20 +224,28 @@ impl Relay {
 
     fn release(&self) {
         for stream in self.held.lock().unwrap().drain(..) {
-            forward(stream, &self.to);
+            forward(stream, &self.to, &self.road);
         }
     }
 }
 
-fn forward(near: TcpStream, to: &str) {
+fn forward(near: TcpStream, to: &str, road: &Arc<std::sync::Mutex<Road>>) {
     let Ok(far) = TcpStream::connect(to) else {
         return;
     };
     let (near_read, far_read) = (near.try_clone().unwrap(), far.try_clone().unwrap());
-    for (mut from, mut into) in [(near_read, far), (far_read, near)] {
+    for (mut from, mut into, answers) in [(near_read, far, false), (far_read, near, true)] {
+        let road = road.clone();
         std::thread::spawn(move || {
-            let _ = std::io::copy(&mut from, &mut into);
+            let mut bytes = [0; 8192];
+            while let Ok(read @ 1..) = from.read(&mut bytes) {
+                let lost = answers && matches!(*road.lock().unwrap(), Road::AnswersLost);
+                if lost || into.write_all(&bytes[..read]).is_err() {
+                    break;
+                }
+            }
             let _ = into.shutdown(Shutdown::Both);
+            let _ = from.shutdown(Shutdown::Both);
         });
     }
 }
@@ -1479,7 +1495,7 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
     b.client.close_reader(&library, book).unwrap();
 }
 
-fn finished(client: &Client, id: JobId) -> Job {
+fn finished(client: &dyn ryn_api::Backend, id: JobId) -> Job {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
         let job = client
@@ -2350,6 +2366,145 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(comic.position.as_ref(), Some(&turned));
 }
 
+#[test]
+fn a_page_of_a_comic_has_one_bookmark_after_the_answer_of_the_other_mac_was_lost() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Comics").unwrap().id;
+    let file = a.paths.home.join("Panels.cbz");
+    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let comic = b.client.open_comic(&library, book).unwrap();
+
+    relay.lose_answers();
+    let made = b
+        .client
+        .add_bookmark(&library, book, &comic.position_of(2))
+        .unwrap();
+    let on_a = || a.client.book(&library, book).unwrap().bookmarks;
+    assert_eq!(on_a().len(), 1, "Mac A stored the bookmark");
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 1);
+
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 0);
+    assert_eq!(on_a(), std::slice::from_ref(&made));
+    b.client.remove_bookmark(&library, book, &made.id).unwrap();
+    assert_eq!(on_a(), []);
+}
+
+fn listed(mac: &Mac, library: &LibraryId, query: &BookQuery) -> Vec<Vec<BookId>> {
+    let rows = mac.client.list_books(library, query).unwrap();
+    rows.iter().map(|row| row.book_ids()).collect()
+}
+
+#[test]
+fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let query = |sort, descending, group_series| BookQuery {
+        sort,
+        descending,
+        group_series,
+        ..BookQuery::default()
+    };
+    let mut lists = Vec::new();
+    for sort in SortKey::ALL {
+        for (descending, groups) in [(true, true), (true, false), (false, true), (false, false)] {
+            let query = query(sort, descending, groups);
+            lists.push((listed(&a, &library, &query), query));
+        }
+    }
+    listed(&b, &library, &query(SortKey::Recent, true, true));
+
+    a.server.release();
+
+    for (online, query) in lists {
+        assert_eq!(listed(&b, &library, &query), online, "{query:?}");
+    }
+}
+
+#[test]
+fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let rows = a.client.list_books(&library, &BookQuery::default());
+    let readable: Vec<BookId> = rows
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.readable && row.highlights == 0 && row.notes == 0)
+        .map(|row| row.id)
+        .collect();
+    let [marked, read_later, kept, ..] = readable[..] else {
+        panic!("the library has too few books without highlights");
+    };
+    let highlight = |mac: &Mac, book| {
+        (0..64)
+            .find_map(|chapter| {
+                let new = NewHighlight {
+                    chapter,
+                    start: 0,
+                    end: 5,
+                    color: HighlightColor::Yellow,
+                    note: None,
+                };
+                mac.client.create_highlight(&library, book, &new).ok()
+            })
+            .expect("a chapter with text")
+    };
+    for book in [marked, read_later] {
+        highlight(&a, book);
+        a.client.record_progress(&library, book, 10.0).unwrap();
+    }
+    let facets = a.client.facets(&library).unwrap();
+    let mut queries = vec![BookQuery::highlighted()];
+    for (kind, values) in [
+        (FacetKind::Shelf, &facets.shelves),
+        (FacetKind::Author, &facets.authors),
+        (FacetKind::Series, &facets.series),
+        (FacetKind::Language, &facets.languages),
+    ] {
+        assert!(!values.is_empty(), "{kind:?}");
+        for value in values {
+            let mut query = BookQuery::default();
+            query.filter.toggle_facet(kind, &value.value);
+            queries.push(query);
+        }
+    }
+    for kind in ["ebook", "comic"] {
+        let mut query = BookQuery::default();
+        query.filter.toggle_facet(FacetKind::Format, kind);
+        queries.push(query);
+    }
+    let online: Vec<_> = queries.iter().map(|q| listed(&a, &library, q)).collect();
+    listed(&b, &library, &BookQuery::default());
+    b.client
+        .set_available_offline(&library, kept, true)
+        .unwrap();
+    b.client.book(&library, kept).unwrap();
+
+    a.server.release();
+
+    for (query, online) in queries.iter().zip(&online) {
+        assert_eq!(&listed(&b, &library, query), online, "{query:?}");
+    }
+    b.client.open_reader(&library, kept).unwrap();
+    let made = highlight(&b, kept);
+    let notebook = b.client.list_books(&library, &BookQuery::highlighted());
+    let row = notebook.unwrap().into_iter().find(|row| row.id == kept);
+    assert_eq!(row.map(|row| (row.highlights, row.notes)), Some((1, 0)));
+    b.client.delete_highlight(&library, kept, &made.id).unwrap();
+    assert_eq!(listed(&b, &library, &queries[0]), online[0]);
+}
+
 fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
     let libraries = mac.server.core().libraries().unwrap();
     let found = libraries.into_iter().find(|l| l.id == *library);
@@ -2401,6 +2556,41 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     assert!(audio.join("0.opus").is_file(), "the audio went: {result:?}");
     assert!(audio.join(ryn_tts::audiobook::PROGRESS).is_file());
     assert_eq!(result.unwrap_err().kind, ErrorKind::Network);
+}
+
+#[test]
+fn a_removal_on_the_other_mac_takes_the_audiobooks_of_this_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Kids").unwrap().id;
+    let other = a.client.create_library("Other").unwrap().id;
+    let files: Vec<PathBuf> = ["One", "Two", "Three", "Four"]
+        .map(|title| epub(&a.paths.home, title))
+        .into();
+    let books = a.client.add_books(&library, &files).unwrap().added;
+    b.pair_with(&a, Level::Admin);
+    let audiobooks = b.paths.audiobooks_folder();
+    let spoken = |library: &LibraryId, book: BookId| {
+        let folder = audiobooks.join(&library.0).join(book.0.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("0.opus"), b"audio").unwrap();
+        folder
+    };
+    let of_books: Vec<PathBuf> = books.iter().map(|&book| spoken(&library, book)).collect();
+    let of_other = spoken(&other, BookId(1));
+
+    b.client.remove_book(&library, books[0]).unwrap();
+    assert!(!of_books[0].exists());
+    b.client.remove_books(&library, &books[1..2]).unwrap();
+    assert!(!of_books[1].exists());
+    a.client.remove_book(&library, books[2]).unwrap();
+    let job = b.client.start_compact(&library).unwrap();
+    assert!(!of_books[2].exists());
+    assert!(of_books[3].join("0.opus").is_file());
+    finished(&a.client, job.id);
+    b.client.delete_library(&library).unwrap();
+    assert!(!audiobooks.join(&library.0).exists());
+    assert!(of_other.join("0.opus").is_file());
 }
 
 #[test]
@@ -2759,6 +2949,34 @@ fn this_mac_shows_its_own_libraries_also_while_another_mac_shows() {
     let libraries = b.client.this_mac_libraries().unwrap();
     assert_eq!(libraries.len(), 2);
     assert!(libraries.iter().any(|l| l.id == own.id));
+}
+
+#[test]
+fn an_import_of_this_mac_stays_a_job_of_the_app_while_another_mac_shows() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let start = |mac: &Mac| {
+        let root = mac.paths.home.join("Calibre Library");
+        ryn_fixtures::calibre::write_standard_library(&root);
+        mac.server.core().hold_jobs(true);
+        let into = ImportInto::NewLibrary("Books".into());
+        mac.client.start_import(None, &into, &[]).unwrap()
+    };
+    let (of_a, of_b) = (start(&a), start(&b));
+    b.pair_with(&a, Level::Admin);
+
+    let jobs = b.client.app_jobs().unwrap();
+    let libraries: Vec<&LibraryId> = jobs.iter().map(|job| &job.library).collect();
+    assert_eq!(libraries, [&of_b.library]);
+    b.client.stop_job(jobs[0].id).unwrap();
+    assert_eq!(
+        finished(b.client.local().as_ref(), of_b.id).state,
+        JobState::Stopped
+    );
+    let shown = b.client.jobs().unwrap();
+    let shown: Vec<_> = shown.iter().map(|job| (&job.library, job.state)).collect();
+    assert_eq!(shown, [(&of_a.library, JobState::Running)]);
+    a.server.core().hold_jobs(false);
 }
 
 #[test]

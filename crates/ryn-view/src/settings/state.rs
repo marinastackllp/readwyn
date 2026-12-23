@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::server::size_label;
@@ -988,6 +991,12 @@ pub enum TickLoad {
     Language,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunningLoad {
+    reads: Arc<AtomicBool>,
+    stale: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct SettingsState {
     pub connection: Connection,
@@ -1010,6 +1019,7 @@ pub struct SettingsState {
     pub unread_libraries: Vec<String>,
     pub(crate) libraries_version: Option<u64>,
     pub stats: HashMap<LibraryId, LibraryStats>,
+    pub stats_unread: HashMap<LibraryId, String>,
     pub jobs: Vec<Job>,
     pub services: Vec<ServiceInfo>,
     pub command_line: crate::settings::command_line::CommandLineGroup,
@@ -1036,7 +1046,7 @@ pub struct SettingsState {
     pub message: Option<String>,
     pub choosing_another: bool,
     pub port_shown: Option<u16>,
-    pub polls: HashSet<&'static str>,
+    pub(crate) loads: HashMap<&'static str, RunningLoad>,
     pub ticks: u64,
 }
 
@@ -1061,6 +1071,7 @@ impl Default for SettingsState {
             unread_libraries: Vec::new(),
             libraries_version: None,
             stats: HashMap::new(),
+            stats_unread: HashMap::new(),
             jobs: Vec::new(),
             services: Vec::new(),
             command_line: Default::default(),
@@ -1087,13 +1098,39 @@ impl Default for SettingsState {
             message: None,
             choosing_another: false,
             port_shown: None,
-            polls: HashSet::new(),
+            loads: HashMap::new(),
             ticks: 0,
         }
     }
 }
 
 impl SettingsState {
+    /// The work sets the mark before it reads: a change after that can be missing in its reply.
+    /// A poll does not make the load stale: a load slower than the polls would never show its
+    /// reply.
+    pub fn begin_load(
+        &mut self,
+        name: &'static str,
+        after_change: bool,
+    ) -> Option<Arc<AtomicBool>> {
+        match self.loads.entry(name) {
+            Entry::Vacant(load) => Some(load.insert(RunningLoad::default()).reads.clone()),
+            Entry::Occupied(mut load) => {
+                let load = load.get_mut();
+                load.stale |= after_change && load.reads.load(Ordering::SeqCst);
+                None
+            }
+        }
+    }
+
+    pub fn load_runs(&self, name: &'static str) -> bool {
+        self.loads.contains_key(name)
+    }
+
+    pub fn end_load(&mut self, name: &'static str) -> bool {
+        self.loads.remove(name).is_some_and(|load| load.stale)
+    }
+
     pub fn shown_tab(&self, tab: Tab) -> Tab {
         if tabs(&self.connection).contains(&tab) {
             tab
@@ -1234,6 +1271,7 @@ impl SettingsState {
         self.unread_libraries = reply.unread;
         self.libraries_version = reply.version;
         self.stats = reply.stats;
+        self.stats_unread = reply.stats_unread;
         self.jobs = reply.jobs;
         self.command_line.apply(reply.command_line);
         self.command_line

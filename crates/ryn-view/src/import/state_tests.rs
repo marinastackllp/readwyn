@@ -78,8 +78,7 @@ fn row(id: u64) -> BookRow {
 fn found_jobs(jobs: Vec<Job>) -> JobsFound {
     JobsFound {
         jobs: Some(jobs),
-        pending: None,
-        macs: None,
+        ..JobsFound::default()
     }
 }
 
@@ -122,6 +121,26 @@ fn a_scan_names_the_library_after_its_folder() {
     );
     assert_eq!(form.scanning, None);
     assert!(form.ready());
+}
+
+#[test]
+fn a_scan_keeps_the_name_that_the_user_typed() {
+    let libraries = [info("old", "Old Books")];
+    let mut form = ImportForm::new(false);
+    let first = form.propose_name(ImportForm::default_library_name(), &libraries);
+    assert_eq!(first, "Calibre Library");
+
+    assert_eq!(
+        form.name_after_scan("Novels", "Old Books", &libraries),
+        None
+    );
+    assert_eq!(form.name_after_scan("", "Old Books", &libraries), None);
+
+    let named = form.name_after_scan(&first, "Old Books", &libraries);
+    assert_eq!(named.as_deref(), Some("Old Books 2"));
+    let named = form.name_after_scan("Old Books 2", "Comics", &libraries);
+    assert_eq!(named.as_deref(), Some("Comics"));
+    assert_eq!(form.name_after_scan("Comics", "Comics", &libraries), None);
 }
 
 #[test]

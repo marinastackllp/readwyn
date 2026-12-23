@@ -419,6 +419,7 @@ impl ReaderModel {
             family: key.family,
             hyphenate: layout::hyphenates(self.doc.book.language.as_deref()),
             fonts: key.fonts,
+            private: self.doc.private,
         }
     }
 

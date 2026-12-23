@@ -8,7 +8,7 @@ use ryn_protocol::wire::Admission;
 use ryn_server::client_side;
 use ryn_store::StepClock;
 
-fn test_server(root: &Path) -> Arc<Server> {
+pub(super) fn test_server(root: &Path) -> Arc<Server> {
     let paths = Paths::for_home(&root.join("home"));
     ServerConfig {
         port: 0,

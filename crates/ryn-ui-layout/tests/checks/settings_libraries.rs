@@ -373,6 +373,7 @@ fn the_rename_button_of_a_new_library_keeps_its_description_after_the_load() {
                 ..LibraryStats::default()
             },
         )]),
+        stats_unread: HashMap::new(),
         jobs: Vec::new(),
         command_line: None,
         command_line_folders: None,
@@ -480,6 +481,7 @@ fn show_command_line(
     let reply = LibrariesReply {
         libraries: vec![library("home", "Home library")],
         stats: HashMap::new(),
+        stats_unread: HashMap::new(),
         jobs: Vec::new(),
         command_line: Some(CommandLine {
             program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
@@ -546,6 +548,7 @@ fn a_library_that_does_not_read_shows_its_message_under_the_list() {
     let reply = LibrariesReply {
         libraries: vec![library("home", "Home library")],
         stats: HashMap::new(),
+        stats_unread: HashMap::new(),
         jobs: Vec::new(),
         command_line: None,
         command_line_folders: None,
@@ -567,6 +570,46 @@ fn a_library_that_does_not_read_shows_its_message_under_the_list() {
     let row = find_in(&nodes, Role::Button, "Rename Home library");
     assert!(row.is_some(), "the library that reads shows");
     assert!(message.size.height > px(0.), "{message:?}");
+}
+
+struct NewerLibrary;
+
+impl PartialBackend for NewerLibrary {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home"), library("comics", "Comics")])
+    }
+    fn library_stats(&self, library: &LibraryId) -> ApiResult<LibraryStats> {
+        if library.0 == "comics" {
+            return Err(ApiError::other(ryn_text::text!("core-library-newer")));
+        }
+        Ok(LibraryStats {
+            books: 3,
+            ..LibraryStats::default()
+        })
+    }
+}
+
+#[test]
+fn the_row_of_a_library_that_does_not_open_says_why() {
+    let mut cx = TestAppContext::single();
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (_view, vcx) = cx.add_window_view(|window, cx| {
+        SettingsWindow::new(Arc::new(NewerLibrary), Tab::Libraries, window, cx)
+    });
+    vcx.simulate_resize(size(px(880.), px(900.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    let nodes = tree(vcx);
+    assert!(button_description(&nodes, "Rename Home…").starts_with("3 books"));
+    assert_eq!(
+        button_description(&nodes, "Rename Comics…"),
+        ryn_text::text!("core-library-newer")
+    );
+    assert!(vcx.debug_bounds("library-unread-0").is_none());
+    assert!(vcx.debug_bounds("library-unread-1").is_some());
 }
 
 struct SharedList(Mutex<Vec<LibraryInfo>>);

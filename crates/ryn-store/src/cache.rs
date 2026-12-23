@@ -2505,7 +2505,7 @@ fn parse_outcome(text: &str) -> ReadOutcome {
     }
 }
 
-fn sort_title(title: &str) -> String {
+pub fn sort_title(title: &str) -> String {
     title.trim().to_lowercase()
 }
 

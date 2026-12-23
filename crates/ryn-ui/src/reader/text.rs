@@ -577,7 +577,8 @@ impl ReaderView {
 
     fn page_tile(&self, n: usize, page: PageTheme, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let on = self.model.doc.settings.page_theme == page;
+        let on = crate::a11y::page_colour(&self.model.doc.settings, cx) == page;
+        let pick = Some(page);
         let (light, dark) = (Theme::of(false, t.accent), Theme::of(true, t.accent));
         let sepia = Theme::sepia(t.accent);
         let (paper, ink) = match page {
@@ -699,7 +700,7 @@ impl ReaderView {
                     })
                 })
                 .on_click(cx.listener(move |view, _, _, cx| {
-                    view.change_settings(|s| s.page_theme = page, cx)
+                    view.change_settings(|s| s.page_theme = pick, cx)
                 }));
         ui::roving(tile, on, &self.panels.text_focus[PAGE_CHOICE])
     }
@@ -820,7 +821,7 @@ impl ReaderView {
 
     fn first_level(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let current = self.model.doc.settings.page_theme;
+        let current = crate::a11y::page_colour(&self.model.doc.settings, cx);
         let mut pages = div()
             .a11y(gpui::A11y::labeled(
                 gpui::Role::RadioGroup,
@@ -832,7 +833,7 @@ impl ReaderView {
                 let Some(next) = ui::choice_move(event, at, all.len()) else {
                     return;
                 };
-                view.change_settings(|s| s.page_theme = all[next], cx);
+                view.change_settings(|s| s.page_theme = Some(all[next]), cx);
                 cx.stop_propagation();
             }))
             .flex()

@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] சிஸ்டம் ட்ரே ஐகான் மறைக்கப்பட்டது
 }
 agent-hidden-body = அதை மீண்டும் காட்ட, அமைப்புகள் › பிற சாதனங்கள் என்பதைத் திறக்கவும்.
+agent-not-off-title = { -brand-name } சர்வர் முடக்கப்படவில்லை
+agent-not-off-body = அது உங்கள் நூலகங்களை இன்னும் பகிர்கிறது. { $reason }
 agent-allow = அனுமதி
 agent-deny = மறு
 agent-app-name = { -brand-name }

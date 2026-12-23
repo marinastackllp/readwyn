@@ -83,6 +83,105 @@ fn check(name: &str, outcome: Outcome, seconds: Option<u64>, note: Option<&str>)
 }
 
 #[test]
+fn the_record_hides_addresses_private_hosts_users_and_home_folders() {
+    for (note, shown) in [
+        (
+            "Error: Unable to connect to: 192.0.2.1:8443 (context cancelled)",
+            "Error: Unable to connect to: <address> (context cancelled)",
+        ),
+        (
+            "Post \"https://build-box:8443/1.0/exec\": EOF",
+            "Post \"https://<address>/1.0/exec\": EOF",
+        ),
+        (
+            "Get https://build-box/1.0, https://build-box.example.ts.net/1.0",
+            "Get https://<address>/1.0, https://<address>/1.0",
+        ),
+        (
+            "read tcp [2001:db8::1]:5->[2001:db8::2]:8443: i/o timeout",
+            "read tcp [<address>]:5->[<address>]:8443: i/o timeout",
+        ),
+        (
+            "ssh: connect to host 2001:db8::7 port 22: refused",
+            "ssh: connect to host <address> port 22: refused",
+        ),
+        (
+            "ssh: connect to host build-box port 22: refused",
+            "ssh: connect to host <host> port 22: refused",
+        ),
+        (
+            "dial tcp: lookup build-box on 192.0.2.53:53: no such host",
+            "dial tcp: lookup <host> on <address>: no such host",
+        ),
+        (
+            "curl: (6) Could not resolve host: build-box.local",
+            "curl: (6) Could not resolve host: <host>",
+        ),
+        ("dial build-box:8443: EOF", "dial <address>: EOF"),
+        (
+            "ann@build-box: Permission denied (publickey)",
+            "<user>: Permission denied (publickey)",
+        ),
+        (
+            "ann@192.0.2.7: Permission denied (publickey)",
+            "<user>: Permission denied (publickey)",
+        ),
+        (
+            "https://ann:word@example.com/a.git: not found",
+            "https://example.com/a.git: not found",
+        ),
+        (
+            "/home/ann/tree/x, file:///Users/ann/y, C:\\Users\\ann\\z",
+            "~/tree/x, file://~/y, ~\\z",
+        ),
+        (
+            "error: -I/home/ann/x -L/Users/ann/lib",
+            "error: -I~/x -L~/lib",
+        ),
+        (
+            "incus list build-box:readwyn-a --format: exit status: 1",
+            "incus list: exit status: 1",
+        ),
+        (
+            "no answer (incus exec build-box:c1 --user 7 -- /home/ann/bin/tool ended with 1)",
+            "no answer (incus exec ended with 1)",
+        ),
+        (
+            "incus file pull build-box:c1/work/a.tgz /tmp/ failed: exit status: 1",
+            "incus file pull failed: exit status: 1",
+        ),
+        (
+            "the VM build-box:readwyn-a stopped",
+            "the VM readwyn-a stopped",
+        ),
+        (
+            "Error: The remote \"build-box\" doesn't exist",
+            "Error: The remote \"<host>\" doesn't exist",
+        ),
+        ("read tcp 192.0.2… | EOF", "read tcp … | EOF"),
+    ] {
+        let line = trailers("x", &[check("journey", Outcome::Pass, Some(1), Some(note))]);
+        assert_eq!(
+            line.lines().last(),
+            Some(format!("Land-check: journey pass 1 s ({shown})").as_str())
+        );
+    }
+    for kept in [
+        "curl: (6) Could not resolve host: archive.ubuntu.com",
+        "http://archive.ubuntu.com/ubuntu/dists/jammy/Packages.xz: io: Peer disconnected",
+        "error[E0425]: std::fade::bad at crates/ryn-ui/src/home/mod.rs:12:5",
+        "NOT RUN: incus file push: No such file or directory",
+        "incus exec: exit status: 1",
+        "the remote state ended with 1",
+        "ryn-app@0.1.0: the build of the host program ended at 12:30:45",
+        "the cleanup of the macOS VM removed ~/journeys-tree-a: 56 GiB free",
+    ] {
+        let line = trailers("x", &[check("journey", Outcome::Pass, Some(1), Some(kept))]);
+        assert!(line.ends_with(&format!("({kept})")), "{line}");
+    }
+}
+
+#[test]
 fn a_record_reads_back_as_it_was_written() {
     let checks = [
         check("fmt", Outcome::Pass, Some(2), None),

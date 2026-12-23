@@ -1,15 +1,57 @@
 use super::*;
 
+fn scutil_of_a_mac(router: &str, commands: &str) -> String {
+    let state = |interface: &str, address: &str, more: &str| {
+        format!(
+            "<dictionary> {{\n  Addresses : <array> {{\n    0 : {address}\n  }}\n  \
+             ConfirmedInterfaceName : {interface}\n  InterfaceName : {interface}\n{more}  \
+             SubnetMasks : <array> {{\n    0 : 255.255.255.0\n  }}\n}}\n"
+        )
+    };
+    let signature = format!(
+        "  NetworkSignature : IPv4.Router=192.168.1.1;IPv4.RouterHardwareAddress={router}\n  \
+         Router : 192.168.1.1\n"
+    );
+    let other = "  NetworkSignature : IPv4.Router=10.0.0.1;IPv4.RouterHardwareAddress=00:11:22:33:44:55\n  \
+                 Router : 10.0.0.1\n";
+    commands
+        .lines()
+        .map(|command| match command {
+            "list State:/Network/Service/[^/]+/IPv4" => {
+                "  subKey [0] = State:/Network/Service/1A2B/IPv4\n  \
+                 subKey [1] = State:/Network/Service/3C4D/IPv4\n  \
+                 subKey [2] = State:/Network/Service/5E6F/IPv4\n"
+                    .to_owned()
+            }
+            "show State:/Network/Service/1A2B/IPv4" => state("en5", "10.0.0.7", other),
+            "show State:/Network/Service/3C4D/IPv4" => state("en0", "192.168.1.20", &signature),
+            "show State:/Network/Service/5E6F/IPv4" => state("utun3", "10.8.0.2", ""),
+            "show State:/Network/Interface/en0/IPv4" => {
+                "<dictionary> {\n  Addresses : <array> {\n    0 : 192.168.1.20\n  }\n  \
+                 BroadcastAddresses : <array> {\n    0 : 192.168.1.255\n  }\n  \
+                 SubnetMasks : <array> {\n    0 : 255.255.255.0\n  }\n}\n"
+                    .to_owned()
+            }
+            _ => "  No such key\n".to_owned(),
+        })
+        .collect()
+}
+
 #[test]
-fn the_mark_of_macos_is_the_network_signature() {
-    let output = "<dictionary> {\n  Addresses : <array> {\n    0 : 192.168.1.20\n  }\n  \
-                  NetworkSignature : IPv4.Router=192.168.1.1;IPv4.RouterHardwareAddress=a4:2b:b0:11:22:33\n  \
-                  Router : 192.168.1.1\n}\n";
+fn a_mac_with_the_same_address_at_home_and_in_a_cafe_has_two_marks() {
+    let mark = |interface: &str, router: &str| {
+        mac_router(interface, |commands| {
+            Some(scutil_of_a_mac(router, commands))
+        })
+    };
+    let home = mark("en0", "a4:2b:b0:11:22:33");
     assert_eq!(
-        scutil_signature(output).as_deref(),
+        home.as_deref(),
         Some("IPv4.Router=192.168.1.1;IPv4.RouterHardwareAddress=a4:2b:b0:11:22:33")
     );
-    assert_eq!(scutil_signature("  No such key\n"), None);
+    assert_ne!(home, mark("en0", "f0:9f:c2:aa:bb:cc"));
+    assert_eq!(mark("utun3", "a4:2b:b0:11:22:33"), None);
+    assert_eq!(mark("bridge100", "a4:2b:b0:11:22:33"), None);
 }
 
 #[test]

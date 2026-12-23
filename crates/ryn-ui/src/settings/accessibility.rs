@@ -224,11 +224,11 @@ pub(crate) fn toggle(id: &str, cx: &mut App, reader: ReaderSettings) -> Option<R
         return Some(next);
     }
     crate::a11y::change(cx, flip);
+    // `None` follows Stronger contrast.
     if id == "a11y-contrast" {
         let strong = crate::a11y::stronger_contrast(cx);
         let page = match (strong, reader.page_theme) {
-            (true, _) => PageTheme::HighContrast,
-            (false, PageTheme::HighContrast) => PageTheme::App,
+            (true, _) | (false, Some(PageTheme::HighContrast)) => None,
             (false, page) => page,
         };
         if page != reader.page_theme {

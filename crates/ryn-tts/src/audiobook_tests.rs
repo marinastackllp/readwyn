@@ -43,6 +43,12 @@ fn mark() -> Mark {
     }
 }
 
+fn book_folder(dir: &tempfile::TempDir) -> Folder {
+    let folder = Folder::new(dir.path().join("book"));
+    std::fs::create_dir(folder.dir()).expect("folder");
+    folder
+}
+
 fn run(folder: &Folder, cache: Option<&AudioCache>, stop: &AtomicBool) -> (Outcome, usize, u32) {
     let calls = Arc::new(AtomicUsize::new(0));
     let c = calls.clone();
@@ -66,7 +72,7 @@ fn run(folder: &Folder, cache: Option<&AudioCache>, stop: &AtomicBool) -> (Outco
 #[test]
 fn every_sentence_goes_into_the_folder_and_the_manifest_comes_last() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     assert!(manifest(&folder).is_none());
     let (outcome, calls, percent) = run(&folder, None, &AtomicBool::new(false));
     let Outcome::Done(done) = outcome else {
@@ -84,7 +90,7 @@ fn every_sentence_goes_into_the_folder_and_the_manifest_comes_last() {
 #[test]
 fn a_new_run_goes_on_from_the_files_and_the_cache() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let cache = AudioCache::new(dir.path().join("cache"), 1 << 20);
     let bytes = audio::encode(&[0.1; 1200], &mark()).expect("encode");
     folder
@@ -100,7 +106,7 @@ fn a_new_run_goes_on_from_the_files_and_the_cache() {
 #[test]
 fn a_stop_writes_no_manifest() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let (outcome, _, _) = run(&folder, None, &AtomicBool::new(true));
     assert!(matches!(outcome, Outcome::Stopped));
     assert!(manifest(&folder).is_none());
@@ -125,7 +131,7 @@ impl Synth for StopsAfterOne {
 #[test]
 fn a_stopped_run_keeps_its_voice_and_percent_until_the_audiobook_is_done() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     assert_eq!(kept(&folder), None);
     let stop = Arc::new(AtomicBool::new(false));
     let s = stop.clone();
@@ -174,7 +180,7 @@ fn the_time_left_comes_from_the_speed_of_the_voice_in_this_run() {
 #[test]
 fn a_run_measures_the_speech_of_the_voice_only() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let bytes = audio::encode(&[0.1; 1200], &mark()).expect("encode");
     folder
         .put(&audio_key("Aa.", "v", "r"), &bytes)
@@ -235,7 +241,7 @@ fn run_failing(
 #[test]
 fn one_sentence_that_does_not_speak_is_skipped_and_the_run_goes_on() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let (outcome, calls, percent) = run_failing(&folder, &["Bb."]);
     let Ok(Outcome::Done(_)) = outcome else {
         panic!("the run did not end as done")
@@ -250,7 +256,7 @@ fn one_sentence_that_does_not_speak_is_skipped_and_the_run_goes_on() {
 #[test]
 fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let bytes = audio::encode(&[0.1; 1200], &mark()).expect("encode");
     folder
         .put(&audio_key("Aa.", "v", "r"), &bytes)
@@ -258,7 +264,7 @@ fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
     let (outcome, _, _) = run_failing(&folder, &["Bb.", "Cc."]);
     assert!(matches!(outcome, Ok(Outcome::Done(_))));
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let (outcome, calls, _) = run_failing(&folder, &["Aa.", "Bb.", "Cc."]);
     match outcome {
         Err(message) => assert_eq!(
@@ -274,8 +280,7 @@ fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
 #[test]
 fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
-    std::fs::create_dir_all(folder.dir()).expect("folder");
+    let folder = book_folder(&dir);
     std::fs::write(
         folder.dir().join(MANIFEST),
         r#"{"voice":"af_heart","revision":"r1 0123456789abcdef","chapters":12}"#,
@@ -290,7 +295,7 @@ fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() 
 #[test]
 fn the_manifest_holds_the_voice_and_the_revision() {
     let dir = tempfile::tempdir().expect("dir");
-    let folder = Folder::new(dir.path().join("book"));
+    let folder = book_folder(&dir);
     let (outcome, _, _) = run(&folder, None, &AtomicBool::new(false));
     assert!(matches!(outcome, Outcome::Done(_)));
     let written: serde_json::Value =

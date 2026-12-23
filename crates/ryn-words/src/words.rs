@@ -9,7 +9,7 @@ use ryn_api::{
 };
 use ryn_store::{Event, Store, StoredWord};
 
-use ryn_host::store::{lock_slot, store_error};
+use ryn_host::store::{lock_slot, open_error, store_error};
 
 use crate::{WordsHost, config};
 
@@ -39,7 +39,7 @@ impl dyn WordsHost + '_ {
                 self.clock(),
                 self.owner(),
             )
-            .map_err(|e| self.words_error(store_error(e)))?;
+            .map_err(|e| self.words_error(open_error(e)))?;
             *slot = Some(store);
         }
         let Some(store) = slot.as_mut() else {

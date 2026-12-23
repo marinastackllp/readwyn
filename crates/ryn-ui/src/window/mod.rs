@@ -467,10 +467,7 @@ impl LibraryWindow {
             return;
         };
         self.stop_word_speech(cx);
-        if !screen.keeps_library_3d() && self.library3d.is_some() {
-            self.leave_library_3d(cx);
-        }
-        self.nav(|s| s.go(screen));
+        self.nav(cx, |s| s.go(screen));
         if loads.highlights
             && let Some(detail) = self.state.notebook.detail.clone()
         {
@@ -509,8 +506,11 @@ impl LibraryWindow {
         }
     }
 
-    pub(crate) fn nav(&mut self, change: impl FnOnce(&mut ViewState)) {
+    pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {
         change(&mut self.state);
+        if !self.state.screen.keeps_library_3d() && self.library3d.is_some() {
+            self.leave_library_3d(cx);
+        }
         self.desk.menu = None;
         // A tile or a row that leaves the screen gets no event when the pointer or the focus goes.
         self.desk.hovered_book = None;

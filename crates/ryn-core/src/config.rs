@@ -95,12 +95,12 @@ impl UnreadLibrary {
             .map(PathBuf::from)
     }
 
-    fn name(&self) -> Option<&str> {
-        self.entry
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
+    fn message(&self) -> String {
+        let name = self.entry.get("name").and_then(serde_json::Value::as_str);
+        match name.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => ryn_text::text!("core-library-unread", name = name),
+            None => ryn_text::text!("core-library-unread-nameless").to_owned(),
+        }
     }
 }
 
@@ -218,21 +218,20 @@ impl Registry {
     }
 
     pub fn unread_messages(&self) -> Vec<String> {
-        self.unread
-            .iter()
-            .map(|unread| match unread.name() {
-                Some(name) => ryn_text::text!("core-library-unread", name = name),
-                None => ryn_text::text!("core-library-unread-nameless").to_owned(),
-            })
-            .collect()
+        self.unread.iter().map(UnreadLibrary::message).collect()
     }
 
+    /// A library whose entry does not read is not `NotFound`: the changes that another computer
+    /// queued for it must wait.
     pub fn get(&self, id: &LibraryId) -> ApiResult<&LibraryInfo> {
-        self.libraries
-            .iter()
-            .find(|l| &l.id == id)
+        let library = self.libraries.iter().find(|l| &l.id == id);
+        let same = |u: &&UnreadLibrary| u.id().is_none_or(|unread| unread == id.0);
+        let unread = self.unread.iter().filter(same);
+        library.ok_or_else(|| match unread.max_by_key(|u| u.id().is_some()) {
+            Some(unread) => ApiError::other(unread.message()),
             // Not UI text: an error for developers: the app names only a library that it listed.
-            .ok_or_else(|| ApiError::not_found(format!("no library {id}")))
+            None => ApiError::not_found(format!("no library {id}")),
+        })
     }
 }
 

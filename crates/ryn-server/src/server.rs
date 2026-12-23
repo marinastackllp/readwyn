@@ -1052,7 +1052,7 @@ impl Server {
         self.stop();
         self.macs.lock().close();
         self.reader_apps.lock().close();
-        self.close_signed_in(None);
+        self.close_connections();
         self.core.release_libraries();
         // A change of the settings that runs ends before the lock goes.
         let _config = self.config.lock();
@@ -1105,7 +1105,7 @@ impl Server {
             self.restart_tcp();
         }
         if !on {
-            self.close_signed_in(None);
+            self.close_connections();
         }
         self.changed();
         Ok(())
@@ -1146,7 +1146,7 @@ impl Server {
         if moved {
             // A connection of the old listener can come from a network that the new address no
             // longer reaches.
-            self.close_signed_in(None);
+            self.close_connections();
         }
         self.changed();
         match self.listen_error.lock().clone() {
@@ -1212,6 +1212,12 @@ impl Server {
         }
         self.changed();
         result
+    }
+
+    fn close_connections(&self) {
+        // The handshakes first: a connection signs in before it leaves their gate.
+        self.handshakes.close_all();
+        self.close_signed_in(None);
     }
 
     fn close_signed_in(&self, mac: Option<&str>) {

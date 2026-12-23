@@ -30,4 +30,4 @@ To remove an audiobook:
 
 ## The audio of listening
 
-Readwyn also keeps the audio of the sentences that the voice read, in a cache of at most 500 MB on this computer. Above that, Readwyn deletes the audio that was used longest ago. An audiobook is never deleted this way: only "Remove…" deletes it.
+Readwyn also keeps the audio of the sentences that the voice read, in a cache of at most 500 MB on this computer. Above that, Readwyn deletes the audio that was used longest ago. An audiobook is never deleted this way: it goes with "Remove…", with its book, or with its library.

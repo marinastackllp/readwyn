@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] El icono de la bandeja del sistema está oculto
 }
 agent-hidden-body = Para volver a mostrarlo, abre Ajustes › Otros dispositivos.
+agent-not-off-title = No se desactivó el servidor de { -brand-name }
+agent-not-off-body = Sigue compartiendo tus bibliotecas. { $reason }
 agent-allow = Permitir
 agent-deny = Denegar
 agent-app-name = { -brand-name }

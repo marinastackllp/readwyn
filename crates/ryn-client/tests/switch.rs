@@ -357,6 +357,11 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
         )
         .unwrap();
     listed_job(&client, job.id, |j| j.done == 1);
+    assert_eq!(
+        client.app_jobs().unwrap(),
+        [],
+        "a quit of the app ends no import"
+    );
     client.set_server_enabled(false).unwrap();
 
     let ended = listed_job(&client, job.id, |j| j.state != ryn_api::JobState::Running);

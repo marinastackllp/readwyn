@@ -346,11 +346,33 @@ fn a_style_sets_its_values_and_a_change_clears_its_tile() {
     settings.reset_to_style();
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Easy));
     settings.font_size = Some(24.0);
-    settings.page_theme = PageTheme::Sepia;
+    settings.page_theme = Some(PageTheme::Sepia);
     settings.choose_style(ReaderStyle::Compact);
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Compact));
     assert_eq!(settings.size(), 24.0);
-    assert_eq!(settings.page_theme, PageTheme::Sepia);
+    assert_eq!(settings.page_theme, Some(PageTheme::Sepia));
+}
+
+#[test]
+fn the_page_is_high_contrast_while_the_system_asks_for_contrast_and_no_colour_is_chosen() {
+    let page = |settings: ReaderSettings, increase_contrast: bool| {
+        let system = SystemAccessibility {
+            increase_contrast,
+            ..SystemAccessibility::default()
+        };
+        settings.page_colour(Accessibility::default().stronger_contrast(system))
+    };
+    let chosen = |page| ReaderSettings {
+        page_theme: Some(page),
+        ..ReaderSettings::default()
+    };
+    assert_eq!(
+        page(ReaderSettings::default(), true),
+        PageTheme::HighContrast
+    );
+    assert_eq!(page(ReaderSettings::default(), false), PageTheme::App);
+    assert_eq!(page(chosen(PageTheme::App), true), PageTheme::App);
+    assert_eq!(page(chosen(PageTheme::Sepia), true), PageTheme::Sepia);
 }
 
 #[test]

@@ -232,3 +232,152 @@ fn compaction_keeps_a_blob_that_a_record_of_a_newer_build_names() {
     assert_eq!(store.compact().unwrap().blobs_deleted, 0);
     assert!(store.blobs().contains(&blob));
 }
+
+#[track_caller]
+fn assert_open_refuses(dir: &Path, renames: &[(&str, &str)]) {
+    let data = dir.join("data");
+    let log = data.join("log");
+    fs::create_dir_all(&log).unwrap();
+    fs::write(dir.join("mine.txt"), b"mine").unwrap();
+    fs::write(dir.join("other.txt"), b"other").unwrap();
+    let commit = serde_json::json!({ "at": 0, "renames": renames, "blobs": [] });
+    fs::write(log.join(COMMIT_FILE), commit.to_string()).unwrap();
+    let opened = Store::open(
+        &data,
+        &dir.join("cache/index.db"),
+        StepClock::at(1_000_000, 1000),
+        "owner-1",
+    );
+    let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap_or_default();
+    assert_eq!(
+        (read("mine.txt"), read("other.txt")),
+        ("mine".into(), "other".into()),
+        "{renames:?} changed a file outside the library"
+    );
+    assert!(
+        matches!(opened, Err(StoreError::Invalid(_))),
+        "{renames:?} opened"
+    );
+}
+
+#[test]
+fn sec_an_open_moves_no_file_from_outside_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let absolute = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    for (from, to) in [
+        ("../../mine.txt".to_owned(), "../../other.txt".to_owned()),
+        (absolute("mine.txt"), absolute("other.txt")),
+        ("../../mine.txt".to_owned(), "000001.jsonl".to_owned()),
+        (
+            ".tmp-1-0/../../../mine.txt".to_owned(),
+            "000001.jsonl".to_owned(),
+        ),
+    ] {
+        assert_open_refuses(dir.path(), &[(&from, &to)]);
+    }
+}
+
+#[test]
+fn sec_an_open_writes_no_file_outside_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("data/log");
+    fs::create_dir_all(&log).unwrap();
+    let absolute = dir.path().join("other.txt").to_str().unwrap().to_owned();
+    for to in [
+        "../../other.txt",
+        "../../other.jsonl",
+        &absolute,
+        "compaction.txt",
+        "",
+        "..",
+    ] {
+        fs::write(log.join(".tmp-99999999-0"), b"planted").unwrap();
+        fs::write(log.join(".tmp-99999999-1"), b"planted").unwrap();
+        assert_open_refuses(
+            dir.path(),
+            &[(".tmp-99999999-0", "000001.jsonl"), (".tmp-99999999-1", to)],
+        );
+        assert!(!dir.path().join("other.jsonl").exists());
+        assert!(
+            !log.join("000001.jsonl").exists(),
+            "a refused commit changed a segment"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn sec_an_open_puts_no_link_in_the_place_of_a_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("data/log");
+    fs::create_dir_all(&log).unwrap();
+    fs::write(log.join("000001.jsonl"), b"").unwrap();
+    std::os::unix::fs::symlink(dir.path().join("mine.txt"), log.join(".tmp-99999999-0")).unwrap();
+    assert_open_refuses(dir.path(), &[(".tmp-99999999-0", "000001.jsonl")]);
+    assert!(!crate::blob::is_not_regular(&log.join("000001.jsonl")));
+}
+
+#[cfg(unix)]
+#[test]
+fn sec_an_open_changes_no_log_through_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = dir.path().join("other-log");
+    let data = dir.path().join("data");
+    fs::create_dir_all(&other).unwrap();
+    fs::create_dir_all(&data).unwrap();
+    fs::write(other.join("000001.jsonl"), b"").unwrap();
+    fs::write(other.join(".tmp-99999999-0"), b"rewritten").unwrap();
+    fs::write(
+        other.join(COMMIT_FILE),
+        br#"{"at":0,"renames":[[".tmp-99999999-0","000001.jsonl"]],"blobs":[]}"#,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&other, data.join("log")).unwrap();
+    let opened = Store::open(
+        &data,
+        &dir.path().join("cache/index.db"),
+        StepClock::at(1_000_000, 1000),
+        "owner-1",
+    );
+    assert!(matches!(opened, Err(StoreError::Invalid(_))));
+    assert_eq!(fs::read(other.join("000001.jsonl")).unwrap(), b"");
+    assert_eq!(
+        fs::read(other.join(".tmp-99999999-0")).unwrap(),
+        b"rewritten"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_open_finishes_a_compaction_of_a_segment_with_the_name_of_a_sync_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("data/log");
+    fs::create_dir_all(&log).unwrap();
+    let name = r"000001 (Anna\'s Mac, 10:42).jsonl";
+    fs::write(log.join(name), b"").unwrap();
+    let kept = log::encode_line(
+        1,
+        Timestamp(5),
+        "owner-1",
+        &book_with_file(
+            1,
+            &BlobRef {
+                hash: "0".repeat(64),
+                extension: "epub".into(),
+            },
+        )[0],
+    );
+    fs::write(log.join(".tmp-99999999-0"), kept).unwrap();
+    let commit = serde_json::json!({
+        "at": 0, "renames": [[".tmp-99999999-0", name]], "blobs": []
+    });
+    fs::write(log.join(COMMIT_FILE), commit.to_string()).unwrap();
+    let store = Store::open(
+        &dir.path().join("data"),
+        &dir.path().join("cache/index.db"),
+        StepClock::at(1_000_000, 1000),
+        "owner-1",
+    )
+    .unwrap();
+    assert_eq!(store.cache().applied().unwrap(), 1);
+}

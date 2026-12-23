@@ -15,6 +15,22 @@ impl fmt::Display for LibraryId {
     }
 }
 
+/// The ID can come from another computer: the name must always be one path component.
+pub fn id_folder_name(id: &str) -> String {
+    if id.is_empty() {
+        return "_".to_owned();
+    }
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryInfo {
     pub id: LibraryId,

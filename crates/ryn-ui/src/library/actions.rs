@@ -173,6 +173,9 @@ impl LibraryWindow {
         self.smart = None;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
+        if self.library3d.is_some() {
+            self.leave_library_3d(cx);
+        }
         if open {
             self.focus.focus_window = true;
         }

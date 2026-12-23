@@ -42,9 +42,17 @@ fn the_app_is_a_process_of_this_binary_without_server() {
 
 #[test]
 fn the_buttons_of_a_notification_answer_the_request() {
-    assert_eq!(answer_of_action("allow"), Some(Answer::Allow));
-    assert_eq!(answer_of_action("deny"), Some(Answer::Deny));
-    assert_eq!(answer_of_action("default"), Some(Answer::Open));
+    let key = "pair:1:192.168.1.31:mac-x";
+    let actions = request_actions(key);
+    assert_eq!(
+        answer_of_action(&actions[4]),
+        Some((Answer::Allow, Some(key)))
+    );
+    assert_eq!(
+        answer_of_action(&actions[2]),
+        Some((Answer::Deny, Some(key)))
+    );
+    assert_eq!(answer_of_action("default"), Some((Answer::Open, None)));
     assert_eq!(answer_of_action("__closed"), None);
     assert_eq!(
         ryn_parse::escape::text("Tom & Jerry <3"),
@@ -75,6 +83,131 @@ fn the_mailbox_of_a_waiter_is_its_channel() {
     assert!(!mailbox.has_mail());
     drop(mail);
     assert_eq!(mailbox.deliver(content.clone()), Err(content));
+}
+
+fn answers_around_a_replacement(click: Option<&str>) -> Vec<(Option<String>, Answer)> {
+    use futures_lite::StreamExt;
+
+    async fn connect(socket: std::os::unix::net::UnixStream) -> zbus::Connection {
+        zbus::connection::Builder::authenticated_socket(
+            async_io::Async::new(socket).unwrap(),
+            "0123456789abcdef0123456789abcdef",
+        )
+        .unwrap()
+        .build()
+        .await
+        .unwrap()
+    }
+
+    async fn shown(calls: &mut zbus::MessageStream) -> (zbus::Message, HashMap<String, String>) {
+        type Notify = (
+            String,
+            u32,
+            String,
+            String,
+            String,
+            Vec<String>,
+            HashMap<String, zbus::zvariant::OwnedValue>,
+            i32,
+        );
+        let call = calls.next().await.unwrap().unwrap();
+        let notify: Notify = call.body().deserialize().unwrap();
+        let (pairs, _) = notify.5.as_chunks::<2>();
+        let actions = pairs
+            .iter()
+            .map(|[action, label]| (label.clone(), action.clone()))
+            .collect();
+        (call, actions)
+    }
+
+    const ID: u32 = 7;
+    let request = |key: &str| Content {
+        kind: RequestKind::Access,
+        id: "mac-x".into(),
+        key: key.into(),
+        title: "Mac X asks for access.".into(),
+        body: String::new(),
+    };
+    let answers = std::cell::RefCell::new(Vec::new());
+    let (mailbox, mail) = async_channel::unbounded();
+    zbus::block_on(async {
+        let (app, service) = std::os::unix::net::UnixStream::pair().unwrap();
+        let (app, service) = (connect(app).await, connect(service).await);
+        let mut calls = zbus::MessageStream::from(&service);
+        let bus = RequestBus {
+            signals: zbus::MessageStream::from(&app),
+            connection: app.clone(),
+        };
+        let waiter = serve(
+            "access-mac-x",
+            0,
+            request("old"),
+            &mail,
+            bus,
+            |_, _, key, answer| {
+                answers.borrow_mut().push((key.map(str::to_owned), answer));
+            },
+        );
+        let user = async {
+            let invoke = async |action: &str| {
+                service
+                    .emit_signal(
+                        None::<&str>,
+                        NOTIFICATIONS_PATH,
+                        NOTIFICATIONS,
+                        "ActionInvoked",
+                        &(ID, action),
+                    )
+                    .await
+                    .unwrap();
+            };
+            let (call, old) = shown(&mut calls).await;
+            service.reply(&call.header(), &ID).await.unwrap();
+            mailbox.send(request("new")).await.unwrap();
+            let (call, new) = shown(&mut calls).await;
+            if let Some(label) = click {
+                invoke(&old[label]).await;
+            }
+            service
+                .emit_signal(
+                    None::<&str>,
+                    NOTIFICATIONS_PATH,
+                    NOTIFICATIONS,
+                    "NotificationClosed",
+                    &(ID, 2u32),
+                )
+                .await
+                .unwrap();
+            service.reply(&call.header(), &ID).await.unwrap();
+            invoke(&new[ryn_text::text!("agent-allow")]).await;
+        };
+        let (served, ()) = futures_lite::future::zip(waiter, user).await;
+        served.unwrap();
+    });
+    answers.into_inner()
+}
+
+#[test]
+fn sec_a_click_on_a_replaced_notification_answers_the_request_that_it_showed() {
+    assert_eq!(
+        answers_around_a_replacement(Some(ryn_text::text!("agent-allow"))),
+        [
+            (Some("old".to_owned()), Answer::Allow),
+            (Some("new".to_owned()), Answer::Allow),
+        ]
+    );
+}
+
+#[test]
+fn the_end_of_a_replaced_notification_leaves_the_buttons_of_the_new_one() {
+    for click in [None, Some(ryn_text::text!("agent-open-app"))] {
+        let answers = answers_around_a_replacement(click);
+        assert_eq!(
+            answers.last(),
+            Some(&(Some("new".to_owned()), Answer::Allow)),
+            "{click:?}"
+        );
+    }
 }
 
 #[test]

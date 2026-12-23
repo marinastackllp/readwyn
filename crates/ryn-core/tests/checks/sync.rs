@@ -102,7 +102,7 @@ fn fake_goodreads(env: &Env) {
     http.on(
         Method::Post,
         &format!("{GR}/review.xml"),
-        Response::new(201, "<review/>"),
+        Response::new(201, "<review><id>901</id></review>"),
     );
     http.on(
         Method::Post,
@@ -1359,4 +1359,216 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
             .map(String::as_str),
         Some("234225")
     );
+}
+
+fn status_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Option<ReadingStatus> {
+    env.core.book(lib, BookId(7)).unwrap().row.status
+}
+
+fn sent_values(env: &Env, field: &str) -> Vec<String> {
+    env.http
+        .requests()
+        .iter()
+        .filter(|r| matches!(r.method, Method::Post | Method::Put))
+        .flat_map(|r| r.form_fields())
+        .filter(|(name, _)| name == field)
+        .map(|(_, value)| value)
+        .collect()
+}
+
+#[test]
+fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    let shelves: String = [
+        ("read", true),
+        ("currently-reading", true),
+        ("to-read", true),
+        ("did-not-finish", false),
+        ("favorites", false),
+    ]
+    .iter()
+    .map(|(name, exclusive)| {
+        format!(
+            "<user_shelf><name>{name}</name><book_count>1</book_count>\
+             <exclusive_flag>{exclusive}</exclusive_flag></user_shelf>"
+        )
+    })
+    .collect();
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/shelf/list.xml"),
+        Response::ok(format!(
+            "<GoodreadsResponse><shelves start=\"1\" end=\"5\" total=\"5\">{shelves}</shelves></GoodreadsResponse>"
+        )),
+    );
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    only_piranesi(
+        &env,
+        "currently-reading",
+        "",
+        "Mon Jan 08 10:00:00 +0000 2024",
+    );
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::DidNotFinish))
+        .unwrap();
+    for _ in 0..2 {
+        sync_all(&env.core, &lib, "goodreads").unwrap();
+        assert_eq!(
+            status_of_piranesi(&env, &lib),
+            Some(ReadingStatus::DidNotFinish)
+        );
+    }
+    assert!(!sent_values(&env, "name").contains(&"did-not-finish".to_owned()));
+
+    env.core
+        .set_status(&lib, BookId(7), Some(ReadingStatus::ToRead))
+        .unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "name").contains(&"to-read".to_owned()));
+}
+
+fn piranesi_reviewed(env: &Env, body: &str) {
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read"],
+            0,
+            &format!("<![CDATA[{body}]]>"),
+            "Mon Jan 08 10:00:00 +0000 2024",
+        )])),
+    );
+}
+
+fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
+    env.core
+        .set_review(lib, BookId(7), Some(edit.to_owned()))
+        .unwrap();
+    let preview = env.core.preview_service_sync(lib, "goodreads").unwrap();
+    let change = preview
+        .changes
+        .iter()
+        .find(|c| c.book == BookId(7))
+        .unwrap();
+    assert!(
+        change
+            .fields(ServiceDirection::ToService)
+            .contains(&ServiceField::Review)
+    );
+    let report = sync_all(&env.core, lib, "goodreads").unwrap();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(
+        !sent_values(env, "review[review]")
+            .iter()
+            .any(|r| r.contains("hall")),
+        "the sync replaced the whole review on Goodreads"
+    );
+    let kept = env.core.book(lib, BookId(7)).unwrap().review;
+    assert_eq!(kept.as_deref(), Some(edit));
+}
+
+#[test]
+fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
+    let lines = format!("{}<br/>{}", "A long hall. ".repeat(12), "x".repeat(144));
+    let pasted = format!(
+        " A long <i>hall</i>. {}{} ",
+        "On.\u{a0} ".repeat(20),
+        "x".repeat(180)
+    );
+    for body in [lines, pasted] {
+        let env = Env::new();
+        let lib = env.imported();
+        fake_goodreads(&env);
+        connect(&env);
+        piranesi_reviewed(&env, &body);
+        sync_all(&env.core, &lib, "goodreads").unwrap();
+        let pulled = env.core.book(&lib, BookId(7)).unwrap().review.unwrap();
+        assert!(pulled.starts_with("A long hall."), "{pulled}");
+        an_edit_waits_for_a_tick(&env, &lib, &pulled.replacen("long", "wide", 1));
+        an_edit_waits_for_a_tick(&env, &lib, &format!("{pulled} And a new end."));
+    }
+}
+
+#[test]
+fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
+    let long = "A long hall. ".repeat(23) + "x";
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    piranesi_reviewed(&env, "A long hall.");
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    piranesi_reviewed(&env, &long);
+    an_edit_waits_for_a_tick(&env, &lib, "A wide hall.");
+
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    piranesi_reviewed(&env, &long);
+    an_edit_waits_for_a_tick(&env, &lib, "My hall.");
+}
+
+#[test]
+fn an_edit_of_a_long_review_that_the_library_has_whole_goes_to_goodreads() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    let whole = "A long hall. ".repeat(40).trim().to_owned();
+    env.core
+        .set_review(&lib, BookId(7), Some(whole.clone()))
+        .unwrap();
+    piranesi_reviewed(&env, &whole[..300]);
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    let edit = whole.replacen("long", "wide", 1);
+    env.core
+        .set_review(&lib, BookId(7), Some(edit.clone()))
+        .unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "review[review]").contains(&edit));
+}
+
+#[test]
+fn a_rating_sent_without_a_status_brings_no_status_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[])),
+    );
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(sent_values(&env, "review[rating]").contains(&"4".to_owned()));
+
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[review(
+            507,
+            50202953,
+            "9781635575637",
+            &["read", "favorites"],
+            4,
+            "",
+            "Mon Jan 18 10:00:00 +0000 2027",
+        )])),
+    );
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert_eq!(status_of_piranesi(&env, &lib), None);
+    assert_eq!(finishes_of_piranesi(&env, &lib), []);
 }

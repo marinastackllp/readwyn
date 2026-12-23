@@ -3,13 +3,12 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiError, ApiResult, AudiobookState, BookId, BookVoice, LibraryId, ListenRequest, ListenSource,
-    ListenStart,
+    ApiError, ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSource, ListenStart,
 };
 use ryn_tts::output::Output;
 
 use crate::Core;
-use crate::listening::{Fetch, VoiceMaker};
+use crate::listening::{Fetch, Listening, VoiceMaker};
 
 fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
     Arc::new(move |index| {
@@ -64,15 +63,8 @@ impl Core {
             .listen_with(self, request, fetch, book_voice, book_file)
     }
 
-    pub fn audiobook_state_with(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        language: Option<&str>,
-        book_voice: Option<&BookVoice>,
-    ) -> AudiobookState {
-        self.listening
-            .audiobook_state_with(self, library, book, language, book_voice)
+    pub fn listening(&self) -> &Listening {
+        &self.listening
     }
 
     /// Give `language` and `book_voice` only as read, never `None` for an error: another voice

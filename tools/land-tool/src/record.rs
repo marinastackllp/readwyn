@@ -53,7 +53,7 @@ impl Check {
             line.push_str(&format!(" {seconds} s"));
         }
         if let Some(note) = &self.note {
-            line.push_str(&format!(" ({note})"));
+            line.push_str(&format!(" ({})", crate::public::note(note)));
         }
         line
     }

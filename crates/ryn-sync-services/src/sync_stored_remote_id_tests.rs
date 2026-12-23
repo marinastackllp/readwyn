@@ -120,6 +120,7 @@ fn candidate(remote_id: Option<&str>, isbn: Option<&str>) -> Candidate {
         last_synced: None,
         base: None,
         progress_sent: None,
+        status_stays: false,
     }
 }
 
@@ -132,6 +133,7 @@ fn remote(remote_id: &str) -> RemoteBook {
         title: "Book A".to_owned(),
         authors: vec!["Some Author".to_owned()],
         state: BookState::default(),
+        review_cut: false,
         updated_at: Some(Timestamp(100)),
     }
 }

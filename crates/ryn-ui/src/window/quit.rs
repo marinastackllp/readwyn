@@ -182,17 +182,17 @@ impl LibraryWindow {
         )
     }
 
-    /// The app quits also if the stop fails.
+    /// The app also quits if a stop fails.
     fn confirm_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.state.confirm_quit() else {
+        if !self.state.confirm_quit() {
             return;
-        };
+        }
         window.focus(&self.focus.main);
         let busy = text!("window-quit-stopping-import");
         self.call_result(
             Some(busy),
             cx,
-            move |backend| quit::stop_import_for_quit(backend, job, &std::thread::sleep),
+            move |backend| quit::stop_imports_for_quit(backend, &std::thread::sleep),
             |this, _, cx| {
                 if this.state.quit.restart {
                     // The system can refuse the restart, and then the app goes on: a later quit

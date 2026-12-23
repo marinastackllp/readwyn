@@ -68,13 +68,14 @@ impl Server {
         ticket: Option<Ticket>,
         closer: Option<TcpStream>,
     ) {
-        if let Some(ticket) = ticket {
-            ticket.pass();
-        }
+        // Before the ticket passes: else `close_connections` can miss the connection.
         let place = match (&session.mac, closer) {
             (Some(mac), Some(closer)) => Some(self.sign_in(mac, closer)),
             _ => None,
         };
+        if let Some(ticket) = ticket {
+            ticket.pass();
+        }
         if let Some(mac) = &session.mac {
             self.macs.lock().connected(mac, self.clock.now());
             self.changed();

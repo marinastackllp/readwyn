@@ -1,6 +1,3 @@
-//! A café can give the same address as the home Wi-Fi (`192.168.1.20`): only the mark of a network
-//! tells them apart (`crate::network_marks`).
-
 use super::*;
 use crate::network_marks::Attached;
 
@@ -75,7 +72,7 @@ impl Server {
         if self.network_paused.swap(paused, Ordering::SeqCst) != paused {
             self.restart_tcp();
             if paused {
-                self.close_signed_in(None);
+                self.close_connections();
             }
             self.changed();
             return;

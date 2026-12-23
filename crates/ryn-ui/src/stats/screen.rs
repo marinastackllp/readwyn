@@ -272,7 +272,7 @@ impl LibraryWindow {
     }
 
     fn open_stats_filter(&mut self, kind: FacetKind, value: String, cx: &mut Context<Self>) {
-        self.nav(|s| s.library_with(kind, &value));
+        self.nav(cx, |s| s.library_with(kind, &value));
         if self.state.screen == Screen::Library {
             self.desk.book_cursor = None;
             self.book.focus_books = true;
@@ -673,7 +673,9 @@ impl LibraryWindow {
                     .build(t)
                     .on_focus_within(self.reveal(place, cx))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.nav(|s| s.library_with_status(StatusFilter::Is(ReadingStatus::Read)));
+                        this.nav(cx, |s| {
+                            s.library_with_status(StatusFilter::Is(ReadingStatus::Read))
+                        });
                         if this.state.screen == Screen::Library {
                             this.desk.book_cursor = None;
                             this.book.focus_books = true;

@@ -164,7 +164,7 @@ pub(crate) fn service_sync_inputs(
     sync::save_copy(&file, &copy);
     let candidates = candidates
         .into_iter()
-        .map(|c| c.for_account(&copy.account))
+        .map(|c| c.for_account(&copy))
         .collect();
     let remote = copy.books.clone();
     Ok((service, credentials, candidates, remote, copy))

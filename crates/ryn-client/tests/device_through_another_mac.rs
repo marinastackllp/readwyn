@@ -1574,4 +1574,9 @@ fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
     let jobs = b.client.jobs().unwrap();
     let here = |job: &ryn_api::Job| job.device.as_ref().is_some_and(|device| device.here);
     assert_eq!(jobs.iter().filter(|job| here(job)).count(), 1, "{jobs:?}");
+    let in_app = b.client.app_jobs().unwrap();
+    assert!(
+        in_app.iter().eq(jobs.iter().filter(|job| here(job))),
+        "{in_app:?}"
+    );
 }

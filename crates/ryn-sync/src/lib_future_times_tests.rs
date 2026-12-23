@@ -18,6 +18,7 @@ fn remote(started: &str, read: &str, updated: &str) -> RemoteBook {
             read_at: Some(at(read)),
             ..BookState::default()
         },
+        review_cut: false,
         updated_at: Some(at(updated)),
     }
 }

@@ -344,6 +344,23 @@ fn sets_land_variable(command: &str) -> bool {
     false
 }
 
+fn git_command<'a, 'b>(args: &'b [&'a str]) -> Option<(&'a str, &'b [&'a str])> {
+    let mut at = 0;
+    while args.get(at)?.starts_with('-') {
+        let takes_a_value = matches!(
+            args[at],
+            "-C" | "-c"
+                | "--git-dir"
+                | "--work-tree"
+                | "--namespace"
+                | "--config-env"
+                | "--attr-source"
+        );
+        at += if takes_a_value { 2 } else { 1 };
+    }
+    Some((args[at], &args[at + 1..]))
+}
+
 fn git_rule(args: &[&str]) -> Option<String> {
     let reads = args.iter().any(|a| {
         matches!(
@@ -358,21 +375,12 @@ fn git_rule(args: &[&str]) -> Option<String> {
     {
         return Some(hook_rule());
     }
-    let mut i = 0;
-    while i < args.len() && args[i].starts_with('-') {
-        if matches!(
-            args[i],
-            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace"
-        ) {
-            i += 1;
-        }
-        i += 1;
-    }
-    if args.get(i) != Some(&"push") {
+    let (command, args) = git_command(args)?;
+    if command != "push" {
         return None;
     }
     let mut positional = Vec::new();
-    let mut words = args[i + 1..].iter();
+    let mut words = args.iter();
     while let Some(word) = words.next() {
         match *word {
             "--no-verify" => {
@@ -477,8 +485,8 @@ fn bash(command: &str, reader: bool) -> Option<String> {
             return Some("build the website only with tools/site.".into());
         }
         if program_name == "git"
-            && args.first() == Some(&"add")
-            && args.iter().any(|a| *a == ".env" || a.ends_with("/.env"))
+            && let Some(("add", paths)) = git_command(args)
+            && paths.iter().any(|a| *a == ".env" || a.ends_with("/.env"))
         {
             return Some(
                 "nothing private goes into the repository: .env holds the throwaway secrets \

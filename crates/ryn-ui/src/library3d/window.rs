@@ -43,6 +43,10 @@ impl LibraryWindow {
         let Some(library) = self.state.library.current.clone() else {
             return;
         };
+        // Only a new view reads the books again.
+        if self.library3d.is_some() && self.state.screen != Screen::Library3d {
+            self.leave_library_3d(cx);
+        }
         if self.library3d.is_none() {
             let backend = self.backend.clone();
             let level = self.state.level();
@@ -55,8 +59,10 @@ impl LibraryWindow {
                     this.on_library_3d(event, cx)
                 }));
             self.library3d = Some(view);
+            // A focus that waits for the next frame would take the focus of the new view.
+            self.focus.focus_window = false;
         }
-        self.nav(|s| s.go(Screen::Library3d));
+        self.nav(cx, |s| s.go(Screen::Library3d));
         cx.notify();
     }
 
@@ -159,7 +165,7 @@ impl LibraryWindow {
             }
             Library3dEvent::Details(book) => {
                 let book = *book;
-                self.nav(|s| s.open_book_from_3d(book));
+                self.nav(cx, |s| s.open_book_from_3d(book));
                 self.focus.focus_window = true;
                 self.load_detail(book, cx);
                 cx.notify();

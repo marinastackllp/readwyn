@@ -142,6 +142,19 @@ impl SyncPlan {
     }
 }
 
+const NEW_REVIEW: [ServiceField; 4] = [
+    ServiceField::Rating,
+    ServiceField::Review,
+    ServiceField::Spoilers,
+    ServiceField::DateRead,
+];
+
+pub fn status_of_new_book(sent: &[ServiceField]) -> Option<ReadingStatus> {
+    sent.iter()
+        .any(|f| NEW_REVIEW.contains(f))
+        .then_some(ReadingStatus::Read)
+}
+
 /// When a book goes onto "read", Goodreads sets the date read if it has none. A new review puts the
 /// book on "read".
 pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
@@ -170,12 +183,7 @@ pub fn links(plan: &SyncPlan, on_service: bool) -> Vec<ServiceLink> {
         join(ServiceField::Status, ServiceField::DateRead);
         join(ServiceField::Review, ServiceField::Spoilers);
         if direction == ServiceDirection::ToService && !on_service {
-            for field in [
-                ServiceField::Rating,
-                ServiceField::Review,
-                ServiceField::Spoilers,
-                ServiceField::DateRead,
-            ] {
+            for field in NEW_REVIEW {
                 join(ServiceField::Status, field);
             }
         }

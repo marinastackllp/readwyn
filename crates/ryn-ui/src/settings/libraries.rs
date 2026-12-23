@@ -16,6 +16,7 @@ struct LibraryLine {
     library: LibraryInfo,
     open_now: bool,
     stats: LibraryStats,
+    unread: Option<String>,
     job: Option<Job>,
     editing: bool,
     pending: bool,
@@ -120,13 +121,16 @@ impl SettingsWindow {
         let job = state::running_compaction(&self.state.jobs, &library.id).cloned();
         let editing = self.state.editing == Some(Editing::Library(library.id.clone()));
         let pending = library.id == state::pending_library_id();
-        let row_spoken =
-            state::library_lines_spoken(open_now, &stats, job.as_ref().map(|job| job.percent), now);
+        let unread = self.state.stats_unread.get(&library.id).cloned();
+        let row_spoken = unread.clone().unwrap_or_else(|| {
+            state::library_lines_spoken(open_now, &stats, job.as_ref().map(|job| job.percent), now)
+        });
         LibraryLine {
             index,
             library,
             open_now,
             stats,
+            unread,
             job,
             editing,
             pending,
@@ -252,9 +256,16 @@ impl SettingsWindow {
                     }),
             );
         }
-        text = text.child(ui::sm(t).tnum().a11y_hidden().child(
-            crate::fit::fit_text(state::library_size_line(stats), usize::MAX).keeps_words(),
-        ));
+        let size = match &line.unread {
+            Some(message) => ui::sm(t)
+                .debug_selector(move || format!("library-unread-{index}"))
+                .text_color(c(t.colors.negative))
+                .child(crate::fit::fit_text(message.clone(), usize::MAX).keeps_words()),
+            None => ui::sm(t).tnum().child(
+                crate::fit::fit_text(state::library_size_line(stats), usize::MAX).keeps_words(),
+            ),
+        };
+        text = text.child(size.a11y_hidden());
         text = match &job {
             // A text in a flex row keeps the width of one line and runs under "Rename…", so the
             // label gets `flex_1` and `min_w_0`.
@@ -278,6 +289,7 @@ impl SettingsWindow {
                     .a11y_hidden(),
                 )
             }
+            None if line.unread.is_some() => text,
             None => text.child(
                 ui::sm(t).tnum().a11y_hidden().child(
                     crate::fit::fit_text(state::library_compact_line(stats, now), usize::MAX)
@@ -770,10 +782,13 @@ impl SettingsWindow {
 
     pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("libraries"),
+            Some(("libraries", Self::load_libraries)),
             cx,
             settings_actions::load_libraries,
-            |view, reply, _| view.state.apply_libraries(reply),
+            |view, reply, _| {
+                view.state.apply_libraries(reply);
+                view.close_menu_of_gone_row();
+            },
         );
     }
 
@@ -782,12 +797,12 @@ impl SettingsWindow {
             return;
         }
         self.call(
-            Some("libraries-version"),
+            Some(("libraries-version", Self::check_libraries)),
             cx,
             |backend| Ok(settings_actions::load_libraries_version(backend)),
             |view, version, cx| {
                 if view.state.libraries_changed(version) {
-                    view.load_libraries(cx);
+                    view.poll_load(Self::load_libraries, cx);
                 }
             },
         );

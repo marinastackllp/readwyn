@@ -44,10 +44,12 @@ fn counted_shelves(book: &BookState) -> BTreeSet<String> {
         .collect()
 }
 
+/// `GoodreadsService::fetch_library` drops an exclusive shelf that is no status, and a shelf with
+/// the name of a status that is not exclusive.
 fn counted(counts: &[ShelfCount]) -> BTreeMap<String, u64> {
     counts
         .iter()
-        .filter(|c| !c.exclusive || c.name.parse::<ryn_api::ReadingStatus>().is_ok())
+        .filter(|c| c.exclusive == c.name.parse::<ryn_api::ReadingStatus>().is_ok())
         .map(|c| (c.name.clone(), c.books))
         .collect()
 }
@@ -70,6 +72,12 @@ fn pages(books: u64) -> u64 {
 }
 
 impl RemoteCopy {
+    /// Only an exclusive shelf takes a book off the exclusive shelf that it is on. The counts are
+    /// empty if the service gives no list of its shelves.
+    pub fn takes_status(&self, status: ryn_api::ReadingStatus) -> bool {
+        self.shelf_counts.is_empty() || self.shelf_counts.contains_key(status.as_str())
+    }
+
     fn count_move(&mut self, before: Option<&BookState>, after: Option<&BookState>) {
         let before = before.map(counted_shelves).unwrap_or_default();
         let after = after.map(counted_shelves).unwrap_or_default();
@@ -112,6 +120,7 @@ impl RemoteCopy {
                 title: title.to_owned(),
                 authors: Vec::new(),
                 state: BookState::default(),
+                review_cut: false,
                 updated_at: None,
             },
         };

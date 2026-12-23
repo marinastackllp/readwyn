@@ -30,6 +30,8 @@ pub mod lease;
 #[cfg(unix)]
 pub mod macos;
 #[cfg(unix)]
+mod public;
+#[cfg(unix)]
 pub mod record;
 #[cfg(unix)]
 pub mod signals;

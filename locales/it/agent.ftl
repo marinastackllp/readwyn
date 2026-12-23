@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] L’icona dell’area di notifica è nascosta
 }
 agent-hidden-body = Per mostrarla di nuovo, apri Impostazioni › Altri dispositivi.
+agent-not-off-title = Il server di { -brand-name } non è stato disattivato
+agent-not-off-body = Continua a condividere le tue biblioteche. { $reason }
 agent-allow = Consenti
 agent-deny = Rifiuta
 agent-app-name = { -brand-name }

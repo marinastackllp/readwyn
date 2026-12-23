@@ -340,7 +340,8 @@ pub struct ReaderSettings {
     pub style: ReaderStyle,
     pub view: ReadingView,
     pub page_turn: PageTurn,
-    pub page_theme: PageTheme,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_theme: Option<PageTheme>,
     pub always_one_page: bool,
     pub turn_on_side_click: bool,
 }
@@ -357,7 +358,7 @@ impl Default for ReaderSettings {
             style: ReaderStyle::default(),
             view: ReadingView::default(),
             page_turn: PageTurn::default(),
-            page_theme: PageTheme::default(),
+            page_theme: None,
             always_one_page: false,
             turn_on_side_click: true,
         }
@@ -370,6 +371,14 @@ impl ReaderSettings {
     pub const MAX_FONT_SIZE: f32 = 36.0;
     /// `.prose` of `quire.css`, `prose` of `tokens.json`, and `ty::PROSE` have the same size.
     pub const DEFAULT_FONT_SIZE: f32 = 19.0;
+
+    pub fn page_colour(&self, stronger_contrast: bool) -> PageTheme {
+        self.page_theme.unwrap_or(if stronger_contrast {
+            PageTheme::HighContrast
+        } else {
+            PageTheme::App
+        })
+    }
 
     pub fn size(&self) -> f32 {
         self.font_size.unwrap_or(Self::DEFAULT_FONT_SIZE)

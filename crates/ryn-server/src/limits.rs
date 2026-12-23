@@ -184,6 +184,12 @@ impl Gate {
         })
     }
 
+    pub fn close_all(&self) {
+        for (_, _, stream) in self.waiting.lock().streams.drain(..) {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
     pub fn waiting(&self) -> usize {
         self.waiting.lock().streams.len()
     }

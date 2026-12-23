@@ -372,15 +372,11 @@ fn print(output: Output, pretty: bool, out: &mut dyn Write, err: &mut dyn Write)
     let only_copy = matches!(output, Output::OnlyCopy(_));
     let bytes = match output {
         Output::Json(value) | Output::List(value, _) | Output::OnlyCopy(value) => {
-            let text = if pretty {
-                serde_json::to_string_pretty(&value)
-            } else {
-                serde_json::to_string(&value)
-            };
-            (text.unwrap_or_default() + "\n").into_bytes()
+            (json_text(&value, pretty) + "\n").into_bytes()
         }
         Output::Bytes(bytes) => bytes,
         Output::Text(mut text) => {
+            text.retain(|c| !controls_terminal(c));
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
             }
@@ -407,9 +403,31 @@ fn print(output: Output, pretty: bool, out: &mut dyn Write, err: &mut dyn Write)
     )
 }
 
+fn controls_terminal(c: char) -> bool {
+    c.is_control() && c != '\n' && c != '\t'
+}
+
+pub(crate) fn json_text(value: &Value, pretty: bool) -> String {
+    let text = if pretty {
+        serde_json::to_string_pretty(value)
+    } else {
+        serde_json::to_string(value)
+    };
+    // serde_json leaves U+007F to U+009F as they are, and a terminal obeys some of them.
+    let mut out = String::new();
+    for c in text.unwrap_or_default().chars() {
+        if controls_terminal(c) {
+            out.push_str(&format!("\\u{:04x}", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn report(err: &mut dyn Write, error: &CliError) -> i32 {
     let value = serde_json::json!({ "error": { "kind": error.kind, "message": error.message } });
-    let _ = writeln!(err, "{value}");
+    let _ = writeln!(err, "{}", json_text(&value, false));
     error.status()
 }
 

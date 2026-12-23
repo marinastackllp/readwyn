@@ -76,6 +76,7 @@ impl Core {
             slot.close();
         }
         self.as_reading().close_library(library);
+        let audiobooks = self.listening.remove_audiobooks_of_library(self, library);
         let mut folders = vec![
             self.paths.cache_root.join(&library.0),
             self.paths.light_cache().join(&library.0),
@@ -85,9 +86,7 @@ impl Core {
         }
         for folder in folders {
             match fs::remove_dir_all(&folder) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     log::warn!("a deleted library: {}: {e}", folder.display());
                     let shown = folder.display().to_string();
                     return Err(ApiError::new(
@@ -95,9 +94,10 @@ impl Core {
                         text!("core-library-folder-stays", folder = shown.as_str()),
                     ));
                 }
+                _ => {}
             }
         }
-        Ok(())
+        audiobooks
     }
 
     pub(crate) fn set_order(&self, order: &[LibraryId]) -> ApiResult<()> {

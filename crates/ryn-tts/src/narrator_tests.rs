@@ -313,6 +313,7 @@ fn the_cache_and_the_audiobook_spare_the_voice() {
     assert_eq!(again.calls.load(Ordering::SeqCst), 0);
 
     let folder = crate::cache::Folder::new(dir.path().join("book"));
+    std::fs::create_dir(folder.dir()).expect("folder");
     let mark = Mark {
         voice: "natural-heart".to_owned(),
         model: "fake".to_owned(),
@@ -472,6 +473,7 @@ fn a_jump_away_from_a_partial_sentence_speaks_it_whole_again() {
 fn an_audiobook_plays_from_a_word_with_the_audio_of_the_whole_sentence() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = crate::cache::Folder::new(dir.path().join("book"));
+    std::fs::create_dir(folder.dir()).expect("folder");
     let mark = Mark {
         voice: "natural-heart".to_owned(),
         model: "fake".to_owned(),

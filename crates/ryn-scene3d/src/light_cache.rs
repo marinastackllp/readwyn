@@ -6,10 +6,11 @@ use crate::Light;
 pub const KEEP: usize = 2;
 
 pub fn folder(root: &Path, library: &str, light: Light) -> PathBuf {
-    root.join(library).join(match light {
-        Light::Day => "day",
-        Light::Dusk => "dusk",
-    })
+    root.join(ryn_api::id_folder_name(library))
+        .join(match light {
+            Light::Day => "day",
+            Light::Dusk => "dusk",
+        })
 }
 
 fn is_cache_file(name: &str) -> bool {

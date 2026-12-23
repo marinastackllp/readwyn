@@ -304,7 +304,7 @@ fn reader_settings_are_kept_across_a_restart() {
 fn the_choices_of_the_text_panel_survive_a_restart_in_the_settings_file() {
     let mut env = Env::new();
     let mut settings = ReaderSettings {
-        page_theme: ryn_api::PageTheme::Sepia,
+        page_theme: Some(ryn_api::PageTheme::Sepia),
         font_size: Some(23.0),
         ..ReaderSettings::default()
     };

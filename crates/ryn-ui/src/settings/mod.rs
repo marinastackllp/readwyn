@@ -24,7 +24,6 @@ use ryn_view::settings::state::{
 };
 
 use crate::assets::{Icon, icon};
-use crate::background;
 use crate::input::{InputEvent, TextInput};
 use crate::job_notice;
 use crate::listen::picker::{PickerEvent, VoicePickerSheet};
@@ -40,6 +39,7 @@ mod ereaders;
 mod language;
 mod libraries;
 mod library3d;
+mod loads;
 mod reader_apps;
 mod reading;
 mod reading_services;
@@ -198,15 +198,15 @@ fn first_height(tab: Tab) -> f32 {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsMenu {
     Font,
     PageTurn,
     ListenAddress,
     PairLevel,
-    RequestLevel(u16),
-    MacLevel(u16),
-    Library3dTier(u16),
+    RequestLevel { id: String, at: ryn_api::Timestamp },
+    MacLevel(String),
+    Library3dTier(LibraryId),
     SpeakLanguage,
 }
 
@@ -274,6 +274,7 @@ pub struct SettingsWindow {
     asked_height: Option<f32>,
     scroll_to_end: bool,
     speak_picker: Option<(Entity<VoicePickerSheet>, gpui::Subscription)>,
+    polling: bool,
     _subscriptions: Vec<gpui::Subscription>,
     _poll: Task<()>,
 }
@@ -369,7 +370,7 @@ impl SettingsWindow {
         ];
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
-                this.reload(cx);
+                this.poll_load(Self::reload, cx);
             }
         }));
         let (opds, opds_subscriptions) = ReaderAppsView::new(cx);
@@ -418,6 +419,7 @@ impl SettingsWindow {
             asked_height: None,
             scroll_to_end: false,
             speak_picker: None,
+            polling: false,
             _subscriptions: subscriptions,
             _poll: Task::ready(()),
         };
@@ -434,40 +436,6 @@ impl SettingsWindow {
         self.measured.get().1 > 0.
     }
 
-    fn call<T: Send + 'static>(
-        &mut self,
-        poll: Option<&'static str>,
-        cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
-        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-    ) {
-        if let Some(name) = poll
-            && !self.state.polls.insert(name)
-        {
-            return;
-        }
-        background::run(&self.backend, cx, work, move |view, result, cx| {
-            if let Some(name) = poll {
-                view.state.polls.remove(name);
-            }
-            if let Some(value) = view.take_result(result) {
-                done(view, value, cx);
-            }
-            cx.notify();
-        })
-        .detach();
-    }
-
-    fn take_result<T>(&mut self, result: ApiResult<T>) -> Option<T> {
-        match result {
-            Ok(value) => Some(value),
-            Err(error) => {
-                self.state.message = Some(error.message);
-                None
-            }
-        }
-    }
-
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.load_connection(cx);
         self.load_tab(cx);
@@ -475,7 +443,7 @@ impl SettingsWindow {
 
     fn load_connection(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("connection"),
+            Some(("connection", Self::load_connection)),
             cx,
             settings_actions::load_connection,
             |view, connection, cx| view.set_connection(connection, cx),
@@ -578,7 +546,7 @@ impl SettingsWindow {
 
     fn load_dictionaries(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("dictionaries"),
+            Some(("dictionaries", Self::load_dictionaries)),
             cx,
             settings_actions::load_dictionaries,
             |view, dictionaries, _| view.state.apply_dictionaries(dictionaries),
@@ -587,7 +555,7 @@ impl SettingsWindow {
 
     pub(super) fn load_services(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("services"),
+            Some(("services", Self::load_services)),
             cx,
             settings_actions::load_services,
             |view, services, _| view.state.apply_services(services),
@@ -596,7 +564,7 @@ impl SettingsWindow {
 
     fn load_jobs(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("jobs"),
+            Some(("jobs", Self::load_jobs)),
             cx,
             settings_actions::load_jobs,
             |view, jobs, cx| {
@@ -609,27 +577,29 @@ impl SettingsWindow {
     }
 
     fn load_ereaders(&mut self, cx: &mut Context<Self>) {
-        // `call` drops a load while one runs: ask the request only if the load goes.
-        if self.state.polls.contains("ereaders") {
-            return;
-        }
-        let asked = self.state.ereaders_request();
+        // A request makes the reply of the load that runs stale.
+        let asked = (!self.state.load_runs("ereaders")).then(|| self.state.ereaders_request());
         self.call(
-            Some("ereaders"),
+            Some(("ereaders", Self::load_ereaders)),
             cx,
             settings_actions::load_ereaders,
-            move |view, reply, _| view.state.apply_ereaders(&asked, reply),
+            move |view, reply, _| {
+                if let Some(asked) = asked {
+                    view.state.apply_ereaders(&asked, reply);
+                }
+            },
         );
     }
 
     fn load_devices(&mut self, cx: &mut Context<Self>) {
         self.load_reader_apps(cx);
         self.call(
-            Some("devices"),
+            Some(("devices", Self::load_devices)),
             cx,
             settings_actions::load_devices,
             |view, reply, cx| {
                 let applied = view.state.apply_devices(reply);
+                view.close_menu_of_gone_row();
                 if let Some(port) = applied.port {
                     let port = port.to_string();
                     view.port_input
@@ -663,16 +633,17 @@ impl SettingsWindow {
                 self.applied_wait = Some(ticks + 1);
             }
         }
-        match self.state.tick(self.tab) {
-            TickLoad::Dictionaries => self.load_dictionaries(cx),
-            TickLoad::Materials => self.load_materials(cx),
-            TickLoad::LibrariesVersion => self.check_libraries(cx),
-            TickLoad::Speak => self.load_speak(cx),
-            TickLoad::Jobs => self.load_jobs(cx),
-            TickLoad::Devices => self.load_devices(cx),
-            TickLoad::Language => self.load_languages(cx),
-            TickLoad::Nothing => {}
-        }
+        let load = match self.state.tick(self.tab) {
+            TickLoad::Dictionaries => Self::load_dictionaries,
+            TickLoad::Materials => Self::load_materials,
+            TickLoad::LibrariesVersion => Self::check_libraries,
+            TickLoad::Speak => Self::load_speak,
+            TickLoad::Jobs => Self::load_jobs,
+            TickLoad::Devices => Self::load_devices,
+            TickLoad::Language => Self::load_languages,
+            TickLoad::Nothing => return,
+        };
+        self.poll_load(load, cx);
     }
 
     fn on_change(&mut self, change: &Change, cx: &mut Context<Self>) {
@@ -768,7 +739,7 @@ impl SettingsWindow {
     }
 
     pub fn toggle_menu(&mut self, menu: SettingsMenu, cx: &mut Context<Self>) {
-        self.menu = if self.menu == Some(menu) {
+        self.menu = if self.menu.as_ref() == Some(&menu) {
             None
         } else {
             Some(menu)
@@ -779,6 +750,25 @@ impl SettingsWindow {
     pub fn close_menu(&mut self, cx: &mut Context<Self>) {
         if self.menu.take().is_some() {
             cx.notify();
+        }
+    }
+
+    pub(super) fn close_menu_of_gone_row(&mut self) {
+        let shown = match &self.menu {
+            Some(SettingsMenu::RequestLevel { id, at }) => {
+                let mut requests = self.state.macs.requests.iter();
+                requests.any(|r| r.id == *id && r.at == *at)
+            }
+            Some(SettingsMenu::MacLevel(id)) => {
+                self.state.macs.macs.iter().any(|mac| mac.id == *id)
+            }
+            Some(SettingsMenu::Library3dTier(id)) => {
+                self.state.libraries.iter().any(|l| l.id == *id)
+            }
+            _ => true,
+        };
+        if !shown {
+            self.menu = None;
         }
     }
 
@@ -1181,7 +1171,7 @@ impl SettingsWindow {
     }
 
     fn menu_backdrop(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.menu?;
+        self.menu.as_ref()?;
         Some(
             deferred(
                 div()
@@ -1751,6 +1741,10 @@ mod tests;
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }
+#[cfg(test)]
+#[path = "reload_tests.rs"]
+mod reload_tests;
+
 #[cfg(test)]
 #[path = "unread_tests.rs"]
 mod unread_tests;

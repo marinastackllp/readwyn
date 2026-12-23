@@ -40,7 +40,6 @@ fn the_build_leaves_out_espeak_only_without_listening() {
     assert!(with.contains("+crt-static"), "{with}");
     assert!(!build_command(false).contains("'espeak-build'"));
     assert!(with.contains("export READWYN_BUILD="), "{with}");
-    assert!(with.contains(") || exit $?"), "{with}");
 }
 
 #[test]
@@ -61,4 +60,62 @@ fn the_vm_packs_with_the_release_program_and_the_tools_of_the_container() {
         "{script}"
     );
     assert!(script.contains("'--test'"), "{script}");
+}
+
+#[cfg(unix)]
+fn run_job_with(stubs: &str) -> (Option<i32>, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    let calls = dir.path().join("calls");
+    std::fs::create_dir(dir.path().join("tree")).unwrap();
+    let job = build_command(true)
+        .replace(CACHE, &format!("{root}/cache"))
+        .replace(linux::TREE, &format!("{root}/tree"));
+    let status = std::process::Command::new("bash")
+        .args(["-c", &format!("{stubs}\n{job}")])
+        .env("CALLS", &calls)
+        .status()
+        .unwrap();
+    (
+        status.code(),
+        std::fs::read_to_string(&calls).unwrap_or_default(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn a_download_that_fails_or_has_another_sum_ends_the_job_before_the_unpack() {
+    for curl in [r#"echo "other bytes" > "$3""#, "return 22"] {
+        let (status, calls) = run_job_with(&format!(
+            r#"cargo() {{ :; }}
+curl() {{ echo curl >> "$CALLS"; {curl}; }}
+unzip() {{ echo unzip >> "$CALLS"; }}"#
+        ));
+        assert_eq!(calls, "curl\n", "{curl}");
+        assert_ne!(status, Some(0), "{curl}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unpack_that_fails_ends_the_job() {
+    let (status, calls) = run_job_with(
+        r#"cargo() { :; }
+curl() { echo curl >> "$CALLS"; }
+sha256sum() { :; }
+unzip() { echo unzip >> "$CALLS"; return 9; }"#,
+    );
+    assert_eq!(calls, "curl\nunzip\n");
+    assert_eq!(status, Some(9));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_that_fails_ends_the_job_with_its_status() {
+    let (status, calls) = run_job_with(
+        r#"cargo() { echo "$1" >> "$CALLS"; [[ $1 == xwin ]] || return 7; }
+curl() { echo curl >> "$CALLS"; }"#,
+    );
+    assert_eq!(calls, "xwin\nbuild\n");
+    assert_eq!(status, Some(7));
 }

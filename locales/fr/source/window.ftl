@@ -77,6 +77,8 @@ window-quit-importing-text = { $count ->
     [one] The import stops after the current book. The book that arrived stays in “{ $library }”.
    *[other] The import stops after the current book. The { $count } books that arrived stay in “{ $library }”.
 }
+window-quit-imports-title = Stop the imports and quit?
+window-quit-imports-text = Each import stops after its current book. The books that arrived stay in their libraries.
 window-quit-importing-keep = Keep importing
 window-quit-importing-quit = Stop and Quit
 window-quit-stopping-import = Stopping the import…

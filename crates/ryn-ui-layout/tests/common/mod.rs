@@ -220,6 +220,7 @@ pub struct Fake {
     pub reader_apps: Arc<Mutex<Option<ryn_api::ReaderApps>>>,
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
+    pub kept_page_starts: Shared<BookId>,
     pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
     pub listens: Shared<ListenRequest>,
@@ -264,6 +265,8 @@ pub struct Fake {
     pub found_details: Option<ryn_api::health::FoundDetails>,
     pub found_covers: Option<FoundCovers>,
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
+    pub levels_set: Shared<(String, Level)>,
+    pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
@@ -335,6 +338,7 @@ impl Fake {
             page_failures: Arc::default(),
             page_calls: Arc::default(),
             positions: Arc::new(Mutex::new(Vec::new())),
+            kept_page_starts: Default::default(),
             listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
@@ -377,6 +381,8 @@ impl Fake {
             shown_again: Arc::default(),
             undone_not_duplicates: Arc::default(),
             macs: Arc::default(),
+            levels_set: Arc::default(),
+            requests_answered: Arc::default(),
             codes_made: Arc::default(),
             forgotten: Arc::default(),
             call_order: Arc::default(),
@@ -512,6 +518,17 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn connected_macs(&self) -> ApiResult<ryn_api::ConnectedMacs> {
         Ok(self.macs.lock().unwrap().clone())
+    }
+    fn set_mac_level(&self, id: &str, level: Level) -> ApiResult<()> {
+        self.levels_set.lock().unwrap().push((id.to_owned(), level));
+        Ok(())
+    }
+    fn answer_request(&self, id: &str, _: Timestamp, allow: bool, level: Level) -> ApiResult<()> {
+        self.requests_answered
+            .lock()
+            .unwrap()
+            .push((id.to_owned(), allow, level));
+        Ok(())
     }
     fn connect_to(&self, _: &str) -> ApiResult<Connection> {
         self.connection()
@@ -861,6 +878,9 @@ impl ryn_api::PartialBackend for Fake {
         self.timer_calls.lock().unwrap().push("jobs");
         Ok(self.jobs.lock().unwrap().clone())
     }
+    fn app_jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(self.jobs.lock().unwrap().clone())
+    }
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         self.counts.ok_or_else(|| ApiError::other("no counts"))
     }
@@ -925,12 +945,20 @@ impl ryn_api::PartialBackend for Fake {
     ) -> ApiResult<ServiceSyncReport> {
         unsupported()
     }
-    fn open_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<ReaderBook> {
+    fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         *self.opens.lock().unwrap() += 1;
-        self.reader
+        let (reader, _) = self
+            .reader
             .as_ref()
-            .map(|(book, _)| book.clone())
-            .ok_or_else(|| ApiError::other("no reader book"))
+            .ok_or_else(|| ApiError::other("no reader book"))?;
+        Ok(ReaderBook {
+            book,
+            ..reader.clone()
+        })
+    }
+    fn set_reader_page_starts(&self, _: &LibraryId, book: BookId, _: &PageStarts) -> ApiResult<()> {
+        self.kept_page_starts.lock().unwrap().push(book);
+        Ok(())
     }
     fn open_comic(&self, _: &LibraryId, _: BookId) -> ApiResult<ComicBook> {
         self.comic

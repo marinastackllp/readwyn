@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] Das Symbol im Systemabschnitt ist ausgeblendet
 }
 agent-hidden-body = Um es wieder anzuzeigen, öffne „Einstellungen › Andere Geräte“.
+agent-not-off-title = Der { -brand-name }-Server wurde nicht deaktiviert
+agent-not-off-body = Er teilt deine Bibliotheken weiterhin. { $reason }
 agent-allow = Erlauben
 agent-deny = Ablehnen
 agent-app-name = { -brand-name }

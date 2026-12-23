@@ -27,6 +27,8 @@ pub const GOODREADS_ID: &str = "goodreads";
 /// The terms of the API say: "Not request any method more than once a second."
 pub const GOODREADS_PACE: std::time::Duration = std::time::Duration::from_secs(1);
 const PAGE_SIZE: u32 = 200;
+/// The API gives at most 300 characters of a review. The margin is for white space.
+const CUT_REVIEW: usize = 290;
 /// A guard against a server that never reports the last page.
 const MAX_PAGES: u32 = 500;
 /// The documentation gives no limit. A request of 50 ids worked.
@@ -564,6 +566,12 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
             started_at: day("started_at"),
             read_at: day("read_at"),
         },
+        // Not the text of `review_text`, which drops white space. The API does not count line
+        // breaks.
+        review_cut: review.at("body").is_some_and(|body| {
+            let text = body.text.replace("<br />", "").replace("<br/>", "");
+            text.chars().count() >= CUT_REVIEW
+        }),
         updated_at: review
             .text_at("date_updated")
             .and_then(|text| parse_goodreads_date(&text)),
@@ -845,7 +853,12 @@ impl SyncService for GoodreadsService {
             !ryn_api::same_review(local.review.as_deref(), remote_state.review.as_deref());
         let spoilers_changed = local.review_spoilers != remote_state.review_spoilers;
         let flag = |on: bool| if on { "1" } else { "0" };
-        let read_at_changed = crate::dates_differ(local.read_at, remote_state.read_at);
+        // Goodreads sets the date read to today when a book without one goes onto "read".
+        let date_set_there = local.read_at.is_none()
+            && local.status == Some(ReadingStatus::Read)
+            && local.status != remote_state.status;
+        let read_at_changed =
+            date_set_there || crate::dates_differ(local.read_at, remote_state.read_at);
         let stars = rating::stars_number;
         let date = |t: Option<Timestamp>| t.map(Timestamp::date_string).unwrap_or_default();
         match review_id {
@@ -882,22 +895,23 @@ impl SyncService for GoodreadsService {
                 if local.review_spoilers {
                     later.push(field("review[spoiler_flag]", flag(true)));
                 }
-                if local.read_at.is_some() {
+                if fields.len() > 1
+                    || !later.is_empty()
+                    || local.read_at.is_some()
+                    || date_set_there
+                {
+                    // A new review puts the book on "read", so its date goes also if it is none.
                     later.push(field("review[read_at]", &date(local.read_at)));
-                }
-                if fields.len() > 1 || !later.is_empty() {
                     let response =
                         self.send_form(Method::Post, "/review.xml", &fields, credentials)?;
-                    if !later.is_empty() {
-                        let id = review_id_from_create_response(&response).ok_or_else(|| {
-                            SyncError::Parse(
-                                // Not UI text: an error of the protocol of Goodreads, for developers.
-                                "the answer of a new review has no review id".to_owned(),
-                            )
-                        })?;
-                        let path = format!("/review/{}.xml", percent::encode(&id));
-                        self.send_form(Method::Put, &path, &later, credentials)?;
-                    }
+                    let id = review_id_from_create_response(&response).ok_or_else(|| {
+                        SyncError::Parse(
+                            // Not UI text: an error of the protocol of Goodreads, for developers.
+                            "the answer of a new review has no review id".to_owned(),
+                        )
+                    })?;
+                    let path = format!("/review/{}.xml", percent::encode(&id));
+                    self.send_form(Method::Put, &path, &later, credentials)?;
                 }
             }
         }

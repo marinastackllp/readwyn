@@ -17,7 +17,7 @@ mod xml;
 
 pub use goodreads::{GOODREADS_ID, GOODREADS_PACE, GoodreadsService};
 pub use oauth::{OAuthClock, SystemOAuthClock};
-pub use plan::{SyncPlan, date_read_goes, links, plan};
+pub use plan::{SyncPlan, date_read_goes, links, plan, status_of_new_book};
 pub use remote_copy::{
     BOOKS_PER_PAGE, CHANGES_OVERLAP_MILLIS, FULL_READ_EVERY_MILLIS, LibraryRead, RemoteCopy,
     ShelfCount, read_library,
@@ -168,6 +168,7 @@ pub struct RemoteBook {
     pub title: String,
     pub authors: Vec<String>,
     pub state: BookState,
+    pub review_cut: bool,
     pub updated_at: Option<Timestamp>,
 }
 

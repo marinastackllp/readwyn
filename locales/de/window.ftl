@@ -77,6 +77,8 @@ window-quit-importing-text = { $count ->
     [one] Der Import stoppt nach dem aktuellen Buch. Das angekommene Buch bleibt in „{ $library }“.
    *[other] Der Import stoppt nach dem aktuellen Buch. Die { $count } angekommenen Bücher bleiben in „{ $library }“.
 }
+window-quit-imports-title = Importe stoppen und die App beenden?
+window-quit-imports-text = Jeder Import stoppt nach seinem aktuellen Buch. Die angekommenen Bücher bleiben in ihren Bibliotheken.
 window-quit-importing-keep = Weiter importieren
 window-quit-importing-quit = Stoppen und beenden
 window-quit-stopping-import = Import wird gestoppt …

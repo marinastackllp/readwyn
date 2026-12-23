@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use ryn_api::calls::*;
-use ryn_api::{AccessRequest, ConnectedMacs, ErrorKind, Level, PairRequest, Timestamp};
+use ryn_api::{
+    AccessRequest, ApiError, ApiResult, ConnectedMacs, ErrorKind, Level, PairRequest, Timestamp,
+};
 use ryn_client::Agent;
 use ryn_core::Core;
 use ryn_server::{LibraryLock, Server, ServerConfig};
@@ -97,10 +99,20 @@ fn turn_off() {
     let state = STATE
         .get()
         .expect("the menu shows only after `run` sets `STATE`");
-    let _ = state.server.save_enabled(false);
-    state.server.release();
+    if let Err(error) = stop_sharing(&state.server) {
+        let (title, body) = not_off_notification(&error);
+        platform::notify_text("not-off", title, &body);
+        return open_app(Some("readwyn://server"));
+    }
     let _ = LoginItem.unregister();
     std::process::exit(0);
+}
+
+/// If the setting is not stored, keep the libraries: the next holder would share them again.
+fn stop_sharing(server: &Arc<Server>) -> ApiResult<()> {
+    server.save_enabled(false)?;
+    server.release();
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +181,13 @@ fn hidden_notification() -> (&'static str, &'static str) {
     (
         ryn_text::text!("agent-hidden-title"),
         ryn_text::text!("agent-hidden-body"),
+    )
+}
+
+fn not_off_notification(error: &ApiError) -> (&'static str, String) {
+    (
+        ryn_text::text!("agent-not-off-title"),
+        ryn_text::text!("agent-not-off-body", reason = error.message.as_str()),
     )
 }
 
@@ -831,7 +850,7 @@ mod platform {
             let _: () = msg_send![target(), performSelector: sel!(refresh:) withObject: nil afterDelay: 0.0f64];
         }
         let (title, body) = super::hidden_notification();
-        notify("hidden", title, body, None);
+        notify_text("hidden", title, body);
         // The notification can be off: the app shows the setting too.
         super::open_app(Some("readwyn://server/menu-bar"));
     }
@@ -929,6 +948,10 @@ mod platform {
                 withCompletionHandler: std::ptr::null_mut::<c_void>()];
             let _: () = msg_send![content, release];
         }
+    }
+
+    pub fn notify_text(id: &str, title: &str, body: &str) {
+        notify(id, title, body, None);
     }
 
     /// The identifier has no key: a new request of the same Mac replaces the notification.

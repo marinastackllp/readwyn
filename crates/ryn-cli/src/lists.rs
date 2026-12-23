@@ -34,7 +34,7 @@ pub(crate) fn shape(output: Output, call: &Call) -> CliResult<Output> {
             .into_iter()
             .flatten()
         {
-            text.push_str(&serde_json::to_string(item).unwrap_or_default());
+            text.push_str(&crate::json_text(item, false));
             text.push('\n');
         }
     }

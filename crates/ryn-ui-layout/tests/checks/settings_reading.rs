@@ -11,10 +11,25 @@ use ryn_ui::settings::{SettingsMenu, SettingsWindow};
 use ryn_view::settings::state::Tab;
 
 fn open_reading(cx: &mut TestAppContext, less_motion: bool) -> &mut VisualTestContext {
+    open_reading_with(
+        cx,
+        Accessibility {
+            less_motion: Some(less_motion),
+            ..Accessibility::default()
+        },
+    )
+}
+
+fn open_reading_with(
+    cx: &mut TestAppContext,
+    accessibility: Accessibility,
+) -> &mut VisualTestContext {
     cx.update(|cx| {
         ryn_ui::install(cx);
-        let mut appearance = Appearance::default();
-        appearance.accessibility.less_motion = Some(less_motion);
+        let appearance = Appearance {
+            accessibility,
+            ..Appearance::default()
+        };
         ryn_ui::theme::apply(appearance, cx);
     });
     let backend = Arc::new(Fake::new(vec![]));
@@ -47,6 +62,21 @@ fn page_colours(vcx: &mut VisualTestContext) -> Vec<(String, bool)> {
             (name, n.toggled() == Some(Toggled::True))
         })
         .collect()
+}
+
+#[test]
+fn stronger_contrast_shows_high_contrast_as_the_page_colour() {
+    let mut cx = TestAppContext::single();
+    let strong = Accessibility {
+        stronger_contrast: Some(true),
+        ..Accessibility::default()
+    };
+    let vcx = open_reading_with(&mut cx, strong);
+    let chosen: Vec<String> = page_colours(vcx)
+        .into_iter()
+        .filter_map(|(name, on)| on.then_some(name))
+        .collect();
+    assert_eq!(chosen, ["High contrast"]);
 }
 
 #[test]

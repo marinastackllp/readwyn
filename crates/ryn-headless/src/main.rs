@@ -1,5 +1,7 @@
 //! `ryn-server`: the headless Readwyn server, for a machine without a display, for example a Linux
 //! NAS or a home server.
+//! It keeps its secrets in a file (`FileSecrets`), because a machine without a display has no
+//! Secret Service.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -159,15 +161,14 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             .map(String::as_str)
             .unwrap_or_else(|| fail(USAGE))
     };
-    let level_at = |i: usize| -> Level {
-        args.get(i).map_or(Level::Reading, |text| {
-            text.parse()
-                .unwrap_or_else(|_| fail(&format!("no level {text}: guest, reading, or admin")))
-        })
+    let level = |text: &str| -> Level {
+        text.parse()
+            .unwrap_or_else(|_| fail(&format!("no level {text}: guest, reading, or admin")))
     };
+    let level_or = |i: usize, default: Level| args.get(i).map_or(default, |text| level(text));
     match command {
         "code" => {
-            let code = server.new_pairing_code(level_at(0))?;
+            let code = server.new_pairing_code(level_or(0, Level::Reading))?;
             println!("{}", code.code);
             println!(
                 "The code gives the level {}. It works once, for 10 minutes.",
@@ -211,14 +212,24 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
             let device = arg(0);
             let macs = server.connected_macs()?;
             if let Some(request) = macs.access_requests.iter().find(|r| r.id == device) {
-                server.answer_access_request(device, allow, request.level, request.at)?;
+                let asked = request.level;
+                let typed = if allow { level_or(1, asked) } else { asked };
+                if typed != asked {
+                    fail(&format!(
+                        "the device asks for the level {}. To give it another level, run: \
+                         ryn-server level {device} {}",
+                        asked.as_str(),
+                        typed.as_str()
+                    ));
+                }
+                server.answer_access_request(device, allow, asked, request.at)?;
             } else if let Some(request) = macs.requests.iter().find(|r| r.id == device) {
-                server.answer_request(device, request.at, allow, level_at(1))?;
+                server.answer_request(device, request.at, allow, level_or(1, Level::Reading))?;
             } else {
                 return Err(ApiError::not_found("The request is no longer open."));
             }
         }
-        "level" => server.set_mac_level(arg(0), level_at(1))?,
+        "level" => server.set_mac_level(arg(0), level(arg(1)))?,
         "remove" => server.remove_mac(arg(0))?,
         "listen" => {
             let address = match arg(0) {

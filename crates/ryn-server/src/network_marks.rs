@@ -25,23 +25,45 @@ pub fn attached() -> Vec<Attached> {
 
 #[cfg(target_os = "macos")]
 fn router_mark(interface: &str) -> Option<String> {
+    mac_router(interface, |commands| {
+        let finished = ryn_api::child::run(
+            &mut std::process::Command::new("/usr/sbin/scutil"),
+            Some(commands.as_bytes()),
+            std::time::Duration::from_secs(2),
+        )
+        .ok()?;
+        Some(String::from_utf8_lossy(&finished.stdout).into_owned())
+    })
+}
+
+/// The key of the interface itself has only addresses, so the network service gives the
+/// `NetworkSignature`.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn mac_router(interface: &str, scutil: impl Fn(&str) -> Option<String>) -> Option<String> {
     // Not UI text: a command of scutil.
-    let command = format!("show State:/Network/Interface/{interface}/IPv4\n");
-    let finished = ryn_api::child::run(
-        &mut std::process::Command::new("/usr/sbin/scutil"),
-        Some(command.as_bytes()),
-        std::time::Duration::from_secs(2),
-    )
-    .ok()?;
-    scutil_signature(&String::from_utf8_lossy(&finished.stdout))
+    let services = scutil("list State:/Network/Service/[^/]+/IPv4\n")?;
+    let show: String = services
+        .lines()
+        .filter_map(|line| line.split_once("] = "))
+        // Not UI text: a command of scutil.
+        .map(|(_, key)| format!("show {}\n", key.trim()))
+        .collect();
+    if show.is_empty() {
+        return None;
+    }
+    // Only the end of a whole dictionary is a brace without an indent.
+    scutil(&show)?
+        .split("\n}")
+        .filter(|service| scutil_value(service, "InterfaceName") == Some(interface))
+        .find_map(|service| scutil_value(service, "NetworkSignature").map(str::to_owned))
 }
 
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) fn scutil_signature(output: &str) -> Option<String> {
+fn scutil_value<'a>(output: &'a str, key: &str) -> Option<&'a str> {
     output.lines().find_map(|line| {
-        let (key, value) = line.split_once(" : ")?;
+        let (name, value) = line.split_once(" : ")?;
         let value = value.trim();
-        (key.trim() == "NetworkSignature" && !value.is_empty()).then(|| value.to_owned())
+        (name.trim() == key && !value.is_empty()).then_some(value)
     })
 }
 

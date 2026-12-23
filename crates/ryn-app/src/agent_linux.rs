@@ -181,7 +181,7 @@ fn perform(action: MenuAction) {
             }
             refresh();
             let (title, body) = super::hidden_notification();
-            notify(title, body);
+            notify_text("hidden", title, body);
             super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
@@ -366,14 +366,18 @@ fn live_dot_png() -> Vec<u8> {
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
 
-fn request_actions() -> [&'static str; 6] {
+/// Deny and Allow carry the `key` of the request: a replaced notification has the same ID as the
+/// new one.
+fn request_actions(key: &str) -> [String; 6] {
     [
-        "default",
-        ryn_text::text!("agent-open-app"),
-        "deny",
-        ryn_text::text!("agent-deny"),
-        "allow",
-        ryn_text::text!("agent-allow"),
+        "default".to_owned(),
+        ryn_text::text!("agent-open-app").to_owned(),
+        // Not UI text: an action.
+        format!("deny:{key}"),
+        ryn_text::text!("agent-deny").to_owned(),
+        // Not UI text: an action.
+        format!("allow:{key}"),
+        ryn_text::text!("agent-allow").to_owned(),
     ]
 }
 
@@ -401,11 +405,15 @@ impl Mailbox for Sender<Content> {
     }
 }
 
-fn answer_of_action(action: &str) -> Option<Answer> {
-    (action != "__closed").then(|| super::answer_of(action))
+fn answer_of_action(action: &str) -> Option<(Answer, Option<&str>)> {
+    let (name, key) = match action.split_once(':') {
+        Some((name, key)) => (name, Some(key)),
+        None => (action, None),
+    };
+    (action != "__closed").then(|| (super::answer_of(name), key))
 }
 
-fn notify(title: &str, body: &str) {
+pub fn notify_text(_id: &str, title: &str, body: &str) {
     let (title, body) = (title.to_owned(), body.to_owned());
     std::thread::spawn(move || {
         let shown = notify_rust::Notification::new()
@@ -450,7 +458,10 @@ pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body:
 }
 
 fn wait(slot: &str, generation: u64, content: Content, mail: Receiver<Content>) {
-    let result = zbus::block_on(serve(slot, generation, content, &mail));
+    let result = zbus::block_on(async {
+        let bus = RequestBus::open().await?;
+        serve(slot, generation, content, &mail, bus, super::answer_shown).await
+    });
     if let Err(error) = result {
         eprintln!("The notification of a request failed ({error})");
         WAITERS
@@ -462,8 +473,14 @@ fn wait(slot: &str, generation: u64, content: Content, mail: Receiver<Content>) 
 
 enum Event {
     Mail(Content),
-    Action(String),
+    Action { action: String, replaced: bool },
     Closed,
+}
+
+#[derive(Clone, Copy)]
+struct Shown {
+    id: u32,
+    since: zbus::message::Sequence,
 }
 
 async fn serve(
@@ -471,11 +488,11 @@ async fn serve(
     generation: u64,
     mut content: Content,
     mail: &Receiver<Content>,
+    mut bus: RequestBus,
+    answer_shown: impl Fn(RequestKind, &str, Option<&str>, Answer),
 ) -> zbus::Result<()> {
-    let mut bus = RequestBus::open().await?;
-    let mut id = 0;
+    let mut shown = bus.notify(0, &content).await?;
     loop {
-        id = bus.notify(id, &content).await?;
         let event = futures_lite::future::or(
             async {
                 match mail.recv().await {
@@ -484,32 +501,37 @@ async fn serve(
                     Err(_) => Err(zbus::Error::Failure("the waiter left its slot".into())),
                 }
             },
-            bus.event_of(id),
+            bus.event_of(shown),
         )
         .await?;
         match event {
             Event::Mail(newer) => {
                 content = newest(newer, mail);
+                shown = bus.notify(shown.id, &content).await?;
                 continue;
             }
-            Event::Action(action) => {
-                if let Some(answer) = answer_of_action(&action) {
-                    // The answer runs `notify_requests`, which can post into this mailbox.
-                    super::answer_shown(content.kind, &content.id, Some(&content.key), answer);
+            Event::Action { action, replaced } => {
+                if let Some((answer, key)) = answer_of_action(&action) {
+                    answer_shown(content.kind, &content.id, key, answer);
+                }
+                if replaced {
+                    continue;
                 }
             }
             Event::Closed => {}
         }
-        // Under the lock, no mail comes between the check and the end.
-        let mut waiters = WAITERS.lock();
-        if waiters.get_or_insert_default().may_end(slot, generation) {
+        if WAITERS
+            .lock()
+            .get_or_insert_default()
+            .may_end(slot, generation)
+        {
             return Ok(());
         }
         let Ok(newer) = mail.try_recv() else {
             return Ok(());
         };
         content = newest(newer, mail);
-        id = 0;
+        shown = bus.notify(0, &content).await?;
     }
 }
 
@@ -545,8 +567,7 @@ impl RequestBus {
         })
     }
 
-    /// If `id` is 0, the service makes a new notification.
-    async fn notify(&self, id: u32, content: &Content) -> zbus::Result<u32> {
+    async fn notify(&self, id: u32, content: &Content) -> zbus::Result<Shown> {
         let mut hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", APP_ID.into());
         let reply = self
@@ -563,34 +584,41 @@ impl RequestBus {
                     APP_ID,
                     content.title.as_str(),
                     ryn_parse::escape::text(&content.body).as_str(),
-                    &request_actions()[..],
+                    &request_actions(&content.key)[..],
                     hints,
                     -1i32,
                 ),
             )
             .await?;
-        reply.body().deserialize::<u32>()
+        Ok(Shown {
+            id: reply.body().deserialize()?,
+            since: reply.recv_position(),
+        })
     }
 
-    async fn event_of(&mut self, id: u32) -> zbus::Result<Event> {
+    /// A signal from before the reply is of the notification that `shown` replaced: the close of
+    /// that one is no event.
+    async fn event_of(&mut self, shown: Shown) -> zbus::Result<Event> {
         use futures_lite::StreamExt;
         while let Some(message) = self.signals.next().await {
             let Ok(message) = message else { continue };
+            let replaced = message.recv_position() < shown.since;
             let header = message.header();
             if header.message_type() != zbus::message::Type::Signal {
                 continue;
             }
             match header.member().map(|member| member.as_str()) {
                 Some("ActionInvoked") => {
-                    if let Ok((shown, action)) = message.body().deserialize::<(u32, String)>()
-                        && shown == id
+                    if let Ok((id, action)) = message.body().deserialize::<(u32, String)>()
+                        && id == shown.id
                     {
-                        return Ok(Event::Action(action));
+                        return Ok(Event::Action { action, replaced });
                     }
                 }
                 Some("NotificationClosed") => {
-                    if let Ok((shown, _reason)) = message.body().deserialize::<(u32, u32)>()
-                        && shown == id
+                    if let Ok((id, _reason)) = message.body().deserialize::<(u32, u32)>()
+                        && id == shown.id
+                        && !replaced
                     {
                         return Ok(Event::Closed);
                     }

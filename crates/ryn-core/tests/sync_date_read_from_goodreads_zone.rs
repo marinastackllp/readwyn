@@ -63,7 +63,7 @@ fn the_date_read_of_goodreads_keeps_its_day_west_of_goodreads() {
     http.on(
         Method::Post,
         &format!("{GR}/review.xml"),
-        Response::new(201, "<review/>"),
+        Response::new(201, "<review><id>901</id></review>"),
     );
     env.core.begin_connect("goodreads").unwrap();
     env.core.finish_connect("goodreads").unwrap();

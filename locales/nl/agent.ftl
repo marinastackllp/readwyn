@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] Het symbool in het systeemvak is verborgen
 }
 agent-hidden-body = Open Instellingen › Andere apparaten om het symbool weer te tonen.
+agent-not-off-title = De { -brand-name }-server is niet uitgeschakeld
+agent-not-off-body = De server deelt je bibliotheken nog steeds. { $reason }
 agent-allow = Sta toe
 agent-deny = Weiger
 agent-app-name = { -brand-name }

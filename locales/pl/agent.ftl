@@ -15,6 +15,8 @@ agent-hidden-title = { $system ->
    *[other] Ikona w zasobniku systemowym jest ukryta
 }
 agent-hidden-body = Aby znów ją pokazać, otwórz Ustawienia › Inne urządzenia.
+agent-not-off-title = Serwer { -brand-name } nie został wyłączony
+agent-not-off-body = Nadal udostępnia Twoje biblioteki. { $reason }
 agent-allow = Zezwól
 agent-deny = Odmów
 agent-app-name = { -brand-name }

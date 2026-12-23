@@ -163,7 +163,7 @@ pub fn page_starts(lengths: &[u32], counted: &HashMap<u32, CountedChapter>) -> P
 }
 
 pub fn session_page_starts(library: &LibraryId, book: BookId) -> Option<PageStarts> {
-    let (lengths, counted) = remembered::last(&library.0, book.0)?;
+    let (lengths, counted) = remembered::last_normal(&library.0, book.0)?;
     let starts = page_starts(&lengths, &counted);
     starts
         .chapters

@@ -102,18 +102,42 @@ pub(crate) fn computer_deny(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 
 fn paired(ctx: &Ctx<'_>, wanted: &str) -> CliResult<PairedMac> {
     let macs = ctx.api()?.connected_macs()?.macs;
-    macs.iter()
-        .find(|m| m.id == wanted)
-        .or_else(|| {
-            macs.iter()
-                .find(|m| m.name.to_lowercase() == wanted.trim().to_lowercase())
-        })
-        .cloned()
-        .ok_or_else(|| {
-            CliError::not_found(format!(
-                "no paired computer {wanted}. `{PROGRAM} computers` lists them."
-            ))
-        })
+    if let Some(found) = macs.iter().find(|m| m.id == wanted) {
+        return Ok(found.clone());
+    }
+    let name = wanted.trim().to_lowercase();
+    let named: Vec<&PairedMac> = macs
+        .iter()
+        .filter(|m| m.name.to_lowercase() == name)
+        .collect();
+    match named[..] {
+        [] => Err(CliError::not_found(format!(
+            "no paired computer {wanted}. `{PROGRAM} computers` lists them."
+        ))),
+        [found] => Ok(found.clone()),
+        _ => {
+            let list: Vec<String> = named.iter().map(|m| told_apart(m)).collect();
+            Err(CliError::usage(format!(
+                "{} paired computers have the name {wanted}. Give the ID of one: {}",
+                named.len(),
+                list.join(", ")
+            )))
+        }
+    }
+}
+
+fn told_apart(mac: &PairedMac) -> String {
+    let level = json::value(&mac.level);
+    let seen = match mac.last_connected {
+        _ if mac.connected => "connected now".to_owned(),
+        Some(at) => format!("last connected {at}"),
+        None => "never connected".to_owned(),
+    };
+    format!(
+        "{} ({}, {seen})",
+        mac.id,
+        level.as_str().unwrap_or_default()
+    )
 }
 
 pub(crate) fn computer_level(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -184,3 +208,7 @@ pub(crate) fn offline_clear(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         "all_libraries": { "books": storage.books, "bytes": storage.bytes },
     })))
 }
+
+#[cfg(test)]
+#[path = "remote_tests.rs"]
+mod tests;

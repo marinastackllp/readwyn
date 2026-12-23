@@ -66,6 +66,7 @@ fn the_size_of_a_new_cache_counts_the_files_on_disk() {
 fn an_audiobook_folder_has_no_limit() {
     let dir = tempfile::tempdir().expect("dir");
     let book = Folder::new(dir.path().join("book"));
+    fs::create_dir(book.dir()).expect("folder");
     for n in 0..5 {
         book.put(&key(n), &[0u8; 100]).expect("put");
     }

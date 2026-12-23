@@ -91,3 +91,34 @@ fn a_run_whose_folder_went_away_at_its_end_fails() {
         Ok(Outcome::Stopped)
     ));
 }
+
+#[test]
+fn sec_the_id_of_a_deleted_library_names_only_its_own_audiobooks() {
+    let host = ryn_host::TestHost::new();
+    let app = &host.paths.app_support;
+    let dir = audiobook(app);
+    let libraries = app.join("Libraries");
+    fs::create_dir_all(&libraries).unwrap();
+    let listening = Listening::default();
+    for id in ["", ".", "..", "../Libraries", "lib/1", "lib/"] {
+        let id = LibraryId(id.to_owned());
+        listening.remove_audiobooks_of_library(&host, &id).unwrap();
+        assert!(dir.is_dir() && libraries.is_dir(), "{id:?}");
+    }
+    let id = LibraryId("lib".to_owned());
+    listening.remove_audiobooks_of_library(&host, &id).unwrap();
+    assert!(names(&app.join("Audiobooks")).is_empty());
+}
+
+#[test]
+fn the_sweep_removes_the_audiobooks_of_a_library_whose_deletion_stopped() {
+    let app = tempfile::tempdir().unwrap();
+    let kept = audiobook(app.path());
+    let audiobooks = app.path().join("Audiobooks");
+    let stopped = audiobooks.join(".gone.999999999-1.tmp");
+    fs::create_dir_all(stopped.join("1")).unwrap();
+    fs::write(stopped.join("1").join("cb00.opus"), b"OggS").unwrap();
+    sweep_removed(&audiobooks);
+    assert_eq!(names(&audiobooks), ["lib"]);
+    assert_eq!(names(&kept), ["audiobook.json", "cb"]);
+}

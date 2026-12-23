@@ -84,6 +84,8 @@ window-quit-importing-text = { $count ->
     [many] L’importazione si interrompe dopo il libro attuale. I { $count } di libri arrivati restano in “{ $library }”.
    *[other] L’importazione si interrompe dopo il libro attuale. I { $count } libri arrivati restano in “{ $library }”.
 }
+window-quit-imports-title = Vuoi interrompere le importazioni e uscire?
+window-quit-imports-text = Ogni importazione si interrompe dopo il suo libro attuale. I libri arrivati restano nelle loro librerie.
 window-quit-importing-keep = Continua a importare
 window-quit-importing-quit = Interrompi ed esci
 window-quit-stopping-import = Interruzione dell’importazione…

@@ -70,6 +70,8 @@ window-quit-importing-device-title = 要停止從 { $device } 匯入並結束嗎
 window-quit-importing-text = { $count ->
    *[other] 匯入會在目前這本書完成後停止。已匯入的 { $count } 本書會保留在「{ $library }」中。
 }
+window-quit-imports-title = 要停止所有匯入並結束嗎？
+window-quit-imports-text = 每項匯入會在其目前這本書完成後停止。已匯入的書會保留在各自的書庫中。
 window-quit-importing-keep = 繼續匯入
 window-quit-importing-quit = 停止並結束
 window-quit-stopping-import = 正在停止匯入⋯

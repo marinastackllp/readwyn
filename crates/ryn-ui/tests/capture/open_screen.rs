@@ -1041,7 +1041,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 let mut settings = r.model.doc.settings;
                                 let row = match screen {
                                     "reader-text-sepia" => {
-                                        settings.page_theme = PageTheme::Sepia;
+                                        settings.page_theme = Some(PageTheme::Sepia);
                                         None
                                     }
                                     "reader-text-fonts" => {
@@ -1129,7 +1129,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                             "reader-light" | "reader-link-focus" | "reader-web-link"
                             | "reader-footnote-focus" | "reader-footnote-end" => r.set_settings(
                                 ReaderSettings {
-                                    page_theme: PageTheme::Light,
+                                    page_theme: Some(PageTheme::Light),
                                     always_one_page: true,
                                     ..r.model.doc.settings
                                 },
@@ -1149,7 +1149,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                 let (at, _) = reading_place(screen);
                                 r.set_settings(
                                     ReaderSettings {
-                                        page_theme: PageTheme::Light,
+                                        page_theme: Some(PageTheme::Light),
                                         ..r.model.doc.settings
                                     },
                                     cx,
