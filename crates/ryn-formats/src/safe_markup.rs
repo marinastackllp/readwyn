@@ -571,6 +571,12 @@ fn holds_urls(name: &str) -> bool {
     matches!(name, "url" | "image") || name.ends_with("image-set") || name.ends_with("cross-fade")
 }
 
+/// Whether the CSS function `name` (in lowercase) gives a value that stands in another place.
+/// The value can be the string of a URL.
+fn takes_a_value(name: &str) -> bool {
+    matches!(name, "var" | "attr" | "inherit") || name.starts_with("--")
+}
+
 /// The outermost open function of [`holds_urls`], while [`clean_css_in`] reads it.
 struct UrlFunction {
     start: usize,
@@ -615,6 +621,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
             CssToken::Function(name) => {
                 if let Some(function) = &mut open {
                     function.depth += 1;
+                    function.unsafe_url |= takes_a_value(&name);
                 } else if holds_urls(&name) {
                     open = Some(UrlFunction {
                         start,
@@ -663,9 +670,10 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
 
 /// A style sheet of the book file `path` without its unsafe URLs: each `url(...)`,
 /// `image(...)`, `image-set(...)`, or `cross-fade(...)` with a URL that [`safe_url`]
-/// does not allow as a resource goes, and so does the string of an `@import`. The
-/// declaration or the rule that held it then no longer parses, so the reading system
-/// skips it. A sheet with only safe URLs stays as it is.
+/// does not allow as a resource, or with a value from another place (`var(...)`), goes,
+/// and so does the string of an `@import`. The declaration or the rule that held it then
+/// no longer parses, so the reading system skips it. A sheet with only safe URLs stays as
+/// it is.
 pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
 }
