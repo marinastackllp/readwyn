@@ -2,19 +2,15 @@
 mod support;
 
 use ryn_api::calls::*;
-use ryn_api::{HighlightColor, NewHighlight};
+use ryn_api::{BookId, HighlightColor, LibraryId, NewHighlight};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-#[test]
-fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
-    let env = Env::new();
+fn highlight_the_word(env: &Env, sentence: &str) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Home").unwrap().id;
 
     let mut spec = BookSpec::new("The Day", "Ada Writer");
-    spec.chapters = vec![vec![
-        "It was a won\u{AD}der\u{AD}ful day by the sea, and we stayed until dark.".to_owned(),
-    ]];
+    spec.chapters = vec![vec![sentence.to_owned()]];
     let path = env.file("day.epub", &books::epub(&spec));
     let report = env.core.add_books(&lib, &[path]).unwrap();
     assert!(report.review.is_empty(), "{report:?}");
@@ -60,6 +56,16 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
         "Find in the book finds the word"
     );
     env.core.close_reader(&lib, book).unwrap();
+    (lib, book)
+}
+
+#[test]
+fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
+    let env = Env::new();
+    let (lib, book) = highlight_the_word(
+        &env,
+        "It was a won\u{AD}der\u{AD}ful day by the sea, and we stayed until dark.",
+    );
 
     let hits = env.core.search_highlights(&lib, "wonderful").unwrap();
     assert!(
@@ -68,4 +74,16 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
         "\"Search highlights and notes\" does not find the highlight \"wonderful\": the \
          highlight holds the soft hyphens of the page text"
     );
+}
+
+#[test]
+fn a_query_with_soft_hyphens_finds_a_highlight_of_exactly_its_word() {
+    let env = Env::new();
+    let (lib, book) = highlight_the_word(&env, "It was a wonderful day by the sea.");
+    let hits = env
+        .core
+        .search_highlights(&lib, "won\u{AD}der\u{AD}ful")
+        .unwrap();
+    let books: Vec<BookId> = hits.iter().map(|h| h.book).collect();
+    assert_eq!(books, [book]);
 }

@@ -17,7 +17,7 @@ impl dyn ReadingHost + '_ {
             return Ok(Vec::new());
         }
         check_query(query)?;
-        let query_chars = query.chars().count();
+        let query_chars = ryn_search::query_chars(query).len();
         let holds = |text: &str| text.chars().count() >= query_chars && matches_query(text, query);
         self.with_store(library, |store| {
             let mut found: BTreeMap<BookId, HashSet<String>> = BTreeMap::new();
