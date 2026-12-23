@@ -66,6 +66,10 @@ const MAX_TEXT: usize = (u16::MAX as usize - 5) * RECORD_SIZE;
 /// 23,000.
 const MAX_STYLE_RULES: usize = 1_000_000;
 
+/// The most open elements of one document: each takes an entry of the stack of the writer.
+/// The largest document of `corpus/` has about 76,000 elements, open and closed.
+const MAX_OPEN_ELEMENTS: usize = 200_000;
+
 const MOBI_HEADER_LENGTH: usize = 0xE8;
 
 const FILEPOS_PLACEHOLDER: &str = "0000000000";
@@ -1068,6 +1072,8 @@ impl<'p> Writer<'p> {
         Ok(styles)
     }
 
+    /// Writes the content of one spine document.
+    /// Fails when the text grows past [`MAX_TEXT`], or past [`MAX_OPEN_ELEMENTS`].
     fn document(&mut self, index: usize, path: &str, html: &str) -> Result<(), ConvertError> {
         let styles = self.styles(path, html)?;
         let mut stack: Vec<Open> = Vec::new();
@@ -1087,6 +1093,9 @@ impl<'p> Writer<'p> {
                 } => {
                     let name = local_name(name);
                     let void = self_closing || VOID.contains(&name.as_str());
+                    if !void && stack.len() >= MAX_OPEN_ELEMENTS {
+                        return Err(too_long());
+                    }
                     let skips = matches!(name.as_str(), "head" | "title")
                         || element_action(&name, attrs.iter().map(|(n, v)| (*n, v.as_str())))
                             == Action::Remove;
@@ -1127,13 +1136,17 @@ impl<'p> Writer<'p> {
                 }
                 Token::End { name } => {
                     let name = local_name(name);
-                    if open.get(&name).is_none_or(|&count| count == 0) {
+                    if !open.contains_key(&name) {
                         continue;
                     }
                     if let Some(at) = stack.iter().rposition(|o| o.name == name) {
                         for element in stack.drain(at..).rev() {
-                            if let Some(count) = open.get_mut(&element.name) {
+                            let left = open.get_mut(&element.name).map(|count| {
                                 *count -= 1;
+                                *count
+                            });
+                            if left == Some(0) {
+                                open.remove(&element.name);
                             }
                             if element.skips {
                                 skip -= 1;
