@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use ryn_api::calls::*;
+use ryn_api::fault::Fault;
 use ryn_api::{
     BookEdit, BookId, ErrorKind, LibraryId, SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH, SpineKind,
     SpineOrigin, SpineSource,
@@ -362,6 +363,46 @@ fn a_merge_keeps_the_spine_of_a_merged_book() {
         )
         .unwrap();
     assert_eq!(env.core.book(&lib, kept).unwrap().spine, Some(before));
+}
+
+/// A library with one book whose file has a spine image, and the data folder of the library.
+fn library_with_a_spine_in_the_book_file(env: &Env) -> (LibraryId, BookId, PathBuf) {
+    let mut spec = books::BookSpec::new("Middlemarch", "George Eliot");
+    spec.images = vec![("spine.png".into(), png(60, 480, [30, 60, 90]))];
+    let file = write_book(env, "middlemarch.epub", &spec);
+    let (lib, ids) = library_with(env, &[file]);
+    let folder = env.core.libraries().unwrap()[0].data_folder.clone();
+    (lib, ids[0], folder)
+}
+
+#[test]
+fn a_book_file_that_was_away_still_offers_its_spine_when_it_is_back() {
+    let env = Env::new();
+    let (lib, book, folder) = library_with_a_spine_in_the_book_file(&env);
+    let offered = || env.core.book(&lib, book).unwrap().file_spine;
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    assert!(!offered());
+    std::fs::rename(&away, &folder).unwrap();
+    assert!(offered());
+}
+
+#[test]
+fn a_book_file_that_does_not_read_gives_the_fault_and_not_a_missing_spine() {
+    let env = Env::new();
+    let (lib, book, folder) = library_with_a_spine_in_the_book_file(&env);
+    let spine = || env.core.spine_image(&lib, book, &SpineSource::BookFile);
+    assert_eq!(spine().unwrap().origin, SpineOrigin::BookFile);
+
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    assert_eq!(spine().unwrap_err().message, Fault::FolderGone.message());
+    std::fs::rename(&away, &folder).unwrap();
+
+    for file in env.core.book(&lib, book).unwrap().files {
+        std::fs::remove_file(file.path).unwrap();
+    }
+    assert_eq!(spine().unwrap_err().message, Fault::FileGone.message());
 }
 
 #[test]

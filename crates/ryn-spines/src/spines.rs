@@ -1,6 +1,6 @@
 use ryn_text::text;
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -11,6 +11,7 @@ use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Format, Library3dSpine, LibraryId, Rgb,
     SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH, SpineKind, SpineOrigin, SpinePreview,
 };
+use ryn_formats::FormatError;
 use ryn_store::{BlobRef, BlobStore, Event};
 
 use crate::{MAX_THREADS, SpinesHost, blobs, config, covers, store_error, with_store};
@@ -25,25 +26,51 @@ const INK_KEY: &str = "readwyn-ink";
 const PANEL_KEY: &str = "readwyn-panel";
 
 pub fn book_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
-    let found = std::panic::catch_unwind(|| ryn_formats::read_spine(path, format))
-        .ok()?
-        .ok()??;
-    let mut preview = checked_spine(&found.bytes).ok()?;
-    preview.origin = SpineOrigin::BookFile;
-    Some(preview)
+    read_file_spine(path, format).ok().flatten()
+}
+
+/// [`book_file_spine`], with an error if the system could not read the file.
+fn read_file_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
+    let found = match std::panic::catch_unwind(|| ryn_formats::read_spine(path, format)) {
+        Ok(Ok(found)) => found,
+        // An I/O error without a code of the system is a damaged archive.
+        Ok(Err(FormatError::Io(e))) if e.raw_os_error().is_some() => return Err(e),
+        Ok(Err(_)) | Err(_) => None,
+    };
+    Ok(found
+        .and_then(|found| checked_spine(&found.bytes).ok())
+        .map(|preview| SpinePreview {
+            origin: SpineOrigin::BookFile,
+            ..preview
+        }))
 }
 
 pub fn blob_file_spine(path: &Path, format: Format) -> Option<SpinePreview> {
-    blobs::check(path).ok()?;
-    book_file_spine(path, format)
+    read_blob_spine(path, format).ok().flatten()
 }
 
+/// [`blob_file_spine`], with an error if the system could not read the blob.
+fn read_blob_spine(path: &Path, format: Format) -> io::Result<Option<SpinePreview>> {
+    match blobs::check(path) {
+        Ok(()) => read_file_spine(path, format),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The spine image of the first file of `detail` that has one. If no file gives one and a
+/// file did not read, the error is the fault of that read.
 pub fn spine_of_files(detail: &BookDetail) -> ApiResult<SpinePreview> {
-    detail
-        .files
-        .iter()
-        .find_map(|file| blob_file_spine(&file.path, file.format))
-        .ok_or_else(|| ApiError::not_found(text!("core-spine-none")))
+    let mut fault = None;
+    for file in &detail.files {
+        match read_blob_spine(&file.path, file.format) {
+            Ok(Some(spine)) => return Ok(spine),
+            Ok(None) => {}
+            Err(e) => {
+                fault.get_or_insert_with(|| config::io_error(&file.path, e));
+            }
+        }
+    }
+    Err(fault.unwrap_or_else(|| ApiError::not_found(text!("core-spine-none"))))
 }
 
 pub fn checked_spine(bytes: &[u8]) -> ApiResult<SpinePreview> {
@@ -126,6 +153,8 @@ pub fn edit_events(
     Ok(())
 }
 
+/// Whether the book file of `detail` has a spine image. The answer of each file that reads
+/// is kept by its content hash, so a book screen reads each file once.
 pub fn file_has_spine(host: &dyn SpinesHost, detail: &BookDetail) -> bool {
     detail.files.iter().any(|file| {
         if !matches!(file.format, Format::Epub | Format::Oeb) {
@@ -139,7 +168,10 @@ pub fn file_has_spine(host: &dyn SpinesHost, detail: &BookDetail) -> bool {
         {
             return *known;
         }
-        let found = blob_file_spine(&file.path, file.format).is_some();
+        let Ok(found) = read_blob_spine(&file.path, file.format) else {
+            return false;
+        };
+        let found = found.is_some();
         host.spines_fields()
             .file_spines
             .lock()
