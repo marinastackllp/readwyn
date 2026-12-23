@@ -904,6 +904,40 @@ fn the_dutch_ssch_of_today_stays() {
 }
 
 #[test]
+fn a_dutch_compound_of_s_and_sch_keeps_its_sch() {
+    for text in [
+        "de basisschool, een huisschilder, het oorlogsschip",
+        "glasscherven, de rijksschool, een busschema",
+        "een lesschrift, het bosschage, de wetsschending, een visschotel",
+        "de ijsschep, oorlogsschepen, een misschot, de cactusschaal",
+        "flesscherven, een visschep, een visschelp, de asschep",
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), text);
+    }
+    assert_eq!(
+        book_text(
+            "tusschenkomst, tusschendek, de visschers, visscherij en visschersboot",
+            "nl-NL"
+        ),
+        "tussenkomst, tussendek, de vissers, visserij en vissersboot"
+    );
+    assert_eq!(
+        book_text(
+            "wasschende, afwassching, wascht, flesschenrek, onuitwisschelijk, Asschepoester",
+            "nl-NL"
+        ),
+        "wassende, afwassing, wast, flessenrek, onuitwisselijk, Assepoester"
+    );
+    assert_eq!(
+        book_text(
+            "flesschehals, flesschenkelder, musschennest, visschertjes, visscherlui, visscherman, visschendooder",
+            "nl-NL"
+        ),
+        "flessehals, flessenkelder, mussennest, vissertjes, visserlui, visserman, vissendooder"
+    );
+}
+
+#[test]
 fn russian_bold_marks_a_lone_hard_sign_and_a_century() {
     assert_eq!(
         book_text(

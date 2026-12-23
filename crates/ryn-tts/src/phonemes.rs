@@ -1330,10 +1330,7 @@ fn dutch_sch(text: &str) -> String {
                 .take_while(|c| c.is_alphabetic())
                 .collect::<String>()
                 .to_lowercase();
-            // "ssch" is old in any place, but not in "mis-schien" and "bis-schop".
-            let old = (matches!(chars[i - 1], 's' | 'S')
-                && !rest.starts_with("ien")
-                && !rest.starts_with("op"))
+            let old = old_ssch(&chars[..i], &rest)
                 || rest.is_empty()
                 || matches!(rest.as_str(), "e" | "en" | "er" | "es" | "ers" | "ere")
                 || rest
@@ -1350,6 +1347,38 @@ fn dutch_sch(text: &str) -> String {
         i += 1;
     }
     out
+}
+
+fn old_ssch(before: &[char], rest: &str) -> bool {
+    let start = before
+        .iter()
+        .rposition(|c| !c.is_alphabetic())
+        .map_or(0, |i| i + 1);
+    let before: String = before[start..].iter().collect::<String>().to_lowercase();
+    if !before.ends_with('s') {
+        return false;
+    }
+    // Not UI text: the words of today "schedel", "schelp", "schep", "scherf", "scherm", "scherp",
+    // "scherven", and "scheur" without "sch".
+    const TODAY: &[&str] = &["edel", "elp", "ep", "erf", "erm", "erp", "erv", "eur"];
+    let today = TODAY.iter().any(|word| rest.starts_with(word))
+        && !rest.starts_with("erman")
+        && !rest.starts_with("epo");
+    let stem = before == "as"
+        || ["fles", "mus", "vis"]
+            .iter()
+            .any(|stem| before.ends_with(stem));
+    // Not UI text: the parts of old Dutch words around "sch". "schend", "schenk", "schennis", and
+    // "schenen" are words of today.
+    (before.ends_with("tus") && rest.starts_with("en"))
+        || (stem && rest.starts_with('e') && !today)
+        || matches!(rest, "end" | "ende" | "enden")
+        || ["elijk", "erij", "ers", "ing"]
+            .iter()
+            .any(|ending| rest.starts_with(ending))
+        || rest
+            .strip_prefix("en")
+            .is_some_and(|next| !next.starts_with(['d', 'e', 'k', 'n']))
 }
 
 fn old_isch(chars: &[char], i: usize) -> bool {
