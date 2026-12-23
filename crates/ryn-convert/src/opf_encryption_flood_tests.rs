@@ -1,4 +1,4 @@
-//! `META-INF/encryption.xml` of millions of elements (`docs/security.md`): the check of DRM
+//! `META-INF/encryption.xml` of millions of elements: the check of DRM
 //! streams its tokens, builds no tree, and stops after `MAX_ENCRYPTION_TOKENS` tokens.
 
 use super::*;

@@ -1,7 +1,7 @@
-//! `docs/conversion/pdf.md` section 6: the conversion of a small handmade PDF that has
-//! each feature of the scope: a cover image, headings in a larger size, paragraphs over
-//! two pages, a hyphenated word, a running header and page numbers, italic text, a
-//! superscript, a footnote, an outline, and a link annotation.
+//! The conversion of a small handmade PDF that has each feature of the scope: a cover
+//! image, headings in a larger size, paragraphs over two pages, a hyphenated word, a
+//! running header and page numbers, italic text, a superscript, a footnote, an outline,
+//! and a link annotation.
 
 use std::io::Read;
 
@@ -245,8 +245,8 @@ fn a_pdf_converts_to_a_reflowed_epub3() {
     assert_eq!(convert(&pdf).unwrap().epub, conversion.epub);
 }
 
-/// `docs/conversion/pdf.md` section 6, "Out of scope": a PDF without text, for example
-/// a scan, does not convert. Each page of this PDF draws only an image.
+/// A PDF without text, for example a scan, does not convert. Each page of this PDF draws
+/// only an image.
 #[test]
 fn a_pdf_of_scanned_pages_without_a_text_layer_does_not_convert() {
     let scan = String::from("q 400 0 0 600 0 0 cm /Im Do Q\n");

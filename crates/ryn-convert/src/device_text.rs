@@ -1,7 +1,7 @@
 //! The text of a MOBI book as a Kindle counts it. A classic Kindle (firmware 1 to 4) gives
 //! the positions of its highlights and of the last reading in bytes of the uncompressed
-//! text of the MOBI 6 book (`docs/devices/kindle.md`). This module gives that text and the facts
-//! of the header that a device sync needs, without a conversion.
+//! text of the MOBI 6 book. This module gives that text and the facts of the header that a
+//! device sync needs, without a conversion.
 
 use crate::{ConvertError, mobi, pdb};
 
@@ -9,7 +9,7 @@ use crate::{ConvertError, mobi, pdb};
 /// code keeps several copies and maps of the text (its sections, its page breaks, the
 /// positions of its characters), about 5 bytes for each byte, and each step of a sync
 /// stays under 1 GiB. The largest book of `corpus/` has 2.4 MB of text. A longer text
-/// gives an error, and the book gets no placed highlights (`docs/security.md`).
+/// gives an error, and the book gets no placed highlights.
 pub(crate) const MAX_DEVICE_TEXT: usize = 64 << 20;
 
 /// The text stream and the header facts of a MOBI 6 book (the MOBI 6 part of a combo

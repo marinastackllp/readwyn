@@ -1,6 +1,6 @@
-//! `docs/conversion/ebook.md` section 9: the MOBI 6 writer on the 10 source EPUBs of the
-//! round trips (section 3.3). They hold footnotes, images, tables, poetry, deep tables of
-//! contents, and Tamil text, and two of them are larger than 2 MB.
+//! The MOBI 6 writer on the 10 source EPUBs of the round trips. They hold footnotes,
+//! images, tables, poetry, deep tables of contents, and Tamil text, and two of them are
+//! larger than 2 MB.
 //!
 //! For each source EPUB:
 //!

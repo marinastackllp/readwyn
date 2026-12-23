@@ -1,5 +1,5 @@
-//! `parse_within` stops a document at its limit of tokens that make a node
-//! (`docs/security.md`): the tree keeps the first part of the document.
+//! `parse_within` stops a document at its limit of tokens that make a node:
+//! the tree keeps the first part of the document.
 
 use super::*;
 

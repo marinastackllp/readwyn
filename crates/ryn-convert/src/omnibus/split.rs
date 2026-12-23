@@ -71,7 +71,7 @@ struct Documents<'a> {
     source: &'a Source,
     docs: Vec<(&'a SourceItem, bool, Option<String>, String)>,
     /// The index in `docs` of the first document of each full path, so that a lookup
-    /// does not read every document (`docs/security.md`).
+    /// does not read every document.
     positions: HashMap<String, usize>,
 }
 
@@ -92,7 +92,7 @@ fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
 }
 
 /// The index of the first document of each full path in `items`, so that a lookup does
-/// not read every document (`docs/security.md`).
+/// not read every document.
 fn first_positions<'a>(items: impl IntoIterator<Item = &'a SourceItem>) -> HashMap<String, usize> {
     let mut positions = HashMap::new();
     for (index, item) in items.into_iter().enumerate() {
@@ -142,7 +142,7 @@ impl<'a> Documents<'a> {
 /// that point into it take their places, and it goes before the next one. A book of
 /// 100,000 entries in 2,000 documents held the
 /// parsed text of every document, with the text as the file has it, and took more than
-/// 1 GiB (`docs/security.md`).
+/// 1 GiB.
 pub fn outline(epub: &[u8]) -> Result<Outline, ConvertError> {
     let source = Source::read(epub)?;
     let items = spine_pages(&source);

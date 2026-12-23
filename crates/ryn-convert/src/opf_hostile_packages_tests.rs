@@ -1,4 +1,4 @@
-//! The conversion of hostile OEB packages (`docs/security.md`, "Files from outside"): a
+//! The conversion of hostile OEB packages: a
 //! file of the manifest that does not read, paths that leave the book, twins in case,
 //! escapes that are not UTF-8, documents that are binary, a package written by hand,
 //! names with controls, languages that are no language code, and the limits of the

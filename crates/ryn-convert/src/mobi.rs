@@ -6,7 +6,7 @@
 //! wiki (MOBI, PalmDOC, EXTH, KF8).
 
 // `MAX_TEXT` is the largest text that `Section::text` gives: the limit of every reader
-// of the text of a MOBI or PalmDOC book (`ryn_formats::palm`, `docs/security.md`).
+// of the text of a MOBI or PalmDOC book (`ryn_formats::palm`).
 pub use ryn_formats::palm::{
     COMPRESSION_HUFF, COMPRESSION_NONE, COMPRESSION_PALMDOC, ENCODING_UTF8, Header, MAX_TEXT,
     NO_INDEX,

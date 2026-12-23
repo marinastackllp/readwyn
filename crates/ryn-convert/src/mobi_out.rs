@@ -10,7 +10,7 @@
 //! rules: `head` and `title` hold no text, an end tag closes the innermost open element
 //! of its name and every element inside it, and only the elements of the canonical text's
 //! block list are blocks. The content of a `script` with any prefix, and of the `handler`
-//! of SVG, is code and goes (`ryn_formats::safe_markup`, `docs/security.md`). Each element
+//! of SVG, is code and goes (`ryn_formats::safe_markup`). Each element
 //! becomes an element of the MOBI 6 subset of the same kind (a block stays a block, an
 //! inline element stays inline) or loses its tags; each character of the text stays as it
 //! is. The writer loses, adds, and changes no character: it does not change the case of
@@ -104,7 +104,7 @@ const LONGEST_SIDE: u32 = 1600;
 /// The longest uncompressed text of a MOBI 6 book: the record list of a Palm database
 /// counts at most `u16::MAX` records, and a book needs 5 records besides its text
 /// records (record 0, the padding, FLIS, FCIS, and the end). The writer stops when the
-/// text grows past it, before the text takes more memory (`docs/security.md`).
+/// text grows past it, before the text takes more memory.
 const MAX_TEXT: usize = (u16::MAX as usize - 5) * RECORD_SIZE;
 
 /// The most CSS rules that the writer reads in one book: the rules of each distinct list
@@ -114,7 +114,7 @@ const MAX_TEXT: usize = (u16::MAX as usize - 5) * RECORD_SIZE;
 /// Grass, 380 documents) uses about 23,000, and no document there uses more than 400;
 /// the limit is more than 40 times that. The writer stops reading rules as soon as the
 /// count passes the limit and refuses the book, so that a crafted book cannot make the
-/// conversion run for hours or take gigabytes of memory (`docs/security.md`).
+/// conversion run for hours or take gigabytes of memory.
 const MAX_STYLE_RULES: usize = 1_000_000;
 
 const MOBI_HEADER_LENGTH: usize = 0xE8;
@@ -262,7 +262,7 @@ enum Target {
 impl Package {
     fn read(bytes: &[u8]) -> Result<Package, ConvertError> {
         // Only the files that the book names: an entry that the manifest does not list
-        // is not decompressed (`docs/security.md`).
+        // is not decompressed.
         let files = read_listed(bytes)?;
         check_drm(&files)?;
         let opf_path =
@@ -1471,7 +1471,7 @@ impl<'p> Writer<'p> {
 /// `None` for a file that does not decode, for example an SVG image, for an image that
 /// takes more than `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes, and for an
 /// image whose bytes are another format than the extension of its entry `name` gives
-/// (`ryn_formats::raster::name_fits`, `docs/security.md`). A PNG decodes without its
+/// (`ryn_formats::raster::name_fits`). A PNG decodes without its
 /// colour profile and its text chunks, and a JPEG at a scale (`ryn_formats::raster`).
 fn prepare_image(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     if ryn_formats::image_too_large(bytes) || !ryn_formats::raster::name_fits(name, bytes) {

@@ -106,8 +106,8 @@ pub struct Conversion {
 
 pub fn classify(bytes: &[u8]) -> Result<SourceKind, ConvertError> {
     // A ZIP file with a package file is an EPUB or OEB package, also when the name of its
-    // first entry puts `BOOKMOBI` at offset 60, where a Palm database has its type
-    // (docs/security.md). A Palm book whose header holds a ZIP header is no such package.
+    // first entry puts `BOOKMOBI` at offset 60, where a Palm database has its type.
+    // A Palm book whose header holds a ZIP header is no such package.
     if bytes.starts_with(b"PK\x03\x04")
         && let Some((kind, version)) = opf::classify(bytes)
     {
@@ -126,7 +126,7 @@ pub fn classify(bytes: &[u8]) -> Result<SourceKind, ConvertError> {
         let section = mobi::Section::new(&pdb, 0, pdb.record_count())?;
         // The file-version field alone does not make a KF8 book: a KF8 book has a skeleton
         // index. A header that claims version 8 or more without one is read by what it
-        // holds, a Mobipocket book of the newest version, 6 (docs/security.md).
+        // holds, a Mobipocket book of the newest version, 6.
         return Ok(match section.header.mobi.as_ref() {
             None => SourceKind::PalmDoc,
             Some(_) if pdb.boundary().is_some() => SourceKind::Combo,
@@ -313,7 +313,7 @@ fn convert_here(bytes: &[u8]) -> Result<Conversion, ConvertError> {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call (`docs/fuzzing.md`, "Fuzzing"). Not an API.
+/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::css::clean as css_clean;

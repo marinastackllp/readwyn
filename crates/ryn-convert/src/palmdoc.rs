@@ -29,7 +29,7 @@ pub struct Bookmark {
 /// The bookmarks of the book, in the order of their records. A bookmark with the name
 /// and the offset of an earlier one is left out: a crafted book can repeat one bookmark
 /// in each of 65,000 records, and each one would become an anchor and an entry of the
-/// table of contents at the same place (`docs/security.md`). At most
+/// table of contents at the same place. At most
 /// [`MAX_TOC_ENTRIES`] bookmarks.
 pub fn bookmarks(section: &Section) -> Vec<Bookmark> {
     let mut out = Vec::new();
@@ -104,7 +104,7 @@ fn paragraph_starts(chars: &[char]) -> Vec<usize> {
 /// it that is not whitespace, or 0. The characters from `b` to a start `s` (with
 /// `b <= s`) are all whitespace if and only if `b` is at or after this end. The result
 /// has one entry for each start, not for each character, so that a long text costs no
-/// extra memory for each character (`docs/security.md`).
+/// extra memory for each character.
 fn text_ends_before(chars: &[char], starts: &[usize]) -> Vec<usize> {
     let mut ends = Vec::with_capacity(starts.len());
     let mut end = 0;

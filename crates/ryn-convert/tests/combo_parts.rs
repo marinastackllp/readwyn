@@ -1,6 +1,6 @@
-//! `docs/conversion/ebook.md` section 3.2: the MOBI 6 part (row 15) and the KF8 part
-//! (row 16) of each combo file of row 9. The split tool cuts each combo file at its
-//! `BOUNDARY` record and converts nothing; each part then gets the checks of section 4.1.
+//! The MOBI 6 part and the KF8 part of each combo file of the corpus (row 9 of
+//! `corpus/manifest.json`). The split tool cuts each combo file at its `BOUNDARY` record
+//! and converts nothing; each part then gets the checks of [`check_run`].
 
 mod support;
 

@@ -1,5 +1,5 @@
 //! The MOBI writer decodes no image that takes more than
-//! `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes (`docs/security.md`).
+//! `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes.
 
 use super::*;
 

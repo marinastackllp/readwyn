@@ -125,14 +125,13 @@ impl XmlElement {
 /// becomes a child of the deepest open element, as in
 /// `ryn_formats::markup::parse_document`. Real package, NCX, and container files nest
 /// fewer than 20 levels. The limit keeps the recursive drop and clone of a tree within
-/// any thread stack, and it bounds the search of an end tag (docs/security.md).
+/// any thread stack, and it bounds the search of an end tag.
 const MAX_DEPTH: usize = 256;
 
 /// The most nodes (elements and texts) that [`parse`] keeps; the parse stops there, and
 /// gives the tree of the part before. A node takes about 150 bytes with its strings, so a
 /// navigation document of a million entries (3 million nodes) took more than 1 GiB. A
-/// package file of a book of 80,000 chapters has about 240,000 nodes
-/// (`docs/security.md`).
+/// package file of a book of 80,000 chapters has about 240,000 nodes.
 pub(crate) const MAX_NODES: usize = 1_000_000;
 
 /// Parses XML. The root is an element named `#document`. The tree keeps at most

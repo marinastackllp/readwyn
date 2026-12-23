@@ -1,5 +1,4 @@
-//! `docs/conversion/ebook.md` section 4.2: a corrupt file gives the defined
-//! fallback, and the converter does not crash.
+//! A corrupt file gives the defined fallback, and the converter does not crash.
 //!
 //! The fallback: the conversion returns an error, and import keeps the original file
 //! without a converted EPUB 3 (`crates/ryn-core/tests/checks/conversion.rs`). For a combo file

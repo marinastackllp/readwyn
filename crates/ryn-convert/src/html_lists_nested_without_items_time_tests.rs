@@ -1,6 +1,5 @@
 //! The cleaner fixes each node once: the run that a new wrapper (`li`, `dd`, `td`, `tr`)
-//! takes is already fixed, so a list nested directly in a list cleans in linear time
-//! (`docs/security.md`).
+//! takes is already fixed, so a list nested directly in a list cleans in linear time.
 
 use super::*;
 

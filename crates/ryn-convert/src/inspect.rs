@@ -364,7 +364,7 @@ struct Archive {
 impl Archive {
     fn read(&mut self, name: &str) -> Option<Vec<u8>> {
         let mut file = self.zip.by_name(name).ok()?;
-        // A symbolic link is no file of the book (`docs/security.md`, "Files from outside").
+        // A symbolic link is no file of the book.
         if ryn_formats::is_link_entry(&file) {
             return None;
         }

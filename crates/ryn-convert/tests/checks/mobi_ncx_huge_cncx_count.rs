@@ -1,9 +1,9 @@
-// Regression of the fuzz target `mobi_read_ncx` (`docs/fuzzing.md`, "Fuzzing"): the input
+// Regression of the fuzz target `mobi_read_ncx`: the input
 // `mobi_read_ncx-timeout-04d2eeb4cc01` is a MOBI 6 book of 646 KB. The header record of
 // its NCX index (record 74) gives a count of 4,294,967,295 CNCX records at offset 52.
 // The index reader tried each record of that count, so one read of the NCX took more
 // than 10 s. The time is linear in the count of the header, not super-linear in the file.
-// The reader must stop at the end of the book (`docs/security.md`).
+// The reader must stop at the end of the book.
 
 use std::sync::mpsc;
 use std::thread;

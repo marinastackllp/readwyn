@@ -1,5 +1,5 @@
 //! The labels of the table of contents of a book to split or merge get the clean text
-//! rule (`docs/security.md`, "Clean text").
+//! rule of `ryn_parse::clean`.
 
 use super::*;
 

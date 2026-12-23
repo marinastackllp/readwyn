@@ -1,4 +1,4 @@
-//! `docs/conversion/ebook.md` sections 3.1 and 4.1: the as-is files of the corpus.
+//! The as-is files of the corpus.
 //!
 //! For each row, a test finds the stated number of books (for a best-effort row, the
 //! number found, which `corpus/SEARCH.md` records) and checks every run: the canonical
@@ -29,8 +29,7 @@ const COUNTS: [(u32, usize, &str); 14] = [
     (14, 5, "EPUB 2.0.1"),
 ];
 
-/// A book has at least 100 pages: the word count of `docs/features.md` row 6 gives at
-/// least 25,000 words.
+/// A book has at least 100 pages: [`support::word_count`] gives at least 25,000 words.
 const MIN_WORDS: u64 = 25_000;
 
 fn expected_kind(row: u32, kind: &SourceKind) -> bool {
@@ -165,7 +164,7 @@ fn row_14_epub_2_0_1() {
     as_is_row(14);
 }
 
-/// Section 3.1: the EPUB 2.0 and 2.0.1 files of rows 13 and 14 both say `version="2.0"`,
+/// The EPUB 2.0 and 2.0.1 files of rows 13 and 14 both say `version="2.0"`,
 /// so the manifest records the other evidence of each.
 #[test]
 fn epub_2_versions_record_their_evidence() {
@@ -184,8 +183,7 @@ fn epub_2_versions_record_their_evidence() {
     }
 }
 
-/// Section 3.5: the corpus holds the 71 as-is files and the 10 source EPUBs, each of them
-/// once.
+/// The corpus holds the 71 as-is files and the 10 source EPUBs, each of them once.
 #[test]
 fn the_corpus_holds_each_file_once() {
     let (Some(manifest), Some(sources)) = (support::manifest(), support::source_epubs()) else {

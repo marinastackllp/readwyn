@@ -1,4 +1,4 @@
-//! EPUB merge and split (`docs/conversion/epub-merge-split.md`).
+//! EPUB merge and split.
 //!
 //! [`merge`] joins several EPUB books into one EPUB 3 book: each source book keeps its
 //! files in its own folder, a font or an image with the same bytes is stored once, and

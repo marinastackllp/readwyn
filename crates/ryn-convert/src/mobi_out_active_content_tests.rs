@@ -1,5 +1,4 @@
-//! The MOBI of a Kindle send holds no code of a script as text (`docs/security.md`,
-//! "Files that the app writes from a book").
+//! The MOBI of a Kindle send holds no code of a script as text.
 
 use ryn_fixtures::books::{BookSpec, epub};
 

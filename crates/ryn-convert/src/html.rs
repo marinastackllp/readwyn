@@ -23,7 +23,7 @@
 //! ([`MAX_BARE_PHANTOMS`]). Its content goes to the deepest open element, a block element
 //! leaves a space where it ends (the same canonical text), and its end tag still closes
 //! it. Only the wrapping of that content is lost. The later steps then cannot
-//! recurse without end (docs/security.md).
+//! recurse without end.
 
 use std::collections::{HashMap, HashSet};
 
@@ -268,15 +268,15 @@ struct Open {
 /// limit: a few thousand levels. The passes run on the conversion thread (`STACK` of
 /// `lib.rs`, 512 MiB), and the documents are freed on a thread with the same stack
 /// (`Book::into_package`). A crafted document with a million unclosed tags must not
-/// become a tree of a million levels (docs/security.md).
+/// become a tree of a million levels.
 pub(crate) const MAX_DEPTH: usize = 1024;
 
 /// The most phantoms (elements that start below [`MAX_DEPTH`]) that are open at one time
 /// and take no node of the limit of [`parse_within`]. A bare phantom (one of
 /// [`BARE_PHANTOMS`], without attributes) adds no element to the tree: only its place in
 /// the matching of end tags and its gaps stay. So a chapter of 200,000 nested `div`
-/// elements keeps its text (docs/security.md). An open phantom takes about 50 bytes, so
-/// this many take about 50 MB; after them, each phantom takes a node again.
+/// elements keeps its text. An open phantom takes about 50 bytes, so this many take about
+/// 50 MB; after them, each phantom takes a node again.
 const MAX_BARE_PHANTOMS: usize = 1_000_000;
 
 /// The elements that a bare phantom can be: elements that only hold text, whose empty form
@@ -347,8 +347,8 @@ pub fn parse(html: &str) -> Vec<Node> {
 /// and the contents of `style` and `script`. End tags do not count. The document stops
 /// before the first token over the limit, and the elements that are still open close
 /// there, as at the end of a document: the tree holds the first part of the document,
-/// with its canonical text up to that place (`docs/security.md`). It gives the tree, the
-/// count of the tokens that it read, and whether the limit cut the document.
+/// with its canonical text up to that place. It gives the tree, the count of the tokens
+/// that it read, and whether the limit cut the document.
 pub fn parse_within(html: &str, max_nodes: usize) -> Within {
     let mut nodes = 0usize;
     let mut cut = false;
@@ -953,7 +953,7 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
                     continue;
                 }
                 // The children split once, in one walk of the subtree: an element whose
-                // children give one part stays whole (`docs/security.md`).
+                // children give one part stays whole.
                 let children = std::mem::take(&mut e.children);
                 let mut sub: Vec<Vec<Node>> = vec![Vec::new()];
                 split_into(children, kind, &mut sub);
@@ -2040,8 +2040,8 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
 /// content into a copy of the element, and a formatting element puts a copy inside each
 /// flow child ([`push_inside`]). An element nested in many formatting elements gets a
 /// copy of each of them: 1,000 nested `b` elements around 100,000 paragraphs gave 10^8
-/// elements (`docs/security.md`). After the copies, a split element leaves its children
-/// as they are: its formatting is lost, and its text stays.
+/// elements. After the copies, a split element leaves its children as they are: its
+/// formatting is lost, and its text stays.
 pub(crate) const COPIES_PER_NODE: usize = 2;
 
 /// The copies of the shell of a split inline element that a short document can get
@@ -2246,7 +2246,7 @@ fn wrap_runs(
         let mut w = Element::new(wrapper);
         decorate(&mut w);
         // The nodes of the run are fixed: only the rule of the wrapper applies to them, so
-        // each node is fixed once (`docs/security.md`).
+        // each node is fixed once.
         w.children = fit(std::mem::take(run), model(wrapper), copies);
         out.push(Node::Element(w));
     };

@@ -2,7 +2,7 @@
 //! long lists: many links to footnotes in one file, a long table of contents in one file,
 //! a long manifest with a long table of contents or a long spine, and a manifest that
 //! writes its file names in another case than the archive. Each lookup by an ID or a path
-//! uses a map (`docs/security.md`).
+//! uses a map.
 
 use std::io::Write;
 use std::time::Duration;

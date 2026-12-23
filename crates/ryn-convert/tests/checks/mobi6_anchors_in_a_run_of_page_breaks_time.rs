@@ -1,7 +1,6 @@
 //! The MOBI 6 converter places the anchors of a run of page breaks in linear time: an
-//! offset before the last place shares that place, as in the KF8 converter
-//! (`docs/security.md`). A book with a long run of blank pages and a link to each one
-//! converts in time.
+//! offset before the last place shares that place, as in the KF8 converter.
+//! A book with a long run of blank pages and a link to each one converts in time.
 
 use std::time::Duration;
 

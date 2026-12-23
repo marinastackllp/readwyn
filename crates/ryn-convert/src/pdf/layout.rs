@@ -25,13 +25,12 @@ const SCRIPT_SIZE: f64 = 0.88;
 /// some millions at most. A hostile page can hold hundreds of thousands of spans (the
 /// content stream has no limit on them) and many bands; after this many comparisons
 /// the layout stops each step that compares: the rest of the page keeps its fragments
-/// as they are and gets no more gutters (`docs/security.md`).
+/// as they are and gets no more gutters.
 const MAX_PAIR_CHECKS: usize = 20_000_000;
 /// The most bins of the coverage histogram of the gutter search. A bin is one point
 /// wide on a page up to this wide: ISO 32000 limits a page to 14,400 units (200 in),
 /// so every real page keeps bins of one point. A wider page (the MediaBox is any finite
-/// number) gets wider bins, so the histogram never asks for more memory than this
-/// (`docs/security.md`).
+/// number) gets wider bins, so the histogram never asks for more memory than this.
 const MAX_GUTTER_BINS: usize = 16_384;
 
 /// Adds `cost` comparisons to the count of the page. False if the page is now over

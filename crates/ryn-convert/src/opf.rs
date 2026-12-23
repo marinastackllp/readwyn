@@ -36,38 +36,38 @@ const MAX_ENTRY: u64 = 256 * 1024 * 1024;
 /// The most bytes that the files of a package may take together after inflation. The
 /// largest EPUB of `corpus/` is 18 MB; a book with many large images stays far below
 /// 1 GiB. The limit refuses a ZIP bomb, also one whose entries share one compressed
-/// stream, before it takes the memory of the Mac (docs/security.md).
+/// stream, before it takes the memory of the Mac.
 const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
 
 /// The most entries of a package. The EPUBs of `corpus/` have at most a few hundred
-/// files; the format of a ZIP without ZIP64 allows 65,535 (docs/security.md).
+/// files; the format of a ZIP without ZIP64 allows 65,535.
 const MAX_FILES: usize = 100_000;
 
 /// The most bytes of one content document that the converter parses. The largest
 /// document of the EPUB files of `corpus/` has about 1.1 MB. A longer document is cut at
-/// the limit, and the rest of its text is left out (docs/security.md).
+/// the limit, and the rest of its text is left out.
 const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
 
 /// The most tokens that make a node (`html::parse_within`) of one content document. The
 /// largest document of `corpus/` has about 76,000. A node of the tree takes some hundred
 /// bytes, so a document of 25 million short paragraphs would take gigabytes. A document
-/// with more is cut at the limit (docs/security.md).
+/// with more is cut at the limit.
 const MAX_DOCUMENT_NODES: usize = 200_000;
 
 /// The most tokens that make a node over all content documents of one book. The EPUB 2
 /// book of `corpus/` with the most has about 90,000 (The Book of Household Management).
-/// After the limit, each further document is empty (docs/security.md).
+/// After the limit, each further document is empty.
 const MAX_BOOK_NODES: usize = 1_000_000;
 
 /// The most bytes of one style sheet that the converter cleans. The CSS cleaner keeps
 /// 4 bytes for each character. The largest style sheet of the real books of `corpus/`
 /// has about 16 KB; the reader reads at most 16 MiB of CSS (`MAX_CSS_BYTES` of
 /// `ryn-reader`). A longer sheet is cut at the limit, and an unclosed rule at the cut is
-/// dropped (docs/security.md).
+/// dropped.
 const MAX_SHEET_BYTES: usize = 16 * 1024 * 1024;
 
 /// The most style sheets that one content document links. A real document links one to
-/// three. The links after the limit are dropped (docs/security.md).
+/// three. The links after the limit are dropped.
 const MAX_DOCUMENT_SHEETS: usize = 64;
 
 /// The algorithms of font obfuscation. Any other encryption is DRM.
@@ -95,8 +95,8 @@ const DC: [&str; 15] = [
 ];
 
 /// The Dublin Core elements that name the book, its people, and its kind: they keep the
-/// clean text rule (`docs/security.md`, "Clean text"). The description and the rights
-/// are text of the book.
+/// clean text rule (`ryn_parse::clean`). The description and the rights are text of the
+/// book.
 const NAMES: [&str; 7] = [
     "title",
     "creator",
@@ -114,7 +114,7 @@ pub enum Kind {
 }
 
 /// A ZIP archive of a package in which each name names the first entry of that name
-/// (`ryn_formats::open_zip`, `docs/security.md`).
+/// (`ryn_formats::open_zip`).
 type Archive<'a> = zip::ZipArchive<ryn_formats::FirstEntries<std::io::Cursor<&'a [u8]>>>;
 
 /// The files of a ZIP archive, by full path.
@@ -136,7 +136,7 @@ pub fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, ConvertError>
             .by_index(i)
             // Not UI text: a detail of the converter, for developers.
             .map_err(|e| ConvertError::corrupt(format!("ZIP entry {i}: {e}")))?;
-        // A symbolic link is no file of the book (`docs/security.md`, "Files from outside").
+        // A symbolic link is no file of the book.
         if file.is_dir() || ryn_formats::is_link_entry(&file) {
             continue;
         }
@@ -173,9 +173,9 @@ fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>,
 
 /// The entries of a ZIP archive by the path that the converter gives each one
 /// ([`ryn_formats::archive_path`]), with the index of the entry. So no path of the
-/// converted book starts with `/`, names a drive, holds `\`, or climbs out of the book
-/// (`docs/security.md`). A folder, an entry whose path is empty, and an entry whose path
-/// an earlier entry already has are left out.
+/// converted book starts with `/`, names a drive, holds `\`, or climbs out of the book.
+/// A folder, an entry whose path is empty, and an entry whose path an earlier entry
+/// already has are left out.
 fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     let mut paths = BTreeMap::new();
     for index in 0..zip.len() {
@@ -203,7 +203,7 @@ fn href_path(dir: &str, href: &str) -> String {
 /// The path of the file that the manifest item with the `href` names, in the folder of
 /// the package `dir` ([`href_path`]). `None` if the escapes of the path decode to bytes
 /// that are not UTF-8 (`%FF`): a lossy decode gives U+FFFD, and an entry with that name
-/// could take the place of the file (docs/security.md).
+/// could take the place of the file.
 fn item_path(dir: &str, href: &str) -> Option<String> {
     let href = href.trim();
     let path = href.split(['#', '?']).next().unwrap_or_default();
@@ -234,7 +234,7 @@ fn text_head(bytes: &[u8], limit: usize) -> &[u8] {
 /// ASCII case, and each other file with the extension of an image or a font
 /// ([`may_be_unlisted_resource`]), which a chapter can show although the manifest forgot
 /// it. The other entries are not decompressed: no part of the book names them, so a large
-/// entry that the manifest does not list takes no memory (`docs/security.md`). An archive
+/// entry that the manifest does not list takes no memory. An archive
 /// whose files of the manifest give more than `MAX_TOTAL` bytes together in their headers
 /// is refused before they are read.
 ///
@@ -427,8 +427,7 @@ impl Reads {
             // Not UI text: a detail of the converter, for developers.
             Err(e) => return corrupt(format!("ZIP entry {name}: {e}")),
         };
-        // A symbolic link is no file of the book: its data is the path that it names
-        // (`docs/security.md`, "Files from outside").
+        // A symbolic link is no file of the book: its data is the path that it names.
         if ryn_formats::is_link_entry(&file) {
             // Not UI text: a detail of the converter, for developers.
             return corrupt(format!("ZIP entry {name} is a symbolic link"));
@@ -497,7 +496,7 @@ fn may_be_unlisted_resource(path: &str) -> bool {
 /// ([`may_be_unlisted_resource`]) and by their bytes, and that no item of the manifest
 /// lists, in path order. `listed` holds the lowercase full paths of the items. A chapter
 /// can show such a file although the package file forgot to list it, so a conversion, a
-/// merge, and a split keep it (`docs/conversion/ebook.md` 4.1).
+/// merge, and a split keep it.
 pub(crate) fn unlisted_resources<'a>(
     files: &'a BTreeMap<String, Vec<u8>>,
     listed: &HashSet<String>,
@@ -599,7 +598,7 @@ pub fn oeb_version(opf: &str) -> Option<String> {
 ///
 /// It inflates only `META-INF/container.xml` and the package document, not the whole
 /// package: [`read_listed`] refuses a package that is too large in [`convert`], with its own
-/// reason, and an EPUB 3 book is never inflated here (docs/security.md).
+/// reason, and an EPUB 3 book is never inflated here.
 pub fn classify(bytes: &[u8]) -> Option<(Kind, String)> {
     let mut zip = ryn_formats::open_zip(std::io::Cursor::new(bytes)).ok()?;
     // The paths of the files, as `read_listed` gives them, without their bytes. Only the
@@ -653,8 +652,7 @@ pub(crate) fn check_drm(files: &BTreeMap<String, Vec<u8>>) -> Result<(), Convert
 }
 
 /// The most tokens of `META-INF/encryption.xml` that [`encryption_algorithms`] and
-/// [`encrypted_files`] read. A real file has a few elements for each font of the book
-/// (docs/security.md).
+/// [`encrypted_files`] read. A real file has a few elements for each font of the book.
 pub(crate) const MAX_ENCRYPTION_TOKENS: usize = 400_000;
 
 /// The text of `META-INF/encryption.xml`, borrowed if it is UTF-8 without a byte order
@@ -778,10 +776,10 @@ struct UsedIds {
 /// item already has; both get the new path.
 ///
 /// Two entries whose paths differ only in case are two files: the second one gets a path
-/// of its own, so that a copy to a file system that ignores case keeps both
-/// (docs/security.md). A path that is not clean gets the clean path, or a twin of it if
-/// another file has that path: no name of a file of the converted book hides letters or
-/// breaks a line (`clean_archive_path`).
+/// of its own, so that a copy to a file system that ignores case keeps both.
+/// A path that is not clean gets the clean path, or a twin of it if another file has
+/// that path: no name of a file of the converted book hides letters or breaks a line
+/// (`clean_archive_path`).
 fn out_path(actual: &str, taken: &mut HashSet<String>, kept: &mut HashSet<String>) -> String {
     let clean = clean_archive_path(actual);
     if clean == actual && kept.insert(actual.to_ascii_lowercase()) {
@@ -858,9 +856,9 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
     // The elements of the metadata block in document order, each with a flag: whether
     // an ancestor took the text of its subtree as a value. Such an element gives no
     // value of its own, because its text is already in the value of the ancestor. So
-    // each text node goes into one value at most, also in a deep tree
-    // (docs/security.md). A `meta` element with a name and a content takes no text, so
-    // the elements after an unclosed `<meta ...>` still count.
+    // each text node goes into one value at most, also in a deep tree.
+    // A `meta` element with a name and a content takes no text, so the elements after an
+    // unclosed `<meta ...>` still count.
     let mut pending = vec![(meta.children.iter(), false)];
     while let Some((top, taken)) = pending.last_mut() {
         let taken = *taken;
@@ -920,7 +918,7 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
             uid = Some((value, scheme));
             continue;
         }
-        // A name of the book keeps the clean text rule (`docs/security.md`): the library,
+        // A name of the book keeps the clean text rule: the library,
         // the reader, and an e-reader show it. A value of only removed characters is no
         // value. A language must be a language tag: the writers put it into attributes
         // and into the records of a MOBI file. Each name keeps at most
@@ -1050,7 +1048,7 @@ fn ncx_entries(ncx: &XmlElement, base: &str) -> Vec<TocEntry> {
 
 /// The page targets of an NCX: `(label, full href)`. A page target inside another page
 /// target is not one: the walk does not enter a page target, so each node is read for
-/// one page target at most, also in a deep tree (docs/security.md).
+/// one page target at most, also in a deep tree.
 fn ncx_pages(ncx: &XmlElement, base: &str) -> Vec<(String, String)> {
     let mut targets = Vec::new();
     let mut pending = vec![ncx.children.iter()];
@@ -1092,8 +1090,8 @@ fn full_href(base: &str, href: &str) -> String {
     }
 }
 
-/// A label of the table of contents, a page, or a landmark under the clean text rule
-/// (`docs/security.md`, "Clean text"), with its white space folded to single spaces.
+/// A label of the table of contents, a page, or a landmark under the clean text rule,
+/// with its white space folded to single spaces.
 fn toc_label(text: &str) -> String {
     clean_text(text)
         .split_whitespace()
@@ -1210,7 +1208,7 @@ pub fn convert_noting(
                 continue;
             } else if document && ryn_formats::is_binary_document(data) {
                 // A document that holds an image, an archive, or other binary bytes is
-                // no document (docs/security.md): an image stays as an image, out of the
+                // no document: an image stays as an image, out of the
                 // spine, and other bytes are left out.
                 if ryn_formats::image_extension(data).is_none() {
                     continue;
@@ -1278,7 +1276,7 @@ pub fn convert_noting(
         .filter(|i| i.media_type == "application/xhtml+xml")
     {
         // A document over `MAX_DOCUMENT_BYTES`, `MAX_DOCUMENT_NODES`, or what is left of
-        // `MAX_BOOK_NODES` keeps its first part (docs/security.md).
+        // `MAX_BOOK_NODES` keeps its first part.
         let bytes = files.get(&item.full).map_or(&[][..], Vec::as_slice);
         let source = decode_text_file(text_head(bytes, MAX_DOCUMENT_BYTES));
         let within = html::parse_within(&source, MAX_DOCUMENT_NODES.min(node_budget));
@@ -1448,7 +1446,7 @@ pub fn convert_noting(
             }
         });
         // At most `MAX_DOCUMENT_SHEETS` style sheets: each later step reads each sheet
-        // that a document links (docs/security.md).
+        // that a document links.
         let stylesheets: Vec<String> = doc
             .head
             .stylesheets
@@ -1524,7 +1522,7 @@ pub fn convert_noting(
                         || lower.contains("://")
                         || all_paths.contains(&href_path(&css_dir, u))
                 };
-                // A sheet over `MAX_SHEET_BYTES` keeps its first part (docs/security.md).
+                // A sheet over `MAX_SHEET_BYTES` keeps its first part.
                 let sheet = text_head(&files[&item.full], MAX_SHEET_BYTES);
                 let mut css = crate::css::clean_with(&decode_text_file(sheet), &keep);
                 // A file with a new path (a twin, a path that is not clean) gets its new
@@ -1610,7 +1608,7 @@ pub fn convert_noting(
         Some(href_from(&dir, &t))
     };
     /// The entries whose target is a document of the spine, at most `left` in all, in the
-    /// order of the table of contents (`MAX_TOC_ENTRIES`, docs/security.md). An entry
+    /// order of the table of contents (`MAX_TOC_ENTRIES`). An entry
     /// without such a target gives its place to its children.
     fn fix_entries(
         entries: Vec<TocEntry>,
@@ -1753,7 +1751,7 @@ fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
     let mut out = Vec::new();
     let mut link: Option<(String, String)> = None;
     for token in ryn_formats::Tokenizer::new(&src) {
-        // At most `MAX_TOC_ENTRIES` links (docs/security.md).
+        // At most `MAX_TOC_ENTRIES` links.
         if out.len() >= MAX_TOC_ENTRIES {
             break;
         }

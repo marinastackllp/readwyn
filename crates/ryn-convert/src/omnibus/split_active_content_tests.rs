@@ -1,5 +1,4 @@
-//! The books of a split hold no script and no remote resource (`docs/security.md`, "Files
-//! that the app writes from a book").
+//! The books of a split hold no script and no remote resource.
 
 use ryn_fixtures::books::{BookSpec, epub};
 

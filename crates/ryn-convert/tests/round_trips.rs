@@ -1,8 +1,7 @@
-//! `docs/conversion/ebook.md` sections 3.3 and 4.3: the round trips. Each of the 10
-//! source EPUBs goes through each writer of a row; Readwyn converts the writer's file
-//! back to EPUB 3.
+//! The round trips. Each of the 10 source EPUBs goes through each writer of a row;
+//! Readwyn converts the writer's file back to EPUB 3.
 //!
-//! Each run gets the checks of section 4.1 against the writer's file. Then the converted
+//! Each run gets the checks of [`check_run`] against the writer's file. Then the converted
 //! EPUB 3 is compared with the source EPUB:
 //!
 //! - The canonical text is equal, except for the known exceptions in [`EXCEPTIONS`].
@@ -24,7 +23,7 @@ use support::{Entry, assert_runs, check_run, parallel, source_epubs};
 use unicode_normalization::UnicodeNormalization;
 
 /// A change that a writer makes to the text. Each one is the writer's, not Readwyn's: the
-/// writer's own file has it (the checks of section 4.1 show that the converted EPUB 3 has
+/// writer's own file has it (the checks of [`check_run`] show that the converted EPUB 3 has
 /// the writer file's text exactly).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Exception {
@@ -197,7 +196,7 @@ fn missing_images(source: &Inspection, book: &Inspection) -> (Vec<usize>, usize)
     (lost, visual)
 }
 
-/// One round-trip run: the checks of section 4.1 and the comparison of section 4.3.
+/// One round-trip run: the checks of [`check_run`] and the comparison with the source EPUB.
 fn round_trip(source: &Entry, writer: Writer, output: Output) -> support::Run {
     let name = format!("{} via {} {output:?}", source.file, writer.name());
     let written = match writer.write(output, &source.path()) {

@@ -31,7 +31,7 @@ const MAX_CHAPTER_TEXT: usize = 120_000;
 /// The most chapters that [`build_parts`] makes of one document (10,000). Each page
 /// break starts a chapter, and each chapter is a file of the converted EPUB: a crafted
 /// text with a page break after each of 100,000 short paragraphs gives more files than
-/// an EPUB reader opens (`docs/security.md`). With more parts, each chapter joins
+/// an EPUB reader opens. With more parts, each chapter joins
 /// parts that follow one another, so the whole text stays. The books of `corpus/` have
 /// at most some hundred chapters; the largest text that a MOBI book holds
 /// ([`crate::mobi::MAX_TEXT`]) splits into about 2,200 chapters at [`MAX_CHAPTER_TEXT`].
@@ -48,8 +48,7 @@ pub struct NcxEntry {
 /// The longest label of a table-of-contents entry, in bytes of the file (1 KiB), while
 /// the labels of the book are within [`MAX_TOC_LABELS`]. A real label is a chapter title
 /// of some ten bytes. Many entries can name one CNCX string of megabytes, so a copy of
-/// the whole string for each entry fills the memory (`docs/security.md`). A longer label
-/// is cut.
+/// the whole string for each entry fills the memory. A longer label is cut.
 pub(crate) const MAX_TOC_LABEL: usize = 1024;
 
 /// The bytes of the labels of one table of contents that are cut at [`MAX_TOC_LABEL`]
@@ -100,7 +99,7 @@ impl TocLabels {
 /// and the parent (tag 21) of each entry. At most [`MAX_TOC_ENTRIES`] entries, and
 /// labels within [`TocLabels`]. An entry with the offset and the label of an earlier
 /// entry is left out, and a child of it becomes a child of the earlier entry: a crafted
-/// index can repeat one entry 100,000 times (`docs/security.md`).
+/// index can repeat one entry 100,000 times.
 pub fn read_ncx(section: &Section) -> Result<Vec<NcxEntry>, ConvertError> {
     let Some(mobi) = &section.header.mobi else {
         return Ok(Vec::new());
@@ -122,7 +121,7 @@ pub fn read_ncx(section: &Section) -> Result<Vec<NcxEntry>, ConvertError> {
 /// it becomes a child of the earlier entry. An entry that names the CNCX string of an
 /// earlier entry at the same offset repeats that entry before its label is cut: else the
 /// labels of the repeats use up [`MAX_TOC_LABELS`], and the later repeats get a shorter
-/// label that differs from the first one (`docs/security.md`).
+/// label that differs from the first one.
 pub(crate) fn ncx_entries(
     section: &Section,
     index: &Index<'_>,
@@ -282,8 +281,7 @@ pub(crate) fn tag_ranges(text: &[u8]) -> Vec<(usize, usize)> {
 /// `anchor_place` moves an offset forward only over a run of page breaks or over the rest
 /// of a character, and every offset from that offset up to its place has the same place.
 /// The offsets come in order, so an offset before the last place shares it. A place for
-/// each offset of a run of 65,000 page breaks would take quadratic time
-/// (`docs/security.md`).
+/// each offset of a run of 65,000 page breaks would take quadratic time.
 pub(crate) fn anchor_places(text: &[u8], offsets: &BTreeSet<usize>) -> BTreeMap<usize, Vec<usize>> {
     let tags = tag_ranges(text);
     let mut places: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
@@ -358,7 +356,7 @@ fn mark_size_splits(nodes: &mut [Node]) {
 /// the copies of the `style` elements, and the copies of the title, the language, and
 /// the `body` attributes. Each chapter repeats them, so a crafted book with a large
 /// value and many page breaks would make a copy of it for each chapter: a file of 2 MB
-/// could ask for many GB (`docs/security.md`). No MOBI 6 book of `corpus/` has a `style`
+/// could ask for many GB. No MOBI 6 book of `corpus/` has a `style`
 /// element, and its titles have fewer than 200 bytes.
 const MAX_HEAD_COPIES: usize = 16 << 20;
 
@@ -662,14 +660,14 @@ pub(crate) fn href_of(parts: &Parts, id: &str) -> Option<String> {
 /// The most table-of-contents entries that [`nest`] keeps (100,000). A long real table
 /// of contents, for example a Bible with an entry for each verse, has about 31,000
 /// entries; the books of `corpus/` have at most a few hundred. An NCX entry takes a few
-/// bytes of the file, so a crafted file of a few MB can name millions
-/// (`docs/security.md`). The entries after this count are dropped.
+/// bytes of the file, so a crafted file of a few MB can name millions.
+/// The entries after this count are dropped.
 pub const MAX_TOC_ENTRIES: usize = 100_000;
 
 /// The deepest nesting of the table of contents that [`nest`] makes (64 levels). Real
 /// tables of contents nest a few levels. The writers of the NCX and of the navigation
 /// document, and the drop of the tree, recurse once for each level, so a crafted chain
-/// of entries could overflow the stack (`docs/security.md`). An entry that would be
+/// of entries could overflow the stack. An entry that would be
 /// deeper goes on the deepest level, after the entry before it.
 pub const MAX_TOC_DEPTH: usize = 64;
 
