@@ -1141,8 +1141,8 @@ fn mark_headings(blocks: &mut [Block], body: f64, spacing: f64) {
     }
 }
 
-/// The words of the document that are not at a line end, lowercased, for
-/// dehyphenation.
+/// The words of the document that are not at a line end and not the second half of a
+/// word that a line end splits, lowercased, for dehyphenation.
 pub fn dictionary(blocks: &[Block]) -> Dictionary {
     let size = blocks.len().div_ceil(crate::parallel::threads() * 4).max(1);
     let parts: Vec<&[Block]> = blocks.chunks(size).collect();
@@ -1165,11 +1165,13 @@ impl Dictionary {
 fn part_words(blocks: &[Block]) -> HashSet<String> {
     let mut words = HashSet::new();
     for block in blocks {
+        let mut split = false;
         for line in &block.lines {
             let text = line.text();
+            let second_half = std::mem::replace(&mut split, ends_with_hyphen(&text));
             let parts: Vec<&str> = text.split_whitespace().collect();
             for (i, word) in parts.iter().enumerate() {
-                if i + 1 == parts.len() {
+                if i + 1 == parts.len() || (i == 0 && second_half) {
                     continue;
                 }
                 let clean = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '-');

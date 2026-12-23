@@ -185,3 +185,34 @@ fn ranks_many_heading_sizes_in_linear_time() {
     assert_eq!(levels[HEADINGS - 5], Kind::Heading(5));
     assert_eq!(levels[0], Kind::Heading(6));
 }
+
+/// The text of a paragraph of these lines in a book that holds only this paragraph.
+fn paragraph(lines: &[&str]) -> String {
+    let block = Block {
+        kind: Kind::Paragraph,
+        page: 0,
+        top: 0.0,
+        lines: (0u8..)
+            .zip(lines)
+            .map(|(i, text)| line(text, 50.0, 350.0, 100.0 + 12.0 * f64::from(i), 10.0))
+            .collect(),
+    };
+    let dictionary = dictionary(std::slice::from_ref(&block));
+    runs(&block, &dictionary)
+        .into_iter()
+        .map(|run| run.text)
+        .collect()
+}
+
+#[test]
+fn the_second_half_of_a_split_word_is_not_a_word_of_the_book() {
+    assert_eq!(
+        paragraph(&["he waited for a very for-", "midable enemy to come"]),
+        "he waited for a very formidable enemy to come"
+    );
+    // "assured" occurs also inside a line.
+    assert_eq!(
+        paragraph(&["her self was assured and self-", "assured she went"]),
+        "her self was assured and self-assured she went"
+    );
+}
