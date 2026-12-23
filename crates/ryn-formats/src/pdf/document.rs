@@ -27,9 +27,8 @@ const MIN_RETRY_SCAN: usize = 16 * 1024 * 1024;
 /// The bytes before a keyword that the object scan reads to find a `%` on its line. The bound keeps
 /// the check of many headers on one long line linear.
 const MAX_COMMENT_LOOKBACK: usize = 256;
-/// The bytes of blanks and comments between the end that `/Length` gives and `endstream`; real files
-/// have an end of line there. After more, the search for `endstream` finds the end of the stream.
-/// The bound keeps the load of many streams linear.
+/// Real files have only an end of line between the end that `/Length` gives and `endstream`. The
+/// bound keeps the load of many streams linear.
 const MAX_BLANKS_BEFORE_ENDSTREAM: usize = 256;
 /// The zeros that a PNG predictor may add to a short last row, beyond twice the input. Without it,
 /// one byte of input with `/Columns` of 2^24 makes 256 MiB.

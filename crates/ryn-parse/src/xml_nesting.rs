@@ -2,10 +2,8 @@
 /// deeper one.
 const XML_ENTITY_LEVELS: usize = 10;
 
-/// The deepest recursion of roxmltree, or more. The parser calls itself for each start tag, and
-/// reads the value of an entity as XML with the same recursion.
-/// The scan must read comments, CDATA sections, instructions, the document type, and quoted values
-/// as the parser does.
+/// The recursion of roxmltree, or more: it recurses into each element and into the value of an
+/// entity. The scan must read comments, CDATA sections, and quoted values as the parser does.
 pub fn xml_nesting(text: &[u8]) -> usize {
     let (deepest, entity) = tag_nesting(text, true);
     deepest.saturating_add(XML_ENTITY_LEVELS.saturating_mul(entity))

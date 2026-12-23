@@ -7,19 +7,15 @@ use ryn_parse::bytes::{be_u16, be_u32};
 use crate::FormatError;
 use crate::palm::{Header, MAX_RECORD_OUTPUT};
 
-/// The deepest nesting of compressed phrases.
 const MAX_DEPTH: usize = 32;
 
-/// The most bytes of the unpacked phrases of one dictionary. A real one keeps a few megabytes at
-/// most.
+/// A real dictionary keeps a few megabytes at most.
 const MAX_UNPACKED_PHRASES: usize = 64 << 20;
 
-/// The most packed bytes of the phrases that one dictionary unpacks. Phrases can overlap and unpack
-/// to nothing, so no limit of the output bounds this work. A real dictionary is far smaller.
+/// Phrases can overlap and unpack to nothing, so no limit of the output bounds this work.
 const MAX_PACKED_PHRASES: usize = 16 << 20;
 
-/// The most phrases of one dictionary. An entry takes about 30 bytes, and a real dictionary holds a
-/// few ten thousand phrases.
+/// A real dictionary holds a few ten thousand phrases.
 const MAX_PHRASES: usize = 1 << 20;
 
 #[derive(Debug, Clone)]
