@@ -262,28 +262,6 @@ fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<Paire
     })
 }
 
-/// The name of the folder of a server in `<cache_root>/Remote`: one path component, with
-/// the same filter as the folders of `Offline/` (ASCII letters, digits, and '-'; every
-/// other character becomes '_'). A server ID is the device ID of the server's Mac (32 hex
-/// digits), so the folder of a real server keeps its name.
-fn cache_folder(server_id: &str) -> String {
-    let name: String = server_id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if name.is_empty() {
-        "_".to_owned()
-    } else {
-        name
-    }
-}
-
 fn pending_secret_name(address: &str) -> String {
     // Not UI text: a key of the keychain.
     format!("pending-key:{address}")
@@ -599,15 +577,15 @@ impl Client {
 
     /// The file cache of the server `server_id`: always one folder inside
     /// `<cache_root>/Remote`. The server ID comes from the other Mac (and from
-    /// `connection.json`), so it goes through [`cache_folder`] first: an absolute ID or
-    /// an ID with `..` must not move the cache out of `Remote`.
+    /// `connection.json`), so it goes through [`ryn_api::id_folder_name`] first: an absolute
+    /// ID or an ID with `..` must not move the cache out of `Remote`.
     fn remote_cache(&self, server_id: &str) -> PathBuf {
         self.local
             .paths()
             .cache_root
             // Not UI text: the name of a folder.
             .join("Remote")
-            .join(cache_folder(server_id))
+            .join(ryn_api::id_folder_name(server_id))
             .join("files")
     }
 

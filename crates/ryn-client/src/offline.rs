@@ -208,18 +208,6 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
-fn safe(id: &str) -> String {
-    id.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 impl Offline {
     pub fn new(root: PathBuf) -> Offline {
         Offline {
@@ -243,7 +231,7 @@ impl Offline {
     /// (`ryn_api::fs_temp::sweep`): the folder of the server, each library folder, its
     /// `details`, and each book folder (`temp_folders`).
     pub fn set_server(&self, server: Option<&str>) {
-        let dir = server.map(|s| self.root.join(safe(s)));
+        let dir = server.map(|s| self.root.join(ryn_api::id_folder_name(s)));
         if let Some(dir) = &dir {
             for folder in temp_folders(dir) {
                 ryn_api::fs_temp::sweep(&folder);
@@ -315,7 +303,7 @@ impl Offline {
     }
 
     fn library_dir(&self, library: &LibraryId) -> Option<PathBuf> {
-        Some(self.dir()?.join(safe(&library.0)))
+        Some(self.dir()?.join(ryn_api::id_folder_name(&library.0)))
     }
 
     fn book_dir(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {

@@ -346,6 +346,58 @@ fn create_audiobook_keeps_the_whole_book_and_listening_reads_it() {
     assert!(!folder.exists());
 }
 
+/// The ID of a library of another Readwyn server is text from outside: an absolute path, or
+/// one that leads up, names no folder of the user.
+#[test]
+fn sec_an_audiobook_of_another_server_stays_in_the_folder_of_the_audiobooks() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let outside = tempfile::tempdir().unwrap();
+    let above = env.paths.app_support.join("above");
+    std::fs::create_dir_all(env.paths.audiobooks_folder()).unwrap();
+    for (id, folder) in [
+        (outside.path().to_str().unwrap(), outside.path()),
+        ("../above", above.as_path()),
+    ] {
+        let library = ryn_api::LibraryId(id.to_owned());
+        let book_folder = folder.join("7");
+        let file = book_folder.join("letter.txt");
+        std::fs::create_dir_all(&book_folder).unwrap();
+        std::fs::write(&file, b"mine").unwrap();
+        let fetch = env
+            .core
+            .local_fetch(&ListenSource::Book {
+                library: lib.clone(),
+                book: PIRANESI,
+            })
+            .unwrap();
+        env.core
+            .create_audiobook_with(&library, PIRANESI, fetch, Some("en"), None)
+            .unwrap();
+        wait("ready", || {
+            match env
+                .core
+                .audiobook_state_with(&library, PIRANESI, Some("en"), None)
+            {
+                AudiobookState::Ready { .. } => Some(()),
+                AudiobookState::Failed { message } => panic!("{message}"),
+                _ => None,
+            }
+        });
+        let written = walk(folder);
+        env.core.remove_audiobook(&library, PIRANESI).unwrap();
+        assert!(file.exists(), "{id}: the file of the user is gone");
+        assert_eq!(written, [file], "{id}");
+        assert!(matches!(
+            env.core
+                .audiobook_state_with(&library, PIRANESI, Some("en"), None),
+            AudiobookState::None { .. }
+        ));
+    }
+}
+
 #[test]
 fn create_audiobook_offers_the_ready_voices_of_the_book_language() {
     let env = Env::new();
