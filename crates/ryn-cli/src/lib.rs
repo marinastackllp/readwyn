@@ -217,9 +217,7 @@ pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
         Err(error) => return report(&mut stderr, &error.into()),
     };
     let env = Env {
-        library: std::env::var("READWYN_LIBRARY")
-            .ok()
-            .filter(|l| !l.is_empty()),
+        library: library_of_variable(),
         pretty: std::io::IsTerminal::is_terminal(&std::io::stdout()),
         holder,
         show: Some(Box::new(move |urls: &[String]| show_in_app(&finder, urls))),
@@ -228,6 +226,13 @@ pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
         stop_host: None,
     };
     run(client.as_ref(), &env, &args, &mut stdout, &mut stderr)
+}
+
+/// The library of `READWYN_LIBRARY`. An empty value is no library.
+fn library_of_variable() -> Option<String> {
+    std::env::var("READWYN_LIBRARY")
+        .ok()
+        .filter(|l| !l.is_empty())
 }
 
 /// The time that a completion waits for the values of the libraries (the module doc of
@@ -248,14 +253,17 @@ fn complete_in_time(args: &[String], agent: Arc<dyn Agent>) -> i32 {
             .spawn(move || {
                 let values = std::env::home_dir()
                     .and_then(|home| connect(&home, agent).ok())
-                    .map(|(client, _, _)| complete::candidates(&asked, Some(client.as_ref())));
+                    .map(|(client, _, _)| {
+                        let library = library_of_variable();
+                        complete::candidates(&asked, library.as_deref(), Some(client.as_ref()))
+                    });
                 let _ = sender.send(values);
             });
         if started.is_ok() {
             found = receiver.recv_timeout(COMPLETE_WAIT).ok().flatten();
         }
     }
-    let found = found.unwrap_or_else(|| complete::candidates(&words, None));
+    let found = found.unwrap_or_else(|| complete::candidates(&words, None, None));
     let mut stdout = std::io::stdout().lock();
     for candidate in found {
         let _ = writeln!(stdout, "{}", candidate.line());
@@ -390,7 +398,7 @@ fn execute(
     err: &mut dyn Write,
 ) -> i32 {
     if complete::wanted(args) {
-        for candidate in complete::candidates(&args[1..], backend) {
+        for candidate in complete::candidates(&args[1..], env.library.as_deref(), backend) {
             let _ = writeln!(out, "{}", candidate.line());
         }
         return 0;
