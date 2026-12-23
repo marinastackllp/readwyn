@@ -1037,11 +1037,7 @@ impl LibraryWindow {
                     this.enter_library_3d(window, cx)
                 }))
             })
-            .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| {
-                if this.state.can_read_privately() {
-                    this.open_reader_as(true, cx);
-                }
-            }))
+            .on_action(cx.listener(|this, _: &ReadPrivately, _, cx| this.read_privately(cx)))
             .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, _, cx| {
                 // Escape closes the open menu, else the sidebar over the window.
                 if this.desk.menu.take().is_none() {

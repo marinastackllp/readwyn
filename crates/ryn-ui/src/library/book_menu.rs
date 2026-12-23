@@ -70,6 +70,29 @@ impl LibraryWindow {
         }
     }
 
+    /// ⌥⌘R and Book › Read Privately (`ViewState::read_privately_book`).
+    pub(crate) fn read_privately(&mut self, cx: &mut Context<Self>) {
+        let menu = self.open_menu_book();
+        let Some(book) = self.state.read_privately_book(menu) else {
+            return;
+        };
+        let other = self.state.book.selected != Some(book);
+        if other && self.state.book_away(book) {
+            self.book_not_available(book, cx);
+            return;
+        }
+        self.close_more(cx);
+        if menu.is_some() {
+            self.book.in_place = None;
+        }
+        if other {
+            self.state.hold_book_menu(book);
+            self.leave_highlights_of_other(book, cx);
+            self.load_detail(book, cx);
+        }
+        self.open_reader_as(true, cx);
+    }
+
     /// The menu of a book at the pointer, over the window. `None` while no such menu is
     /// open, and for a menu at a book ([`Self::library_menu_at_book`]).
     pub(crate) fn render_library_menu(
