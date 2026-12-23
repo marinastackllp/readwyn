@@ -25,22 +25,22 @@ pub(crate) const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 /// The largest `META-INF/container.xml` and package (OPF) file that the reader reads,
 /// after decompression. The largest package file of `corpus/` is about 100 KB; a package
 /// file of a book with 50,000 chapters is about 7 MB. A larger file is only a way to
-/// make the parse take memory (`docs/security.md`).
+/// make the parse take memory.
 const MAX_PACKAGE_SIZE: u64 = 16 * 1024 * 1024;
 
 /// The most bytes of spine documents, after decompression, that [`extract_text`] reads
 /// for one book. The spine documents of the largest book of `corpus/` take about 20 MB.
 /// Without a limit, a small file of many highly compressed documents makes the
-/// extraction decompress and parse many gigabytes (`docs/security.md`).
+/// extraction decompress and parse many gigabytes.
 const MAX_SPINE_SIZE: u64 = 512 * 1024 * 1024;
 
 /// The longest text, in bytes, that [`extract_text`] gives for one book. The text of the
-/// largest book of `corpus/` is a few MB (`docs/security.md`).
+/// largest book of `corpus/` is a few MB.
 const MAX_TEXT_SIZE: usize = 256 * 1024 * 1024;
 
 /// The most entries that the lists of the package metadata keep: the authors, the
 /// languages, and the subjects. A real book has a few of each; the limit keeps a crafted
-/// package file from adding a tag for each of many thousand subjects (`docs/security.md`).
+/// package file from adding a tag for each of many thousand subjects.
 /// The PDF reader keeps its authors and keywords within the same limit.
 pub const MAX_METADATA_LIST: usize = 1_000;
 
@@ -49,15 +49,14 @@ pub const MAX_METADATA_LIST: usize = 1_000;
 /// entry in the EPUB files of `corpus/` has 82 bytes. Each spine `itemref` copies the
 /// path of its item, so without a limit a few long paths (a long `href`, or a package
 /// file in a long folder) and many itemrefs take many times the size of the package
-/// file (`docs/security.md`). An item with a longer path is left out of the manifest.
+/// file. An item with a longer path is left out of the manifest.
 const MAX_HREF_SIZE: usize = 1_024;
 
 /// The most bytes, after decompression, that the search for the cover reads in full,
 /// over all its candidates. One real cover image is at most a few MB; the limit equals
 /// `MAX_ENTRY_SIZE`, so any one entry that the reader can read still fits. Without a
 /// total, many candidates that name one large entry (in other ASCII cases, or through
-/// entries that share one compressed stream) each decompress it again at import
-/// (`docs/security.md`).
+/// entries that share one compressed stream) each decompress it again at import.
 const MAX_COVER_READ: u64 = MAX_ENTRY_SIZE;
 
 /// The bytes at the start of an entry that show whether it is an image: the longest
@@ -67,7 +66,7 @@ const IMAGE_HEAD_SIZE: u64 = 12;
 /// The most bytes, after decompression, that the search for the spine image reads in
 /// full, over all its candidates. A real spine scan has some KB (the two of `corpus/` have
 /// 7 KB and 10 KB). Without a total, many candidates that name one large entry each
-/// decompress it again (`docs/security.md`).
+/// decompress it again.
 const MAX_SPINE_READ: u64 = 64 * 1024 * 1024;
 
 /// A spine image is at least this many times as high as wide.
@@ -95,7 +94,7 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
 /// [`extract_text`] with a budget of `limit` bytes of spine documents, after
 /// decompression. A read that fails takes from the budget the bytes that it decompressed,
 /// so that many documents that each fail after a large decompression cannot get around
-/// the budget (`docs/security.md`). A document whose header gives a size over
+/// the budget. A document whose header gives a size over
 /// `MAX_ENTRY_SIZE` is skipped before it decompresses, and costs nothing.
 fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
     let mut book = Book::open(path)?;
@@ -219,8 +218,7 @@ fn zip_error(error: ZipError) -> FormatError {
         }
         // Not UI text: an error of the reader of the file format, for developers.
         ZipError::InvalidPassword => FormatError::Unsupported("encrypted ZIP entry".into()),
-        // A read that failed is a fault of the disk, not of the file (`docs/storage.md`,
-        // "Faults of the computer").
+        // A read that failed is a fault of the disk, not of the file.
         ZipError::Io(e) => FormatError::Io(e),
         // Not UI text: an error of the reader of the file format, for developers.
         other => FormatError::Malformed(format!("ZIP: {other}")),
@@ -231,8 +229,7 @@ impl Book {
     /// Opens the archive of the book without its package file, for a reader of entries
     /// only ([`Book::read_entry_charged`]), such as a thread of `BookText` that reads
     /// documents. A package file of a book with many chapters takes some hundred MB as a
-    /// tree, so it is parsed once for the book, not once for each reader of entries
-    /// (`docs/security.md`).
+    /// tree, so it is parsed once for the book, not once for each reader of entries.
     pub(crate) fn open_entries(path: &Path) -> Result<Book, FormatError> {
         let file = File::open(path)?;
         let archive = open_zip(BufReader::new(file)).map_err(zip_error)?;
@@ -256,7 +253,7 @@ impl Book {
         if book.opf.find("package").is_none() {
             // A package file without a package element (for example a picture named
             // `.opf`) names no title, no manifest, and no spine: no safe form of a book
-            // exists (`docs/security.md`).
+            // exists.
             return Err(FormatError::Malformed(format!(
                 // Not UI text: an error of the reader of the file format, for developers.
                 "the package file {opf_path} has no package element"
@@ -331,7 +328,7 @@ impl Book {
     ///   because a header can give a false size.
     /// - Each read takes the bytes that it decompressed, also a read that fails (a size
     ///   over `limit`, a wrong checksum, a broken stream), so many entries that each fail
-    ///   after a large decompression cannot get around the budget (`docs/security.md`).
+    ///   after a large decompression cannot get around the budget.
     ///   A read past what was left spends the budget ([`ReadBudget::is_spent`]) and gives
     ///   [`FormatError::Unsupported`].
     pub fn read_entry_charged(
@@ -344,8 +341,7 @@ impl Book {
             return Ok(None);
         };
         let file = self.archive.by_index(index).map_err(zip_error)?;
-        // A symbolic link is no file of the book: its data is the path that it names
-        // (`docs/security.md`, "Files from outside").
+        // A symbolic link is no file of the book: its data is the path that it names.
         if is_link_entry(&file) {
             return Ok(None);
         }
@@ -380,7 +376,7 @@ impl Book {
     /// the first entry whose name differs only in ASCII case. `None` if no entry matches,
     /// or if the entry is a symbolic link, which does not read. A cache of the entries
     /// that a book read keys on this name, so that the spellings of one entry are one
-    /// entry (`docs/security.md`).
+    /// entry.
     pub fn entry_name(&mut self, name: &str) -> Option<String> {
         let index = self.entry_index(name)?;
         let entry = self.archive.by_index_raw(index).ok()?;
@@ -462,7 +458,7 @@ impl Book {
     /// `application/smil+xml`, gives nothing. A file can repeat.
     pub(crate) fn overlay_files(&self) -> Vec<String> {
         // The first item of each id and of each path, so that the lookup of each spine
-        // document does not read the whole manifest (`docs/security.md`).
+        // document does not read the whole manifest.
         let mut by_id: HashMap<&str, &Item> = HashMap::with_capacity(self.items.len());
         let mut by_href: HashMap<&str, &Item> = HashMap::with_capacity(self.items.len());
         for item in &self.items {
@@ -665,8 +661,7 @@ impl Book {
                 ImageEntry::Skipped => {}
                 ImageEntry::OverBudget => return None,
                 // An image that takes more than `MAX_DECODED_IMAGE_BYTES` when it decodes
-                // is no cover: each thumbnail and each view of the cover would decode it
-                // (`docs/security.md`).
+                // is no cover: each thumbnail and each view of the cover would decode it.
                 ImageEntry::Read(bytes) if image_too_large(&bytes) => {}
                 // A cover is an image that decodes (`checked_cover`): a GIF header can stand
                 // before any bytes, for example a script or an HTML page, and an image whose
@@ -751,12 +746,11 @@ impl Book {
         }
     }
 
-    /// The spine image of the book (`docs/library/3d.md`, "Real covers and spines"): the
-    /// first image item of the manifest whose file name or id holds the word "spine", that
-    /// is not a candidate of the cover, that decodes, and that is at least
-    /// [`MIN_SPINE_ASPECT`] times as high as wide. Each entry is tried once and read in
-    /// full only if its first bytes are an image; the full reads together stop at
-    /// [`MAX_SPINE_READ`].
+    /// The spine image of the book: the first image item of the manifest whose file name
+    /// or id holds the word "spine", that is not a candidate of the cover, that decodes, and
+    /// that is at least [`MIN_SPINE_ASPECT`] times as high as wide. Each entry is tried once
+    /// and read in full only if its first bytes are an image; the full reads together stop
+    /// at [`MAX_SPINE_READ`].
     fn spine_image(&mut self) -> Option<crate::SpineImage> {
         let covers: HashSet<String> = self
             .cover_candidates()
@@ -829,7 +823,7 @@ fn holds_word(text: &str, word: &str) -> bool {
 fn spine_from_bytes(bytes: Vec<u8>) -> Option<crate::SpineImage> {
     let extension = image_extension(&bytes)?.to_owned();
     // The pixels of an image of `MAX_COVER_PIXELS` can take 8 bytes each, with 16 bits
-    // for each channel: such an image is no spine image (`docs/security.md`).
+    // for each channel: such an image is no spine image.
     if image_too_large(&bytes) {
         return None;
     }
@@ -864,7 +858,7 @@ pub fn is_html_document(media_type: &str, path: &str) -> bool {
         .any(|ext| href.ends_with(ext))
 }
 
-/// The name of a ZIP entry as a path inside the book (`docs/security.md`): `\` counts as
+/// The name of a ZIP entry as a path inside the book: `\` counts as
 /// `/`, a drive (`C:`) at the start goes, and the empty, `.`, and `..` parts go, as
 /// [`resolve_href`] resolves them from the root. The path never starts with `/`, names
 /// no drive, and never climbs out of the book: `../../book.opf` is `book.opf`,
@@ -890,11 +884,10 @@ pub fn archive_path(name: &str) -> String {
 }
 
 /// `path`, a path of an archive ([`archive_path`]), for a book that the app writes: each
-/// part of the path gets the clean text rule (`ryn_parse::clean`, `docs/security.md`,
-/// "Files that the app writes from a book"). So no name of a file of a written book hides
-/// letters, shows them in a false order, or breaks a line. A part loses the spaces at its
-/// ends, and a part that the rule leaves empty, `.`, or `..` becomes `_`. A clean path
-/// stays as it is.
+/// part of the path gets the clean text rule (`ryn_parse::clean`). So no name of a
+/// file of a written book hides letters, shows them in a false order, or breaks a line. A
+/// part loses the spaces at its ends, and a part that the rule leaves empty, `.`, or `..`
+/// becomes `_`. A clean path stays as it is.
 pub fn clean_archive_path(path: &str) -> String {
     if ryn_parse::clean::is_clean(path) {
         return path.to_owned();
@@ -1028,7 +1021,7 @@ pub fn package_head<R: Read + std::io::Seek>(reader: R) -> Result<Vec<u8>, Forma
 /// the name that ends in `.opf` (in any ASCII case) whose [`archive_path`] has the fewest
 /// folders, then the shortest path, then the first path in byte order. The reader of the
 /// metadata and the converter take the same package by this one rule, so the library and
-/// the reader show the same book (`docs/security.md`).
+/// the reader show the same book.
 pub fn package_file<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     names
         .into_iter()

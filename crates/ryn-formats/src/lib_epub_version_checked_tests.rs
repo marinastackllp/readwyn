@@ -1,6 +1,6 @@
 //! The version of an EPUB package, with a read error of the disk as an error
 //! ([`epub_version_checked`]): a sync never picks another file of the book because the disk
-//! failed one read (`docs/devices/kobo.md`, "A sync that stops").
+//! failed one read.
 
 use super::*;
 use std::io::Write as _;

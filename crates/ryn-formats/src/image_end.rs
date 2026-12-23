@@ -1,4 +1,4 @@
-//! The end of the image in the bytes of an image file (`docs/security.md`). Bytes after
+//! The end of the image in the bytes of an image file. Bytes after
 //! the end are not part of the picture: a decoder stops at the end. A file that keeps an
 //! image keeps it only up to this end, so bytes after it (a whole EPUB behind a fetched
 //! cover, 200 MB of zeros behind a comic page) never reach the disk.

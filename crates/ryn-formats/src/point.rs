@@ -14,7 +14,7 @@
 //! canonical text (see [`crate::ChapterText`]). A book names one chapter in many
 //! highlights, so [`points_for`] and [`positions_for_points`] convert all the points of
 //! one chapter in one walk: the work stays linear in the size of the chapter and the
-//! number of points (docs/security.md).
+//! number of points.
 
 use std::collections::HashMap;
 
@@ -35,8 +35,7 @@ type CharVisitor<'a> = &'a mut dyn FnMut(char, usize, &[usize], usize);
 ///
 /// The steps follow the elements as they open and close. A character then costs the
 /// same at any depth: a copy of the whole path for each character takes the depth times
-/// the characters, and a chapter of deep nesting and much text then never ends
-/// (docs/security.md).
+/// the characters, and a chapter of deep nesting and much text then never ends.
 fn chars(html: &str, visit: CharVisitor<'_>) {
     // The document frame holds the root element.
     let mut stack = vec![Frame {

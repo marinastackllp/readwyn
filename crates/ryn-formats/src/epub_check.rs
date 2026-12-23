@@ -1,6 +1,5 @@
-//! The file checks of an EPUB for Library health (`docs/library/health.md`, "File
-//! checks"): a broken package and DRM. The rules come from the EPUB specification (OCF
-//! and the package document).
+//! The file checks of an EPUB for Library health: a broken package and DRM. The rules
+//! come from the EPUB specification (OCF and the package document).
 
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
@@ -23,7 +22,7 @@ pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
 
 /// The most problems of one EPUB that the check keeps, each with its own line. A broken
 /// real EPUB has a few. Without a bound, a manifest of many missing files gives a line
-/// for each, which Library health keeps and shows (`docs/security.md`). The problems
+/// for each, which Library health keeps and shows. The problems
 /// after this many give one line with their count.
 const MAX_PROBLEMS: usize = 100;
 
@@ -71,8 +70,7 @@ pub(crate) fn names_drm(encryption: &Element) -> bool {
 /// - DRM: `META-INF/encryption.xml` names an algorithm that is not font obfuscation
 ///   (`FONT_OBFUSCATION`).
 /// - The check reads at most `MAX_READ` bytes of each entry that it opens:
-///   `META-INF/encryption.xml`, the container, the package file, and the table of contents
-///   (`docs/security.md`).
+///   `META-INF/encryption.xml`, the container, the package file, and the table of contents.
 pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let file = File::open(path)?;
     // The first entry of each name counts, as in the reader (`open_zip`).
@@ -86,8 +84,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         .cloned()
         .collect();
     // Each name of the archive by its lowercase name: the first name in archive order
-    // wins. A search of every name for each lookup takes quadratic time
-    // (`docs/security.md`).
+    // wins. A search of every name for each lookup takes quadratic time.
     let mut lower: HashMap<String, String> = HashMap::new();
     for name in names.iter().filter(|n| !n.ends_with('/')) {
         lower
@@ -107,7 +104,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let mut read = |name: &str| -> Option<Element> {
         let actual = entry_name(name)?;
         let entry = archive.by_name(&actual).ok()?;
-        // A symbolic link is no file of the book (`docs/security.md`, "Files from outside").
+        // A symbolic link is no file of the book.
         if is_link_entry(&entry) {
             return None;
         }
@@ -196,7 +193,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         problems.push(|| text!("formats-epub-not-in-manifest", name = name.as_str()));
     }
     // The missing targets in the order of the links, each once. The set finds a repeat
-    // in one lookup, so many links take linear time (`docs/security.md`).
+    // in one lookup, so many links take linear time.
     let mut targets: Vec<String> = Vec::new();
     let mut seen_targets: HashSet<String> = HashSet::new();
     // Each table of contents once, however many items name it, also in other ASCII case:

@@ -39,19 +39,18 @@ const MAX_RANGE_CODES: u64 = 1 << 17;
 /// allows for a destination string of a ToUnicode CMap. A `bfchar` or `bfrange`
 /// destination with more units maps no text. Each code of a range gets a copy of its
 /// destination, so one range of 65,536 codes with a destination of 262,145 units asked
-/// for 16 GiB (`docs/security.md`).
+/// for 16 GiB.
 const MAX_CODE_TEXT_UNITS: usize = 256;
 
 /// The most bytes of text that the expansion of the ranges of a CMap makes: 8 MiB. A
 /// CMap whose ranges would take more is not expanded, and a lookup computes the text
-/// of its code. A real ToUnicode CMap maps some thousand codes to a few characters each
-/// (`docs/security.md`).
+/// of its code. A real ToUnicode CMap maps some thousand codes to a few characters each.
 const MAX_RANGE_TEXT_BYTES: usize = 8 * 1024 * 1024;
 
 /// The largest number of codespace ranges that a CMap keeps. The CMap format allows 100
 /// entries in one `begincodespacerange` section, and real CMaps have a few. Each code of
 /// the text checks every codespace range, so a CMap with very many sections must not
-/// make each code slow (docs/security.md).
+/// make each code slow.
 const MAX_CODESPACE_RANGES: usize = 1024;
 
 /// Disjoint pieces of codes, keyed by `(code length, first value)`, with the last value
@@ -60,10 +59,9 @@ const MAX_CODESPACE_RANGES: usize = 1024;
 type RangeIndex = BTreeMap<(usize, u32), (u32, usize)>;
 
 /// Indexes ranges `(first code, last code)` in time `n log n`, so that neither the
-/// expansion of the ranges nor a lookup scans every range for each code
-/// (docs/security.md). A later range gets only the codes that no earlier range holds.
-/// A range with a code longer than 4 bytes, or with a first code after its last code,
-/// holds no code.
+/// expansion of the ranges nor a lookup scans every range for each code. A later
+/// range gets only the codes that no earlier range holds. A range with a code longer than
+/// 4 bytes, or with a first code after its last code, holds no code.
 fn index_ranges<'a>(ranges: impl Iterator<Item = (&'a [u8], &'a [u8])>) -> RangeIndex {
     let mut pieces = RangeIndex::new();
     // The codes that earlier ranges hold, as intervals `(length, first) -> last` that

@@ -1,6 +1,6 @@
 //! The reader of the media overlays finds the manifest item of each spine document with a
 //! map (`Book::overlay_files`), so a package file with a long manifest and a long spine
-//! reads in linear time (`docs/security.md`).
+//! reads in linear time.
 //!
 //! The book: a manifest of 25,000 documents with paths of about 200 bytes, and a spine of
 //! 250,000 references to the last of them. The package file has about 13 MB, under the

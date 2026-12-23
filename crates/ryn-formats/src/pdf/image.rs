@@ -6,24 +6,23 @@ use super::object::{Dict, Object, Stream};
 use crate::FormatError;
 
 /// The largest image, in pixels, that the decoder accepts. The CCITT decoder applies
-/// it to the `Columns` and `Rows` of its parameters too (`docs/security.md`).
+/// it to the `Columns` and `Rows` of its parameters too.
 pub(super) const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
 /// The most components that a colour space can have: ISO 32000 allows at most 32
-/// colorants in a `DeviceN` space (`docs/security.md`).
+/// colorants in a `DeviceN` space.
 const MAX_COMPONENTS: usize = 32;
 
 /// The most 8-bit samples that the decoder unpacks for one image: the samples of the
 /// largest CMYK image (`MAX_PIXELS` × 4). A `DeviceN` image of more colorants must be
-/// smaller, so that a hostile file cannot make the decoder fill gigabytes
-/// (`docs/security.md`).
+/// smaller, so that a hostile file cannot make the decoder fill gigabytes.
 const MAX_SAMPLES: u64 = MAX_PIXELS * 4;
 
 /// The share of its declared data that a pixel image must hold: at least one
 /// `MIN_DATA_SHARE`th. A shorter image is an error and is not padded to its declared
 /// size. Each image without a JPEG, JPEG 2000, or CCITT filter of `corpus/` holds all of
 /// its data; padding an empty stream to 64 million pixels costs a hostile file nothing
-/// and the decoder hundreds of megabytes (`docs/security.md`).
+/// and the decoder hundreds of megabytes.
 const MIN_DATA_SHARE: u64 = 16;
 
 /// The declared data, in bytes, up to which a short image is still padded: a small
@@ -34,7 +33,7 @@ const MAX_PADDED_IMAGE: u64 = 64 * 1024;
 /// together: 64 KiB. The table holds at most 256 colours of at most `MAX_COMPONENTS`
 /// components, 8 KiB. A lookup stream that decodes to more gives no table. Many images
 /// can share one lookup stream, and each image decodes it again: 1,000 images of one
-/// pixel that shared a stream of 250 MiB inflated 250 GB (`docs/security.md`).
+/// pixel that shared a stream of 250 MiB inflated 250 GB.
 const MAX_LOOKUP_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -629,8 +628,7 @@ impl Document {
         };
         let mut channels: u8 = if gray { 1 } else { 3 };
         // A soft mask of the same size becomes the alpha channel. A mask of another
-        // declared size is not decoded: many small images can share one large mask
-        // (`docs/security.md`).
+        // declared size is not decoded: many small images can share one large mask.
         if allow_mask
             && let Some(Object::Stream(mask)) = self.get(dict, b"SMask")
             && self.declared_size(&mask.dict) == Some((width, height))
@@ -678,7 +676,7 @@ impl Document {
     /// declared size: the pixels of the image, and of its soft mask if the mask has the
     /// same size. The decode itself refuses an image over [`MAX_PIXELS`]: such an image
     /// counts as [`MAX_PIXELS`]. A caller that decodes many images at one time keeps
-    /// their memory within a limit with this count (`docs/security.md`).
+    /// their memory within a limit with this count.
     pub(super) fn declared_pixels(&self, dict: &Dict) -> u64 {
         let Some((width, height)) = self.declared_size(dict) else {
             return 0;

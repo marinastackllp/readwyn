@@ -180,7 +180,7 @@ pub fn is_animated(bytes: &[u8]) -> bool {
 
 /// The first frame of an animated GIF or WebP ([`is_animated`]) as a PNG: a still
 /// picture. The window decodes each frame of an animation and keeps all of them, so a
-/// page or a cover of 250 frames took 250 times the memory of one (`docs/security.md`).
+/// page or a cover of 250 frames took 250 times the memory of one.
 /// `None` if the image is no animation, if its first frame does not decode, or if the
 /// decoder panics. The caller checks the size of the image first (`check_page` of
 /// `ryn-core`, [`decode_cost`]).

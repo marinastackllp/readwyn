@@ -1,5 +1,5 @@
-//! The spine image of a book file (`docs/library/3d.md`, "Real covers and spines"): an
-//! image item of the EPUB manifest whose file name or id holds the word "spine".
+//! The spine image of a book file: an image item of the EPUB manifest whose file name or
+//! id holds the word "spine".
 
 mod common;
 

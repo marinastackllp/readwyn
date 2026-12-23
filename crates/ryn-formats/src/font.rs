@@ -1,7 +1,7 @@
 //! Reads a font file that the reader adds to the Text panel: a TrueType or OpenType font,
 //! or a collection of them.
 //!
-//! A font file is untrusted input (`docs/security.md`, "Files from outside"). The text
+//! A font file is untrusted input. The text
 //! system of the platform parses each font that it loads, so this reader gives it only a
 //! font that the app made again from the file: the tables that a text system needs to set
 //! a book (`KEPT_TABLES`), checked with the safe parser `read-fonts`, a `name` table of the
@@ -30,13 +30,13 @@ const MAX_FACES_DATA: usize = 96 * 1024 * 1024;
 const MAX_FACES: usize = 64;
 /// The longest family name, in characters.
 const MAX_FAMILY: usize = 128;
-/// The longest record of a family or a style name that the reader decodes, in bytes
-/// (`docs/security.md`). A family of `MAX_FAMILY` characters takes at most 512 bytes in
+/// The longest record of a family or a style name that the reader decodes, in bytes.
+/// A family of `MAX_FAMILY` characters takes at most 512 bytes in
 /// UTF-16. A longer record gives no name, so many records cannot make the reader decode
 /// and clean megabytes of text.
 const MAX_NAME_RECORD: usize = 1024;
 /// The highest ascender, the deepest descender, and the largest line gap of a face, in
-/// ems (`docs/security.md`). A larger value becomes this value.
+/// ems. A larger value becomes this value.
 const MAX_METRIC_EMS: i32 = 4;
 /// The longest PostScript name: the limit of the OpenType specification.
 const MAX_POSTSCRIPT_NAME: usize = 63;

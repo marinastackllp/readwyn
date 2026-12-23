@@ -1,5 +1,4 @@
-//! The check of an SVG image before the window draws it (`docs/security.md`, "Files from
-//! outside").
+//! The check of an SVG image before the window draws it.
 //!
 //! The window draws an SVG image with resvg, at [`SVG_SCALE`] (GPUI's image loader). The
 //! work and the memory of a drawing do not follow from the length of the file:
@@ -185,7 +184,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
 }
 
 /// Draws the SVG image `bytes` (an SVG or an SVGZ document) to a PNG: the safe form of an
-/// SVG cover (`docs/security.md`). The image must pass [`check_svg`] within
+/// SVG cover. The image must pass [`check_svg`] within
 /// [`crate::MAX_COVER_PIXELS`]. The drawing reads no file and no URL that the image names,
 /// draws no image inside it, and runs no script. It is at [`SVG_SCALE`], or smaller to
 /// fit [`MAX_SVG_COVER_PIXELS`].

@@ -16,8 +16,8 @@ use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespac
 
 /// The deepest nesting of form XObjects that the page interpreter runs: a form that a
 /// form draws, and so on. A form below this depth does not run. The interpreter runs a
-/// form by recursion, and a recursion stays under a depth limit (`docs/security.md`,
-/// "Rules for every boundary").
+/// form by recursion, and a recursion stays under a depth limit
+/// (`docs/information/security.md`, "A parser: limits, memory, and time").
 const MAX_FORM_DEPTH: usize = 12;
 /// The form XObjects that one page runs. A form after this limit does not run. Each run
 /// of a form lexes all of its data again. [`MAX_DOCUMENT_FORM_RUNS`] bounds the runs of
@@ -29,54 +29,51 @@ const MAX_RULES: usize = 4000;
 /// The largest joined content of one page (all streams of its `/Contents`), in bytes:
 /// the size of the largest decoded stream. A real page has at most some megabytes of
 /// content; a page that names one stream many times must not multiply it without a
-/// limit (`docs/security.md`).
+/// limit.
 pub(super) const MAX_PAGE_CONTENT: usize = super::document::MAX_STREAM_SIZE as usize;
 /// The decoded bytes of the form XObjects that one page runs, counted again at each run,
 /// as for the page content. Each run of a form lexes all of its data again, so this
 /// bounds the work of a page that runs one large form many times. A real page runs some
-/// kilobytes of forms (`docs/security.md`).
+/// kilobytes of forms.
 pub(super) const MAX_FORM_BYTES: usize = 256 * 1024 * 1024;
 /// The maximum number of images that one page places. A real page places a few images;
-/// a scan cut into strips places some hundred (`docs/security.md`).
+/// a scan cut into strips places some hundred.
 const MAX_IMAGES: usize = 10_000;
 /// The bytes of inline image data that one page holds. The PDF reference advises inline
-/// images of at most 4 KB; an uncompressed full-page scan in colour is about 25 MB
-/// (`docs/security.md`).
+/// images of at most 4 KB; an uncompressed full-page scan in colour is about 25 MB.
 const MAX_INLINE_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 /// The maximum number of text spans of one page. A dense real page (a dictionary in
-/// small type) has some thousand (`docs/security.md`).
+/// small type) has some thousand.
 const MAX_SPANS: usize = 100_000;
-/// The bytes of text of one page. A dense real page has some ten kilobytes of text
-/// (`docs/security.md`).
+/// The bytes of text of one page. A dense real page has some ten kilobytes of text.
 pub(super) const MAX_PAGE_TEXT: usize = 16 * 1024 * 1024;
 /// The points of the unpainted paths that one page holds at one time, over all form
-/// levels. A path with more points is not a rule (`docs/security.md`).
+/// levels. A path with more points is not a rule.
 const MAX_PATH_POINTS: usize = 500_000;
 /// How far outside its page a glyph may start and still be text of the page: 14,400
 /// units, the largest side of a page in ISO 32000. A glyph farther out shows on no
 /// screen and no print. A line of a million glyphs that runs off the page would else
 /// make one word of a million characters, and the layout of the reader would take
-/// minutes for it (`docs/security.md`).
+/// minutes for it.
 const MAX_OFF_PAGE: f64 = 14_400.0;
 /// The bytes that the pages of one document hold in their [`PageContent`] (spans with
 /// their text, placed images, inline images, and rules), over all its pages. The limits
 /// above bound one page, but many page objects can name one small content stream, and
 /// each page would hold its records again. The largest corpus PDF (a dictionary of 2,164
 /// dense pages, 17 MB) holds some million spans of about 100 bytes each, far below this
-/// limit (`docs/security.md`).
+/// limit.
 const MAX_DOCUMENT_HELD: u64 = 2 * 1024 * 1024 * 1024;
 /// The decoded content bytes (the joined page content and the form runs) that the pages
 /// of one document run. A page after this limit runs nothing, and a form after it does
 /// not run. Many page objects can name one content stream that inflates to
 /// [`MAX_PAGE_CONTENT`] bytes, and each page would decode and run it again. The largest
-/// corpus PDF (17 MB) decodes to less than some hundred megabytes of content
-/// (`docs/security.md`).
+/// corpus PDF (17 MB) decodes to less than some hundred megabytes of content.
 pub(super) const MAX_DOCUMENT_CONTENT: u64 = 4 * 1024 * 1024 * 1024;
 /// The form XObjects that the pages of one document run, over all pages. A form after
 /// this limit does not run. `MAX_FORM_RUNS` bounds one page only, and many pages can name
 /// one content stream whose forms draw each other: 30,000 pages ran 60 million small
 /// forms, which [`MAX_DOCUMENT_CONTENT`] counts only by their few bytes. A real page runs
-/// some forms, so a book of 2,000 pages runs some ten thousand (`docs/security.md`).
+/// some forms, so a book of 2,000 pages runs some ten thousand.
 pub(super) const MAX_DOCUMENT_FORM_RUNS: usize = 200_000;
 /// A line or a rectangle at most this thick (in points) is a rule.
 const RULE_THICKNESS: f64 = 3.0;
@@ -183,13 +180,13 @@ pub struct PageContent {
 /// ([`MAX_DOCUMENT_HELD`]) and the content bytes that they ran
 /// ([`MAX_DOCUMENT_CONTENT`]), over all pages and all reads of the pages. If the pages
 /// are read on several threads, the pages that a spent budget cuts depend on the order of
-/// the threads; only a hostile file reaches these budgets (`docs/security.md`).
+/// the threads; only a hostile file reaches these budgets.
 #[derive(Default)]
 pub struct FontCache {
     fonts: Mutex<HashMap<u32, Arc<Font>>>,
     direct: Mutex<HashMap<usize, Arc<Font>>>,
     /// What the fonts read from their streams: many fonts can name one stream, and each
-    /// stream decodes once (`docs/security.md`).
+    /// stream decodes once.
     streams: FontStreams,
     /// The bytes that the pages of the document hold.
     held: AtomicU64,
@@ -236,8 +233,7 @@ impl FontCache {
     }
 
     /// The font of `reference`, an object of `doc`. Each font loads once, also a font
-    /// that the resources give as a direct dictionary: a load can decode large streams
-    /// (`docs/security.md`).
+    /// that the resources give as a direct dictionary: a load can decode large streams.
     fn get(&self, doc: &Document, reference: &Object) -> Arc<Font> {
         if let Object::Ref(id, _) = reference {
             if let Some(font) = self.fonts.lock().get(id) {
@@ -434,7 +430,7 @@ fn view_matrix(area: [f64; 4], rotate: i64) -> (Matrix, f64, f64) {
 /// The content streams of a page dictionary, decoded and joined with a newline after
 /// each. A stream with an unsupported filter is skipped. A stream that the array names
 /// again decodes once. The joined content stops at [`MAX_PAGE_CONTENT`] bytes: the last
-/// stream is cut there, and the later streams are skipped (`docs/security.md`).
+/// stream is cut there, and the later streams are skipped.
 pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
     let streams: Vec<&Object> = match doc.get(page, b"Contents") {
         Some(Object::Array(items)) => items.iter().map(|i| doc.resolve(i)).collect(),
@@ -480,7 +476,7 @@ pub(super) fn joined_contents(doc: &Document, page: &Dict) -> Vec<u8> {
 pub fn page_content(doc: &Document, cache: &FontCache, page: &Page<'_>) -> PageContent {
     let area = page.area.unwrap_or([0.0, 0.0, 612.0, 792.0]);
     let (view, width, height) = view_matrix(area, page.rotate);
-    // After the content budget of the document, a page runs nothing (`docs/security.md`).
+    // After the content budget of the document, a page runs nothing.
     if cache.content_spent() {
         return PageContent {
             width,
@@ -546,8 +542,7 @@ impl<'d> Interpreter<'d> {
         name: &[u8],
     ) -> Option<&'d Object> {
         let category = self.doc.get(resources?, category)?.as_dict()?;
-        // An index of a large category: each `Tf` and `Do` must not search every name
-        // (`docs/security.md`).
+        // An index of a large category: each `Tf` and `Do` must not search every name.
         self.doc.entry(category, name)
     }
 
@@ -924,7 +919,7 @@ impl<'d> Interpreter<'d> {
                                 .clone(),
                             // A direct font, by the address of the object in the document,
                             // which stays while the page runs: each `Tf` must not load it
-                            // again (`docs/security.md`).
+                            // again.
                             _ => self
                                 .direct_fonts
                                 .entry(std::ptr::from_ref(reference) as usize)
@@ -1051,7 +1046,7 @@ impl<'d> Interpreter<'d> {
                 }
                 b"BI" => {
                     // The data is copied only while the page and the document have room
-                    // for it; the lexer skips it in any case (`docs/security.md`).
+                    // for it; the lexer skips it in any case.
                     if let Some((dict, data)) = inline_image(&mut lexer)
                         && self.out.images.len() < MAX_IMAGES
                         && self.inline_bytes.saturating_add(data.len()) <= MAX_INLINE_IMAGE_BYTES

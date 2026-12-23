@@ -52,7 +52,7 @@ pub const MAX_ARCHIVE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 /// (JPEG, PNG, GIF, WebP) are compressed already, so an archive barely compresses them
 /// again: the archives of `corpus/comics/` decompress to at most 2.2 times their length.
 /// A small archive of zeros would else give a reading copy of up to
-/// [`MAX_ARCHIVE_BYTES`] on the disk (`docs/security.md`).
+/// [`MAX_ARCHIVE_BYTES`] on the disk.
 pub const MAX_COMPRESSION_RATIO: u64 = 100;
 
 /// The decompressed bytes that an archive can have beyond [`MAX_COMPRESSION_RATIO`]
@@ -130,7 +130,7 @@ pub(crate) fn scan_limited(
     })
 }
 
-/// The cover of a comic from the bytes of its cover page (`docs/security.md`). The window
+/// The cover of a comic from the bytes of its cover page. The window
 /// decodes the cover in full, so:
 ///
 /// - An animated GIF or WebP gives the still picture of its first frame, a PNG
@@ -165,7 +165,7 @@ fn cover_of_page(bytes: Vec<u8>) -> Option<Cover> {
 
 /// The `Pages` entry of each page index of `info`: the first entry of an index, as
 /// [`ComicInfo::page`] gives it. The map costs one pass over the entries, so that a
-/// `ComicInfo.xml` with many entries cannot make the scan quadratic (`docs/security.md`).
+/// `ComicInfo.xml` with many entries cannot make the scan quadratic.
 fn page_entries(info: Option<&ComicInfo>) -> HashMap<usize, &ComicInfoPage> {
     let mut entries = HashMap::new();
     for page in info.into_iter().flat_map(|info| info.pages.iter()) {
@@ -213,8 +213,7 @@ fn sorted(listing: Listing) -> Result<(Vec<Found>, Option<(String, Vec<u8>)>), F
     Ok((pages, info))
 }
 
-/// The embedded metadata of a scanned comic, from its `ComicInfo.xml`
-/// (`docs/reading/comics.md`, "ComicInfo.xml").
+/// The embedded metadata of a scanned comic, from its `ComicInfo.xml`.
 ///
 /// A number that is absent, does not parse, or is negative counts as absent. The schema
 /// writes -1 for "unknown". The elements give these values. This function maps `Title`,

@@ -1,6 +1,6 @@
 // Tests of `crates/ryn-formats/src/booktext.rs`: the canonical text of a chapter records
 // each formula (a `math` element) with its range and its MathML, so that Find in the book
-// can speak a formula in the context of a match (`docs/engine/maths.md`).
+// can speak a formula in the context of a match.
 
 use super::*;
 

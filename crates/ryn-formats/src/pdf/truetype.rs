@@ -297,8 +297,7 @@ fn tables(data: &[u8]) -> HashMap<[u8; 4], &[u8]> {
 /// program can map, in all its subtables together. A font maps each code once in each
 /// subtable: a format 4 subtable maps at most 65,536 codes, and a format 12 subtable
 /// maps at most the 0x110000 codes of Unicode. A real font maps far fewer. Without a
-/// limit, overlapping segments or groups make a small table map billions of codes
-/// (docs/security.md).
+/// limit, overlapping segments or groups make a small table map billions of codes.
 const MAX_CMAP_CODES: usize = 0x20_0000;
 
 /// The last Unicode code point. A code above it gives no text.

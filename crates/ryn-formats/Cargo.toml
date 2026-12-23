@@ -40,7 +40,7 @@ skrifa.workspace = true
 symphonia.workspace = true
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 ryn-fixtures.workspace = true
 

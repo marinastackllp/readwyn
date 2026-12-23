@@ -1,7 +1,7 @@
-//! Reads the accessibility metadata of an EPUB package (`docs/ui/accessibility.md`, "The
-//! accessibility of a book"): the properties of EPUB Accessibility 1.1 and 1.0, in the
-//! EPUB 3 form (`<meta property="...">value</meta>`, `<link rel="..." href="...">`) and
-//! in the EPUB 2 form (`<meta name="..." content="...">`).
+//! Reads the accessibility metadata of an EPUB package: the properties of EPUB
+//! Accessibility 1.1 and 1.0, in the EPUB 3 form (`<meta property="...">value</meta>`,
+//! `<link rel="..." href="...">`) and in the EPUB 2 form
+//! (`<meta name="..." content="...">`).
 //!
 //! - The EPUB 3 form is, for example, `<meta property="schema:accessMode">textual</meta>`
 //!   and `<link rel="a11y:certifierReport" href="…">`; the EPUB 2 form is
@@ -12,9 +12,8 @@
 //!   certifier. The techniques also take a date that refines nothing, but such a date is the
 //!   date of the publication.
 //! - A list keeps at most 100 values (`MAX_VALUES`), a value at most 1 KB
-//!   (`MAX_VALUE_SIZE`), and the summary at most 16 KB (`MAX_SUMMARY_SIZE`)
-//!   (`docs/security.md`). The fuzz target is `epub_read_accessibility` of
-//!   `fuzz/ryn-formats`.
+//!   (`MAX_VALUE_SIZE`), and the summary at most 16 KB (`MAX_SUMMARY_SIZE`).
+//!   The fuzz target is `epub_read_accessibility` of `fuzz/ryn-formats`.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -26,7 +25,7 @@ use crate::markup::Element;
 
 /// The most values that one list of the metadata keeps. The vocabularies of the access
 /// modes, the features, and the hazards have fewer than 50 values together; the limit
-/// keeps a crafted package from making a long list (`docs/security.md`).
+/// keeps a crafted package from making a long list.
 pub(crate) const MAX_VALUES: usize = 100;
 
 /// The longest value, in bytes, that the reader keeps of a name, a date, or an address.

@@ -1,7 +1,6 @@
-//! The reader of an EPUB or OEB package with a hostile archive (`docs/security.md`, "Files
-//! from outside"): the paths of the entries, the choice of the package file, a package
-//! file that is no package, a cover that takes too much memory when it decodes, and a
-//! language that is no language code.
+//! The reader of an EPUB or OEB package with a hostile archive: the paths of the
+//! entries, the choice of the package file, a package file that is no package, a cover that
+//! takes too much memory when it decodes, and a language that is no language code.
 
 use super::*;
 

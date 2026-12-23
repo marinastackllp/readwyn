@@ -1,5 +1,5 @@
-//! The checks of this crate (`docs/fuzzing.md`, "Hardening tests"): fuzz regressions, security proofs,
-//! and mutation gaps. One binary for the crate, so that it links once.
+//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
+//! binary for the crate, so that it links once.
 
 mod anchor_placement_time;
 mod booktext_notes_of_a_large_block_time;

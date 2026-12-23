@@ -46,14 +46,14 @@ pub const ENCODING_UTF16BE: u32 = 1201;
 /// text and for every compression. The count of text records has 16 bits, and a text
 /// record holds 4,096 bytes of text (the record size of every MOBI and PalmDOC book of
 /// `corpus/`), so a real book has at most about 256 MiB of text. The largest book of
-/// `corpus/` has 2.4 MB of text. A longer text is a crafted file (`docs/security.md`).
+/// `corpus/` has 2.4 MB of text. A longer text is a crafted file.
 pub const MAX_TEXT: usize = 256 << 20;
 
 /// The most bytes that one text record decompresses to, for PalmDOC and HUFF/CDIC
 /// (1 MiB). The MOBI header gives the size of a text record in 16 bits, so a record holds
 /// at most 65,535 bytes of text; the books of `corpus/` use 4,096. This limit is 16 times
 /// the largest possible record. A back reference of PalmDOC copies at most 10 bytes for 2,
-/// so a real record of 65,535 bytes gives at most about 330,000 (`docs/security.md`).
+/// so a real record of 65,535 bytes gives at most about 330,000.
 pub const MAX_RECORD_OUTPUT: usize = 1 << 20;
 
 /// The record that ends the records of a book (`e9 8e 0d 0a`). A count of text records
@@ -94,7 +94,7 @@ pub fn is_book(head: &[u8]) -> bool {
 /// file: at least one record, a list that ends inside the file, and a first record that
 /// starts after the list and inside the file. A file with a book type at offset 60 and
 /// no such list is no Palm database: for example a PDF whose first comment puts
-/// `BOOKMOBI` at offset 60 (`docs/security.md`).
+/// `BOOKMOBI` at offset 60.
 pub fn has_record_list(head: &[u8], len: u64) -> bool {
     let Some(count) = record_count(head).filter(|&count| count > 0) else {
         return false;
@@ -554,8 +554,7 @@ impl Header {
 /// languages of the EXTH block with it.
 pub fn split_unique(values: impl Iterator<Item = String>, separators: &[char]) -> Vec<String> {
     // A set of the parts so far: an EXTH record can hold hundreds of thousands of parts,
-    // and a compare of each part with every earlier part takes quadratic time
-    // (docs/security.md).
+    // and a compare of each part with every earlier part takes quadratic time.
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<String> = Vec::new();
     for value in values {

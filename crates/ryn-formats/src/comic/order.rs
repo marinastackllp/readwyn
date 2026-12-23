@@ -21,8 +21,8 @@ pub(crate) fn is_junk_path(name: &str) -> bool {
 
 /// The entry path that the reader uses for a name as the archive stores it:
 ///
-/// - The name gets the clean text rule (`ryn_parse::clean`, `docs/security.md`, "Clean
-///   text"): the placeholder of a page, a bookmark, and the reading position show it.
+/// - The name gets the clean text rule (`ryn_parse::clean`): the placeholder of a page,
+///   a bookmark, and the reading position show it.
 /// - A backslash separates folders, as a slash does, and becomes a slash: each file that
 ///   the app writes (the reading copy) has a slash between the folders of a name.
 /// - The path loses leading slashes, `./` parts, and a drive (`C:`) at the start.
@@ -103,8 +103,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// The indices of `items` in the natural order of their names ([`natural_cmp`]). Items
 /// with the same name keep their order. The key of each name is made once, so a
-/// comparison is a comparison of bytes, also for long names with many runs of digits
-/// (`docs/security.md`).
+/// comparison is a comparison of bytes, also for long names with many runs of digits.
 pub(crate) fn natural_order<T>(items: &[T], name: impl Fn(&T) -> &str) -> Vec<usize> {
     let keys: Vec<NaturalKey> = items
         .iter()

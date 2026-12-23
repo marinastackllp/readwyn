@@ -30,17 +30,17 @@
 //!
 //! The markup hides the readings of ruby (`rt`, `rp`), an element with the attribute
 //! `hidden`, a script, a style, and the annotations of a formula (the reader uses
-//! `hidden_by_markup` too). A footnote `aside` is shown text: the reader prints it
-//! (`docs/reading/reader.md`, "Links and footnotes"). A hidden element between two spaces
-//! leaves one space. A highlight made in the reader stores the shown text of its range as its
-//! text (`ChapterText::shown_slice`), so the Notebook, the copy, the export, and a Kobo get
+//! `hidden_by_markup` too). A footnote `aside` is shown text: the reader prints it.
+//! A hidden element between two spaces leaves one space. A highlight made in the reader
+//! stores the shown text of its range as its text (`ChapterText::shown_slice`), so the
+//! Notebook, the copy, the export, and a Kobo get
 //! what the page showed. Example: a highlight over `<ruby>東京<rt>とうきょう</rt></ruby>へ`
 //! stores "東京へ". The context of a highlight ("Show context") is shown text too
 //! (`ChapterText::context`): the paragraph before, the own paragraph, and the paragraph after
 //! of the shown text. A hidden block (an element with the attribute `hidden` between two
 //! paragraphs) is no paragraph of the context, and a footnote reference in a hidden block
-//! brings no note. A bookmark keeps the shown text at its place (`ChapterText::shown_from`,
-//! `docs/reading/reader.md`, "Bookmarks"). Text that a style sheet hides (`display: none`)
+//! brings no note. A bookmark keeps the shown text at its place (`ChapterText::shown_from`).
+//! Text that a style sheet hides (`display: none`)
 //! stays in the shown text: the canonical text does not read the style sheets. In a chapter
 //! without hidden text, the shown text is the canonical text. A highlight whose text is the
 //! canonical text of its range, with the hidden text, places too: [`place`] compares both
@@ -109,8 +109,7 @@ fn spaced(text: &str) -> String {
 ///
 /// The search is Knuth-Morris-Pratt: its time is linear in the two lengths. A compare
 /// of each window with the needle takes the product of the two lengths, and a long
-/// highlight in a repetitive chapter of an outside EPUB then takes minutes
-/// (docs/security.md).
+/// highlight in a repetitive chapter of an outside EPUB then takes minutes.
 fn occurrences(haystack: &[char], needle: &[char]) -> Vec<usize> {
     if needle.is_empty() || needle.len() > haystack.len() {
         return Vec::new();
@@ -189,7 +188,7 @@ pub fn place_in_group(
         // Every occurrence holds the same text, so the check of the highlight text gives
         // the same answer at each. The check runs once, at the first occurrence, and its
         // result moves to the others: a check at each occurrence takes the product of
-        // the occurrences and the length of the highlight (docs/security.md).
+        // the occurrences and the length of the highlight.
         let Some(&first) = starts.first() else {
             continue;
         };

@@ -1,6 +1,6 @@
 //! Which images the window may decode as they are: the window decodes a picture in full
 //! with the `image` crate, which inflates the colour profile of a PNG, keeps each text
-//! chunk, and keeps each frame of an animation (`docs/security.md`).
+//! chunk, and keeps each frame of an animation.
 
 use std::io::Write;
 

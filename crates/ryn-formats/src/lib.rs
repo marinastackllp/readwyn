@@ -70,7 +70,7 @@ pub use words::{WORDS_PER_PAGE, count_words, estimate_pages};
 
 /// The largest image, in pixels, that a cover or a spine image may have: 64 MiB pixels, for
 /// example 8192 x 8192. The largest cover of `corpus/` is 2325 x 2560 (6 megapixels); a cover
-/// for print is rarely above 30 megapixels (`docs/security.md`).
+/// for print is rarely above 30 megapixels.
 pub const MAX_COVER_PIXELS: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -92,11 +92,11 @@ pub struct EmbeddedMetadata {
 }
 
 impl EmbeddedMetadata {
-    /// The metadata under the clean text rule (`ryn_parse::clean`, `docs/security.md`,
-    /// "Clean text"): the title, the authors, the languages, the identifiers, the
-    /// publisher, the series, and the subjects. A value of only such characters is a
-    /// missing value, so the caller uses its fallback (for a title, the name of the file).
-    /// The description is text of the book, and keeps its lines and its controls.
+    /// The metadata under the clean text rule (`ryn_parse::clean`): the title, the authors,
+    /// the languages, the identifiers, the publisher, the series, and the subjects. A value
+    /// of only such characters is a missing value, so the caller uses its fallback (for a
+    /// title, the name of the file). The description is text of the book, and keeps its
+    /// lines and its controls.
     pub fn cleaned(self) -> EmbeddedMetadata {
         use ryn_parse::clean::clean_value;
         let list = |values: Vec<String>| -> Vec<String> {
@@ -105,7 +105,7 @@ impl EmbeddedMetadata {
         EmbeddedMetadata {
             title: self.title.as_deref().and_then(clean_value),
             // An author that the file gives only in the sort form "Last, First" is "First
-            // Last" (`ryn_parse::names`, `docs/library/view.md`, "The name of an author").
+            // Last" (`ryn_parse::names`).
             authors: ryn_parse::names::shown_authors(list(self.authors)),
             // A language that is no language code is left out: the writers put it into
             // attributes and MOBI records (`meta::is_language_code`).
@@ -133,8 +133,7 @@ impl EmbeddedMetadata {
 
 /// The largest number of a book in its series that a book file can give. The longest
 /// series of printed books have some thousand volumes. A larger number, for example
-/// `1e308`, has hundreds of digits when the app shows it, and can give infinity in a sum
-/// (`docs/security.md`).
+/// `1e308`, has hundreds of digits when the app shows it, and can give infinity in a sum.
 pub const MAX_SERIES_INDEX: f64 = 100_000.0;
 
 /// The number of a book in its series from a book file: a finite number from 0 to
@@ -154,7 +153,7 @@ pub struct Cover {
     pub extension: String,
 }
 
-/// The spine image of a book file (`docs/library/3d.md`, "Real covers and spines").
+/// The spine image of a book file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpineImage {
     pub bytes: Vec<u8>,
@@ -174,14 +173,14 @@ pub enum FormatError {
     Malformed(String),
     #[error("unsupported: {0}")]
     Unsupported(String),
-    /// A comic archive without a page image (`docs/reading/comics.md`).
+    /// A comic archive without a page image.
     #[error("the archive has no page images")]
     NoPages,
 }
 
 /// Opens a file from outside for reading. The open does not wait for a writer
-/// (`ryn_api::fs_open`), so a named pipe stops nothing. The caller checks the type on the open file
-/// (`docs/security.md`, "Files from outside").
+/// (`ryn_api::fs_open`), so a named pipe stops nothing. The caller checks the type
+/// on the open file.
 pub fn open_no_wait(path: &Path) -> std::io::Result<std::fs::File> {
     ryn_api::fs_open::read_no_wait(path)
 }
@@ -208,7 +207,7 @@ pub fn detect_format(path: &Path) -> Option<Format> {
     if let Some(format) = head.as_deref().and_then(format_from_magic) {
         // An archive whose `mimetype` names an EPUB, without a container and without a
         // package file, but with page images, is a comic: its pages are a safe form of
-        // it (`docs/security.md`).
+        // it.
         if format == Format::Epub && zip_format(path) == Some(Format::Cbz) {
             return Some(Format::Cbz);
         }
@@ -242,9 +241,8 @@ pub fn detect_format(path: &Path) -> Option<Format> {
 /// the app reads: a ZIP archive (EPUB, OEB, CBZ), a Palm book (MOBI), a PDF header, a 7z
 /// archive (CB7), or a tar header (CBT). A file without such a signature, for example a
 /// file of zeros, is no book, whatever its extension or the format that a library names
-/// for it (`docs/security.md`). Only the first 1,024 bytes are read. A file that does not
-/// read gives the error of the read: the caller tells a fault of the computer from a file
-/// that is no book (`docs/storage.md`, "Faults of the computer").
+/// for it. Only the first 1,024 bytes are read. A file that does not read gives the error
+/// of the read: the caller tells a fault of the computer from a file that is no book.
 pub fn has_book_signature(path: &Path) -> std::io::Result<bool> {
     let head = read_head(path, 1024)?;
     Ok(head.starts_with(b"PK\x03\x04") || format_from_magic(&head).is_some())
@@ -285,8 +283,7 @@ fn format_from_magic(head: &[u8]) -> Option<Format> {
     // A Palm book whose name and dates hold a whole ZIP entry, for example the `mimetype`
     // entry of an EPUB, is a book: the entry ends before the Palm type at offset 60, and
     // no other ZIP header follows it. A real EPUB has its next ZIP header at offset 58,
-    // and the entry of a ZIP file whose name puts `BOOKMOBI` at offset 60 reaches past it
-    // (`docs/security.md`).
+    // and the entry of a ZIP file whose name puts `BOOKMOBI` at offset 60 reaches past it.
     if palm::is_book(head) && head.starts_with(b"PK\x03\x04") && zip_entry_ends_before(head, 60) {
         return Some(Format::Mobi);
     }
@@ -354,8 +351,7 @@ pub fn read_metadata(path: &Path, format: Format) -> Result<EmbeddedMetadata, Fo
 }
 
 /// The spine image of a book file: for an EPUB (also an OEB package), the first image item
-/// of the manifest, in the order of the manifest, that meets all of these rules
-/// (`docs/library/3d.md`, "Real covers and spines"):
+/// of the manifest, in the order of the manifest, that meets all of these rules:
 ///
 /// - Its file name or its `id` contains the word "spine" in any case, with no letter
 ///   directly before or after it.
@@ -401,7 +397,7 @@ pub fn epub_version(path: &Path) -> Option<String> {
 /// As [`epub_version`], but an error of the system at the read of the file is an error
 /// ([`FormatError::Io`]). A file that is no EPUB, or a package without a version, gives
 /// `None`. A step that picks a file by its version uses it: a read error of the disk never
-/// makes the step pick another file (`docs/devices/kobo.md`, "A sync that stops").
+/// makes the step pick another file.
 pub fn epub_version_checked(path: &Path) -> Result<Option<String>, FormatError> {
     match epub::Book::open(path) {
         Ok(book) => Ok(book.package_version()),
@@ -427,7 +423,7 @@ fn read_head(path: &Path, len: usize) -> std::io::Result<Vec<u8>> {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call (`docs/fuzzing.md`, "Fuzzing"). Not an API.
+/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::html::html_to_text as markup_html_to_text;

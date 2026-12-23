@@ -53,7 +53,7 @@ fn fuzz_pdf_author_with_many_distinct_names_returns() {
     }
     entries.push(b')');
     let meta = read_metadata_within_10_s(pdf_with_info(&entries)).unwrap();
-    // The list stops at its limit (`docs/security.md`), and the read still returns.
+    // The list stops at its limit, and the read still returns.
     assert_eq!(meta.authors.len(), MAX_METADATA_LIST);
 }
 
@@ -65,6 +65,6 @@ fn fuzz_pdf_keywords_with_many_distinct_subjects_returns() {
     }
     entries.push(b')');
     let meta = read_metadata_within_10_s(pdf_with_info(&entries)).unwrap();
-    // The list stops at its limit (`docs/security.md`), and the read still returns.
+    // The list stops at its limit, and the read still returns.
     assert_eq!(meta.subjects.len(), MAX_METADATA_LIST);
 }

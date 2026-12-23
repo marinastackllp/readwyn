@@ -13,24 +13,23 @@ use super::object::{Dict, Lexer, Object, Stream, Token};
 
 /// The largest CID (the limit that the PDF reference gives for a CID, as for the codes
 /// of a two-byte `Identity-H` encoding). The `W` array of a CIDFont gives no width for a
-/// larger CID, so the width table of a font has at most 65,536 entries (`docs/security.md`).
+/// larger CID, so the width table of a font has at most 65,536 entries.
 const MAX_CID: i64 = 65_535;
 
 /// The number of CIDs that the `W` array of one CIDFont can name, counted with repeats.
 /// A real font names each of its CIDs once, at most 65,536; this is 16 times that. The
-/// rest of a longer array is ignored, and its CIDs get the default width
-/// (`docs/security.md`).
+/// rest of a longer array is ignored, and its CIDs get the default width.
 const MAX_CID_WIDTH_ASSIGNMENTS: usize = 16 * 65_536;
 
 /// The most bytes of a `BaseFont` name that a font keeps: 256. ISO 32000 limits a name
 /// to 127 bytes. The text of a page compares the faces of the fonts of two glyphs, so a
-/// name of some megabytes made each glyph compare them (`docs/security.md`).
+/// name of some megabytes made each glyph compare them.
 const MAX_FONT_NAME: usize = 256;
 
 /// The most entries of a `Differences` array that a simple font reads: 1,024. A real
 /// array has at most 256 names and some codes. Many fonts can share one encoding
 /// dictionary, and each font reads its array: 20,000 fonts that shared an array of
-/// 4,000,000 entries took 8 x 10^10 steps (`docs/security.md`).
+/// 4,000,000 entries took 8 x 10^10 steps.
 pub(super) const MAX_DIFFERENCES: usize = 1024;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -260,7 +259,7 @@ type CodeTexts = Vec<Option<String>>;
 /// built-in encoding of a Type1 program (`FontFile`), and the text of each code of a
 /// symbolic TrueType program (`FontFile2`). Many font dictionaries can name one stream,
 /// and a stream can decode to hundreds of megabytes, so each stream decodes and parses
-/// once in the document, also when it fails (`docs/security.md`). One value serves one
+/// once in the document, also when it fails. One value serves one
 /// document, and the document does not change while the value lives, so an address
 /// names one stream.
 #[derive(Default)]

@@ -1,6 +1,6 @@
-// Proofs of the rules of a font file (`docs/security.md`, "Files from outside"): a font
-// that the reader adds is hostile input. The reader of font files rejects it with an error.
-// It does not panic, and it does not allocate from a length field without a limit.
+// Proofs of the rules of a font file: a font that the reader adds is hostile input. The
+// reader of font files rejects it with an error. It does not panic, and it does not
+// allocate from a length field without a limit.
 
 use ryn_formats::font::{FontError, read_faces};
 

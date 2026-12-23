@@ -47,7 +47,7 @@ pub fn has_header(head: &[u8]) -> bool {
 /// type at offset 60, but no Palm record list that fits the file
 /// ([`crate::palm::has_record_list`]). A comment after the PDF header can put `BOOKMOBI`
 /// there. A Palm book whose name holds `%PDF-` has its record list and stays a Palm
-/// book. A ZIP file is neither (`docs/security.md`).
+/// book. A ZIP file is neither.
 pub fn has_false_palm_type(head: &[u8], len: u64) -> bool {
     crate::palm::is_book(head)
         && !head.starts_with(b"PK\x03\x04")
@@ -111,10 +111,10 @@ fn metadata_of(doc: &Document) -> Result<EmbeddedMetadata, FormatError> {
     };
     if let Some(keywords) = text(info, b"Keywords") {
         // A set finds a repeated keyword in constant time: a field of many keywords
-        // must not take time quadratic in their number (docs/security.md).
+        // must not take time quadratic in their number.
         let mut seen = HashSet::new();
         // At most `MAX_METADATA_LIST` keywords, as for an EPUB: the library, the event
-        // log, and the converted book repeat each one (`docs/security.md`).
+        // log, and the converted book repeat each one.
         for keyword in keywords.split([',', ';']).map(str::trim) {
             if meta.subjects.len() >= MAX_METADATA_LIST {
                 break;
@@ -175,7 +175,7 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
     let mut fonts = text::DocumentFonts::default();
     for page in pages {
         // After the text limit or the content budget of the document, the later pages
-        // give no text (`docs/security.md`).
+        // give no text.
         if out.len() >= MAX_DOCUMENT_TEXT || fonts.content_spent() {
             break;
         }
@@ -195,7 +195,7 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
 
 /// The bytes of text that [`extract_text`] takes from one document: the pages after it
 /// give no text. The text of a real book is some megabytes; a file whose pages share one
-/// content stream must not multiply it without a limit (`docs/security.md`).
+/// content stream must not multiply it without a limit.
 const MAX_DOCUMENT_TEXT: usize = 256 * 1024 * 1024;
 
 /// A PDF opened for layout: the content of its pages, its images, its outline, and its
@@ -296,7 +296,7 @@ impl PdfDocument {
     /// The pixels that [`PdfDocument::image`] makes at most for this image, from its
     /// declared size, with a soft mask of the same size: 0 for an image without a size.
     /// The decode takes some bytes for each of these pixels, so a caller that decodes
-    /// images at one time bounds their memory with this count (`docs/security.md`).
+    /// images at one time bounds their memory with this count.
     pub fn image_pixels(&self, page: &PdfPage, source: &ImageSource) -> u64 {
         match source {
             ImageSource::XObject(id) => match self.doc.object(*id) {
@@ -334,7 +334,7 @@ impl PdfDocument {
 /// only the dates of a life goes ("Austen, Jane, 1775-1817"). A field in the form "Last,
 /// First" is one author, "First Last" ([`last_first`]). The time is linear in the length
 /// of the field, and the result keeps at most `MAX_METADATA_LIST` names, as
-/// for an EPUB (docs/security.md).
+/// for an EPUB.
 fn split_authors(field: &str) -> Vec<String> {
     let field = without_dates(field);
     if let Some(name) = last_first(field) {

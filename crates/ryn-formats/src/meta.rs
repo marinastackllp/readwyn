@@ -353,7 +353,7 @@ fn has_utf8_sequence(bytes: &[u8]) -> bool {
     bytes.utf8_chunks().any(|chunk| !chunk.valid().is_ascii())
 }
 
-/// Decodes the bytes of a text file (`docs/security.md`, "Files from outside"):
+/// Decodes the bytes of a text file:
 ///
 /// - A byte order mark gives UTF-8, UTF-16, or UTF-32; without one, the `<?` of an XML
 ///   declaration in units of two or four bytes gives UTF-16 or UTF-32 ([`wide_form`]).
@@ -415,7 +415,7 @@ const BINARY_HEAD: usize = 1024;
 /// image, or bytes with a NUL byte in their first [`BINARY_HEAD`] bytes (a MOBI book, a ZIP
 /// archive, a font, a program). A text in UTF-16 or UTF-32 holds NUL bytes, and is text
 /// ([`decode_text_file`]). The readers show nothing of such a document, and the converter
-/// leaves it out (`docs/security.md`).
+/// leaves it out.
 pub fn is_binary_document(data: &[u8]) -> bool {
     if image_extension(data).is_some() {
         return true;
@@ -433,7 +433,7 @@ pub fn is_binary_document(data: &[u8]) -> bool {
 /// it is an image. The other formats keep their check of the header only: a decode of
 /// each image of a book costs too much time. The size comes from the header alone
 /// (`crate::raster::header`): the header reader of the `image` crate inflates the colour
-/// profile of a PNG (`docs/security.md`).
+/// profile of a PNG.
 pub fn checked_image_extension(bytes: &[u8]) -> Option<&'static str> {
     let extension = image_extension(bytes)?;
     let header = crate::raster::header(bytes)?;
@@ -449,7 +449,7 @@ pub fn checked_image_extension(bytes: &[u8]) -> Option<&'static str> {
 /// The bytes as a cover, if they are an image that reads ([`checked_image_extension`]) and
 /// that decodes (`crate::raster::decodes`): each view of a cover decodes it, so an image
 /// whose data is cut, or whose bytes are another format than its signature says, is no
-/// cover (`docs/security.md`).
+/// cover.
 pub fn checked_cover(bytes: Vec<u8>) -> Option<Cover> {
     let extension = checked_image_extension(&bytes)?;
     if !crate::raster::decodes(&bytes) {
@@ -472,7 +472,7 @@ pub fn cover_from_bytes(bytes: Vec<u8>) -> Option<Cover> {
 /// The most bytes that the pixels of one image of a book may take when it decodes in its
 /// own colour type: an image of [`crate::MAX_COVER_PIXELS`] pixels with 4 bytes for each
 /// pixel. An image of fewer pixels can still take more, with 16 bits for each channel:
-/// 8,000 x 8,000 pixels of RGBA with 16 bits take 512 MB (`docs/security.md`).
+/// 8,000 x 8,000 pixels of RGBA with 16 bits take 512 MB.
 pub const MAX_DECODED_IMAGE_BYTES: u64 = crate::MAX_COVER_PIXELS * 4;
 
 /// The bytes that the pixels of the image `bytes` take when it decodes, from its header:
@@ -488,7 +488,7 @@ pub fn decoded_image_bytes(bytes: &[u8]) -> Option<u64> {
 /// and `_`, for example `en`, `pt-BR`, `en_US`, or a name such as `English`. A book file
 /// can put any text there, and the writers of the app put the language into attributes
 /// and into the records of a MOBI file, which have no escapes: a value with a quote or a
-/// `<` is no language (`docs/security.md`).
+/// `<` is no language.
 pub fn is_language_code(value: &str) -> bool {
     (1..=35).contains(&value.len())
         && value
