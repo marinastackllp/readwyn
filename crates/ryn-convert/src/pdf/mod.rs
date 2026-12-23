@@ -7,8 +7,8 @@ use ryn_text::text;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use ryn_formats::pdf::{
-    Area, Destination, ImageSource, LinkTarget, OutlineItem, PageLink, PdfDocument, PdfImage,
-    PdfPage,
+    Area, Destination, Frame, ImageSource, LinkTarget, OutlineItem, PageLink, PdfDocument,
+    PdfImage, PdfPage,
 };
 
 use crate::ConvertError;
@@ -139,11 +139,17 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         first_links.push(count);
         count += page.links.len();
     }
+    let frames: Vec<Frame> = parallel_map(&pages, |page| layout::frame(&page.content));
     let indices: Vec<usize> = (0..pages.len()).collect();
     let laid_out: Vec<(Vec<Line>, bool)> = parallel_map(&indices, |&index| {
         let page = &pages[index];
         let mut page_lines = layout::page_lines(&page.content, index);
-        let linked = link_pieces(&mut page_lines, &page.links, first_links[index]);
+        let linked = link_pieces(
+            &mut page_lines,
+            &page.links,
+            &frames[index],
+            first_links[index],
+        );
         (page_lines, linked)
     });
     let mut lines: Vec<Vec<Line>> = Vec::with_capacity(laid_out.len());
@@ -216,13 +222,19 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             if index == 0 && cover.is_none() && area >= COVER_SHARE * page_area {
                 cover = Some(file);
             }
-            flow_images.push(FlowImage {
-                index: file,
-                page: index,
+            let Area { x0, y0, x1, y1 } = frames[index].upright_area(Area {
                 x0: placed.x0,
                 y0: placed.y0,
                 x1: placed.x1,
                 y1: placed.y1,
+            });
+            flow_images.push(FlowImage {
+                index: file,
+                page: index,
+                x0,
+                y0,
+                x1,
+                y1,
             });
         }
     }
@@ -249,7 +261,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     }
 
     let outline = document.outline();
-    let block_index = BlockIndex::new(&blocks);
+    let block_index = BlockIndex::new(&blocks, frames);
     let mut toc_targets: Vec<TocTarget> = Vec::new();
     collect_toc_targets(&outline, 0, &block_index, &mut toc_targets);
     for target in toc_targets.iter().filter(|t| !t.borrowed) {
@@ -547,7 +559,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     Ok(Converted { book, notes })
 }
 
-fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
+fn link_pieces(lines: &mut [Line], links: &[PageLink], frame: &Frame, first: usize) -> bool {
     let mut points: Vec<(f64, Vec<f32>, &mut Piece)> = Vec::new();
     for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
         let starts = std::mem::take(&mut piece.starts);
@@ -560,7 +572,11 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     let areas: Vec<(Area, usize)> = links
         .iter()
         .enumerate()
-        .flat_map(|(k, link)| link.areas.iter().map(move |&area| (area, first + k)))
+        .flat_map(|(k, link)| {
+            link.areas
+                .iter()
+                .map(move |&area| (frame.upright_area(area), first + k))
+        })
         .filter(|(a, _)| ![a.x0, a.y0, a.x1, a.y1].iter().any(|v| v.is_nan()))
         .collect();
     let mut starts: Vec<(f64, usize)> =
@@ -910,12 +926,13 @@ fn run_nodes(runs: Vec<Run>, link: &dyn Fn(usize) -> Option<String>) -> Vec<Node
 }
 
 struct BlockIndex {
+    frames: Vec<Frame>,
     pages: Vec<(usize, Vec<usize>, Vec<f64>)>,
     first_from: Vec<usize>,
 }
 
 impl BlockIndex {
-    fn new(blocks: &[Block]) -> BlockIndex {
+    fn new(blocks: &[Block], frames: Vec<Frame>) -> BlockIndex {
         let mut by_page: BTreeMap<usize, (Vec<usize>, Vec<f64>)> = BTreeMap::new();
         for (i, b) in blocks.iter().enumerate() {
             // The later lines of a paragraph can be on the next page or in the next column.
@@ -945,7 +962,11 @@ impl BlockIndex {
             first = first.min(indices.first().copied().unwrap_or(usize::MAX));
             first_from[k] = first;
         }
-        BlockIndex { pages, first_from }
+        BlockIndex {
+            frames,
+            pages,
+            first_from,
+        }
     }
 
     fn block_at(&self, destination: &Destination) -> Option<usize> {
@@ -962,7 +983,13 @@ impl BlockIndex {
             .get(after)
             .copied()
             .filter(|&i| i != usize::MAX);
-        if let Some(top) = destination.top {
+        let first = on_page.and_then(|(_, indices, _)| indices.first().copied());
+        let frame = self
+            .frames
+            .get(destination.page)
+            .copied()
+            .unwrap_or_default();
+        if let Some(top) = frame.upright_top(destination) {
             let threshold = top - 1.0;
             let below = on_page
                 .filter(|_| !threshold.is_nan())
@@ -971,11 +998,11 @@ impl BlockIndex {
                         .get(reach.partition_point(|&r| r < threshold))
                         .copied()
                 });
-            return below.or(next_page);
+            // The upper left corner of a page, the place of the whole page, is below the text here.
+            let turned = matches!(frame.rotation, 90 | 180);
+            return below.or(first.filter(|_| turned)).or(next_page);
         }
-        on_page
-            .and_then(|(_, indices, _)| indices.first().copied())
-            .or(next_page)
+        first.or(next_page)
     }
 }
 

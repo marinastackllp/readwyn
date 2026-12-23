@@ -1,4 +1,4 @@
-use ryn_formats::pdf::{FontFace, PageContent, TextSpan};
+use ryn_formats::pdf::{FontFace, Frame, PageContent, TextSpan};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -121,6 +121,14 @@ fn main_rotation(spans: &[TextSpan]) -> u16 {
         .max_by_key(|&i| (counts[i], usize::from(i == 0)))
         .unwrap_or(0);
     [0, 90, 180, 270][best]
+}
+
+pub fn frame(content: &PageContent) -> Frame {
+    Frame {
+        rotation: main_rotation(&content.spans),
+        width: content.width,
+        height: content.height,
+    }
 }
 
 pub fn expand_ligatures(text: &str) -> String {

@@ -11,6 +11,7 @@ use ryn_text::line_break::breaks_between_characters;
 use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
 use super::image::resource_space_name;
+use super::nav::{Area, Destination};
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream, Token, is_regular, is_whitespace};
 
 /// The deepest nesting of form XObjects that runs: each level is a recursion.
@@ -104,6 +105,42 @@ pub struct TextSpan {
     pub invisible: bool,
     /// Clockwise in degrees: 0, 90, 180, or 270. Another angle is 1.
     pub rotation: u16,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Frame {
+    /// The [`TextSpan::rotation`] of the text that is upright in this frame.
+    pub rotation: u16,
+    /// Of the page before the turn.
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Frame {
+    pub fn upright(&self, x: f64, y: f64) -> (f64, f64) {
+        match self.rotation {
+            90 => (y, self.width - x),
+            180 => (self.width - x, self.height - y),
+            270 => (self.height - y, x),
+            _ => (x, y),
+        }
+    }
+
+    pub fn upright_area(&self, area: Area) -> Area {
+        area.turned(|x, y| self.upright(x, y))
+    }
+
+    pub fn upright_top(&self, destination: &Destination) -> Option<f64> {
+        let (left, top) = (destination.left, destination.top);
+        let source = if matches!(self.rotation, 90 | 270) {
+            left
+        } else {
+            top
+        };
+        let (x0, y0) = (left.unwrap_or(0.0), top.unwrap_or(0.0));
+        let (x1, y1) = destination.lower_right.unwrap_or((x0, y0));
+        source.map(|_| self.upright_area(Area { x0, y0, x1, y1 }).y0)
+    }
 }
 
 impl TextSpan {
@@ -564,12 +601,12 @@ impl<'d> Interpreter<'d> {
     }
 
     fn frame(&self, rotation: u16, x: f64, y: f64) -> (f64, f64) {
-        match rotation {
-            90 => (y, self.width - x),
-            180 => (self.width - x, self.height - y),
-            270 => (self.height - y, x),
-            _ => (x, y),
+        Frame {
+            rotation,
+            width: self.width,
+            height: self.height,
         }
+        .upright(x, y)
     }
 
     fn glyph(

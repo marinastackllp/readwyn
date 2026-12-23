@@ -35,8 +35,11 @@ const MAX_NAME_BYTES: usize = 1024;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Destination {
     pub page: usize,
-    /// In points from the top of the page.
+    /// In points from the left side and the top of the page.
+    pub left: Option<f64>,
     pub top: Option<f64>,
+    /// Only a destination that is a rectangle has it.
+    pub lower_right: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +54,19 @@ pub struct Area {
     pub y0: f64,
     pub x1: f64,
     pub y1: f64,
+}
+
+impl Area {
+    pub(super) fn turned(self, turn: impl Fn(f64, f64) -> (f64, f64)) -> Area {
+        let (ax, ay) = turn(self.x0, self.y0);
+        let (bx, by) = turn(self.x1, self.y1);
+        Area {
+            x0: ax.min(bx),
+            y0: ay.min(by),
+            x1: ax.max(bx),
+            y1: ay.max(by),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -86,21 +102,15 @@ fn view(page: &Page<'_>) -> Matrix {
     }
 }
 
-fn viewed_top(matrix: &Matrix, x: Option<f64>, y: Option<f64>) -> Option<f64> {
+fn viewed_point(matrix: &Matrix, x: Option<f64>, y: Option<f64>) -> (Option<f64>, Option<f64>) {
+    let (left, top) = matrix.apply(x.unwrap_or(0.0), y.unwrap_or(0.0));
     let sideways = matrix.0[0] == 0.0;
-    let source = if sideways { x } else { y };
-    source.map(|_| matrix.apply(x.unwrap_or(0.0), y.unwrap_or(0.0)).1)
+    let (from_x, from_y) = if sideways { (y, x) } else { (x, y) };
+    (from_x.map(|_| left), from_y.map(|_| top))
 }
 
 fn viewed(matrix: &Matrix, [x0, y0, x1, y1]: [f64; 4]) -> Area {
-    let (ax, ay) = matrix.apply(x0, y0);
-    let (bx, by) = matrix.apply(x1, y1);
-    Area {
-        x0: ax.min(bx),
-        y0: ay.min(by),
-        x1: ax.max(bx),
-        y1: ay.max(by),
-    }
+    Area { x0, y0, x1, y1 }.turned(|x, y| matrix.apply(x, y))
 }
 
 impl<'d> Navigator<'d> {
@@ -168,19 +178,27 @@ impl<'d> Navigator<'d> {
                 };
                 let kind = items.get(1).and_then(Object::as_name).unwrap_or(b"Fit");
                 let number = |i: usize| items.get(i).and_then(|o| self.doc.resolve(o).as_f64());
-                let top = match kind {
-                    b"XYZ" => viewed_top(&matrix, number(2), number(3)),
-                    b"FitH" | b"FitBH" => viewed_top(&matrix, None, number(2)),
-                    b"FitV" | b"FitBV" => viewed_top(&matrix, number(2), None),
+                let mut lower_right = None;
+                let (left, top) = match kind {
+                    b"XYZ" => viewed_point(&matrix, number(2), number(3)),
+                    b"FitH" | b"FitBH" => viewed_point(&matrix, None, number(2)),
+                    b"FitV" | b"FitBV" => viewed_point(&matrix, number(2), None),
                     b"FitR" => match [number(2), number(3), number(4), number(5)] {
                         [Some(x0), Some(y0), Some(x1), Some(y1)] => {
-                            Some(viewed(&matrix, [x0, y0, x1, y1]).y0)
+                            let area = viewed(&matrix, [x0, y0, x1, y1]);
+                            lower_right = Some((area.x1, area.y1));
+                            (Some(area.x0), Some(area.y0))
                         }
-                        _ => None,
+                        _ => (None, None),
                     },
-                    _ => None,
+                    _ => (None, None),
                 };
-                Some(Destination { page: index, top })
+                Some(Destination {
+                    page: index,
+                    left,
+                    top,
+                    lower_right,
+                })
             }
             Object::Name(name) | Object::String(name) => {
                 if name.len() > MAX_NAME_BYTES {

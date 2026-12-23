@@ -22,13 +22,20 @@ fn reads_the_outline_and_links() {
     assert_eq!(outline[0].title, "One");
     assert_eq!(
         outline[0].destination,
-        Some(Destination { page: 0, top: None })
+        Some(Destination {
+            page: 0,
+            left: None,
+            top: None,
+            lower_right: None
+        })
     );
     assert_eq!(
         outline[0].children[0].destination,
         Some(Destination {
             page: 1,
-            top: Some(150.0)
+            left: None,
+            top: Some(150.0),
+            lower_right: None
         })
     );
     assert_eq!(outline[1].title, "Two");
@@ -36,7 +43,9 @@ fn reads_the_outline_and_links() {
         outline[1].destination,
         Some(Destination {
             page: 1,
-            top: Some(300.0)
+            left: Some(0.0),
+            top: Some(300.0),
+            lower_right: None
         })
     );
     let links = nav.links(&pages[0]);
@@ -47,7 +56,9 @@ fn reads_the_outline_and_links() {
         links[0].target,
         LinkTarget::Internal(Destination {
             page: 1,
-            top: Some(300.0)
+            left: Some(0.0),
+            top: Some(300.0),
+            lower_right: None
         })
     );
     assert_eq!(links[1].target, LinkTarget::Uri("https://x.org".into()));
@@ -68,19 +79,31 @@ fn reads_a_name_tree_whose_nodes_share_arrays_once() {
     let nav = Navigator::new(&doc, &pages);
     assert_eq!(
         nav.destination(&Object::String(b"a".to_vec())),
-        Some(Destination { page: 0, top: None })
+        Some(Destination {
+            page: 0,
+            left: None,
+            top: None,
+            lower_right: None
+        })
     );
     assert_eq!(
         nav.destination(&Object::String(b"b".to_vec())),
         Some(Destination {
             page: 1,
-            top: Some(300.0)
+            left: Some(0.0),
+            top: Some(300.0),
+            lower_right: None
         })
     );
     let links = nav.links(&pages[0]);
     assert_eq!(
         links[0].target,
-        LinkTarget::Internal(Destination { page: 1, top: None })
+        LinkTarget::Internal(Destination {
+            page: 1,
+            left: None,
+            top: None,
+            lower_right: None
+        })
     );
 }
 
@@ -142,7 +165,12 @@ fn a_name_over_the_limit_has_no_destination() {
     assert_eq!(nav.destination(&Object::String(long.into_bytes())), None);
     assert_eq!(
         nav.destination(&Object::String(b"b".to_vec())),
-        Some(Destination { page: 0, top: None })
+        Some(Destination {
+            page: 0,
+            left: None,
+            top: None,
+            lower_right: None
+        })
     );
 }
 
@@ -156,11 +184,13 @@ fn the_top_of_a_destination_on_a_sideways_page_comes_from_its_left_value() {
     let doc = Document::load(doc.as_bytes()).unwrap();
     let pages = doc.pages();
     let nav = Navigator::new(&doc, &pages);
-    let top = |page: i64, kind: &[u8], numbers: &[Option<i64>]| {
+    let place = |page: i64, kind: &[u8], numbers: &[Option<i64>]| {
         let mut items = vec![Object::Int(page), Object::Name(kind.to_vec())];
         items.extend(numbers.iter().map(|n| n.map_or(Object::Null, Object::Int)));
-        nav.destination(&Object::Array(items)).unwrap().top
+        let destination = nav.destination(&Object::Array(items)).unwrap();
+        (destination.left, destination.top)
     };
+    let top = |page, kind, numbers| place(page, kind, numbers).1;
     for page in [0, 2] {
         assert_eq!(top(page, b"FitH", &[Some(720)]), None);
         assert_eq!(top(page, b"FitBH", &[Some(720)]), None);
@@ -168,6 +198,9 @@ fn the_top_of_a_destination_on_a_sideways_page_comes_from_its_left_value() {
     }
     assert_eq!(top(0, b"XYZ", &[Some(100), None, None]), Some(100.0));
     assert_eq!(top(2, b"XYZ", &[Some(100), None, None]), Some(512.0));
+    let both = [Some(100), Some(700), None];
+    assert_eq!(place(0, b"XYZ", &both), (Some(700.0), Some(100.0)));
+    assert_eq!(place(2, b"XYZ", &both), (Some(92.0), Some(512.0)));
     assert_eq!(top(0, b"FitV", &[Some(100)]), Some(100.0));
     let rectangle = [Some(100), Some(200), Some(300), Some(500)];
     assert_eq!(top(0, b"FitR", &rectangle), Some(100.0));
