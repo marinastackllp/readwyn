@@ -189,6 +189,10 @@ pub fn has_text(nodes: &[Node]) -> bool {
     })
 }
 
+pub(crate) fn is_media(name: &str) -> bool {
+    matches!(name, "img" | "svg" | "hr" | "image")
+}
+
 fn is_blank(node: &Node) -> bool {
     matches!(node, Node::Text(t) if t.chars().all(char::is_whitespace))
 }
@@ -921,58 +925,148 @@ pub enum Split {
 }
 
 /// Splits the nodes at each element that `kind` names. Each element that holds a split
-/// point is closed before it and opened again after it; the copy after it has no ID. The
-/// caller must only name safe split points.
+/// point is closed before it and opened again after it; the copy after it has no ID. A
+/// list goes on with its next number, and a split item shows one marker. The caller must
+/// only name safe split points.
 pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node>> {
-    let mut parts: Vec<Vec<Node>> = vec![Vec::new()];
+    let mut parts = vec![Part::default()];
     split_into(nodes, kind, &mut parts);
-    parts
+    parts.into_iter().map(|p| p.nodes).collect()
 }
 
-/// The last part: the part that gets the next nodes.
-fn last_part(parts: &mut [Vec<Node>]) -> &mut Vec<Node> {
-    parts
+#[derive(Default)]
+struct Part {
+    nodes: Vec<Node>,
+    /// The part shows something: a text or a picture.
+    shows: bool,
+}
+
+/// Adds a node to the last part: the part that gets the next nodes.
+fn push_node(parts: &mut [Part], node: Node, shows: bool) {
+    let part = parts
         .last_mut()
-        .expect("`split` starts with one part, and parts are only added")
+        .expect("`split` starts with one part, and parts are only added");
+    part.nodes.push(node);
+    part.shows |= shows;
 }
 
-fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Vec<Vec<Node>>) {
+/// A temporary attribute of a list item that goes on from the part before. The cleaner
+/// drops it.
+// Not UI text: a detail of the converter, for developers.
+const CONTINUED: &str = "\u{0}continued";
+
+/// Takes the marker from a piece of a list item.
+fn hide_marker(li: &mut Element) {
+    li.remove_attr("type");
+    let style = li.remove_attr("style").unwrap_or_default();
+    // Not UI text: a declaration of CSS of the converted book.
+    li.set_attr("style", format!("{style}; list-style-type: none"));
+}
+
+/// Sets the `start` of the pieces of a split `ol`, so that each item keeps its number.
+fn number_pieces(pieces: &mut [Element]) {
+    let number = |e: &Element, name: &str| e.attr(name).and_then(|v| v.trim().parse::<i64>().ok());
+    let Some(first) = pieces.first() else { return };
+    let reversed = first.attr("reversed").is_some();
+    let step = if reversed { -1 } else { 1 };
+    let given = number(first, "start");
+    let numbers: Vec<Vec<(bool, Option<i64>)>> = pieces
+        .iter()
+        .map(|piece| {
+            let items = piece.children.iter().filter_map(|n| match n {
+                Node::Element(e) if e.name == "li" => Some(e),
+                _ => None,
+            });
+            items
+                .map(|li| (li.attr(CONTINUED).is_some(), number(li, "value")))
+                .collect()
+        })
+        .collect();
+    let mut next = given.unwrap_or_else(|| {
+        if reversed {
+            let count = numbers.iter().flatten().filter(|(continued, _)| !continued);
+            i64::try_from(count.count()).unwrap_or(i64::MAX)
+        } else {
+            1
+        }
+    });
+    for (i, (piece, items)) in pieces.iter_mut().zip(numbers).enumerate() {
+        if i > 0 || (reversed && given.is_none()) {
+            let continued = items.first().is_some_and(|(continued, _)| *continued);
+            let start = if continued {
+                next.saturating_sub(step)
+            } else {
+                next
+            };
+            piece.set_attr("start", start.to_string());
+        }
+        for (_, value) in items.into_iter().filter(|(continued, _)| !continued) {
+            next = value.unwrap_or(next).saturating_add(step);
+        }
+    }
+}
+
+fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Vec<Part>) {
     for node in nodes {
         match node {
             Node::Element(e) if kind(&e) == Split::Marker => {
-                parts.push(Vec::new());
+                parts.push(Part::default());
                 split_into(e.children, kind, parts);
             }
             Node::Element(mut e) => {
                 if kind(&e) == Split::Before
-                    && !parts.last().is_some_and(|p| p.iter().all(is_blank))
+                    && !parts.last().is_some_and(|p| p.nodes.iter().all(is_blank))
                 {
-                    parts.push(Vec::new());
+                    parts.push(Part::default());
                 }
+                let media = is_media(&e.name);
                 if !e.children.iter().any(|c| matches!(c, Node::Element(_))) {
-                    last_part(parts).push(Node::Element(e));
+                    let shows = media || has_text(&e.children);
+                    push_node(parts, Node::Element(e), shows);
                     continue;
                 }
                 // The children split once, in one walk of the subtree: an element whose
                 // children give one part stays whole.
                 let children = std::mem::take(&mut e.children);
-                let mut sub: Vec<Vec<Node>> = vec![Vec::new()];
+                let mut sub = vec![Part::default()];
                 split_into(children, kind, &mut sub);
                 if sub.len() == 1 {
-                    e.children = sub.pop().unwrap_or_default();
-                    last_part(parts).push(Node::Element(e));
+                    let part = sub.pop().unwrap_or_default();
+                    e.children = part.nodes;
+                    push_node(parts, Node::Element(e), media || part.shows);
                     continue;
                 }
-                for (i, children) in sub.into_iter().enumerate() {
+                // The marker of an item goes to its first piece that shows something.
+                let marked = sub.iter().position(|p| p.shows).unwrap_or(0);
+                let shows: Vec<bool> = sub.iter().map(|p| media || p.shows).collect();
+                let mut pieces: Vec<Element> = Vec::with_capacity(sub.len());
+                for (i, part) in sub.into_iter().enumerate() {
                     let mut piece = if i == 0 { e.clone() } else { e.shell() };
-                    piece.children = children;
-                    if i > 0 {
-                        parts.push(Vec::new());
+                    piece.children = part.nodes;
+                    if e.name == "li" {
+                        if i != marked {
+                            hide_marker(&mut piece);
+                        }
+                        if i > 0 {
+                            piece.set_attr(CONTINUED, "");
+                        }
                     }
-                    last_part(parts).push(Node::Element(piece));
+                    pieces.push(piece);
+                }
+                if e.name == "ol" {
+                    number_pieces(&mut pieces);
+                }
+                for (i, (piece, shows)) in pieces.into_iter().zip(shows).enumerate() {
+                    if i > 0 {
+                        parts.push(Part::default());
+                    }
+                    push_node(parts, Node::Element(piece), shows);
                 }
             }
-            other => last_part(parts).push(other),
+            other => {
+                let shows = has_text(std::slice::from_ref(&other));
+                push_node(parts, other, shows);
+            }
         }
     }
 }
