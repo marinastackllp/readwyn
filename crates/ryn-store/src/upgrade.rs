@@ -307,6 +307,7 @@ fn convert_rule(rule: &mut Value) -> bool {
 
 /// The code of the text of a conversion that failed. The texts are the English texts of the
 /// early builds: a text in another language gives `other`.
+// Not UI text: the stored texts of an early record, which the upgrade only compares.
 fn failure(text: &str) -> Value {
     let code = if text.starts_with("corrupt file:") || text.starts_with("I/O error:") {
         "damaged"
@@ -325,6 +326,7 @@ fn failure(text: &str) -> Value {
 }
 
 /// The code of the text of a note of a conversion in part, with its values.
+// Not UI text: the stored texts of an early record, which the upgrade only compares.
 fn note(text: &str) -> Value {
     let number = |before: &str, after: &str| -> Option<u32> {
         let rest = &text[text.find(before)? + before.len()..];
