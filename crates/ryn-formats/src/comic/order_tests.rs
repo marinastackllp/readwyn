@@ -23,6 +23,18 @@ fn runs_of_digits_compare_as_numbers() {
 }
 
 #[test]
+fn full_width_digits_compare_as_numbers() {
+    assert_eq!(
+        sorted(&["第１０話/001.jpg", "第２話/001.jpg", "第１話/001.jpg"]),
+        ["第１話/001.jpg", "第２話/001.jpg", "第１０話/001.jpg"]
+    );
+    assert_eq!(
+        sorted(&["第1０話.jpg", "第０２話.jpg", "第１1話.jpg", "第3話.jpg"]),
+        ["第０２話.jpg", "第3話.jpg", "第1０話.jpg", "第１1話.jpg"]
+    );
+}
+
+#[test]
 fn the_case_does_not_matter() {
     assert_eq!(
         sorted(&["B.jpg", "a.jpg", "C.jpg"]),
