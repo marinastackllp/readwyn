@@ -1,7 +1,11 @@
 use super::*;
 
 fn decode(source: &str) -> Result<PdfImage, FormatError> {
-    let doc = Document::load(source.as_bytes()).unwrap();
+    decode_file(source.as_bytes())
+}
+
+fn decode_file(source: &[u8]) -> Result<PdfImage, FormatError> {
+    let doc = Document::load(source).unwrap();
     let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)).clone() else {
         panic!("a stream");
     };
@@ -259,6 +263,83 @@ fn paper_of_a_separation_over_lab_is_white() {
     let (paper, ink) = data.split_at(3);
     assert!(paper.iter().all(|v| *v >= 250), "the paper: {paper:?}");
     assert!(ink.iter().all(|v| *v <= 5), "the ink: {ink:?}");
+}
+
+fn jpeg_of_full_samples(count: u8) -> Vec<u8> {
+    let mut out = vec![0xFF, 0xD8, 0xFF, 0xDB, 0, 0x43, 0];
+    out.extend_from_slice(&[1; 64]);
+    out.extend_from_slice(&[0xFF, 0xC0, 0, 8 + 3 * count, 8, 0, 8, 0, 8, count]);
+    for id in 1..=count {
+        out.extend_from_slice(&[id, 0x11, 0]);
+    }
+    for (class, symbol) in [(0x00, 10), (0x10, 0)] {
+        out.extend_from_slice(&[0xFF, 0xC4, 0, 0x14, class, 1]);
+        out.extend_from_slice(&[0; 15]);
+        out.push(symbol);
+    }
+    out.extend_from_slice(&[0xFF, 0xDA, 0, 6 + 2 * count, count]);
+    for id in 1..=count {
+        out.extend_from_slice(&[id, 0]);
+    }
+    out.extend_from_slice(&[0, 63, 0]);
+    let blocks = [0x7F, 0x07, 0xF0].repeat(usize::from(count.div_ceil(2)));
+    out.extend_from_slice(&blocks);
+    out.extend_from_slice(&[0xFF, 0xD9]);
+    out
+}
+
+fn jpeg_image(entries: &str, jpeg: &[u8]) -> PdfImage {
+    let mut file = format!(
+        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 {entries} \
+         /Filter /DCTDecode /Length {} >>\nstream\n",
+        jpeg.len()
+    )
+    .into_bytes();
+    file.extend_from_slice(jpeg);
+    file.extend_from_slice(b"\nendstream endobj\n");
+    decode_file(&file).unwrap()
+}
+
+fn shown(image: PdfImage) -> u8 {
+    match image.into_pixels() {
+        PdfImage::Jpeg { data, .. } => {
+            let picture = crate::raster::decode(&data, 1 << 20).unwrap();
+            picture.to_luma8().get_pixel(0, 0).0[0]
+        }
+        PdfImage::Pixels { data, .. } => data[0],
+        PdfImage::Indexed { .. } => panic!("a packed image"),
+    }
+}
+
+#[test]
+fn a_jpeg_shows_the_colours_of_the_pdf() {
+    let gray = jpeg_of_full_samples(1);
+    let white = jpeg_image("/ColorSpace /DeviceGray", &gray);
+    assert!(matches!(&white, PdfImage::Jpeg { data, .. } if *data == gray));
+    assert_eq!(shown(white), 255);
+    for entries in [
+        "/ColorSpace /DeviceGray /Decode [1 0]",
+        "/ColorSpace [/Separation /Black /DeviceCMYK 0]",
+        "/ColorSpace [/Separation /Black /DeviceGray 0]",
+        "/ColorSpace [/Indexed /DeviceGray 255 <00>]",
+    ] {
+        assert_eq!(shown(jpeg_image(entries, &gray)), 0, "{entries}");
+    }
+    let light = jpeg_image(
+        "/ColorSpace [/Separation /Black /DeviceGray 0] /Decode [1 0]",
+        &gray,
+    );
+    assert_eq!(shown(light), 255);
+}
+
+#[test]
+fn a_cmyk_jpeg_shows_full_ink_as_black() {
+    let cmyk = jpeg_of_full_samples(4);
+    let ink = jpeg_image("/ColorSpace /DeviceCMYK", &cmyk);
+    assert_eq!(shown(ink), 0);
+    let paper = jpeg_image("/ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", &cmyk);
+    assert!(matches!(&paper, PdfImage::Jpeg { data, .. } if *data == cmyk));
+    assert_eq!(shown(paper), 255);
 }
 
 #[test]

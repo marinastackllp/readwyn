@@ -1,6 +1,7 @@
 use super::document::{Decoded, Document};
 use super::object::{Dict, Object, Stream};
 use crate::FormatError;
+use crate::raster::jpeg_samples;
 
 /// The largest image that the decoder accepts.
 pub(super) const MAX_PIXELS: u64 = 64 * 1024 * 1024;
@@ -382,6 +383,16 @@ fn palette_index(range: Option<(f64, f64)>, sample: u8, bits: usize) -> u8 {
     (lo + f64::from(sample) * (hi - lo) / max).round() as u8
 }
 
+fn jpeg_file_shows_its_colours(doc: &Document, dict: &Dict, space: &ColorSpace) -> bool {
+    let mut components = 0..space.components();
+    match space {
+        ColorSpace::Gray | ColorSpace::Rgb => !components.any(|c| is_inverted(doc, dict, c)),
+        // In a CMYK JPEG outside a PDF, 255 is no ink.
+        ColorSpace::Cmyk => components.all(|c| is_inverted(doc, dict, c)),
+        _ => false,
+    }
+}
+
 fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: usize) {
     for c in 0..components {
         if is_inverted(doc, dict, c) {
@@ -440,12 +451,12 @@ impl Document {
         spent: &mut u64,
     ) -> Result<PdfImage, FormatError> {
         let int = |long: &[u8], short: &[u8]| key(self, dict, long, short).and_then(Object::as_int);
-        let width = int(b"Width", b"W")
+        let mut width = int(b"Width", b"W")
             .filter(|w| *w > 0)
             // Not UI text: an error of the reader of the file format, for developers.
             .ok_or_else(|| FormatError::Malformed("an image has no width".into()))?
             as usize;
-        let height = int(b"Height", b"H")
+        let mut height = int(b"Height", b"H")
             .filter(|h| *h > 0)
             // Not UI text: an error of the reader of the file format, for developers.
             .ok_or_else(|| FormatError::Malformed("an image has no height".into()))?
@@ -471,7 +482,7 @@ impl Document {
         };
         // Each limit applies while the filters run: a few bytes can inflate to hundreds of
         // megabytes.
-        let fax = match self.image_filter(&stream.dict)? {
+        let filtered = match self.image_filter(&stream.dict)? {
             None => None,
             Some(filter) => match filter {
                 b"DCTDecode" => {
@@ -484,13 +495,31 @@ impl Document {
                             data.len()
                         )));
                     }
-                    let cmyk = matches!(space, ColorSpace::Cmyk);
-                    return Ok(PdfImage::Jpeg {
-                        data,
-                        width: width as u32,
-                        height: height as u32,
-                        cmyk,
-                    });
+                    let copied = stencil
+                        || !space.is_valid()
+                        || jpeg_file_shows_its_colours(self, dict, &space);
+                    let decoded = if copied {
+                        None
+                    } else {
+                        *spent = spent.saturating_add(pixels * space.components() as u64);
+                        let decoded = jpeg_samples(&data, pixels + DATA_MARGIN)
+                            // Not UI text: an error of the reader of the file format, for developers.
+                            .ok_or_else(|| {
+                                FormatError::Malformed("a JPEG image does not decode".into())
+                            })?;
+                        Some(decoded).filter(|jpeg| jpeg.components == space.components())
+                    };
+                    let Some(jpeg) = decoded else {
+                        let cmyk = matches!(space, ColorSpace::Cmyk);
+                        return Ok(PdfImage::Jpeg {
+                            data,
+                            width: width as u32,
+                            height: height as u32,
+                            cmyk,
+                        });
+                    };
+                    (width, height) = (jpeg.width, jpeg.height);
+                    Some((jpeg.data, 8))
                 }
                 b"CCITTFaxDecode" => {
                     let Decoded { data, image_filter } =
@@ -500,7 +529,7 @@ impl Document {
                         super::ccitt::decode(self, &data, params.as_ref(), width, height)?;
                     // `Columns` and `Rows` can be far larger than the declared size.
                     *spent = spent.saturating_add(decoded.len() as u64);
-                    Some(decoded)
+                    Some((decoded, 1))
                 }
                 other => {
                     return Err(FormatError::Unsupported(format!(
@@ -511,15 +540,16 @@ impl Document {
                 }
             },
         };
-        let space = if fax.is_some() && space.components() != 1 {
+        let pixels = width as u64 * height as u64;
+        let space = if matches!(filtered, Some((_, 1))) && space.components() != 1 {
             ColorSpace::Gray
         } else {
             space
         };
-        let bits = if stencil || fax.is_some() {
-            1
-        } else {
-            int(b"BitsPerComponent", b"BPC").unwrap_or(8).clamp(1, 16) as usize
+        let bits = match &filtered {
+            Some((_, bits)) => *bits,
+            None if stencil => 1,
+            None => int(b"BitsPerComponent", b"BPC").unwrap_or(8).clamp(1, 16) as usize,
         };
         if !space.is_valid() {
             return Err(FormatError::Unsupported(
@@ -537,8 +567,8 @@ impl Document {
         let declared = (width as u64 * components as u64 * bits as u64).div_ceil(8) * height as u64;
         // LZW makes data without repeats up to 1.5 times larger, and an ASCII85 filter before it
         // gives that data too.
-        let data = match fax {
-            Some(rows) => rows,
+        let data = match filtered {
+            Some((rows, _)) => rows,
             None => {
                 self.decode_chain_adding(stream, 3 * declared + DATA_MARGIN, spent)?
                     .data

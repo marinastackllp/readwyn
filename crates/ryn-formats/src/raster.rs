@@ -608,35 +608,100 @@ fn cmyk_to_rgb(width: u32, height: u32, cmyk: &[u8]) -> Option<RgbImage> {
     RgbImage::from_raw(width, height, rgb)
 }
 
+struct JpegPixels {
+    width: u32,
+    height: u32,
+    format: Option<jpeg_decoder::PixelFormat>,
+    data: Vec<u8>,
+}
+
 /// At a scale, because macOS malloc keeps the freed blocks of a full decode. The scans are counted
 /// first: a decoder visits each block in each scan.
-fn jpeg_scaled(bytes: &[u8], width: u32, height: u32, max_pixels: u64) -> Scaled {
+fn jpeg_pixels(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+    max_pixels: u64,
+) -> Result<JpegPixels, Scaled> {
     if format_of(bytes) != Some(ImageFormat::Jpeg) {
-        return Scaled::Other;
+        return Err(Scaled::Other);
     }
     if image_end(bytes) == ImageEnd::TooManyScans {
-        return Scaled::Refused;
+        return Err(Scaled::Refused);
     }
     let mut decoder = jpeg_decoder::Decoder::new(Cursor::new(bytes));
-    if decoder.read_info().is_err() {
-        return Scaled::Other;
-    }
-    let Some(info) = decoder.info() else {
-        return Scaled::Other;
-    };
+    decoder.read_info().map_err(|_| Scaled::Other)?;
+    let info = decoder.info().ok_or(Scaled::Other)?;
     if !jpeg_within_limits(&info, max_pixels) {
-        return Scaled::Refused;
+        return Err(Scaled::Refused);
     }
     let max = u32::from(u16::MAX);
     let (asked_width, asked_height) = (width.clamp(1, max) as u16, height.clamp(1, max) as u16);
-    let Ok((w, h)) = decoder.scale(asked_width, asked_height) else {
-        return Scaled::Other;
+    let (w, h) = decoder
+        .scale(asked_width, asked_height)
+        .map_err(|_| Scaled::Other)?;
+    let data = decoder.decode().map_err(|_| Scaled::Other)?;
+    Ok(JpegPixels {
+        width: u32::from(w),
+        height: u32::from(h),
+        format: decoder.info().map(|info| info.pixel_format),
+        data,
+    })
+}
+
+pub(crate) struct JpegSamples {
+    pub width: usize,
+    pub height: usize,
+    pub components: usize,
+    pub data: Vec<u8>,
+}
+
+/// The samples as the file stores them: 255 of a CMYK file stays 255.
+pub(crate) fn jpeg_samples(bytes: &[u8], max_pixels: u64) -> Option<JpegSamples> {
+    caught(|| {
+        let header = header(bytes)?;
+        let max_pixels = max_pixels.min(MAX_COVER_PIXELS);
+        if header.pixels() > max_pixels {
+            return None;
+        }
+        let (components, data) = match jpeg_pixels(bytes, header.width, header.height, max_pixels) {
+            Ok(jpeg) => match jpeg.format? {
+                jpeg_decoder::PixelFormat::L8 => (1, jpeg.data),
+                jpeg_decoder::PixelFormat::RGB24 => (3, jpeg.data),
+                jpeg_decoder::PixelFormat::CMYK32 => {
+                    (4, jpeg.data.into_iter().map(|v| 255 - v).collect())
+                }
+                jpeg_decoder::PixelFormat::L16 => return None,
+            },
+            Err(Scaled::Other) => {
+                match with_image(bytes, ImageFormat::Jpeg, MAX_DECODED_IMAGE_BYTES)? {
+                    DynamicImage::ImageLuma8(image) => (1, image.into_raw()),
+                    DynamicImage::ImageRgb8(image) => (3, image.into_raw()),
+                    _ => return None,
+                }
+            }
+            Err(_) => return None,
+        };
+        Some(JpegSamples {
+            width: header.width as usize,
+            height: header.height as usize,
+            components,
+            data,
+        })
+    })
+}
+
+fn jpeg_scaled(bytes: &[u8], width: u32, height: u32, max_pixels: u64) -> Scaled {
+    let JpegPixels {
+        width: w,
+        height: h,
+        format,
+        data: pixels,
+    } = match jpeg_pixels(bytes, width, height, max_pixels) {
+        Ok(jpeg) => jpeg,
+        Err(none) => return none,
     };
-    let (w, h) = (u32::from(w), u32::from(h));
-    let Ok(pixels) = decoder.decode() else {
-        return Scaled::Other;
-    };
-    let image = match decoder.info().map(|info| info.pixel_format) {
+    let image = match format {
         Some(jpeg_decoder::PixelFormat::RGB24) => {
             RgbImage::from_raw(w, h, pixels).map(DynamicImage::ImageRgb8)
         }
