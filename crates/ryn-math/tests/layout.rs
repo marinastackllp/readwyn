@@ -528,3 +528,17 @@ fn a_fence_around_one_line_is_its_glyph_whatever_the_axis() {
     assert!(glyphs(&b).iter().any(|g| g.0 == "("), "{:?}", b.items);
     assert!(!b.items.iter().any(|item| matches!(item, Item::Path(_))));
 }
+
+#[test]
+fn an_action_draws_only_the_child_that_shows() {
+    let b = draw(
+        "<math><maction actiontype=\"tooltip\"><mi>E</mi><mtext>energy</mtext></maction></math>",
+    );
+    assert_eq!(glyphs(&b).len(), 1, "{:?}", glyphs(&b));
+    glyph(&b, "E");
+    let b = draw(
+        "<math><maction actiontype=\"toggle\" selection=\"2\"><mi>a</mi><mi>b</mi></maction></math>",
+    );
+    assert_eq!(glyphs(&b).len(), 1, "{:?}", glyphs(&b));
+    glyph(&b, "b");
+}

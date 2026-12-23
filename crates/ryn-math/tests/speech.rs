@@ -441,3 +441,25 @@ fn entities_and_prefixed_names_read_as_their_characters() {
     );
     check("<mi><![CDATA[a&b]]></mi>", "a&b");
 }
+
+#[test]
+fn an_action_says_only_the_child_that_shows() {
+    let sum = "<mrow><mi>b</mi><mo>+</mo><mi>c</mi></mrow>";
+    check(
+        "<maction actiontype=\"tooltip\"><mi>E</mi><mtext>energy</mtext></maction><mo>=</mo><mn>1</mn>",
+        "capital E equals 1",
+    );
+    check(
+        &format!("<maction actiontype=\"toggle\"><mi>a</mi>{sum}</maction>"),
+        "a",
+    );
+    let toggle = |selection: &str| {
+        say(&format!(
+            "<maction actiontype=\"toggle\" selection=\"{selection}\"><mi>a</mi>{sum}</maction>"
+        ))
+    };
+    assert_eq!(toggle("2"), "b plus c");
+    for outside in ["0", "3", "-1", "two"] {
+        assert_eq!(toggle(outside), "a", "{outside}");
+    }
+}

@@ -172,11 +172,25 @@ impl Builder {
         if self.stack.len() < 2 {
             return;
         }
-        if let (Some(node), Some(_)) = (self.stack.pop(), self.names.pop()) {
+        if let (Some(mut node), Some(name)) = (self.stack.pop(), self.names.pop()) {
+            if name == names::MACTION {
+                keep_shown_child(&mut node);
+            }
             let node = finish(node);
             self.top().children.push(node);
         }
     }
+}
+
+fn keep_shown_child(action: &mut Node) {
+    let selected = action
+        .attr(names::SELECTION)
+        .filter(|_| action.attr(names::ACTIONTYPE) == Some(names::TOGGLE))
+        .and_then(|selection| selection.trim().parse::<usize>().ok())
+        .and_then(|selection| selection.checked_sub(1))
+        .filter(|index| *index < action.children.len())
+        .unwrap_or(0);
+    action.children = action.children.drain(..).skip(selected).take(1).collect();
 }
 
 fn finish(mut node: Node) -> Node {
