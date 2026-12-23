@@ -5,8 +5,6 @@ use ryn_core::{MemorySecrets, Services};
 use ryn_protocol::keys::HybridKey;
 use ryn_store::StepClock;
 
-/// The key of Mac `MAC`: a request of the same Mac ID with another key would not
-/// replace a waiting request.
 fn key() -> &'static HybridKey {
     static KEY: std::sync::OnceLock<HybridKey> = std::sync::OnceLock::new();
     KEY.get_or_init(HybridKey::generate)
@@ -102,7 +100,6 @@ fn mut_an_allow_of_a_changed_shown_request_keeps_the_uploads() {
     let server = server(dir.path());
     let file = upload(&server);
     let shown = ask(&server);
-    // The Mac asks again: the request that the owner saw is gone.
     let now = ask(&server);
     assert_ne!(shown, now);
 
@@ -133,7 +130,6 @@ fn the_route_answers_only_the_shown_request_to_pair() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(dir.path());
     let shown = ask(&server);
-    // The Mac asks again: Settings still shows the first request.
     let now = ask(&server);
     assert_ne!(shown, now);
 
@@ -175,8 +171,6 @@ fn the_route_answers_only_the_shown_access_request() {
     server.ask_for_level(MAC, Level::Admin).unwrap();
     let pending = server.connected_macs().access_requests[0].clone();
 
-    // Allow of the shown request for Read: refused, also with the `at` of the request
-    // that waits now.
     for at in [shown.at, pending.at] {
         let error = route_error(
             &server,

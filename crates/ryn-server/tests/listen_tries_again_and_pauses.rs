@@ -1,12 +1,3 @@
-//! A listener that did not start tries again, and sharing pauses on a network that the
-//! user did not share on.
-//!
-//! The container of the test has only the loopback interface. The address `127.0.0.2`
-//! stands for the address of a network of the Mac, as in
-//! `listen_change_ends_the_connections.rs`. The networks of the Mac come from the test
-//! (`Server::set_attached_networks`): a network is a mark, for example the router of a
-//! home or of a café.
-
 #![cfg(target_os = "linux")]
 
 use std::net::{TcpListener, TcpStream};
@@ -54,9 +45,6 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// The address of the Mac on its network was not up yet, or another program held the
-/// port, when the server started. The server did not listen again until the user changed
-/// a setting.
 #[test]
 fn a_port_in_use_listens_when_it_is_free_again() {
     let protocol = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -94,7 +82,6 @@ fn sharing_pauses_on_another_network_until_the_user_shares_there() {
         let free = TcpListener::bind("127.0.0.2:0").unwrap();
         free.local_addr().unwrap().port()
     };
-    // Settings that name no network that the user shares on.
     let (_dir, server) = server(ServerConfig {
         enabled: true,
         listen: network.clone(),
@@ -107,13 +94,11 @@ fn sharing_pauses_on_another_network_until_the_user_shares_there() {
     server.restart_tcp();
     let address = server.tcp_address().expect("the server listens at home");
 
-    // The first check takes the network of now as shared: an update does not pause.
     server.check_networks();
     assert_eq!(server.config().shared_networks, vec!["home".to_owned()]);
     assert!(!server.status().network_paused);
     assert_eq!(server.tcp_address(), Some(address));
 
-    // The Mac joins a café network, and gets the same address there.
     *attached.lock() = vec![Attached::new("127.0.0.2", "café")];
     server.check_networks();
     let status = server.status();
@@ -126,13 +111,11 @@ fn sharing_pauses_on_another_network_until_the_user_shares_there() {
         "no device in the café reaches the server"
     );
 
-    // Back at home, sharing goes on.
     *attached.lock() = vec![Attached::new("127.0.0.2", "home")];
     server.check_networks();
     assert!(!server.status().network_paused);
     assert_eq!(server.tcp_address(), Some(address));
 
-    // In the café again, the user chooses "Share on this network": the same address again.
     *attached.lock() = vec![Attached::new("127.0.0.2", "café")];
     server.check_networks();
     assert!(server.status().network_paused);
@@ -147,8 +130,6 @@ fn sharing_pauses_on_another_network_until_the_user_shares_there() {
     assert!(!server.status().network_paused, "the café is shared now");
 }
 
-/// "All networks" listens on each network of the Mac: a new network pauses it too, and
-/// the user turns sharing on again on the networks of now.
 #[test]
 fn all_networks_pauses_on_a_new_network() {
     let (_dir, server) = server(ServerConfig {
@@ -169,7 +150,6 @@ fn all_networks_pauses_on_a_new_network() {
     server.check_networks();
     assert!(server.status().network_paused);
 
-    // Readwyn server off and on: the user shares on the networks of now.
     server.save_enabled(false).unwrap();
     server.save_enabled(true).unwrap();
     server.check_networks();

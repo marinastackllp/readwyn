@@ -1,6 +1,3 @@
-//! A write of `server.json` while the app folder is gone fails with the message of the
-//! fault, and it never makes the app folder again.
-
 use super::*;
 use ryn_api::fault::Fault;
 

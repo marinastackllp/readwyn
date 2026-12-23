@@ -73,9 +73,6 @@ fn sec_plain_frame_injected_after_handshake_gets_no_pairing_code_in_clear() {
         }
     );
 
-    // The on-path attacker does not have the key of Mac B, nor the keys of the TLS
-    // channel. It writes a plain frame into the TCP stream of the session, as anyone on
-    // the path can.
     let mut wire = stream.stream.sock.try_clone().unwrap();
     write_frame(
         &mut wire,
@@ -86,8 +83,6 @@ fn sec_plain_frame_injected_after_handshake_gets_no_pairing_code_in_clear() {
     )
     .unwrap();
 
-    // The attacker reads the answer off the wire. A protected session drops the frame,
-    // closes the connection, or answers with bytes that are not a plain `Reply`.
     if let Ok((Reply::Ok(value), _)) = read_frame::<Reply>(&mut wire) {
         let leaked = value
             .get("code")

@@ -70,7 +70,6 @@ fn mut_recently_added_lists_the_last_added_book_first() {
     let (server, library) = server(&dir.path().join("home"));
     let incoming = dir.path().join("incoming");
     std::fs::create_dir_all(&incoming).unwrap();
-    // The order of adding is not the order of the titles, and not its reverse.
     for title in ["Middlemarch", "Zennor", "Abbey"] {
         let path = incoming.join(format!("{title}.epub"));
         std::fs::write(&path, books::epub(&BookSpec::new(title, "George Eliot"))).unwrap();

@@ -1,10 +1,5 @@
-//! After the owner sets "Network" back to "This Mac only", a paired Mac that was
-//! connected over the network loses its connection.
-//!
-//! The container of the test has only the loopback interface. The address `127.0.0.2`
-//! stands for the address of a network of the Mac ("Wi-Fi · 192.168.1.20"): Linux answers
-//! every address of `127.0.0.0/8` on the loopback interface, and "This Mac only" listens
-//! on `127.0.0.1` alone.
+//! `127.0.0.2` stands for the network address: Linux answers every address of `127.0.0.0/8` on the
+//! loopback interface.
 
 #![cfg(target_os = "linux")]
 
@@ -26,7 +21,6 @@ use ryn_store::StepClock;
 fn this_mac_only_ends_the_connections_from_the_network() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(&dir.path().join("home"));
-    // The owner shares the libraries on a network of the Mac.
     ServerConfig {
         enabled: true,
         listen: ListenAddress::Network("127.0.0.2".into()),
@@ -60,7 +54,6 @@ fn this_mac_only_ends_the_connections_from_the_network() {
         .expect("the server listens on the network address");
     assert_eq!(network.ip().to_string(), "127.0.0.2");
 
-    // A Mac on the network pairs at the Read level and reads the books.
     let code = server.new_pairing_code(Level::Reading).unwrap().code;
     let key = HybridKey::generate();
     let stream = TcpStream::connect(network).unwrap();
@@ -87,7 +80,6 @@ fn this_mac_only_ends_the_connections_from_the_network() {
         "the paired Mac reads the books over the network: {reply:?}"
     );
 
-    // The owner leaves the shared network and sets "Network" to "This Mac only".
     let port = {
         let free = TcpListener::bind("127.0.0.1:0").unwrap();
         free.local_addr().unwrap().port()
@@ -97,15 +89,12 @@ fn this_mac_only_ends_the_connections_from_the_network() {
         .tcp_address()
         .expect("the server listens on this Mac");
     assert_eq!(here.ip().to_string(), "127.0.0.1");
-    // The network address is closed: no new connection reaches the server there.
     let refused = TcpStream::connect_timeout(&network, Duration::from_secs(2));
     assert!(
         refused.is_err(),
         "the server no longer listens on the network address"
     );
 
-    // The connection that the network listener accepted must end, as the connections of
-    // the catalogue of an older listener end.
     let still_answers = match write_frame(&mut stream, &list, &[]) {
         Err(_) => false,
         Ok(()) => match read_frame::<Reply>(&mut stream) {

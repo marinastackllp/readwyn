@@ -1,19 +1,3 @@
-//! The cryptography of the pairing of protocol version 3: the values that both
-//! sides give CPace, the MACs of the public keys under the key of CPace, and the pairing
-//! number of a request to pair.
-//!
-//! Pair with a code: the Mac is the initiator of CPace ([`ryn_protocol::cpace`]), the server the
-//! responder. The password is the code, the session identifier is the TLS exporter, and
-//! the channel identifier names the server and the Mac. So a peer in the middle runs two
-//! TLS channels with two exporters, and two CPace runs: each run tests one code.
-//!
-//! Ask to pair: the pairing number comes from the TLS exporter and from a commit and
-//! reveal. The server commits to a random value, the Mac sends its random value, and the
-//! server reveals its value. A peer in the middle cannot choose its values so that the
-//! numbers of its two channels match: each try succeeds with a chance of 1 in 10^6.
-//! `docs/information/server.md`, "Security of a connection and of pairing", tells why the
-//! exporter alone is not enough.
-
 use hmac::{Hmac, Mac};
 use ryn_protocol::cpace::{Cpace, CpaceError, Role, SharedKey};
 use ryn_protocol::keys::PublicKey;
@@ -22,12 +6,9 @@ use sha2::{Digest, Sha512};
 
 type HmacSha512 = Hmac<Sha512>;
 
-/// The associated data of CPace of the Mac (the initiator).
 pub const MAC_AD: &[u8] = b"readwyn-mac";
-/// The associated data of CPace of the server (the responder).
 pub const SERVER_AD: &[u8] = b"readwyn-server";
 
-/// The length of a random value of the pairing number, in bytes.
 pub const VALUE_LEN: usize = 32;
 
 pub fn channel_identifier(server_id: &str, mac_id: &str) -> Vec<u8> {
@@ -76,8 +57,6 @@ fn mac(
     mac
 }
 
-/// The MAC of the public key of the server under the key of CPace: it binds
-/// `ServerProof` to the code.
 pub fn server_key_proof(
     key: &SharedKey,
     exporter: &Exporter,
@@ -90,7 +69,6 @@ pub fn server_key_proof(
         .to_vec()
 }
 
-/// Checks [`server_key_proof`] in constant time.
 pub fn verify_server_key_proof(
     key: &SharedKey,
     exporter: &Exporter,
@@ -115,7 +93,6 @@ pub fn mac_key_proof(
         .to_vec()
 }
 
-/// Checks [`mac_key_proof`] in constant time.
 pub fn verify_mac_key_proof(
     key: &SharedKey,
     exporter: &Exporter,
@@ -136,7 +113,7 @@ pub fn commitment(exporter: &Exporter, server_value: &[u8]) -> Vec<u8> {
     hash.finalize().to_vec()
 }
 
-/// True if `server_value` is the value of `commitment`, in constant time.
+/// In constant time.
 pub fn opens(commitment_bytes: &[u8], exporter: &Exporter, server_value: &[u8]) -> bool {
     let expected = commitment(exporter, server_value);
     expected.len() == commitment_bytes.len()
@@ -147,8 +124,6 @@ pub fn opens(commitment_bytes: &[u8], exporter: &Exporter, server_value: &[u8]) 
             == 0
 }
 
-/// The pairing number of a request to pair: 6 digits from SHA-512 over a label, the
-/// exporter, and the two random values.
 pub fn pairing_number(exporter: &Exporter, server_value: &[u8], mac_value: &[u8]) -> String {
     let mut hash = Sha512::new();
     hash.update(b"readwyn-pairing-number\n");
@@ -161,7 +136,7 @@ pub fn pairing_number(exporter: &Exporter, server_value: &[u8], mac_value: &[u8]
             .try_into()
             .expect("a SHA-512 digest has 64 bytes, so the range has 8"),
     );
-    // 2^64 is about 1.8 * 10^19: the bias of the remainder is below 10^-13.
+    // The bias of the remainder is below 10^-13.
     format!("{:06}", first % 1_000_000)
 }
 

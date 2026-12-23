@@ -1,12 +1,6 @@
-//! The handshake of a connection to [`Server`]: the greeting, the pairing with a code, and
-//! the request to pair.
-
 use super::*;
 
 impl Server {
-    /// The handshake after TLS: [`Hello`], [`Greeting`], the [`Opening`], and the frames
-    /// of a pairing. `exporter` is the TLS exporter of a network connection; the Unix
-    /// socket has none.
     pub(super) fn handshake(
         &self,
         read: &mut impl Read,
@@ -21,8 +15,6 @@ impl Server {
             Peer::Local { same_user: false } => (MacStatus::Unknown, false),
             Peer::Network(_) => (self.macs.lock().status(&hello.mac_id, now), false),
         };
-        // A process of another user of the computer gets a greeting without the ID, the
-        // name, the version, and the system of the server, and then the refusal.
         let greeting = if matches!(peer, Peer::Local { same_user: false }) {
             Greeting {
                 protocol: PROTOCOL,
@@ -58,11 +50,6 @@ impl Server {
             Peer::Network(addr) => addr.ip().to_string(),
             Peer::Local { .. } => String::new(),
         };
-        // The ID and the name of a device that pairs go into the notification of the
-        // owner, the list of devices, `ryn-server devices`, and `macs.json`: never a name
-        // over the limit, and no control character (`shown_name` in `macs.rs`), so the
-        // device cannot add a line or a pairing number to what the owner reads, or send a
-        // terminal code.
         if matches!(peer, Peer::Network(_))
             && matches!(
                 opening,
@@ -77,9 +64,6 @@ impl Server {
             );
             return None;
         }
-        // The Mac ID becomes a key of `macs.json`, of the requests, of the reading sessions,
-        // and of the upload folders: only a plain ID pairs, as the client checks the ID of
-        // a server.
         if matches!(peer, Peer::Network(_))
             && matches!(
                 opening,
@@ -113,7 +97,6 @@ impl Server {
                 refuse(write, MacStatus::Unknown, text!("server-other-macos-user"));
                 None
             }
-            // A network connection always runs inside TLS.
             (Peer::Network(_), None, _) => None,
             (Peer::Network(_), Some(exporter), Opening::Prove { signature }) => {
                 let (level, key) = {
@@ -166,13 +149,6 @@ impl Server {
         }
     }
 
-    /// Pair with a code: CPace keyed by the open code, with the TLS exporter as its session
-    /// identifier. The Mac at `address` sends Ya (`message`); the server answers with Yb; the
-    /// Mac sends its key confirmation. A wrong confirmation counts as a wrong code of the
-    /// address. After a correct one, the server sends its own confirmation and a MAC of its
-    /// key under the key of CPace, and the Mac sends its public key with a MAC under the key
-    /// of CPace and the signatures of the login message. Only then does the code pair the
-    /// Mac.
     pub(super) fn pair_with_code(
         &self,
         read: &mut impl Read,
@@ -192,8 +168,6 @@ impl Server {
                 return None;
             }
         };
-        // The run counts as a wrong proof of the address until it ends: a return without
-        // a wrong proof or a pairing ends it.
         let mut run = CodeRun {
             server: self,
             address,
@@ -269,7 +243,6 @@ impl Server {
             unknown(write, text!("server-key-did-not-match"));
             return None;
         }
-        // `Macs::pair_with_code` ends the run.
         run.open = false;
         let result = self.macs.lock().pair_with_code(
             &hello.mac_id,
@@ -298,9 +271,6 @@ impl Server {
         }
     }
 
-    /// Ask to pair: the commit and reveal of the pairing number. The server commits to a
-    /// random value, the Mac sends its random value, the server stores the request with the
-    /// number, reveals its value, and says [`Admission::Waiting`].
     pub(super) fn ask_to_pair(
         &self,
         read: &mut impl Read,

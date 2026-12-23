@@ -1,7 +1,3 @@
-//! The user sets the value that a value of a newer version of `server.json` reads as: the
-//! file then holds the value of the user, and a newer version no longer gives the value
-//! that the user replaced (`ryn_core::kept_json::kept`).
-
 use std::sync::Arc;
 
 use ryn_api::ListenAddress;
@@ -36,8 +32,6 @@ fn server(paths: &Paths) -> Arc<Server> {
     Server::with_lock(core, clock(), lock, "Mac A".into()).unwrap()
 }
 
-/// An address of a newer version reads as "This Mac". The user chooses "This Mac" with the
-/// same port: the file holds `this-mac`, and the keys of a newer version stay.
 #[test]
 fn the_user_sets_this_mac_over_an_address_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();

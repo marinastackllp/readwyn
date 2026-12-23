@@ -1,8 +1,3 @@
-//! A `server.json` that did not read or parse at the start of the server, and that reads
-//! again later (the other program closed it, or the user corrected it by hand): the first
-//! change of a setting keeps the other values of the file, and the server then runs with
-//! them.
-
 use std::sync::Arc;
 
 use ryn_api::{ApiResult, ListenAddress};
@@ -40,15 +35,12 @@ fn server(paths: &Paths) -> Arc<Server> {
     server
 }
 
-/// Why `server.json` gave no settings at the start.
 #[derive(Debug, Clone, Copy)]
 enum Fault {
     DoesNotParse,
     DoesNotRead,
 }
 
-/// A server that started while its `server.json` had the fault `fault`. The file holds
-/// `settings` now.
 fn server_before_the_file_reads(
     fault: Fault,
     settings: &ServerConfig,
@@ -60,7 +52,6 @@ fn server_before_the_file_reads(
     let file = ServerConfig::file(&paths.app_support);
     match fault {
         Fault::DoesNotParse => std::fs::write(&file, b"{\"enabled\": tr").unwrap(),
-        // A folder in the place of the file: a read of it fails on each system.
         Fault::DoesNotRead => std::fs::create_dir(&file).unwrap(),
     }
     let server = server(&paths);
@@ -129,8 +120,6 @@ fn the_first_change_keeps_the_values_of_a_file_that_reads_again() {
     }
 }
 
-/// The file says that Readwyn server and the catalogue are on: the first change of another
-/// setting opens their ports.
 #[test]
 fn the_server_listens_as_the_file_that_reads_again_says() {
     let settings = ServerConfig {

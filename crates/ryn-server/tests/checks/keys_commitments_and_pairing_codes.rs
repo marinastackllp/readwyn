@@ -7,7 +7,6 @@ fn mut_a_commitment_tells_swapped_bytes_apart() {
     let value = [1u8; 32];
     let mut swapped = commitment(&exporter, &value);
     assert!(opens(&swapped, &exporter, &value));
-    // Two bytes that differ by the same bits, swapped.
     let (a, b) = (
         0,
         1 + swapped[1..].iter().position(|&x| x != swapped[0]).unwrap(),
@@ -29,8 +28,8 @@ fn mut_random_hex_gives_n_random_bytes_in_hex() {
 
 #[test]
 fn mut_the_pairing_codes_reach_the_high_codes() {
-    // Each code from 000000 to 999999 is equally likely, so about 3 % of the codes are
-    // 967296 or more. 1000 codes without one has a probability of about 1e-14.
+    // About 3 % of the codes are 967296 or more: 1000 codes without one have a probability of about
+    // 1e-14.
     let high = (0..1000).any(|_| {
         let code = random_code();
         assert_eq!(code.len(), 6, "{code}");

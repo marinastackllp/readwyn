@@ -31,7 +31,6 @@ fn a_new_connection_over_the_limit_closes_the_oldest() {
     assert_eq!(gate.waiting(), 0);
 }
 
-/// An address of the home network; the streams of a test all come from 127.0.0.1.
 fn ip(n: u8) -> IpAddr {
     IpAddr::from([192, 168, 1, n])
 }
@@ -40,7 +39,6 @@ fn closed(client: &mut TcpStream) -> bool {
     client
         .set_read_timeout(Some(Duration::from_millis(20)))
         .unwrap();
-    // The end of the timeout is `WouldBlock` on Unix and `TimedOut` on Windows.
     !matches!(client.read(&mut [0u8; 8]), Err(e) if ryn_protocol::local::is_read_timeout(&e))
 }
 

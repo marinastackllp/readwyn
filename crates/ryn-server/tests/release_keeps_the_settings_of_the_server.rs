@@ -1,8 +1,3 @@
-//! `Server::release` gives up the libraries, and the process that takes them reads
-//! `reader-apps.json`, `macs.json`, and the settings once (`Server::with_lock`). After
-//! the release, the server changes none of them: a change would never reach the other
-//! process, and a later write would put back what that process changed.
-
 use std::sync::Arc;
 
 use ryn_api::{ErrorKind, ListenAddress};
@@ -33,7 +28,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The server of a process that holds the libraries of `paths`.
 fn server(paths: &Paths) -> Arc<Server> {
     let lock = LibraryLock::try_take(&paths.app_support)
         .unwrap()
@@ -97,8 +91,6 @@ fn a_released_server_changes_no_reader_app_and_no_setting() {
         );
     }
 
-    // The process that takes the libraries next reads the files as they were at the
-    // release.
     let next = server(&paths);
     let apps: Vec<String> = next.reader_apps().apps.into_iter().map(|a| a.id).collect();
     assert_eq!(apps, vec![added.app.id.clone()]);

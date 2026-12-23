@@ -1,17 +1,4 @@
-//! The paired Macs of a server, the pairing code, the requests to pair, and the access
-//! requests.
-//!
-//! The server stores the paired Macs in `macs.json` in the app folder: the ID, the name,
-//! the level, and the public key of each Mac (both parts of its hybrid key), and the IDs
-//! of the removed Macs. The code and the requests live in memory only: a code works once,
-//! for 10 minutes, and a request waits for 24 hours. An access request is a paired Mac
-//! that asks for a higher level.
-//!
-//! [`Macs`] changes a copy of the list of paired Macs and keeps the copy only after the
-//! write of `macs.json`. So after a fault, the server and the file agree: a pairing that the
-//! file cannot keep changes nothing, a request stays waiting, and a Mac that the owner
-//! removed stays paired. A pairing is one write of `macs.json`. The record holds
-//! `last_connected`, the time of the connection that paired or that asked to pair.
+//! If `macs.json` cannot keep what the owner allowed, the request stays open.
 
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
@@ -29,47 +16,32 @@ use ryn_protocol::wire::{MacStatus, Standing};
 use serde::{Deserialize, Serialize};
 
 pub const CODE_LIFETIME_MS: i64 = 10 * 60 * 1000;
-/// The wrong proofs of a code from one address after which that address cannot pair with
-/// a code until the owner makes a new code.
+/// The wrong proofs from one address after which it cannot pair until the owner makes a new code.
 pub const MAX_WRONG_CODES_PER_ADDRESS: u32 = 5;
-/// The wrong proofs of a code from all addresses after which the open code closes.
+/// The wrong proofs from all addresses after which the open code closes.
 pub const MAX_WRONG_CODES: u32 = 50;
-/// How long a request to pair or an access request waits for an answer.
 pub const REQUEST_LIFETIME_MS: i64 = 24 * 60 * 60 * 1000;
-/// The requests to pair that wait, at most. A request of a new Mac over the limit is
-/// refused, so a flood of new Mac IDs cannot grow the memory of the server. The last
-/// place is for an address that has no request.
+/// A flood of new Mac IDs cannot grow the memory. The last place is for an address that has no
+/// request.
 pub const MAX_REQUESTS: usize = 20;
-/// The requests to pair from one address, at most. A newer request from the address
-/// replaces its oldest one, so one device cannot fill the list.
+/// One device cannot fill the list.
 pub const MAX_REQUESTS_PER_ADDRESS: usize = 3;
-/// The requests to pair that the server stores (new or replaced), from any Mac ID and any
-/// address, since the owner last answered a request to pair, or since the first of them
-/// if that is [`REQUEST_LIFETIME_MS`] old. An ask over the limit does not wait
-/// ([`Asked::Full`]). Each stored request has a new random pairing number: a peer in the
-/// middle that asks again and again until a number matches the number of the Mac that it
-/// holds up gets at most 50 tries of 10^6 for each answer of the owner, as with
-/// [`MAX_WRONG_CODES`].
+/// Each stored request has a new random pairing number. A peer in the middle that asks until a
+/// number matches gets at most 50 tries of 10^6 for each answer of the owner.
 pub const MAX_ASKS: u32 = 50;
 
-/// A paired Mac as `macs.json` stores it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacRecord {
     pub id: String,
     pub name: String,
     pub level: Level,
-    /// The public key of the Mac with its key type and both parts:
-    /// `{"type": "ed25519+mldsa65", "ed25519": "<64 hex>", "mldsa65": "<3,904 hex>"}`.
-    /// `macs.json` holds no secret.
     pub public_key: PublicKey,
     pub paired_at: Timestamp,
     #[serde(default)]
     pub last_connected: Option<Timestamp>,
 }
 
-/// A record of `macs.json` is the same pairing while its Mac ID and the time of the pairing
-/// stay: a rewrite keeps the keys of a newer version in it (`ryn_core::kept_json`). A new
-/// pairing of the same Mac is a new record.
+/// A new pairing of the same Mac is a new record: it does not keep the keys of a newer version.
 const MACS_LISTS: ryn_core::kept_json::Lists = ryn_core::kept_json::Lists {
     ids: &["id", "paired_at"],
 };
@@ -78,7 +50,6 @@ const MACS_LISTS: ryn_core::kept_json::Lists = ryn_core::kept_json::Lists {
 struct MacsFile {
     #[serde(default)]
     macs: Vec<MacRecord>,
-    /// The Macs that the owner removed. They must pair again.
     #[serde(default)]
     removed: Vec<String>,
 }
@@ -96,7 +67,6 @@ struct Request {
     name: String,
     address: String,
     public_key: PublicKey,
-    /// The pairing number that the Mac that asks shows.
     number: String,
     at: Timestamp,
 }
@@ -111,14 +81,8 @@ struct AccessAsk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PairError {
     WrongCode,
-    /// No code is open: none was made, or it expired, was used, or closed after
-    /// [`MAX_WRONG_CODES`] wrong proofs.
     NoCode,
-    /// The address made [`MAX_WRONG_CODES_PER_ADDRESS`] wrong proofs since the code was
-    /// made.
     Blocked,
-    /// `macs.json` could not keep the new Mac: the message of the fault. The code stays
-    /// open.
     Save(String),
 }
 
@@ -126,8 +90,6 @@ pub enum PairError {
 pub enum Asked {
     Waits,
     Full,
-    /// A request of the same Mac ID with another key waits, with its pairing number: the
-    /// new request does not replace it.
     Taken,
 }
 
@@ -135,44 +97,25 @@ pub enum Asked {
 pub struct Macs {
     path: PathBuf,
     file: MacsFile,
-    /// The open pairing code. A new code replaces it: CPace runs with one code.
     code: Option<OpenCode>,
-    /// The wrong proofs of each address since the code was made.
     wrong_by_address: HashMap<String, u32>,
-    /// The wrong proofs of all addresses since the code was made.
     wrong_codes: u32,
-    /// The CPace runs of each address that started ([`Macs::code_for`]) and have not ended:
-    /// each counts as a wrong proof until it ends.
     runs_by_address: HashMap<String, u32>,
-    /// The same, of all addresses.
     runs: u32,
-    /// Set when the code closed after [`MAX_WRONG_CODES`] wrong proofs, until the owner
-    /// makes a new code.
     codes_closed: bool,
     requests: Vec<Request>,
     denied: HashSet<String>,
     access: Vec<AccessAsk>,
-    /// The level of the last access request that the owner denied, by Mac.
     access_denied: HashMap<String, Level>,
-    /// The open connections of each Mac.
     sessions: HashMap<String, u32>,
-    /// The last `at` given to a request to pair of each Mac, kept after the request
-    /// leaves (answered, replaced, or dropped for its address) while it is not earlier
-    /// than now ([`next_at`]).
     request_ats: HashMap<String, Timestamp>,
-    /// The same for the access requests.
     access_ats: HashMap<String, Timestamp>,
-    /// The requests to pair that the server stored since the owner last answered one
-    /// ([`MAX_ASKS`]).
     asks: u32,
-    /// The time of the first of [`Macs::asks`].
     first_ask: Option<Timestamp>,
-    /// Set when this process gave up the libraries ([`Macs::close`]).
     closed: bool,
 }
 
 impl Macs {
-    /// Reads `path`. A missing file is a server without paired Macs.
     pub fn load(path: &Path) -> ApiResult<Macs> {
         let file: MacsFile = match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -202,15 +145,12 @@ impl Macs {
         })
     }
 
-    /// This process gave up the libraries (`Server::release`): the store writes the file no
-    /// more. The process that takes the libraries reads the file as it is now, and a
-    /// later write would undo its changes.
+    /// The process that takes the libraries reads the file as it is now: a later write of this
+    /// process would undo its changes.
     pub fn close(&mut self) {
         self.closed = true;
     }
 
-    /// Fails with the network error of the switch once the store closed: a change of the
-    /// owner then changes nothing, also not in memory.
     fn writable(&self) -> ApiResult<()> {
         if self.closed {
             return Err(ryn_core::libraries_closed());
@@ -222,12 +162,6 @@ impl Macs {
         self.write(&self.file, &[])
     }
 
-    /// Writes `file` to `macs.json`, with the keys of a newer version ([`MACS_LISTS`]). One
-    /// step, made durable: a reader sees the old file or
-    /// the new one, and a temporary file of a stopped process goes at the next start
-    /// (`ryn_api::fs_temp`). The app folder is not made again: if it is gone, the write
-    /// fails with its fault. Once the store closed, the write fails ([`Macs::writable`]).
-    /// `set` names the values that the owner set (`ryn_core::kept_json::kept`).
     fn write(&self, file: &MacsFile, set: &[String]) -> ApiResult<()> {
         self.writable()?;
         let json = ryn_core::kept_json::bytes_over(&self.path, file, MACS_LISTS, set)
@@ -236,14 +170,10 @@ impl Macs {
             .map_err(|e| ryn_api::fault::io_error(&self.path, &e))
     }
 
-    /// Makes `change` to the paired and the removed Macs. The change stays only if
-    /// `macs.json` keeps it: after a fault, the server and the file agree.
     fn change_file(&mut self, change: impl FnOnce(&mut MacsFile)) -> ApiResult<()> {
         self.set_in_file(Vec::new(), change)
     }
 
-    /// [`Macs::change_file`] for a change that sets the values at the JSON pointers `set`:
-    /// they go into the file also if they are the values that this version read.
     fn set_in_file(
         &mut self,
         set: Vec<String>,
@@ -285,8 +215,6 @@ impl Macs {
         }
     }
 
-    /// A new pairing code. It replaces the open code, and the counts of wrong proofs
-    /// start again.
     pub fn new_code(&mut self, level: Level, now: Timestamp) -> (String, Timestamp) {
         self.drop_expired(now);
         let mut code = keys::random_code();
@@ -306,14 +234,8 @@ impl Macs {
         (code, expires)
     }
 
-    /// The open code, for a CPace run of a Mac at `address`. The run counts as a wrong
-    /// proof of the address from now until it ends: [`Macs::wrong_code`] makes it one,
-    /// and [`Macs::release_code`] or [`Macs::pair_with_code`] ends it without one. So
-    /// runs that an address starts at once cannot send more wrong proofs than the limits.
-    ///
-    /// Fails if no code is open, if the wrong proofs and the runs of the address reach
-    /// [`MAX_WRONG_CODES_PER_ADDRESS`], or if those of all addresses reach
-    /// [`MAX_WRONG_CODES`].
+    /// The run counts as a wrong proof until [`Macs::wrong_code`], [`Macs::release_code`], or
+    /// [`Macs::pair_with_code`] ends it: runs that start at once cannot exceed the limits.
     pub fn code_for(&mut self, address: &str, now: Timestamp) -> Result<String, PairError> {
         let code = self.check_code(address, true, now)?;
         *self.runs_by_address.entry(address.to_owned()).or_default() += 1;
@@ -321,10 +243,6 @@ impl Macs {
         Ok(code)
     }
 
-    /// The open code if the address is not blocked, without a new run. With `runs`, the
-    /// runs that have not ended count as wrong proofs: a new run must fit under the
-    /// limits. Without, only the wrong proofs count: a run that proved the code pairs
-    /// unless wrong proofs blocked the address.
     fn check_code(
         &mut self,
         address: &str,
@@ -355,8 +273,6 @@ impl Macs {
         Ok(code.code.clone())
     }
 
-    /// Ends a run of `address` that [`Macs::code_for`] started. A run of a code that is
-    /// no longer open ended with it.
     fn end_run(&mut self, address: &str, code: &str) {
         if self.code.as_ref().is_none_or(|c| c.code != code) {
             return;
@@ -375,11 +291,6 @@ impl Macs {
         self.runs = 0;
     }
 
-    /// The Mac at `address` sent a wrong proof of `code` (a failed key confirmation of
-    /// CPace): its run ends as a wrong proof. After [`MAX_WRONG_CODES_PER_ADDRESS`] wrong
-    /// proofs of one address, that address cannot pair with a code; after
-    /// [`MAX_WRONG_CODES`] in all, the code closes until the owner makes a new code. A
-    /// proof of a code that is no longer open counts for nothing.
     pub fn wrong_code(&mut self, address: &str, code: &str, now: Timestamp) {
         self.drop_expired(now);
         if self.code.as_ref().is_none_or(|c| c.code != code) {
@@ -396,23 +307,15 @@ impl Macs {
         }
     }
 
-    /// A run of `address` with `code` ended without a proof of the code: the Mac sent a
-    /// message that is not a point, closed the connection, or sent no key after a right
-    /// proof. The run no longer counts.
     pub fn release_code(&mut self, address: &str, code: &str, now: Timestamp) {
         self.drop_expired(now);
         self.end_run(address, code);
     }
 
-    /// True while the code is closed after [`MAX_WRONG_CODES`] wrong proofs: Settings
-    /// says "Too many wrong codes. Make a new code."
     pub fn codes_closed(&self) -> bool {
         self.codes_closed
     }
 
-    /// Pairs Mac `id` at `address` with `public_key`, after a correct CPace run with
-    /// `code` (its key confirmation and the MAC of the key). The run ends. The code must
-    /// still be open, and the address must not be blocked; the code then stops working.
     pub fn pair_with_code(
         &mut self,
         id: &str,
@@ -432,8 +335,6 @@ impl Macs {
             .as_ref()
             .map(|c| c.level)
             .ok_or(PairError::NoCode)?;
-        // The Mac is connected while it pairs. If `macs.json` cannot keep it, the code
-        // stays open for a new try.
         self.add(id, name, public_key, level, now, now)
             .map_err(|e| PairError::Save(e.message))?;
         self.code = None;
@@ -452,8 +353,6 @@ impl Macs {
         now: Timestamp,
         connected: Timestamp,
     ) -> ApiResult<()> {
-        // The record holds the time of the connection that paired, or that asked to pair:
-        // one write of `macs.json` holds the whole pairing.
         self.change_file(|file| {
             file.macs.retain(|m| m.id != id);
             file.removed.retain(|r| r != id);
@@ -468,28 +367,15 @@ impl Macs {
         })?;
         self.requests.retain(|r| r.id != id);
         self.denied.remove(id);
-        // A new pairing starts with the level of its code or of the owner's answer. An
-        // access request of an earlier key of this ID ends: the owner would else allow
-        // it for the new key.
+        // The owner would else allow an access request of an earlier key of this ID for the new
+        // key.
         self.access.retain(|r| r.id != id);
         self.access_denied.remove(id);
         Ok(())
     }
 
-    /// Mac `id` asks to pair, with the pairing number `number` of its connection. A
-    /// second request of the same Mac with the same key replaces the first. A request of
-    /// the same Mac ID with another key does not replace a waiting request: the owner may
-    /// have seen its number ([`Asked::Taken`]). A request from an address with
-    /// [`MAX_REQUESTS_PER_ADDRESS`] requests replaces the oldest of them. The last of the
-    /// [`MAX_REQUESTS`] places is for an address that has no request; a new Mac over the
-    /// limit does not wait ([`Asked::Full`]). After [`MAX_ASKS`] stored requests since
-    /// the owner last answered one, no request waits ([`Asked::Full`]).
-    ///
-    /// A request gets a later `at` than every earlier request of the same Mac, also in
-    /// the same millisecond, and also if the earlier request left (answered, replaced, or
-    /// dropped for its address): `at` tells the requests of one Mac apart, so an answer
-    /// to the request that the owner saw ([`Macs::answer_shown`]) never answers another
-    /// request.
+    /// A request of the same Mac ID with another key does not replace the waiting one: the owner
+    /// may have seen its number.
     pub fn ask(
         &mut self,
         id: &str,
@@ -507,8 +393,6 @@ impl Macs {
         {
             return Asked::Taken;
         }
-        // At most `MAX_ASKS` new pairing numbers for each answer of the owner, or each
-        // request lifetime.
         if self
             .first_ask
             .is_some_and(|first| now.0.saturating_sub(first.0) >= REQUEST_LIFETIME_MS)
@@ -519,8 +403,6 @@ impl Macs {
         if self.asks >= MAX_ASKS {
             return Asked::Full;
         }
-        // A Mac that asks again takes the place of its own request: the list does not
-        // grow.
         let again = self.requests.iter().any(|r| r.id == id);
         self.requests.retain(|r| r.id != id);
         let from_address = self
@@ -566,8 +448,6 @@ impl Macs {
             return Err(ApiError::not_found(text!("server-request-not-open")));
         };
         if allow {
-            // The request waits until `macs.json` keeps the new Mac. The Mac was connected
-            // when it asked.
             let request = self.requests[index].clone();
             self.add(
                 &request.id,
@@ -581,17 +461,11 @@ impl Macs {
             let request = self.requests.remove(index);
             self.denied.insert(request.id);
         }
-        // The owner answered: the count of the asks starts again (`MAX_ASKS`).
         self.asks = 0;
         self.first_ask = None;
         Ok(())
     }
 
-    /// Allows or denies the request of Mac `id` that the owner saw: the request whose
-    /// `at` is `at`. If the request of the Mac changed since (another request of the same
-    /// Mac ID replaced it, or the request left and the Mac asked again), nothing happens,
-    /// and the answer is an `ErrorKind::Invalid` error: the owner did not see the request
-    /// that waits now.
     pub fn answer_shown(
         &mut self,
         id: &str,
@@ -625,13 +499,11 @@ impl Macs {
                 mac.level = level;
             }
         })?;
-        // The owner chose a level: an access request of the Mac ends.
         self.access.retain(|r| r.id != id);
         self.access_denied.remove(id);
         Ok(())
     }
 
-    /// Removes Mac `id`. It cannot connect until it pairs again.
     pub fn remove(&mut self, id: &str) -> ApiResult<()> {
         self.writable()?;
         if self.get(id).is_none() {
@@ -648,8 +520,6 @@ impl Macs {
         Ok(())
     }
 
-    /// Paired Mac `id` asks for `level`, a higher level than it has. A second request of
-    /// the same Mac replaces the first.
     pub fn ask_access(&mut self, id: &str, level: Level, now: Timestamp) -> ApiResult<()> {
         self.drop_expired(now);
         let current = self
@@ -661,7 +531,6 @@ impl Macs {
                 access = current.access()
             )));
         }
-        // A later `at` than every earlier access request of this Mac, as in `ask`.
         let at = next_at(&mut self.access_ats, id, now);
         self.access.retain(|r| r.id != id);
         self.access_denied.remove(id);
@@ -673,8 +542,6 @@ impl Macs {
         Ok(())
     }
 
-    /// Allows or denies the access request of Mac `id`. Allow gives the level that the
-    /// Mac asked for.
     pub fn answer_access(&mut self, id: &str, allow: bool, now: Timestamp) -> ApiResult<()> {
         self.writable()?;
         self.drop_expired(now);
@@ -690,11 +557,6 @@ impl Macs {
         }
     }
 
-    /// Allows or denies the access request of Mac `id` that the owner saw: the request
-    /// for `level` whose `at` is `at`. If the access request of the Mac changed since (the
-    /// Mac asked again, for example for a higher level), nothing happens, and the answer
-    /// is an `ErrorKind::Invalid` error: Allow never gives a level that the owner did not
-    /// see.
     pub fn answer_access_shown(
         &mut self,
         id: &str,
@@ -729,7 +591,6 @@ impl Macs {
         })
     }
 
-    /// The level of Mac `id` if `signature` proves its key for this connection.
     pub fn verify(
         &self,
         id: &str,
@@ -758,8 +619,6 @@ impl Macs {
         }
     }
 
-    /// A connection of Mac `id` closed. True if it was the last open connection of the
-    /// Mac.
     pub fn disconnected(&mut self, id: &str, now: Timestamp) -> bool {
         let mut last = false;
         if let Some(count) = self.sessions.get_mut(id) {
@@ -792,7 +651,6 @@ impl Macs {
         self.requests.len() as u32
     }
 
-    /// The requests, newest first, and the paired Macs, connected first, then by name.
     pub fn list(&mut self, now: Timestamp) -> ConnectedMacs {
         self.drop_expired(now);
         let mut requests: Vec<PairRequest> = self
@@ -866,20 +724,12 @@ impl Macs {
     }
 }
 
-/// The name of device `id` as the owner sees it in a request, a notification, the list of
-/// devices, and `macs.json`: `name` under the clean text rule, on one line, without a
-/// character that hides letters or moves them. A name of only such characters gives the ID.
 fn shown_name(name: &str, id: &str) -> String {
     ryn_parse::clean::clean_value(name).unwrap_or_else(|| id.to_owned())
 }
 
-/// The `at` of a new request of Mac `id`: `now`, or 1 ms after the last `at` that `issued`
-/// gave to a request of the Mac, if that is not earlier than `now`. Records the new `at`.
-///
-/// `issued` keeps only the `at` values that are not earlier than `now`: an `at` of a new
-/// request is never earlier than `now`, so an older value can never be given again. The
-/// map therefore holds at most the requests of about one millisecond, however many Mac
-/// IDs ask over time.
+/// `at` tells the requests of one Mac apart, also in the same millisecond. An `at` before `now`
+/// cannot be given again, so the map forgets it.
 fn next_at(issued: &mut HashMap<String, Timestamp>, id: &str, now: Timestamp) -> Timestamp {
     issued.retain(|_, at| at.0 >= now.0);
     let at = match issued.get(id) {

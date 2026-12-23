@@ -1,8 +1,3 @@
-//! A `server.json` that does not parse (a newer version wrote it, or it is damaged) stays as
-//! it is: the server runs with the defaults (Readwyn server off, so no other device
-//! connects), its status gives the message of the file, and a change of a setting fails
-//! with that message and writes nothing.
-
 use std::sync::Arc;
 
 use ryn_api::ListenAddress;

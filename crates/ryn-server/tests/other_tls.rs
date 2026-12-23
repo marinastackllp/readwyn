@@ -1,12 +1,6 @@
-//! The other users of `rustls` in the workspace keep their own provider.
-//!
-//! `ryn-protocol` and `ryn-server` give `rustls` the feature `aws_lc_rs`; the HTTP
-//! clients (`ureq` of `ryn-http`, and `reqwest` of GPUI) give it `ring`. With both
-//! features in one build, `rustls` cannot choose a provider for the process by itself,
-//! and code that asks for the process provider without a fallback panics. `ureq` and
-//! `reqwest` fall back to `ring`, so they must still connect while the protocol of
-//! `ryn-protocol` uses `aws-lc-rs`.
-//! This test builds the TLS config of `ryn-http` in the same build as `ryn-server`.
+//! `ryn-protocol` gives `rustls` the feature `aws_lc_rs`, and the HTTP clients (`ureq`, `reqwest`)
+//! give it `ring`. With both in one build, `rustls` chooses no provider for the process, and code
+//! that asks for it without a fallback panics.
 
 use std::io::Read;
 use std::net::TcpListener;
@@ -21,7 +15,6 @@ fn the_http_client_still_opens_tls_in_a_build_with_the_protocol() {
     let port = listener.local_addr().unwrap().port();
     let peer = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        // The first byte of a ClientHello: a TLS handshake record.
         let mut first = [0u8; 1];
         let got = stream.read(&mut first).unwrap_or(0);
         (got, first[0])

@@ -1,7 +1,3 @@
-//! The process that takes the libraries undoes each import from calibre that did not end
-//! (`Core::hold_libraries`, called by `Server::with_lock`). A core of a process that does
-//! not hold them (a command of `readwyn-cli`) keeps the library and its mark.
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -35,7 +31,6 @@ fn the_server_that_takes_the_libraries_removes_a_library_of_a_stopped_import() {
     let first = core(&paths);
     let info = first.create_library("Imported").unwrap();
     drop(first);
-    // The mark of an import whose process ended.
     let file = info.data_folder.join("library.json");
     let mut identity: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();

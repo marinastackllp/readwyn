@@ -1,7 +1,3 @@
-//! `GetFile` of a paired Mac gives the same answer for a path outside the libraries
-//! whether a file is there or not. Else a Guest Mac learns which files and folders of the
-//! owner's Mac exist.
-
 use super::server_upload_space_and_cleanup_tests::{call, pair, server};
 use super::*;
 
@@ -25,7 +21,6 @@ fn sec_a_guest_mac_cannot_tell_which_files_of_the_owner_exist() {
     let server = server(&dir.path().join("home"));
     let guest = pair(&server, Level::Guest);
 
-    // A private file of the owner, outside the libraries, and a name where nothing is.
     let documents = dir.path().join("Documents");
     std::fs::create_dir_all(&documents).unwrap();
     let there = documents.join("Letter to my lawyer.pdf");

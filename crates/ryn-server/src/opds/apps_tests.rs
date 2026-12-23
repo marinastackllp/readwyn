@@ -81,8 +81,6 @@ fn a_sign_in_notes_the_time_of_the_connection() {
     assert!(store.list()[0].currently_reading);
 }
 
-/// A key of a newer version stays in `reader-apps.json`, in the file and in an entry, when
-/// the server writes the file again (`ryn_core::kept_json`).
 #[test]
 fn a_rewrite_of_reader_apps_json_keeps_the_keys_of_a_newer_version() {
     let (dir, mut store) = store();
@@ -93,7 +91,6 @@ fn a_rewrite_of_reader_apps_json_keeps_the_keys_of_a_newer_version() {
     file["apps"][0]["future"] = serde_json::json!(2);
     fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
     let mut store = ReaderAppStore::load(&path).unwrap();
-    // A change of the entry keeps its keys of a newer version: it pairs by its ID.
     store.set_currently_reading(&app.id, true).unwrap();
     store.add("Other reader", false, Timestamp(2)).unwrap();
     let file: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();

@@ -1,11 +1,3 @@
-//! The side of a Mac in the handshake of protocol version 3, as plain steps: open TLS
-//! and read the [`ServerProof`], sign in, pair with a code, and ask to pair.
-//!
-//! The client of the app (`ryn-client`, `conn.rs`) runs these steps with its own rules:
-//! the pinned key, the messages, and the states of a connection. The tests of the server
-//! and the tools that speak the protocol use this module, so that they do not repeat
-//! the cryptography of each step.
-
 use std::io::{self, Read, Write};
 
 use ryn_protocol::cpace::Role;
@@ -17,7 +9,6 @@ use ryn_protocol::wire::{
 
 use crate::pairing;
 
-/// Opens TLS on `io` and reads the [`ryn_protocol::wire::ServerProof`]: [`tls::open_client`].
 pub fn open<S: Read + Write>(io: S) -> io::Result<ClientChannel<S>> {
     tls::open_client(io)
 }
@@ -76,9 +67,6 @@ pub fn sign_in<S: Read + Write>(
     Ok((greeting, admission))
 }
 
-/// Pairs as the Mac `mac_id` with `code` and the new key `key`: [`Hello`], then CPace
-/// and the keys (`crate::pairing`). Gives the greeting and the last [`Admission`]:
-/// [`Admission::Welcome`], or the refusal of the step that failed.
 pub fn pair_with_code<S: Read + Write>(
     channel: &mut ClientChannel<S>,
     mac_id: &str,
@@ -150,10 +138,6 @@ pub fn pair_after_hello<S: Read + Write>(
     step(channel, &keys)
 }
 
-/// Asks to pair as the Mac `mac_id` with the new key `key`: [`Hello`], then the commit
-/// and reveal of the pairing number. Gives the greeting, the last [`Admission`]
-/// ([`Admission::Waiting`], or a refusal), and the pairing number if the server revealed
-/// its value.
 pub fn ask_to_pair<S: Read + Write>(
     channel: &mut ClientChannel<S>,
     mac_id: &str,

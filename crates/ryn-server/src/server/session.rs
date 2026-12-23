@@ -1,14 +1,6 @@
-//! The sessions of [`Server`]: a connection from its start to its end, and the paired Macs
-//! that are signed in.
-
 use super::*;
 
 impl Server {
-    /// Serves one connection until the other end closes it. A connection of
-    /// [`Peer::Network`] runs inside TLS 1.3: the server runs the TLS handshake on the
-    /// stream first, and sends [`ServerProof`]. The handshake, with TLS, must end within
-    /// [`HANDSHAKE_DEADLINE`], with small frames ([`ryn_protocol::wire::MAX_HANDSHAKE_HEADER`]);
-    /// after it, the reads wait without a limit.
     pub fn serve(
         self: &Arc<Self>,
         read: impl Read + Timeout,
@@ -18,9 +10,6 @@ impl Server {
         self.serve_with(read, write, peer, None, None);
     }
 
-    /// [`Server::serve`] for a connection that holds `ticket` in the gate of the
-    /// handshakes until it signs in. `closer` closes the TCP connection: a paired Mac
-    /// keeps at most [`MAX_CONNECTIONS_PER_MAC`] of them.
     pub(super) fn serve_with(
         self: &Arc<Self>,
         read: impl Read + Timeout,
@@ -29,11 +18,7 @@ impl Server {
         ticket: Option<Ticket>,
         closer: Option<TcpStream>,
     ) {
-        // The writes to another device wait at most `SESSION_WRITE_TIMEOUT`. Both handles
-        // get it: Windows keeps the timeout for each handle of a socket. The app of this
-        // Mac keeps writes without a limit.
-        // After a write that waited that long and sent only a part, the next write fails
-        // ([`WriteStall`]): a peer that reads no answer does not get a wait for each part.
+        // Windows keeps the timeout for each handle of a socket, so both get it.
         let limit = match peer {
             Peer::Network(_) => {
                 let _ = read.set_write_timeout(Some(SESSION_WRITE_TIMEOUT));
@@ -54,11 +39,7 @@ impl Server {
             self.serve_session(read, write, session, ticket, closer);
             return;
         }
-        // The TLS handshake reads through the deadline too. A connection that comes
-        // before the key thread ends waits here for the key; the wait counts against
-        // the deadline.
         let identity = self.identity();
-        // A stored key that does not parse: no device connects with a key of this run.
         if identity.unreadable.is_some() {
             return;
         }
@@ -99,29 +80,22 @@ impl Server {
             self.changed();
         }
         loop {
-            // The limits of the call follow the level of the Mac when the call starts to
-            // come, not before the wait for it. A Mac that is no longer paired with this
-            // key reads with the limits of a Guest, and its call gets `NotConnected`.
+            // The level counts when the call starts to come, not before the wait for it.
             let head = read_call_head(&mut read, || {
                 self.level_of(&session).unwrap_or(Level::Guest)
             });
-            // The header of a call over the limit of its level: its bytes go to nothing
-            // after the answer, so the Mac gets the answer also if they never come.
+            // The bytes of a call over the limit are skipped after the answer, so the Mac gets the
+            // answer also if they never come.
             let mut skip = None;
             // The call counts until its answer is sent: the drain waits for it.
             let mut running = None;
             let (answer, out) = match head {
                 Ok(CallHead::Call { call, body }) => match self.begin_call() {
-                    // The server drains: the call does not run, and its client sends it
-                    // again to the next holder. The error ends the connection.
                     None => (RawReply::Err(ryn_core::call_not_run()), None),
                     Some(call_runs) => {
                         running = Some(call_runs);
-                        // The body stays in the stream: `PutFile` writes it into its file.
-                        // What the call did not read goes to nothing (a `PutFile` that the
-                        // level does not allow gets `Forbidden`), so the next call starts
-                        // at its frame. A body that ends early ends the connection.
-                        // An answer that ends the connection needs no rest of the body.
+                        // What the call did not read goes to nothing, so the next call starts at
+                        // its frame.
                         let len = body;
                         let mut body = Body::new(&mut read, len);
                         let answer = self.answer(&session, *call, &mut body, len);
@@ -159,8 +133,6 @@ impl Server {
                         None,
                     )
                 }
-                // A call of a newer app: the app reads the error, and the connection goes
-                // on.
                 Ok(CallHead::Unknown { body }) => {
                     if Body::new(&mut read, body).drain().is_err() {
                         break;
@@ -170,23 +142,16 @@ impl Server {
                 Err(_) => break,
             };
             let ends = ends_connection(&answer);
-            // A file goes from the disk into the frame as the server writes it. A file
-            // that ends early cuts the frame: the connection ends.
             let written = match out {
                 None => write_frame(&mut Held(&mut write), &answer, &[]),
                 Some(mut body) => {
                     write_frame_from(&mut Held(&mut write), &answer, body.len, &mut body.file)
                 }
             };
-            // The answers of calls that came together go out together: the server sends
-            // the answers that it holds when no further call waits in its buffer. A peer
-            // that sends many calls at once gets a few writes, not one for each answer, so
-            // the answers take a few blocks of the socket, and the server goes on reading
-            // the calls while the peer sends. A peer that waits for each answer gets it at
-            // once. An answer before the end of the connection, or before the rest of a call
-            // goes to nothing, goes out at once.
-            // While the server drains, each answer goes out at once: the process may end
-            // after the drain.
+            // The answers of calls that came together go out together: a few writes, not one for
+            // each answer.
+            // While the server drains, each answer goes out at once: the process may end after the
+            // drain.
             let sent = written.and_then(|()| {
                 if ends || skip.is_some() || read.buffer().is_empty() || self.draining() {
                     write.flush()
@@ -204,7 +169,6 @@ impl Server {
                 break;
             }
         }
-        // The answers that the server still holds, before a frame that does not read.
         let _ = write.flush();
         if let (Some(mac), Some(place)) = (&session.mac, place) {
             self.sign_out(mac, place);
@@ -214,12 +178,10 @@ impl Server {
         }
     }
 
-    /// A signed-in connection of paired Mac `mac` closed. After its last connection, its
-    /// uploads go (except those that a running import reads) and its open books close.
     pub(super) fn connection_closed(&self, mac: &str) {
         let (last, retired) = {
-            // The uploads leave their place under the lock of the Macs: a new connection
-            // of the Mac counts first, and uploads only after that.
+            // Under the lock of the Macs: a new connection of the Mac counts first, and uploads
+            // only after that.
             let mut macs = self.macs.lock();
             let last = macs.disconnected(mac, self.clock.now());
             let retired = if last {
@@ -233,8 +195,6 @@ impl Server {
             let _ = fs::remove_dir_all(folder);
         }
         if last {
-            // The Mac went away: its open books close, and their time read is
-            // written. If it connected again before the core ends them, they stay.
             self.core.end_sessions_of(
                 &ryn_core::reading_time::SessionOwner::Mac(mac.to_owned()),
                 &|| !self.macs.lock().is_connected(mac),
@@ -243,9 +203,8 @@ impl Server {
         self.changed();
     }
 
-    /// The level of the Mac of a session now: Admin for the app of this Mac, else the
-    /// level of the paired Mac. `None` if the Mac is no longer paired with the key that
-    /// signed in on this connection (removed, or paired again with another key).
+    /// `None` if the Mac was removed, or paired again with another key than the key of this
+    /// connection.
     pub(super) fn level_of(&self, session: &Session) -> Option<Level> {
         let Some(mac) = &session.mac else {
             return Some(Level::Admin);
@@ -255,9 +214,6 @@ impl Server {
         (session.key.as_ref() == Some(&record.public_key)).then_some(record.level)
     }
 
-    /// Notes a signed-in TCP connection of paired Mac `mac`, and closes the oldest
-    /// connection of the Mac over [`MAX_CONNECTIONS_PER_MAC`]. Returns the place of the
-    /// connection for [`Server::sign_out`].
     pub(super) fn sign_in(&self, mac: &str, closer: TcpStream) -> u64 {
         let mut signed_in = self.signed_in.lock();
         let place = signed_in.next;
@@ -266,7 +222,6 @@ impl Server {
         streams.push_back((place, closer));
         while streams.len() > MAX_CONNECTIONS_PER_MAC {
             if let Some((_, oldest)) = streams.pop_front() {
-                // Its thread reads the end of the stream and ends.
                 let _ = oldest.shutdown(Shutdown::Both);
             }
         }
@@ -287,9 +242,7 @@ impl Server {
         }
     }
 
-    /// Forgets what the server keeps for Mac `id` when it pairs, also again with another
-    /// key: its device previews, the notes of its device copies, and its upload folder. A
-    /// new pairing of an ID never takes over what an earlier key of that ID left.
+    /// A new pairing of an ID never takes over what an earlier key of that ID left.
     pub(super) fn forget_state_of(&self, id: &str) {
         let uploads = self.uploads_of(id);
         self.write_copies.lock().remove(id);
@@ -310,8 +263,6 @@ impl Server {
         self.note_removed_uploads(id, names);
     }
 
-    /// The error of a call of a Mac that is no longer paired with the key of its
-    /// connection.
     pub(super) fn removed(&self) -> ApiError {
         ApiError::new(
             ErrorKind::NotConnected,
@@ -319,8 +270,6 @@ impl Server {
         )
     }
 
-    /// The error of a call that this server does not know: the app is newer. The call did
-    /// not run.
     pub(super) fn unknown_call(&self) -> ApiError {
         ApiError::invalid(text!("server-call-unknown", name = self.name.as_str()))
             .marked(ryn_api::ErrorMark::UnknownCall)

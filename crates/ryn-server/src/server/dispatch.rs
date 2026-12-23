@@ -1,18 +1,11 @@
-//! The calls of [`Server`]: the answer to a call of a session, and its route to the core.
-
 use super::*;
 
 impl Server {
-    /// Gives `watch` each call of a Mac or of the app before the server answers it. Tests
-    /// use it to count the calls that one action of a client makes.
     #[doc(hidden)]
     pub fn watch_calls(&self, watch: impl Fn(&Call) + Send + Sync + 'static) {
         *self.call_watch.lock() = Some(Box::new(watch));
     }
 
-    /// The answer to `call` of `session`. A paired Mac names each file of this computer by
-    /// its wire name, in its calls and in the replies: only the data folder of a library
-    /// goes to an Admin Mac as it is.
     pub(super) fn answer(
         self: &Arc<Self>,
         session: &Session,
@@ -23,7 +16,7 @@ impl Server {
         let Some(mac) = session.mac.as_deref() else {
             return self.answer_call(session, call, body, len);
         };
-        // The level of the Mac decides if a library has its data folder (`answer_call`).
+        // `answer_call` decides by the level of the Mac if a library has its data folder.
         let keeps_folders = matches!(
             call,
             Call::Libraries | Call::CreateLibrary { .. } | Call::RenameLibrary { .. }
@@ -56,8 +49,6 @@ impl Server {
         if let Some(watch) = &*self.call_watch.lock() {
             watch(&call);
         }
-        // Another Mac (a session with a Mac ID) keeps no connection while Readwyn server is
-        // off; the app of this Mac does.
         let shared = session.mac.is_none() || self.config().enabled;
         if !self.holds_libraries() || !shared {
             return (
@@ -71,8 +62,6 @@ impl Server {
         let Some(level) = self.level_of(session) else {
             return (RawReply::Err(self.removed()), None);
         };
-        // The error goes to the paired Mac, which reads "this Mac" as itself: it names the
-        // computer of the server.
         if session.mac.is_some() && call.local_only() {
             return (
                 RawReply::Err(forbidden(text!(
@@ -100,14 +89,12 @@ impl Server {
             },
             None => call,
         };
-        // A request to show names files of this Mac: a paired Mac does not read it.
+        // `show` names files of this computer.
         if session.mac.is_some() && matches!(call, Call::ServerStatus) {
             let mut status = self.status();
             status.show = None;
             return ok(status);
         }
-        // The data folder of a library is a path of the owner's Mac: only an Admin Mac
-        // gets it.
         if matches!(call, Call::Libraries) && session.mac.is_some() && level < Level::Admin {
             let libraries = self.core.libraries().map(|libraries| {
                 libraries
@@ -117,8 +104,6 @@ impl Server {
             });
             return reply(libraries);
         }
-        // A Guest Mac saves no reading data, and the 3D library shows it none
-        // (`docs/information/server.md`, "What a level can see and do").
         if let Call::Library3dBooks { library } = &call
             && level < Level::Reading
         {
@@ -136,7 +121,6 @@ impl Server {
             let page = self.core.series_page(library, series);
             return reply(page.map(ryn_api::SeriesPage::without_reading));
         }
-        // The book screen of a Guest Mac shows no reading values: the server sends none.
         if let Call::Book { library, book } = &call
             && level < Level::Reading
         {
@@ -160,9 +144,6 @@ impl Server {
         self.dispatch_with(call, body)
     }
 
-    /// Answers the calls of paired Mac `mac` that depend on the Mac: its level, its
-    /// uploads, the devices that it uploaded, and its reading sessions. Any other call
-    /// comes back unchanged.
     fn answer_mac(
         self: &Arc<Self>,
         mac: &str,
@@ -172,8 +153,6 @@ impl Server {
         len: u64,
     ) -> ControlFlow<Answer, Call> {
         let owner = ryn_core::reading_time::SessionOwner::Mac(mac.to_owned());
-        // A device of a paired Mac is a copy that the Mac uploaded: never a device that is
-        // connected to the server.
         let device = match &call {
             Call::SendToDevice { device, .. }
             | Call::PreviewDeviceSync { device, .. }
@@ -190,8 +169,8 @@ impl Server {
         {
             return ControlFlow::Break((RawReply::Err(error), None));
         }
-        // The files of a book, a cover, or a calibre library of a paired Mac are files
-        // that the Mac sent with `PutFile`: never another file of the server's Mac.
+        // A paired Mac names only files that it sent with `PutFile`, never another file of the
+        // server.
         let sent: Vec<Option<&Path>> = match &call {
             Call::AddBooks { files, .. } => files.iter().map(|f| Some(f.as_path())).collect(),
             Call::AddReviewed { choices, .. } => {
@@ -221,8 +200,6 @@ impl Server {
         }) {
             return ControlFlow::Break((RawReply::Err(error), None));
         }
-        // The upload folders that one call uses and then needs no more: the files of the
-        // books to add, a cover, and a calibre library that the call imports at once.
         let used_once: Vec<PathBuf> = match &call {
             Call::AddBooks { files, .. } => files.iter().map(PathBuf::as_path).collect(),
             Call::AddReviewed { choices, .. } => choices.iter().map(|c| c.path.as_path()).collect(),
@@ -273,9 +250,8 @@ impl Server {
         ControlFlow::Break(match call {
             Call::GetFile { path } => self.get_file(&path, Some(mac)),
             Call::Standing => reply(self.standing(mac)),
-            // A device that is connected to the server's Mac is no device of the paired Mac,
-            // and its mount is a path of the server's Mac: the Mac that a device is connected
-            // to marks it itself (`Call::KnownDevices`).
+            // The mount is a path of the server. The Mac that a device is connected to marks it
+            // itself.
             Call::KnownDevices => reply(self.core.known_devices().map(|devices| {
                 devices
                     .into_iter()
@@ -292,8 +268,6 @@ impl Server {
                 modified,
                 folder,
             } => {
-                // An upload folder that the last connection of the Mac or a new pairing
-                // removed is not made again: the files sent before are gone.
                 if dir.as_deref().is_some_and(|dir| self.was_removed(mac, dir)) {
                     return ControlFlow::Break((
                         RawReply::Err(ApiError::invalid(interrupted_upload())),
@@ -315,7 +289,6 @@ impl Server {
                 let put = self.reserve_space(len).and_then(|_space| {
                     self.put_upload(&root, &name, dir.as_deref(), (modified, folder), body)
                 });
-                // A refused upload that made no folder gives its place back.
                 let made = match &put {
                     Ok(path) => self.upload_folder_of(mac, path).is_some(),
                     Err(_) => upload.as_ref().is_some_and(|upload| upload.exists()),
@@ -326,7 +299,6 @@ impl Server {
                 reply(put)
             }
             Call::StartImport { source, into, skip } => {
-                // The import reads the folder while its job runs.
                 let folder = source
                     .as_deref()
                     .and_then(|source| self.upload_folder_of(mac, source));
@@ -351,14 +323,11 @@ impl Server {
                 direction,
                 options,
             } => {
-                // A copy that does not read stops the call before the core reads it.
                 let preview = self.note_device_copy(&device).and_then(|()| {
                     self.core
                         .preview_sync_with(&library, &device, direction, &options)
                 });
                 if let Ok(preview) = &preview {
-                    // Only the latest preview of each direction of each Mac can be applied:
-                    // the core keeps the latest preview of each direction.
                     let mut previews = self.device_previews.lock();
                     previews.retain(|_, (other, d)| !(other.as_str() == mac && *d == direction));
                     previews.insert(preview.id, (mac.to_owned(), direction));
@@ -386,8 +355,6 @@ impl Server {
                 };
                 let applied = self.core.apply_device_sync(&library, preview, &choices);
                 if applied.is_ok() {
-                    // The apply changed the device: the preview of the other direction is
-                    // out of date.
                     self.device_previews
                         .lock()
                         .retain(|_, (other, _)| other.as_str() != mac);
@@ -429,7 +396,7 @@ impl Server {
         })
     }
 
-    /// Runs one call. The caller checked the level.
+    /// The caller checked the level.
     pub fn dispatch(self: &Arc<Self>, call: Call, body: Vec<u8>) -> (Reply, Vec<u8>) {
         let (raw, out) = self.dispatch_with(call, &mut &body[..]);
         let reply = raw.into_reply();
@@ -443,7 +410,6 @@ impl Server {
         }
     }
 
-    /// [`Server::dispatch`] with the body in a stream: `PutFile` reads it into its file.
     fn dispatch_with(self: &Arc<Self>, call: Call, body: &mut dyn Read) -> Answer {
         let core: &dyn Backend = self.core.as_ref();
         match call {
@@ -661,7 +627,6 @@ impl Server {
                 level,
                 at,
             } => reply(self.answer_access_request_shown(&id, allow, level, at)),
-            // The app of this Mac: it has every level.
             Call::Standing => ok(Standing {
                 level: Level::Admin,
                 asked_for: None,
@@ -676,8 +641,6 @@ impl Server {
                 }
                 ok(())
             }
-            // Only the command host with this process ID stops: a call that reaches another
-            // holder after the command host left changes nothing.
             Call::StopCommandHost { pid } => {
                 if !self.command_host || pid != std::process::id() {
                     reply::<()>(Err(ApiError::invalid(text!("server-not-the-command-host"))))

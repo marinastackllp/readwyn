@@ -1,22 +1,5 @@
-//! The HTTP/1.1 of the catalogue: GET and HEAD requests, persistent connections, and
-//! answers with a body in memory or a file. It is just what the catalogue needs; it is
-//! not a general HTTP server.
-//!
-//! A proxy in front of the catalogue and the catalogue must read the same request, the
-//! same host, and the same user. So [`read_request`] refuses with HTTP 400:
-//!
-//! - a request with `Transfer-Encoding`, a `Content-Length` that is not a run of digits,
-//!   or `Content-Length` fields with different values;
-//! - a method or a header name that is not a token (RFC 9110, 5.6.2), so a space before
-//!   the colon, a folded line, or a byte order mark before the method;
-//! - two `Host` or two `Authorization` fields, and a request of HTTP/1.1 without `Host`
-//!   (RFC 9112, 3.2);
-//! - more than [`MAX_BLANK_LINES`] blank lines before the request line;
-//! - a body that ends before its `Content-Length`;
-//! - a `%` escape that is not `%` and exactly two hexadecimal digits
-//!   (`percent::decode_strict`).
-//!
-//! A header value that is not UTF-8 is read with U+FFFD for each bad byte.
+//! A proxy in front of the catalogue must read the same request, host, and user, so
+//! [`read_request`] refuses each request that can be read in two ways.
 
 use std::cell::Cell;
 use std::fs::File;
@@ -26,14 +9,12 @@ use std::time::{Duration, Instant};
 
 use ryn_parse::percent;
 
-/// The longest request line and header block that the server reads.
+/// The longest request line and header block.
 const MAX_HEAD: usize = 16 * 1024;
-/// The largest request body that the server reads and drops. The catalogue takes no
-/// body: a request with a larger one gets HTTP 400, before the authentication.
+/// The catalogue takes no body: a request with a larger one gets HTTP 400.
 pub const MAX_BODY: u64 = 1024;
 
-/// A TCP stream whose reads end at a deadline: each read waits only for the time that
-/// is left. A client that sends one byte at a time cannot hold the connection past it.
+/// With a read timeout alone, a client that sends one byte at a time holds the connection.
 pub struct Deadline {
     stream: TcpStream,
     at: Cell<Instant>,
@@ -71,16 +52,10 @@ impl Read for Deadline {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     pub method: String,
-    /// The path, percent-decoded, without the query.
     pub path: String,
-    /// The parts of the path between its slashes, each percent-decoded: a `%2F` in a
-    /// name stays in its part.
     pub segments: Vec<String>,
-    /// The decoded query parameters.
     pub query: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
-    /// HTTP/1.0 without keep-alive, or `Connection: close`: the connection ends after the
-    /// answer.
     pub close: bool,
 }
 
@@ -118,26 +93,18 @@ impl Request {
 
 #[derive(Debug)]
 pub enum ReadError {
-    /// The other end closed the connection before a request started, or it timed out.
     Closed,
-    /// The request is not HTTP that the server reads: it answers 400.
     Bad,
     Io(io::Error),
 }
 
-/// The blank lines that the server skips before a request line, at most. RFC 9112 (2.2)
-/// asks a server to skip at least one: a client can send a line break after the body of
-/// the request before. More are a bad request, so a stream of line breaks does not hold
+/// A client can send a line break after a body (RFC 9112, 2.2), but a stream of them must not hold
 /// the connection outside [`MAX_HEAD`].
 pub const MAX_BLANK_LINES: usize = 8;
 
-/// The fields that a request has at most once (RFC 9110, 5.3: their value is no list). A
-/// request with two of one is a bad request: a proxy in front of the catalogue, or a log,
-/// that reads the other field would see another host or another user.
 // Not UI text: the names of headers of HTTP.
 const SINGLE_FIELDS: [&str; 2] = ["Host", "Authorization"];
 
-/// True if `name` is a token of RFC 9110 (5.6.2): the name of a method or of a field.
 fn is_token(name: &[u8]) -> bool {
     !name.is_empty()
         && name
@@ -146,16 +113,6 @@ fn is_token(name: &[u8]) -> bool {
             .all(|&b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
 
-/// Reads one request head. The catalogue takes no request body: a body of at most
-/// [`MAX_BODY`] bytes that a client sends anyway is read and dropped; a larger one is an
-/// error.
-///
-/// The request line is UTF-8, and its method is a token. Each header line is a name that
-/// is a token, a colon, and a value; a value that is not UTF-8 (`obs-text` of RFC 9110,
-/// 5.5) is read with U+FFFD for each bad byte. A request of HTTP/1.1 without `Host`
-/// (RFC 9112, 3.2), with two `Host` or `Authorization` fields, after more than
-/// [`MAX_BLANK_LINES`] blank lines, or whose body ends before its `Content-Length` is a
-/// bad request.
 pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
     let mut head = Vec::new();
     let mut blank_lines = 0;
@@ -180,7 +137,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
         if head.len() > MAX_HEAD {
             return Err(ReadError::Bad);
         }
-        // Blank lines before the request line are allowed (RFC 9112, 2.2).
         if head == b"\r\n" || head == b"\n" {
             blank_lines += 1;
             if blank_lines > MAX_BLANK_LINES {
@@ -193,8 +149,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
             break;
         }
     }
-    // The lines of the head, each without its line break: a line feed, or a carriage
-    // return and a line feed.
     let mut lines = head
         .split(|&b| b == b'\n')
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
@@ -218,7 +172,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
         let (Some(name), Some(value)) = (halves.next(), halves.next()) else {
             return Err(ReadError::Bad);
         };
-        // No white space before the colon (RFC 9112, 5.1), and no folded line.
         if !is_token(name) {
             return Err(ReadError::Bad);
         }
@@ -273,9 +226,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
     } else {
         connection.contains("close")
     };
-    // A body that a client sends anyway is read, so the next request starts in the right
-    // place. The server reads no chunked body, so a request with Transfer-Encoding is
-    // refused, also with a Content-Length (RFC 9112, 6.1 and 6.3).
     if request.header("Transfer-Encoding").is_some() {
         return Err(ReadError::Bad);
     }
@@ -284,8 +234,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
             return Err(ReadError::Bad);
         }
         let dropped = io::copy(&mut read.take(length), &mut io::sink()).map_err(ReadError::Io)?;
-        // A body that ends before its length is a cut request: it gets no answer of the
-        // catalogue.
         if dropped != length {
             return Err(ReadError::Bad);
         }
@@ -297,10 +245,6 @@ pub fn read_request(read: &mut impl BufRead) -> Result<Request, ReadError> {
     Ok(request)
 }
 
-/// The length of the body that the `Content-Length` fields give, `None` without one. A
-/// value is one or more digits (RFC 9110, 8.6). Fields with different values make the
-/// framing invalid (RFC 9112, 6.3): the request is refused, so that no part of its body
-/// is read as the next request.
 fn content_length(headers: &[(String, String)]) -> Result<Option<u64>, ReadError> {
     let mut length = None;
     for (_, value) in headers
@@ -368,7 +312,6 @@ impl Response {
         }
     }
 
-    /// Writes the answer. A HEAD request gets the head only.
     pub fn write(self, write: &mut impl Write, head_only: bool, close: bool) -> io::Result<()> {
         let length = match &self.body {
             Body::Bytes(bytes) => bytes.len() as u64,

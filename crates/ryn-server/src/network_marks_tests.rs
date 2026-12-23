@@ -27,14 +27,11 @@ fn the_mark_of_linux_is_the_default_router_of_the_interface() {
         linux_router("wlan0", route, &arp),
         Some(format!("router {gateway} a4:2b:b0:11:22:33"))
     );
-    // No default route on the interface.
     assert_eq!(linux_router("eth0", route, &arp), None);
-    // A router without a hardware address yet.
     let incomplete = arp.replace("a4:2b:b0:11:22:33", "00:00:00:00:00:00");
     assert_eq!(linux_router("wlan0", route, &incomplete), None);
 }
 
-/// Two cafés and a home with routers at the same address are three networks.
 #[test]
 fn routers_at_one_address_with_other_hardware_are_other_networks() {
     let route = "Iface\tDestination\tGateway\nwlan0\t00000000\t0101A8C0\n";

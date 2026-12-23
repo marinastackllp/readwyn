@@ -81,7 +81,6 @@ fn sec_add_reviewed_of_a_paired_mac_refuses_a_path_with_dot_dot() {
     put(&server, &session, "a.epub", "one", &book("Sent"));
     let outside = dir.path().join("private.epub");
     fs::write(&outside, book("Private")).unwrap();
-    // From `uploads/macs/<hash>/one/` up to the folder of the test.
     let mut path = server.uploads_of(MAC).join("one");
     let depth = server
         .uploads_of(MAC)
@@ -153,7 +152,6 @@ fn sec_a_link_of_a_folder_out_of_the_upload_folder_is_refused() {
     let outside = dir.path().join("private");
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("b.epub"), book("Private")).unwrap();
-    // The link is a folder of the path, not its last part.
     let link = server.uploads_of(MAC).join("one").join("folder");
     std::os::unix::fs::symlink(&outside, &link).unwrap();
     let answer = call(

@@ -1,6 +1,3 @@
-//! The Atom documents of the catalogue: OPDS 1.2 navigation and acquisition feeds
-//! (https://specs.opds.io/opds-1.2), and the OpenSearch description of the search.
-
 use ryn_api::Timestamp;
 use ryn_parse::escape;
 
@@ -13,7 +10,6 @@ pub const REL_IMAGE: &str = "http://opds-spec.org/image";
 pub const REL_THUMBNAIL: &str = "http://opds-spec.org/image/thumbnail";
 pub const REL_NEW: &str = "http://opds-spec.org/sort/new";
 
-/// The time as RFC 3339, as Atom asks: `2026-10-22T08:15:00Z`.
 pub fn date(time: Timestamp) -> String {
     let t = time.to_datetime();
     format!(
@@ -74,7 +70,7 @@ impl Link {
 pub struct Paging {
     pub total: u32,
     pub per_page: u32,
-    /// The page, from 1.
+    /// From 1.
     pub page: u32,
 }
 
@@ -83,13 +79,10 @@ impl Paging {
         self.total.div_ceil(self.per_page).max(1)
     }
 
-    /// The place of the first item of the page, from 0. A page far after the end gives
-    /// the largest number, not an overflow.
     pub fn offset(self) -> u32 {
         self.page.saturating_sub(1).saturating_mul(self.per_page)
     }
 
-    /// The place of the first item of the page, from 1, as `opensearch:startIndex` has it.
     pub fn xml_index(self) -> u32 {
         self.offset().saturating_add(1)
     }
@@ -99,17 +92,13 @@ pub struct Feed {
     pub id: String,
     pub title: String,
     pub updated: Timestamp,
-    /// [`NAVIGATION`] or [`ACQUISITION`].
     pub kind: &'static str,
-    /// The path of the feed, without the page.
     pub path: String,
-    /// The start of the catalogue: the root.
     pub start: String,
-    /// The name of the server's Mac: the author of the feed.
     pub author: String,
     pub links: Vec<Link>,
     pub paging: Option<Paging>,
-    /// The entries, each as XML.
+    /// Each as XML.
     pub entries: Vec<String>,
 }
 
@@ -194,8 +183,6 @@ pub fn navigation_entry(
     )
 }
 
-/// The OpenSearch description of the search of one library. `template` has
-/// `{searchTerms}` where the words go.
 pub fn opensearch(name: &str, description: &str, template: &str) -> String {
     // OpenSearch allows at most 16 characters in ShortName.
     let short: String = name.chars().take(16).collect();

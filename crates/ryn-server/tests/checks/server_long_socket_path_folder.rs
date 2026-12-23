@@ -1,4 +1,3 @@
-// The mode bits and the length limit of a socket path are of macOS and Linux.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -6,8 +5,6 @@ use std::path::PathBuf;
 
 #[test]
 fn sec_long_socket_path_is_not_in_a_folder_that_other_users_can_write() {
-    // An app folder long enough that `server.sock` in it is 100 bytes or longer, as with
-    // a long user name, a long XDG_DATA_HOME, or a long custom HOME.
     let app_support = PathBuf::from(format!(
         "/Users/{}/Library/Application Support/Readwyn",
         "a-user-with-a-long-name-".repeat(4)

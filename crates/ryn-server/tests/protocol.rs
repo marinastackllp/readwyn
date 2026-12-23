@@ -1,6 +1,3 @@
-//! The protocol port over real TCP on 127.0.0.1: the limits before the Hello, the
-//! devices of a paired Mac, and the reading sessions of several Macs.
-
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -283,7 +280,6 @@ fn a_hello_that_announces_a_huge_header_ends_the_connection() {
     let env = env();
     let mut channel = client_side::open(TcpStream::connect(env.address()).unwrap()).unwrap();
     channel.write_all(&(256u32 << 20).to_be_bytes()).unwrap();
-    // The bytes may not all go out: the server may close first.
     let _ = channel
         .write_all(&vec![b' '; 1 << 20])
         .and_then(|()| channel.flush());
@@ -311,13 +307,10 @@ fn a_connection_without_tls_ends_at_once() {
 #[test]
 fn a_slow_tls_hello_ends_at_the_deadline() {
     let env = env();
-    // The server starts its deadline after it accepts the connection. The clock of the test
-    // starts before the connection, so the setup below (the key share of the hello) does not
-    // count against the deadline: it took more than 500 ms on a loaded host.
+    // The clock starts before the connection, so the setup below does not count against the
+    // deadline: it took more than 500 ms on a loaded host.
     let started = Instant::now();
     let mut stream = TcpStream::connect(env.address()).unwrap();
-    // The ClientHello of the client, with its key share of X25519MLKEM768: about 1,300
-    // bytes.
     let mut conn = rustls::ClientConnection::new(
         ryn_protocol::tls::client_config(),
         rustls::pki_types::ServerName::try_from("readwyn").unwrap(),
@@ -328,7 +321,6 @@ fn a_slow_tls_hello_ends_at_the_deadline() {
     assert!(hello.len() > 1000, "{} bytes", hello.len());
     let mut writer = stream.try_clone().unwrap();
     let trickle = std::thread::spawn(move || {
-        // One byte every 200 ms: minutes for the whole hello.
         for byte in hello {
             if writer.write_all(&[byte]).is_err() {
                 break;
@@ -359,8 +351,6 @@ fn a_slow_hello_after_tls_ends_at_the_deadline() {
     frame.extend_from_slice(&hello);
     frame.extend_from_slice(&0u64.to_be_bytes());
     let deadline = ryn_server::server::HANDSHAKE_DEADLINE;
-    // About 50 s for the whole frame, one byte every 200 ms. The deadline counts from
-    // the connect, with the TLS handshake.
     let mut ended = false;
     for byte in frame {
         if channel
@@ -398,7 +388,6 @@ fn a_paired_mac_sends_large_frames_after_the_hello() {
     let Reply::Ok(path) = reply else {
         panic!("{reply:?}")
     };
-    // The reply names the file by its wire name: the Mac gets it back by that name.
     let path: PathBuf = serde_json::from_value(path).unwrap();
     assert!(path.is_relative(), "{}", path.display());
     let (reply, stored) = mac.call(&Call::GetFile { path }, &[]);
@@ -475,7 +464,6 @@ fn a_paired_mac_uses_only_the_device_copies_that_it_uploaded() {
     refused(b.err(Call::DeviceChanges {
         device: mount.clone(),
     }));
-    // A sync that the app of the server's Mac previewed is not for another Mac.
     let local = env
         .server
         .core()
@@ -495,9 +483,6 @@ fn a_paired_mac_uses_only_the_device_copies_that_it_uploaded() {
         },
     }));
 
-    // The copy that Mac B uploads works for Mac B, and only for Mac B. As the client
-    // does, each device call uploads its own copy: a call that only reads removes its
-    // copy when it ends.
     let list = upload_device(&mut b, &mount, "kobolist");
     let _: serde_json::Value = b.ok(Call::DeviceBooks {
         library: library.clone(),
@@ -510,8 +495,6 @@ fn a_paired_mac_uses_only_the_device_copies_that_it_uploaded() {
         direction: SyncDirection::FromDevice,
         options: DeviceOptions::default(),
     });
-    // Mac C names its own upload folder by the same wire name: it holds no such copy, so
-    // the server finds no e-reader there.
     let error = c.err(Call::DeviceBooks {
         library: library.clone(),
         device: copy.clone(),
@@ -614,7 +597,6 @@ fn the_reading_time_of_a_mac_is_written_when_its_last_connection_ends() {
             offset: 5,
         },
     });
-    // The Mac goes away without closing the book (it quit, or the network ended).
     drop(a);
     let started = Instant::now();
     while env.time_read(book) != before + 60 {
@@ -662,8 +644,6 @@ fn a_paired_mac_logs_in_on_many_connections_at_once() {
     let env = env();
     let address = env.address();
     let mac = Arc::new(pair(&env, "mac-b", Level::Reading));
-    // More than the client opens at once (8 for the thumbnails, and the other calls and
-    // the check of the connection), each with a round trip of 20 ms.
     let logins = 24;
     let start = Arc::new(std::sync::Barrier::new(logins));
     let threads: Vec<_> = (0..logins)
@@ -712,7 +692,6 @@ fn a_mac_that_comes_back_keeps_counting_the_time_of_its_open_book() {
         book,
         position: at(5),
     });
-    // The network goes away for a moment: the server writes the time so far.
     let (id, key) = (a.id.clone(), a.key.clone());
     a.stream
         .stream
@@ -725,7 +704,6 @@ fn a_mac_that_comes_back_keeps_counting_the_time_of_its_open_book() {
         assert!(started.elapsed() < Duration::from_secs(5));
         std::thread::sleep(Duration::from_millis(50));
     }
-    // The Mac connects again. Its reader is still open, and turns pages.
     let mut a = login_as(env.address(), &id, &key, Duration::ZERO).unwrap();
     env.clock.advance(30);
     let _: () = a.ok(Call::SetReadingPosition {

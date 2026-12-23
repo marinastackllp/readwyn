@@ -79,8 +79,6 @@ fn sec_wrong_codes_from_one_address_do_not_close_the_code_for_another_address() 
     let code = server.new_pairing_code(Level::Reading).unwrap().code;
     let wrong = if code == "000000" { "000001" } else { "000000" };
 
-    // An unpaired device on the network sends 5 wrong proofs, each with a new Mac ID: a
-    // run of CPace each.
     for i in 0..ryn_server::macs::MAX_WRONG_CODES_PER_ADDRESS {
         let admission = pair_from(&server, [192, 168, 1, 66], &format!("attacker-{i}"), wrong);
         assert!(
@@ -89,7 +87,6 @@ fn sec_wrong_codes_from_one_address_do_not_close_the_code_for_another_address() 
         );
     }
 
-    // The new Mac of the owner, at another address, types the right code.
     let admission = pair_from(&server, [192, 168, 1, 31], "new-mac", &code);
     assert_eq!(
         admission,
@@ -173,7 +170,6 @@ fn sec_fifty_wrong_codes_close_the_code_and_settings_says_so() {
     server.save_enabled(true).unwrap();
     let code = server.new_pairing_code(Level::Reading).unwrap().code;
     let wrong = if code == "000000" { "000001" } else { "000000" };
-    // 4 wrong codes from each of 13 addresses: 52, over the limit of 50 in all.
     for n in 0..ryn_server::macs::MAX_WRONG_CODES {
         let address = [10, 0, 0, (n / 4) as u8];
         let admission = pair_from(&server, address, &format!("attacker-{n}"), wrong);
@@ -202,8 +198,6 @@ fn sec_fifty_wrong_codes_close_the_code_and_settings_says_so() {
     );
 }
 
-/// One run of CPace from `address` that stops after the server's answer to the opening:
-/// the client channel, the thread of the server, and that answer.
 fn open_run(
     server: &Arc<Server>,
     address: [u8; 4],
@@ -272,7 +266,6 @@ fn sec_runs_at_once_from_one_address_send_at_most_five_wrong_codes() {
     let address = [192, 168, 1, 66];
     let limit = ryn_server::macs::MAX_WRONG_CODES_PER_ADDRESS as usize;
 
-    // One address opens twice as many runs at once as it may send wrong codes.
     let runs: Vec<_> = (0..2 * limit)
         .map(|i| open_run(&server, address, &format!("attacker-{i}"), wrong))
         .collect();
@@ -289,7 +282,6 @@ fn sec_runs_at_once_from_one_address_send_at_most_five_wrong_codes() {
             assert!(message.starts_with("Too many wrong codes"), "{message}");
         }
     }
-    // The runs that started send wrong confirmations.
     let mut threads = Vec::new();
     for (mut channel, serving, admission) in runs {
         if matches!(admission, Admission::Cpace { .. }) {
@@ -305,7 +297,6 @@ fn sec_runs_at_once_from_one_address_send_at_most_five_wrong_codes() {
     for serving in threads {
         serving.join().unwrap();
     }
-    // The address is blocked; the code still pairs the Mac of the owner elsewhere.
     let (channel, serving, admission) = open_run(&server, address, "attacker-x", &code);
     let Admission::Refused { message, .. } = admission else {
         panic!("a blocked address started a run: {admission:?}")
@@ -346,8 +337,6 @@ fn sec_a_run_that_ends_without_a_confirmation_gives_its_place_back() {
     server.save_enabled(true).unwrap();
     let code = server.new_pairing_code(Level::Reading).unwrap().code;
     let address = [192, 168, 1, 31];
-    // More runs than the limit, one after the other, each dropped after the Cpace step:
-    // none is a wrong code.
     for i in 0..2 * ryn_server::macs::MAX_WRONG_CODES_PER_ADDRESS {
         let (channel, serving, admission) = open_run(&server, address, &format!("m{i}"), &code);
         assert!(

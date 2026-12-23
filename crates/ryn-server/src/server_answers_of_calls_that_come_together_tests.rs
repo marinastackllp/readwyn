@@ -1,10 +1,3 @@
-//! The answers of calls that come together go out together: the server writes the answers
-//! that it holds when no further call waits in its buffer. A peer that sends many calls at
-//! once gets a few writes, not one write for each answer.
-//! Each write takes at least a block of the socket, so with one write for each answer a
-//! few hundred answers filled the socket, and the server stopped reading the calls while
-//! the peer still sent them.
-
 use super::server_upload_space_and_cleanup_tests::server;
 use super::*;
 use std::io::Cursor;
@@ -15,7 +8,6 @@ use ryn_protocol::wire::read_frame;
 
 const CALLS: usize = 1_000;
 
-/// The bytes that a peer sent, all at once.
 struct Input(Cursor<Vec<u8>>);
 
 impl Read for Input {
@@ -30,7 +22,6 @@ impl Timeout for Input {
     }
 }
 
-/// The bytes that the server wrote, and the count of its writes.
 #[derive(Clone, Default)]
 struct Output {
     bytes: Arc<Mutex<Vec<u8>>>,
@@ -55,7 +46,6 @@ impl Write for Output {
     }
 }
 
-/// The handshake of the app of this Mac, then `calls`.
 fn session(calls: &[Call]) -> Vec<u8> {
     let mut input = Vec::new();
     let hello = Hello {
@@ -72,7 +62,6 @@ fn session(calls: &[Call]) -> Vec<u8> {
     input
 }
 
-/// The answers after the greeting and the admission.
 fn answers(bytes: Vec<u8>) -> Vec<Reply> {
     let mut read = Cursor::new(bytes);
     read_frame::<Greeting>(&mut read).unwrap();
@@ -114,7 +103,6 @@ fn the_answers_before_a_frame_that_does_not_read_go_out() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let mut input = session(&[Call::Ping, Call::Ping, Call::Ping]);
-    // A header that is no JSON: the server ends the connection there.
     input.extend_from_slice(&4u32.to_be_bytes());
     input.extend_from_slice(b"oops");
     input.extend_from_slice(&0u64.to_be_bytes());

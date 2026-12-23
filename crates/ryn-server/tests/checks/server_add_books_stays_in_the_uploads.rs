@@ -50,7 +50,6 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
     let library = server.core().libraries().unwrap()[0].id.clone();
     let address = server.tcp_address().expect("the server listens");
 
-    // A private file of the owner: outside the cache, the uploads, and every library.
     let private = dir.path().join("private").join("tax-return.epub");
     std::fs::create_dir_all(private.parent().unwrap()).unwrap();
     std::fs::write(
@@ -82,7 +81,6 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
         }
     );
 
-    // Mac B names the private file instead of a file that it uploaded with PutFile.
     let call = Call::AddBooks {
         library: library.clone(),
         files: vec![private.clone()],
@@ -94,7 +92,6 @@ fn sec_add_books_of_a_paired_mac_refuses_a_path_outside_its_uploads() {
         Reply::Ok(value) => serde_json::from_value::<AddReport>(value).unwrap().added,
     };
     if let Some(book) = added.first() {
-        // Show what the paired Mac gets: the path of the copy and then its bytes.
         let mut leaked = 0;
         write_frame(
             &mut stream,

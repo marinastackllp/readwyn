@@ -1,65 +1,3 @@
-//! The feeds of the catalogue and the files that a reader app downloads.
-//!
-//! The paths, under `/opds`:
-//!
-//! | Path | Answer |
-//! |---|---|
-//! | `/opds` | The libraries (navigation). A server with one library gives that library. |
-//! | `/opds/<library>` | The feeds of one library (navigation). |
-//! | `…/new` | Recently added (acquisition). |
-//! | `…/reading` | Currently reading, only for a reader app with that setting. |
-//! | `…/all` | All books by title. |
-//! | `…/authors`, `…/series`, `…/shelves` | The authors, series, shelves (navigation). |
-//! | `…/authors/<name>` and so on | The books of one (acquisition). |
-//! | `…/search?q=…` and `…/search.xml` | The search and its OpenSearch description. |
-//! | `…/books/<id>/cover`, `…/thumbnail` | The cover and its small copy. |
-//! | `…/books/<id>/epub3/<name>`, `…/original/<name>` | The files of a book. |
-//!
-//! The feeds show no reading data: no status, progress, rating, or review.
-//!
-//! The rules of the feeds (OPDS 1.2):
-//! - The links of the feeds are absolute paths on the server. The URL of a download ends
-//!   in the file name of the download.
-//! - The root lists the libraries, each with its number of books.
-//! - A library gives Recently added (the last added first), Currently reading (only with
-//!   the setting of the reader app), By author, By series, and By shelf (the names in the
-//!   order of their text, each with its number of books), and All books (by title). The
-//!   books of a series are in the order of their number in the series. The feed of a
-//!   library counts only books: it reads no list of names, so it stays fast also right
-//!   after a change of the library.
-//! - The search is the search of the library screen (`Filter::text`): the title, the
-//!   authors, and the series. The template of the OpenSearch description is an absolute URL
-//!   from the `Host` header. A feed of one library has the two search links: the
-//!   OpenSearch description, and an Atom template `…/search?q={searchTerms}`. The list of
-//!   the libraries at `/opds` has no search links.
-//! - Each feed has `self` and `start` links. A feed under a library has an `up` link to the
-//!   library.
-//! - The feeds are paged (`?page=N`, from 1; [`BOOKS_PER_PAGE`], [`NAMES_PER_PAGE`]). A
-//!   paged feed has `first`, `last`, `previous`, and `next` links, and
-//!   `opensearch:totalResults`, `itemsPerPage`, and `startIndex`. A page of books reads
-//!   only the books that it shows (`Core::catalogue_page`, `Cache::list_books_page`).
-//! - The IDs of the feeds and entries are `tag:` URIs (RFC 4151) with the server ID:
-//!   `tag:readwyn.com,2026:<server_id>/<library>/book/<id>`.
-//! - A book entry has the title, each author, the date added as `updated`, each language
-//!   (`dc:language`), the publisher (`dc:publisher`), the publication date (`dc:issued`),
-//!   the ISBN (`dc:identifier`, `urn:isbn:…`), each genre as a `category`, and the content
-//!   as HTML. The content starts with the series and its number ("The Expanse, book 2";
-//!   OPDS 1.2 has no element for it), and the description follows.
-//! - The `isbn` identifier of a book is written as `urn:isbn:` only if it is an ISBN with
-//!   its check digit (`ryn_formats::checked_isbn`). A stored identifier can hold any
-//!   text, for example `javascript:alert(1)` from a calibre library, so another value is
-//!   left out of the feed.
-//! - A book entry has the image and thumbnail links (`http://opds-spec.org/image`,
-//!   `…/image/thumbnail`), and one acquisition link (`http://opds-spec.org/acquisition`)
-//!   for each format, with its type, its length, and a title: first the EPUB that the
-//!   reader of Readwyn opens first (the converted EPUB 3, title "EPUB 3", else the EPUB
-//!   original), then the original file that it was made from ("MOBI (original)", "EPUB
-//!   (original)"). A book without an EPUB has its original file only. A comic has its
-//!   archive only, with the type `application/vnd.comicbook+zip` (CBZ),
-//!   `application/x-cb7` (CB7), or `application/x-cbt` (CBT).
-//! - A download has `Content-Disposition: attachment` with the name
-//!   `<title> - <first author>.<extension>`, as ASCII and as UTF-8 (RFC 6266).
-
 use ryn_text::text;
 use std::fs::File;
 use std::path::Path;
@@ -81,15 +19,12 @@ use super::http::{Body, Request, Response};
 
 pub const BOOKS_PER_PAGE: u32 = 50;
 pub const NAMES_PER_PAGE: u32 = 100;
-/// The highest page number that a request can ask for; a higher one gets HTTP 400.
-/// 1,000,000 pages of 50 books are far more than a library has.
+/// A higher page number gets HTTP 400. No library has so many pages.
 pub const MAX_PAGE: u32 = 1_000_000;
 
 pub struct Catalogue<'a> {
     pub core: &'a Core,
-    /// The server ID, for the IDs of the feeds and entries.
     pub server_id: &'a str,
-    /// The name of the server's Mac.
     pub name: &'a str,
     pub app: &'a ReaderApp,
     pub now: Timestamp,
@@ -97,7 +32,6 @@ pub struct Catalogue<'a> {
 
 struct BookFeed {
     title: String,
-    /// The last part of the ID and of the path.
     path: String,
     query: BookQuery,
 }
@@ -110,7 +44,6 @@ fn atom(kind: &'static str, xml: String) -> Response {
     Response::new(200, kind, xml.into_bytes())
 }
 
-/// "1,206".
 fn count(n: u32) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -133,7 +66,6 @@ fn mime(format: Format) -> &'static str {
         Format::Mobi => "application/x-mobipocket-ebook",
         Format::Pdf => "application/pdf",
         Format::Oeb => "application/zip",
-        // A comic downloads as its archive.
         Format::Cbz => "application/vnd.comicbook+zip",
         Format::Cb7 => "application/x-cb7",
         Format::Cbt => "application/x-cbt",
@@ -154,7 +86,6 @@ fn image_mime(path: &Path) -> &'static str {
     }
 }
 
-/// The number of a book in its series: "2", or "2.5".
 fn series_number(index: f64) -> String {
     if index.fract() == 0.0 {
         format!("{}", index as i64)
@@ -163,11 +94,6 @@ fn series_number(index: f64) -> String {
     }
 }
 
-/// The description as HTML. A description with tags keeps only the tags of plain
-/// formatting (`p`, `br`, `i`, `b`, `em`, `strong`), without their attributes, and drops
-/// every other tag; the content of `script` and `style` goes too. Plain text gets a
-/// paragraph for each line, and its character references are decoded first, as the book
-/// page shows them (`ryn_api::details::description_text`).
 pub fn description_html(text: &str) -> String {
     let looks_like_html = text.contains('<') && text.contains('>');
     if looks_like_html {
@@ -181,17 +107,12 @@ pub fn description_html(text: &str) -> String {
         .collect()
 }
 
-/// The tags of plain formatting, in the one home of the rule (`ryn_parse::markup`).
 fn clean_html(text: &str) -> String {
     ryn_parse::markup::plain_formatting(text)
 }
 
-/// The file at `path` (a cover, a thumbnail, or a book file of a library) and its length,
-/// or `None` if no regular file is there. A library folder that another device wrote can
-/// hold a symbolic link, a named pipe, or a device under the name of a blob: the open does
-/// not follow a link at the end of the path and does not wait for the writer of a pipe,
-/// and the type is checked on the open file, so the answer never streams `/dev/zero`,
-/// waits for ever, or sends a file outside the library.
+/// A library folder that another device wrote can hold a symbolic link, a named pipe, or a device
+/// under the name of a blob.
 fn open_regular(path: &Path) -> ryn_api::ApiResult<Option<(File, u64)>> {
     if ryn_store::blob::is_not_regular(path) {
         return Ok(None);
@@ -212,17 +133,10 @@ fn open_regular(path: &Path) -> ryn_api::ApiResult<Option<(File, u64)>> {
     Ok(Some((file, metadata.len())))
 }
 
-/// A name of the path or the search words of a request, as the feed shows them in its
-/// title and the query compares them: under the clean text rule, on one line,
-/// without the white space at the ends. A line break, a character that sets the direction
-/// of the text, or an invisible character in a request cannot make a false title, and a
-/// name with such a character finds the books of the name that the reader app shows.
 fn request_text(text: &str) -> String {
     ryn_parse::clean::clean_value(text).unwrap_or_default()
 }
 
-/// The file name of a download: "Middlemarch - George Eliot.epub", without the
-/// characters that a file system refuses.
 fn download_name(book: &BookDetail, extension: &str) -> String {
     let mut name = book.row.title.clone();
     if let Some(author) = book.row.authors.first() {
@@ -244,7 +158,6 @@ fn download_name(book: &BookDetail, extension: &str) -> String {
     format!("{clean}.{extension}")
 }
 
-/// `Content-Disposition` with an ASCII name and the UTF-8 name of RFC 6266.
 fn disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
@@ -263,9 +176,6 @@ fn disposition(name: &str) -> String {
     )
 }
 
-/// The files that a reader app can download, in order: the EPUB that the reader of
-/// Readwyn opens (the converted EPUB 3, else the EPUB original), then the original file
-/// that it was made from. The path part names each: `epub3` or `original`.
 fn downloads(book: &BookDetail) -> Vec<(&'static str, &FileInfo)> {
     let mut out = Vec::new();
     if let Some(epub) = book.reading_epub() {
@@ -306,7 +216,6 @@ impl Catalogue<'_> {
         match self.route(request) {
             Ok(response) => response,
             Err(error) if error.kind == ryn_api::ErrorKind::NotFound => not_found(),
-            // The detail goes to the log of the server, not to the reader app.
             Err(error) => {
                 eprintln!(
                     "{}",
@@ -383,7 +292,6 @@ impl Catalogue<'_> {
         BookFeed {
             title: text!("server-catalogue-recent").into(),
             path: "new".into(),
-            // The default sort of `BookQuery` is by date added (`SortKey::DateAdded`).
             query: BookQuery {
                 descending: true,
                 ..BookQuery::default()
@@ -465,11 +373,8 @@ impl Catalogue<'_> {
         Ok(atom(NAVIGATION, feed.xml()))
     }
 
-    /// The feeds of one library, at `path`: its own path, or the root of a server with
-    /// one library.
     fn library_root(&self, library: &LibraryInfo, path: &str) -> ryn_api::ApiResult<Response> {
-        // Counts only: the lists of names wait for their own feeds, so the root stays fast
-        // also right after a change of the library.
+        // Counts only: the root stays fast also right after a change of the library.
         let total = self.core.catalogue_count(&library.id, &Filter::default())?;
         let base = self.base(library);
         let mut feed = self.feed(NAVIGATION, &library.id.0, &library.name, path.to_owned());
@@ -648,8 +553,6 @@ impl Catalogue<'_> {
         if let Some(date) = &book.pubdate {
             out.push_str(&format!("<dc:issued>{}</dc:issued>", escape::xml(date)));
         }
-        // Only an ISBN is written as `urn:isbn:`: a stored identifier can hold any text
-        // (the module doc).
         if let Some(isbn) = book
             .identifiers
             .get("isbn")
@@ -667,7 +570,7 @@ impl Catalogue<'_> {
                 escape::xml(genre)
             ));
         }
-        // The series and its number open the text, as OPDS 1.2 has no element for them.
+        // OPDS 1.2 has no element for the series.
         let mut html = String::new();
         if let Some(series) = &row.series {
             html.push_str(&format!(
@@ -693,8 +596,6 @@ impl Catalogue<'_> {
         if let Some(cover) = &row.cover_path {
             out.push_str(&Link::new(REL_IMAGE, &format!("{href}/cover"), image_mime(cover)).xml());
         }
-        // Only a cover that the core made a thumbnail of has one: the thumbnail route
-        // never sends the cover in its place (a reader app would decode it in full).
         if let Some(thumb) = &row.thumb_path {
             out.push_str(
                 &Link::new(
@@ -727,8 +628,7 @@ impl Catalogue<'_> {
 
     fn search_description(&self, library: &LibraryInfo, request: &Request) -> Response {
         let base = self.base(library);
-        // An OpenSearch template is an absolute URL: it needs the host that the reader
-        // app asked for.
+        // An OpenSearch template is an absolute URL.
         // Not UI text: the name of a header of HTTP.
         let template = match request.header("Host") {
             Some(host) => format!("http://{host}{base}/search?q={{searchTerms}}"),
@@ -746,15 +646,7 @@ impl Catalogue<'_> {
         Response::new(200, OPENSEARCH, xml.into_bytes())
     }
 
-    /// A cover, a thumbnail, or a book file. A path outside the book gives 404.
-    ///
-    /// No text of the URL reaches a file path: the path comes from the book that the core
-    /// gives for the book ID of the URL, not from a name in the request. The file name of
-    /// `Content-Disposition` has `_` in place of each control character, `"`, and `\`
-    /// ([`download_name`], [`disposition`]). The answer sends only a regular file
-    /// ([`open_regular`]), else HTTP 404. The thumbnail route sends only a thumbnail that
-    /// the core made (`covers::checked_thumbnail`), never the cover in its place, and a
-    /// feed links a thumbnail only for a book that has one.
+    /// No text of the URL reaches a file path.
     fn file(&self, library: &LibraryInfo, id: BookId, part: &str) -> ryn_api::ApiResult<Response> {
         let book = self.core.book(&library.id, id)?;
         let (path, kind, name) = match part {
@@ -767,8 +659,7 @@ impl Catalogue<'_> {
                     .core
                     .paths()
                     .cover_thumbs(&library.id, ryn_core::covers::GRID);
-                // A cover that the core cannot make a thumbnail of has no thumbnail: the
-                // client decodes a thumbnail in full.
+                // Never the cover in its place: the client decodes a thumbnail in full.
                 let thumb = book.row.cover_path.as_deref().and_then(|cover| {
                     ryn_core::covers::checked_thumbnail(&folder, cover, ryn_core::covers::GRID)
                 });
@@ -847,10 +738,6 @@ impl Names {
     }
 }
 
-/// The line of the log of the server for a request that failed: its method, its decoded
-/// path, and the error. Each control character (a line feed, an escape of a terminal) is
-/// written escaped, as `\n` or `\u{1b}`: a request cannot write lines or terminal codes
-/// into the log.
 fn log_line(method: &str, path: &str, message: &str) -> String {
     format!(
         // Not UI text: a line of the log of the server, for developers.
@@ -861,8 +748,6 @@ fn log_line(method: &str, path: &str, message: &str) -> String {
     )
 }
 
-/// `text` with each control character escaped as Rust writes it in a string (`\n`,
-/// `\u{1b}`). Every other character stays as it is.
 fn escape_controls(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {

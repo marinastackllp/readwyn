@@ -21,8 +21,6 @@ fn a_mac_that_pairs_with_a_code_is_connected_at_its_pairing() {
         Ok(Level::Reading)
     );
     assert_eq!(open, code);
-    // The file holds the whole pairing: a fault before the first connection is noted
-    // loses nothing.
     let again = Macs::load(&dir.path().join("macs.json")).unwrap();
     assert_eq!(again.get("b").unwrap().last_connected, Some(at(1)));
 }
@@ -46,7 +44,6 @@ fn a_mac_that_the_owner_allows_is_connected_at_its_request() {
 #[test]
 fn a_pairing_that_the_file_cannot_keep_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    // The app folder is gone: the server never makes it again.
     let folder = dir.path().join("readwyn");
     let mut macs = Macs::load(&folder.join("macs.json")).unwrap();
     let (code, _) = macs.new_code(Level::Reading, T);
@@ -58,7 +55,6 @@ fn a_pairing_that_the_file_cannot_keep_changes_nothing() {
     );
     assert!(macs.get("b").is_none());
     assert!(!folder.exists());
-    // The folder is back: the same code pairs.
     fs::create_dir_all(&folder).unwrap();
     let open = macs.code_for(B, at(2)).unwrap();
     assert_eq!(open, code);
@@ -90,7 +86,6 @@ fn a_removal_that_the_file_cannot_keep_leaves_the_mac_paired() {
     let key = HybridKey::generate();
     macs.ask("b", "Mac B", B, &key.public(), "123456", at(1));
     macs.answer("b", true, Level::Reading, at(2)).unwrap();
-    // The folder goes away: a disk that left.
     let moved = dir.path().join("moved");
     fs::rename(&folder, &moved).unwrap();
     assert!(macs.remove("b").is_err());

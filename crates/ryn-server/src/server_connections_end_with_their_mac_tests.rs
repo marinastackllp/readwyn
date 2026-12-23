@@ -1,7 +1,3 @@
-//! A signed-in connection that can make no more calls ends at once: when the owner
-//! removes its Mac, and when the owner turns Readwyn server off. Its thread then runs the
-//! cleanup of the last connection: the uploads of the Mac go.
-
 use super::server_upload_space_and_cleanup_tests::{on_disk, server, wait_for};
 use super::*;
 use std::time::{Duration, Instant};
@@ -12,7 +8,6 @@ use ryn_protocol::wire::read_frame;
 
 const MAC: &str = "mac-b";
 
-/// A server that listens on a free port of 127.0.0.1, with Mac `MAC` paired with `key`.
 fn listening(home: &Path, key: &HybridKey) -> Arc<Server> {
     let server = server(home);
     server.config.lock().port = 0;
@@ -32,8 +27,6 @@ fn listening(home: &Path, key: &HybridKey) -> Arc<Server> {
     server
 }
 
-/// Signs in as Mac `MAC` over TCP and uploads one file. Returns the open connection, idle,
-/// and the path of the upload on the server.
 fn signed_in_with_an_upload(
     server: &Server,
     key: &HybridKey,
@@ -69,7 +62,6 @@ fn signed_in_with_an_upload(
     (channel, path)
 }
 
-/// Reads from the idle connection: the server must have closed it within about 1 s.
 fn assert_closed_soon(channel: &mut ClientChannel<TcpStream>, what: &str) {
     let started = Instant::now();
     let read = read_frame::<Reply>(channel);
@@ -124,8 +116,6 @@ fn sec_turning_readwyn_server_off_ends_the_idle_connections_of_paired_macs() {
 
 #[test]
 fn mut_a_call_of_a_paired_mac_while_readwyn_server_is_off_gets_a_network_error() {
-    // A connection that signs in while the owner turns Readwyn server off is not among
-    // those that the switch closes: its first call ends it.
     let dir = tempfile::tempdir().unwrap();
     let key = HybridKey::generate();
     let server = listening(&dir.path().join("home"), &key);
@@ -157,8 +147,6 @@ fn sec_giving_up_the_libraries_ends_the_idle_connections_of_paired_macs() {
     );
 }
 
-/// An e-reader that leaves during a call of a paired Mac stops the call, not the connection:
-/// `Fault::DeviceGone` has the kind `NotConnected`, as a Mac that the owner removed.
 #[test]
 fn an_e_reader_that_left_does_not_end_the_connection() {
     let gone = RawReply::Err(ryn_api::fault::Fault::DeviceGone.error());

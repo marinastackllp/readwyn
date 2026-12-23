@@ -1,15 +1,8 @@
-//! No absolute path of this computer goes to a paired Mac, at any level, except the data
-//! folder of a library for a Mac of the level Admin. A reply names a file of the server by
-//! its wire name, which the server resolves under a fixed root, and the server refuses a
-//! name that leaves the root.
-
 use super::server_upload_space_and_cleanup_tests::{call, pair, server_with};
 use super::*;
 use ryn_api::{BookId, LibraryId, SyncChoices, SyncDirection};
 use ryn_core::config::Paths;
 
-/// A server with a library that holds one book with a cover, and its library. A Kobo is
-/// connected to the server (a mount under `<dir>/Volumes`), and the library knows it.
 fn with_a_book(dir: &Path) -> (Arc<Server>, LibraryId) {
     let mut paths = Paths::for_home(&dir.join("home"));
     paths.mount_roots = vec![dir.join("Volumes")];
@@ -54,8 +47,6 @@ fn with_a_book(dir: &Path) -> (Arc<Server>, LibraryId) {
     (server, library)
 }
 
-/// The text forms of `path` that a reply can hold: as the path is, as the system resolves
-/// it, and as JSON writes it.
 fn forms(path: &Path) -> Vec<String> {
     let mut paths = vec![path.to_owned()];
     paths.extend(fs::canonicalize(path).ok());
@@ -69,9 +60,6 @@ fn forms(path: &Path) -> Vec<String> {
     forms
 }
 
-/// The paths of this computer that no reply to a paired Mac holds: the folders of the app,
-/// the uploads of the server and of another Mac, the mounts of the e-readers, and the
-/// temporary folder.
 fn hidden(server: &Server) -> Vec<String> {
     let paths = server.core.paths();
     let mut folders = vec![
@@ -95,8 +83,6 @@ fn hidden(server: &Server) -> Vec<String> {
     folders.iter().flat_map(|folder| forms(folder)).collect()
 }
 
-/// Each call of `tests/call_table.txt` that a paired Mac can make, on `library`. The call
-/// that deletes the library is the last.
 fn table_calls(library: &LibraryId) -> Vec<Call> {
     let mut calls: Vec<Call> = include_str!("../tests/call_table.txt")
         .lines()
@@ -113,7 +99,6 @@ fn table_calls(library: &LibraryId) -> Vec<Call> {
     calls
 }
 
-/// The replies of the calls that show the book: rows, details, and the reading screens.
 fn book_calls(library: &LibraryId, book: BookId) -> Vec<Call> {
     let library = library.clone();
     vec![
@@ -171,7 +156,6 @@ fn assert_no_server_path(level: Level) {
     let mut checked = 0;
     for call_made in calls {
         let shown = format!("{call_made:?}");
-        // The data folder of a library goes to an Admin Mac: the rule allows it.
         let keeps_folder = level == Level::Admin
             && matches!(
                 call_made,
@@ -208,7 +192,6 @@ fn sec_no_reply_to_an_admin_mac_holds_a_path_of_the_server() {
     assert_no_server_path(Level::Admin);
 }
 
-/// The cover thumbnail of the row of the book, as a paired Mac gets it.
 fn thumb_of_row(server: &Arc<Server>, mac: &Session, library: &LibraryId) -> PathBuf {
     let list = Call::ListBooks {
         library: library.clone(),
@@ -253,7 +236,6 @@ fn sec_a_mac_gets_no_file_by_a_name_that_leaves_its_root() {
         .clone()
         .unwrap();
     let names = [
-        // The absolute path of a file that the Mac may get by its wire name.
         blob,
         thumb.join("..").join("..").join(".."),
         PathBuf::from(format!("library/{}/../../x", library.0)),

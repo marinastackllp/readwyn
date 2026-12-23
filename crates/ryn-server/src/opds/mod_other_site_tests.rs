@@ -1,6 +1,3 @@
-//! A request that a browser makes for a page of another site gets no answer of the
-//! catalogue.
-
 use super::*;
 
 fn request(fields: &str) -> http::Request {

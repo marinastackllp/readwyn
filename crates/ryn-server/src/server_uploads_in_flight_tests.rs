@@ -1,6 +1,3 @@
-//! The reserve of free space counts the uploads in flight: uploads
-//! of a paired Mac at once cannot fill the volume past [`UPLOAD_RESERVE_PERCENT`].
-
 use super::server_upload_space_and_cleanup_tests::{MAC, call, pair, server, wait_for};
 use super::*;
 use ryn_protocol::local::UnixStream;
@@ -10,8 +7,6 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Reading);
-    // 1,000,000 bytes, 100,000 free: the reserve is 50,000. One upload of 30,000 bytes
-    // fits; two at once would leave 40,000.
     server.set_volume_space(|_| {
         Ok(VolumeSpace {
             free: 100_000,
@@ -20,7 +15,6 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
     });
     const LEN: usize = 30_000;
 
-    // The first upload waits for its bytes.
     let (mut sender, receiver) = UnixStream::pair().unwrap();
     let first = {
         let server = server.clone();
@@ -45,7 +39,6 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
         "the first upload did not start"
     );
 
-    // The second upload comes while the first one writes.
     let second = call(
         &server,
         &session,
@@ -67,7 +60,6 @@ fn sec_two_uploads_at_once_cannot_fill_the_reserve_together() {
     assert!(matches!(first, Reply::Ok(_)), "{first:?}");
     assert_eq!(fs::read(&in_flight).unwrap().len(), LEN);
 
-    // The first upload ended: its bytes no longer count as in flight.
     let third = call(
         &server,
         &session,
@@ -94,7 +86,6 @@ fn sec_an_upload_that_fails_no_longer_counts_as_in_flight() {
         })
     });
     const LEN: usize = 30_000;
-    // The connection of the first upload ends before its last byte.
     let (mut sender, receiver) = UnixStream::pair().unwrap();
     sender.write_all(&[1u8; 10]).unwrap();
     drop(sender);

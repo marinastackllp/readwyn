@@ -52,8 +52,6 @@ fn sec_cover_image_of_a_paired_mac_reads_no_file_outside_the_server_roots() {
     let library = server.core().libraries().unwrap()[0].id.clone();
     let address = server.tcp_address().expect("the server listens");
 
-    // A private image of the owner, outside the home of the server: not under its cache
-    // folder, its uploads folder, or the data folder of a library.
     let secret = dir.path().join("outside").join("passport.jpg");
     std::fs::create_dir_all(secret.parent().unwrap()).unwrap();
     let secret_bytes = ryn_fixtures::books::cover_jpeg([200, 10, 10], [10, 10, 200]);
@@ -82,7 +80,6 @@ fn sec_cover_image_of_a_paired_mac_reads_no_file_outside_the_server_roots() {
         }
     );
 
-    // The hostile client sends the path of the server's own file, not an upload.
     let call = Call::CoverImage {
         library,
         book: BookId(1),

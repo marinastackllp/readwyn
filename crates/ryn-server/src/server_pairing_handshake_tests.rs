@@ -1,8 +1,3 @@
-// Regression tests of the handshake of a device that pairs: a peer
-// that has not signed in cannot put a name over `MAX_MAC_NAME` into the notification of
-// the owner, the list of devices, or `macs.json`; and an answer that a notification
-// gives is bound to the request that the notification showed.
-
 use super::*;
 
 use ryn_core::config::Paths;

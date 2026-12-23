@@ -1,19 +1,5 @@
-//! The marks of the networks of this computer: what tells one network from another.
-//!
-//! The mark of a network is its router: the `NetworkSignature` of macOS (the address and
-//! the hardware address of the router), or on Linux the address and the hardware address of
-//! the default router of the interface. If the router is not known (no default router on
-//! the interface, or Windows), the mark is the interface and the address of this computer.
-//! macOS: the `NetworkSignature` of the IPv4 state of the interface (`scutil`,
-//! `State:/Network/Interface/<interface>/IPv4`). Linux: `/proc/net/route` and
-//! `/proc/net/arp`.
-//! Two networks with routers of the same address (`192.168.1.1` at home and in a café)
-//! have different marks: the hardware addresses differ.
-
-/// One network that this computer is on now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attached {
-    /// The IPv4 address of this computer on the network.
     pub ip: String,
     pub mark: String,
 }
@@ -27,7 +13,6 @@ impl Attached {
     }
 }
 
-/// The networks of this computer now, with their marks.
 pub fn attached() -> Vec<Attached> {
     crate::config::interfaces()
         .into_iter()
@@ -38,9 +23,6 @@ pub fn attached() -> Vec<Attached> {
         .collect()
 }
 
-/// The `NetworkSignature` of the IPv4 state of `interface`, from `scutil`: the tool reads
-/// the dynamic store of the system, also in the App Sandbox (`config::mac_name` runs it
-/// too). A `scutil` that does not end in 2 s gives no mark.
 #[cfg(target_os = "macos")]
 fn router_mark(interface: &str) -> Option<String> {
     // Not UI text: a command of scutil.
@@ -54,7 +36,6 @@ fn router_mark(interface: &str) -> Option<String> {
     scutil_signature(&String::from_utf8_lossy(&finished.stdout))
 }
 
-/// The `NetworkSignature` of the output of `scutil` `show`, if it has one.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(crate) fn scutil_signature(output: &str) -> Option<String> {
     output.lines().find_map(|line| {
@@ -64,8 +45,6 @@ pub(crate) fn scutil_signature(output: &str) -> Option<String> {
     })
 }
 
-/// The address and the hardware address of the default router of `interface`, from
-/// `/proc/net/route` and `/proc/net/arp`.
 #[cfg(target_os = "linux")]
 fn router_mark(interface: &str) -> Option<String> {
     let route = std::fs::read_to_string("/proc/net/route").ok()?;
@@ -73,9 +52,6 @@ fn router_mark(interface: &str) -> Option<String> {
     linux_router(interface, &route, &arp)
 }
 
-/// The mark of the default router of `interface` from the text of `/proc/net/route` and of
-/// `/proc/net/arp`: `router <address> <hardware address>`. `None` without a default route
-/// on the interface or without the hardware address of its router.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 pub(crate) fn linux_router(interface: &str, route: &str, arp: &str) -> Option<String> {
     let router = route.lines().skip(1).find_map(|line| {
@@ -83,7 +59,7 @@ pub(crate) fn linux_router(interface: &str, route: &str, arp: &str) -> Option<St
         if fields.len() < 3 || fields[0] != interface || fields[1] != "00000000" {
             return None;
         }
-        // The kernel prints the address as a number of the byte order of this computer.
+        // The kernel prints the address in the byte order of this computer.
         let gateway = u32::from_str_radix(fields[2], 16).ok()?;
         (gateway != 0).then(|| std::net::Ipv4Addr::from(gateway.to_ne_bytes()).to_string())
     })?;

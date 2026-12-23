@@ -9,13 +9,10 @@ use ryn_store::StepClock;
 
 pub(super) const MAC: &str = "mac-b";
 
-/// A server over the libraries of `home`, with Readwyn server on. It does not listen:
-/// the tests give the calls to the server as a connection of Mac `MAC` does.
 pub(super) fn server(home: &Path) -> Arc<Server> {
     server_with(Paths::for_home(home))
 }
 
-/// [`server`] over the folders `paths`.
 pub(super) fn server_with(paths: Paths) -> Arc<Server> {
     ServerConfig {
         enabled: true,
@@ -66,21 +63,16 @@ pub(super) fn call(server: &Arc<Server>, session: &Session, call: Call, body: &[
         .into_reply()
 }
 
-/// The wire name of `relative` in the upload folder of Mac `MAC`: a call of the Mac names
-/// the file so (`server/wire_names.rs`).
 pub(super) fn uploaded(relative: &str) -> PathBuf {
     Path::new("uploads").join(relative)
 }
 
-/// The file of this computer that the wire name `wire` of an upload of Mac `MAC` names.
 pub(super) fn on_disk(server: &Server, wire: &Path) -> PathBuf {
     server
         .uploads_of(MAC)
         .join(wire.strip_prefix("uploads").unwrap())
 }
 
-/// Uploads `bytes` as the file `name` in the upload folder `dir` of Mac `MAC`, and gives
-/// the wire name of the file.
 pub(super) fn put(
     server: &Arc<Server>,
     session: &Session,
@@ -120,7 +112,6 @@ fn sec_an_upload_that_leaves_less_than_5_percent_free_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Reading);
-    // 1,000,000 bytes, 60,000 free: the reserve is 50,000.
     space(&server, 60_000, 1_000_000);
     let bytes = vec![7u8; 10_001];
     let answer = call(
@@ -141,7 +132,6 @@ fn sec_an_upload_that_leaves_less_than_5_percent_free_is_refused() {
         other => panic!("an upload into the reserve was stored: {other:?}"),
     }
     assert!(!server.uploads_of(MAC).join("d").join("a.epub").exists());
-    // An upload that leaves exactly the reserve is stored.
     let path = put(&server, &session, "a.epub", "d", &bytes[..10_000]);
     assert_eq!(fs::read(on_disk(&server, &path)).unwrap().len(), 10_000);
 }
@@ -151,7 +141,6 @@ fn sec_an_upload_larger_than_the_free_space_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Reading);
-    // A volume without a reserve to speak of: the upload is larger than the free space.
     space(&server, 100, 100);
     let answer = call(
         &server,
@@ -283,10 +272,8 @@ fn sec_an_import_job_removes_its_upload_folder_when_it_ends() {
     );
     assert!(matches!(answer, Reply::Ok(_)), "{answer:?}");
     let folder = on_disk(&server, &folder);
-    // The job runs: it reads the folder.
     std::thread::sleep(Duration::from_millis(300));
     assert!(folder.exists(), "the folder went while the import read it");
-    // The last connection closes: the folder of the running import stays.
     let now = server.clock.now();
     server.macs.lock().connected(MAC, now);
     server.connection_closed(MAC);
@@ -307,8 +294,6 @@ fn sec_an_import_job_removes_its_upload_folder_when_it_ends() {
     );
 }
 
-/// Uploads each file under `root` into the upload folder `dir` of Mac `MAC`, and gives the
-/// wire name of the folder.
 pub(super) fn upload_folder(
     server: &Arc<Server>,
     session: &Session,
@@ -398,7 +383,6 @@ fn sec_a_device_sync_keeps_its_copy_for_the_write_back_until_the_next_sync() {
         on_disk(&server, &device)
     };
     let first = preview("one");
-    // The apply and the write-back of the Mac read the copy after the preview.
     assert!(first.exists(), "the copy went before the write-back");
     let second = preview("two");
     assert!(!first.exists(), "the copy of the earlier sync stayed");
@@ -415,7 +399,6 @@ fn sec_a_failed_device_sync_removes_its_copy() {
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Reading);
     let library = server.core.libraries().unwrap().remove(0).id;
-    // Not a device: the sync fails, so no write-back follows.
     put(&server, &session, "a.txt", "dev", b"x");
     let device = uploaded("dev");
     let answer = call(
