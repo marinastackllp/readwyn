@@ -63,7 +63,7 @@ impl Library3dView {
         let step = self.screen.accept_materials();
         // The settings of the visit now hold the yes. Settings › 3D library takes them, so
         // its next save keeps the yes too.
-        cx.emit(Library3dEvent::Settings(self.screen.settings.clone()));
+        self.share_settings(cx);
         self.materials_step(step, cx);
     }
 

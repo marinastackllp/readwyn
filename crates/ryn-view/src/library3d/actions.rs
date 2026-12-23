@@ -14,20 +14,30 @@ use super::state::{self, Visit};
 pub struct Visited {
     pub books: Vec<Library3dBook>,
     pub settings: Library3dSettings,
+    /// The stored settings did not read, so `settings` holds the defaults. The front end
+    /// gives it to [`super::Library3dScreen::apply_loaded`].
+    pub settings_unread: bool,
     pub visit: Visit,
 }
 
 /// Reads the books and the settings of a visit, and stores the settings with the state of
-/// this library. A visit does not fail because the settings do not read or do not save.
+/// this library. A visit does not fail because the settings do not read or do not save. If
+/// they do not read, the visit uses the defaults and stores nothing: a save writes all the
+/// settings, so it would put the defaults over the settings of the user.
 pub fn load(backend: &dyn Backend, library: &LibraryId) -> ApiResult<Visited> {
     let books = backend.library_3d_books(library)?;
-    let mut settings = backend.library_3d_settings().unwrap_or_default();
+    let read = backend.library_3d_settings();
+    let settings_unread = read.is_err();
+    let mut settings = read.unwrap_or_default();
     let visit = state::visit(books.len(), &settings.library(library));
     settings.set_library(library, visit.stored.clone());
-    backend.set_library_3d_settings(&settings).ok();
+    if !settings_unread {
+        backend.set_library_3d_settings(&settings).ok();
+    }
     Ok(Visited {
         books,
         settings,
+        settings_unread,
         visit,
     })
 }
@@ -99,6 +109,9 @@ pub fn close_reader(backend: &dyn Backend, request: &PrepareRequest) -> ApiResul
 #[cfg(test)]
 #[path = "actions_materials_yes_tests.rs"]
 mod materials_yes_tests;
+#[cfg(test)]
+#[path = "actions_settings_unread_tests.rs"]
+mod settings_unread_tests;
 #[cfg(test)]
 #[path = "actions_tests.rs"]
 mod tests;

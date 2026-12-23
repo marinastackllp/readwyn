@@ -45,7 +45,13 @@ fn a_save_of_the_settings_after_download_keeps_the_yes_to_the_materials() {
     // (`actions::load`) and gives them to its screen (`apply_loaded`).
     let visited = load(&backend, &library).expect("the visit loads");
     let mut screen = Library3dScreen::new(library, Level::Admin, visited.books.len());
-    screen.apply_loaded(visited.books.len(), Tier::Nook, None, visited.settings);
+    screen.apply_loaded(
+        visited.books.len(),
+        Tier::Nook,
+        None,
+        visited.settings,
+        visited.settings_unread,
+    );
 
     // The tier needs files that this computer does not have: the question shows.
     screen.apply_materials(&Library3dMaterials {

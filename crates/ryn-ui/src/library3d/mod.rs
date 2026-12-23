@@ -192,6 +192,7 @@ struct Loaded {
     scene: ryn_render3d::Scene,
     texts: Vec<ryn_render3d::SpineText>,
     settings: Library3dSettings,
+    settings_unread: bool,
     visit: state::Visit,
     /// The materials of this computer for the tier of the layout (`materials`).
     materials: Option<ryn_api::Library3dMaterials>,
@@ -388,6 +389,7 @@ impl Library3dView {
                     scene,
                     texts,
                     settings: visited.settings,
+                    settings_unread: visited.settings_unread,
                     visit: visited.visit,
                     materials,
                 })
@@ -411,6 +413,7 @@ impl Library3dView {
             library.tier,
             loaded.visit.change,
             loaded.settings,
+            loaded.settings_unread,
         );
         let start = match ryn_view::library3d::restored_pose(self.restore.take(), library.tier) {
             Some(pose) => Player::take_over(library.world(), pose),
@@ -439,7 +442,7 @@ impl Library3dView {
             gpu.cache_dir = self.light_cache_dir();
         }
         self.library = Some(library);
-        cx.emit(Library3dEvent::Settings(self.screen.settings.clone()));
+        self.share_settings(cx);
         if let Some(m) = &loaded.materials {
             let step = self.screen.apply_materials(m);
             self.materials_step(step, cx);
@@ -579,3 +582,7 @@ impl Render for Library3dView {
             .child(caption)
     }
 }
+
+#[cfg(test)]
+#[path = "settings_unread_tests.rs"]
+mod settings_unread_tests;

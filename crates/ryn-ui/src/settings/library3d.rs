@@ -181,7 +181,13 @@ impl SettingsWindow {
         }
     }
 
+    /// Stores a change of the settings of the 3D library. While they have not read, the
+    /// window reads them again instead (`SettingsState::library3d_read`).
     fn set_library3d(&mut self, settings: Library3dSettings, cx: &mut Context<Self>) {
+        if !self.state.library3d_read {
+            self.load_library3d(cx);
+            return;
+        }
         self.note_applied();
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);

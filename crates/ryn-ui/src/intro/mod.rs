@@ -158,13 +158,18 @@ impl LibraryWindow {
             picture_scroll: ScrollHandle::new(),
             choices_scroll: ScrollHandle::new(),
         });
+        self.load_intro_reader(cx);
+        cx.notify();
+    }
+
+    /// Reads the reader settings that the choices of the sheet change.
+    fn load_intro_reader(&mut self, cx: &mut Context<Self>) {
         self.call(None, cx, actions::load_reader, |this, reader, cx| {
             if let Some(sheet) = &mut this.intro {
                 sheet.reader = Some(reader);
                 cx.notify();
             }
         });
-        cx.notify();
     }
 
     /// "Next" or Return: the next step, or the end after the last slide.
@@ -225,14 +230,15 @@ impl LibraryWindow {
         }
     }
 
-    /// Turns the choice `id` over, as Settings › Accessibility does.
+    /// Turns the choice `id` over, as Settings › Accessibility does. While the reader
+    /// settings have not read, the sheet reads them again and stores no change of them: a
+    /// save writes them all, so it would put the defaults over the settings of the user.
     fn toggle_intro_choice(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        let reader = self
-            .intro
-            .as_ref()
-            .and_then(|s| s.reader)
-            .unwrap_or_default();
-        if let Some(next) = crate::settings::accessibility::toggle(id, cx, reader) {
+        let read = self.intro.as_ref().and_then(|s| s.reader);
+        let next = crate::settings::accessibility::toggle(id, cx, read.unwrap_or_default());
+        if next.is_some() && read.is_none() {
+            self.load_intro_reader(cx);
+        } else if let Some(next) = next {
             if let Some(sheet) = &mut self.intro {
                 sheet.reader = Some(next);
             }
@@ -674,3 +680,7 @@ pub fn show_in_library_window(cx: &mut App) {
         show_again(view, cx);
     });
 }
+
+#[cfg(test)]
+#[path = "reader_unread_tests.rs"]
+mod reader_unread_tests;

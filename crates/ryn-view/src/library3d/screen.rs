@@ -21,6 +21,10 @@ pub struct Library3dScreen {
     pub tier: Option<Tier>,
     pub count: usize,
     pub settings: Library3dSettings,
+    /// The stored settings have not read: the load runs, or its read of them failed
+    /// ([`super::actions::load`]). `settings` then holds the defaults, which the front end
+    /// neither saves nor gives to another window.
+    settings_unread: bool,
     /// The cards that wait, the first one shows.
     pub cards: Vec<Card>,
     pub search_open: bool,
@@ -51,7 +55,8 @@ pub struct Library3dScreen {
 /// What the front end does after [`Library3dScreen::close_card`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardClosed {
-    /// The card of the controls closed for the first time: the settings changed.
+    /// The card of the controls closed for the first time: the settings changed. False
+    /// while the stored settings have not read.
     pub save_settings: bool,
 }
 
@@ -160,6 +165,7 @@ impl Library3dScreen {
             tier: None,
             count,
             settings: Library3dSettings::default(),
+            settings_unread: true,
             cards: Vec::new(),
             search_open: false,
             search_results: Results::default(),
@@ -181,18 +187,21 @@ impl Library3dScreen {
     }
 
     /// The books of the visit came. `tier` is the tier of the layout: it is larger than the
-    /// tier of the visit if the books do not fit in that tier.
+    /// tier of the visit if the books do not fit in that tier. `settings_unread` is true if
+    /// the stored settings did not read, so that `settings` holds the defaults.
     pub fn apply_loaded(
         &mut self,
         count: usize,
         tier: Tier,
         change: Option<TierChange>,
         settings: Library3dSettings,
+        settings_unread: bool,
     ) {
         self.count = count;
         self.tier = Some(tier);
         self.cards = state::cards(settings.controls_shown, change, self.count);
         self.settings = settings;
+        self.settings_unread = settings_unread;
     }
 
     /// The books of the visit did not come: the state "failed" shows. The tier is the
@@ -240,8 +249,20 @@ impl Library3dScreen {
             self.settings.controls_shown = true;
         }
         Some(CardClosed {
-            save_settings: first_time,
+            save_settings: first_time && !self.settings_unread,
         })
+    }
+
+    /// Settings › 3D library changed the settings: these are the stored ones.
+    pub fn take_settings(&mut self, settings: Library3dSettings) {
+        self.settings = settings;
+        self.settings_unread = false;
+    }
+
+    /// The settings of the visit for the Settings window, which saves its copy as a whole.
+    /// `None` while the stored settings have not read.
+    pub fn settings_to_share(&self) -> Option<Library3dSettings> {
+        (!self.settings_unread).then(|| self.settings.clone())
     }
 
     /// Shows the card of the controls first, and the card that showed after it.

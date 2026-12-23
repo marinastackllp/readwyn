@@ -483,11 +483,18 @@ impl Library3dView {
         background::send(&self.backend, cx, move |backend| {
             ryn_view::library3d::actions::save_settings(backend, &settings)
         });
-        cx.emit(Library3dEvent::Settings(self.screen.settings.clone()));
+        self.share_settings(cx);
+    }
+
+    /// Gives the settings of the visit to the Settings window, if they are the stored ones.
+    pub(super) fn share_settings(&mut self, cx: &mut Context<Self>) {
+        if let Some(settings) = self.screen.settings_to_share() {
+            cx.emit(Library3dEvent::Settings(settings));
+        }
     }
 
     pub fn set_settings(&mut self, settings: Library3dSettings, cx: &mut Context<Self>) {
-        self.screen.settings = settings;
+        self.screen.take_settings(settings);
         cx.notify();
     }
 }
