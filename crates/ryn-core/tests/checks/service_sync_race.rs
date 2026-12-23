@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, LibraryId, ReadingStatus, Timestamp};
+use ryn_api::{BookEdit, BookId, LibraryId, ReadingStatus, ServiceLeftReason, Timestamp};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_store::{Clock, StepClock};
@@ -226,6 +226,91 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
          reader wrote while the sync ran; the review is lost, and the next sync does not \
          send it because the sync time comes after it"
     );
+}
+
+const OWN_ID: &str = "77777";
+
+fn set_id(core: &Core, library: &LibraryId, id: Option<&str>) {
+    let edit = BookEdit {
+        identifiers: [("goodreads".into(), id.map(str::to_owned))].into(),
+        ..BookEdit::default()
+    };
+    core.edit_details(library, PIRANESI, &edit).unwrap();
+}
+
+fn link_to_own_id(library: &LibraryId) -> Hook {
+    let library = library.clone();
+    Box::new(move |core: &Core| set_id(core, &library, Some(OWN_ID)))
+}
+
+fn rate_on_the_service(env: &Connected) {
+    let mut remote = env.service.remote.lock().unwrap();
+    remote[0].state.rating = Some(8);
+    remote[0].updated_at = Some(Timestamp(START + 1_800_000));
+}
+
+fn sync_and_link_during_the_fetch(env: &Connected) {
+    let picked = env
+        .core
+        .preview_service_sync(&env.lib, "goodreads")
+        .unwrap()
+        .picked();
+    *env.service.during_fetch.lock().unwrap() = Some(link_to_own_id(&env.lib));
+    let report = env
+        .core
+        .sync_service(&env.lib, "goodreads", &picked)
+        .unwrap();
+    let book = env.core.book(&env.lib, PIRANESI).unwrap();
+    assert_eq!(book.identifiers["goodreads"], OWN_ID);
+    assert_eq!(book.row.rating, None, "the rating is of another edition");
+    assert_eq!(report.pulled, []);
+    assert!(
+        report
+            .left_out
+            .iter()
+            .any(|l| l.change.book == PIRANESI && l.reason == ServiceLeftReason::WhileSyncing),
+        "{:?}",
+        report.left_out
+    );
+}
+
+#[test]
+fn an_id_that_the_user_gives_a_book_during_a_sync_stays_over_the_found_one() {
+    let env = connected();
+    set_id(&env.core, &env.lib, None);
+    rate_on_the_service(&env);
+    sync_and_link_during_the_fetch(&env);
+}
+
+#[test]
+fn an_id_that_the_user_corrects_during_a_sync_takes_nothing_of_the_old_one() {
+    let env = connected();
+    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    let book = env.core.book(&env.lib, PIRANESI).unwrap();
+    assert_eq!(book.identifiers["goodreads"], REMOTE_ID);
+    env.clock.advance(3600);
+    rate_on_the_service(&env);
+    sync_and_link_during_the_fetch(&env);
+}
+
+#[test]
+fn a_book_linked_to_another_edition_during_the_push_goes_to_that_edition_next() {
+    let env = connected();
+    set_id(&env.core, &env.lib, None);
+    env.core.set_rating(&env.lib, PIRANESI, Some(12)).unwrap();
+    *env.service.during_push.lock().unwrap() = Some(link_to_own_id(&env.lib));
+    sync_all(&env.core, &env.lib, "goodreads").unwrap();
+    let book = env.core.book(&env.lib, PIRANESI).unwrap();
+    assert_eq!(book.identifiers["goodreads"], OWN_ID);
+    let next = env
+        .core
+        .preview_service_sync(&env.lib, "goodreads")
+        .unwrap()
+        .picked();
+    let change = next.iter().find(|c| c.book == PIRANESI).unwrap();
+    assert_eq!(change.remote_id, OWN_ID);
+    let sent = change.to_service.as_ref().expect("the rating goes");
+    assert_eq!(sent.after.rating, Some(12));
 }
 
 pub(super) fn sync_all(
