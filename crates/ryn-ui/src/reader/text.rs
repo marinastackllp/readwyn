@@ -119,6 +119,9 @@ impl TextRow {
 }
 
 impl ReaderView {
+    /// A change by the user in the book: the reader stores it and publishes it. The Settings
+    /// window and the first-run sheet store all the reader settings at a change of one of
+    /// them, so they need each change of the reader.
     fn change_settings(
         &mut self,
         change: impl FnOnce(&mut ReaderSettings),
@@ -127,6 +130,7 @@ impl ReaderView {
         let mut settings = self.model.doc.settings;
         change(&mut settings);
         self.set_settings(settings, cx);
+        crate::shared::publish(crate::shared::Change::Reader(settings), cx);
     }
 
     /// Opens the second level of the Text panel with `row` open. Its button "Text" takes

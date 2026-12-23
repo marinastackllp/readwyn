@@ -70,6 +70,7 @@ impl LibraryWindow {
             }
             Change::Connection(connection) => self.set_connection(connection.clone(), cx),
             Change::Reader(settings) => {
+                self.set_intro_reader(*settings, cx);
                 if let Some(comic) = &self.comic {
                     let settings = *settings;
                     comic.update(cx, |comic, cx| {

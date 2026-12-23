@@ -236,6 +236,8 @@ pub struct Fake {
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
     pub reader_settings: ReaderSettings,
+    /// The reader settings of the last `set_reader_settings`, in place of `reader_settings`.
+    pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     /// True: `update_highlight` changes the annotations of `details`. False: it is not
     /// supported. `delete_highlight` always removes the highlight from `details`.
@@ -368,6 +370,7 @@ impl Fake {
             positions: Arc::new(Mutex::new(Vec::new())),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             reader_settings: ReaderSettings::default(),
+            stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
             stored_highlights: false,
             made_highlights: Arc::default(),
@@ -979,7 +982,11 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_settings(&self) -> ApiResult<ReaderSettings> {
-        Ok(self.reader_settings)
+        Ok(self
+            .stored_reader
+            .lock()
+            .unwrap()
+            .unwrap_or(self.reader_settings))
     }
     fn reading_time_left(
         &self,
@@ -1001,7 +1008,8 @@ impl ryn_api::PartialBackend for Fake {
         }
         Err(ApiError::invalid("This file is not a font."))
     }
-    fn set_reader_settings(&self, _: ReaderSettings) -> ApiResult<()> {
+    fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
+        *self.stored_reader.lock().unwrap() = Some(settings);
         Ok(())
     }
     fn appearance(&self) -> ApiResult<Appearance> {

@@ -23,6 +23,7 @@ mod edit;
 mod edit_menu;
 mod edit_typed_names;
 mod first_run;
+mod first_run_reader_settings;
 mod health;
 mod import;
 mod import_into_library;

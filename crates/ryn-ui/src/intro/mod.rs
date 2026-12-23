@@ -80,8 +80,9 @@ pub struct IntroSheet {
     opened_on: IntroStep,
     /// The chosen size of Larger text on the sheet of the choices.
     larger_text_focus: FocusHandle,
-    /// The reader settings, once loaded: "Easy-to-read books" and "Stronger contrast"
-    /// change them.
+    /// The reader settings as they are now, once loaded: "Easy-to-read books" and "Stronger
+    /// contrast" change them. A change in Settings or in a book over the sheet comes here
+    /// ([`LibraryWindow::set_intro_reader`]).
     reader: Option<ReaderSettings>,
     /// The scroll of the picture of a slide and of the choices: the fade at their lower
     /// edge shows while more is under it.
@@ -165,11 +166,20 @@ impl LibraryWindow {
     /// Reads the reader settings that the choices of the sheet change.
     fn load_intro_reader(&mut self, cx: &mut Context<Self>) {
         self.call(None, cx, actions::load_reader, |this, reader, cx| {
-            if let Some(sheet) = &mut this.intro {
-                sheet.reader = Some(reader);
-                cx.notify();
+            // A change that came during the read is newer than its reply.
+            if this.intro.as_ref().is_some_and(|s| s.reader.is_none()) {
+                this.set_intro_reader(reader, cx);
             }
         });
+    }
+
+    /// Gives the sheet the reader settings as they are now: a choice of the sheet stores
+    /// them all, so an old copy would undo what the user chose in another place.
+    pub(crate) fn set_intro_reader(&mut self, reader: ReaderSettings, cx: &mut Context<Self>) {
+        if let Some(sheet) = &mut self.intro {
+            sheet.reader = Some(reader);
+            cx.notify();
+        }
     }
 
     /// "Next" or Return: the next step, or the end after the last slide.
