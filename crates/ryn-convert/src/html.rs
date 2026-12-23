@@ -1250,6 +1250,7 @@ enum Model {
     Table,
     Section,
     Row,
+    Figure,
     /// SVG or MathML: passed through.
     Foreign,
     Empty,
@@ -1266,6 +1267,7 @@ fn model(name: &str) -> Model {
         "table" => Model::Table,
         "thead" | "tbody" | "tfoot" => Model::Section,
         "tr" => Model::Row,
+        "figure" => Model::Figure,
         "svg" | "math" => Model::Foreign,
         "br" | "hr" | "img" | "wbr" | "col" | "area" => Model::Empty,
         _ => Model::Flow,
@@ -2174,6 +2176,7 @@ fn fit(out: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> {
         Model::Section => fix_rows(out, copies),
         Model::Table => fix_table(out, copies),
         Model::Flow | Model::Phrasing => wrap_orphans(out, copies),
+        Model::Figure => fix_figure(out, copies),
         Model::Foreign | Model::Empty => out,
     }
 }
@@ -2360,7 +2363,7 @@ fn push_inside(mut e: Element, shell: &Element, copies: &mut Copies) -> Element 
     let children = std::mem::take(&mut e.children);
     let mut out = Vec::with_capacity(children.len());
     let mut run: Vec<Node> = Vec::new();
-    let accepts_phrasing = matches!(m, Model::Flow | Model::Phrasing);
+    let accepts_phrasing = matches!(m, Model::Flow | Model::Phrasing | Model::Figure);
     let flush = |run: &mut Vec<Node>, out: &mut Vec<Node>, copies: &mut Copies| {
         if run.is_empty() {
             return;
@@ -2587,6 +2590,23 @@ fn push_row(tr: Element, has_body: bool, loose: &mut Vec<Node>, out: &mut Vec<No
     } else {
         out.push(Node::Element(tr));
     }
+}
+
+/// The children of a `figure`: one `figcaption`, as the first or the last child, and flow
+/// content.
+fn fix_figure(mut nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
+    let is_caption = |i: &usize| matches!(&nodes[*i], Node::Element(e) if e.name == "figcaption");
+    let first = nodes.iter().position(|n| !is_blank(n));
+    let last = nodes.iter().rposition(|n| !is_blank(n));
+    let Some(at) = first.filter(is_caption).or(last.filter(is_caption)) else {
+        return wrap_orphans(nodes, copies);
+    };
+    let after = nodes.split_off(at + 1);
+    let caption = nodes.pop();
+    let mut out = wrap_orphans(nodes, copies);
+    out.extend(caption);
+    out.extend(wrap_orphans(after, copies));
+    out
 }
 
 /// An element that [`wrap_orphans`] wraps, renames, or drops.

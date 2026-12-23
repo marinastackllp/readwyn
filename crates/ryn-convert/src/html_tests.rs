@@ -364,3 +364,29 @@ fn a_column_group_without_its_end_tag_keeps_the_rows() {
     assert_same_text("<table><colgroup>loose<caption>title</caption></table>");
     assert_same_text("<p>a<colgroup>b</colgroup>c</p><colgroup><tr><td>d</td></tr></colgroup>");
 }
+
+#[test]
+fn a_figure_keeps_its_caption() {
+    let caption = "<figcaption>Cap</figcaption>";
+    for html in [
+        format!("<figure><img src=\"a.png\"/>{caption} </figure>"),
+        format!("<figure> {caption}<img src=\"a.png\"/></figure>"),
+    ] {
+        let out = assert_same_text(&html);
+        assert!(out.contains(caption), "{out}");
+    }
+    let out = assert_same_text(&format!("<figure>{caption}<p>x</p>{caption}</figure>"));
+    assert_eq!(
+        body(&out),
+        "<figure><figcaption>Cap</figcaption>\n<p>x</p>\n<div>Cap</div>\n</figure>"
+    );
+    let out = assert_same_text(&format!("<p>x</p>{caption}"));
+    assert!(out.contains("<div>Cap</div>"), "{out}");
+    let out = assert_same_text(&format!(
+        "<b><figure><img src=\"a.png\"/>{caption}</figure></b>"
+    ));
+    assert!(
+        out.contains("<figure><b><img src=\"a.png\" alt=\"\"/></b><figcaption><b>Cap</b>"),
+        "{out}"
+    );
+}
