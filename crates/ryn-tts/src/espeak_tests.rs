@@ -169,3 +169,28 @@ fn a_clause_larger_than_the_pipe_buffer_completes() {
     let ipa = espeak.run(&clause).expect("phonemes");
     assert_eq!(ipa, clause.trim_end());
 }
+
+#[test]
+fn espeak_ng_reads_the_text_after_double_brackets_as_words() {
+    let Some(espeak) = Espeak::new("en-us", None) else {
+        ryn_test_rules::skip("espeak-ng is not found: the test does not run");
+        return;
+    };
+    let ipa = |text: &str| espeak.phonemes(text).expect("phonemes");
+    for (marked, plain) in [
+        (
+            "[[Then each of them went home.",
+            "Then each of them went home.",
+        ),
+        (
+            "[[[Then each of them went home.]]]",
+            "Then each of them went home.",
+        ),
+        (
+            "Then each [[of them]] went home.",
+            "Then each [of them] went home.",
+        ),
+    ] {
+        assert_eq!(ipa(marked), ipa(plain), "{marked}");
+    }
+}
