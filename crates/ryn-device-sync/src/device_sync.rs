@@ -533,6 +533,10 @@ struct DeviceState {
     /// does not read): no highlight of the library is missing on the device
     /// (`ryn_device::plan::Side::unread_highlights`).
     unread_highlights: bool,
+    /// The IDs of the highlights that stay out of the sync for their length
+    /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
+    /// takes none of them as deleted there.
+    too_long: HashSet<String>,
 }
 
 impl DeviceState {
@@ -599,6 +603,11 @@ impl DeviceState {
             notes,
             write_notes,
             unread_highlights,
+            too_long: device
+                .highlights_over_limit()
+                .map_err(device_error)?
+                .into_iter()
+                .collect(),
         }))
     }
 
@@ -646,6 +655,7 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            too_long: HashSet::new(),
         })
     }
 
@@ -674,6 +684,7 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            too_long: HashSet::new(),
         })
     }
 }
@@ -692,13 +703,18 @@ fn fs_entry_missing(path: &Path) -> bool {
 ///
 /// A highlight whose text or note is longer than `ryn_device::MAX_ANNOTATION_TEXT` stays
 /// on the device: the sync leaves it out with the note `core-sync-highlight-too-long`, so
-/// that a crafted device file cannot fill the log and the disk.
+/// that a crafted device file cannot fill the log and the disk. Its ID goes to
+/// [`DeviceState::too_long`].
 fn clean_texts(mut state: DeviceState) -> DeviceState {
-    let before = state.annotations.len();
-    state
-        .annotations
-        .retain(DeviceAnnotation::within_text_limit);
-    if state.annotations.len() < before {
+    let too_long = &mut state.too_long;
+    state.annotations.retain(|annotation| {
+        let within = annotation.within_text_limit();
+        if !within {
+            too_long.insert(annotation.id.clone());
+        }
+        within
+    });
+    if !state.too_long.is_empty() {
         state
             .notes
             .push(text!("core-sync-highlight-too-long").to_owned());
@@ -771,6 +787,8 @@ struct BookPlanner<'a> {
     lacks: HashSet<DeviceFeature>,
     /// True if the highlights of the device did not read (`DeviceState::unread_highlights`).
     unread_highlights: bool,
+    /// The highlights of the device that stay out for their length (`DeviceState::too_long`).
+    too_long: &'a HashSet<String>,
     /// The files of the books, and the files beside them on a Kindle, found through one
     /// read of each folder of the device for the whole plan: a read of the folder for each
     /// book made the plan of a large device quadratic in the number of books when the
@@ -876,6 +894,7 @@ impl BookPlanner<'_> {
         // comes to the library: the entry stays in the file.
         let adds_only = !to_device && lacks(DeviceFeature::HighlightDeletions);
         changes.retain(|c| match c {
+            Change::Add { id } | Change::OnlyOnTarget { id } if self.too_long.contains(id) => false,
             Change::Progress { .. } if lacks(DeviceFeature::Progress) => false,
             Change::Update { .. } | Change::Date { .. } | Change::OnlyOnTarget { .. }
                 if adds_only =>
@@ -2703,6 +2722,7 @@ fn build(
         fixed_collections: &state.fixed_collections,
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
+        too_long: &state.too_long,
         finder: FileFinder::new(),
         folders: FatFolders::default(),
     };

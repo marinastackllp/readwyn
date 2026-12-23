@@ -881,6 +881,39 @@ impl KoboDevice {
         }))
     }
 
+    /// The IDs of the visible `Bookmark` rows that [`KoboDevice::read_annotations`] leaves
+    /// out because a value is longer than [`crate::MAX_TEXT_BYTES`]. Such a highlight is on
+    /// the device: a sync does not take it as deleted there, and an insert of its ID fails.
+    pub fn highlights_over_limit(&self) -> Result<Vec<String>, KoboError> {
+        let (conn, schema) = self.open_checked()?;
+        if !schema.bookmark.readable {
+            return Ok(Vec::new());
+        }
+        let mut columns: Vec<&str> = crate::BOOKMARK_CHECKED.split_whitespace().collect();
+        // Not UI text: the names of a table and a column of the device database.
+        if Layout::read(&conn)?.has("Bookmark", "Type") {
+            // Not UI text: the name of a column of the device database.
+            columns.push("Type");
+        }
+        // SQLite gets the length from the record without loading the value.
+        let long: Vec<String> = columns
+            .iter()
+            .map(|column| format!("octet_length({column}) > ?1"))
+            .collect();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT BookmarkID FROM Bookmark
+             WHERE octet_length(BookmarkID) <= ?1 AND ({}) AND NOT {}",
+            long.join(" OR "),
+            hidden_sql()
+        ))?;
+        stmt.query_map([crate::MAX_TEXT_BYTES], |r| {
+            Ok(crate::schema::exact(r.get_ref(0)?))
+        })?
+        .filter_map(Result::transpose)
+        .collect::<Result<_, _>>()
+        .map_err(KoboError::from)
+    }
+
     #[cfg(test)]
     fn read_only(&self) -> Result<crate::DeviceConnection, KoboError> {
         self.open_for_reading()
@@ -1808,6 +1841,10 @@ mod refusals_tests;
 #[cfg(test)]
 #[path = "write_place_tests.rs"]
 mod place_tests;
+
+#[cfg(test)]
+#[path = "write_highlights_over_limit_tests.rs"]
+mod highlights_over_limit_tests;
 
 #[cfg(test)]
 #[path = "write_restore_backup_tests.rs"]
