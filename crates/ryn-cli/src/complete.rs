@@ -4,7 +4,7 @@
 //!
 //! - `completions bash|zsh|fish|powershell` prints a short script. The user adds one line
 //!   to the configuration of the shell, and no package installs a file:
-//!   - bash: `source <(readwyn-cli completions bash)`
+//!   - bash: `eval "$(readwyn-cli completions bash)"`
 //!   - zsh: `eval "$(readwyn-cli completions zsh)"`
 //!   - fish: `readwyn-cli completions fish | source`
 //!   - PowerShell: `readwyn-cli completions powershell | Out-String | Invoke-Expression`
@@ -590,9 +590,8 @@ const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 fn script(shell: &str) -> Option<String> {
     let text = match shell {
         "bash" => {
-            r#"# The completion of readwyn-cli for bash: source <(readwyn-cli completions bash)
+            r#"# The completion of readwyn-cli for bash: eval "$(readwyn-cli completions bash)"
 _readwyn_cli() {
-    local IFS=$'\n'
     local line
     COMPREPLY=()
     while IFS= read -r line; do

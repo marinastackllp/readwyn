@@ -476,7 +476,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["completions"],
         args: "SHELL",
-        summary: "Prints the completion script of a shell: bash, zsh, fish, or powershell. Add `source <(readwyn-cli completions bash)` to ~/.bashrc, for example.",
+        summary: "Prints the completion script of a shell: bash, zsh, fish, or powershell. Add `eval \"$(readwyn-cli completions bash)\"` to ~/.bashrc, for example.",
         options: &[],
         run: complete::completions,
     },

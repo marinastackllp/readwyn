@@ -32,7 +32,7 @@ To save room in the answers, add `--fields` with the parts that you need to a li
 
 Your shell can complete the commands, their options, and their values when you press Tab: `readwyn-cli book show moby` and Tab gives the ID of Moby-Dick. Run `completions` with the name of your shell, and add the line for your shell to its configuration:
 
-- bash, in `~/.bashrc`: `source <(readwyn-cli completions bash)`
+- bash, in `~/.bashrc`: `eval "$(readwyn-cli completions bash)"`
 - zsh, at the end of `~/.zshrc`: `eval "$(readwyn-cli completions zsh)"`
 - fish, in `~/.config/fish/config.fish`: `readwyn-cli completions fish | source`
 - PowerShell, in your profile: `readwyn-cli completions powershell | Out-String | Invoke-Expression`
