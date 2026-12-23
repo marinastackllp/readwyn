@@ -7,7 +7,6 @@ use ryn_view::reader::bookmarks::{
     BookmarkRow, BookmarkToggle, RemoveBookmarks, column_ribbon_right,
 };
 pub use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
-use ryn_view::reader::layout::Page;
 
 use super::*;
 
@@ -23,15 +22,9 @@ pub enum ContentsTab {
     Highlights,
 }
 
-/// The date of a row: "Today", "Yesterday", "2 Oct", in the time zone of this Mac (`shared::local_offset`).
+/// The date of a row: "Today", "Yesterday", "2 Oct", in the time zone of this computer.
 pub fn date_text(created: Timestamp, now: Timestamp) -> String {
-    date_text_at(created, now, crate::shared::local_offset())
-}
-
-/// [`date_text`] at a UTC offset of `offset` seconds.
-fn date_text_at(created: Timestamp, now: Timestamp, offset: i64) -> String {
-    let shift = |t: Timestamp| Timestamp(t.0.saturating_add(offset.saturating_mul(1000)));
-    ryn_view::state::short_date(Some(shift(created)), shift(now))
+    ryn_view::state::short_date(Some(created), now)
 }
 
 fn ribbon(t: &Theme, selector: String) -> gpui::Svg {
@@ -89,10 +82,6 @@ pub(crate) fn no_bookmarks(t: &Theme, line: String) -> Div {
 }
 
 impl ReaderView {
-    pub(super) fn ribbon_tops(&self, chapter: u32, number: usize, page: &Page) -> Vec<f32> {
-        self.model.ribbon_tops(chapter, number, page)
-    }
-
     pub(super) fn page_is_marked(&self, chapter: u32, number: usize) -> bool {
         self.model.page_is_marked(chapter, number)
     }

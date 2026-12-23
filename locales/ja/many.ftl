@@ -73,6 +73,14 @@ many-remove-go = { $subject }は、ファイルとともに取り除かれます
 many-remove-go-highlights = { $subject }は、ファイルと{ $highlights ->
    *[other] { $highlights }件のハイライト
 }とともに取り除かれます。
+many-remove-go-reviews = { $subject }は、ファイルと{ $reviews ->
+   *[other] レビュー
+}とともに取り除かれます。
+many-remove-go-highlights-reviews = { $subject }は、ファイル、{ $highlights ->
+   *[other] { $highlights }件のハイライト
+}、{ $reviews ->
+   *[other] レビュー
+}とともに取り除かれます。
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = お使いの{ $kind }にあるコピーは残ります。
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

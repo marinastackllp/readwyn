@@ -39,7 +39,7 @@ A shelf with a check holds every selected book, and a click takes the books off 
 
 The books stay selected after a status, a shelf, or a save of their details. A book that the list no longer shows leaves the selection. A switch to another library clears the selection.
 
-With "Group series" on, a ⌘-click or Ctrl+click on a stack selects the books of the series.
+With "Group series" on, a ⌘-click, Ctrl+click, or Shift+click on a stack selects the books of the series.
 
 ## If an action is missing
 

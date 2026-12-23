@@ -137,6 +137,13 @@ impl ViewState {
             .collect()
     }
 
+    /// Shift+click on `book`, or on the row of a series that stands at `book`
+    /// ([`super::Selection::extend_to`]).
+    pub fn extend_selection_to(&mut self, book: BookId) {
+        let rows: Vec<Vec<BookId>> = self.visible_rows().iter().map(|r| r.book_ids()).collect();
+        self.selection.extend_to(book, &rows);
+    }
+
     pub fn selected_rows(&self) -> Vec<&BookRow> {
         ryn_api::book_rows(&self.library.rows)
             .filter(|r| self.selection.contains(r.id) && self.row_visible(r.id))
@@ -155,7 +162,7 @@ impl ViewState {
             return None;
         }
         let count = self.selected_books().len();
-        if self.selection.shows_bar() && count >= 2 {
+        if count >= 2 {
             return Some(count);
         }
         self.selection_shows_merge_hint().then_some(count)
@@ -240,7 +247,7 @@ impl ViewState {
             .collect();
         let mut authors: Vec<String> = Vec::new();
         for row in &rows {
-            for author in &row.authors {
+            for author in ryn_api::details::named_authors(&row.authors) {
                 if !authors.contains(author) {
                     authors.push(author.clone());
                 }
@@ -319,6 +326,7 @@ impl ViewState {
         let rows = self.selected_rows();
         let titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
         let highlights: u32 = rows.iter().map(|r| r.highlights).sum();
+        let reviews = rows.iter().filter(|r| r.reviewed).count();
         let library = self.library.current_library().map_or_else(
             || ryn_text::text!("many-the-library").to_owned(),
             |l| l.name.clone(),
@@ -327,7 +335,7 @@ impl ViewState {
             .iter()
             .any(|r| self.sync.on_device(r.id))
             .then(|| device_label(self.sync.device()));
-        remove_alert(&titles, &library, highlights, device.as_deref())
+        remove_alert(&titles, &library, highlights, reviews, device.as_deref())
     }
 
     /// The toast of a save of the sheet. The window then reloads the list.

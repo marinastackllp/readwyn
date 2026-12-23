@@ -44,6 +44,7 @@ fn detail(title: &str, description: &str) -> BookDetail {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         description: Some(description.into()),

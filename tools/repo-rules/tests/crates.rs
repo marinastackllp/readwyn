@@ -279,7 +279,7 @@ const LONG_FUNCTION_LINES: usize = 12;
 /// an area that moves from one place to another raises a count. The test fails above and
 /// below each constant: a step that moves the rules of a function to its area writes the
 /// new count of the place here.
-const CALLS_LONG_BODIES: usize = 15;
+const CALLS_LONG_BODIES: usize = 14;
 const HOSTS_LONG_BODIES: usize = 3;
 const LIB_LONG_BODIES: usize = 13;
 

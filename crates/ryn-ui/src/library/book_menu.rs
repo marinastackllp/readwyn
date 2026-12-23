@@ -53,11 +53,44 @@ impl LibraryWindow {
             }
             BookMenuOf::Book(book) => {
                 self.leave_highlights_of_other(book, cx);
+                self.book.more_sub.close();
                 self.desk.menu = Some(Menu::Library(LibraryMenu::Book, spot));
                 self.load_detail(book, cx);
                 cx.notify();
             }
         }
+    }
+
+    /// The book whose menu shows over the library, the page of a series, or Stats: the keys
+    /// that its items show act on it.
+    pub(crate) fn open_menu_book(&self) -> Option<BookId> {
+        match self.desk.menu {
+            Some(Menu::Library(LibraryMenu::Book, _)) => self.state.book.picked,
+            _ => self.book_menu_in_place().map(|(book, _)| book),
+        }
+    }
+
+    /// ⌥⌘R and Book › Read Privately (`ViewState::read_privately_book`).
+    pub(crate) fn read_privately(&mut self, cx: &mut Context<Self>) {
+        let menu = self.open_menu_book();
+        let Some(book) = self.state.read_privately_book(menu) else {
+            return;
+        };
+        let other = self.state.book.selected != Some(book);
+        if other && self.state.book_away(book) {
+            self.book_not_available(book, cx);
+            return;
+        }
+        self.close_more(cx);
+        if menu.is_some() {
+            self.book.in_place = None;
+        }
+        if other {
+            self.state.hold_book_menu(book);
+            self.leave_highlights_of_other(book, cx);
+            self.load_detail(book, cx);
+        }
+        self.open_reader_as(true, cx);
     }
 
     /// The menu of a book at the pointer, over the window. `None` while no such menu is

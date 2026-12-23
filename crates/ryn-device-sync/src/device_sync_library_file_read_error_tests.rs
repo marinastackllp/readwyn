@@ -27,6 +27,7 @@ fn detail(files: Vec<FileInfo>) -> BookDetail {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         description: None,

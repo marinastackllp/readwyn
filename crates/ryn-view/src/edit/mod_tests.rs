@@ -26,6 +26,7 @@ fn middlemarch() -> BookDetail {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         description: Some("<p>A provincial town.</p>".into()),
@@ -1435,6 +1436,12 @@ fn cmd_e_edits_the_selection_or_the_book_of_the_book_screen() {
     assert_eq!(state.edit_target(), Some(EditTarget::One(Box::new(detail))));
     state.screen = Screen::Library;
     assert_eq!(state.edit_target(), None);
+    state.library.rows = [1, 2]
+        .map(|id| BookRow {
+            id: BookId(id),
+            ..middlemarch().row
+        })
+        .to_vec();
     state.selection.toggle(BookId(1));
     state.selection.toggle(BookId(2));
     assert_eq!(state.edit_target(), Some(EditTarget::Many));

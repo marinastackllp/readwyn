@@ -73,6 +73,14 @@ many-remove-go = { $subject }會連同檔案一起移除。
 many-remove-go-highlights = { $subject }會連同檔案和 { $highlights ->
    *[other] { $highlights } 個螢光標記
 }一起移除。
+many-remove-go-reviews = { $subject }會連同檔案和{ $reviews ->
+   *[other] 你的書評
+}一起移除。
+many-remove-go-highlights-reviews = { $subject }會連同檔案、{ $highlights ->
+   *[other] { $highlights } 個螢光標記
+}和{ $reviews ->
+   *[other] 你的書評
+}一起移除。
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = 你的 { $kind } 上的副本會保留。
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

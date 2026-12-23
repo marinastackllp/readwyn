@@ -259,7 +259,7 @@ book-rating-whole = { $stars } 星（满分 5 星）
 book-rating-of-read = 也是你在 { $date } 读完的那次阅读的评分。
 # The same line for a finished read without a date.
 book-rating-of-last-read = 也是你上次阅读的评分。
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = 你接下来读完的那次阅读也会获得此评分。
 
 ### The "More actions" menu.
@@ -604,7 +604,8 @@ book-progress-note-device = 你的 { $device } 将在下次 { -brand-name } →
 book-files = 文件
 book-file-for-reading = 用于阅读
 # The label of the row of a file that the book did not convert: "Original" when the book also
-# has a converted file, "File" when it has no converted file.
+# has a converted file, "File" when it has no converted file. "File" is also the label of a
+# converted file that the reader does not open.
 book-file-original = 原始文件
 book-file = 文件
 book-file-converted = 已转换
@@ -630,7 +631,7 @@ book-remove-from-device = 从设备中移除
 book-file-show-spoken = { $show }：{ $file }，{ $format }
 # The name of the button of a file when another file has the same label and format (two
 # converted copies). "name" is the name of the line (book-file-converted-from or the name of
-# the file): "Show in folder: For reading, EPUB 3, Converted from the PDF".
+# the file): "Show in folder: File, EPUB 3, Converted from the PDF".
 book-file-show-spoken-named = { $show }：{ $file }，{ $format }，{ $name }
 # The name of "Remove from device" for a screen reader: "Remove Meditations from Kobo
 # Libra Colour (KEPUB)". "title" is the title of the book, "format" the format of the copy.

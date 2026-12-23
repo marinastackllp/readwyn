@@ -22,6 +22,7 @@ fn row(status: &str, formats: &[&str]) -> serde_json::Value {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     })
     .unwrap();

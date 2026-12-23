@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::details::named_authors;
 use crate::{BookDetail, BookEdit, Genre, SeriesRef};
 
 /// A change of a list of names (the authors, the genres, or the tags) in each book.
@@ -126,7 +127,7 @@ impl BooksEdit {
         if let Some(change) = &self.authors
             && !change.is_noop()
         {
-            edit.authors = Some(change.apply(&row.authors));
+            edit.authors = Some(change.apply(named_authors(&row.authors)));
         }
         if let Some(change) = &self.genres
             && !change.is_noop()
@@ -228,7 +229,7 @@ impl BooksDetails {
         let all = || details.iter();
         BooksDetails {
             books: details.len() as u32,
-            authors: Shared::of(all().map(|d| d.row.authors.clone())),
+            authors: Shared::of(all().map(|d| named_authors(&d.row.authors).to_vec())),
             series: Shared::of(all().map(|d| d.row.series.as_ref().map(|s| s.name.clone()))),
             publisher: Shared::of(all().map(|d| d.publisher.clone())),
             pubdate: Shared::of(all().map(|d| d.pubdate.clone())),

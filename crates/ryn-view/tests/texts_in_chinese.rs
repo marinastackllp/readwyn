@@ -91,6 +91,7 @@ fn the_authors_of_a_tile_join_with_the_chinese_separator() {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     };
     assert_eq!(

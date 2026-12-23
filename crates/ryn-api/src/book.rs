@@ -195,6 +195,9 @@ pub struct BookRow {
     /// The number of highlights that have a note.
     #[serde(default)]
     pub notes: u32,
+    /// The book has a review of the user with words in it.
+    #[serde(default)]
+    pub reviewed: bool,
     /// The series that this row stands for, in a list with [`crate::BookQuery::group_series`]. The
     /// other fields are those of the book that gives the series its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -486,6 +489,7 @@ impl BookDetail {
         self.row.percent_read = None;
         self.row.last_read = None;
         self.row.rating = None;
+        self.row.reviewed = false;
         self.review = None;
         self.review_spoilers = false;
         self.service_reviews.clear();
@@ -504,6 +508,15 @@ impl BookDetail {
     /// highlights, no word count, and no copy for offline reading.
     pub fn is_comic(&self) -> bool {
         comic_direction(self).is_some()
+    }
+
+    /// The pages that the reading place counts in: for a comic, the pages of its archive; for
+    /// an ebook, the page count of the book.
+    pub fn reading_pages(&self) -> Option<u32> {
+        match &self.comic {
+            Some(comic) => Some(comic.pages),
+            None => self.page_count,
+        }
     }
 
     /// The time left in the book: the reading time left, or the estimate of the rest of
@@ -539,6 +552,31 @@ impl BookDetail {
             })
             .min_by_key(|(added, _)| *added)
             .map(|(_, file)| file)
+    }
+
+    /// The file that the reader opens: the archive of a comic, else [`Self::reading_epub`].
+    pub fn reader_file(&self) -> Option<&FileInfo> {
+        self.comic_file().or_else(|| self.reading_epub())
+    }
+
+    /// The original of [`Self::reader_file`]: that file, or the file that it was made from.
+    pub fn reader_original(&self) -> Option<&FileInfo> {
+        let file = self.reader_file()?;
+        match file.converted_from.as_deref() {
+            Some(from) => self
+                .files
+                .iter()
+                .find(|f| f.converted_from.is_none() && f.content_hash == from),
+            None => Some(file),
+        }
+    }
+
+    /// The file that another app opens and that the file manager shows: the first file in the
+    /// order of [`Format::ALL`].
+    pub fn shown_file(&self) -> Option<&FileInfo> {
+        Format::ALL
+            .iter()
+            .find_map(|format| self.files.iter().find(|f| f.format == *format))
     }
 
     /// The comic archive of the book: its first file in a comic format.

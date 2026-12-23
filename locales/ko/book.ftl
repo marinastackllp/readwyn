@@ -259,8 +259,8 @@ book-rating-whole = 5점 중 { $stars }점
 book-rating-of-read = { $date }에 다 읽은 독서의 평점이기도 합니다.
 # The same line for a finished read without a date.
 book-rating-of-last-read = 마지막 독서의 평점이기도 합니다.
-# The same line during a read.
-book-rating-of-next-read = 책을 다 읽으면 이번 독서에도 이 평점이 적용됩니다.
+# The same line during a read, or for a book that the user moved from Read to another status.
+book-rating-of-next-read = 다음에 다 읽는 독서에도 이 평점이 적용됩니다.
 
 ### The "More actions" menu.
 
@@ -603,7 +603,8 @@ book-progress-note-device = 다음 { -brand-name } → 기기 동기화 때 { 
 book-files = 파일
 book-file-for-reading = 읽기용
 # The label of the row of a file that the book did not convert: "Original" when the book also
-# has a converted file, "File" when it has no converted file.
+# has a converted file, "File" when it has no converted file. "File" is also the label of a
+# converted file that the reader does not open.
 book-file-original = 원본
 book-file = 파일
 book-file-converted = 변환됨
@@ -629,7 +630,7 @@ book-remove-from-device = 기기에서 제거
 book-file-show-spoken = { $show }: { $file }, { $format }
 # The name of the button of a file when another file has the same label and format (two
 # converted copies). "name" is the name of the line (book-file-converted-from or the name of
-# the file): "Show in folder: For reading, EPUB 3, Converted from the PDF".
+# the file): "Show in folder: File, EPUB 3, Converted from the PDF".
 book-file-show-spoken-named = { $show }: { $file }, { $format }, { $name }
 # The name of "Remove from device" for a screen reader: "Remove Meditations from Kobo
 # Libra Colour (KEPUB)". "title" is the title of the book, "format" the format of the copy.

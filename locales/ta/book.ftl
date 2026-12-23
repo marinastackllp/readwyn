@@ -259,7 +259,7 @@ book-rating-whole = 5-இல் { $stars }
 book-rating-of-read = { $date } அன்று நீங்கள் படித்து முடித்த வாசிப்பின் மதிப்பீடும் இதுவே.
 # The same line for a finished read without a date.
 book-rating-of-last-read = உங்கள் கடைசி வாசிப்பின் மதிப்பீடும் இதுவே.
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = நீங்கள் அடுத்து முடிக்கும் வாசிப்புக்கும் இந்த மதிப்பீடு கிடைக்கும்.
 
 ### The "More actions" menu.
@@ -607,7 +607,8 @@ book-progress-note-device = அடுத்த { -brand-name } → சாத�
 book-files = கோப்புகள்
 book-file-for-reading = படிப்பதற்கு
 # The label of the row of a file that the book did not convert: "Original" when the book also
-# has a converted file, "File" when it has no converted file.
+# has a converted file, "File" when it has no converted file. "File" is also the label of a
+# converted file that the reader does not open.
 book-file-original = அசல்
 book-file = கோப்பு
 book-file-converted = மாற்றப்பட்டது
@@ -633,7 +634,7 @@ book-remove-from-device = சாதனத்திலிருந்து அ�
 book-file-show-spoken = { $show }: { $file }, { $format }
 # The name of the button of a file when another file has the same label and format (two
 # converted copies). "name" is the name of the line (book-file-converted-from or the name of
-# the file): "Show in folder: For reading, EPUB 3, Converted from the PDF".
+# the file): "Show in folder: File, EPUB 3, Converted from the PDF".
 book-file-show-spoken-named = { $show }: { $file }, { $format }, { $name }
 # The name of "Remove from device" for a screen reader: "Remove Meditations from Kobo
 # Libra Colour (KEPUB)". "title" is the title of the book, "format" the format of the copy.

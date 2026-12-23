@@ -112,6 +112,7 @@ fn the_section_counts_the_loaded_annotations_else_the_row() {
         thumb_path: None,
         highlights: 7,
         notes: 2,
+        reviewed: false,
         series_group: None,
     };
     assert_eq!(section_counts::<Vec<&Annotation>>(&row, None), (7, 2));

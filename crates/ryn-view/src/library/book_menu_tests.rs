@@ -5,6 +5,7 @@ use ryn_api::{
 };
 
 use super::*;
+use crate::library::actions::RefreshReply;
 use crate::state::Screen;
 
 fn detail(id: u64, readable: bool, percent: Option<f32>) -> BookDetail {
@@ -27,6 +28,7 @@ fn detail(id: u64, readable: bool, percent: Option<f32>) -> BookDetail {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         description: None,
@@ -73,10 +75,11 @@ fn another_mac(state: &mut ViewState, level: Level, link: LinkState) {
     };
 }
 
-/// The library "a" on the library screen.
+/// The library "a" with seven books on the library screen.
 fn library() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
+    state.library.rows = (1..=7).map(|id| detail(id, true, None).row).collect();
     state.screen = Screen::Library;
     state
 }
@@ -92,7 +95,7 @@ fn a_right_click_selects_only_that_book_and_opens_its_menu_on_the_library() {
     assert_eq!(state.book_menu_of(BookId(5)), BookMenuOf::Book(BookId(5)));
     assert_eq!(state.selection.len(), 1);
     assert!(state.selection.contains(BookId(5)));
-    assert!(!state.selection.shows_bar());
+    assert_eq!(state.selection_bar_count(), None);
     // The library stays: the menu opens over it.
     assert_eq!(state.screen, Screen::Library);
     assert_eq!(state.book.selected, Some(BookId(5)));
@@ -115,6 +118,36 @@ fn a_right_click_on_a_book_of_a_selection_opens_the_menu_of_the_selection_bar() 
     assert!(state.selection.contains(BookId(7)));
 }
 
+/// "Available offline" hides one of two selected books: the list and the selection bar count
+/// one selected book.
+#[test]
+fn a_right_click_opens_the_menu_of_the_one_selected_book_that_shows() {
+    let mut state = library();
+    state.selection.toggle(BookId(2));
+    state.selection.toggle(BookId(3));
+    state.library.extras.only_offline = true;
+    state.library.offline.insert(BookId(2));
+    assert_eq!(state.selection_bar_count(), None);
+    assert_eq!(state.book_menu_of(BookId(2)), BookMenuOf::Book(BookId(2)));
+    assert!(state.acts_on_book());
+}
+
+/// The same with the picked book: ⌘E edits the one selected book that shows.
+#[test]
+fn cmd_e_edits_the_picked_book_while_the_other_selected_books_are_hidden() {
+    let mut state = library();
+    state.book_menu_of(BookId(2));
+    state.book.detail = Some(detail(2, true, None));
+    state.selection.toggle(BookId(3));
+    assert_eq!(state.edit_target(), Some(crate::edit::EditTarget::Many));
+    state.library.extras.only_offline = true;
+    state.library.offline.insert(BookId(2));
+    assert!(matches!(
+        state.edit_target(),
+        Some(crate::edit::EditTarget::One(_))
+    ));
+}
+
 #[test]
 fn a_book_of_a_series_page_opens_its_menu_without_a_selection() {
     let mut state = library();
@@ -134,6 +167,35 @@ fn a_book_that_is_away_opens_no_menu() {
     assert!(state.selection.is_empty());
     state.library.offline.insert(BookId(4));
     assert_eq!(state.book_menu_of(BookId(4)), BookMenuOf::Book(BookId(4)));
+}
+
+/// A new shelf can take the book out of the list, and the page of a series shows books that
+/// the filters of the list leave out: the menu of a right click keeps its book.
+#[test]
+fn a_list_without_the_book_of_the_menu_keeps_the_book_and_its_details() {
+    for screen in [Screen::Library, Screen::Series] {
+        let mut state = library();
+        state.screen = screen;
+        state.book_menu_of(BookId(4));
+        state.book.detail = Some(detail(4, true, None));
+        let request = state.refresh_request().expect("a library shows");
+        let next = state.apply_refresh(
+            RefreshReply {
+                rows: vec![detail(1, true, None).row],
+                facets: Default::default(),
+                query_facets: Default::default(),
+                notebook_counts: None,
+                offline: Vec::new(),
+            },
+            request.generation,
+        );
+        assert_eq!(state.book.selected, Some(BookId(4)), "{screen:?}");
+        assert_eq!(state.book.picked, Some(BookId(4)), "{screen:?}");
+        let kept = state.book.detail.as_ref().map(|d| d.row.id);
+        assert_eq!(kept, Some(BookId(4)), "{screen:?}");
+        // The check boxes of its shelves show the new shelves.
+        assert_eq!(next.load_detail, Some(BookId(4)), "{screen:?}");
+    }
 }
 
 #[test]

@@ -80,9 +80,8 @@ pub fn facts_line(detail: &BookDetail) -> String {
     // The file of the reader, not the copy that the app converted for reading: "MOBI,
     // 2.1 MB · read as EPUB 3".
     let original = detail
-        .files
-        .iter()
-        .find(|f| f.converted_from.is_none())
+        .reader_original()
+        .or_else(|| detail.files.iter().find(|f| f.converted_from.is_none()))
         .or(detail.files.first());
     if let Some(file) = original {
         facts.push(text!(
@@ -91,7 +90,10 @@ pub fn facts_line(detail: &BookDetail) -> String {
             size = size_text(file.size)
         ));
     }
-    if detail.files.iter().any(|f| f.converted_from.is_some()) {
+    if detail
+        .reader_file()
+        .is_some_and(|f| f.converted_from.is_some())
+    {
         facts.push(text!("book-read-as-epub").to_owned());
     }
     facts.join(" · ")
@@ -176,7 +178,7 @@ pub fn stats(detail: &BookDetail) -> Vec<Stat> {
         text!("book-stat-read").into(),
     )];
     if let Some(page) = reading_page(detail) {
-        let of = detail.page_count.unwrap_or_default();
+        let of = detail.reading_pages().unwrap_or_default();
         out.push(Stat {
             tip: (!is_comic(detail)).then(|| text!("book-page-estimated-tip")),
             ..stat(page, text!("book-stat-of", pages = grouped(u64::from(of))))
@@ -243,8 +245,8 @@ pub fn short_title(title: &str) -> &str {
 /// button names its file, "Show in folder: Original, EPUB", so that the buttons of two
 /// files do not say the same words one after the other. If another line of
 /// `lines` has the same label and format (two converted copies, one of each original), the
-/// name also says the name of the line: "Show in folder: For reading, EPUB 3, Converted
-/// from the PDF".
+/// name also says the name of the line: "Show in folder: File, EPUB 3, Converted from the
+/// PDF".
 pub fn file_show_spoken(line: &FileLine, lines: &[FileLine]) -> String {
     let twin = lines
         .iter()
@@ -550,16 +552,18 @@ pub fn history(reads: &[ReadRecord]) -> Vec<HistoryLine> {
 
 /// The line under the stars of the Review tab: which read the rating of the book rates.
 /// The last read decides: a finished read takes each new rating while the book stays
-/// finished, and a read in progress gets the rating when it finishes. `None` without a
-/// read, or after an abandoned read.
-pub fn rating_read_line(reads: &[ReadRecord]) -> Option<String> {
+/// finished (its status is Read), else the next read that finishes gets the rating. `None`
+/// without a read, or after an abandoned read.
+pub fn rating_read_line(status: Option<ReadingStatus>, reads: &[ReadRecord]) -> Option<String> {
     let last = reads.iter().max_by_key(|read| read.number)?;
     match last.outcome {
-        ReadOutcome::Finished => Some(match last.finished {
+        ReadOutcome::Finished if status == Some(ReadingStatus::Read) => Some(match last.finished {
             Some(at) => text!("book-rating-of-read", date = day_month_year(at)),
             None => text!("book-rating-of-last-read").to_owned(),
         }),
-        ReadOutcome::InProgress => Some(text!("book-rating-of-next-read").to_owned()),
+        ReadOutcome::Finished | ReadOutcome::InProgress => {
+            Some(text!("book-rating-of-next-read").to_owned())
+        }
         ReadOutcome::Abandoned => None,
     }
 }
@@ -605,8 +609,9 @@ pub struct FileLine {
 
 pub fn file_lines(detail: &BookDetail) -> Vec<FileLine> {
     let converted = detail.files.iter().any(|f| f.converted_from.is_some());
-    // Each line with true for the file for reading: it goes last.
-    let mut lines: Vec<(bool, FileLine)> = Vec::new();
+    // Each line with its place: the originals, the other converted copies, and last the
+    // file for reading.
+    let mut lines: Vec<(u8, FileLine)> = Vec::new();
     for file in &detail.files {
         let date = file.added.map(|at| format!(" · {}", day_month_year(at)));
         let size = format!("· {}", size_text(file.size));
@@ -616,8 +621,13 @@ pub fn file_lines(detail: &BookDetail) -> Vec<FileLine> {
                     .files
                     .iter()
                     .find(|f| f.converted_from.is_none() && &f.content_hash == from);
+                let reading = detail.reader_file() == Some(file);
                 let line = FileLine {
-                    label: text!("book-file-for-reading"),
+                    label: if reading {
+                        text!("book-file-for-reading")
+                    } else {
+                        text!("book-file")
+                    },
                     // Not UI text: the name of a format.
                     format: "EPUB 3".to_owned(),
                     name: match original {
@@ -627,10 +637,10 @@ pub fn file_lines(detail: &BookDetail) -> Vec<FileLine> {
                     note: format!("{size}{}", date.unwrap_or_default()),
                     path: file.path.clone(),
                 };
-                (true, line)
+                (if reading { 2 } else { 1 }, line)
             }
             None => (
-                false,
+                0,
                 FileLine {
                     label: if converted || detail.files.len() > 1 {
                         text!("book-file-original")
@@ -651,7 +661,7 @@ pub fn file_lines(detail: &BookDetail) -> Vec<FileLine> {
         };
         lines.push(line);
     }
-    lines.sort_by_key(|(reading, _)| *reading);
+    lines.sort_by_key(|(place, _)| *place);
     lines.into_iter().map(|(_, line)| line).collect()
 }
 
@@ -707,9 +717,12 @@ pub fn language_line(detail: &BookDetail) -> Option<NotedValue> {
 }
 
 pub fn pages_line(detail: &BookDetail) -> Option<NotedValue> {
-    let pages = grouped(u64::from(detail.page_count?));
+    let count = detail.page_count?;
+    let pages = grouped(u64::from(count));
     Some(if is_comic(detail) {
-        (pages, Some(text!("book-pages-from-archive").to_owned()))
+        let counted = detail.comic.as_ref().is_some_and(|c| c.pages == count);
+        let note = counted.then(|| text!("book-pages-from-archive").to_owned());
+        (pages, note)
     } else if detail.page_count_estimated {
         (
             crate::format::page_count_estimated(&pages),
@@ -889,10 +902,9 @@ pub fn send_description(
     }
 }
 
-/// The file that the book screen names: the EPUB that the reader reads, else the first
-/// file.
+/// The file that "Open in …" names and opens.
 pub fn shown_file(detail: &BookDetail) -> Option<&FileInfo> {
-    detail.reading_epub().or(detail.files.first())
+    detail.shown_file()
 }
 
 pub fn open_in_label(app: Option<&str>) -> String {
@@ -1193,7 +1205,7 @@ pub fn page_of_line(detail: &BookDetail) -> Option<String> {
         text!(
             "book-page-of",
             page = page,
-            pages = grouped(u64::from(detail.page_count.unwrap_or_default()))
+            pages = grouped(u64::from(detail.reading_pages().unwrap_or_default()))
         )
     })
 }
@@ -1306,16 +1318,18 @@ impl ReviewDraft {
 
     /// Takes the stored review of `book` of `library`. Returns the text for the field, or
     /// `None` if the field keeps its text: the user changed the review of this book and the
-    /// save waits, or the field already shows the stored text (the reload after a save). A
-    /// text of the book that did not save yet comes back instead of the stored review, and
-    /// its save waits still.
+    /// save waits, or the field already shows the stored text (the reload after a save). The
+    /// library stores a review without the white space around it, so that white space is no
+    /// difference. A text of the book that did not save yet comes back instead of the stored
+    /// review, and its save waits still.
     pub fn load(
         &mut self,
         library: Option<LibraryId>,
         book: BookId,
         stored: &str,
     ) -> Option<String> {
-        if self.is_for(library.as_ref(), book) && (self.dirty || self.saved == stored) {
+        let shown = self.saved.trim() == stored.trim();
+        if self.is_for(library.as_ref(), book) && (self.dirty || shown) {
             return None;
         }
         let unsaved = library

@@ -28,7 +28,7 @@ impl LibraryWindow {
         let read_line = self
             .state
             .shows_reading_history()
-            .then(|| view::rating_read_line(&detail.reads))
+            .then(|| view::rating_read_line(detail.row.status, &detail.reads))
             .flatten();
         let text = self.inputs.review.read(cx).text();
         let field = self.review_field(t, focused, cx);

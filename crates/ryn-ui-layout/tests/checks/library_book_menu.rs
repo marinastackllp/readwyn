@@ -1825,3 +1825,176 @@ fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
     settle(vcx);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
 }
+
+/// A click outside the menu while its rating submenu is open: the menu of the next book
+/// opens without a submenu, with the focus on "Open", and Return opens that book.
+#[test]
+fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_a11y(&mut cx);
+    let at = tile(vcx, 2).center();
+    right_click(vcx, at);
+    let rating = bounds(vcx, "more-rating");
+    vcx.simulate_click(rating.center(), Modifiers::none());
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Your rating"));
+    vcx.simulate_click(point(px(20.), px(780.)), Modifiers::none());
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None);
+
+    let next = tile(vcx, 1).center();
+    right_click(vcx, next);
+    settle(vcx);
+    assert!(menu_of(&view, vcx).is_some());
+    assert_eq!(open_submenu(vcx), None);
+    let item = focused(vcx);
+    assert!(
+        item.as_ref()
+            .is_some_and(|(r, n)| *r == Role::MenuItem && n.starts_with("Open")),
+        "{item:?}"
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert_eq!(v.state.book.selected, Some(BookId(1)));
+    });
+}
+
+/// The menu of a right click on a book that the next list leaves out (a shelf that the user
+/// ticked, a filter of the library): the menu stays, and ⌘E edits its book as its item does.
+#[test]
+fn the_menu_of_a_right_click_stays_when_the_list_leaves_its_book_out() {
+    let mut cx = TestAppContext::single();
+    let mut books = two_books_on_shelves();
+    books.rows.retain(|row| row.id != BookId(2));
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_menu(BookId(2), MenuSpot::Pointer(400, 300), cx)
+    });
+    settle(vcx);
+    let shelves = bounds(vcx, "more-shelves");
+    vcx.simulate_click(shelves.center(), Modifiers::none());
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
+    press(vcx, &shortcut("cmd-e"));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.edit_open(), "the sheet opens");
+        assert_eq!(v.state.book.selected, Some(BookId(2)));
+    });
+}
+
+/// Middlemarch and Persuasion, which the reader can open, with both in Books finished.
+fn two_readable_books() -> Fake {
+    let chapter = chapter(PROSE, 4, vec![]);
+    let mut books = two_books_on_shelves();
+    books.reader = Some((reader_book("Persuasion", &chapter, 3), chapter));
+    books.stats = Some(october_two_finished());
+    books
+}
+
+/// ⌥⌘R opened `book` in private reading, and no menu waits under the reader.
+fn assert_reads_privately(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    book: BookId,
+    from: &str,
+) {
+    view.read_with(vcx, |v, _| {
+        assert!(v.reader.is_some(), "{from}: the reader opens");
+        assert_eq!(v.state.book.selected, Some(book), "{from}");
+        assert_eq!(v.desk.menu, None, "{from}");
+    });
+    assert!(read_reader(view, vcx, |r| r.model.doc.private), "{from}");
+}
+
+/// ⌥⌘R reads the one book that a ⌘-click selected, without a menu and in its menu of the
+/// Menu key, which shows the key.
+#[test]
+fn the_key_of_read_privately_reads_the_one_selected_book() {
+    for menu in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, two_readable_books());
+        let at = tile(vcx, 2).center();
+        vcx.simulate_click(at, Modifiers::secondary_key());
+        settle(vcx);
+        if menu {
+            press(vcx, "shift-f10");
+            settle(vcx);
+            assert_eq!(menu_of(&view, vcx), Some(Menu::More));
+        }
+        press(vcx, &shortcut("alt-cmd-r"));
+        settle(vcx);
+        let from = if menu { "the menu" } else { "the selection" };
+        assert_reads_privately(&view, vcx, BookId(2), from);
+    }
+}
+
+/// ⌥⌘R in the menu of a book acts on that book: over the library without a selected book,
+/// over Stats, and in the menu of a right click.
+#[test]
+fn the_key_of_read_privately_reads_the_book_of_the_open_menu() {
+    type Opens = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let menus: [(&str, Opens); 3] = [
+        ("the library", |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.open_book_menu_over_library(BookId(2), cx)
+            })
+        }),
+        ("Stats", |view, vcx| {
+            update(view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+            settle(vcx);
+            update(view, vcx, |v, _, cx| {
+                v.open_book_menu_over_stats(BookId(2), 1, cx)
+            });
+        }),
+        ("a right click", |_, vcx| {
+            let at = tile(vcx, 2).center();
+            right_click(vcx, at);
+        }),
+    ];
+    for (from, opens) in menus {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, two_readable_books());
+        opens(&view, vcx);
+        settle(vcx);
+        assert!(menu_of(&view, vcx).is_some(), "{from}");
+        press(vcx, &shortcut("alt-cmd-r"));
+        settle(vcx);
+        assert_reads_privately(&view, vcx, BookId(2), from);
+    }
+}
+
+/// ⌥⌘R on a selected book that is not available offline names the book, as a click does.
+#[test]
+fn the_key_of_read_privately_names_a_book_that_is_not_available_offline() {
+    let mut cx = TestAppContext::single();
+    let mut books = two_readable_books();
+    books.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Unreachable,
+        level: Some(Level::Admin),
+        ..Connection::this_mac("Sid's iMac")
+    };
+    let (view, vcx) = open_with(&mut cx, books);
+    let at = tile(vcx, 2).center();
+    vcx.simulate_click(at, Modifiers::secondary_key());
+    settle(vcx);
+    view.read_with(vcx, |v, _| assert!(v.selection().contains(BookId(2))));
+    press(vcx, &shortcut("alt-cmd-r"));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.reader.is_none());
+        assert_eq!(v.state.book.selected, None);
+        assert_eq!(
+            v.state.notices.message.as_deref(),
+            Some("Persuasion is not available offline. It opens when its library is back.")
+        );
+    });
+}

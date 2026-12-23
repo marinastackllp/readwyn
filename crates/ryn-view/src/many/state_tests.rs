@@ -20,6 +20,7 @@ fn row(id: u64) -> BookRow {
         thumb_path: None,
         highlights: 0,
         notes: 0,
+        reviewed: false,
         series_group: None,
     }
 }
@@ -164,6 +165,25 @@ fn the_first_shelf_of_the_menu_says_what_comes_after_the_shelves() {
     }
 }
 
+/// The stored "Unknown" of a book without an author is no author of the heading.
+#[test]
+fn the_heading_of_the_edit_names_no_author_of_books_without_one() {
+    let mut state = state_with_books();
+    for row in &mut state.library.rows[..2] {
+        row.authors = vec!["Unknown".into()];
+    }
+    state.library.rows[2].authors = vec!["Jane Austen".into()];
+    let heading = |state: &ViewState| {
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        draft.apply_open_edit_many(shared()).heading
+    };
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(heading(&state), "2 books");
+    state.selection.toggle(BookId(3));
+    assert_eq!(heading(&state), "3 books · Jane Austen");
+}
+
 #[test]
 fn the_remove_alert_names_the_selected_books() {
     let mut state = state_with_books();
@@ -176,6 +196,30 @@ fn the_remove_alert_names_the_selected_books() {
         "“Book 1” and “Book 2” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
     );
     assert_eq!(button, "Remove 2 books");
+}
+
+#[test]
+fn the_remove_alert_names_the_reviews_of_the_selected_books() {
+    let mut state = state_with_books();
+    let goes = |state: &ViewState| {
+        let (_, text, _) = state.remove_selection_alert();
+        text.split(" The toast").next().unwrap().to_owned()
+    };
+    state.library.rows[2].reviewed = true;
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(goes(&state), "“Book 1” and “Book 2” go, with their files.");
+    state.library.rows[0].reviewed = true;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files and your review."
+    );
+    state.library.rows[1].reviewed = true;
+    state.library.rows[1].highlights = 9;
+    assert_eq!(
+        goes(&state),
+        "“Book 1” and “Book 2” go, with their files, 9 highlights and your reviews."
+    );
 }
 
 #[test]

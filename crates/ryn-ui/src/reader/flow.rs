@@ -179,8 +179,6 @@ impl ReaderView {
                 .child(text!("reader-loading"))
                 .into_any_element();
         }
-        // Over the text of every page: a page can start under a ribbon.
-        let mut ribbons = Vec::new();
         for (index, strip) in strips.iter().enumerate() {
             let Some(page) = self
                 .model
@@ -193,9 +191,6 @@ impl ReaderView {
             };
             if strip.page == 0 {
                 column = column.children(self.render_part_label(strip, geometry));
-            }
-            for top in self.ribbon_tops(strip.chapter, strip.page, page) {
-                ribbons.push(self.column_ribbon(strip.text_top() + top, geometry));
             }
             column = column.child(
                 self.page_text(
@@ -213,6 +208,12 @@ impl ReaderView {
                 ),
             );
         }
+        // Over the text of every page: a page can start under a ribbon.
+        let ribbons = self
+            .model
+            .column_ribbons(&strips, geometry.view_height)
+            .into_iter()
+            .map(|(_, top)| self.column_ribbon(top, geometry));
         column.children(ribbons).into_any_element()
     }
 

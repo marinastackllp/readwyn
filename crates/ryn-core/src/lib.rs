@@ -15,11 +15,11 @@ use ryn_api::calls::*;
 use ryn_api::{
     AddReport, Annotation, ApiError, ApiResult, AuthStart, BookDetail, BookEdit, BookId, BookQuery,
     BookRow, CompactReport, CoverImage, CoverSource, DeviceContents, DeviceInfo, DeviceOptions,
-    EditReport, Facets, FetchReport, Filter, Format, HighlightChange, ImportReport, LibraryId,
-    LibraryInfo, MetadataLookup, NewHighlight, ReaderBook, ReaderSettings, ReadingPosition,
-    ReadingStatus, RenderChapter, SendReport, ServiceChange, ServiceInfo, ServiceKey,
-    ServiceProgressSent, ServiceSyncPreview, ServiceSyncReport, SyncChoices, SyncDirection,
-    SyncPreview, SyncReport, WordCountReport,
+    EditReport, Facets, FetchReport, Filter, HighlightChange, ImportReport, LibraryId, LibraryInfo,
+    MetadataLookup, NewHighlight, ReaderBook, ReaderSettings, ReadingPosition, ReadingStatus,
+    RenderChapter, SendReport, ServiceChange, ServiceInfo, ServiceKey, ServiceProgressSent,
+    ServiceSyncPreview, ServiceSyncReport, SyncChoices, SyncDirection, SyncPreview, SyncReport,
+    WordCountReport,
 };
 use ryn_covers::MAX_COVER_FILE;
 use ryn_store::{Clock, Event, Store};

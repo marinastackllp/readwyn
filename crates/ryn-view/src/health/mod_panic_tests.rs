@@ -23,6 +23,7 @@ fn book(id: u64) -> DuplicateBook {
             thumb_path: None,
             highlights: 0,
             notes: 0,
+            reviewed: false,
             series_group: None,
         },
         size: 1000,

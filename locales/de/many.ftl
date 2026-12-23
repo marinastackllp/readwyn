@@ -76,6 +76,17 @@ many-remove-go-highlights = { $subject } werden mit ihren Dateien und { $highlig
     [one] 1 Markierung
    *[other] { $highlights } Markierungen
 } entfernt.
+many-remove-go-reviews = { $subject } werden mit ihren Dateien und { $reviews ->
+    [one] deiner Rezension
+   *[other] deinen Rezensionen
+} entfernt.
+many-remove-go-highlights-reviews = { $subject } werden mit ihren Dateien, { $highlights ->
+    [one] 1 Markierung
+   *[other] { $highlights } Markierungen
+} und { $reviews ->
+    [one] deiner Rezension
+   *[other] deinen Rezensionen
+} entfernt.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = Die Kopien auf deinem Gerät ({ $kind }) bleiben erhalten.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

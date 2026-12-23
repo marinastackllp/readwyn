@@ -70,9 +70,10 @@ pub struct BookState {
     pub(crate) highlights_fresh_from: HashMap<BookId, u64>,
     /// The requests of [`super::actions::reload_annotations`].
     pub(crate) reloads_asked: Asks,
-    /// The book of the "More actions" menu that the Menu key opened over the library or
-    /// Stats, and its library ([`ViewState::hold_book_menu`]). A new list keeps the book
-    /// selected for it, as for the page of a book ([`ViewState::apply_refresh`]).
+    /// The book of the menu that the Menu key or a right click opened over the library, the
+    /// page of a series, or Stats, and its library ([`ViewState::hold_book_menu`]). A new
+    /// list keeps the book selected for it, as for the page of a book
+    /// ([`ViewState::apply_refresh`]).
     pub(crate) held_menu: Option<BookTarget>,
     /// The fields of books whose changes show before their replies (`super::pending`).
     pub(crate) unconfirmed: super::pending::UnconfirmedFields,
@@ -860,10 +861,10 @@ impl ViewState {
             .find(|f| &f.mount == mount)
     }
 
-    /// The Menu key on a book of the library or of Stats: the book is the book of the "More
-    /// actions" menu, which opens over the screen that shows. The screen stays: no page of
-    /// the book opens. The detail of another book goes, so that the menu waits for the
-    /// detail of this one.
+    /// The Menu key or a right click on a book of the library, of the page of a series, or of
+    /// Stats: the book is the book of the menu, which opens over the screen that shows. The
+    /// screen stays: no page of the book opens. The detail of another book goes, so that the
+    /// menu waits for the detail of this one.
     pub fn hold_book_menu(&mut self, book: BookId) {
         self.book.selected = Some(book);
         if self.book.detail.as_ref().is_some_and(|d| d.row.id != book) {

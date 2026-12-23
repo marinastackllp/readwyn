@@ -60,6 +60,31 @@ fn a_comic_counts_its_pages_exactly() {
 }
 
 #[test]
+fn the_page_of_a_comic_counts_the_pages_of_its_archive_and_not_a_typed_number() {
+    for typed in [None, Some(10)] {
+        let mut comic = lantern_keeper();
+        comic.page_count = typed;
+        let stats = stats(&comic);
+        assert_eq!(
+            (stats[1].value.as_str(), stats[1].label.as_str()),
+            ("p. 12", "of 24"),
+            "the field Pages holds {typed:?}"
+        );
+        assert_eq!(page_of_line(&comic).as_deref(), Some("p. 12 of 24"));
+        assert_eq!(
+            ryn_api::reading_time::comic_time_left(&comic, 2.0),
+            Some(390),
+            "13 of the 24 pages are left, at 2 pages a minute"
+        );
+        assert_eq!(
+            pages_line(&comic),
+            typed.map(|pages| (pages.to_string(), None)),
+            "a typed number does not come from the archive"
+        );
+    }
+}
+
+#[test]
 fn the_details_name_the_reading_direction_of_a_comic() {
     let mut comic = lantern_keeper();
     assert_eq!(direction_line(&comic), Some(("Left to right".into(), None)));
@@ -94,6 +119,7 @@ pub(crate) fn middlemarch() -> BookDetail {
             thumb_path: None,
             highlights: 14,
             notes: 3,
+            reviewed: false,
             series_group: None,
         },
         description: None,
@@ -163,6 +189,45 @@ fn the_facts_line_names_the_year_the_pages_the_language_and_the_file_of_the_read
     assert_eq!(size_text(1_800_000), "1.8 MB");
     assert_eq!(size_text(2_100_000), "2.1 MB");
     assert_eq!(size_text(52_000), "52 KB");
+}
+
+#[test]
+fn the_facts_line_and_the_files_name_the_file_that_the_reader_opens() {
+    let mut detail = middlemarch();
+    detail.files = vec![
+        file(Format::Epub, 1_800_000, "e", None),
+        file(Format::Mobi, 2_100_000, "m", None),
+        file(Format::Epub, 1_700_000, "cm", Some("m")),
+    ];
+    let labels = |detail: &BookDetail| {
+        let lines = file_lines(detail);
+        lines.iter().map(|line| line.label).collect::<Vec<_>>()
+    };
+
+    // The EPUB joined first: the reader opens it, and not the copy made from the MOBI.
+    detail.files[1].added = Some(at("2026-10-04"));
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · EPUB, 1.8 MB"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "File"]);
+
+    // The MOBI joined first: the reader opens the copy made from it.
+    detail.files[1].added = Some(at("2026-10-02"));
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB\u{a0}3"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "For reading"]);
+
+    // A comic archive opens as a comic, also beside a converted book.
+    detail.row.formats = vec![Format::Cbz, Format::Mobi];
+    detail.files[0] = file(Format::Cbz, 18_200_000, "c", None);
+    assert_eq!(
+        facts_line(&detail),
+        "1871 · ~880 pages · English · CBZ, 18 MB"
+    );
+    assert_eq!(labels(&detail), ["Original", "Original", "File"]);
 }
 
 #[test]
@@ -355,11 +420,24 @@ fn the_rating_says_which_read_it_rates() {
         outcome: ReadOutcome::Finished,
         rating: Some(8),
     };
+    let read = Some(ReadingStatus::Read);
     // While the book stays finished, the rating is also the rating of its last read.
     assert_eq!(
-        rating_read_line(std::slice::from_ref(&finished)).as_deref(),
+        rating_read_line(read, std::slice::from_ref(&finished)).as_deref(),
         Some("Also the rating of your read finished 30\u{a0}May\u{a0}2019.")
     );
+    // A finished book that the user put back: its finished read keeps its rating.
+    for status in [
+        Some(ReadingStatus::NextUp),
+        Some(ReadingStatus::ToRead),
+        None,
+    ] {
+        assert_eq!(
+            rating_read_line(status, std::slice::from_ref(&finished)).as_deref(),
+            Some("The read that you finish next gets this rating too."),
+            "{status:?}"
+        );
+    }
     // During a new read, the rating waits for the end of that read.
     let reading = ReadRecord {
         number: 2,
@@ -368,8 +446,9 @@ fn the_rating_says_which_read_it_rates() {
         outcome: ReadOutcome::InProgress,
         rating: None,
     };
+    let status = Some(ReadingStatus::CurrentlyReading);
     assert_eq!(
-        rating_read_line(&[finished.clone(), reading]).as_deref(),
+        rating_read_line(status, &[finished.clone(), reading]).as_deref(),
         Some("The read that you finish next gets this rating too.")
     );
     let abandoned = ReadRecord {
@@ -377,8 +456,9 @@ fn the_rating_says_which_read_it_rates() {
         number: 2,
         ..finished
     };
-    assert_eq!(rating_read_line(&[abandoned]), None);
-    assert_eq!(rating_read_line(&[]), None);
+    let status = Some(ReadingStatus::DidNotFinish);
+    assert_eq!(rating_read_line(status, &[abandoned]), None);
+    assert_eq!(rating_read_line(read, &[]), None);
 }
 
 #[test]
@@ -459,16 +539,18 @@ fn the_short_title_drops_the_subtitle() {
 }
 
 /// A book with two originals has two converted copies. Each of the two buttons "Show in
-/// folder" names the original of its copy, not the same "For reading, EPUB 3"; a file
-/// without a twin keeps the short name.
+/// folder" names its copy: the one that the reader opens is "For reading". Two copies with
+/// the same label also name their originals; a file without a twin keeps the short name.
 #[test]
 fn two_converted_copies_name_their_originals_in_show_in_folder() {
     let mut detail = middlemarch();
     detail.files = vec![
         file(Format::Epub, 1_000_000, "e", None),
         file(Format::Pdf, 9_000_000, "p", None),
+        file(Format::Mobi, 2_000_000, "m", None),
         file(Format::Epub, 900_000, "ce", Some("e")),
         file(Format::Epub, 800_000, "cp", Some("p")),
+        file(Format::Epub, 700_000, "cm", Some("m")),
     ];
     let lines = file_lines(&detail);
     let spoken: Vec<String> = lines
@@ -481,8 +563,10 @@ fn two_converted_copies_name_their_originals_in_show_in_folder() {
         [
             format!("{show}: Original, EPUB"),
             format!("{show}: Original, PDF"),
-            format!("{show}: For reading, EPUB 3, Converted from the EPUB"),
-            format!("{show}: For reading, EPUB 3, Converted from the PDF"),
+            format!("{show}: Original, MOBI"),
+            format!("{show}: File, EPUB 3, Converted from the PDF"),
+            format!("{show}: File, EPUB 3, Converted from the MOBI"),
+            format!("{show}: For reading, EPUB 3"),
         ]
     );
     let one = file_lines(&middlemarch());
@@ -937,7 +1021,7 @@ fn a_load_of_another_book_first_saves_a_waiting_review() {
 }
 
 #[test]
-fn the_shown_file_is_the_reading_epub_else_the_first_file() {
+fn the_shown_file_is_the_epub_else_a_file_of_another_format() {
     let detail = middlemarch();
     let shown = shown_file(&detail).map(|f| f.format);
     assert_eq!(shown, Some(Format::Epub));

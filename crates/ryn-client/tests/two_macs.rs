@@ -3564,6 +3564,32 @@ fn a_guest_mac_gets_the_lists_without_the_last_read_time() {
     }
 }
 
+#[test]
+fn a_guest_mac_does_not_get_which_books_have_a_review() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    let (first, _) = make_series(&a, &library);
+    a.client
+        .set_review(&library, first, Some("Good.".into()))
+        .unwrap();
+    let reviewed = |mac: &Mac, query: &BookQuery| -> Vec<BookId> {
+        let rows = mac.client.list_books(&library, query).unwrap();
+        rows.iter()
+            .chain(ryn_api::book_rows(&rows))
+            .filter(|row| row.reviewed)
+            .map(|row| row.id)
+            .collect()
+    };
+    b.pair_with(&a, Level::Guest);
+    for query in [BookQuery::default(), grouped()] {
+        assert!(reviewed(&a, &query).contains(&first));
+        assert_eq!(reviewed(&b, &query), []);
+    }
+    let book = b.client.book(&library, first).unwrap();
+    assert!(!book.row.reviewed);
+}
+
 fn smart_rules() -> ryn_api::SmartRules {
     ryn_api::SmartRules {
         matching: ryn_api::SmartMatch::All,

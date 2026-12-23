@@ -10,25 +10,25 @@ fn cmd_click_adds_a_book_and_takes_it_out_again() {
     selection.toggle(BookId(3));
     selection.toggle(BookId(5));
     assert_eq!(selection.len(), 2);
-    assert!(selection.shows_bar());
     selection.toggle(BookId(3));
     assert!(!selection.contains(BookId(3)));
-    assert!(!selection.shows_bar());
+    assert_eq!(selection.len(), 1);
 }
 
 #[test]
 fn shift_click_selects_from_the_last_selected_book_in_the_order_of_the_list() {
     let order = ids(&[9, 4, 7, 1, 8, 2]);
+    let rows: Vec<Vec<BookId>> = order.iter().map(|&book| vec![book]).collect();
     let mut selection = Selection::default();
     selection.toggle(BookId(4));
-    selection.extend_to(BookId(8), &order);
+    selection.extend_to(BookId(8), &rows);
     assert_eq!(selection.in_order(&order), ids(&[4, 7, 1, 8]));
     selection.clear();
     selection.toggle(BookId(2));
-    selection.extend_to(BookId(1), &order);
+    selection.extend_to(BookId(1), &rows);
     assert_eq!(selection.in_order(&order), ids(&[1, 8, 2]));
     selection.clear();
-    selection.extend_to(BookId(7), &order);
+    selection.extend_to(BookId(7), &rows);
     assert_eq!(selection.in_order(&order), ids(&[7]));
 }
 
@@ -54,14 +54,14 @@ fn the_bar_and_the_remove_alert_count_the_books() {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    let (title, text, button) = remove_alert(&titles, "Home library", 9, Some("Kobo"));
+    let (title, text, button) = remove_alert(&titles, "Home library", 9, 0, Some("Kobo"));
     assert_eq!(title, "Remove 4 books from Home library?");
     assert_eq!(
         text,
         "“Persuasion”, “Piranesi”, “Klara and the Sun” and 1 other book go, with their files and 9 highlights. The copies on your Kobo stay. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."
     );
     assert_eq!(button, "Remove 4 books");
-    let (_, text, _) = remove_alert(&titles[..2], "Home library", 0, None);
+    let (_, text, _) = remove_alert(&titles[..2], "Home library", 0, 0, None);
     assert_eq!(
         text,
         "“Persuasion” and “Piranesi” go, with their files. The toast after the removal offers Undo for a few seconds. Then you can’t bring them back. Their data leaves the disk when you free the space of the library."

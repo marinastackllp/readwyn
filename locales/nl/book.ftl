@@ -259,7 +259,7 @@ book-rating-whole = { $stars } van 5
 book-rating-of-read = Ook de beoordeling van je leesbeurt, uitgelezen op { $date }.
 # The same line for a finished read without a date.
 book-rating-of-last-read = Ook de beoordeling van je laatste leesbeurt.
-# The same line during a read.
+# The same line during a read, or for a book that the user moved from Read to another status.
 book-rating-of-next-read = De leesbeurt die je als volgende uitleest, krijgt ook deze beoordeling.
 
 ### The "More actions" menu.
@@ -607,7 +607,8 @@ book-progress-note-device = Je { $device } krijgt de leespositie bij de volgende
 book-files = Bestanden
 book-file-for-reading = Om te lezen
 # The label of the row of a file that the book did not convert: "Original" when the book also
-# has a converted file, "File" when it has no converted file.
+# has a converted file, "File" when it has no converted file. "File" is also the label of a
+# converted file that the reader does not open.
 book-file-original = Origineel
 book-file = Bestand
 book-file-converted = Geconverteerd
@@ -633,7 +634,7 @@ book-remove-from-device = Haal weg van apparaat
 book-file-show-spoken = { $show }: { $file }, { $format }
 # The name of the button of a file when another file has the same label and format (two
 # converted copies). "name" is the name of the line (book-file-converted-from or the name of
-# the file): "Show in folder: For reading, EPUB 3, Converted from the PDF".
+# the file): "Show in folder: File, EPUB 3, Converted from the PDF".
 book-file-show-spoken-named = { $show }: { $file }, { $format }, { $name }
 # The name of "Remove from device" for a screen reader: "Remove Meditations from Kobo
 # Libra Colour (KEPUB)". "title" is the title of the book, "format" the format of the copy.

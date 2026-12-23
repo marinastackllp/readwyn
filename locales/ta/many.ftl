@@ -76,6 +76,17 @@ many-remove-go-highlights = { $subject } கோப்புகளுடனும
     [one] 1 ஹைலைட்டுடனும்
    *[other] { $highlights } ஹைலைட்டுகளுடனும்
 } சேர்த்து அகற்றப்படும்.
+many-remove-go-reviews = { $subject } கோப்புகளுடனும் { $reviews ->
+    [one] உங்கள் மதிப்புரையுடனும்
+   *[other] உங்கள் மதிப்புரைகளுடனும்
+} சேர்த்து அகற்றப்படும்.
+many-remove-go-highlights-reviews = { $subject } கோப்புகளுடனும் { $highlights ->
+    [one] 1 ஹைலைட்டுடனும்
+   *[other] { $highlights } ஹைலைட்டுகளுடனும்
+} { $reviews ->
+    [one] உங்கள் மதிப்புரையுடனும்
+   *[other] உங்கள் மதிப்புரைகளுடனும்
+} சேர்த்து அகற்றப்படும்.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = உங்கள் { $kind } வைத்திருக்கும் நகல்கள் அப்படியே இருக்கும்.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

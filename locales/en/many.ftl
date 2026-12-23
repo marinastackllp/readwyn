@@ -76,6 +76,17 @@ many-remove-go-highlights = { $subject } go, with their files and { $highlights 
     [one] 1 highlight
    *[other] { $highlights } highlights
 }.
+many-remove-go-reviews = { $subject } go, with their files and { $reviews ->
+    [one] your review
+   *[other] your reviews
+}.
+many-remove-go-highlights-reviews = { $subject } go, with their files, { $highlights ->
+    [one] 1 highlight
+   *[other] { $highlights } highlights
+} and { $reviews ->
+    [one] your review
+   *[other] your reviews
+}.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = The copies on your { $kind } stay.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

@@ -52,7 +52,7 @@ pub fn comic_time_left(detail: &BookDetail, ppm: f64) -> Option<u64> {
     if detail.row.status == Some(ReadingStatus::Read) || percent >= 100.0 {
         return None;
     }
-    let pages = detail.page_count? as f64;
+    let pages = detail.reading_pages()? as f64;
     let rest = (pages * (100.0 - percent as f64) / 100.0).round();
     Some((rest * 60.0 / ppm).ceil() as u64)
 }

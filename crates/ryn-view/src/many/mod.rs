@@ -63,10 +63,6 @@ impl Selection {
         self.books.contains(&book)
     }
 
-    pub fn shows_bar(&self) -> bool {
-        self.books.len() >= 2
-    }
-
     /// Cmd+click: adds the book, or takes it out. The book is the start of the next
     /// Shift+click.
     pub fn toggle(&mut self, book: BookId) {
@@ -77,17 +73,19 @@ impl Selection {
         self.end_hint_at_two();
     }
 
-    /// Shift+click: selects the books from the last selected book to `book`, in the
-    /// order of the list (`order`). Without a start, it selects `book`.
-    pub fn extend_to(&mut self, book: BookId, order: &[BookId]) {
-        let at = |id: BookId| order.iter().position(|b| *b == id);
+    /// Shift+click: selects the rows from the last selected book to `book`, in the order
+    /// of the list. `rows` holds the books of each row: the row of a series has more than
+    /// one. Without a start, it selects the row of `book`.
+    pub fn extend_to(&mut self, book: BookId, rows: &[Vec<BookId>]) {
+        let at = |id: BookId| rows.iter().position(|row| row.contains(&id));
         match (self.anchor.and_then(at), at(book)) {
             (Some(from), Some(to)) => {
                 let (a, b) = if from <= to { (from, to) } else { (to, from) };
-                self.books.extend(&order[a..=b]);
+                self.books.extend(rows[a..=b].iter().flatten());
             }
-            _ => {
+            (_, to) => {
                 self.books.insert(book);
+                self.books.extend(to.iter().flat_map(|&to| &rows[to]));
                 self.anchor = Some(book);
             }
         }
@@ -182,6 +180,7 @@ pub fn remove_alert(
     titles: &[String],
     library: &str,
     highlights: u32,
+    reviews: usize,
     on_device: Option<&str>,
 ) -> (String, String, String) {
     let count = titles.len();
@@ -204,14 +203,24 @@ pub fn remove_alert(
             others = count - 3
         ),
     };
-    let mut text = if highlights > 0 {
-        text!(
+    let mut text = match (highlights, reviews) {
+        (0, 0) => text!("many-remove-go", subject = subject),
+        (_, 0) => text!(
             "many-remove-go-highlights",
             subject = subject,
             highlights = highlights
-        )
-    } else {
-        text!("many-remove-go", subject = subject)
+        ),
+        (0, _) => text!(
+            "many-remove-go-reviews",
+            subject = subject,
+            reviews = reviews
+        ),
+        _ => text!(
+            "many-remove-go-highlights-reviews",
+            subject = subject,
+            highlights = highlights,
+            reviews = reviews
+        ),
     };
     if let Some(kind) = on_device {
         text.push_str(ryn_text::sentence_separator());

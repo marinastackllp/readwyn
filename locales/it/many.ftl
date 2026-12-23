@@ -79,6 +79,20 @@ many-remove-go-highlights = L’operazione rimuove { $subject } con i loro file 
     [many] { $highlights } di evidenziazioni
    *[other] { $highlights } evidenziazioni
 }.
+many-remove-go-reviews = L’operazione rimuove { $subject } con i loro file e { $reviews ->
+    [one] la tua recensione
+    [many] le tue recensioni
+   *[other] le tue recensioni
+}.
+many-remove-go-highlights-reviews = L’operazione rimuove { $subject } con i loro file, { $highlights ->
+    [one] 1 evidenziazione
+    [many] { $highlights } di evidenziazioni
+   *[other] { $highlights } evidenziazioni
+} e { $reviews ->
+    [one] la tua recensione
+    [many] le tue recensioni
+   *[other] le tue recensioni
+}.
 # The kind is the kind of the device: "Kobo".
 many-remove-copies-stay = Le copie sul tuo { $kind } restano.
 # The toast after "Remove…" offers Undo for 5 seconds, and longer while the pointer or

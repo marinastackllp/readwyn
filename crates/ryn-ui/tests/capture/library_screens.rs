@@ -30,6 +30,7 @@ pub(crate) fn select_screen(
                     11 => 4,
                     _ => 0,
                 };
+                row.reviewed = row.id == BookId(4);
             }
             if screen == "select" {
                 view.toggle_menu(Menu::SelectionStatus, cx);
