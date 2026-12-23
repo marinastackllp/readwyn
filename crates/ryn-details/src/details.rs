@@ -18,7 +18,7 @@ pub(crate) type StoredCover = Option<Option<(BlobRef, CoverOrigin)>>;
 
 /// Checks the cover of an edit and stores it as a blob (step 1 of the write order). The
 /// check decodes the image, so a caller runs this without the library lock. If the edit
-/// then fails, the blob stays and no record names it (`docs/storage.md`, "Write order").
+/// then fails, the blob stays and no record names it.
 pub fn store_cover(
     blobs: &BlobStore,
     cover: Option<&Option<CoverImage>>,
@@ -67,9 +67,8 @@ pub fn edit_events_with_cover(
         events.push(event);
         changed.push(field.to_owned());
     };
-    // Each name of an edit gets the clean text rule (`docs/security.md`, "Clean text"):
-    // another Mac can send it, and the owner sees it in the library, the catalogue, and
-    // on a device.
+    // Each name of an edit gets the clean text rule (`ryn_parse::clean`): another Mac
+    // can send it, and the owner sees it in the library, the catalogue, and on a device.
     if let Some(title) = &edit.title {
         let Some(title) = clean_value(title) else {
             return Err(ApiError::invalid(text!("core-book-needs-title")));

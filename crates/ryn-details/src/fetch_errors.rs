@@ -1,6 +1,6 @@
 //! The words of a fetch of the metadata sources that failed. Each line names the source and says
-//! what to do. The errors of `ryn-metadata` and `ryn-http` are for developers (`docs/ui/text.md`,
-//! "The messages of the backend"), so no line repeats them.
+//! what to do. The errors of `ryn-metadata` and `ryn-http` are for developers, so no line
+//! repeats them.
 
 use ryn_text::text;
 use std::sync::Arc;
@@ -77,7 +77,7 @@ pub fn fetch_error(
 /// The error of a metadata fetch that failed: the message of the fault for a fault of the
 /// network ([`web_fault_error`]), else the error of the source, for developers. Both are
 /// `ErrorKind::Other`: `ErrorKind::Network` is the loss of the server, and a client would
-/// take the server for unreachable (`docs/engine/server.md`, "When the server cannot be reached").
+/// take the server for unreachable.
 pub fn metadata_error(error: &MetadataError) -> ApiError {
     match error.net_fault() {
         Some(fault) => web_fault_error(fault),

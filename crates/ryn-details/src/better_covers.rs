@@ -1,8 +1,8 @@
 //! High-resolution covers: which fetched cover a book gets, and "Find better covers" on a selection
-//! of books (`docs/features.md`, rows 5, 15, and 24, and "Metadata sources").
+//! of books.
 //!
 //! A fetch never replaces a cover that the user chose. It replaces another cover only with a taller
-//! one. The record `cover_set` keeps the origin of each cover (`docs/storage.md`).
+//! one. The record `cover_set` keeps the origin of each cover.
 //!
 //! "Find better covers" is a job. It asks the sources about one book at a time, at most 1 request
 //! per second to Open Library, and keeps each taller cover in the cache folder `found-covers`.
@@ -40,8 +40,7 @@ pub(crate) const PACE: Duration = Duration::from_secs(1);
 /// reader of the `image` crate inflates the colour profile of a PNG. A file that is no image
 /// has no size, and a file that is gone from a folder that is there counts as no cover. Any
 /// other error of the read is a fault of the computer, and its error is the answer: a disk
-/// error never counts as a book without a cover (`docs/storage.md`, "Faults of the
-/// computer").
+/// error never counts as a book without a cover.
 pub(crate) fn image_size(path: &Path) -> ApiResult<Option<CoverSize>> {
     match ryn_formats::raster::file_size(path) {
         Ok(size) => Ok(size.map(|(width, height)| CoverSize { width, height })),
@@ -542,7 +541,7 @@ impl dyn DetailsHost + '_ {
     /// Stores the found covers of `books`. A book whose cover changed since the run keeps
     /// its cover; a book removed since the run is left out. All covers go in one write. A
     /// found cover that is stored and then not used (its book changed meanwhile) stays a
-    /// blob that no record names (`docs/storage.md`, "Write order").
+    /// blob that no record names.
     pub fn apply_found(&self, job: JobId, books: &[BookId]) -> ApiResult<u32> {
         let run = self.run_of(job)?;
         let (library, picked) = {
