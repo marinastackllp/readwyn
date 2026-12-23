@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clean up · Duplicates · many copies</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.hb{padding:20px 28px 40px;display:flex;flex-direction:column;gap:16px;max-width:1000px}
+.grp{border:1px solid var(--line);border-radius:14px;background:var(--win);overflow:hidden}
+.grp-h{display:flex;align-items:center;gap:10px;padding:12px 16px 12px 20px;border-bottom:1px solid var(--line);background:var(--well)}
+.str{font-size:12px;line-height:17px;font-weight:600;color:var(--accent-ink);background:var(--accent-wash);border-radius:4px;padding:1px 6px}
+.str.weak{color:var(--ink-2);background:var(--seg)}
+.cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.col{display:flex;gap:16px;padding:18px 20px;border-left:1px solid var(--line);min-width:0}
+.col:nth-child(3n+1){border-left:0}
+.col:nth-child(-n+3){border-bottom:1px solid var(--line)}
+.col .cover{width:76px;flex:none;align-self:flex-start}
+.facts{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 8px;font-size:12.5px;line-height:18px;margin-top:8px}
+.facts dt{color:var(--ink-2)}
+.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt{font-family:Literata,Georgia,serif;font-weight:500;font-size:16px;line-height:21px}
+.checks{flex:0 0 268px;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:2px}
+.cg{font-size:12px;line-height:16px;font-weight:600;color:var(--ink-2);padding:14px 8px 4px}
+.cg:first-child{padding-top:4px}
+.ck{display:flex;align-items:center;gap:10px;min-height:32px;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;cursor:pointer}
+.ck:hover{background:var(--hover)}
+.ck.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.ck .ct{margin-left:auto;font-size:12px;color:var(--ink-2);font-weight:500;font-variant-numeric:tabular-nums}
+.ck.on .ct{color:var(--accent-ink)}
+.ck.zero{color:var(--ink-2)}
+.fd{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.fd .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.fd .tx b{font-weight:600}
+.fd .why{font-size:12.5px;line-height:18px;color:var(--ink-2)}
+.chg{display:grid;grid-template-columns:28px 120px minmax(0,1fr);align-items:baseline;gap:0 10px;padding:8px 0;border-top:1px solid var(--line)}
+.chg:first-child{border-top:0}
+.chg .cb{align-self:start;margin-top:2px}
+.kind{font-size:12px;line-height:17px;font-weight:600;color:var(--accent-ink)}
+.new{background:var(--accent-wash);border-radius:4px;padding:1px 5px}
+.pick{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:4px 14px}
+.file{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.file:first-child{border-top:0}
+.match{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--well)}
+.ch{display:flex;gap:18px;flex-wrap:wrap}
+.ch .opt{padding:2px 0}
+.keep{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:14px;cursor:pointer;min-width:0}
+.keep.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.keep .cover{width:60px;flex:none;align-self:flex-start}
+
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni on" href="HealthDuplicates.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up<span class="ct">15</span></a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev" style="background: transparent; border-style: dashed;">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: none; stroke: var(--ctrl-line); stroke-width: 1.5; stroke-dasharray: 3 3;"/></svg><div><b style="color: var(--ink-2); font-weight: 500;">No device</b><small>Last: Kobo Clara 2E, 2 h ago</small></div></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+  <div class="main">
+    <div class="tb line">
+      <h1 class="h1">Clean up</h1>
+      <div class="seg" role="tablist" style="margin-left: 8px;"><a class="on" aria-selected="true" href="HealthDuplicates.dc.html" role="tab">Duplicates <span class="n">1</span></a><a href="HealthChecks.dc.html" role="tab">Checks <span class="n">14</span></a></div>
+      <span class="grow"></span>
+    </div>
+    <div class="hb">
+      <div class="sm muted">These books look like the same book. Combine them into one, or mark them as not duplicates.</div>
+      <section class="grp" aria-label="Same edition">
+        <div class="grp-h"><span class="str">Same edition</span><span class="sm muted">ISBN 9780141439549</span><span class="grow"></span><button class="btn btn-sm">Not duplicates</button><a class="btn btn-sm" href="HealthMergeMany.dc.html">Combine copies…</a></div>
+        <div class="cols" style="--n: 3;">
+          <div class="col"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><div style="min-width: 0; flex: 1;"><div class="bt">Middlemarch</div><div class="sm muted">George Eliot</div><dl class="facts"><dt>Formats</dt><dd>EPUB</dd><dt>Size</dt><dd>1.8 MB</dd><dt>Added</dt><dd>3 Oct 2026</dd><dt>Status</dt><dd>Reading · 42%</dd><dt>Highlights</dt><dd>14</dd><dt>Shelves</dt><dd>Classics, Book club</dd></dl></div></div>
+          <div class="col"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><div style="min-width: 0; flex: 1;"><div class="bt">Middlemarch</div><div class="sm muted">Eliot, George</div><dl class="facts"><dt>Formats</dt><dd>EPUB, MOBI</dd><dt>Size</dt><dd>3.7 MB</dd><dt>Added</dt><dd>12 Mar 2019</dd><dt>Status</dt><dd>Read</dd><dt>Highlights</dt><dd>3</dd><dt>Shelves</dt><dd>Victorian</dd></dl></div></div>
+          <div class="col"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><div style="min-width: 0; flex: 1;"><div class="bt">Middlemarch</div><div class="sm muted">George Eliot</div><dl class="facts"><dt>Formats</dt><dd>PDF</dd><dt>Size</dt><dd>6.4 MB</dd><dt>Added</dt><dd>2 Feb 2021</dd><dt>Status</dt><dd>—</dd><dt>Highlights</dt><dd>0</dd><dt>Shelves</dt><dd>—</dd></dl></div></div>
+          <div class="col"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><div style="min-width: 0; flex: 1;"><div class="bt">Middlemarch</div><div class="sm muted">George Eliot</div><dl class="facts"><dt>Formats</dt><dd>EPUB</dd><dt>Size</dt><dd>1.6 MB</dd><dt>Added</dt><dd>20 Aug 2026</dd><dt>Status</dt><dd>To read</dd><dt>Highlights</dt><dd>0</dd><dt>Shelves</dt><dd>—</dd></dl></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

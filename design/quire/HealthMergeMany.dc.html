@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clean up · Combine copies · many copies</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+.hb{padding:20px 28px 40px;display:flex;flex-direction:column;gap:16px;max-width:1000px}
+.grp{border:1px solid var(--line);border-radius:14px;background:var(--win);overflow:hidden}
+.grp-h{display:flex;align-items:center;gap:10px;padding:12px 16px 12px 20px;border-bottom:1px solid var(--line);background:var(--well)}
+.str{font-size:12px;line-height:17px;font-weight:600;color:var(--accent-ink);background:var(--accent-wash);border-radius:4px;padding:1px 6px}
+.str.weak{color:var(--ink-2);background:var(--seg)}
+.cols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.col{display:flex;gap:16px;padding:18px 20px;border-left:1px solid var(--line);min-width:0}
+.col:first-child{border-left:0}
+.col .cover{width:76px;flex:none}
+.facts{display:grid;grid-template-columns:78px minmax(0,1fr);gap:2px 8px;font-size:12.5px;line-height:18px;margin-top:8px}
+.facts dt{color:var(--ink-2)}
+.facts dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt{font-family:Literata,Georgia,serif;font-weight:500;font-size:16px;line-height:21px}
+.checks{flex:0 0 268px;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:2px}
+.cg{font-size:12px;line-height:16px;font-weight:600;color:var(--ink-2);padding:14px 8px 4px}
+.cg:first-child{padding-top:4px}
+.ck{display:flex;align-items:center;gap:10px;min-height:32px;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;cursor:pointer}
+.ck:hover{background:var(--hover)}
+.ck.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+.ck .ct{margin-left:auto;font-size:12px;color:var(--ink-2);font-weight:500;font-variant-numeric:tabular-nums}
+.ck.on .ct{color:var(--accent-ink)}
+.ck.zero{color:var(--ink-2)}
+.fd{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.fd .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.fd .tx b{font-weight:600}
+.fd .why{font-size:12.5px;line-height:18px;color:var(--ink-2)}
+.chg{display:grid;grid-template-columns:28px 120px minmax(0,1fr);align-items:baseline;gap:0 10px;padding:8px 0;border-top:1px solid var(--line)}
+.chg:first-child{border-top:0}
+.chg .cb{align-self:start;margin-top:2px}
+.kind{font-size:12px;line-height:17px;font-weight:600;color:var(--accent-ink)}
+.new{background:var(--accent-wash);border-radius:4px;padding:1px 5px}
+.pick{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:10px;padding:4px 14px}
+.file{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.file:first-child{border-top:0}
+.match{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--well)}
+.ch{display:flex;gap:18px;flex-wrap:wrap}
+.ch .opt{padding:2px 0}
+.keep{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:14px;cursor:pointer;min-width:0}
+.keep.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.keep .cover{width:60px;flex:none;align-self:flex-start}
+
+</style>
+</helmet>
+<div class="win light">
+  <aside class="side">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="libsw" href="LibrarySwitcher.dc.html" aria-label="Switch library. Current: Home library"><span class="lg"><svg viewBox="16 4 32 53" width="10" height="17" aria-hidden="true"><path fill="currentColor" d="M17 4H47A1 1 0 0 1 48 5V56A1 1 0 0 1 46.118 56.471L40 45L32.747 53.159A1 1 0 0 1 31.253 53.159L24 45L17.882 56.471A1 1 0 0 1 16 56V5A1 1 0 0 1 17 4Z"/></svg></span><span class="tx"><b>Home library</b><small>412 books</small></span><svg class="ud" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg></a>
+    <nav class="nav" aria-label="Places">
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="11" rx=".8"/><rect x="7.5" y="2.5" width="3" height="11" rx=".8"/><path d="M11.6 3.2l2.6.8-2.6 9.5-2.6-.8z"/></svg>Library<span class="ct">412</span></a>
+      <a class="ni" href="Notebook.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z"/><path d="M6 7h4.5M6 9.5h4.5M6 12h2.5"/></svg>Notebook<span class="ct">214</span></a>
+      <a class="ni" href="Library.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V3.5M11.5 11V6"/></svg>Stats</a>
+      <a class="ni on" href="HealthDuplicatesMany.dc.html" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8.5h3l1.6-4 3.2 8 1.6-4h3.6"/></svg>Clean up<span class="ct">15</span></a>
+      <a class="ni" href="Sync.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11"/><path d="M3.3 2.5v2.8h2.8M12.7 13.5v-2.8H9.9"/></svg>Sync</a>
+    </nav>
+    <div class="dev" style="background: transparent; border-style: dashed;">
+      <div class="dev-h"><svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true"><rect x="1" y="1" width="20" height="28" rx="3.5" style="fill: none; stroke: var(--ctrl-line); stroke-width: 1.5; stroke-dasharray: 3 3;"/></svg><div><b style="color: var(--ink-2); font-weight: 500;">No device</b><small>Last: Kobo Clara 2E, 2 h ago</small></div></div>
+    </div>
+    <a class="ni" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2"/><path d="M6.6 3.4L7 1.5h2l.4 1.9 1.9 1.1 1.8-.7 1 1.8-1.4 1.3v2.2l1.4 1.3-1 1.8-1.8-.7-1.9 1.1-.4 1.9H7l-.4-1.9-1.9-1.1-1.8.7-1-1.8 1.4-1.3V6.9L1.9 5.6l1-1.8 1.8.7z"/></svg>Settings<span class="ct">⌘,</span></a>
+  </aside>
+  <div class="main" aria-hidden="true">
+    <div class="tb line">
+      <h1 class="h1">Clean up</h1>
+      <div class="seg" role="tablist" style="margin-left: 8px;"><a class="on" aria-selected="true" href="HealthDuplicatesMany.dc.html" role="tab">Duplicates <span class="n">1</span></a><a href="HealthChecks.dc.html" role="tab">Checks <span class="n">14</span></a></div>
+      <span class="grow"></span>
+    </div>
+    <div class="hb"><div class="well" style="height: 300px;"></div><div class="well" style="height: 300px;"></div></div>
+  </div>
+  <div class="scrim">
+    <div class="sheet" style="width: 720px;" role="dialog" aria-modal="true" aria-label="Combine 4 copies">
+      <div class="sh-h"><div class="tx"><span class="sh-t">Combine 4 copies</span><span class="sm muted">Middlemarch · Same edition. Choose the book to keep. It gets the files and the reading data of the other 3 books, and the other books are removed.</span></div></div>
+      <div class="sh-b">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <label class="keep on"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0; flex: 1; display: flex; flex-direction: column;"><span style="display: flex; align-items: center; gap: 8px;"><span class="rd on"></span><b style="font-weight: 600;">Keep this book</b></span><span class="bt" style="margin-top: 6px;">Middlemarch</span><span class="sm muted">George Eliot</span><dl class="facts"><dt>Formats</dt><dd>EPUB</dd><dt>Added</dt><dd>3 Oct 2026</dd><dt>Highlights</dt><dd>14</dd></dl></span></label>
+          <label class="keep"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0; flex: 1; display: flex; flex-direction: column;"><span style="display: flex; align-items: center; gap: 8px;"><span class="rd"></span><b style="font-weight: 600;">Keep this book</b></span><span class="bt" style="margin-top: 6px;">Middlemarch</span><span class="sm muted">Eliot, George</span><dl class="facts"><dt>Formats</dt><dd>EPUB, MOBI</dd><dt>Added</dt><dd>12 Mar 2019</dd><dt>Highlights</dt><dd>3</dd></dl></span></label>
+          <label class="keep"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0; flex: 1; display: flex; flex-direction: column;"><span style="display: flex; align-items: center; gap: 8px;"><span class="rd"></span><b style="font-weight: 600;">Keep this book</b></span><span class="bt" style="margin-top: 6px;">Middlemarch</span><span class="sm muted">George Eliot</span><dl class="facts"><dt>Formats</dt><dd>PDF</dd><dt>Added</dt><dd>2 Feb 2021</dd><dt>Highlights</dt><dd>0</dd></dl></span></label>
+          <label class="keep"><span class="cover"><img src="/_blob/9b44e71b3afd349252d784403214dea6" alt=""></span><span style="min-width: 0; flex: 1; display: flex; flex-direction: column;"><span style="display: flex; align-items: center; gap: 8px;"><span class="rd"></span><b style="font-weight: 600;">Keep this book</b></span><span class="bt" style="margin-top: 6px;">Middlemarch</span><span class="sm muted">George Eliot</span><dl class="facts"><dt>Formats</dt><dd>EPUB</dd><dt>Added</dt><dd>20 Aug 2026</dd><dt>Highlights</dt><dd>0</dd></dl></span></label>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span class="h3">Files</span>
+          <div class="pick">
+            <div class="sm" style="padding: 8px 0 2px;"><b style="font-weight: 600;">EPUB</b> <span class="muted">· both books have one. Choose the file to keep.</span></div>
+            <span class="opt"><span class="rd on"></span><span class="tx"><span>From the kept book</span><span class="sm muted">1.8 MB · added 3 Oct 2026</span></span></span>
+            <span class="opt"><span class="rd"></span><span class="tx"><span>From “Middlemarch”</span><span class="sm muted">1.6 MB · added 12 Mar 2019</span></span></span>
+            <span class="opt"><span class="rd"></span><span class="tx"><span>From “Middlemarch”</span><span class="sm muted">1.6 MB · added 20 Aug 2026</span></span></span>
+            <div class="sm" style="padding: 8px 0 8px; border-top: 1px solid var(--line);"><b style="font-weight: 600;">MOBI</b> <span class="muted">· comes from another book</span></div>
+            <div class="sm" style="padding: 8px 0 8px; border-top: 1px solid var(--line);"><b style="font-weight: 600;">PDF</b> <span class="muted">· comes from another book</span></div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span class="h3">The kept book gets</span>
+          <dl class="facts" style="grid-template-columns: 110px minmax(0, 1fr); margin: 0; font-size: 13px; line-height: 20px;">
+            <dt>Shelves</dt><dd>Victorian</dd>
+            <dt>Reads</dt><dd>1 read</dd>
+            <dt>Highlights</dt><dd>3 highlights and notes</dd>
+            <dt>Identifiers</dt><dd>Goodreads</dd>
+          </dl>
+          <span class="sm muted">The status, the progress, the rating, and the review of the kept book stay.</span>
+        </div>
+      </div>
+      <div class="sh-f">
+        <span class="sm muted">The files of the removed book leave the disk when you click Free space in Settings › Libraries.</span>
+        <span class="grow"></span>
+        <a class="btn" href="HealthDuplicatesMany.dc.html">Cancel</a>
+        <a class="btn btn-primary" href="HealthDuplicatesMany.dc.html">Combine</a>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1110}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

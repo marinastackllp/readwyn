@@ -1056,3 +1056,88 @@ fn a_double_click_on_save_of_a_fix_saves_once() {
         assert!(v.state.health.sheet.is_none());
     });
 }
+
+fn assert_under(vcx: &mut gpui::VisualTestContext, above: &'static str, under: &'static str) {
+    let (above, under) = (bounds(vcx, above), bounds(vcx, under));
+    assert!(above.bottom() < under.top(), "{above:?} {under:?}");
+    assert!(
+        f((above.left() - under.left()).abs()) < 1.,
+        "{above:?} {under:?}"
+    );
+    assert!(
+        f((above.size.width - under.size.width).abs()) < 1.,
+        "{above:?} {under:?}"
+    );
+}
+
+/// `HealthDuplicatesMany.dc.html` and `HealthMergeMany.dc.html`: in a group of many copies,
+/// each copy keeps the room for its cover, the labels of its facts, and a date beside them.
+/// The copies of the last row stand under the copies of the row above.
+#[test]
+fn each_copy_of_a_large_group_has_room_for_its_facts() {
+    const FACTS: [&str; 6] = [
+        "health-facts 0 0",
+        "health-facts 0 1",
+        "health-facts 0 2",
+        "health-facts 0 3",
+        "health-facts 0 4",
+        "health-facts 0 5",
+    ];
+    const KEEPS: [&str; 6] = [
+        "merge-keep 0",
+        "merge-keep 1",
+        "merge-keep 2",
+        "merge-keep 3",
+        "merge-keep 4",
+        "merge-keep 5",
+    ];
+    // The labels of 78 px, the gap of 8 px, and "12 Mar 2019".
+    let facts_least = 78. + 8. + 70.;
+    for copies in [3, 4, 5, 6] {
+        let mut cx = TestAppContext::single();
+        let mut fake = panel();
+        let health = fake.health.as_mut().unwrap();
+        let book = health.duplicates[0].books[0].clone();
+        health.duplicates[0].books = (0..copies)
+            .map(|n| {
+                let mut book = book.clone();
+                book.row.id = BookId(n + 1);
+                book
+            })
+            .collect();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+        let group = bounds(vcx, "health-group 0");
+        for name in &FACTS[..copies as usize] {
+            let facts = bounds(vcx, name);
+            assert!(
+                f(facts.size.width) >= facts_least,
+                "{copies} copies, {name}: {facts:?}"
+            );
+            assert!(
+                facts.right() <= group.right() && facts.bottom() <= group.bottom(),
+                "{copies} copies, {name}: {facts:?} in {group:?}"
+            );
+        }
+        for (above, under) in FACTS.iter().zip(&FACTS[3..copies as usize]) {
+            assert_under(vcx, above, under);
+        }
+        update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+        let sheet = bounds(vcx, "health-sheet-sheet");
+        for (above, under) in KEEPS.iter().zip(&KEEPS[2..copies as usize]) {
+            assert_under(vcx, above, under);
+        }
+        for name in &KEEPS[..copies as usize] {
+            let card = bounds(vcx, name);
+            // The padding of 14 px at both sides, the cover, and its gap.
+            assert!(
+                f(card.size.width) >= 28. + 60. + 14. + facts_least,
+                "{copies} copies, {name}: {card:?}"
+            );
+            assert!(
+                card.left() >= sheet.left() && card.right() <= sheet.right(),
+                "{copies} copies, {name}: {card:?} in {sheet:?}"
+            );
+        }
+    }
+}
