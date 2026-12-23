@@ -54,6 +54,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_channel::{Receiver, Sender};
 use ksni::blocking::TrayMethods;
+use ryn_api::child::executable;
 
 use super::waiters::{Mailbox, Waiters};
 use super::*;
@@ -69,13 +70,6 @@ const ICON_NAME: &str = "readwyn-symbolic";
 
 /// The desktop entry and the icon of the app, which the package installs.
 const APP_ID: &str = "com.readwyn.Readwyn";
-
-/// The path of an executable as `/proc/PID/exe` gives it: without the mark of a file
-/// that a new build replaced.
-fn executable(path: &Path) -> PathBuf {
-    let text = path.to_string_lossy();
-    PathBuf::from(text.strip_suffix(" (deleted)").unwrap_or(&text))
-}
 
 /// The processes of the app with a window: the processes of this user, other than `me`,
 /// whose executable is `exe`. A process with `--server`, `--cli`, or `--cli-host` has no

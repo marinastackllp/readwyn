@@ -367,6 +367,7 @@ fn app_url(url: &str) -> bool {
 /// The command that starts the app: `open -a` of the bundle on macOS, so that the system
 /// starts the one app; the program itself elsewhere.
 fn app_command(program: &Path) -> std::process::Command {
+    let program = ryn_api::child::executable(program);
     let bundle = program
         .ancestors()
         .find(|folder| folder.extension().is_some_and(|e| e == "app"));
@@ -376,7 +377,7 @@ fn app_command(program: &Path) -> std::process::Command {
             command.arg("-a").arg(bundle);
             command
         }
-        _ => std::process::Command::new(program),
+        _ => std::process::Command::new(&program),
     }
 }
 

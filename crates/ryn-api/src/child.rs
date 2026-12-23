@@ -11,6 +11,7 @@
 
 use std::fmt;
 use std::io::{self, Read, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
@@ -59,6 +60,14 @@ impl std::error::Error for ChildError {
             ChildError::TimedOut(_) => None,
         }
     }
+}
+
+/// The path of a program from `current_exe` or `/proc/PID/exe`, to start it again: without the
+/// mark " (deleted)" that Linux adds after a new package replaced the file.
+pub fn executable(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_suffix(" (deleted)"))
+        .map_or_else(|| path.to_owned(), PathBuf::from)
 }
 
 /// Runs `command` with `input` on its standard input (none if `None`), and returns its

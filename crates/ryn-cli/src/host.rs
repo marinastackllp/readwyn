@@ -94,6 +94,7 @@ impl Holder {
 /// name up on the `PATH`: another program there could take the place of Readwyn.
 pub(crate) fn program() -> ApiResult<PathBuf> {
     std::env::current_exe()
+        .map(|exe| ryn_api::child::executable(&exe))
         .map_err(|e| ApiError::other(format!("cannot find the program of readwyn-cli: {e}")))
 }
 
