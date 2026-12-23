@@ -1,12 +1,3 @@
-//! My Words: the terms that the user saved from a lookup.
-//!
-//! My Words belongs to the app, not to one library. It has its own log, in
-//! `<app support>/My Words`, and its own cache, of the same design as those of a library. A
-//! term points to its book with the library ID and the book ID. The key of a term ignores
-//! case (`ryn_api::word_key`): a term is saved once, and the save with the earlier date
-//! keeps its term, book, and date. The app stores no definitions; it looks each term up
-//! again when it shows.
-
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};
 
@@ -22,11 +13,8 @@ use ryn_host::store::{lock_slot, store_error};
 
 use crate::{WordsHost, config};
 
-/// The names of the available dictionaries in their order, and the key of a term.
 type EntryKey = (String, String);
 
-/// The entries of saved terms, by the available dictionaries in their order and the key
-/// of the term, so the Words view looks each term up once.
 #[derive(Default)]
 pub(crate) struct KnownEntries(Mutex<HashMap<EntryKey, Option<Entry>>>);
 
@@ -36,15 +24,12 @@ struct BookInfo {
 }
 
 impl dyn WordsHost + '_ {
-    /// Runs `f` with the store of My Words. The store opens at its first use. An error gives
-    /// the message of its fault (`words_error`).
     pub fn with_words<T>(&self, f: impl FnOnce(&mut Store) -> ApiResult<T>) -> ApiResult<T> {
         let mut slot = lock_slot(&self.words_fields().words)?;
-        // While another process holds the libraries, My Words stays closed here.
         self.refuse_if_released()?;
         if slot.is_none() {
-            // The open makes the folder of My Words, but never the app folder above it: a
-            // missing app folder went away, and a new one would split the data.
+            // The open makes missing folders: a new app folder in place of one that went away would
+            // split the data.
             if !self.paths().app_support.is_dir() {
                 return Err(Fault::FolderGone.error());
             }
@@ -64,18 +49,10 @@ impl dyn WordsHost + '_ {
         f(store).map_err(|e| self.words_error(e))
     }
 
-    /// The error of a step of My Words, with the fault that a probe of the folder of My
-    /// Words, of its cache folder, then of the files of its cache finds if the words of
-    /// `error` do not tell it (`fault_probe`): SQLite gives "disk I/O error" for a full disk
-    /// and a missing permission alike, and "unable to open database file" for a cache file
-    /// that another program holds (Windows).
     fn words_error(&self, error: ApiError) -> ApiError {
         let folder = self.paths().words_folder();
         let cache = self.paths().words_cache();
         let cache_folder = cache.parent().unwrap_or(folder.as_path());
-        // The open of the store makes the cache folder of My Words: a cache folder that is not
-        // there yet (My Words never opened) is no folder that is gone. The probe then takes the
-        // cache root: a cache root that is gone is a fault.
         let cache_folder = if cache_folder.is_dir() {
             cache_folder
         } else {
@@ -86,15 +63,11 @@ impl dyn WordsHost + '_ {
         crate::fault_probe::refine_with_files(error, &[folder.as_path(), cache_folder], &files)
     }
 
-    /// The dictionaries of this Mac in the order of the user.
     pub(crate) fn ordered_dictionaries(&self) -> ryn_dict::Dictionaries {
         let order = config::Settings::load(self.paths()).dictionary_order;
         self.dictionaries().in_order(&order)
     }
 
-    /// Looks up the text at `position`: in `source` if the user picked it (for this
-    /// lookup only), else in the first dictionary in the order that has an entry. Each
-    /// reading says if My Words has its term.
     pub fn look_up_text(
         &self,
         paragraph: &str,
@@ -111,8 +84,7 @@ impl dyn WordsHost + '_ {
         Ok(Some(lookup))
     }
 
-    /// Looks up the text at `position` in the dictionaries of this Mac. It does not say
-    /// which readings My Words has: the libraries can be on another Mac.
+    /// Does not say which readings My Words has: the libraries can be on another Mac.
     pub fn look_up_plain(
         &self,
         paragraph: &str,
@@ -126,7 +98,6 @@ impl dyn WordsHost + '_ {
         })
     }
 
-    /// For each of `terms`, true if My Words has it in any case.
     pub fn words_saved(&self, terms: &[String]) -> ApiResult<Vec<bool>> {
         self.with_words(|store| {
             terms
@@ -142,8 +113,6 @@ impl dyn WordsHost + '_ {
         })
     }
 
-    /// The Words view `words` of another Mac's server, grouped again with the
-    /// dictionaries of this Mac: the headwords and the entries are this Mac's.
     pub fn regroup_words(&self, words: MyWords) -> MyWords {
         let dictionaries = self.ordered_dictionaries();
         let mut terms: Vec<SavedWord> = words.groups.into_iter().flat_map(|g| g.terms).collect();
@@ -179,19 +148,13 @@ impl dyn WordsHost + '_ {
         }
     }
 
-    /// Saves a term with its book. A term that My Words has in any case stays as it is.
-    ///
-    /// A save that another Mac queued while the server could not be reached can name a
-    /// book that is gone since. The term then goes to the book that a merge kept, or, if
-    /// the book or its library was deleted, it stays without a book, as the terms of a
-    /// deleted book do.
     pub fn save_term(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
         let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
         if term.is_empty() {
             return Err(ApiError::invalid(text!("core-word-none")));
         }
-        // A fault of the computer stops the save with its message; only a book or a
-        // library that is gone keeps the term without a book.
+        // A save that another Mac queued can name a book that is gone since: the term stays,
+        // without a book.
         let book = match self.with_store(library, |store| ryn_host::store::live_book(store, book)) {
             Ok(live) => live,
             Err(error) if error.kind == ErrorKind::NotFound => book,
@@ -214,7 +177,6 @@ impl dyn WordsHost + '_ {
         })
     }
 
-    /// Removes terms in any case. A term that My Words does not have writes nothing.
     pub fn remove_terms(&self, terms: &[String]) -> ApiResult<()> {
         self.with_words(|store| {
             let mut events = Vec::new();
@@ -227,12 +189,10 @@ impl dyn WordsHost + '_ {
         })
     }
 
-    /// Every term of My Words, newest first.
     pub fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
         self.with_words(|store| store.cache().words().map_err(store_error))
     }
 
-    /// The entry of a saved term, from the dictionary that the lookup uses.
     fn term_entry(&self, term: &str, dictionaries: &ryn_dict::Dictionaries) -> Option<Entry> {
         let key = (dictionaries.names().join("\n"), word_key(term));
         if let Some(found) = self.words_fields().known_entries.0.lock().get(&key) {
@@ -247,8 +207,6 @@ impl dyn WordsHost + '_ {
         entry
     }
 
-    /// The title and the cover of each book of `words` that still exists. A book that was
-    /// removed, or whose library was deleted, is missing.
     fn word_books(&self, words: &[StoredWord]) -> HashMap<WordBook, BookInfo> {
         let mut wanted: BTreeMap<LibraryId, Vec<BookId>> = BTreeMap::new();
         for word in words {
@@ -301,8 +259,6 @@ impl dyn WordsHost + '_ {
         found
     }
 
-    /// The Words view: the terms grouped by headword, newest first, or the terms of one
-    /// book.
     pub fn words_view(&self, only: Option<&WordBook>) -> ApiResult<MyWords> {
         let words = self.stored_words()?;
         let books = self.word_books(&words);
@@ -332,7 +288,6 @@ impl dyn WordsHost + '_ {
                 saved_at: word.saved_at,
             };
             let entry = self.term_entry(&word.term, &dictionaries);
-            // A term without an entry is a group of its own.
             let key = match &entry {
                 // Not UI text: the key of a group of My Words.
                 Some(entry) => format!("entry:{}", word_key(&entry.headword)),
@@ -380,7 +335,6 @@ impl dyn WordsHost + '_ {
     }
 }
 
-/// The probe of an error of My Words before its first open.
 #[cfg(test)]
 #[path = "words_error_probe_tests.rs"]
 mod error_probe_tests;

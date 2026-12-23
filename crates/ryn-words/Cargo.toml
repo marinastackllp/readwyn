@@ -8,22 +8,15 @@ license.workspace = true
 [dependencies]
 log.workspace = true
 ryn-api.workspace = true
-# The thumbnails of the books of My Words (`add_thumbnails`).
 ryn-covers.workspace = true
-# The dictionaries, their order, and their offline data.
 ryn-dict.workspace = true
-# The folders and the settings of the app, the store of a library, and the downloads.
 ryn-host.workspace = true
-# The download of the file of a dictionary.
 ryn-http.workspace = true
-# The store of My Words.
 ryn-store.workspace = true
 ryn-text.workspace = true
-# The lock of the downloads and of the entries of the saved terms.
 parking_lot.workspace = true
 
 [dev-dependencies]
-# `TestHost` and `forward_host!` of the tests.
 ryn-host = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 
