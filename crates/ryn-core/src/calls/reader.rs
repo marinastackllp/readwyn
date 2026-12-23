@@ -34,7 +34,11 @@ impl ReaderCalls for Core {
     }
 
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        self.open_reader_for(&reading_time::SessionOwner::ThisMac, library, book)
+        self.open_reader_for(&reading_time::SessionOwner::ThisMac, library, book, false)
+    }
+
+    fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_reader_for(&reading_time::SessionOwner::ThisMac, library, book, true)
     }
 
     fn reader_chapter(
@@ -47,7 +51,15 @@ impl ReaderCalls for Core {
     }
 
     fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::ComicBook> {
-        self.open_comic_for(&reading_time::SessionOwner::ThisMac, library, book)
+        self.open_comic_for(&reading_time::SessionOwner::ThisMac, library, book, false)
+    }
+
+    fn open_comic_privately(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        self.open_comic_for(&reading_time::SessionOwner::ThisMac, library, book, true)
     }
 
     fn comic_page(&self, library: &LibraryId, book: BookId, index: u32) -> ApiResult<PathBuf> {

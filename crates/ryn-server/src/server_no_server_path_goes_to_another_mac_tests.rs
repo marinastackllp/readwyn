@@ -135,6 +135,7 @@ fn book_calls(library: &LibraryId, book: BookId) -> Vec<Call> {
         Call::OpenReader {
             library: library.clone(),
             book,
+            private: false,
         },
         Call::LibraryHealth {
             library: library.clone(),

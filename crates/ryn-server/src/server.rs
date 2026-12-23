@@ -927,6 +927,8 @@ impl Server {
         let app_support = core.paths().app_support.clone();
         // This process holds the libraries from now on: its core opens them again.
         core.hold_libraries();
+        // A book that stayed open in a reader reads on here (`docs/reading/time.md`).
+        core.continue_handed_sessions();
         // Not UI text: the name of a folder.
         let uploads = core.paths().cache_root.join("Server").join("uploads");
         // The uploads of the paired Macs go: a Mac sends a folder again. An import that the

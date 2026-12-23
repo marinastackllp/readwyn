@@ -48,25 +48,30 @@ impl Core {
 
     // The time read (`ryn_reading::reading_time`).
 
-    /// Opens the reader of `book` for `owner`, and starts the clock of its session.
+    /// Opens the reader of `book` for `owner`, and starts the clock of its session. The
+    /// session of a private reading leaves no trace on the disk.
     pub fn open_reader_for(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
+        private: bool,
     ) -> ApiResult<ReaderBook> {
-        self.as_reading().open_reader_for(owner, library, book)
+        self.as_reading()
+            .open_reader_for(owner, library, book, private)
     }
 
     /// Opens the page reader of the comic `book` for `owner`, and starts the clock of its
-    /// session.
+    /// session, as [`Core::open_reader_for`].
     pub fn open_comic_for(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
+        private: bool,
     ) -> ApiResult<ComicBook> {
-        self.as_reading().open_comic_for(owner, library, book)
+        self.as_reading()
+            .open_comic_for(owner, library, book, private)
     }
 
     /// Closes the reader of `book` for `owner`, and writes the time of its session.
@@ -82,6 +87,12 @@ impl Core {
     /// Ends every session of `owner` if `gone` is still true, and writes their time.
     pub fn end_sessions_of(&self, owner: &SessionOwner, gone: &dyn Fn() -> bool) {
         self.as_reading().end_sessions_of(owner, gone)
+    }
+
+    /// Takes the open reading sessions that the process before handed over with the
+    /// libraries.
+    pub fn continue_handed_sessions(&self) {
+        self.as_reading().continue_handed_sessions()
     }
 
     /// Stores the position of `book` that the reader of `owner` shows.
@@ -146,6 +157,10 @@ mod reading_time_speed_and_open_books_tests;
 #[cfg(test)]
 #[path = "reading_time_unsaved_tests.rs"]
 mod reading_time_unsaved_tests;
+
+#[cfg(test)]
+#[path = "reading_time_hand_over_tests.rs"]
+mod reading_time_hand_over_tests;
 
 #[cfg(test)]
 #[path = "reading_time_page_turn_holds_no_session_lock_tests.rs"]

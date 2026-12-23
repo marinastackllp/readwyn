@@ -151,6 +151,12 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    /// The reading sessions that were open when a process gave up the libraries, for the
+    /// process that takes them next (`docs/storage.md`, "Readwyn server").
+    pub fn sessions_to_continue_file(&self) -> PathBuf {
+        self.app_support.join("sessions-to-continue.json")
+    }
+
     pub fn settings_file(&self) -> PathBuf {
         self.app_support.join("settings.json")
     }

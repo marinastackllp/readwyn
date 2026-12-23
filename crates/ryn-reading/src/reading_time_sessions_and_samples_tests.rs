@@ -49,6 +49,7 @@ fn away_at(at: i64) -> Sessions {
         Away {
             place: (2, 40),
             stored: true,
+            private: false,
             comic: false,
             at: Timestamp(at),
         },
@@ -149,6 +150,7 @@ fn mut_a_session_that_goes_away_drops_the_away_sessions_older_than_a_day() {
     let away = |at: i64| Away {
         place: (0, 0),
         stored: false,
+        private: false,
         comic: false,
         at: Timestamp(at),
     };

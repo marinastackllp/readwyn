@@ -64,6 +64,13 @@ struct OpenCopy {
     annotations: Vec<Annotation>,
 }
 
+/// How a book opened on the server: it opens there again in the same way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenReading {
+    pub comic: bool,
+    pub private: bool,
+}
+
 pub struct Offline {
     root: PathBuf,
     server: Mutex<Option<PathBuf>>,
@@ -79,8 +86,8 @@ pub struct Offline {
     /// The books whose reading on the server a queued [`Queued::Close`] ends, until
     /// they open on the server again.
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
-    /// The books whose reader shows them from the server now: true for a comic.
-    reading: Mutex<HashMap<(LibraryId, BookId), bool>>,
+    /// The books whose reader shows them from the server now.
+    reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     /// The books whose reading a flush ended on the server while their reader stayed
     /// open: the reading starts there again when nothing waits.
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
@@ -889,13 +896,13 @@ impl Offline {
         })
     }
 
-    /// The book opened on the server (`comic` for a comic): a later reading without the
-    /// server ends this reading first.
-    pub fn opened_on_server(&self, library: &LibraryId, book: BookId, comic: bool) {
+    /// The book opened on the server: a later reading without the server ends this reading
+    /// first.
+    pub fn opened_on_server(&self, library: &LibraryId, book: BookId, reading: OpenReading) {
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
         self.reopen.lock().remove(&key);
-        self.reading.lock().insert(key, comic);
+        self.reading.lock().insert(key, reading);
     }
 
     /// True if a reading waits to open on the server again after a flush.
@@ -1103,7 +1110,11 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
-        let comic = self.reading.lock().get(&(library.clone(), book)) == Some(&true);
+        let comic = self
+            .reading
+            .lock()
+            .get(&(library.clone(), book))
+            .is_some_and(|reading| reading.comic);
         let bookmark = if comic {
             Bookmark {
                 id: uuid::Uuid::new_v4().hyphenated().to_string(),
@@ -1270,15 +1281,16 @@ impl Offline {
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
-            let comic = self.reading.lock().get(&key).copied();
-            let Some(comic) = comic else {
+            let reading = self.reading.lock().get(&key).copied();
+            let Some(OpenReading { comic, private }) = reading else {
                 self.reopen.lock().remove(&key);
                 continue;
             };
-            let opened = if comic {
-                backend.open_comic(&library, book).map(|_| ())
-            } else {
-                backend.open_reader(&library, book).map(|_| ())
+            let opened = match (comic, private) {
+                (true, false) => backend.open_comic(&library, book).map(|_| ()),
+                (true, true) => backend.open_comic_privately(&library, book).map(|_| ()),
+                (false, false) => backend.open_reader(&library, book).map(|_| ()),
+                (false, true) => backend.open_reader_privately(&library, book).map(|_| ()),
             };
             match opened {
                 Ok(()) => {

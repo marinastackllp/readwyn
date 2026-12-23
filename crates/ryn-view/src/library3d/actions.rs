@@ -68,10 +68,12 @@ pub fn prepare_reader(
     backend: &dyn Backend,
     request: &PrepareRequest,
 ) -> ApiResult<(ReaderBook, ReaderSettings)> {
-    Ok((
-        backend.open_reader(&request.library, request.book)?,
-        backend.reader_settings()?,
-    ))
+    let book = if request.private {
+        backend.open_reader_privately(&request.library, request.book)?
+    } else {
+        backend.open_reader(&request.library, request.book)?
+    };
+    Ok((book, backend.reader_settings()?))
 }
 
 /// The materials of this computer for the scene of `tier` (`docs/library/3d.md`, "Assets").

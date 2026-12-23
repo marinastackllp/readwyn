@@ -44,7 +44,7 @@ impl LibraryWindow {
         self.call(
             Some(text!("reader-opening")),
             cx,
-            move |backend| ryn_view::reader::open::open_reader_with(backend, &target),
+            move |backend| ryn_view::reader::open::open_reader_with(backend, &target, private),
             move |view, (opened, settings), cx| {
                 let backend = view.backend.clone();
                 let private = view.state.apply_prepared_reader(private);

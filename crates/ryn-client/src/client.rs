@@ -48,7 +48,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, Queued};
+use crate::offline::{Offline, OpenReading, Queued};
 use crate::wired::Wired;
 
 /// Starts and stops the background server: a login item of the app.
@@ -2165,6 +2165,93 @@ impl SyncCalls for Client {
     }
 }
 
+impl Client {
+    /// Opens a book on the server that the app shows, else from its copy, for `open_reader`
+    /// and `open_reader_privately`.
+    fn open_reader_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        private: bool,
+    ) -> ApiResult<ReaderBook> {
+        // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
+        const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
+        // The page turns of an earlier offline reading go before a new reading session
+        // starts. If they cannot go, the book opens from its copy.
+        let _ = self.queue_sent();
+        let remote = self.remote_wired().is_some();
+        let result = self.lib(|b| {
+            if private {
+                b.open_reader_privately(library, book)
+            } else {
+                b.open_reader(library, book)
+            }
+        });
+        // The copy of the book serves only a book of another Mac ([`goes_to_queue`]): on this
+        // Mac the user reads the fault of the call.
+        let from_copy = goes_to_queue(remote, &result);
+        match result {
+            Ok(reader) => {
+                let reading = OpenReading {
+                    comic: false,
+                    private,
+                };
+                self.offline.opened_on_server(library, book, reading);
+                // A copy of the open book, so the reading goes on if the other Mac
+                // cannot be reached.
+                if let Some(wired) = self.remote_wired() {
+                    let offline = self.offline.clone();
+                    let library = library.clone();
+                    let position = reader.position.clone();
+                    // The copy is optional: if its thread does not start, the book is
+                    // open without a copy.
+                    let _ = std::thread::Builder::new()
+                        .name(OFFLINE_COPY_THREAD.into())
+                        .spawn(move || {
+                            if let (Ok(detail), Ok(file)) =
+                                (wired.book(&library, book), wired.book_file(&library, book))
+                                && offline.keep_book(&library, &detail, &file, true).is_ok()
+                                && let Some(position) = position
+                            {
+                                // The copy opens where the reading stopped on the server.
+                                offline.remember_server_position(&library, book, &position);
+                            }
+                        });
+                }
+                Ok(reader)
+            }
+            Err(_) if from_copy => self.offline.open_reader(library, book),
+            other => other,
+        }
+    }
+
+    /// Opens a comic on the server that the app shows, for `open_comic` and
+    /// `open_comic_privately`.
+    fn open_comic_as(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        private: bool,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        // A comic reads from the server only: the offline copy of a book is an EPUB.
+        // The page turns that wait go before a new reading session starts.
+        let _ = self.queue_sent();
+        let comic = self.lib(|b| {
+            if private {
+                b.open_comic_privately(library, book)
+            } else {
+                b.open_comic(library, book)
+            }
+        })?;
+        let reading = OpenReading {
+            comic: true,
+            private,
+        };
+        self.offline.opened_on_server(library, book, reading);
+        Ok(comic)
+    }
+}
+
 impl ReaderCalls for Client {
     ryn_api::area_calls!(ReaderCalls, client_calls);
 
@@ -2207,45 +2294,11 @@ impl ReaderCalls for Client {
     }
 
     fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
-        // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
-        const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
-        // The page turns of an earlier offline reading go before a new reading session
-        // starts. If they cannot go, the book opens from its copy.
-        let _ = self.queue_sent();
-        let remote = self.remote_wired().is_some();
-        let result = self.lib(|b| b.open_reader(library, book));
-        // The copy of the book serves only a book of another Mac ([`goes_to_queue`]): on this
-        // Mac the user reads the fault of the call.
-        let from_copy = goes_to_queue(remote, &result);
-        match result {
-            Ok(reader) => {
-                self.offline.opened_on_server(library, book, false);
-                // A copy of the open book, so the reading goes on if the other Mac
-                // cannot be reached.
-                if let Some(wired) = self.remote_wired() {
-                    let offline = self.offline.clone();
-                    let library = library.clone();
-                    let position = reader.position.clone();
-                    // The copy is optional: if its thread does not start, the book is
-                    // open without a copy.
-                    let _ = std::thread::Builder::new()
-                        .name(OFFLINE_COPY_THREAD.into())
-                        .spawn(move || {
-                            if let (Ok(detail), Ok(file)) =
-                                (wired.book(&library, book), wired.book_file(&library, book))
-                                && offline.keep_book(&library, &detail, &file, true).is_ok()
-                                && let Some(position) = position
-                            {
-                                // The copy opens where the reading stopped on the server.
-                                offline.remember_server_position(&library, book, &position);
-                            }
-                        });
-                }
-                Ok(reader)
-            }
-            Err(_) if from_copy => self.offline.open_reader(library, book),
-            other => other,
-        }
+        self.open_reader_as(library, book, false)
+    }
+
+    fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.open_reader_as(library, book, true)
     }
 
     fn reader_chapter(
@@ -2268,12 +2321,15 @@ impl ReaderCalls for Client {
     }
 
     fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::ComicBook> {
-        // A comic reads from the server only: the offline copy of a book is an EPUB.
-        // The page turns that wait go before a new reading session starts.
-        let _ = self.queue_sent();
-        let comic = self.lib(|b| b.open_comic(library, book))?;
-        self.offline.opened_on_server(library, book, true);
-        Ok(comic)
+        self.open_comic_as(library, book, false)
+    }
+
+    fn open_comic_privately(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ryn_api::ComicBook> {
+        self.open_comic_as(library, book, true)
     }
 
     fn comic_page(&self, library: &LibraryId, book: BookId, index: u32) -> ApiResult<PathBuf> {

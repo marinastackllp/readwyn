@@ -766,6 +766,14 @@ ReaderCalls {
     special {
         /// Opens the EPUB of a book for the reader.
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
+        /// the disk of the server, also if the process that holds the libraries changes while
+        /// the book is open (`docs/reading/time.md`).
+        fn open_reader_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ReaderBook> = PartialBackend::open_reader(self, library, book);
         /// The render tree of chapter `index` (spine order), with its highlights in place.
         fn reader_chapter(
             &self,
@@ -781,6 +789,13 @@ ReaderCalls {
         fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> =
             // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
             Err(ApiError::invalid("the book is not a comic"));
+        /// As [`ReaderCalls::open_comic`], for private reading
+        /// ([`ReaderCalls::open_reader_privately`]).
+        fn open_comic_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ComicBook> = PartialBackend::open_comic(self, library, book);
         /// The image file of page `index` (reading order) of a comic, extracted from the archive.
         /// The UI only draws it. A page that does not extract is an error: the reader shows a
         /// placeholder with its file name.

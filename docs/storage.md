@@ -405,6 +405,7 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
   server.lock                      # flock: the process that holds the libraries
   jobs-to-continue.json            # the jobs that a process stopped when it gave up the libraries (the app or the background server), for the process
                                    # that takes them next: kind, library, ID, progress, and what each needs to start again
+  sessions-to-continue.json        # the reading sessions that were open at such a moment, for the same process: reader, library, book, place, time
   server.sock                      # the Unix socket of the server, mode 0600
   Queue marks/<name>               # the marks of the last queued changes that the server applied for one Mac, one on each line:
                                    # <name> is 32 hex of the SHA-256 of the Mac ID, or this-mac
@@ -438,6 +439,7 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
 - `Offline/`, `Remote/`, `Server/uploads/`, and `Device copies/` can be deleted when the app does not run. The changes in `queue.jsonl` are then lost.
 - `jobs-to-continue.json` exists only between a switch of Readwyn server and the start of the process that takes the libraries: that process reads it, removes it, and starts each job again where it stopped (`docs/engine/server.md`, "Which process holds the libraries"). The process that takes the libraries (`Core::hold_libraries`) does not undo an import that waits in the file, also if the process of the hand-over ended.
   - The doc comment of `Core::continue_handed_jobs` gives the rules of a file that does not read, does not parse, does not go, or is lost.
+- `sessions-to-continue.json` exists between the same two moments. The doc comments of `hand_over_sessions` and `continue_handed_sessions` (`crates/ryn-reading/src/reading_time.rs`) give its rules. If it is lost, a book that stays open records no time until it opens again.
 - `Queue marks/` holds one small file for each Mac that sent a queued change: the marks of the last 512 queued changes that the server applied, one on each line (`docs/engine/server.md`, "When the server cannot be reached"). The server appends a mark after each queued change that it applied, without a sync, and writes the file again with the last 512 marks when it holds 1,024. A last line without a line end (an append that a stop cut) reads as a mark, and the next mark writes the file again. If it is lost, a queued change whose answer was lost too goes again and applies again.
 - `MTP devices/` holds the mirror of each e-reader that connects over MTP (`docs/devices/kindle.md`, "Kindles that connect over MTP"). The module doc of `crates/ryn-mtp/src/mirror.rs` gives the name of a mirror, its manifest, and its refresh; `Core::use_usb_for_mtp` gives the one process that writes it. The folder can be deleted when the app does not run: the next connection downloads the files again.
 - The doc comments of `staging_root` and `Staging` (`crates/ryn-client/src/device.rs`) give `device-write-back/`.

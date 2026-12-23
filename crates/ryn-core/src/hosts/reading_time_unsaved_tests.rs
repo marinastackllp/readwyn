@@ -40,7 +40,7 @@ fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
     };
     let before = time_read();
     let owner = SessionOwner::ThisMac;
-    let reader = core.open_reader_for(&owner, &library, book).unwrap();
+    let reader = core.open_reader_for(&owner, &library, book, false).unwrap();
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 5,
@@ -60,7 +60,7 @@ fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
     assert_eq!(time_read(), before);
 
     // The next session of the book writes the 90 s of the first one with its first page.
-    core.open_reader_for(&owner, &library, book).unwrap();
+    core.open_reader_for(&owner, &library, book, false).unwrap();
     clock.advance(10);
     core.set_reading_position_for(&owner, &library, book, &position)
         .unwrap();
@@ -108,7 +108,7 @@ fn a_failed_write_at_the_close_is_saved_by_the_next_close() {
     };
     let before = time_read();
     let owner = SessionOwner::ThisMac;
-    let reader = core.open_reader_for(&owner, &library, book).unwrap();
+    let reader = core.open_reader_for(&owner, &library, book, false).unwrap();
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 5,
@@ -126,7 +126,7 @@ fn a_failed_write_at_the_close_is_saved_by_the_next_close() {
 
     // A session without a page writes no time of its own, but its close saves the
     // time that waits.
-    core.open_reader_for(&owner, &library, book).unwrap();
+    core.open_reader_for(&owner, &library, book, false).unwrap();
     core.close_reader_for(&owner, &library, book).unwrap();
     assert_eq!(time_read(), before + 40);
     assert!(

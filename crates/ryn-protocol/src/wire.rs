@@ -779,6 +779,9 @@ macro_rules! define_call {
             OpenReader {
                 library: LibraryId,
                 book: BookId,
+                /// The user reads privately. A Guest device always does.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                private: bool,
             },
             ReaderChapter {
                 library: LibraryId,
@@ -793,6 +796,9 @@ macro_rules! define_call {
             OpenComic {
                 library: LibraryId,
                 book: BookId,
+                /// As for `OpenReader`.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                private: bool,
             },
             ComicPage {
                 library: LibraryId,

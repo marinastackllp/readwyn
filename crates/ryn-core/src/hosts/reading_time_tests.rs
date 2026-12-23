@@ -88,7 +88,7 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
     };
     let before = time_read();
     let mac = SessionOwner::Mac("mac-a".into());
-    let reader = core.open_reader_for(&mac, &library, book).unwrap();
+    let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 5,
@@ -111,7 +111,7 @@ fn a_session_after_an_idle_drop_goes_on_from_its_last_counted_time() {
 
     // A close of a book whose session went away ends it and records nothing more;
     // later pages record nothing.
-    core.open_reader_for(&mac, &library, book).unwrap();
+    core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(30);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
@@ -170,7 +170,7 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
     };
     let before = time_read();
     let mac = SessionOwner::Mac("mac-a".into());
-    let reader = core.open_reader_for(&mac, &library, book).unwrap();
+    let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(60);
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
@@ -207,7 +207,7 @@ fn the_sessions_of_a_mac_end_only_while_it_is_still_gone() {
     core.close_reader_for(&mac, &library, book).unwrap();
     assert_eq!(time_read(), before + 140);
     // A Mac that comes back after more than a day starts no session with a page.
-    core.open_reader_for(&mac, &library, book).unwrap();
+    core.open_reader_for(&mac, &library, book, false).unwrap();
     clock.advance(20);
     core.set_reading_position_for(&mac, &library, book, &position)
         .unwrap();
@@ -328,7 +328,7 @@ fn a_release_waits_for_the_write_of_a_session_that_another_thread_ends() {
     };
     let before = time_read(&core);
     let mac = SessionOwner::Mac("mac-a".into());
-    let reader = core.open_reader_for(&mac, &library, book).unwrap();
+    let reader = core.open_reader_for(&mac, &library, book, false).unwrap();
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 5,

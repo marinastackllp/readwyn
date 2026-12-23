@@ -75,10 +75,12 @@ pub struct ReaderClosed {
 }
 
 /// Opens the book as a comic if one of its files is a comic archive, and reads the settings
-/// of the reader. For a book it also reads the chapter that the reader shows first.
+/// of the reader. For a book it also reads the chapter that the reader shows first. A
+/// private reading leaves no trace on the server.
 pub fn open_reader_with(
     backend: &dyn Backend,
     target: &BookTarget,
+    private: bool,
 ) -> ApiResult<(Opened, ReaderSettings)> {
     let comic = backend
         .book(&target.library, target.book)?
@@ -87,9 +89,17 @@ pub fn open_reader_with(
         .iter()
         .any(|f| f.is_comic());
     let opened = if comic {
-        Opened::Comic(backend.open_comic(&target.library, target.book)?)
+        Opened::Comic(if private {
+            backend.open_comic_privately(&target.library, target.book)?
+        } else {
+            backend.open_comic(&target.library, target.book)?
+        })
     } else {
-        let book = backend.open_reader(&target.library, target.book)?;
+        let book = if private {
+            backend.open_reader_privately(&target.library, target.book)?
+        } else {
+            backend.open_reader(&target.library, target.book)?
+        };
         // A failed read gives no first chapter: the reader then reads it and shows the
         // error.
         let index = super::model::start_chapter(&book);
