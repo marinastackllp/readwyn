@@ -1,10 +1,12 @@
 //! The commands of the text of a book, the search in it, the highlights, the bookmarks, My
 //! Words, and the dictionary.
 
+use std::collections::HashSet;
+
 use ryn_api::calls::Backend;
 use ryn_api::{
     Annotation, BookId, BookMatch, BookQuery, ErrorKind, ExportFormat, HighlightChange,
-    HighlightColor, LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook,
+    HighlightColor, LibraryId, NewHighlight, ReaderBook, ReadingPosition, WordBook, word_key,
 };
 use ryn_view::book::BookTarget;
 use ryn_view::book::highlights::ReaderLayoutPages;
@@ -442,13 +444,32 @@ pub(crate) fn bookmark_add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(value))
 }
 
+/// Sends the changes that wait for the server of another computer. Only a change sends them: a
+/// read before it does not show them.
+fn send_waiting_changes(api: &dyn Backend) -> CliResult<()> {
+    Ok(api.remove_words(&[])?)
+}
+
 pub(crate) fn bookmark_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
-    ctx.api()?.remove_bookmark(&library.id, book, ctx.arg(1))?;
-    Ok(Output::Json(
-        json!({ "book": book.0, "removed": ctx.arg(1) }),
-    ))
+    let api = ctx.api()?;
+    let id = ctx.arg(1);
+    // Without that computer, the bookmarks of the copy count, with the changes that wait.
+    let _ = send_waiting_changes(api);
+    if !api
+        .book(&library.id, book)?
+        .bookmarks
+        .iter()
+        .any(|b| b.id == id)
+    {
+        return Err(CliError::not_found(format!(
+            "the book {} has no bookmark {id}",
+            book.0
+        )));
+    }
+    api.remove_bookmark(&library.id, book, id)?;
+    Ok(Output::Json(json!({ "book": book.0, "removed": id })))
 }
 
 pub(crate) fn words(ctx: &mut Ctx<'_>) -> CliResult<Output> {
@@ -502,7 +523,27 @@ pub(crate) fn word_save(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 
 pub(crate) fn word_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let terms: Vec<String> = ctx.args_from(0).to_vec();
-    ctx.api()?.remove_words(&terms)?;
+    let api = ctx.api()?;
+    send_waiting_changes(api)?;
+    let words = api.my_words(None)?;
+    let saved: HashSet<String> = words
+        .groups
+        .iter()
+        .flat_map(|group| &group.terms)
+        .map(|saved| word_key(&saved.term))
+        .collect();
+    let missing: Vec<String> = terms
+        .iter()
+        .filter(|term| !saved.contains(&word_key(term)))
+        .map(|term| format!("“{term}”"))
+        .collect();
+    if !missing.is_empty() {
+        return Err(CliError::not_found(format!(
+            "My Words does not have {}, and no word was removed",
+            missing.join(", ")
+        )));
+    }
+    api.remove_words(&terms)?;
     Ok(Output::Json(json!({ "removed": terms })))
 }
 

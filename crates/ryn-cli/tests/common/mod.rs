@@ -128,16 +128,7 @@ impl Home {
     }
 
     pub fn run_with(&self, env: &ryn_cli::Env, args: &[&str]) -> Run {
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        let code = ryn_cli::run(self.core.as_ref(), env, &args, &mut stdout, &mut stderr);
-        Run {
-            code,
-            stdout: String::from_utf8_lossy(&stdout).into_owned(),
-            bytes: stdout,
-            stderr: String::from_utf8(stderr).unwrap(),
-        }
+        run_on(self.core.as_ref(), env, args)
     }
 
     /// Runs `readwyn-cli ARGS` while each write to the standard output fails with `kind`.
@@ -172,6 +163,20 @@ impl Home {
         let file = self.book_file(spec);
         let added = self.run(&["book", "add", path(&file)]).json();
         added["added"][0].as_u64().unwrap()
+    }
+}
+
+/// Runs `readwyn-cli ARGS` on `backend`.
+pub fn run_on(backend: &dyn ryn_api::Backend, env: &ryn_cli::Env, args: &[&str]) -> Run {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = ryn_cli::run(backend, env, &args, &mut stdout, &mut stderr);
+    Run {
+        code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        bytes: stdout,
+        stderr: String::from_utf8(stderr).unwrap(),
     }
 }
 

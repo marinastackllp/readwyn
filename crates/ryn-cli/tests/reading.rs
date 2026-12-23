@@ -4,11 +4,15 @@
 mod common;
 
 use std::io::ErrorKind;
+use std::sync::Arc;
 
-use common::{Home, moby, path};
-use ryn_api::calls::{LibraryCalls, ReaderCalls};
-use ryn_api::{BookId, PageStarts};
+use common::{Home, moby, path, run_on};
+use ryn_api::calls::*;
+use ryn_api::{BookId, Level, LibraryId, PageStarts, ReadingPosition};
+use ryn_client::{Client, Host, Identity, NoAgent};
+use ryn_core::MemorySecrets;
 use ryn_fixtures::books::BookSpec;
+use ryn_server::{LibraryLock, Server, ServerConfig};
 use serde_json::json;
 
 #[test]
@@ -311,6 +315,19 @@ fn a_bookmark_is_added_listed_and_removed() {
 }
 
 #[test]
+fn the_removal_of_a_missing_bookmark_is_not_found() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["bookmark", "add", &id, "--text", "Carpet-Bag rested"])
+        .json();
+    let run = home.run(&["bookmark", "remove", &id, "no-such-bookmark"]);
+    assert_eq!(run.code, 3, "{}", run.stdout);
+    assert!(run.stderr.contains("no-such-bookmark"), "{}", run.stderr);
+    let left = home.run(&["bookmarks", &id]).json();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn a_word_is_saved_listed_and_removed() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();
@@ -332,6 +349,142 @@ fn a_word_of_a_missing_book_is_not_saved() {
     let run = home.run(&["word", "save", "ishmael", "--book", &missing]);
     assert_eq!(run.code, 3, "{}", run.stdout);
     assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+#[test]
+fn the_removal_of_a_missing_word_is_not_found_and_removes_no_word() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["word", "save", "ishmael", "--book", &id]).json();
+    home.run(&["word", "save", "whale", "--book", &id]).json();
+    for args in [
+        &["word", "remove", "ishmaell"][..],
+        &["word", "remove", "ishmael", "ishmaell"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 3, "{args:?}: {}", run.stdout);
+        assert!(run.stderr.contains("“ishmaell”"), "{}", run.stderr);
+        assert_eq!(home.run(&["words"]).json()["total"], 2, "{args:?}");
+    }
+    home.run(&["word", "remove", "Ishmael", "whale"]).json();
+    assert_eq!(home.run(&["words"]).json()["total"], 0);
+}
+
+/// Readwyn server of `home`, on `port` of 127.0.0.1. 0 takes a free port.
+fn serve(home: &Home, port: u16) -> Arc<Server> {
+    let support = &home.core.paths().app_support;
+    ServerConfig {
+        enabled: true,
+        port,
+        ..ServerConfig::default()
+    }
+    .save(support)
+    .unwrap();
+    let lock = LibraryLock::try_take(support).unwrap().unwrap();
+    let clock = Arc::new(ryn_store::SystemClock);
+    let server = Server::with_lock(home.core.clone(), clock, lock, "Computer".into()).unwrap();
+    server.start().unwrap();
+    server
+}
+
+fn client(home: &Home, server: &Arc<Server>, secrets: &Arc<MemorySecrets>) -> Client {
+    let identity = Identity {
+        mac_id: home.core.device_id().to_owned(),
+        mac_name: "Computer".to_owned(),
+    };
+    let host = Host::InProcess(server.clone());
+    let core = home.core.clone();
+    Client::new(core, host, identity, secrets.clone(), Arc::new(NoAgent))
+}
+
+/// This computer, which shows the libraries of the computer `there` and keeps its one book
+/// offline.
+struct Paired {
+    there: Home,
+    server: Arc<Server>,
+    port: u16,
+    here: Home,
+    own: Arc<Server>,
+    secrets: Arc<MemorySecrets>,
+    library: LibraryId,
+    book: BookId,
+}
+
+impl Paired {
+    fn new() -> Paired {
+        let (there, here) = (Home::new(), Home::new());
+        let book = BookId(there.add(&moby()));
+        let library = there.core.libraries().unwrap()[0].id.clone();
+        let (server, own) = (serve(&there, 0), serve(&here, 0));
+        let secrets = Arc::new(MemorySecrets::default());
+        let code = client(&there, &server, &secrets)
+            .new_pairing_code(Level::Reading)
+            .unwrap();
+        let address = server.tcp_address().unwrap();
+        let app = client(&here, &own, &secrets);
+        app.connect_to(&address.to_string()).unwrap();
+        app.pair_with_code(&code.code).unwrap();
+        let paired = Paired {
+            there,
+            server,
+            port: address.port(),
+            here,
+            own,
+            secrets,
+            library,
+            book,
+        };
+        paired.run(&["offline", "add", &book.0.to_string()]);
+        paired
+    }
+
+    /// The client of the app or of one command on this computer.
+    fn client(&self) -> Client {
+        client(&self.here, &self.own, &self.secrets)
+    }
+
+    fn run(&self, args: &[&str]) -> serde_json::Value {
+        run_on(&self.client(), &ryn_cli::Env::default(), args).json()
+    }
+
+    fn come_back(&mut self) {
+        self.server = serve(&self.there, self.port);
+    }
+}
+
+#[test]
+fn a_word_that_waited_for_another_computer_is_removed_when_it_is_back() {
+    let mut paired = Paired::new();
+    paired.server.release();
+    let id = paired.book.0.to_string();
+    paired.run(&["word", "save", "ishmael", "--book", &id]);
+    paired.come_back();
+    paired.run(&["word", "remove", "ishmael"]);
+    assert_eq!(paired.there.run(&["words"]).json()["total"], 0);
+}
+
+#[test]
+fn a_bookmark_that_waited_for_another_computer_is_removed_when_it_is_back() {
+    let mut paired = Paired::new();
+    paired.server.release();
+    let app = paired.client();
+    let chapters = app
+        .open_reader(&paired.library, paired.book)
+        .unwrap()
+        .chapters;
+    let place = ReadingPosition {
+        chapter: chapters[1].clone(),
+        offset: 0,
+    };
+    let mark = app
+        .add_bookmark(&paired.library, paired.book, &place)
+        .unwrap();
+    drop(app);
+    paired.come_back();
+    let id = paired.book.0.to_string();
+    paired.run(&["bookmark", "remove", &id, &mark.id]);
+    let left = paired.there.run(&["bookmarks", &id]).json();
+    assert_eq!(left, json!([]));
 }
 
 /// `highlight delete` prints the highlight in full, and `highlight restore` takes that output
