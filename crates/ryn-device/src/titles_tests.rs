@@ -199,3 +199,22 @@ fn many_authors_of_many_books_of_one_name_take_a_bounded_time() {
     );
     assert_eq!(without, 20_000);
 }
+
+#[test]
+fn a_highlight_of_a_book_about_another_programming_language_stays_out() {
+    let books = [
+        named("c.kfx".to_owned(), "C How to Program".to_owned()),
+        named("cpp.kfx".to_owned(), "Programming: C++".to_owned()),
+    ];
+    let titles = [
+        clip("C How to Program"),
+        clip("C++ How to Program"),
+        clip("C# How to Program"),
+        clip("Programming: C++: Second Edition"),
+        clip("Programming: C"),
+    ];
+    let by_title = of_titles(&titles, &books);
+    assert_eq!(by_title.found["c.kfx"], [&titles[0]]);
+    assert_eq!(by_title.found["cpp.kfx"], [&titles[3]]);
+    assert_eq!(by_title.without_book, [&titles[1], &titles[2], &titles[4]]);
+}

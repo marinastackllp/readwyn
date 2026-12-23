@@ -71,3 +71,60 @@ fn a_title_without_an_author_on_either_side_still_matches() {
         &library("Emma", &[])
     ));
 }
+
+#[test]
+fn a_title_with_other_signs_of_a_programming_language_is_another_book() {
+    let titles = [
+        "C How to Program",
+        "C++ How to Program",
+        "C# How to Program",
+        "C＃ How to Program",
+    ];
+    for (of_library, of_device) in [(0, 1), (0, 2), (0, 3), (1, 0), (1, 2), (2, 1)] {
+        let books = library(titles[of_library], &["Paul Deitel"]);
+        let on_device = device(titles[of_device], Some("Paul Deitel"));
+        assert!(
+            !matched(&on_device, &books),
+            "{} is not {}",
+            titles[of_device],
+            titles[of_library]
+        );
+    }
+    assert!(matched(
+        &device("c++ how to program", Some("Paul Deitel")),
+        &library("C++: How to Program", &["Paul Deitel"])
+    ));
+}
+
+#[test]
+fn of_two_books_of_one_author_the_one_with_the_title_of_the_device_matches() {
+    for titles in [
+        ["C How to Program", "C++ How to Program"],
+        ["What If", "What If?"],
+    ] {
+        let mut books = library(titles[0], &["Some Author"]);
+        books.extend(library(titles[1], &["Some Author"]));
+        books[1].id = BookId(4);
+        for (title, id) in titles.into_iter().zip([3, 4]) {
+            let on_device = device(&title.to_uppercase(), Some("Some Author"));
+            let found = match_books(&on_device, &books, &[]);
+            assert_eq!(found.len(), 1, "{title}");
+            assert_eq!(found[0].0, BookId(id), "{title}");
+        }
+    }
+}
+
+#[test]
+fn a_calibre_number_counts_only_with_the_signs_of_the_title() {
+    let books = library("C How to Program", &["Paul Deitel"]);
+    let calibre = [CalibreEntry {
+        lpath: "Books/book.epub".into(),
+        on_card: false,
+        uuid: None,
+        application_id: Some(3),
+        title: "C++ How to Program".into(),
+        authors: Some("Paul Deitel".into()),
+    }];
+    let on_device = device("C++ How to Program", Some("Paul Deitel"));
+    assert!(match_books(&on_device, &books, &calibre).is_empty());
+}

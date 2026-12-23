@@ -9,7 +9,8 @@ use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor
 use unicode_normalization::UnicodeNormalization;
 
 use crate::files::read_device_file_checked;
-use crate::{DeviceBook, DeviceError, io_error, nfc};
+use crate::titles::title_char;
+use crate::{DeviceBook, DeviceError, io_error, nfc, squeeze};
 
 pub const LIST_FILE: &str = "metadata.calibre";
 
@@ -27,6 +28,14 @@ pub const MAX_CALIBRE_ENTRIES: usize = 500_000;
 fn normalize(text: &str) -> String {
     text.nfc()
         .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn title_key(title: &str) -> String {
+    title
+        .nfc()
+        .filter_map(title_char)
         .flat_map(char::to_lowercase)
         .collect()
 }
@@ -436,7 +445,7 @@ pub fn match_books<'a>(
         }
         by_id.entry(book.id.0).or_default().push(book);
         by_title
-            .entry(normalize(&book.title))
+            .entry(title_key(&book.title))
             .or_default()
             .push(book);
     }
@@ -448,12 +457,12 @@ pub fn match_books<'a>(
                 return Some(*found);
             }
             let id = entry.application_id?;
-            let title = normalize(&entry.title);
+            let title = title_key(&entry.title);
             by_id
                 .get(&id)?
                 .iter()
                 .copied()
-                .find(|l| normalize(&l.title) == title)
+                .find(|l| title_key(&l.title) == title)
         };
         let by_title = || {
             let attribution = book
@@ -468,14 +477,21 @@ pub fn match_books<'a>(
                         .filter(|a| !normalize(a).is_empty())
                 });
             let candidates = by_title
-                .get(&normalize(&book.title))
+                .get(&title_key(&book.title))
                 .map_or(&[][..], Vec::as_slice);
             match candidates {
                 [only] => authors_agree(attribution, &only.authors).then_some(*only),
-                many => many
-                    .iter()
-                    .copied()
-                    .find(|l| attribution.is_some_and(|a| names_an_author(a, &l.authors))),
+                many => {
+                    let attribution = attribution?;
+                    let whole = |title: &str| squeeze(title).to_lowercase();
+                    let title = whole(&book.title);
+                    let of_author = |l: &&LibraryBook| names_an_author(attribution, &l.authors);
+                    let mut books = many.iter().copied();
+                    books
+                        .clone()
+                        .find(|l| whole(&l.title) == title && of_author(l))
+                        .or_else(|| books.find(of_author))
+                }
             }
         };
         let found = by_key

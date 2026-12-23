@@ -9,6 +9,15 @@ pub fn title_key(title: &str) -> String {
     key_and_ends(title).0
 }
 
+/// `C`, `C++`, and `C#` are three titles. Other signs do not count: a file name has `_` for them.
+pub(crate) fn title_char(c: char) -> Option<char> {
+    match c {
+        '+' | '＋' => Some('+'),
+        '#' | '＃' | '♯' => Some('#'),
+        c => c.is_alphanumeric().then_some(c),
+    }
+}
+
 /// The flag is true if a subtitle or a series follows: after `dune` in `Dune: Deluxe Edition` and
 /// `Dune (Book 1)`, but not in `Dune Messiah` and `Dune's Children`.
 fn key_and_ends(title: &str) -> (String, Vec<(usize, bool)>) {
@@ -16,10 +25,10 @@ fn key_and_ends(title: &str) -> (String, Vec<(usize, bool)>) {
     let mut ends = Vec::new();
     let mut gap = String::new();
     for c in title.nfc().flat_map(char::to_lowercase) {
-        if !c.is_alphanumeric() {
+        let Some(c) = title_char(c) else {
             gap.push(c);
             continue;
-        }
+        };
         if !gap.is_empty() && !key.is_empty() {
             ends.push((key.len(), starts_a_subtitle(&gap)));
             key.push(' ');
