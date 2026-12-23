@@ -1057,12 +1057,26 @@ impl KoboDevice {
     }
 
     pub fn find_book_file(&self, book: &DeviceBook, finder: &mut FileFinder) -> Option<PathBuf> {
-        let root = if book.on_card {
-            self.card.as_deref()?
+        self.find_book_file_checked(book.on_card, &book.path, finder)
+            .ok()
+            .flatten()
+    }
+
+    fn find_book_file_checked(
+        &self,
+        on_card: bool,
+        path: &str,
+        finder: &mut FileFinder,
+    ) -> Result<Option<PathBuf>, KoboError> {
+        let root = if on_card {
+            self.card.as_deref()
         } else {
-            self.mount.as_path()
+            Some(self.mount.as_path())
         };
-        finder.find(root, &book.path)
+        match root {
+            Some(root) => Ok(finder.find_checked(root, path)?),
+            None => Ok(None),
+        }
     }
 
     pub fn book_version(&self, book: &DeviceBook) -> Option<String> {
@@ -1082,7 +1096,7 @@ impl KoboDevice {
         book: &DeviceBook,
         finder: &mut FileFinder,
     ) -> Result<Option<String>, KoboError> {
-        let Some(file) = self.find_book_file(book, finder) else {
+        let Some(file) = self.find_book_file_checked(book.on_card, &book.path, finder)? else {
             return Ok(None);
         };
         match ryn_formats::epub_version_checked(&file) {
@@ -1147,12 +1161,7 @@ impl KoboDevice {
         let mut captures = HashMap::new();
         let mut library = None;
         for ((on_card, book_path), list) in by_book {
-            let root = if on_card {
-                self.card.as_deref()
-            } else {
-                Some(self.mount.as_path())
-            };
-            let Some(file) = root.and_then(|root| finder.find(root, book_path)) else {
+            let Some(file) = self.find_book_file_checked(on_card, book_path, finder)? else {
                 continue;
             };
             let Some(kepub_book) = opened(ryn_formats::BookText::open(&file), &file)? else {
