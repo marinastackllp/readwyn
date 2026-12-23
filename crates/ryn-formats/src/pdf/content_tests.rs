@@ -301,3 +301,118 @@ fn a_spent_content_budget_of_the_document_runs_no_more_forms() {
     let page = run_with(&source, "/Fm Do", &cache);
     assert!(page.spans.is_empty());
 }
+
+fn texts(content: &str) -> Vec<String> {
+    let spans = run(DOC, content).spans;
+    spans.into_iter().map(|span| span.text).collect()
+}
+
+#[test]
+fn text_that_is_drawn_twice_for_a_bold_look_or_a_shadow_comes_out_once() {
+    let line = "BT /F1 12 Tf 50 700 Td (Chapter One) Tj 0.3 0 Td (Chapter One) Tj ET";
+    assert_eq!(texts(line), ["Chapter One"]);
+
+    let shadow_first = "BT /F1 12 Tf 50.8 699.2 Td (Chapter One) Tj 0 -14 Td (The Station) Tj \
+         -0.8 14.8 Td (Chapter One) Tj 0 -14 Td (The Station) Tj ET";
+    assert_eq!(texts(shadow_first), ["Chapter One", "The Station"]);
+
+    let word_by_word = "BT /F1 10 Tf 50 700 Td (I ) Tj 0.3 0 Td (I ) Tj \
+         5.53 0 Td (am ) Tj 0.3 0 Td (am ) Tj 14.42 0 Td (here) Tj 0.3 0 Td (here) Tj ET";
+    assert_eq!(texts(word_by_word), ["I am here"]);
+
+    let one_word_of_a_line = "BT /F1 10 Tf 50 700 Td (am ) Tj 14.72 0 Td (here) Tj \
+         0.3 0 Td (here) Tj ET BT /F1 10 Tf 81.93 700 Td ( and there) Tj ET";
+    assert_eq!(texts(one_word_of_a_line), ["am here and there"]);
+}
+
+#[test]
+fn an_accented_letter_that_is_drawn_twice_comes_out_once() {
+    let font = DOC.replace(
+        "/Encoding /WinAnsiEncoding",
+        "/Encoding << /Differences [35 /acute] >>",
+    );
+    let font = font.replace("/Widths [250 0 0 0", "/Widths [250 0 0 333");
+    let content =
+        "BT /F1 10 Tf 50 700 Td (n#) Tj 5.6 0 Td (e) Tj -5.3 0 Td (n#) Tj 5.6 0 Td (e) Tj ET";
+    let page = run(&font, content);
+    let text: String = page.spans.iter().map(|span| span.text.as_str()).collect();
+    assert_eq!(text, "n\u{e9}");
+}
+
+#[test]
+fn equal_letters_side_by_side_all_stay() {
+    let content = "BT /F1 10 Tf 50 700 Td (all illness) Tj ET \
+         BT /F1 10 Tf 50 680 Td (l) Tj 2.2 0 Td (l) Tj 2.2 0 Td (l) Tj ET";
+    assert_eq!(texts(content), ["all illness", "lll"]);
+}
+
+#[test]
+fn a_bitmap_font_keeps_the_equal_letters_of_two_lines() {
+    // A pixel of a 10 pt bitmap font of TeX at 600 dpi: the size of the text is not in points.
+    let matrix = "/FontMatrix [0.012 0 0 0.012 0 0]";
+    let widths = DOC.find("/Widths [250 0").unwrap();
+    let end = widths + DOC[widths..].find(']').unwrap();
+    let font = format!(
+        "{}{matrix} /Widths [{}{}",
+        DOC[..widths].replace("/Subtype /Type1", "/Subtype /Type3"),
+        "42 ".repeat(91),
+        &DOC[end..]
+    );
+    let page = run(
+        &font,
+        "BT /F1 9.96 Tf 72 700 Td (then the station) Tj 0 -11 Td (that the lantern) Tj \
+         0.3 0 Td (that the lantern) Tj -0.3 -11 Td (there) Tj ET",
+    );
+    let texts: Vec<&str> = page.spans.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(texts, ["then the station", "that the lantern", "there"]);
+}
+
+#[test]
+fn a_mark_of_a_letter_that_is_drawn_twice_comes_out_once() {
+    let font = DOC
+        .replace(
+            "/Encoding /WinAnsiEncoding",
+            "/Encoding << /Differences [35 /uni0301 /uni0E17 /uni0E35 /uni0E48] >>",
+        )
+        .replace("/Widths [250 0 0 0 0", "/Widths [250 0 0 0 500");
+    let shown = |content: &str| -> Vec<String> {
+        let spans = run(&font, content).spans;
+        spans.into_iter().map(|span| span.text).collect()
+    };
+    let text = "ne\u{301}n \u{e17}\u{e35}\u{e48}\u{e17}\u{e35}\u{e48}";
+    for spacing in ["0", "0.4"] {
+        let line = format!("BT /F1 10 Tf {spacing} Tc 50 700 Td (ne#n $%&$%&) Tj");
+        assert_eq!(shown(&format!("{line} ET")), [text]);
+        assert_eq!(
+            shown(&format!("{line} 0.3 0 Td (ne#n $%&$%&) Tj ET")),
+            [text]
+        );
+        let twice = |shown: &str, x: f64| {
+            format!(
+                "1 0 0 1 {x} 680 Tm ({shown}) Tj 1 0 0 1 {} 680 Tm ({shown}) Tj",
+                x + 0.3
+            )
+        };
+        let (mut parts, mut x) = (String::new(), 50.0);
+        for (part, width) in [
+            ("n", 5.0),
+            ("e", 4.44),
+            ("#", 0.0),
+            ("n", 5.0),
+            (" ", 2.5),
+            ("$", 5.0),
+            ("%", 0.0),
+            ("&", 0.0),
+            ("$", 5.0),
+            ("%", 0.0),
+            ("&", 0.0),
+        ] {
+            parts += &format!("{} ", twice(part, x));
+            x += width;
+        }
+        assert_eq!(
+            shown(&format!("BT /F1 10 Tf {spacing} Tc {parts} ET")),
+            [text]
+        );
+    }
+}

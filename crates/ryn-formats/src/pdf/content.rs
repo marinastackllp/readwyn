@@ -50,6 +50,11 @@ const RULE_THICKNESS: f64 = 3.0;
 pub const WORD_GAP: f64 = 0.15;
 /// The widest letter spacing of a word, as a share of the median word space around it.
 const MAX_LETTER_SPACING: f64 = 0.9;
+/// In ems. A bold look or a shadow draws the same letter again at most this far away.
+const COPY_OFFSET: f64 = 0.1;
+/// The letters of one page that the search for a second copy holds. A dense real page has some ten
+/// thousand.
+const MAX_DRAWN: usize = 65_536;
 
 /// `[a b c d e f]` as PDF writes it, for row vectors.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,6 +87,9 @@ impl Matrix {
             .then(|| Matrix([v[0], v[1], v[2], v[3], v[4], v[5]]))
     }
 }
+
+/// The letter, its rotation, whether it is invisible, its size in tenths, and its cell.
+type DrawnKey = (char, u16, bool, i64, i64, i64);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextSpan {
@@ -245,6 +253,9 @@ struct Interpreter<'d> {
     /// The byte position in the span text and the size in ems of each gap that gave a word space.
     gaps: Vec<(usize, f64)>,
     last_glyph: Option<(u16, f64, f64, f64)>,
+    drawn: HashMap<DrawnKey, (f64, f64)>,
+    /// How far a second copy of the last letter that is not a combining mark can be from it.
+    copy_reach: f64,
     pending_accent: Option<PendingAccent>,
     width: f64,
     height: f64,
@@ -479,6 +490,8 @@ impl<'d> Interpreter<'d> {
             current: None,
             gaps: Vec::new(),
             last_glyph: None,
+            drawn: HashMap::new(),
+            copy_reach: 0.0,
             pending_accent: None,
             width,
             height,
@@ -583,6 +596,12 @@ impl<'d> Interpreter<'d> {
         };
         let (x0, y0) = self.frame(rotation, start.0, start.1);
         let (x1, _) = self.frame(rotation, end.0, end.1);
+        let invisible = state.render_mode == 3 || state.render_mode == 7;
+        if let Some(letter) = text.chars().next()
+            && self.is_second_copy((letter, rotation, invisible), (x0, y0), x1 - x0, size)
+        {
+            return;
+        }
         let mut text = std::borrow::Cow::Borrowed(text);
         if let Some(mark) = combining_mark(&text) {
             let center = (x0 + x1) / 2.0;
@@ -630,7 +649,6 @@ impl<'d> Interpreter<'d> {
                 }
             }
         }
-        let invisible = state.render_mode == 3 || state.render_mode == 7;
         let face = state.face.clone();
         if let Some(span) = &mut self.current {
             let same_line = span.rotation == rotation
@@ -672,6 +690,44 @@ impl<'d> Interpreter<'d> {
             rotation,
         });
         self.last_glyph = Some((rotation, x0, x1, y0));
+    }
+
+    fn is_second_copy(
+        &mut self,
+        (letter, rotation, invisible): (char, u16, bool),
+        (x, y): (f64, f64),
+        width: f64,
+        size: f64,
+    ) -> bool {
+        // A mark has no width of its own, or only that of the letter spacing.
+        if !unicode_normalization::char::is_combining_mark(letter) {
+            // The size of a bitmap font can be far above its line distance: half of the width
+            // limits both directions.
+            self.copy_reach = (COPY_OFFSET * size).min(width / 2.0);
+        }
+        let reach = self.copy_reach;
+        // A rounding error can give a width to a letter without one.
+        if reach < 1e-6 {
+            return false;
+        }
+        let key = |x: f64, y: f64| {
+            let cell = |at: f64| (at / (2.0 * reach)).floor() as i64;
+            let tenths = (size * 10.0).round() as i64;
+            (letter, rotation, invisible, tenths, cell(x), cell(y))
+        };
+        // A cell is two reaches wide, so the corners meet each cell with a near letter.
+        let corners = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)];
+        let copy = corners.iter().any(|(dx, dy)| {
+            let place = self.drawn.get(&key(x + dx * reach, y + dy * reach));
+            place.is_some_and(|(x0, y0)| (x - x0).abs() < reach && (y - y0).abs() < reach)
+        });
+        if !copy {
+            if self.drawn.len() >= MAX_DRAWN {
+                self.drawn.clear();
+            }
+            self.drawn.insert(key(x, y), (x, y));
+        }
+        copy
     }
 
     fn flush_accent(&mut self, state: &GraphicsState) {
