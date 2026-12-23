@@ -115,25 +115,10 @@ fn the_merge_sheet_does_not_open_over_another_library() {
     state.selection.clear();
     state.choose_library(library("cooking"));
 
-    if let Some(mut form) = state.apply_open_merge(&target, rows, pages) {
-        form.remove_books = true;
-        let request = form.request().expect("the form has a title");
-        state.begin_merge_now(&request);
-        merge_now(&backend, &form.library, &request).expect("the merge");
-    }
-
-    let merges = backend
-        .merges
-        .lock()
-        .expect("the lock of the merges")
-        .clone();
+    let form = state.apply_open_merge(&target, rows, pages);
     assert!(
-        merges
-            .iter()
-            .all(|(merged_in, _, _)| *merged_in != library("cooking")),
-        "the merge sheet of two books of \"novels\" opened after the switch to \"cooking\", \
-         and its Merge merged and removed books 1 and 2 of \"cooking\" (\"Salt, Fat, Acid, \
-         Heat\" and \"The Food Lab\"): {merges:?}"
+        form.is_none(),
+        "the merge sheet of two books of \"novels\" opened after the switch to \"cooking\": {form:?}"
     );
 }
 

@@ -111,8 +111,7 @@ fn the_split_sheet_does_not_open_over_another_library() {
     assert!(
         form.is_none(),
         "the reply of \"Split into books…\" for book 5 of \"Fiction\" came after the switch \
-         to \"Classics\", and the split sheet opened anyway: \"Split\" sends {request:?} with \
-         the library \"Classics\", so it splits (and with \"Remove the source book\" removes) \
-         book 5 of \"Classics\", an unrelated book"
+         to \"Classics\", and the split sheet opened over \"Classics\" anyway: \"Split\" sends \
+         {request:?} for a book of \"Fiction\", which the window no longer shows"
     );
 }
