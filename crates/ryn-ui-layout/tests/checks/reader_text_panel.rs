@@ -128,7 +128,7 @@ fn the_page_colours_are_one_tab_stop_and_the_arrow_keys_choose_without_a_turn() 
     press(vcx, "right");
     assert_eq!(
         read_reader(&view, vcx, |r| r.model.doc.settings.page_theme),
-        PageTheme::Light
+        Some(PageTheme::Light)
     );
     assert_eq!(
         focused(vcx),
@@ -138,7 +138,7 @@ fn the_page_colours_are_one_tab_stop_and_the_arrow_keys_choose_without_a_turn() 
     press(vcx, "down");
     assert_eq!(
         read_reader(&view, vcx, |r| r.model.doc.settings.page_theme),
-        PageTheme::Sepia
+        Some(PageTheme::Sepia)
     );
     press(vcx, "space");
     let (after, panel) = read_reader(&view, vcx, |r| (r.model.place.spread, r.panels.panel));
@@ -165,7 +165,7 @@ fn home_and_end_choose_in_the_text_panel_without_a_turn() {
     for (key, page) in [("end", last), ("home", PageTheme::ALL[0])] {
         press(vcx, key);
         let chosen = read_reader(&view, vcx, |r| r.model.doc.settings.page_theme);
-        assert_eq!(chosen, page, "{key}");
+        assert_eq!(chosen, Some(page), "{key}");
         assert_eq!(
             focused(vcx),
             Some((Role::RadioButton, page.label().to_owned()))

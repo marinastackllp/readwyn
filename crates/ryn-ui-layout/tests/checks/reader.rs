@@ -639,8 +639,33 @@ fn sepia_colours_the_reader() {
     let (view, vcx) = text_panel(&mut cx);
     click(vcx, "reader-choice Page 2".into());
     let (page, theme) = read_reader(&view, vcx, |r| (r.model.doc.settings.page_theme, r.theme()));
-    assert_eq!(page, PageTheme::Sepia);
+    assert_eq!(page, Some(PageTheme::Sepia));
     assert_eq!(theme.colors.panel, 0xfbf6eaff);
+}
+
+/// The page follows Stronger contrast until the user chooses a page colour.
+#[test]
+fn stronger_contrast_makes_the_page_high_contrast_until_a_colour_is_chosen() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = text_panel(&mut cx);
+    let app = read_reader(&view, vcx, |r| r.theme());
+    let contrast = |on: bool, vcx: &mut VisualTestContext| {
+        update(&view, vcx, |_, _, cx| {
+            ryn_ui::a11y::change(cx, |a| a.stronger_contrast = Some(on))
+        });
+        settle(vcx);
+    };
+    contrast(true, vcx);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.theme()),
+        ryn_ui::theme::Theme::high_contrast(app.dark, app.accent)
+    );
+    contrast(false, vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.theme()), app);
+    click(vcx, "reader-choice Page 2".into());
+    let sepia = read_reader(&view, vcx, |r| r.theme());
+    contrast(true, vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.theme()), sepia);
 }
 
 #[test]

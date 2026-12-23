@@ -445,7 +445,7 @@ impl SettingsWindow {
     /// colour, the arrow keys choose the colour after or before at once, the focus goes
     /// with the chosen colour, and each colour says its place first.
     fn page_colour_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
-        let now = self.state.reader.page_theme;
+        let now = crate::a11y::page_colour(&self.state.reader, cx);
         let count = PageTheme::ALL.len();
         let mut choice = ui::seg_choice(t, ryn_text::text!("settings-reading-page-colour"))
             .debug_selector(|| "settings-page-colour".into())
@@ -454,15 +454,13 @@ impl SettingsWindow {
                     return;
                 };
                 let all = PageTheme::ALL;
-                let index = all
-                    .iter()
-                    .position(|p| *p == this.state.reader.page_theme)
-                    .unwrap_or(0);
+                let now = crate::a11y::page_colour(&this.state.reader, cx);
+                let index = all.iter().position(|p| *p == now).unwrap_or(0);
                 let next = index.saturating_add_signed(step).min(count - 1);
                 if let Some(&page_theme) = all.get(next) {
                     this.set_reader(
                         ReaderSettings {
-                            page_theme,
+                            page_theme: Some(page_theme),
                             ..this.state.reader
                         },
                         cx,
@@ -487,7 +485,7 @@ impl SettingsWindow {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.set_reader(
                             ReaderSettings {
-                                page_theme: page,
+                                page_theme: Some(page),
                                 ..this.state.reader
                             },
                             cx,

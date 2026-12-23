@@ -319,7 +319,7 @@ pub enum PageTheme {
     Sepia,
     Dark,
     /// Pure black on pure white, or pure white on pure black, in the scheme of the app.
-    /// Stronger contrast chooses it.
+    /// Stronger contrast shows it while the user chose no page colour.
     HighContrast,
 }
 
@@ -387,7 +387,9 @@ pub struct ReaderSettings {
     /// Classic" leave it.
     pub view: ReadingView,
     pub page_turn: PageTurn,
-    pub page_theme: PageTheme,
+    /// The page colour that the user chose ([`ReaderSettings::page_colour`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_theme: Option<PageTheme>,
     /// One page also when the window is wide enough for two.
     pub always_one_page: bool,
     /// A click on the left or right side of the page turns the page.
@@ -406,7 +408,7 @@ impl Default for ReaderSettings {
             style: ReaderStyle::default(),
             view: ReadingView::default(),
             page_turn: PageTurn::default(),
-            page_theme: PageTheme::default(),
+            page_theme: None,
             always_one_page: false,
             turn_on_side_click: true,
         }
@@ -425,6 +427,16 @@ impl ReaderSettings {
     /// of the owner), so a reader board and a capture of the default page have the same
     /// lines.
     pub const DEFAULT_FONT_SIZE: f32 = 19.0;
+
+    /// The page colour of the reader: the one that the user chose, else High contrast while
+    /// Stronger contrast is on, else App.
+    pub fn page_colour(&self, stronger_contrast: bool) -> PageTheme {
+        self.page_theme.unwrap_or(if stronger_contrast {
+            PageTheme::HighContrast
+        } else {
+            PageTheme::App
+        })
+    }
 
     /// The body text size in points.
     pub fn size(&self) -> f32 {

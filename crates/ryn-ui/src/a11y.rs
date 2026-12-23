@@ -3,7 +3,7 @@
 //! setting of the system.
 
 use gpui::{App, Window};
-use ryn_api::{Accessibility, LargerText, SystemAccessibility};
+use ryn_api::{Accessibility, LargerText, PageTheme, ReaderSettings, SystemAccessibility};
 
 /// The choices that the user stored.
 pub fn choices(cx: &App) -> Accessibility {
@@ -30,6 +30,11 @@ pub fn less_motion(cx: &App) -> bool {
 
 pub fn stronger_contrast(cx: &App) -> bool {
     choices(cx).stronger_contrast(system())
+}
+
+/// The page colour of the reader with `settings`.
+pub fn page_colour(settings: &ReaderSettings, cx: &App) -> PageTheme {
+    settings.page_colour(stronger_contrast(cx))
 }
 
 pub fn shapes(cx: &App) -> bool {

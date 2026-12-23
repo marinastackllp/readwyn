@@ -1257,7 +1257,10 @@ impl ComicView {
         if !self.focus.contains_focused(window, cx) || self.focus.is_focused(window) {
             window.focus(&self.page_focus);
         }
-        self.theme = reader_theme(self.state.settings.page_theme, theme::active(cx));
+        self.theme = reader_theme(
+            crate::a11y::page_colour(&self.state.settings, cx),
+            theme::active(cx),
+        );
         let held = self.full_screen_holds(window, cx);
         match self
             .full_screen
