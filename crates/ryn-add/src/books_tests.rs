@@ -5,13 +5,10 @@ fn a_blob_that_compaction_deleted_is_put_again() {
     let dir = tempfile::tempdir().unwrap();
     let blobs = BlobStore::new(dir.path().join("blobs"));
     let blob = blobs.put_bytes(b"a book", "epub").unwrap();
-    // A blob that is still there is not put again.
     keep_blob(&blobs, &blob, || panic!("the blob is there")).unwrap();
-    // Compaction deleted the blob while the file was read without the store.
     assert!(blobs.delete(&blob).unwrap());
     keep_blob(&blobs, &blob, || blobs.put_bytes(b"a book", "epub")).unwrap();
     assert!(blobs.contains(&blob));
-    // A file that changed meanwhile gives another blob: the file fails.
     assert!(blobs.delete(&blob).unwrap());
     assert!(keep_blob(&blobs, &blob, || blobs.put_bytes(b"another book", "epub")).is_err());
 }
@@ -32,7 +29,6 @@ fn a_book_file_keeps_no_identifier_of_a_reading_service() {
     let kept = without_service_identifiers(metadata, &["goodreads"]);
     let schemes: Vec<&str> = kept.identifiers.keys().map(String::as_str).collect();
     assert_eq!(schemes, ["amazon", "isbn"]);
-    // Without a sync service, every identifier stays.
     let mut metadata = EmbeddedMetadata::default();
     metadata
         .identifiers
@@ -72,7 +68,6 @@ fn a_title_from_a_file_name_is_readable() {
     assert_eq!(title_from_file_name("harbour_sketches"), "Harbour sketches");
     assert_eq!(title_from_file_name("Night-Train"), "Night Train");
     assert_eq!(title_from_file_name("pg21076"), "Pg21076");
-    // A name with a space stays as it is.
     assert_eq!(title_from_file_name("Mystery Notes"), "Mystery Notes");
     assert_eq!(
         title_from_file_name("Dune - Frank Herbert"),
@@ -82,14 +77,12 @@ fn a_title_from_a_file_name_is_readable() {
     assert_eq!(title_from_file_name("---"), "---");
 }
 
-/// A store whose third take lets another caller add the file first. A run of one file in the
-/// mode New takes the store three times: for the blobs of the run, for the first duplicate
-/// check, and for the records of the new book.
+/// A run of one file in the mode New takes the store three times: for the blobs, for the first
+/// duplicate check, and for the records.
 struct AnotherCallerFirst<'a> {
     store: &'a mut Store,
     takes: usize,
     file: PathBuf,
-    /// The book of the other caller.
     other: &'a std::cell::Cell<Option<BookId>>,
 }
 
@@ -124,9 +117,6 @@ impl StoreAccess for AnotherCallerFirst<'_> {
     }
 }
 
-/// Another caller adds the same file while the run reads the file without the store. The
-/// second duplicate check, under the store, finds the book of the other caller: the run
-/// adds no second book.
 #[test]
 fn a_file_that_another_caller_added_meanwhile_is_a_duplicate() {
     let home = tempfile::tempdir().unwrap();

@@ -1,7 +1,3 @@
-//! The mark of an import that has not ended names the process that imports. The start of
-//! another copy of the app leaves the import of a process that runs; it undoes only the
-//! import of a process that stopped.
-
 use ryn_host::library_file::write_library_file;
 
 use super::*;
@@ -17,7 +13,7 @@ fn an_import_of_this_process_is_no_stopped_import() {
 #[test]
 fn an_import_of_a_process_that_stopped_is_a_stopped_import() {
     let dir = tempfile::tempdir().unwrap();
-    // A process ID that no process has: the largest of Linux is 4194304.
+    // No process has this ID: the largest of Linux is 4194304.
     let file = LibraryFile {
         id: LibraryId("a".into()),
         format: 1,

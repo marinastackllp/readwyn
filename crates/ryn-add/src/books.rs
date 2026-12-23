@@ -1,5 +1,3 @@
-//! Adding book files and counting words.
-
 use ryn_text::text;
 use std::path::{Path, PathBuf};
 
@@ -22,45 +20,26 @@ use ryn_host::store::{StoreLock, lock_store, store_error};
 
 use crate::AddHost;
 
-/// What [`add_files_for`] gives the caller of a comic that it added: the blob of the archive
-/// and the scan, so the core keeps the page list without a second scan.
 pub(crate) type OnComic<'a> = &'a mut dyn FnMut(&BlobRef, &ComicScan);
 
-/// What [`add_files_for`] tells its caller after each change of its progress: the files
-/// that are done, the files of the run, and the step of the current file.
 pub(crate) type OnProgress<'a> = &'a mut dyn FnMut(AddProgress);
 
-/// The spine image of a book file (`book_file_spine` of `ryn-spines`). A function pointer,
-/// because `add_file` runs without the core.
 pub type SpineReader = fn(&Path, Format) -> Option<ryn_api::SpinePreview>;
 
-/// What [`add_file`] tells the loop of [`add_files_for`] while it adds one file, and the
-/// spine reader that it calls.
 struct Hooks<'a> {
-    /// A comic that it added.
     on_comic: OnComic<'a>,
-    /// The step of the file, each time that it changes.
     on_step: &'a mut dyn FnMut(AddStep),
-    /// The spine image of a book file.
     spine: SpineReader,
 }
 
 pub(crate) enum Added {
     New(BookId),
     Existing(BookId),
-    /// The file is not a book, for a reason that is not an error.
     Skipped(ryn_api::SkipReason),
-    /// The file looks like a book of the library: it waits for the review.
     Review(Review),
-    /// The file became another format of a book ("Add to that book").
     Joined(BookId),
 }
 
-/// The title of a book file without a title of its own, from its file name `stem`. A name
-/// without a space is a slug: its hyphens and underscores are spaces, a last part
-/// "pg" and digits (the number of a Project Gutenberg file) goes, and a slug in small
-/// letters gets a capital first letter. "the-first-six-books-of-euclid-pg21076" gives
-/// "The first six books of euclid". A name with a space stays as it is.
 fn title_from_file_name(stem: &str) -> String {
     let stem = stem.trim();
     if stem.contains(' ') {
@@ -95,13 +74,11 @@ fn title_and_authors(metadata: &EmbeddedMetadata, path: &Path) -> (String, Vec<S
         .clone()
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| {
-            // The name of the file gets the clean text rule, as the metadata does.
             path.file_stem()
                 .and_then(|s| clean_value(&title_from_file_name(&s.to_string_lossy())))
                 // Not UI text: the stored title of a book without a title, a value of the library.
                 .unwrap_or_else(|| "Untitled".to_owned())
         });
-    // "Thoreau, Henry David" of a book file is stored as "Henry David Thoreau".
     let mut authors: Vec<String> = metadata
         .authors
         .iter()
@@ -109,14 +86,12 @@ fn title_and_authors(metadata: &EmbeddedMetadata, path: &Path) -> (String, Vec<S
         .map(|a| ryn_api::author_name::first_name_first(a))
         .collect();
     if authors.is_empty() {
-        // The stored name of a book without an author, which the store compares
-        // (`ryn_store::author_sort`). Not UI text: a value of the library.
+        // Not UI text: a value of the library that `ryn_store::author_sort` compares.
         authors.push("Unknown".to_owned());
     }
     (title, authors)
 }
 
-/// The match keys of a file from its embedded metadata, without its text.
 fn file_keys(
     metadata: &EmbeddedMetadata,
     path: &Path,
@@ -158,11 +133,8 @@ fn review(
     })
 }
 
-/// The match index of the library, made at the first file that needs it.
 pub(crate) type Index = Option<MatchIndex>;
 
-/// The match index in `index`. The first file that needs it takes the store to read the
-/// rows of the library, and makes the index without the store.
 fn match_index<'a, S: StoreAccess>(
     store: &mut S,
     index: &'a mut Index,
@@ -176,11 +148,8 @@ fn match_index<'a, S: StoreAccess>(
         .expect("the index is set above if it was empty"))
 }
 
-/// How "Add books" reaches the store of a library. "Add books" takes the store only to
-/// check for a duplicate, to read the rows of the match index, and to append the
-/// records. It reads, parses, converts, and checks each file without the store: a slow
-/// book file then does not block the other callers of the library, and a parser that
-/// panics cannot poison the library lock.
+/// Read, parse, and convert a file outside `with`: a slow file must not block the other callers of
+/// the library, and a parser that panics must not poison its lock.
 pub(crate) trait StoreAccess {
     fn with<T>(&mut self, f: impl FnOnce(&mut Store) -> ApiResult<T>) -> ApiResult<T>;
 }
@@ -191,7 +160,6 @@ impl StoreAccess for &mut Store {
     }
 }
 
-/// The shared store of a library: each [`StoreAccess::with`] takes its lock.
 impl StoreAccess for &StoreLock {
     fn with<T>(&mut self, f: impl FnOnce(&mut Store) -> ApiResult<T>) -> ApiResult<T> {
         let mut store = lock_store(self)?;
@@ -212,37 +180,26 @@ enum Parsed {
     Skipped(ryn_api::SkipReason),
 }
 
-/// The conversion of a book file, with the converted EPUB 3 stored as a blob. `epub`
-/// keeps the bytes until the records are appended, so that the blob can be put again
-/// (see [`restore_blobs`]).
 enum Conversion {
     NotNeeded,
     Converted {
         blob: BlobRef,
         size: u64,
         epub: Vec<u8>,
-        /// The notes of the converter: not empty for a conversion in part.
         notes: Vec<ryn_api::conversion::ConversionNote>,
     },
     Failed(ryn_api::conversion::ConversionFailure),
 }
 
-/// What a book file (not a comic) gives besides its metadata: its conversion, its voice,
-/// its word count, and the fingerprint of its text. All of it is made without the store.
 struct Derived {
     conversion: Conversion,
-    /// The `VoiceDetected` record, made before the book has its ID: [`voice_for`] gives
-    /// it the ID.
     voice: Event,
     words: Option<u64>,
-    /// The text fingerprint of Library health.
     print: Option<String>,
 }
 
-/// The book ID of a record that is made before the book has its ID.
 const PENDING_BOOK: BookId = BookId(0);
 
-/// `voice`, a `VoiceDetected` record made for [`PENDING_BOOK`], for `book`.
 fn voice_for(book: BookId, voice: Event) -> Event {
     match voice {
         Event::VoiceDetected {
@@ -262,19 +219,15 @@ fn voice_for(book: BookId, voice: Event) -> Event {
 
 pub(crate) use ryn_host::contained;
 
-/// Reads the format and the metadata of a file, or the scan of a comic archive.
 fn parse(path: &Path) -> ApiResult<Parsed> {
     let format = ryn_formats::detect_format(path)
         .ok_or_else(|| ApiError::invalid(text!("core-not-a-book-file")))?;
-    // A file that only its extension names a PDF, without the PDF header, is no book
-    // file: the reader of PDF files reads no file without the header (for example, a JPEG
-    // image named `.pdf`).
+    // `detect_format` can name a PDF from the extension only, for example for a JPEG image named
+    // `.pdf`.
     if format == Format::Pdf && matches!(ryn_formats::pdf::file_has_header(path), Ok(false)) {
         return Err(ApiError::invalid(text!("core-not-a-book-file")));
     }
     if format.is_comic() {
-        // A comic does not convert: its archive is its only file. Its metadata comes from
-        // `ComicInfo.xml`. An archive without a page image does not add.
         let scan = match ryn_formats::comic::scan(path, format) {
             Ok(scan) => scan,
             Err(ryn_formats::FormatError::NoPages) => {
@@ -289,9 +242,6 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
             metadata,
         });
     }
-    // A book file whose metadata does not read is damaged, for example cut short: the
-    // refusal is a message of `locales/en/`, not the bare error of the reader.
-    // A fault of the computer gives the message of its fault ([`read_error`]).
     let metadata = ryn_formats::read_metadata(path, format).map_err(|e| {
         read_error(path, e, |e| {
             log::warn!("a book file does not read: {}: {e}", path.display());
@@ -304,9 +254,6 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
     })
 }
 
-/// The error of a book file at `path` that does not read. A fault of the computer (a file
-/// that is gone, a disk error) gives the message of the fault; any other error
-/// is a file that the reader refuses, with the reason that `reason` gives.
 fn read_error(
     path: &Path,
     error: ryn_formats::FormatError,
@@ -320,16 +267,11 @@ fn read_error(
     ApiError::invalid(reason(error))
 }
 
-/// True if "Add books" surely converts a book file of `format` to EPUB 3: MOBI, PDF, and
-/// OEB always convert (`ryn_convert::SourceKind::needs_conversion`). An EPUB converts only
-/// if it is an EPUB 2, which only the converter tells: its step stays Reading. A comic does
-/// not convert.
+/// An EPUB 2 also converts, but only the converter tells that: its step stays Reading.
 fn converts(format: Format) -> bool {
     !format.is_comic() && format != Format::Epub
 }
 
-/// Runs `convert`, the conversion of a book file of `format`. If the format converts, the
-/// step is Converting just before the conversion, and Reading again after it.
 fn converting<T>(
     on_step: &mut dyn FnMut(AddStep),
     format: Format,
@@ -344,19 +286,15 @@ fn converting<T>(
     result
 }
 
-/// Converts a book file without the store. The converted EPUB 3 becomes a blob (step 1
-/// of the write order). It gives the conversion and the path of the converted EPUB 3. A
-/// MOBI book that the converter finds damaged is refused: the reader reads a MOBI book only
-/// through its conversion, so the book would have no text.
+/// A MOBI book that the converter finds damaged is refused: the reader reads a MOBI book only
+/// through its conversion.
 fn convert_file(
     path: &Path,
     format: Format,
     blobs: &BlobStore,
 ) -> ApiResult<(Conversion, Option<PathBuf>)> {
-    // Readwyn converts at import: an older format gets its converted EPUB 3. A panic of
-    // the converter is the defined fallback of a file that does not convert. A file that
-    // does not read stops the add with the message of the fault: the book must not keep
-    // the record of a conversion that failed only because the disk failed.
+    // A file that the disk does not read stops the add: the book must not keep the record of a
+    // failed conversion.
     let outcome = match contained(|| crate::conversion::convert_stored(path)) {
         Some(outcome) => outcome?,
         None => crate::conversion::Outcome::Failed(
@@ -388,8 +326,6 @@ fn convert_file(
     })
 }
 
-/// Converts a book file, reads its text, and detects its voice, its word count, and the
-/// fingerprint of its text. `on_step` gets the step of the conversion.
 fn derive(
     path: &Path,
     format: Format,
@@ -399,15 +335,11 @@ fn derive(
 ) -> ApiResult<Derived> {
     let (conversion, converted) =
         converting(on_step, format, || convert_file(path, format, blobs))?;
-    // The local word count and the voice come from the text when a book is added. A
-    // file without text keeps no count. They read the converted EPUB 3 if there is one:
-    // it reads every older format.
     let read = || match &converted {
         Some(epub) => ryn_formats::extract_text(epub, Format::Epub),
         None => ryn_formats::extract_text(path, format),
     };
-    // A read that the disk failed is not a file without text: it is read once more, and a second
-    // failure stops the add with the message of the fault, so that no book keeps a missing count.
+    // A read that the disk failed is not a file without text: the book would keep a missing count.
     let text = match contained(|| match read() {
         Err(ryn_formats::FormatError::Io(_)) => read(),
         other => other,
@@ -418,9 +350,6 @@ fn derive(
         Some(result) => result.ok(),
         None => None,
     };
-    // The voice and the word count read the whole text, so they also run without the
-    // store. If the voice detection panics on the text, the voice comes from the
-    // metadata only, as for a comic.
     let language = metadata.languages.first().map(|l| three_letter(l));
     let isbn = metadata.identifiers.get("isbn");
     let detect = |text: &str| {
@@ -431,7 +360,6 @@ fn derive(
     let words = contained(|| text.as_deref().map(ryn_formats::count_words))
         .flatten()
         .filter(|&words| words > 0);
-    // Library health reads the text now, so the panel does not read it again.
     let print = contained(|| text.as_deref().and_then(print::fingerprint)).flatten();
     Ok(Derived {
         conversion,
@@ -441,14 +369,10 @@ fn derive(
     })
 }
 
-/// What Library health reads of a file that the library just got, read without the store,
-/// so the panel does not read it again. A read that panics gives nothing: the panel reads
-/// that file later.
 fn health_read(file: UncheckedFile, path: &Path) -> Option<files::Read> {
     contained(|| files::read(file, path))
 }
 
-/// The file checks of an EPUB original, read without the store.
 fn epub_read(format: Format, blob: &BlobRef, path: &Path) -> Option<files::Read> {
     if format != Format::Epub {
         return None;
@@ -456,11 +380,8 @@ fn epub_read(format: Format, blob: &BlobRef, path: &Path) -> Option<files::Read>
     health_read(UncheckedFile::Epub { blob: blob.clone() }, path)
 }
 
-/// Puts each blob of a file again if it is gone. The file is read, converted, and put
-/// without the store; meanwhile compaction (which holds the store) can delete a blob
-/// that only removed books used, for example the same file added again. The records
-/// must not name a blob that does not exist. A put that gives another blob (the file
-/// changed meanwhile) fails the file.
+/// The file is read and converted without the store. Meanwhile compaction can delete a blob that
+/// only removed books used, so put each missing blob again before the records name it.
 fn restore_blobs(
     blobs: &BlobStore,
     path: &Path,
@@ -481,7 +402,6 @@ fn restore_blobs(
     Ok(())
 }
 
-/// Puts `blob` again with `put` if the blob store does not hold it.
 fn keep_blob(
     blobs: &BlobStore,
     blob: &BlobRef,
@@ -496,10 +416,7 @@ fn keep_blob(
     Ok(())
 }
 
-/// The size of the stored file of `blob`. The record of a format gives the size of the blob,
-/// not of the file that the user added: that file can be gone after the blob was written (a
-/// disk that left, a file that another program moved), and a book never gets the size 0 of
-/// a file that is gone.
+/// The size of the blob, not of the file that the user added: that file can be gone.
 fn stored_size(blobs: &BlobStore, blob: &BlobRef) -> ApiResult<u64> {
     let path = blobs.path(blob);
     std::fs::metadata(&path)
@@ -507,10 +424,6 @@ fn stored_size(blobs: &BlobStore, blob: &BlobRef) -> ApiResult<u64> {
         .map_err(|e| ryn_host::config::io_error(&path, e))
 }
 
-/// Adds one file in its mode. Only the duplicate check, the rows of the match index, the
-/// check of the blobs, and the append take the store: the file is read, parsed,
-/// converted, and checked without it. `hooks` get each comic that it adds and the step of
-/// the file.
 fn add_file<S: StoreAccess>(
     store: &mut S,
     blobs: &BlobStore,
@@ -532,8 +445,6 @@ fn add_file<S: StoreAccess>(
         } => (format, *metadata, Some(*scan)),
     };
     let metadata = without_service_identifiers(metadata, service_schemes);
-    // The same file is a duplicate before anything is stored. A file that does not come in
-    // stores no blob.
     let hashed = blobs
         .hash_file(path, format.extension())
         .map_err(store_error)?;
@@ -570,7 +481,6 @@ fn add_file<S: StoreAccess>(
             return Ok(review(&metadata, path, format, found));
         }
     }
-    // Step 1 of the write order: the blob.
     let blob = blobs
         .put_file(path, format.extension())
         .map_err(store_error)?;
@@ -587,7 +497,6 @@ fn add_file<S: StoreAccess>(
         ),
         None => None,
     };
-    // The spine image of a book file, read without the store. A comic has none.
     let spine = match &scan {
         Some(_) => None,
         None => (hooks.spine)(path, format),
@@ -600,9 +509,6 @@ fn add_file<S: StoreAccess>(
         ),
         None => None,
     };
-    // Library health reads a book file now (not a comic), so the panel does not read it
-    // again: the fingerprint of the text (of the converted EPUB 3 if there is one), the
-    // file checks of an EPUB, and the size of the cover.
     let text_print = derived.as_ref().and_then(|derived| derived.print.clone());
     let mut reads = Vec::new();
     if let Some(derived) = &derived {
@@ -620,7 +526,6 @@ fn add_file<S: StoreAccess>(
         }
     }
     let added = store.with(|store| {
-        // Another caller may have added the same file meanwhile.
         if let Some(existing) = store.cache().book_with_blob(&blob).map_err(store_error)? {
             return Ok(Added::Existing(existing));
         }
@@ -665,7 +570,6 @@ fn add_file<S: StoreAccess>(
                 height: spine.height,
             });
         }
-        // Steps 2 and 3: append and flush the records, then apply them.
         store.append(events).map_err(store_error)?;
         let _ = files::keep(store, reads);
         Ok(Added::New(book))
@@ -684,9 +588,6 @@ fn add_file<S: StoreAccess>(
     Ok(added)
 }
 
-/// "Add to that book": the file becomes another format of `book`, with its converted
-/// EPUB 3. The details of the book stay. The file is converted and checked without the
-/// store. `on_step` gets the step of the conversion.
 fn add_format<S: StoreAccess>(
     store: &mut S,
     blobs: &BlobStore,
@@ -705,10 +606,8 @@ fn add_format<S: StoreAccess>(
     } else {
         Some(converting(on_step, format, || convert_file(path, format, blobs))?.0)
     };
-    // Library health checks an EPUB now, so the panel does not read it again.
     let reads: Vec<files::Read> = epub_read(format, &blob, path).into_iter().collect();
     store.with(|store| {
-        // Another caller may have changed the book, or added the same file, meanwhile.
         if let Some(existing) = store.cache().book_with_blob(&blob).map_err(store_error)? {
             return Ok(Added::Existing(existing));
         }
@@ -738,11 +637,9 @@ fn add_format<S: StoreAccess>(
     })
 }
 
-/// Fails if `book` is gone, or if it has a file of `format` already.
 fn can_add_format(store: &Store, book: BookId, format: Format) -> ApiResult<()> {
     let formats = store.cache().formats_of(book).map_err(store_error)?;
     if !store.cache().book_exists(book).map_err(store_error)? {
-        // Another window or another copy of the app can remove the book that this one shows.
         return Err(ApiError::not_found(text!("core-book-gone")));
     }
     if formats.iter().any(|f| f.format == format) {
@@ -754,10 +651,8 @@ fn can_add_format(store: &Store, book: BookId, format: Format) -> ApiResult<()> 
     Ok(())
 }
 
-/// The metadata of a book file without the identifiers of the reading services
-/// (`service_schemes`, the identifier schemes of the sync services). A book file can
-/// name any remote book of a reading service, and the sync would then send the user's
-/// reading data to that book. "Add books" keeps no such identifier.
+/// A book file can name any remote book of a reading service, and the sync would then send the
+/// user's reading data to that book.
 fn without_service_identifiers(
     mut metadata: EmbeddedMetadata,
     service_schemes: &[&str],
@@ -797,8 +692,6 @@ fn conversion_event(book: BookId, source: &BlobRef, conversion: Conversion) -> E
     }
 }
 
-/// The records of a book file after its metadata and its `FormatAdded`. It runs with the
-/// store held, so it only builds records: the text work is done in [`derive`].
 fn book_events(
     book: BookId,
     source: &BlobRef,
@@ -888,9 +781,6 @@ fn metadata_events(
     events
 }
 
-/// The records of a comic archive after its metadata and its `FormatAdded`. A comic does not
-/// convert: its archive is its only file. Its page count comes from the archive, and it
-/// has no word count.
 fn comic_events(
     book: BookId,
     metadata: &EmbeddedMetadata,
@@ -906,7 +796,6 @@ fn comic_events(
         });
     }
     if let Some(info) = &scan.info {
-        // The genres get the clean text rule, as the metadata does.
         let genres: Vec<String> = info
             .genres
             .iter()
@@ -940,7 +829,6 @@ fn comic_events(
     events
 }
 
-/// The record of a comic that reads from right to left (`ryn_api::comic::DIRECTION_KEY`).
 pub(crate) fn direction_event(book: BookId, scan: &ComicScan) -> Option<Event> {
     (scan.direction == ryn_api::ReadingDirection::RightToLeft).then(|| Event::ExtraSet {
         book,
@@ -956,16 +844,6 @@ fn comic_reason(error: ryn_formats::FormatError) -> String {
     }
 }
 
-/// Adds files, each in its mode. `store` is the store of the library: the shared store
-/// (`&StoreLock`), whose lock each file takes only for its duplicate check, the rows
-/// of the match index, and its records, or a store that the caller holds.
-/// `service_schemes` are the identifier schemes of the sync services: a file keeps no
-/// identifier of these schemes. `spine` reads the spine image of a book file. The files that
-/// wait for the review come back beside the report, with the book that each matches.
-///
-/// `on_progress` gets the progress at the start, at each change of the step, and after each
-/// file. A file is done whatever its result: added, already in the library, skipped,
-/// failed, waiting for the review, or added to a book.
 pub(crate) fn add_files_for<S: StoreAccess>(
     mut store: S,
     files: &[(PathBuf, AddMode)],
@@ -1033,14 +911,6 @@ pub(crate) fn add_files_for<S: StoreAccess>(
 }
 
 impl dyn AddHost + '_ {
-    /// Adds files in their modes ("Add books", `Backend::add_books`, and the files of
-    /// its review). The library lock is held only for the duplicate check, the rows of
-    /// the match index, and the records of each file, not while a file is read, parsed,
-    /// converted, or checked. A file keeps no identifier of a sync service. The files
-    /// that wait for the review come back beside the report.
-    ///
-    /// While the run goes on, `BookCalls::add_progress` of the core gives its progress
-    /// (`crate::add_progress`).
     pub fn add_book_files(
         &self,
         library: &LibraryId,
@@ -1049,17 +919,12 @@ impl dyn AddHost + '_ {
         self.add_book_files_seen(library, files, &mut |_| {})
     }
 
-    /// Adds files as `Core::add_book_files` does. `seen` gets each progress of the run
-    /// after the record of `BookCalls::add_progress` has it: a test reads the record from
-    /// inside the run.
     pub(crate) fn add_book_files_seen(
         &self,
         library: &LibraryId,
         files: &[(PathBuf, AddMode)],
         seen: OnProgress<'_>,
     ) -> ApiResult<(AddReport, Vec<(PathBuf, Review)>)> {
-        // The share of this run leaves the record when `run` drops, also by an error or a
-        // panic.
         let total = u32::try_from(files.len()).unwrap_or(u32::MAX);
         let run = self.add_fields().add_runs.start(library, total);
         let mut on_progress = |progress: AddProgress| {
@@ -1069,7 +934,6 @@ impl dyn AddHost + '_ {
         let store = self.store(library)?;
         let mut shared: &StoreLock = &store;
         let blobs = shared.with(|store| Ok(store.blobs().clone()))?;
-        // The page list and the reading copy of each comic are made after the add.
         let mut comics: Vec<(String, PathBuf, ComicScan)> = Vec::new();
         let mut on_comic = |blob: &BlobRef, scan: &ComicScan| {
             comics.push((blob.hash.clone(), blobs.path(blob), scan.clone()));
@@ -1087,9 +951,8 @@ impl dyn AddHost + '_ {
             // A missing cache file is made again when the comic opens.
             let _ = self.keep_comic(library, &hash, &archive, &scan);
         }
-        // SQLite names no cause for a full disk or a missing permission: a failure whose
-        // words do not tell the fault gets the fault that a probe of the library folder and
-        // the cache folder finds (`fault_probe`).
+        // SQLite names no cause for a full disk or a missing permission: a probe of the folders
+        // finds it.
         if !report.failed.is_empty() {
             for (_, reason) in &mut report.failed {
                 let error = ApiError::new(ryn_api::ErrorKind::Io, std::mem::take(reason));
@@ -1100,7 +963,6 @@ impl dyn AddHost + '_ {
     }
 }
 
-/// The format that `add_file` reads each file as. A folder has none.
 pub fn check_files(files: &[std::path::PathBuf]) -> Vec<ryn_api::FileCheck> {
     files
         .iter()
@@ -1117,8 +979,6 @@ pub fn check_files(files: &[std::path::PathBuf]) -> Vec<ryn_api::FileCheck> {
         .collect()
 }
 
-/// The file to count: the reading EPUB (the converted EPUB 3 of a file group), then
-/// MOBI, then PDF, then OEB.
 pub fn text_file(detail: &BookDetail) -> ApiResult<(Format, std::path::PathBuf)> {
     detail
         .reading_epub()
@@ -1147,12 +1007,9 @@ pub(crate) fn count(format: Format, path: &Path) -> ApiResult<WordCountReport> {
 }
 
 impl dyn AddHost + '_ {
-    /// Counts the words of `book` in its file to count ([`text_file`]), and stores the count
-    /// and the estimate of its pages (`DetailCalls::count_words`).
     pub fn count_words(&self, library: &LibraryId, book: BookId) -> ApiResult<WordCountReport> {
         let detail = self.book(library, book)?;
         let (format, path) = text_file(&detail)?;
-        // The count runs without the library lock; it reads only the blob.
         let report = count(format, &path)?;
         self.with_store(library, |store| {
             let current = self.detail(store, book)?;
@@ -1163,9 +1020,6 @@ impl dyn AddHost + '_ {
                     words: Some(report.words),
                 });
             }
-            // The count gives an estimate of the pages. It replaces only a missing page
-            // count or the estimate from an earlier count: a page count that the user
-            // typed, or that came from calibre or a fetch, stays.
             let estimate = current.page_count.is_none() || current.page_count_estimated;
             if estimate && current.page_count != Some(report.pages) {
                 events.push(Event::PageCountSet {
@@ -1183,7 +1037,6 @@ impl dyn AddHost + '_ {
 #[path = "books_tests.rs"]
 mod tests;
 
-/// The file that the user adds goes away while the add runs.
 #[cfg(test)]
 #[path = "books_source_gone_tests.rs"]
 mod source_gone_tests;
@@ -1192,12 +1045,10 @@ mod source_gone_tests;
 #[path = "books_clean_text_tests.rs"]
 mod clean_text_tests;
 
-/// "Add books" reports its progress for each file (`BookCalls::add_progress`).
 #[cfg(test)]
 #[path = "books_progress_tests.rs"]
 mod progress_tests;
 
-/// A new comic keeps its page list (`AddHost::keep_comic`).
 #[cfg(test)]
 #[path = "books_comic_tests.rs"]
 mod comic_tests;
