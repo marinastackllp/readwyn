@@ -327,9 +327,8 @@ pub struct BookPlan {
     pub pages: Option<u32>,
 }
 
-/// The genres of the 3D library (`docs/library/3d.md`, "Genres") with their share of a
-/// library and their median page count: mostly fiction, as the sample library of the
-/// prototype.
+/// The genres of the 3D library with their share of a library and their median page count:
+/// mostly fiction, as the sample library of the prototype.
 const GENRES: [(&str, u32, f64); 25] = [
     ("Literary fiction", 14, 330.0),
     ("Historical fiction", 6, 410.0),

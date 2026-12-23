@@ -198,9 +198,8 @@ fn reading_time_fills_the_reading_stats() {
     assert!(stats.longest_streak.is_some_and(|s| s.days >= 2));
 }
 
-/// A comic of the library (the home `stats` of the speech checks,
-/// `docs/platforms/vm-linux.md`, "The speech checks") has no text to read in the reader: the
-/// reading time leaves it out.
+/// A comic of the library (the home `stats` of the speech checks) has no text to read in the
+/// reader: the reading time leaves it out.
 #[test]
 fn reading_time_leaves_out_a_comic() {
     let Some(comic) = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
@@ -233,7 +232,7 @@ fn reading_time_leaves_out_a_comic() {
 }
 
 /// `finish_books` gives a book a read that ends at the given time (the home `stats` of the
-/// speech checks, `docs/platforms/vm-linux.md`, "The speech checks").
+/// speech checks).
 #[test]
 fn a_finished_book_has_a_read_that_ends_at_its_time() {
     let dir = tempfile::tempdir().unwrap();
