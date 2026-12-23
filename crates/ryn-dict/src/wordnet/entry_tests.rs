@@ -54,3 +54,35 @@ fn an_adjective_and_a_satellite_adjective_are_one_part_with_numbered_senses() {
     assert_eq!(entry.derivatives[0].part_of_speech, "noun");
     assert_eq!(entry.origin, None);
 }
+
+fn spoken(word: &str, pos: &str, ipa: Option<&str>) -> Record {
+    Record {
+        word: word.into(),
+        pos: pos.into(),
+        ipa: ipa.map(str::to_owned),
+        senses: vec![sense("a sense of the test", None)],
+        ..Record::default()
+    }
+}
+
+#[test]
+fn records_with_different_pronunciations_show_none() {
+    let live = [
+        spoken("live", "a", Some("laɪv")),
+        spoken("live", "v", Some("lɪv")),
+    ];
+    let live = entry(&live, "Open English WordNet").unwrap();
+    assert_eq!(live.pronunciation, None);
+    assert_eq!(live.parts.len(), 2);
+}
+
+#[test]
+fn records_with_one_pronunciation_show_it() {
+    let look = [
+        spoken("look", "n", None),
+        spoken("look", "v", Some("lʊk")),
+        spoken("look", "a", Some("lʊk")),
+    ];
+    let look = entry(&look, "Open English WordNet").unwrap();
+    assert_eq!(look.pronunciation.as_deref(), Some("lʊk"));
+}
