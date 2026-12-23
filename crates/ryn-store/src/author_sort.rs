@@ -9,7 +9,7 @@ use unicode_normalization::UnicodeNormalization;
 const SEPARATOR: char = '\u{1}';
 
 /// A word that makes a name the name of an organization, in any position.
-const ORGANIZATION_WORDS: [&str; 34] = [
+const ORGANIZATION_WORDS: [&str; 37] = [
     "academy",
     "association",
     "books",
@@ -28,14 +28,17 @@ const ORGANIZATION_WORDS: [&str; 34] = [
     "gmbh",
     "group",
     "inc",
+    "incorporated",
     "institute",
     "library",
+    "limited",
     "llc",
     "llp",
     "ltd",
     "magazine",
     "ministry",
     "museum",
+    "plc",
     "press",
     "publications",
     "publishers",
@@ -110,6 +113,10 @@ fn split_name(name: &str) -> (String, String) {
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
+    if parts.len() > 1 && ryn_parse::names::is_name_ending(parts[0], &parts[1..].join(" ")) {
+        // "Jane Doe, PhD, RN": the loop below compares only "PhD" and "RN".
+        parts.truncate(1);
+    }
     while let [.., before, after] = parts.as_slice()
         && ryn_parse::names::is_whole_name(before, after)
     {

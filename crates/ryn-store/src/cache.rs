@@ -92,7 +92,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
 /// rebuilds the cache from the log.
-pub const SCHEMA_VERSION: i64 = 46;
+pub const SCHEMA_VERSION: i64 = 47;
 
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record

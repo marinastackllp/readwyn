@@ -90,6 +90,12 @@ fn an_organization_sorts_by_its_whole_name_without_the_article() {
         author_sort_key("Oxford University Press").unwrap(),
         "oxford university press"
     );
+    for form in ["Inc", "Incorporated", "Limited", "PLC"] {
+        assert_eq!(
+            author_sort_key(&format!("Random House, {form}")).unwrap(),
+            format!("random house {}", form.to_lowercase())
+        );
+    }
     assert_eq!(author_sort_key("Barnes & Noble").unwrap(), "barnes noble");
     assert_eq!(author_sort_key("The Beatles").unwrap(), "beatles");
 }
@@ -130,4 +136,14 @@ fn a_key_sorts_a_short_last_name_before_a_longer_one_that_starts_alike() {
 #[test]
 fn two_full_names_with_a_comma_between_them_sort_by_the_first_name_of_the_two() {
     assert_eq!(last("Terry Pratchett, Neil Gaiman"), "pratchett");
+}
+
+#[test]
+fn a_degree_after_the_comma_is_not_the_first_name() {
+    assert_eq!(last("Jane Doe, MBA"), "doe");
+    assert_eq!(last("Jane Doe, J.D."), "doe");
+    assert_eq!(last("Jane Doe, PhD, RN"), "doe");
+    assert_eq!(last("Jane Doe, RN, MA"), "doe");
+    assert_eq!(last("Salinger, J.D."), "salinger");
+    assert_eq!(last("Yo-Yo Ma"), "ma");
 }

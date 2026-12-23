@@ -14,7 +14,8 @@
 //!
 //! - exactly one comma, with a part before it and a part after it;
 //! - one to three words before the comma ("Twain", "Le Guin", "de la Mare");
-//! - after the comma, no suffix of a name ("Martin Luther King, Jr." stays);
+//! - after the comma, no suffix of a name, company form, or degree ("Martin Luther King,
+//!   Jr.", "Merriam-Webster, Inc.", and "Jane Doe, MBA" stay);
 //! - not a full name on each side of the comma ("Terry Pratchett, Neil Gaiman" stays);
 //! - no digit (the dates of a life), no bracket (a note), and no `&`, `;`, or word "and"
 //!   (more than one author).
@@ -22,6 +23,31 @@
 /// A word at the end of a name that is not a part of the first or the last name, without
 /// its full stop and in lower case.
 const NAME_SUFFIXES: [&str; 8] = ["jr", "sr", "ii", "iii", "iv", "esq", "phd", "md"];
+
+/// The company forms and the degrees that are the end of a name only after a comma: "Co"
+/// at the end of a name without a comma can be its last name.
+const ENDINGS_AFTER_COMMA: [&str; 16] = [
+    "bsc",
+    "co",
+    "corp",
+    "cpa",
+    "dds",
+    "dphil",
+    "gmbh",
+    "inc",
+    "incorporated",
+    "limited",
+    "llc",
+    "llp",
+    "ltd",
+    "mba",
+    "msc",
+    "plc",
+];
+
+/// The degrees that can also be initials or a first name ("Salinger, J.D.", "Chen, Ma").
+/// They count only after a first and a last name ("Jane Doe, J.D.").
+const DEGREES_LIKE_INITIALS: [&str; 5] = ["ba", "edd", "jd", "ma", "rn"];
 
 /// The words before a last name that can belong to it, in lower case.
 const PARTICLES: [&str; 25] = [
@@ -35,8 +61,11 @@ const MAX_LAST_NAME_WORDS: usize = 3;
 /// True if `word` is a suffix of a name ("Jr.", "III", "PhD"), with or without its full
 /// stops, in any case.
 pub fn is_name_suffix(word: &str) -> bool {
-    let word = word.trim().replace('.', "").to_lowercase();
-    NAME_SUFFIXES.contains(&word.as_str())
+    NAME_SUFFIXES.contains(&bare(word).as_str())
+}
+
+fn bare(word: &str) -> String {
+    word.trim().replace('.', "").to_lowercase()
 }
 
 /// True if `word` can belong to the last name after it ("de", "Van"), in any case.
@@ -45,15 +74,24 @@ pub fn is_name_particle(word: &str) -> bool {
 }
 
 /// True if `before`, the text before a comma, is the whole name of an author and not only
-/// the last name: `after` is a suffix ("Martin Luther King, Jr."), or each of the two is a
-/// full name ("Terry Pratchett, Neil Gaiman").
+/// the last name: `after` is the end of the name ([`is_name_ending`]), or each of the two
+/// is a full name ("Terry Pratchett, Neil Gaiman").
 pub fn is_whole_name(before: &str, after: &str) -> bool {
-    is_name_ending(after) || (!can_be_last_name(before) && !can_be_first_names(after))
+    is_name_ending(before, after) || (!can_be_last_name(before) && !can_be_first_names(after))
 }
 
-fn is_name_ending(after: &str) -> bool {
-    let mut words = after.split_whitespace().peekable();
-    words.peek().is_some() && words.all(is_name_suffix)
+/// True if `after`, the text after a comma, holds only suffixes, company forms, and degrees
+/// of the name `before`: "Jr.", "Inc.", "PhD MBA".
+pub fn is_name_ending(before: &str, after: &str) -> bool {
+    let full_name = !can_be_last_name(before);
+    let mut words = after.split_whitespace().map(bare).peekable();
+    words.peek().is_some()
+        && words.all(|word| {
+            let word = word.as_str();
+            NAME_SUFFIXES.contains(&word)
+                || ENDINGS_AFTER_COMMA.contains(&word)
+                || (DEGREES_LIKE_INITIALS.contains(&word) && full_name)
+        })
 }
 
 /// One word, or a particle first: "Austen", "Le Guin", "St. John".

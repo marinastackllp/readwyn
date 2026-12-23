@@ -26,6 +26,7 @@ use encoding::decode_text_string;
 pub use font::FontFace;
 pub use image::PdfImage;
 pub use nav::{Destination, LinkTarget, OutlineItem, PageLink};
+use ryn_parse::names::is_name_ending;
 
 use crate::epub::MAX_METADATA_LIST;
 use crate::{EmbeddedMetadata, FormatError};
@@ -341,9 +342,14 @@ impl PdfDocument {
     }
 }
 
+/// The most bytes of a name that takes a further ending: each ending reads the name again,
+/// so without a limit a hostile field of many endings takes quadratic time.
+const MAX_JOINED_NAME: usize = 256;
+
 /// Splits an author field on `,`, `&`, `;`, and the word `and`. A last part that holds
 /// only the dates of a life goes ("Austen, Jane, 1775-1817"). A field in the form "Last,
-/// First" is one author, "First Last" ([`last_first`]). The time is linear in the length
+/// First" is one author, "First Last" ([`last_first`]), and the end of a name after a comma
+/// stays with it ("Jane Doe, MBA"). The time is linear in the length
 /// of the field, and the result keeps at most `MAX_METADATA_LIST` names, as
 /// for an EPUB.
 fn split_authors(field: &str) -> Vec<String> {
@@ -351,25 +357,40 @@ fn split_authors(field: &str) -> Vec<String> {
     if let Some(name) = last_first(field) {
         return vec![name];
     }
-    let mut names: Vec<&str> = Vec::new();
-    for part in field.split([',', '&', ';']) {
-        // ASCII lowercase keeps the byte offsets, so an offset in `lower` is an offset
-        // in `part` at a character boundary. Each part is lowercased once.
-        let lower = part.to_ascii_lowercase();
-        let mut start = 0;
-        while let Some(i) = lower[start..].find(" and ") {
-            names.push(&part[start..start + i]);
-            start += i + 5;
+    let mut names: Vec<String> = Vec::new();
+    for group in field.split(['&', ';']) {
+        for (index, part) in group.split(',').enumerate() {
+            // ASCII lowercase keeps the byte offsets, so an offset in `lower` is an offset
+            // in `part` at a character boundary. Each part is lowercased once.
+            let lower = part.to_ascii_lowercase();
+            let mut after_comma = index > 0;
+            let mut start = 0;
+            loop {
+                let and = lower[start..].find(" and ").map(|i| start + i);
+                let piece = part[start..and.unwrap_or(part.len())].trim();
+                match names.last_mut() {
+                    Some(name)
+                        if after_comma
+                            && !name.is_empty()
+                            && name.len() <= MAX_JOINED_NAME
+                            && is_name_ending(name, piece) =>
+                    {
+                        name.push_str(", ");
+                        name.push_str(piece);
+                    }
+                    _ => names.push(piece.to_owned()),
+                }
+                let Some(and) = and else { break };
+                after_comma = false;
+                start = and + " and ".len();
+            }
         }
-        names.push(&part[start..]);
     }
     let mut seen = HashSet::new();
     names
         .into_iter()
-        .map(str::trim)
-        .filter(|name| !name.is_empty() && seen.insert(*name))
+        .filter(|name| !name.is_empty() && seen.insert(name.clone()))
         .take(MAX_METADATA_LIST)
-        .map(str::to_owned)
         .collect()
 }
 
@@ -400,7 +421,9 @@ fn last_first(field: &str) -> Option<String> {
     let other_separator = first.contains(',')
         || field.contains(['&', ';'])
         || field.to_ascii_lowercase().contains(" and ");
-    (one_word && !first.is_empty() && !other_separator).then(|| format!("{first} {last}"))
+    let whole_name = is_name_ending(last, first);
+    (one_word && !first.is_empty() && !other_separator && !whole_name)
+        .then(|| format!("{first} {last}"))
 }
 
 /// Collapses runs of whitespace inside each line into one space, trims the lines, and

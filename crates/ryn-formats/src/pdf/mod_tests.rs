@@ -63,3 +63,28 @@ fn an_author_in_the_form_last_first_is_one_author() {
     );
     assert_eq!(split_authors("Ann, Bob, Cy"), ["Ann", "Bob", "Cy"]);
 }
+
+#[test]
+fn the_end_of_a_name_after_a_comma_is_no_author() {
+    for name in [
+        "Merriam-Webster, Inc.",
+        "Jane Doe, MBA",
+        "Jane Doe, PhD, MBA",
+        "Martin Luther King, Jr.",
+    ] {
+        assert_eq!(split_authors(name), [name]);
+    }
+    assert_eq!(
+        split_authors("Ann Lee, Jane Doe, MBA & Merriam-Webster, Inc."),
+        ["Ann Lee", "Jane Doe, MBA", "Merriam-Webster, Inc."]
+    );
+    assert_eq!(
+        split_authors("Jane Doe, PhD and John Smith, MD"),
+        ["Jane Doe, PhD", "John Smith, MD"]
+    );
+    assert_eq!(
+        split_authors("Jane Doe, MBA, and Bob Stone"),
+        ["Jane Doe, MBA", "Bob Stone"]
+    );
+    assert_eq!(split_authors("Salinger, J.D."), ["J.D. Salinger"]);
+}
