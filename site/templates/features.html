@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block fonts %}{{<font_preload names="Geist-Regular,Geist-Medium,Geist-SemiBold,Geist-Bold,Literata-Regular,Literata-Medium,Literata-SemiBold,Literata-Italic" />}}{% endblock fonts %}
 {#- The features page: each feature of the app in detail, in three parts. The ids of the features
-    (#library, #kobo, …) are the addresses that the blog links to (docs/website/site.md, "Links").
+    (#library, #kobo, …) are the addresses that the blog links to.
     The layout and the motion are in site/static/css/story.css and site/static/js/story.js. -#}
 {% block head %}{{<head title={page.title} description={page.description} url={current_url} />}}{% endblock head %}
 {% block head_script %}{% include "story-motion.html" %}{% endblock head_script %}
@@ -295,7 +295,7 @@
 {% include "story-foot.html" %}
 {#- The scripts are files, loaded with defer, not in the page: in the page they make the HTML
     larger, and the simulated slow 4G network of Lighthouse gives the first paint only after
-    the whole HTML (docs/website/site.md, "Performance"). #}
+    the whole HTML. #}
 <script src="{{ get_url(path="js/live.js", cachebust=true) }}" defer></script>
 <script src="{{ get_url(path="js/story.js", cachebust=true) }}" defer></script>
 {% endblock page %}

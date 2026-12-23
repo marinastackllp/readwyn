@@ -1,9 +1,9 @@
 // The page of the reader on the landing page (site/templates/landing.html): the visitor selects
-// text, highlights it, adds a note, and listens. It follows the reader of the app
-// (docs/features.md, "Highlights on the Mac", and docs/reading/listening.md): the selection
-// popover opens above the selection, the popover of a highlight under it, a colour becomes the
-// current colour, and a press outside closes a popover and does nothing else. Look up and Find
-// need the app, so the popover here does not have them.
+// text, highlights it, adds a note, and listens. It follows the reader of the app: the
+// selection popover opens above the selection, the popover of a highlight under it, a colour
+// becomes the current colour, and a press outside closes a popover and does nothing else. If
+// the reader of the app changes this behaviour, change it here too. Look up and Find need the
+// app, so the popover here does not have them.
 //
 // The text of the page is one string: the paragraphs with a line break between them. The
 // selection, each highlight, and the spoken word are ranges of that string, and paint() draws

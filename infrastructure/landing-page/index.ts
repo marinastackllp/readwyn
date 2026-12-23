@@ -1,4 +1,5 @@
-// The Cloudflare resources of readwyn.com. docs/website/site.md, "Hosting", gives the setup.
+// The Cloudflare resources of readwyn.com. docs/information/website.md,
+// "Hosting and downloads", gives the permissions of the API token.
 //
 // - A Cloudflare Pages project with the GitHub repository as its source: Cloudflare's own
 //   builder runs tools/site build on each push and deploys site/public.
@@ -15,7 +16,8 @@ const domain = config.get("domain") ?? "readwyn.com";
 const projectName = config.get("projectName") ?? "readwyn";
 // The Pages project. Cloudflare binds it to the ID of its GitHub repository, not to the name,
 // and cannot change the ID: another repository, also one with the same name, needs a new
-// project with another name (docs/website/site.md, "Another repository for the site").
+// project with another name (docs/information/website.md,
+// "Move readwyn.com to another GitHub repository").
 const pagesProject = config.get("pagesProject") ?? "readwyn";
 const downloadsHost = `${config.get("downloadsHost") ?? "downloads"}.${domain}`;
 const repositoryOwner = config.get("repositoryOwner") ?? "marinastackllp";
@@ -27,10 +29,11 @@ const zoneId = zone.id;
 
 // The site. Cloudflare builds it from the repository with the v3 build image, which
 // installs the Zola of ZOLA_VERSION (the stack config zolaVersion): keep it at the Zola that
-// docs/website/site.md names. A push to main makes a production deployment; a push to
-// another branch makes a preview, and a pull request gets a comment with its address. tools/site passes the version of Cargo.toml to the
-// templates, and gives a preview the address of its deployment as base_url.
-// The Cloudflare Pages GitHub app must have access to the repository (docs/website/site.md).
+// the site is written for. A push to main makes a production deployment; a push to another
+// branch makes a preview, and a pull request gets a comment with its address. tools/site
+// passes the version of Cargo.toml to the templates, and gives a preview the address of its
+// deployment as base_url. The Cloudflare Pages GitHub app must have access to the repository:
+// docs/information/website.md, "Hosting and downloads", gives the steps.
 const buildEnv = { ZOLA_VERSION: { type: "plain_text", value: zolaVersion } };
 const project = new cloudflare.PagesProject("site", {
     accountId,
@@ -114,11 +117,9 @@ new cloudflare.R2CustomDomain("downloads", {
     minTls: "1.2",
 });
 
-// The materials of the 3D library, downloads.<domain>/library3d/<sha256> (docs/library/3d.md,
-// "The download of the materials"), the accent icons, downloads.<domain>/icons/<sha256>
-// (docs/storage.md, "Accent icons"), and the fonts of the scripts,
-// downloads.<domain>/fonts/<sha256> (docs/ui/design-assets.md, "The fonts of the scripts"). A
-// file never changes at its address, so the cache keeps
+// The materials of the 3D library, downloads.<domain>/library3d/<sha256>, the accent icons,
+// downloads.<domain>/icons/<sha256>, and the fonts of the scripts,
+// downloads.<domain>/fonts/<sha256>. A file never changes at its address, so the cache keeps
 // it for a year: a request that the cache answers does not reach R2, and R2 bills only the
 // reads that reach it. A zone has one ruleset for each phase: if the zone already has cache
 // rules or rate limiting rules, add these rules to those rulesets instead.

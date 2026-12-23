@@ -24,10 +24,9 @@
 {% block head_script %}{% endblock head_script %}
 {% block ld %}{% include "ld.html" %}{% endblock ld %}
 {# The styles are in the page: each linked stylesheet would hold back the first paint by one
-   round trip (docs/website/site.md, "Performance"). Zola minifies the page with its styles
-   (minify_html). zola serve keeps a file that load_data read: after a change of a CSS file
-   that a page puts inline (for example story.css) or of fonts.css (font_preload reads it),
-   stop zola serve and start it again. #}
+   round trip. Zola minifies the page with its styles (minify_html). zola serve keeps a file
+   that load_data read: after a change of a CSS file that a page puts inline (for example
+   story.css) or of fonts.css (font_preload reads it), stop zola serve and start it again. #}
 <style>
 {{ load_data(path="static/css/fonts.css", format="plain") | safe }}
 {{ load_data(path="static/css/tokens.css", format="plain") | safe }}

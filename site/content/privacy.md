@@ -1,8 +1,7 @@
 +++
-# The privacy policy (docs/website/site.md, "Pages"). The App Store listing links to it. Each claim
-# comes from docs/security.md, docs/engine/server.md, docs/storage.md, docs/platforms/linux.md,
-# docs/features.md, docs/reading/listening.md, docs/reading/dictionaries.md, docs/library/3d.md, or
-# docs/website/site.md ("Hosting").
+# The privacy policy. The App Store listing links to it. Confirm each claim in the code
+# (docs/information/website.md, "Claims and copy on each page"). The site itself must keep its
+# promises too (the same file, "Privacy and decisions of the owner").
 title = "Privacy · Readwyn"
 description = "Readwyn has no account, no analytics, and no tracking. Your libraries stay on your computer."
 template = "text.html"

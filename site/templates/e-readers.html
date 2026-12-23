@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{#- The support list of the e-readers (docs/website/site.md, "Pages"): for each Kobo, Tolino, and
-    Kindle firmware line, what Readwyn does, with the states "Supported", "Unconfirmed", and
-    "Not supported", in the columns "<device> → Readwyn" and "Readwyn → <device>". The data is
-    site/data/e-readers.toml. It shows the lists of docs/devices/kobo.md and
-    docs/devices/kindle.md ("Support by firmware"), and each claim comes from them: if a
-    support list changes, change the page in the same commit. Each family is a card: a switch of its firmware lines (radio
-    buttons, no script), and for each line one table of what goes each way. Without CSS, every
-    line shows, one after the other. -#}
+{#- The support list of the e-readers: for each Kobo, Tolino, and Kindle firmware line, what
+    Readwyn does, with the states "Supported", "Unconfirmed", and "Not supported", in the
+    columns "<device> → Readwyn" and "Readwyn → <device>". The data is
+    site/data/e-readers.toml. It shows the lists of docs/information/kobo.md and
+    docs/information/kindle.md ("Support by firmware" in each), and each claim comes from
+    them: if a support list changes, change the data in the same commit. Each family is a card:
+    a switch of its firmware lines (radio buttons, no script), and for each line one table of
+    what goes each way. Without CSS, every line shows, one after the other. -#}
 {%- block head -%}
 {{<head title={page.title} description={page.description} url={current_url} />}}
 {%- endblock head -%}

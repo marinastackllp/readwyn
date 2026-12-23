@@ -8,7 +8,7 @@ generate_feeds = true
 
 [extra]
 # The tags of the posts: each post names 2 to 4 slugs in extra.tags. The index filters
-# the posts by tag (docs/website/site.md, "The blog").
+# the posts by tag.
 tags = [
     { slug = "calibre", name = "calibre" },
     { slug = "kobo", name = "Kobo" },
@@ -56,7 +56,7 @@ tags = [
 # The topics of the posts, in the order of the index. A post names its topic in
 # extra.topic and its place in the topic in extra.order. A topic of Readwyn posts links to
 # its chapter of the landing page: feature is the anchor, chapter its title. A topic of
-# reading posts has no feature (docs/website/site.md, "The blog").
+# reading posts has no feature.
 topics = [
     { slug = "calibre", name = "Moving from calibre", feature = "calibre", chapter = "Coming from calibre" },
     { slug = "formats", name = "Ebook formats and conversion", feature = "formats", chapter = "EPUB, MOBI, AZW3, and PDF" },

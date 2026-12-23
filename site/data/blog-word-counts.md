@@ -1,6 +1,6 @@
 # Word counts of public-domain books
 
-This table records the word counts that the blog posts give for public-domain books. `docs/website/site.md`, "Word counts in a post", gives the rule: a post gives a word count of a book only if this table has it.
+This table records the word counts that the blog posts give for public-domain books. A post gives a word count of a book only if this table has it. Ask the owner before you download a book to count its words (`docs/information/website.md`, "Privacy and decisions of the owner").
 
 ## Method
 

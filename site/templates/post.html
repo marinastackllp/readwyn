@@ -13,7 +13,7 @@
 <nav class="label crumbs" aria-label="Breadcrumb"><a href="/blog/">Blog</a> · <a href="/blog/#{{ topic.slug }}-{{ page.date | date(format="%Y-%m-%d") }}">{{ topic.name }}</a></nav>
 <h1 id="title">{{ page.title }}</h1>
 <p class="byline">{{ page.authors[0] | default(value="Siddharth Venu") }} · <time datetime="{{ page.date }}">{{ page.date | date(format="%-d %B %Y") }}</time> · {{ page.reading_time }} min read</p>
-{#- Each tag links to the index with its filter (docs/website/site.md, "The blog"). #}
+{#- Each tag links to the index with its filter. #}
 <ul class="post-tags" aria-label="Tags">
 {%- for tag in blog.extra.tags %}{% if tag.slug in page.extra.tags %}
 <li><a href="/blog/?tag={{ tag.slug }}">{{ tag.name }}</a></li>
@@ -27,7 +27,7 @@
 <div class="orn" aria-hidden="true"><i></i></div>
 <div class="actions">
 <a class="btn btn-primary" href="/download/">Download Readwyn</a>
-{#- A topic about reading in general has no chapter of the landing page (docs/website/site.md, "A post"). #}
+{#- A topic about reading in general has no chapter of the landing page. #}
 {%- if topic.feature %}
 <a class="btn" href="/features/#{{ topic.feature }}">{{ topic.chapter }}</a>
 {%- else %}

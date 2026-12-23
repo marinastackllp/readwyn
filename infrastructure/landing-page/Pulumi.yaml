@@ -1,5 +1,5 @@
 name: landing-page
-description: The Cloudflare resources of readwyn.com (docs/website/site.md, "Hosting").
+description: The Cloudflare resources of readwyn.com.
 runtime:
   name: nodejs
   options:
@@ -32,4 +32,4 @@ config:
   zolaVersion:
     type: string
     default: 0.23.6
-    description: The Zola of Cloudflare's builder (ZOLA_VERSION). Keep it at the version that docs/website/site.md names.
+    description: The Zola of Cloudflare's builder (ZOLA_VERSION). Keep it at the version that the site is written for.

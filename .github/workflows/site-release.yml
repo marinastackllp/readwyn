@@ -1,8 +1,8 @@
 # Starts a production build of readwyn.com on each release day of the blog. The build
 # leaves out each post whose extra.go_live_at is later than the time of the build, so a
-# post goes live at the first build after that time (docs/website/site.md, "When a post goes
-# live"). This workflow changes no file and makes no commit. If no run started on a release
-# day, start one with `gh workflow run site-release.yml`.
+# post goes live at the first build after that time. This workflow changes no file and makes
+# no commit. If no run started on a release day, start one with
+# `gh workflow run site-release.yml`.
 name: Site release
 
 on:
@@ -10,8 +10,7 @@ on:
     # 13:10 UTC on each Tuesday and Friday: ten minutes after the go_live_at of a release.
     - cron: "10 13 * * 2,5"
     # Fallbacks at 15:37 and 19:37 UTC on the same days. GitHub can start a scheduled run
-    # hours late or drop it under high load (docs/website/site.md, "When a post goes live"). A
-    # second build of the same posts changes nothing.
+    # hours late or drop it under high load. A second build of the same posts changes nothing.
     - cron: "37 15 * * 2,5"
     - cron: "37 19 * * 2,5"
   workflow_dispatch:

@@ -4,7 +4,8 @@
 {%- endblock head -%}
 {% block skip %}<a class="skip" href="#fonts">Skip to the list</a>{% endblock skip %}
 {% block main %}
-{#- The data files of docs/website/site.md, "Acknowledgements". crates.csv and vendored.csv come from
+{#- The data files are in site/data/. docs/information/website.md,
+    "The data of the acknowledgements", gives their rules. crates.csv and vendored.csv come from
     tools/site crates: name, version, license, repository, and one column for each system
     (macOS, Linux, Windows) with app, build, or nothing. tools.csv is written by hand: name,
     url, license, and use. The crates are one table in the order of crates.csv (by name).
@@ -30,7 +31,7 @@
     credits that the app shows) and in crates/ryn-tts/samples/NOTICE.md (the data and the
     licence of each voice); the pronunciation data in vendor/misaki-rs/data/NOTICE.md and in
     LICENSE-piper-plus-g2p beside it on the site; Open English WordNet in
-    docs/reading/dictionaries.md, "Open English WordNet: data source and licence"; the music in
+    crates/ryn-dict/src/wordnet/mod.rs (URLS and attribution); the music in
     crates/ryn-ui/assets/music/README.md. If a voice, a data file, or the music changes, change
     its row here. -#}
 {%- set crates = load_data(path="data/crates.csv", format="csv") -%}

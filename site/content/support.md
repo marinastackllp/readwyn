@@ -1,5 +1,5 @@
 +++
-# The support page (docs/website/site.md, "Pages"). The App Store listing links to it.
+# The support page. The App Store listing links to it.
 title = "Support · Readwyn"
 description = "How to get help with Readwyn: the manual, the guides on the blog, and how to write to us."
 template = "text.html"

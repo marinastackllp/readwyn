@@ -1,17 +1,17 @@
-# The website readwyn.com. Build it with tools/site (docs/website/site.md): the script passes the
-# version of the workspace Cargo.toml to the templates as READWYN_VERSION.
+# The website readwyn.com. Build it with tools/site: the script passes the version of the
+# workspace Cargo.toml to the templates as READWYN_VERSION.
 base_url = "https://readwyn.com"
 title = "Readwyn"
 compile_sass = false
-# Minifies each page with its inline styles: the page is the first request (docs/website/site.md, "Performance").
+# Minifies each page with its inline styles: the page is the first request.
 minify_html = true
 build_search_index = false
 generate_sitemap = true
 generate_robots_txt = true
 # Feeds are per section. /linux/latest.json is the feed of the section content/linux/: the
-# update check of the Linux app reads it (docs/platforms/linux.md, "Updates"). /blog/atom.xml and
-# /blog/latest.json (a JSON Feed) are the feeds of the blog. Zola gives every section with
-# feeds both files, so /linux/atom.xml is an empty feed (docs/website/site.md, "Pages").
+# update check of the Linux app reads it. /blog/atom.xml and /blog/latest.json (a JSON Feed)
+# are the feeds of the blog. Zola gives every section with feeds both files, so
+# /linux/atom.xml is an empty feed.
 generate_feeds = false
 feed_filenames = ["latest.json", "atom.xml"]
 
@@ -19,8 +19,9 @@ feed_filenames = ["latest.json", "atom.xml"]
 render_emoji = false
 
 [extra]
-# Empty until the listing and the package host exist (docs/website/site.md, "Links"). While a value
-# is empty, the download page shows "Not yet available" in place of its links.
+# Empty until the listing and the package host exist. While a value is empty, the download page
+# shows "Not yet available" in place of its links. docs/information/website.md,
+# "Hosting and downloads", tells when to set files_url, and to which value.
 mac_app_store = ""
 # The listing of the Microsoft Store: empty until it exists ("Coming to the Microsoft Store").
 microsoft_store = ""

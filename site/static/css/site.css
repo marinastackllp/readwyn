@@ -1227,10 +1227,10 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 }
 .plate.frontis img { object-position: 0 50%; }
 
-/* The blog (docs/website/site.md, "The blog"). The index: a search field and the tags as a
-   filter, then the posts by day and by topic, each with its description. A post is set for reading
-   on a screen: ragged right without hyphens, a space between paragraphs, and a slightly
-   larger size than the landing page. */
+/* The blog. The index: a search field and the tags as a filter, then the posts by day and by
+   topic, each with its description. A post is set for reading on a screen: ragged right
+   without hyphens, a space between paragraphs, and a slightly larger size than the landing
+   page. */
 .blog-title { padding-bottom: 8px; }
 .blog-title .lede { margin-top: 22px; }
 
@@ -1437,12 +1437,12 @@ kbd {
   .related li { font-size: 17px; }
 }
 
-/* A download that is not out yet (docs/website/site.md, "Links"): no link, the secondary ink. */
+/* A download that is not out yet: no link, the secondary ink. */
 .files td.get .soon { font-family: var(--font-ui); font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
 .btn.soon { margin: auto 0 0; padding: 0; justify-content: flex-start; background: none; border-color: transparent; box-shadow: none; color: var(--ink-2); font-weight: 400; cursor: default; }
 .btn.soon:hover { border-color: transparent; }
 
-/* The posts about a chapter, after its plates (docs/website/site.md, "Links"). */
+/* The posts about a chapter, after its plates. */
 .chapter > .text:last-child { margin-top: 40px; }
 .text .more { line-height: 1.6; color: var(--reader-ink-2); text-wrap: pretty; }
 .text .more .more-h { font-weight: 600; color: var(--reader-ink); }

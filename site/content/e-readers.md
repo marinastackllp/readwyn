@@ -1,6 +1,6 @@
 +++
-# The support list of the e-readers (docs/website/site.md, "Pages"). The rows and the states are in
-# site/data/e-readers.toml, from the support lists of docs/devices/kobo.md and docs/devices/kindle.md.
+# The support list of the e-readers. The rows and the states are in site/data/e-readers.toml,
+# from docs/information/kobo.md and docs/information/kindle.md ("Support by firmware" in each).
 # If a support list changes, change that file in the same commit.
 title = "E-readers and firmware versions · Readwyn"
 description = "Which Kobo, Tolino, and Kindle e-readers and firmware versions sync with Readwyn, and what each one supports."
