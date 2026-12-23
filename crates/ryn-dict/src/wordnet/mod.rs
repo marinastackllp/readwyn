@@ -13,7 +13,8 @@
 //!   phrase. A word that the index has as written
 //!   ("found") shows its own entry first, and the entry of its base form ("find") as the
 //!   reading after it. A word that the index does not have ("gave") shows the entry of
-//!   its base form ("give").
+//!   its base form ("give"). A word with more than one base form ("leaves") has a reading
+//!   for each. My Words shows the first.
 //! - The base forms of a word: the headwords whose irregular form it is (the `Form`
 //!   elements of the file), then the forms of the rules of detachment of `morphy(7WN)`
 //!   that the index has in their part of speech ([`morphy`]).
@@ -88,6 +89,10 @@ const NOTICE_NAME: &str = "WordNet License";
 /// offline and keeps the notice with the copy.
 pub const NOTICE: &str = include_str!("WNDB_License.txt");
 const PARTIAL: &str = "download.part";
+
+/// The most base forms of one word that a lookup shows, so that a hostile file cannot fill the
+/// popover with readings. A word of the 2026 edition has at most 3 ("axes").
+const BASES: usize = 8;
 
 const POSSESSIVES: &[&str] = &["my", "your", "his", "her", "its", "our", "their"];
 const REFLEXIVES: &[&str] = &[
@@ -245,18 +250,16 @@ fn own_entry(index: &Index, term: &str) -> Option<Entry> {
     entry::entry(&chosen(index, term), NAME)
 }
 
-/// The entry of the first base form of `word` that has one, if its headword is not
-/// `except`.
-fn base_entry(index: &Index, word: &str, except: Option<&str>) -> Option<Entry> {
+/// The entries of the base forms of `word`, in the order of [`bases`].
+fn base_entries(index: &Index, word: &str) -> impl Iterator<Item = Entry> {
     bases(index, word)
-        .iter()
-        .filter_map(|base| own_entry(index, base))
-        .find(|entry| except.is_none_or(|except| word_key(&entry.headword) != word_key(except)))
+        .into_iter()
+        .filter_map(|base| own_entry(index, &base))
 }
 
 /// The entry of a word or a phrase: its own entry, else the entry of its base form.
 fn entry_of(index: &Index, term: &str) -> Option<Entry> {
-    own_entry(index, term).or_else(|| base_entry(index, term, None))
+    own_entry(index, term).or_else(|| base_entries(index, term).next())
 }
 
 /// The base form of a word in a phrase: its first base form, else the word in lower case. A
@@ -326,7 +329,7 @@ fn look_up(index: &Index, paragraph: &str, position: usize) -> Option<Lookup> {
     let word = words[at].clone();
     let written = text(&word);
     let own = own_entry(index, &written);
-    let based = base_entry(index, &written, own.as_ref().map(|e| e.headword.as_str()));
+    let based = base_entries(index, &written).take(BASES);
 
     let reading = |range: Range<usize>, entry: Option<Entry>| Reading {
         text: text(&range),
@@ -553,3 +556,7 @@ mod wordnet_two_copies_tests;
 #[cfg(test)]
 #[path = "wordnet_phrase_case_tests.rs"]
 mod wordnet_phrase_case_tests;
+
+#[cfg(test)]
+#[path = "wordnet_two_bases_tests.rs"]
+mod wordnet_two_bases_tests;
