@@ -30,6 +30,8 @@ impl Server {
             }
             roots.push((paths.cache_root.join(id), format!("cache/{id}"), true));
         }
+        let found_covers = ryn_core::better_covers::found_folder(&paths.cache_root);
+        roots.push((found_covers, "found-covers".to_owned(), true));
         // A reply names no file under these roots that a Mac gets, but an error can name one.
         roots.extend([
             (self.uploads.clone(), "server-uploads".to_owned(), false),

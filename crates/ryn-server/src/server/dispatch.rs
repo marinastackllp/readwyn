@@ -256,7 +256,7 @@ impl Server {
             return ControlFlow::Break(answer);
         }
         ControlFlow::Break(match call {
-            Call::GetFile { path } => self.get_file(&path, Some(mac)),
+            Call::GetFile { path } => self.get_file(&path, Some((mac, level))),
             Call::Standing => reply(self.standing(mac)),
             // The mount is a path of the server. The Mac that a device is connected to marks it
             // itself.

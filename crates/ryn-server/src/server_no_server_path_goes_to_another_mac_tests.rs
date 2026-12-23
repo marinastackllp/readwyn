@@ -254,3 +254,59 @@ fn sec_a_mac_gets_no_file_by_a_name_that_leaves_its_root() {
         }
     }
 }
+
+fn found_cover(server: &Server) -> PathBuf {
+    let folder = ryn_core::better_covers::found_folder(&server.core.paths().cache_root);
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("aa.jpg");
+    fs::write(&file, b"the image").unwrap();
+    let change = ryn_api::CoverChange {
+        book: BookId(1),
+        title: "The House".into(),
+        authors: Vec::new(),
+        current: None,
+        current_size: None,
+        found: file,
+        found_size: ryn_api::CoverSize {
+            width: 600,
+            height: 900,
+        },
+        source: "google".into(),
+        source_name: "Google Books".into(),
+    };
+    let value = serde_json::value::to_raw_value(&change).unwrap();
+    let libraries = server.core.libraries().unwrap();
+    let wire = server.wire_names("mac-b", &libraries).value_to_wire(value);
+    let change: ryn_api::CoverChange = serde_json::from_str(wire.get()).unwrap();
+    assert!(change.found.is_relative(), "{}", change.found.display());
+    change.found
+}
+
+#[test]
+fn an_admin_mac_gets_a_found_cover_by_the_name_in_a_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, _) = with_a_book(dir.path());
+    let mac = pair(&server, Level::Admin);
+    let get = Call::GetFile {
+        path: found_cover(&server),
+    };
+    let (reply, body) = server.answer(&mac, get, &mut std::io::empty(), 0);
+    assert!(matches!(reply, RawReply::Ok(_)), "{reply:?}");
+    let mut bytes = Vec::new();
+    body.unwrap().file.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"the image");
+}
+
+#[test]
+fn sec_a_mac_below_admin_gets_no_found_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, _) = with_a_book(dir.path());
+    let mac = pair(&server, Level::Reading);
+    let get = Call::GetFile {
+        path: found_cover(&server),
+    };
+    match call(&server, &mac, get, &[]) {
+        Reply::Err(error) => assert_eq!(error.kind, ryn_api::ErrorKind::Forbidden),
+        other => panic!("a Mac of the level Read got a found cover: {other:?}"),
+    }
+}

@@ -67,7 +67,7 @@ impl Server {
         Ok(changed)
     }
 
-    pub(super) fn get_file(&self, path: &Path, mac: Option<&str>) -> Answer {
+    pub(super) fn get_file(&self, path: &Path, mac: Option<(&str, Level)>) -> Answer {
         match self.open_file(path, mac) {
             Ok(body) => (ok(serde_json::json!({ "len": body.len })).0, Some(body)),
             Err(error) => (RawReply::Err(error), None),
@@ -75,7 +75,7 @@ impl Server {
     }
 
     #[cfg(test)]
-    pub(super) fn read_file(&self, path: &Path, mac: Option<&str>) -> ApiResult<Vec<u8>> {
+    pub(super) fn read_file(&self, path: &Path, mac: Option<(&str, Level)>) -> ApiResult<Vec<u8>> {
         let mut body = self.open_file(path, mac)?;
         let mut bytes = Vec::new();
         body.file
@@ -95,7 +95,7 @@ impl Server {
 
     /// The SQLite caches, the logs, and the uploads of other Macs hold reading data that the level
     /// of a paired Mac may not show.
-    fn open_file(&self, path: &Path, mac: Option<&str>) -> ApiResult<FileBody> {
+    fn open_file(&self, path: &Path, mac: Option<(&str, Level)>) -> ApiResult<FileBody> {
         let not_found = || {
             log::warn!("the file {} does not exist", path.display());
             ApiError::not_found(text!("server-file-does-not-exist"))
@@ -111,9 +111,12 @@ impl Server {
                 roots.extend(libraries.into_iter().map(|l| l.data_folder));
                 roots
             }
-            Some(mac) => {
+            Some((mac, level)) => {
                 let cache = &self.core.paths().cache_root;
                 let mut roots = vec![self.uploads_of(mac)];
+                if level >= Level::Admin {
+                    roots.push(ryn_core::better_covers::found_folder(cache));
+                }
                 for library in libraries {
                     roots.push(library.data_folder.join("blobs"));
                     for folder in ["covers", "reader", "comics"] {

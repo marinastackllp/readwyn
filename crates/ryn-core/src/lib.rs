@@ -30,8 +30,8 @@ pub mod access {
         refused_by_the_sandbox, sandboxed,
     };
 }
-mod better_covers {
-    pub(crate) use ryn_details::better_covers::found_folder;
+pub mod better_covers {
+    pub use ryn_details::better_covers::found_folder;
 }
 mod calls;
 pub mod catalogue {
