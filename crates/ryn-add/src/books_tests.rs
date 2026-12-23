@@ -150,3 +150,13 @@ fn a_file_that_another_caller_added_meanwhile_is_a_duplicate() {
     assert!(report.added.is_empty(), "{:?}", report.failed);
     assert_eq!(report.duplicates, [(file, other)]);
 }
+
+#[test]
+fn an_author_with_two_spellings_that_give_one_name_is_stored_once() {
+    let metadata = EmbeddedMetadata {
+        authors: vec!["Austen, Jane".into(), "Jane Austen".into()],
+        ..EmbeddedMetadata::default()
+    };
+    let (_, authors) = title_and_authors(&metadata, Path::new("/books/emma.epub"));
+    assert_eq!(authors, ["Jane Austen"]);
+}

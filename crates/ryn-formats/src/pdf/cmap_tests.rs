@@ -33,6 +33,20 @@ fn reads_every_section_of_a_cmap() {
 }
 
 #[test]
+fn a_destination_of_one_byte_is_a_whole_character() {
+    let cmap = CMap::parse(
+        b"1 begincodespacerange <00> <FF> endcodespacerange\n\
+              1 beginbfchar <01> <41> endbfchar\n\
+              2 beginbfrange <20> <7E> <20> <80> <81> [<42> <43>] endbfrange",
+    );
+    assert_eq!(cmap.lookup(b"\x01").as_deref(), Some("A"));
+    assert_eq!(cmap.lookup(b"\x20").as_deref(), Some(" "));
+    assert_eq!(cmap.lookup(b"a").as_deref(), Some("a"));
+    assert_eq!(cmap.lookup(b"\x80").as_deref(), Some("B"));
+    assert_eq!(cmap.lookup(b"\x81").as_deref(), Some("C"));
+}
+
+#[test]
 fn maps_codes_to_cids() {
     let cmap = CMap::parse(
         b"/Identity-H usecmap 1 begincodespacerange <0000> <FFFF> endcodespacerange\n\

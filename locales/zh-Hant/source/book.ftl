@@ -281,7 +281,7 @@ book-send-again-sync-first = Sync first, then send
 book-send-again-now = Send without syncing
 book-syncing-from-device = Syncing from the device
 book-sync-first-failed = The sync Device → { -brand-name } did not complete, so { $device } did not change. { $reason }
-book-sync-first-highlights-unread = Some highlights or notes on the device cannot be read, or are too long to sync. To go on without them, try again without syncing.
+book-sync-first-highlights-left-out = Some highlights or notes on the device cannot be read, are too long to sync, or can be of another book. To go on without them, try again without syncing.
 
 book-send-progress-title = Send progress to { $service }?
 book-send-progress-text = { -brand-name } sends { $percent }% for “{ $title }”. The last progress sent was { $last }% on { $date }. { $service } posts it in your feed.

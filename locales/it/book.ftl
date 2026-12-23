@@ -284,7 +284,7 @@ book-send-again-sync-first = Prima sincronizza, poi invia
 book-send-again-now = Invia senza sincronizzare
 book-syncing-from-device = Sincronizzazione dal dispositivo in corso
 book-sync-first-failed = La sincronizzazione Dispositivo → { -brand-name } non è stata completata, quindi { $device } non è cambiato. { $reason }
-book-sync-first-highlights-unread = Alcune evidenziazioni o note sul dispositivo non si possono leggere o sono troppo lunghe da sincronizzare. Per continuare senza, riprova senza sincronizzare.
+book-sync-first-highlights-left-out = Alcune evidenziazioni o note sul dispositivo non si possono leggere, sono troppo lunghe da sincronizzare o possono essere di un altro libro. Per continuare senza, riprova senza sincronizzare.
 
 book-send-progress-title = Vuoi inviare l’avanzamento a { $service }?
 book-send-progress-text = { -brand-name } invia l’avanzamento di “{ $title }”: { $percent }%. Ultimo avanzamento inviato: { $last }% il giorno { $date }. { $service } pubblica l’avanzamento nel tuo feed.

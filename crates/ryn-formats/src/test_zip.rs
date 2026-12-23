@@ -1,5 +1,7 @@
 use std::io::{Cursor, Error, Read, Result, Seek, SeekFrom, Write};
 use std::ops::Range;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const CONTAINER: &[u8] = b"<container><rootfiles><rootfile full-path=\"OPS/content.opf\" \
       media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
@@ -64,13 +66,14 @@ pub fn set_declared_size(bytes: &mut [u8], name: &str, size: u32) {
 pub struct FailingRange {
     pub bytes: Cursor<Vec<u8>>,
     pub range: Range<u64>,
-    pub faults: usize,
+    pub faults: Arc<AtomicUsize>,
 }
 
 impl Read for FailingRange {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
-        if self.faults > 0 && self.range.contains(&self.bytes.position()) {
-            self.faults -= 1;
+        let faults = self.faults.load(Ordering::Relaxed);
+        if faults > 0 && self.range.contains(&self.bytes.position()) {
+            self.faults.store(faults - 1, Ordering::Relaxed);
             return Err(Error::from_raw_os_error(5));
         }
         self.bytes.read(buf)

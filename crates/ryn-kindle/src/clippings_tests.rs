@@ -107,19 +107,26 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
         clip("Dunes of Arrakis"),
     ];
     let books = vec![
-        ("documents/Dune.kfx".to_owned(), vec!["Dune".to_owned()]),
-        (
-            "documents/Dune Messiah.kfx".to_owned(),
-            vec!["Dune Messiah".to_owned()],
-        ),
-        (
-            "documents/Red Rising_ABC.azw".to_owned(),
-            vec!["Red Rising".to_owned()],
-        ),
-        (
-            "documents/A Primer_CD46.azw".to_owned(),
-            vec!["A Primer on Critical Mass_ Identifying Inflection Points".to_owned()],
-        ),
+        NamedBook {
+            path: "documents/Dune.kfx".to_owned(),
+            names: vec!["Dune".to_owned()],
+            authors: Vec::new(),
+        },
+        NamedBook {
+            path: "documents/Dune Messiah.kfx".to_owned(),
+            names: vec!["Dune Messiah".to_owned()],
+            authors: Vec::new(),
+        },
+        NamedBook {
+            path: "documents/Red Rising_ABC.azw".to_owned(),
+            names: vec!["Red Rising".to_owned()],
+            authors: Vec::new(),
+        },
+        NamedBook {
+            path: "documents/A Primer_CD46.azw".to_owned(),
+            names: vec!["A Primer on Critical Mass_ Identifying Inflection Points".to_owned()],
+            authors: Vec::new(),
+        },
     ];
     let found = by_book(&clips, &books).found;
     let titles = |path: &str| -> Vec<&str> {

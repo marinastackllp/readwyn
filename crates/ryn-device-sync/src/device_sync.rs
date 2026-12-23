@@ -538,6 +538,8 @@ struct DeviceState {
     write_notes: Vec<String>,
     unread_highlights: bool,
     unread_books: HashSet<String>,
+    /// The plan deletes none of the highlights of these books: one of them can be of another book.
+    unsure_books: HashSet<String>,
     /// They are on the device: the plan adds none of them to it, and takes none of them as deleted
     /// there.
     too_long: HashSet<String>,
@@ -611,6 +613,7 @@ impl DeviceState {
             write_notes,
             unread_highlights,
             unread_books: HashSet::new(),
+            unsure_books: HashSet::new(),
             too_long: over_limit.into_keys().collect(),
             books_too_long,
         }))
@@ -656,6 +659,7 @@ impl DeviceState {
             write_notes: Vec::new(),
             unread_highlights: false,
             unread_books: annotations.unread,
+            unsure_books: annotations.unsure,
             too_long: HashSet::new(),
             books_too_long: HashSet::new(),
         })
@@ -670,6 +674,9 @@ impl DeviceState {
                 count = state.unknown
             ));
         }
+        if state.no_book > 0 {
+            notes.push(text!("core-sync-tolino-no-book", count = state.no_book));
+        }
         Ok(DeviceState {
             books: state.books,
             calibre: state.calibre,
@@ -682,7 +689,8 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
-            unread_books: state.shared,
+            unread_books: HashSet::new(),
+            unsure_books: state.shared,
             too_long: HashSet::new(),
             books_too_long: HashSet::new(),
         })
@@ -799,6 +807,7 @@ struct BookPlanner<'a> {
     lacks: HashSet<DeviceFeature>,
     unread_highlights: bool,
     unread_books: &'a HashSet<String>,
+    unsure_books: &'a HashSet<String>,
     too_long: &'a HashSet<String>,
     books_too_long: &'a HashSet<String>,
     books_unread: Vec<BookId>,
@@ -874,9 +883,10 @@ impl BookPlanner<'_> {
             reading: library_reading(state),
         };
         let unread_book = self.unread_books.contains(&device_key);
+        let unsure_book = self.unsure_books.contains(&device_key);
         let device = Side {
             highlights: device_highlights(on_device),
-            unread_highlights: self.unread_highlights || unread_book,
+            unread_highlights: self.unread_highlights || unread_book || unsure_book,
             reading: device_reading(device_book, self.direction == SyncDirection::ToDevice),
         };
         if device.unread_highlights || self.books_too_long.contains(&device_key) {
@@ -914,13 +924,17 @@ impl BookPlanner<'_> {
             }
             _ => true,
         });
-        if unread_book && !to_device {
+        if (unread_book || unsure_book) && !to_device {
             self.left_out.push(LeftOutRow {
                 kind: LeftOutKind::Book,
                 book: Some(book),
                 book_title: detail.row.title.clone(),
                 text: None,
-                reason: text!("core-sync-highlights-left-out").to_owned(),
+                reason: if unread_book {
+                    text!("core-sync-highlights-left-out").to_owned()
+                } else {
+                    text!("core-sync-highlights-of-another-book").to_owned()
+                },
                 device_path: Some(device_key.clone()),
             });
         }
@@ -1176,11 +1190,6 @@ impl BookPlanner<'_> {
                                 placer = Some(opened);
                             }
                             Err(reason) => {
-                                self.notes.push(text!(
-                                    "core-sync-highlights-cannot-go",
-                                    title = title.as_str(),
-                                    reason = reason.as_str()
-                                ));
                                 self.leave_out_highlight(
                                     (book, &device_key),
                                     &title,
@@ -1207,8 +1216,6 @@ impl BookPlanner<'_> {
                             Action::Insert(row),
                         ),
                         Err(reason) => {
-                            self.notes
-                                .push(format!("{title}: “{}”: {reason}", annotation.text));
                             self.leave_out_highlight(
                                 (book, &device_key),
                                 &title,
@@ -2631,6 +2638,10 @@ fn build(
             .or_default()
             .push(annotation);
     }
+    let mut unsure_books = state.unsure_books.clone();
+    if matches!(device, Ereader::Tolino(_)) {
+        unsure_books.extend(crate::tolino::leave_out_of_two_books(matches, &mut by_book));
+    }
 
     let no_collections = HashMap::new();
     let collections = state
@@ -2672,6 +2683,7 @@ fn build(
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
         unread_books: &state.unread_books,
+        unsure_books: &unsure_books,
         too_long: &state.too_long,
         books_too_long: &state.books_too_long,
         books_unread: Vec::new(),

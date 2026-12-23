@@ -313,6 +313,31 @@ fn a_library_with_one_book_of_each_finding_shows_each_check_with_one_finding() {
     );
 }
 
+#[test]
+fn a_file_that_does_not_read_does_not_count_as_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = core(dir.path());
+    let library = core.create_library("Covers").unwrap().id;
+    core.with_store(&library, |store| {
+        let cover = |color: [u8; 3]| {
+            let jpeg = ryn_fixtures::books::cover_jpeg_sized(color, [1, 1, 1], 600, 900);
+            store.put_blob_bytes(&jpeg, "jpg").unwrap()
+        };
+        let (here, gone) = (cover([9, 9, 9]), cover([99, 9, 9]));
+        let mut events = complete(1, "Emma", "Jane Austen", &here);
+        events.extend(complete(2, "Persuasion", "Jane Austen", &gone));
+        ryn_host::store::append(store, events)?;
+        std::fs::remove_file(store.blobs().path(&gone)).unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(core.library_health(&library).unwrap().unchecked, 2);
+    assert_eq!(core.check_library_files(&library).unwrap(), 1);
+    assert_eq!(core.library_health(&library).unwrap().unchecked, 1);
+    assert_eq!(core.check_library_files(&library).unwrap(), 0);
+    assert_eq!(core.library_health(&library).unwrap().unchecked, 1);
+}
+
 fn large_library() -> Vec<Event> {
     let mut events = Vec::new();
     for i in 0..60_000u64 {

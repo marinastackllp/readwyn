@@ -155,3 +155,29 @@ fn a_cover_that_does_not_read_is_a_fault_not_no_cover() {
         assert!(image_size(&memory).is_err());
     }
 }
+
+#[test]
+fn a_shorter_cover_does_not_replace_a_cover_with_a_large_print_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cover = vec![0xFF, 0xD8];
+    for _ in 0..9 {
+        cover.extend([0xFF, 0xE2, 0xFF, 0xFF]);
+        cover.extend([0; 0xFFFD]);
+    }
+    cover.extend([0xFF, 0xC0, 0x00, 0x11, 0x08]);
+    cover.extend(2000u16.to_be_bytes());
+    cover.extend(1300u16.to_be_bytes());
+    cover.extend([3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+    let path = dir.path().join("cover.jpg");
+    std::fs::write(&path, cover).unwrap();
+    let store = Store::open(
+        &dir.path().join("data"),
+        &dir.path().join("index.db"),
+        Arc::new(ryn_store::SystemClock),
+        "me",
+    )
+    .unwrap();
+    let current = Current::of(&store, Some(&path), BookId(1)).unwrap();
+    assert!(!current.takes(500));
+    assert!(current.takes(2001));
+}

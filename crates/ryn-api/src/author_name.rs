@@ -20,6 +20,16 @@ pub fn first_name_first(name: &str) -> String {
     shown.unwrap_or_else(|| name.to_owned())
 }
 
+pub fn each_name_once(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut once: Vec<String> = Vec::new();
+    for name in names {
+        if !once.contains(&name) {
+            once.push(name);
+        }
+    }
+    once
+}
+
 #[cfg(test)]
 #[path = "author_name_tests.rs"]
 mod tests;

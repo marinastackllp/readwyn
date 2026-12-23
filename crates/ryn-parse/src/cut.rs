@@ -22,6 +22,26 @@ pub fn cut_text(text: &str, max: usize) -> String {
     head
 }
 
+/// How many characters before a limit of `max` a cut can go back to a space. Chinese and Japanese
+/// have no space at most words, so the last one can be anywhere in the text.
+pub fn word_reach(max: usize) -> usize {
+    (max / 2).min(100)
+}
+
+/// `max` counts characters.
+pub fn cut_at_word(text: &str, max: usize) -> &str {
+    let Some((end, next)) = text.char_indices().nth(max) else {
+        return text;
+    };
+    let head = &text[..end];
+    if next.is_whitespace() {
+        return head.trim_end();
+    }
+    let mut near = head.char_indices().rev().take(word_reach(max));
+    let space = near.find(|(_, c)| c.is_whitespace());
+    space.map_or(head, |(at, _)| head[..at].trim_end())
+}
+
 pub(crate) fn floor_boundary(text: &str, at: usize) -> usize {
     let mut end = at.min(text.len());
     while !text.is_char_boundary(end) {

@@ -93,7 +93,6 @@ core-sync-no-place = Sem posição na cópia do dispositivo ({ $reason }).
 core-sync-progress-stays = O progresso fica no { -brand-name }. { $reason }
 core-sync-no-epub = o livro não tem EPUB na biblioteca
 core-sync-no-highlights-kindle = os destaques não vão para um Kindle
-core-sync-highlights-cannot-go = { $title }: os destaques não podem ir para o dispositivo: { $reason }
 core-sync-out-of-date = Esta prévia está desatualizada. Abra a sincronização novamente.
 core-sync-other-device = Outro dispositivo está conectado agora. Abra a sincronização novamente.
 core-sync-kobo-adding-files = { $count ->
@@ -107,6 +106,7 @@ core-sync-words-left-out = Não é possível ler as palavras de Minhas palavras 
 core-sync-highlights-left-out = Não é possível ler os destaques do dispositivo, por isso esta sincronização os deixa de fora. O resto da sincronização continua.
 core-sync-ratings-left-out = Não é possível ler as avaliações do dispositivo, por isso esta sincronização as deixa de fora. O resto da sincronização continua.
 core-sync-collections-left-out = Não é possível ler as coleções do dispositivo, por isso esta sincronização as deixa de fora. O resto da sincronização continua.
+core-sync-highlights-of-another-book = Alguns destaques do dispositivo podem ser deste livro ou de outro, por isso esta sincronização os deixa de fora. O resto da sincronização continua.
 core-sync-highlights-not-written = Não é possível alterar os destaques do dispositivo com segurança, por isso esta sincronização deixa de fora as alterações deles. O resto da sincronização continua.
 core-sync-ratings-not-written = Não é possível alterar as avaliações do dispositivo com segurança, por isso esta sincronização deixa de fora as alterações delas. O resto da sincronização continua.
 core-sync-reading-not-written = Não é possível alterar o progresso de leitura do dispositivo com segurança, por isso esta sincronização deixa de fora as alterações dele. O resto da sincronização continua.
@@ -139,6 +139,11 @@ core-sync-tolino-unknown-entries = { $count ->
     [one] { $count } entrada do notes.txt tem uma estrutura que o { -brand-name } não conhece, por isso esta sincronização a deixa de fora.
     [many] { $count } de entradas do notes.txt têm uma estrutura que o { -brand-name } não conhece, por isso esta sincronização as deixa de fora.
    *[other] { $count } entradas do notes.txt têm uma estrutura que o { -brand-name } não conhece, por isso esta sincronização as deixa de fora.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] { $count } destaque do notes.txt é de um livro que o { -brand-name } não encontra no Tolino, por isso esta sincronização o deixa de fora.
+    [many] { $count } de destaques do notes.txt são de livros que o { -brand-name } não encontra no Tolino, por isso esta sincronização os deixa de fora.
+   *[other] { $count } destaques do notes.txt são de livros que o { -brand-name } não encontra no Tolino, por isso esta sincronização os deixa de fora.
 }
 
 core-tolino-lacks-model = O armazenamento de um Tolino não informa o modelo dele.

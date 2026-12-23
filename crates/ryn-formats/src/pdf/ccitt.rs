@@ -304,12 +304,10 @@ impl Bits<'_> {
         let mut skipped = false;
         loop {
             let start = self.position;
-            let mut zeros = 0;
-            while self.peek(1) == Some(0) && zeros < 64 {
+            while self.peek(1) == Some(0) {
                 self.position += 1;
-                zeros += 1;
             }
-            if zeros >= 11 && self.peek(1) == Some(1) {
+            if self.position - start >= 11 && self.peek(1) == Some(1) {
                 self.position += 1;
                 skipped = true;
             } else {
@@ -355,6 +353,9 @@ fn line_1d(bits: &mut Bits<'_>, columns: usize, changes: &mut Vec<usize>) -> Opt
     let mut a0 = 0;
     let mut black = false;
     while a0 < columns {
+        if changes.len() > columns {
+            return None;
+        }
         a0 = (a0 + run(bits, black)?).min(columns);
         changes.push(a0);
         black = !black;
@@ -373,6 +374,9 @@ fn line_2d(
     let mut black = false;
     let mut k = 0usize;
     while a0 < columns as isize {
+        if changes.len() > columns {
+            return None;
+        }
         while k < reference.len() && a0 >= 0 && reference[k] as isize <= a0 {
             k += 1;
         }
@@ -395,6 +399,9 @@ fn line_2d(
             }
             Mode::Vertical(d) => {
                 let a1 = (b1 as isize + d as isize).clamp(0, columns as isize);
+                if a1 <= a0 {
+                    return None;
+                }
                 changes.push(a1 as usize);
                 a0 = a1;
                 black = !black;
@@ -457,12 +464,15 @@ pub fn decode(
     let columns = usize::try_from(int(b"Columns", width as i64))
         .unwrap_or(width)
         .max(1);
-    let rows = usize::try_from(int(b"Rows", height as i64))
+    let rows = usize::try_from(int(b"Rows", 0))
+        .ok()
+        .filter(|&rows| rows > 0)
         .unwrap_or(height)
         .max(1);
+    let out_rows = rows.max(height);
     // `Columns` and `Rows` replace the checked Width and Height of the image.
     if (columns as u64)
-        .checked_mul(rows as u64)
+        .checked_mul(out_rows as u64)
         .is_none_or(|pixels| pixels > super::image::MAX_PIXELS)
     {
         return Err(FormatError::Unsupported(
@@ -472,8 +482,9 @@ pub fn decode(
     }
     let align = flag(b"EncodedByteAlign");
     let black_is_1 = flag(b"BlackIs1");
+    let mut has_eol = flag(b"EndOfLine");
     let mut bits = Bits { data, position: 0 };
-    let mut out = Vec::with_capacity(columns.div_ceil(8) * rows);
+    let mut out = Vec::with_capacity(columns.div_ceil(8) * out_rows);
     let mut reference: Vec<usize> = vec![columns, columns];
     for _ in 0..rows {
         let mut changes = Vec::new();
@@ -483,10 +494,13 @@ pub fn decode(
             }
             line_2d(&mut bits, columns, &reference, &mut changes)
         } else {
-            if align {
-                bits.align();
+            // Without EOL codes, the padding and the first zeros of a run code can look like one.
+            if !has_eol || !bits.skip_eol() {
+                if align {
+                    bits.align();
+                }
+                has_eol |= bits.skip_eol();
             }
-            bits.skip_eol();
             let two_d = k > 0 && bits.bit() == Some(0);
             if two_d {
                 line_2d(&mut bits, columns, &reference, &mut changes)
@@ -507,7 +521,7 @@ pub fn decode(
         return Err(FormatError::Malformed("CCITT data does not decode".into()));
     }
     let row = columns.div_ceil(8);
-    out.resize(row * rows, if black_is_1 { 0 } else { 0xFF });
+    out.resize(row * out_rows, if black_is_1 { 0 } else { 0xFF });
     Ok(out)
 }
 

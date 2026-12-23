@@ -279,7 +279,7 @@ book-send-again-sync-first = 先同步，再发送
 book-send-again-now = 不同步，直接发送
 book-syncing-from-device = 正在从设备同步
 book-sync-first-failed = “设备 → { -brand-name }”同步未完成，因此 { $device } 没有任何更改。{ $reason }
-book-sync-first-highlights-unread = 设备上的部分高亮或笔记无法读取，或因太长而无法同步。若要在不保留它们的情况下继续，请选择不同步，然后重试。
+book-sync-first-highlights-left-out = 设备上的部分高亮或笔记无法读取、因太长而无法同步，或可能属于另一本书。若要在不保留它们的情况下继续，请选择不同步，然后重试。
 
 book-send-progress-title = 要将进度发送到 { $service } 吗？
 book-send-progress-text = { -brand-name } 会发送《{ $title }》的进度 { $percent }%。上次发送的进度是 { $last }%（{ $date }）。{ $service } 会将它发布到你的动态中。

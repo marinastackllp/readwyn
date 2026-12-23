@@ -281,7 +281,7 @@ book-send-again-sync-first = Synchroniseer eerst, stuur dan
 book-send-again-now = Stuur zonder te synchroniseren
 book-syncing-from-device = Synchroniseren vanaf het apparaat
 book-sync-first-failed = De synchronisatie ‘Apparaat → { -brand-name }’ is niet voltooid, dus { $device } is niet gewijzigd. { $reason }
-book-sync-first-highlights-unread = Sommige markeringen of notities op het apparaat kunnen niet worden gelezen of zijn te lang om te synchroniseren. Probeer het opnieuw zonder te synchroniseren om zonder die markeringen of notities door te gaan.
+book-sync-first-highlights-left-out = Sommige markeringen of notities op het apparaat kunnen niet worden gelezen, zijn te lang om te synchroniseren of kunnen van een ander boek zijn. Probeer het opnieuw zonder te synchroniseren om zonder die markeringen of notities door te gaan.
 
 book-send-progress-title = Voortgang naar { $service } sturen?
 book-send-progress-text = { -brand-name } stuurt { $percent }% voor ‘{ $title }’. De laatst verstuurde voortgang was { $last }% op { $date }. { $service } plaatst dit in je feed.

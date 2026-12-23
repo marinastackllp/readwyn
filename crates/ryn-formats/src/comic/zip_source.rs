@@ -58,6 +58,10 @@ impl Read for ZipSource {
 
 impl Seek for ZipSource {
     fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        // The system refuses such an offset with an error that looks like a fault of the disk.
+        if matches!(pos, SeekFrom::Start(at) if i64::try_from(at).is_err()) {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
         self.pos = self.inner.seek(pos)?;
         Ok(self.pos)
     }

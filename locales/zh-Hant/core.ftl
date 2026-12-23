@@ -93,7 +93,6 @@ core-sync-no-place = 在裝置上的副本中沒有位置（{ $reason }）。
 core-sync-progress-stays = 進度保留在 { -brand-name } 中。{ $reason }
 core-sync-no-epub = 書庫中沒有這本書的 EPUB
 core-sync-no-highlights-kindle = 螢光標記無法傳送到 Kindle
-core-sync-highlights-cannot-go = { $title }：螢光標記無法傳送到裝置：{ $reason }
 core-sync-out-of-date = 此預覽已過時。請重新打開同步。
 core-sync-other-device = 現在連接的是另一台裝置。請重新打開同步。
 core-sync-kobo-adding-files = { $count ->
@@ -105,6 +104,7 @@ core-sync-words-left-out = 無法讀取裝置上的我的字詞，因此此次�
 core-sync-highlights-left-out = 無法讀取裝置上的螢光標記，因此此次同步會排除它們。同步的其他部分會繼續進行。
 core-sync-ratings-left-out = 無法讀取裝置上的評分，因此此次同步會排除它們。同步的其他部分會繼續進行。
 core-sync-collections-left-out = 無法讀取裝置上的收藏集，因此此次同步會排除它們。同步的其他部分會繼續進行。
+core-sync-highlights-of-another-book = 裝置上的部分螢光標記可能屬於這本書，也可能屬於另一本書，因此此次同步會排除它們。同步的其他部分會繼續進行。
 core-sync-highlights-not-written = 無法安全地變更裝置上的螢光標記，因此此次同步會排除它們的變更。同步的其他部分會繼續進行。
 core-sync-ratings-not-written = 無法安全地變更裝置上的評分，因此此次同步會排除它們的變更。同步的其他部分會繼續進行。
 core-sync-reading-not-written = 無法安全地變更裝置上的閱讀進度，因此此次同步會排除它的變更。同步的其他部分會繼續進行。
@@ -133,6 +133,9 @@ core-sync-tolino-no-place = { $count ->
 }
 core-sync-tolino-unknown-entries = { $count ->
    *[other] notes.txt 中有 { $count } 個項目的格式是 { -brand-name } 無法辨識的，因此此次同步會排除它們。
+}
+core-sync-tolino-no-book = { $count ->
+   *[other] notes.txt 中有 { $count } 個螢光標記所屬的書是 { -brand-name } 在 Tolino 上找不到的，因此此次同步會排除它們。
 }
 
 core-tolino-lacks-model = Tolino 的儲存空間不會標示它的型號。

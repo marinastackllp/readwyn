@@ -6,7 +6,7 @@ use ryn_formats::{
 };
 
 use super::refs::{Target, references, rewrite_markup, start_tag};
-use super::source::{Source, SourceItem, directory};
+use super::source::{Source, SourceItem, anchor_name, directory};
 use super::{NewBook, overlay};
 use crate::ConvertError;
 use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, is_own_file, relative};
@@ -207,6 +207,8 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
         cuts: HashMap::new(),
         ids: Vec::new(),
     };
+    let mut names: Vec<(usize, String, Option<Cut>)> = Vec::new();
+    let mut seen_names: HashSet<String> = HashSet::new();
     let mut stack: Vec<(String, String)> = Vec::new();
     let mut in_body = false;
     let mut tokens = Tokenizer::new(html);
@@ -236,23 +238,36 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
                     }
                     continue;
                 }
+                let cut = |id: &str| {
+                    wanted.contains(id).then(|| Cut {
+                        offset: range.start,
+                        open: stack.iter().map(|(n, _)| n.clone()).collect(),
+                        reopen: stack.iter().map(|(_, t)| t.clone()).collect(),
+                    })
+                };
+                // A cut copies each open tag, and a book can repeat one name many times.
+                if let Some(name) = anchor_name(name, &attrs)
+                    && seen_names.insert(name.clone())
+                {
+                    let cut = cut(&name);
+                    names.push((range.start, name, cut));
+                }
                 if let Some(id) = id {
-                    if wanted.contains(id.as_str()) && !out.cuts.contains_key(&id) {
-                        out.cuts.insert(
-                            id.clone(),
-                            Cut {
-                                offset: range.start,
-                                open: stack.iter().map(|(n, _)| n.clone()).collect(),
-                                reopen: stack.iter().map(|(_, t)| t.clone()).collect(),
-                            },
-                        );
+                    if !out.cuts.contains_key(&id)
+                        && let Some(cut) = cut(&id)
+                    {
+                        out.cuts.insert(id.clone(), cut);
                     }
                     out.ids.push((range.start, id));
                 }
                 if !self_closing && !VOID.contains(&local.as_str()) {
                     let kept: Vec<(String, String)> = attrs
                         .iter()
-                        .filter(|(n, _)| local_name(n) != "id")
+                        .filter(|(n, _)| match local_name(n).as_str() {
+                            "id" => false,
+                            "name" => local != "a",
+                            _ => true,
+                        })
                         .map(|(n, v)| ((*n).to_owned(), v.clone()))
                         .collect();
                     stack.push((name.to_owned(), start_tag(name, &kept, false)));
@@ -268,6 +283,15 @@ fn scan(html: &str, wanted: &HashSet<&str>) -> Scan {
                 }
             }
             _ => {}
+        }
+    }
+    let mut known: HashSet<String> = out.ids.iter().map(|(_, id)| id.clone()).collect();
+    for (at, name, cut) in names {
+        if known.insert(name.clone()) {
+            if let Some(cut) = cut {
+                out.cuts.insert(name.clone(), cut);
+            }
+            out.ids.push((at, name));
         }
     }
     out
@@ -776,3 +800,7 @@ mod front_pages_tests;
 #[cfg(test)]
 #[path = "split_files_of_a_linked_page_tests.rs"]
 mod files_of_a_linked_page_tests;
+
+#[cfg(test)]
+#[path = "split_old_anchors_tests.rs"]
+mod old_anchors_tests;

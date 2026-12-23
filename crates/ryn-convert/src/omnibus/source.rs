@@ -714,10 +714,18 @@ fn may_be_font(item: &SourceItem) -> bool {
     item.is_font() || item.media_type == "application/octet-stream"
 }
 
+/// The `name` of an `a` is a target of links, as an ID is.
+pub fn anchor_name(element: &str, attrs: &[(&str, String)]) -> Option<String> {
+    let name = attrs.iter().find(|(n, _)| local_name(n) == "name")?;
+    let name = name.1.trim();
+    (local_name(element) == "a" && !name.is_empty()).then(|| name.to_owned())
+}
+
 fn element_ids(html: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     for token in Tokenizer::new(html) {
-        if let Token::Start { attrs, .. } = token {
+        if let Token::Start { name, attrs, .. } = token {
+            out.extend(anchor_name(name, &attrs));
             out.extend(
                 attrs
                     .into_iter()

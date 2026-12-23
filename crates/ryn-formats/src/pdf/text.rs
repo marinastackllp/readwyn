@@ -6,9 +6,12 @@ use super::content::{
     MAX_DOCUMENT_CONTENT, MAX_DOCUMENT_FORM_RUNS, MAX_FORM_BYTES, MAX_PAGE_TEXT, inline_image,
 };
 use super::document::Document;
-use super::encoding::{glyph_text, macroman_char, winansi_char};
-use super::font::MAX_DIFFERENCES;
+use super::encoding::{macroman_char, winansi_char};
+use super::font::{
+    apply_differences, base_font, composite_text, has_identity_encoding, is_named_encoding,
+};
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
+use super::symbol::own_encoding;
 
 /// The nesting of form XObjects, which run by recursion. The text of a deeper form is left out.
 const MAX_FORM_DEPTH: usize = 8;
@@ -249,6 +252,7 @@ impl<'d> Extractor<'d> {
 
 struct Font {
     composite: bool,
+    identity: bool,
     to_unicode: Option<Rc<CMap>>,
     encoding: Vec<String>,
 }
@@ -257,6 +261,7 @@ impl Default for Font {
     fn default() -> Font {
         Font {
             composite: false,
+            identity: false,
             to_unicode: None,
             encoding: (0..=255u8).map(|b| simple_char(winansi_char(b))).collect(),
         }
@@ -279,6 +284,7 @@ impl Font {
     ) -> Font {
         let mut font = Font {
             composite: dict.get(b"Subtype").and_then(Object::as_name) == Some(b"Type0"),
+            identity: has_identity_encoding(doc, dict),
             ..Font::default()
         };
         if let Some(Object::Stream(stream)) = doc.get(dict, b"ToUnicode") {
@@ -305,19 +311,16 @@ impl Font {
         if base == Some(b"MacRomanEncoding") {
             font.encoding = (0..=255u8).map(|b| simple_char(macroman_char(b))).collect();
         }
-        let mut code: Option<usize> = None;
-        for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
-            match doc.resolve(item) {
-                Object::Int(n) => code = usize::try_from(*n).ok(),
-                Object::Name(name) => {
-                    if let Some(c) = code.filter(|&c| c < 256) {
-                        font.encoding[c] = glyph_text(name).unwrap_or_default();
-                    }
-                    code = code.map(|c| c + 1);
-                }
-                _ => {}
-            }
+        let own = own_encoding(&base_font(doc, dict)).filter(|_| !is_named_encoding(base));
+        if let Some(own) = own {
+            font.encoding = (0..=255u8).map(|b| simple_char(own(b))).collect();
         }
+        apply_differences(
+            doc,
+            differences.unwrap_or_default(),
+            own.is_some(),
+            &mut font.encoding,
+        );
         font
     }
 
@@ -331,11 +334,15 @@ impl Font {
             while i < bytes.len() && out.len() < limit {
                 // A CMap can give a code of no bytes. Take at least one, so that the loop moves
                 // forward.
-                let len = cmap.code_length(&bytes[i..]).unwrap_or(2).max(1);
+                let len = if self.identity {
+                    2
+                } else {
+                    cmap.code_length(&bytes[i..]).unwrap_or(2).max(1)
+                };
                 let Some(code) = bytes.get(i..i + len) else {
                     break;
                 };
-                if let Some(text) = cmap.lookup(code) {
+                if let Some(text) = composite_text(cmap, code, self.identity) {
                     out.push_str(&text);
                 }
                 i += len;

@@ -59,6 +59,9 @@ fn a_clamped_sense_without_spaces_ends_with_a_mark_inside_its_width() {
         &mut width_of,
     );
     assert_eq!(lines, ["sad and…"]);
+    let numbered = format!("1 {text}");
+    let lines = clamp_lines(&numbered, 200.0, 200.0, 1, &mut width_of);
+    assert!(width_of(&lines[0]) > 150.0, "{lines:?}");
 }
 
 fn rect(x: f32, y: f32) -> Rect {

@@ -6,15 +6,21 @@ pub struct Mount {
     pub label: Option<String>,
 }
 
+impl Mount {
+    pub(crate) fn of_folder(path: PathBuf) -> Mount {
+        Mount {
+            label: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+            path,
+        }
+    }
+}
+
 pub fn mounts(mount_roots: &[PathBuf]) -> Vec<Mount> {
     let found: Vec<Mount> = mount_roots
         .iter()
         .filter_map(|root| std::fs::read_dir(root).ok())
         .flat_map(|entries| entries.filter_map(|e| e.ok()).map(|e| e.path()))
-        .map(|path| Mount {
-            label: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-            path,
-        })
+        .map(Mount::of_folder)
         .collect();
     #[cfg(windows)]
     let found = {
@@ -22,7 +28,15 @@ pub fn mounts(mount_roots: &[PathBuf]) -> Vec<Mount> {
         found.extend(windows::device_drives());
         found
     };
+    #[cfg(test)]
+    let found = [found, TEST_DRIVES.with_borrow(Vec::clone)].concat();
     found
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_DRIVES: std::cell::RefCell<Vec<Mount>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[cfg(windows)]

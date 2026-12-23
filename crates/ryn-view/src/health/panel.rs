@@ -74,9 +74,9 @@ impl ViewState {
         let shown = grouped(u64::from(left));
         let connection = &self.server.connection;
         let reads_here = self.is_admin() && !connection.shows_another_mac();
-        Some(if self.health.checking_files || reads_here {
+        Some(if self.health.checking_files {
             ryn_text::text!("health-panel-reading-files", left = shown)
-        } else if connection.headless {
+        } else if reads_here || connection.headless {
             ryn_text::text!(
                 "health-panel-files-not-read-headless",
                 count = left,

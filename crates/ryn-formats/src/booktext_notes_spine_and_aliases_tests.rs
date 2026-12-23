@@ -63,9 +63,7 @@ fn whole_note(chapter: &ChapterText, id: &str, reference: Option<&str>) -> Optio
     if text.chars().count() <= MAX_NOTE {
         return Some(text.to_owned());
     }
-    let head: String = text.chars().take(MAX_NOTE).collect();
-    let head = head.rfind(' ').map_or(head.as_str(), |i| &head[..i]);
-    Some(format!("{head}…"))
+    Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
 }
 
 #[test]
@@ -123,6 +121,57 @@ fn fix_a_bounded_note_equals_the_whole_note() {
 }
 
 #[test]
+fn a_long_note_without_word_spaces_keeps_its_text_up_to_the_limit() {
+    let chapter = ChapterText::parse(&format!(
+        "<body><aside id=\"n\"><p>1 {}</p></aside></body>",
+        "注".repeat(1500)
+    ));
+    let note = chapter.note("n", None).unwrap();
+    assert_eq!(note, format!("1 {}…", "注".repeat(MAX_NOTE - 2)));
+}
+
+#[test]
+fn a_note_has_only_the_text_that_the_page_shows() {
+    let chapter = ChapterText::parse(
+        "<body>\
+         <aside id=\"ruby\"><p><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>へ</p></aside>\
+         <aside id=\"math\"><p>So <math><semantics><mi>x</mi>\
+         <annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math> grows.</p></aside>\
+         <p><a id=\"inline\"/><ruby>京<rt>きょう</rt></ruby>都</p>\
+         </body>",
+    );
+    assert_eq!(chapter.note("ruby", None).as_deref(), Some("東京へ"));
+    assert_eq!(chapter.note("math", None).as_deref(), Some("So x grows."));
+    assert_eq!(chapter.note("inline", None).as_deref(), Some("京都"));
+}
+
+#[test]
+fn a_note_that_the_page_hides_keeps_its_text_without_the_readings() {
+    let ruby = "<ruby>東京<rt>とうきょう</rt></ruby>";
+    let chapter = ChapterText::parse(&format!(
+        "<body>\
+         <aside id=\"own\" hidden=\"\"><p>{ruby}へ</p></aside>\
+         <section hidden=\"\"><h2>Notes</h2><aside id=\"around\"><p>{ruby}に</p></aside></section>\
+         <p>Text <span id=\"inline\" hidden=\"\">{ruby}で</span></p>\
+         </body>"
+    ));
+    assert_eq!(chapter.note("own", None).as_deref(), Some("東京へ"));
+    assert_eq!(chapter.note("around", None).as_deref(), Some("東京に"));
+    assert_eq!(chapter.note("inline", None).as_deref(), Some("Text 東京で"));
+}
+
+#[test]
+fn a_note_with_many_hidden_elements_is_bounded() {
+    let mut html = String::from("<body><div id=\"n\">");
+    html.push_str(&"<span hidden=\"\">x</span><b> </b>".repeat(2 * NOTE_STEPS));
+    html.push_str(" tail</div></body>");
+    let chapter = ChapterText::parse_for_reading(&html);
+    let mut steps = 4 * NOTE_STEPS;
+    chapter.note_within("n", None, &mut steps);
+    assert_eq!(steps, 3 * NOTE_STEPS);
+}
+
+#[test]
 fn fix_a_note_of_many_skipped_links_is_bounded() {
     let count = 100_000;
     let mut html = String::with_capacity(count * 48 + 256);
@@ -135,7 +184,7 @@ fn fix_a_note_of_many_skipped_links_is_bounded() {
     assert_eq!(chapter.links().len(), count);
     let mut out = Rendered::new(MAX_NOTE, NOTE_STEPS);
     let skip = |link: &Link| link.backlink;
-    chapter.render_into(0..chapter.len(), &skip, &mut out);
+    chapter.render_into(0..chapter.len(), &skip, chapter.hidden_from(0), &mut out);
     assert!(out.more, "the render stopped before the end");
     assert_eq!(out.steps, 0, "the render stopped because its steps ran out");
     assert_eq!(out.text, "");

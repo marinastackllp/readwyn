@@ -144,6 +144,35 @@ fn sec_an_animated_page_is_kept_as_the_still_picture_of_its_first_frame() {
 }
 
 #[test]
+fn an_animated_page_counts_the_memory_of_its_first_frame_only() {
+    let mut gif = animated_gif(1000, 1000, 1);
+    assert_eq!(gif.pop(), Some(0x3B));
+    for _ in 0..100 {
+        gif.extend([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
+        gif.extend([0x02, 0x02, 0x4C, 0x01, 0x00]);
+    }
+    gif.push(0x3B);
+    let dir = tempfile::tempdir().unwrap();
+    let cbz = dir.path().join("long.cbz");
+    {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
+        zip.start_file("001.gif", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&gif).unwrap();
+        zip.finish().unwrap();
+    }
+    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
+    let table = ComicTable::of(&scan);
+    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
+
+    let page = extract_page(&table, &archive, &dir.path().join("pages"), 0).unwrap();
+    let bytes = std::fs::read(page).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG"), "a still picture");
+    let decoded = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (1000, 1000));
+}
+
+#[test]
 fn sec_an_svg_page_that_names_files_shows_the_placeholder() {
     let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"1200\">\
         <image href=\"/dev/zero\" width=\"800\" height=\"400\"/>\

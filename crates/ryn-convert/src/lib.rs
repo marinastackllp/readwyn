@@ -10,7 +10,6 @@ mod css;
 mod device_text;
 mod epub_out;
 mod html;
-mod huff;
 mod indx;
 pub mod inspect;
 mod kf8;
@@ -286,10 +285,11 @@ fn convert_here(bytes: &[u8]) -> Result<Conversion, ConvertError> {
 // fuzz_api start
 #[doc(hidden)]
 pub mod fuzz_api {
+    pub use ryn_formats::Huff;
+
     pub use crate::css::clean as css_clean;
     pub use crate::css::clean_with as css_clean_with;
     pub use crate::css::urls as css_urls;
-    pub use crate::huff::Huff;
     pub use crate::indx::Index;
     pub use crate::kf8::base32 as kf8_base32;
     pub use crate::kf8::decode_font as kf8_decode_font;

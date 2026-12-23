@@ -85,7 +85,7 @@ fn block_index_finds_the_block_that_a_scan_finds() {
         block(1, 300.0),
         block(4, 700.0),
     ];
-    let index = BlockIndex::new(&blocks);
+    let index = BlockIndex::new(&blocks, Vec::new());
     for page in 0..8 {
         for top in [
             None,
@@ -95,7 +95,12 @@ fn block_index_finds_the_block_that_a_scan_finds() {
             Some(401.0),
             Some(f64::NAN),
         ] {
-            let destination = Destination { page, top };
+            let destination = Destination {
+                page,
+                left: None,
+                top,
+                lower_right: None,
+            };
             assert_eq!(
                 index.block_at(&destination),
                 scanned(&blocks, &destination),
@@ -136,10 +141,12 @@ fn a_destination_finds_a_paragraph_that_goes_on_in_the_next_page_or_column() {
         ];
         let destination = Destination {
             page: 0,
+            left: None,
             top: Some(650.0),
+            lower_right: None,
         };
         assert_eq!(
-            BlockIndex::new(&blocks).block_at(&destination),
+            BlockIndex::new(&blocks, Vec::new()).block_at(&destination),
             Some(1),
             "the paragraph goes on in column {column} of page {page}"
         );
@@ -154,10 +161,12 @@ fn sec_block_search_of_many_links_is_fast() {
         "500,000 searches for the block of a link",
         || {
             let blocks: Vec<Block> = (0..100_000).map(|i| block(i / 5, 100.0)).collect();
-            let index = BlockIndex::new(&blocks);
+            let index = BlockIndex::new(&blocks, Vec::new());
             let destination = Destination {
                 page: 19_999,
+                left: None,
                 top: Some(900.0),
+                lower_right: None,
             };
             (0..500_000)
                 .filter(|_| index.block_at(&destination).is_some())

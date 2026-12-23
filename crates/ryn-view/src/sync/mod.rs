@@ -1035,6 +1035,17 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A row without a book names what the sync never covers, but not if it has a `device_path`: that
+/// file can be of a book of the library (its name is too long for a copy of the device).
+pub fn sides_agree(preview: &SyncPreview) -> bool {
+    preview.rows.is_empty()
+        && preview.notes.is_empty()
+        && preview
+            .left_out_rows
+            .iter()
+            .all(|row| row.book.is_none() && row.device_path.is_none())
+}
+
 pub fn applied_message(
     direction: SyncDirection,
     changes: usize,

@@ -7,18 +7,19 @@ pub(crate) mod font;
 mod image;
 mod nav;
 pub(crate) mod object;
+mod symbol;
 mod text;
 pub(crate) mod truetype;
 
 use std::collections::HashSet;
 use std::path::Path;
 
-pub use content::{ImageSource, PageContent, PlacedImage, Rule, TextSpan, WORD_GAP};
+pub use content::{Frame, ImageSource, PageContent, PlacedImage, Rule, TextSpan, WORD_GAP};
 use document::Document;
 use encoding::decode_text_string;
 pub use font::FontFace;
 pub use image::PdfImage;
-pub use nav::{Destination, LinkTarget, OutlineItem, PageLink};
+pub use nav::{Area, Destination, LinkTarget, OutlineItem, PageLink};
 use ryn_parse::names::{
     ends_with_initials, first_last, is_last_name_of, is_name_ending, is_name_suffix,
 };
@@ -112,6 +113,9 @@ fn metadata_of(doc: &Document) -> Result<EmbeddedMetadata, FormatError> {
 /// A PDF string drops an unknown backslash, so TeX code can start at a brace. Then the title also
 /// has a TeX name with `@` inside it.
 fn title_without_tex(title: String) -> Option<String> {
+    if has_windows_path(&title) {
+        return Some(title);
+    }
     let control = title
         .char_indices()
         .zip(title.chars().skip(1))
@@ -136,6 +140,22 @@ fn title_without_tex(title: String) -> Option<String> {
         .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ':' | ';' | ',' | '-'))
         .to_owned();
     (!kept.is_empty()).then_some(kept)
+}
+
+fn has_windows_path(title: &str) -> bool {
+    let Some((before, after)) = title.split_once('\\') else {
+        return false;
+    };
+    let mut back = before.chars().rev();
+    let drive = back.next() == Some(':')
+        && back.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && back.next().is_none_or(|c| !c.is_alphanumeric());
+    let share = before.chars().next_back().is_none_or(char::is_whitespace)
+        && after
+            .strip_prefix('\\')
+            .and_then(|path| path.split_once('\\'))
+            .is_some_and(|(server, _)| !server.is_empty() && !server.contains(char::is_whitespace));
+    drive || share
 }
 
 pub fn extract_text(path: &Path) -> Result<String, FormatError> {

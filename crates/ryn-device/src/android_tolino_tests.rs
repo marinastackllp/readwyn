@@ -229,3 +229,59 @@ fn notes_txt_is_read_and_a_missing_file_gives_no_entries() {
     .unwrap();
     assert_eq!(tolino.notes_checked().unwrap().entries.len(), 1);
 }
+
+const MOUNT_OF_THE_CHILD: &str = "RYN_DEVICE_NESTED_XML";
+
+#[test]
+fn nested_device_description_in_a_child() {
+    if let Some(mount) = std::env::var_os(MOUNT_OF_THE_CHILD) {
+        assert!(!is_android_tolino(Path::new(&mount)));
+    }
+}
+
+#[test]
+fn sec_a_device_description_of_21000_nested_elements_is_no_tolino() {
+    let dir = tempfile::tempdir().unwrap();
+    write_device_xml(dir.path(), &"<a>".repeat(21_000));
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "android_tolino::tests::nested_device_description_in_a_child",
+            "--nocapture",
+        ])
+        .env(MOUNT_OF_THE_CHILD, dir.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{}: {stdout}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn a_tolino_on_a_drive_outside_the_mount_roots_is_found_with_the_label_of_the_drive() {
+    let dir = tempfile::tempdir().unwrap();
+    let drive = |letter: &str, label: Option<&str>| {
+        let path = dir.path().join(letter);
+        std::fs::create_dir_all(path.join(".tolino")).unwrap();
+        Mount {
+            path,
+            label: label.map(str::to_owned),
+        }
+    };
+    drives::TEST_DRIVES.set(vec![drive("E", Some("SHINE")), drive("F", None)]);
+    let found: Vec<(PathBuf, String)> = detect_in(&[])
+        .into_iter()
+        .map(|tolino| (tolino.mount, tolino.name))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (dir.path().join("E"), "SHINE".to_owned()),
+            (dir.path().join("F"), "tolino".to_owned()),
+        ]
+    );
+}

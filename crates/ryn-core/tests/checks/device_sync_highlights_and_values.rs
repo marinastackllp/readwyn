@@ -228,7 +228,11 @@ fn mut_a_highlight_that_has_no_place_on_the_device_is_left_out_with_its_reason()
         "{:?}",
         preview.rows
     );
-    assert!(!preview.notes.is_empty());
+    assert!(
+        preview.notes.is_empty(),
+        "the review names the highlight a second time: {:?}",
+        preview.notes
+    );
     let left: Vec<_> = preview
         .left_out_rows
         .iter()

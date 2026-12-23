@@ -1,6 +1,7 @@
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};
 
+use ryn_api::author_name::each_name_once;
 use ryn_api::health::{FixChange, FixField, FixPreview, FixRequest, NameSpelling};
 use ryn_api::{ApiError, ApiResult, BookId, SeriesRef};
 use ryn_store::{Event, HealthRow};
@@ -35,17 +36,13 @@ fn case_changes(row: &HealthRow) -> Vec<FixChange> {
         });
     }
     if row.authors.iter().any(|a| one_case(a).is_some()) {
-        let authors: Vec<String> = row
-            .authors
-            .iter()
-            .map(|a| {
-                if one_case(a).is_some() {
-                    name_case(a)
-                } else {
-                    a.clone()
-                }
-            })
-            .collect();
+        let authors = each_name_once(row.authors.iter().map(|a| {
+            if one_case(a).is_some() {
+                name_case(a)
+            } else {
+                a.clone()
+            }
+        }));
         changes.push(FixChange {
             book: row.id,
             title: row.title.clone(),
@@ -160,17 +157,13 @@ pub(crate) fn preview(
                 .into_iter()
                 .filter_map(|b| by_id.get(&b.0))
                 .filter_map(|r| {
-                    let mut authors: Vec<String> = Vec::new();
-                    for a in &r.authors {
-                        let name = if names.contains_key(a) {
+                    let authors = each_name_once(r.authors.iter().map(|a| {
+                        if names.contains_key(a) {
                             keep.clone()
                         } else {
                             a.clone()
-                        };
-                        if !authors.contains(&name) {
-                            authors.push(name);
                         }
-                    }
+                    }));
                     (authors != r.authors).then(|| FixChange {
                         book: r.id,
                         title: r.title.clone(),
@@ -242,3 +235,7 @@ pub(crate) fn events(rows: &[HealthRow], changes: &[FixChange]) -> ApiResult<Vec
 #[cfg(test)]
 #[path = "fix_series_text_keeps_the_number_tests.rs"]
 mod fix_series_text_keeps_the_number_tests;
+
+#[cfg(test)]
+#[path = "fix_case_keeps_an_author_once_tests.rs"]
+mod fix_case_keeps_an_author_once_tests;

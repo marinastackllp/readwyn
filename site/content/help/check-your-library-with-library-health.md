@@ -34,7 +34,7 @@ Two books with the same valid ISBN show under "Duplicates", not under "Checks": 
 
 ## When the counts change
 
-While Clean up shows a library of this computer, Readwyn reads the files of the library in the background. It says so with a line such as "Reading the files of the library: 1,204 left." Until that line goes, the counts of the checks, of "Duplicates", and of the sidebar can still change. Readwyn reads each file once, and again after an update that changes the checks.
+While Clean up shows a library of this computer, Readwyn reads the files of the library in the background. It says so with a line such as "Reading the files of the library: 1,204 left." Until that line goes, the counts of the checks, of "Duplicates", and of the sidebar can still change. Readwyn reads each file once, and again after an update that changes the checks. If a file does not read, for example because it is missing or the disk has a fault, the line says "1 file is not read yet. The checks leave it out." Readwyn tries that file again the next time that you open Clean up.
 
 On the libraries of another computer, this computer does not read the files: the other computer reads them when Clean up opens on it. Until then, a line such as "66 files are not read yet." says how many files the checks leave out. "Small cover", "Broken EPUB", and "DRM" then show "–" instead of 0, and "Nothing found in the files read so far." instead of "Nothing to fix.", because the files that are not read can still have problems.
 

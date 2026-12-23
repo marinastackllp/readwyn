@@ -10,6 +10,8 @@ use ryn_text::line_break::breaks_between_characters;
 
 use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
+use super::image::resource_space_name;
+use super::nav::{Area, Destination};
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream, Token, is_regular, is_whitespace};
 
 /// The deepest nesting of form XObjects that runs: each level is a recursion.
@@ -103,6 +105,42 @@ pub struct TextSpan {
     pub invisible: bool,
     /// Clockwise in degrees: 0, 90, 180, or 270. Another angle is 1.
     pub rotation: u16,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Frame {
+    /// The [`TextSpan::rotation`] of the text that is upright in this frame.
+    pub rotation: u16,
+    /// Of the page before the turn.
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Frame {
+    pub fn upright(&self, x: f64, y: f64) -> (f64, f64) {
+        match self.rotation {
+            90 => (y, self.width - x),
+            180 => (self.width - x, self.height - y),
+            270 => (self.height - y, x),
+            _ => (x, y),
+        }
+    }
+
+    pub fn upright_area(&self, area: Area) -> Area {
+        area.turned(|x, y| self.upright(x, y))
+    }
+
+    pub fn upright_top(&self, destination: &Destination) -> Option<f64> {
+        let (left, top) = (destination.left, destination.top);
+        let source = if matches!(self.rotation, 90 | 270) {
+            left
+        } else {
+            top
+        };
+        let (x0, y0) = (left.unwrap_or(0.0), top.unwrap_or(0.0));
+        let (x1, y1) = destination.lower_right.unwrap_or((x0, y0));
+        source.map(|_| self.upright_area(Area { x0, y0, x1, y1 }).y0)
+    }
 }
 
 impl TextSpan {
@@ -238,6 +276,7 @@ struct Interpreter<'d> {
     /// A copy of the cache, so that a change of font does not lock it.
     fonts: HashMap<u32, Arc<Font>>,
     direct_fonts: HashMap<usize, Arc<Font>>,
+    space_sizes: HashMap<usize, usize>,
     faces: HashMap<*const Font, Arc<FontFace>>,
     out: PageContent,
     form_stack: Vec<*const Stream>,
@@ -471,6 +510,7 @@ impl<'d> Interpreter<'d> {
             cache,
             fonts: HashMap::new(),
             direct_fonts: HashMap::new(),
+            space_sizes: HashMap::new(),
             faces: HashMap::new(),
             out: PageContent {
                 width,
@@ -504,6 +544,14 @@ impl<'d> Interpreter<'d> {
         let category = self.doc.get(resources?, category)?.as_dict()?;
         // `entry` has an index of a large category: each `Tf` and `Do` must not search every name.
         self.doc.entry(category, name)
+    }
+
+    /// Many inline images can name one large space: only the first one pays for its walk.
+    fn space_size(&mut self, space: &'d Object) -> usize {
+        *self
+            .space_sizes
+            .entry(std::ptr::from_ref(space) as usize)
+            .or_insert_with(|| object_size(space))
     }
 
     fn face(&mut self, font: &Arc<Font>) -> Arc<FontFace> {
@@ -553,12 +601,12 @@ impl<'d> Interpreter<'d> {
     }
 
     fn frame(&self, rotation: u16, x: f64, y: f64) -> (f64, f64) {
-        match rotation {
-            90 => (y, self.width - x),
-            180 => (self.width - x, self.height - y),
-            270 => (self.height - y, x),
-            _ => (x, y),
+        Frame {
+            rotation,
+            width: self.width,
+            height: self.height,
         }
+        .upright(x, y)
     }
 
     fn glyph(
@@ -698,8 +746,7 @@ impl<'d> Interpreter<'d> {
     ) -> bool {
         // A mark has no width of its own, or only that of the letter spacing.
         if !unicode_normalization::char::is_combining_mark(letter) {
-            // The size of a bitmap font can be far above its line distance: half of the width
-            // limits both directions.
+            // Two thin equal letters of a word can stand closer than `COPY_OFFSET`.
             self.copy_reach = (COPY_OFFSET * size).min(width / 2.0);
         }
         let reach = self.copy_reach;
@@ -1018,13 +1065,24 @@ impl<'d> Interpreter<'d> {
                     }
                 }
                 b"BI" => {
-                    if let Some((dict, data)) = inline_image(&mut lexer)
+                    if let Some((mut dict, data)) = inline_image(&mut lexer)
                         && self.out.images.len() < MAX_IMAGES
                         && self.inline_bytes.saturating_add(data.len()) <= MAX_INLINE_IMAGE_BYTES
-                        && self.cache.hold(
-                            std::mem::size_of::<(Dict, Vec<u8>)>() + dict_size(&dict) + data.len(),
-                        )
                     {
+                        let space = resource_space_name(&dict)
+                            .and_then(|name| self.resource(resources, b"ColorSpace", name));
+                        let space_size = space.map_or(0, |space| self.space_size(space));
+                        if !self.cache.hold(
+                            std::mem::size_of::<(Dict, Vec<u8>)>()
+                                + dict_size(&dict)
+                                + space_size
+                                + data.len(),
+                        ) {
+                            continue;
+                        }
+                        if let Some(space) = space {
+                            dict.0.insert(0, (b"ColorSpace".to_vec(), space.clone()));
+                        }
                         self.inline_bytes += data.len();
                         let index = self.out.inline_images.len();
                         self.out.inline_images.push((dict, data.to_vec()));

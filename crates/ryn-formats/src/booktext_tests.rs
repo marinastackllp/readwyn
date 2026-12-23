@@ -347,6 +347,27 @@ fn long_context_is_shortened_at_a_word() {
 }
 
 #[test]
+fn the_context_in_a_text_without_spaces_reaches_into_the_next_paragraphs() {
+    for space in ["", "\u{3000}"] {
+        let own = "本".repeat(10);
+        let chapter = ChapterText::parse(&paragraphs(&[
+            &"前".repeat(800),
+            &format!("{own}{space}対象{space}{own}"),
+            &"後".repeat(800),
+        ]));
+        let start = chapter.chars().iter().position(|&c| c == '対').unwrap();
+        let context = chapter.context(start..start + 2, &|_| None);
+        for (side, far) in [(&context.before, '前'), (&context.after, '後')] {
+            let length = side.chars().count();
+            assert!((600..=MAX_CONTEXT + 1).contains(&length), "{length}");
+            assert!(side.contains(far));
+        }
+        assert!(context.before.starts_with('…'));
+        assert!(context.after.ends_with('…'));
+    }
+}
+
+#[test]
 fn footnote_references_show_as_labels_and_bring_their_notes() {
     let chapter = ChapterText::parse(&paragraphs(&[
         "Captain Vale<a epub:type=\"noteref\" href=\"notes.xhtml#n47\" id=\"r47\">fn47</a> joined the queue.",
@@ -404,6 +425,27 @@ fn a_note_is_read_without_its_backlink() {
         Some("Third.\nSecond paragraph.")
     );
     assert_eq!(notes.note("missing", None), None);
+}
+
+#[test]
+fn the_name_of_an_old_anchor_is_a_target_if_no_element_has_it_as_its_id() {
+    let chapter = ChapterText::parse(
+        "<p>One</p><p><a name=\"n\"></a>Two</p><p><a name=\"x\">Three</a></p>\
+         <p id=\"x\">Four</p><p><a name=\"n\"></a>Five</p><p><a id=\"y\" name=\"y\">Six</a></p>\
+         <p><b name=\"z\">Seven</b></p>",
+    );
+    let text = |id| chapter.element(id).map(|r| chapter.slice(r));
+    assert_eq!(chapter.element("n"), Some(4..4));
+    assert_eq!(chapter.note("n", None).as_deref(), Some("Two"));
+    assert_eq!(text("x").as_deref(), Some("Four"));
+    assert_eq!(text("y").as_deref(), Some("Six"));
+    assert_eq!(chapter.element("z"), None);
+    let linked = ChapterText::parse(
+        "<p>See<a name=\"r\" epub:type=\"noteref\" href=\"#m\">1</a>.</p>\
+         <p><a name=\"m\" href=\"#r\">1</a> The note.</p>",
+    );
+    let reference = linked.links()[0].id.as_deref();
+    assert_eq!(linked.note("m", reference).as_deref(), Some("The note."));
 }
 
 #[test]

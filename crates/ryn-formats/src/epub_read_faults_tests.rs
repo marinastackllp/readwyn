@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::*;
 
 use crate::test_zip::{FailingRange, break_checksums, file_of, stored_zip};
@@ -47,7 +49,7 @@ fn failing_at(bytes: &[u8], at: usize) -> Book {
     let source = FailingRange {
         bytes: Cursor::new(bytes.to_vec()),
         range: at as u64..at as u64 + 1,
-        faults: usize::MAX,
+        faults: Arc::new(usize::MAX.into()),
     };
     let book = Book::entries_of(Box::new(source)).unwrap();
     book.with_package().unwrap()

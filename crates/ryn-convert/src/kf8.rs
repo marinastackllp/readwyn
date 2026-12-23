@@ -70,38 +70,6 @@ impl Assembled {
     }
 }
 
-/// The most flows that the converter reads: each becomes a file of the EPUB. A real book has one
-/// for each style sheet and each SVG image.
-const MAX_FLOWS: usize = 10_000;
-
-fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
-    let whole = || vec![text.to_vec()];
-    let Some(mobi) = &section.header.mobi else {
-        return whole();
-    };
-    let Some(record) = section.record_at(mobi.fdst) else {
-        return whole();
-    };
-    if !record.starts_with(b"FDST") {
-        return whole();
-    }
-    let count = be_u32(record, 8).unwrap_or(0) as usize;
-    let mut flows = Vec::new();
-    // Flows that overlap must not copy more than the text.
-    let mut previous_end = 0usize;
-    for i in 0..count.min(MAX_FLOWS) {
-        let (Some(start), Some(end)) = (be_u32(record, 12 + i * 8), be_u32(record, 16 + i * 8))
-        else {
-            break;
-        };
-        let start = (start as usize).max(previous_end);
-        let end = (end as usize).min(text.len()).max(start);
-        flows.push(text.get(start..end).unwrap_or_default().to_vec());
-        previous_end = end;
-    }
-    if flows.is_empty() { whole() } else { flows }
-}
-
 /// In bytes moved and scanned for each byte of flow 0. A real book takes about two. Fragments out
 /// of order can move a whole part for each fragment.
 const ASSEMBLY_WORK_FACTOR: usize = 8;
@@ -166,7 +134,12 @@ impl PartBuffer {
 
 pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
     let text = section.text()?;
-    let flows = read_fdst(section, &text);
+    let flows: Vec<Vec<u8>> = section
+        .header
+        .flows(text.len(), |i| section.record(i))
+        .into_iter()
+        .map(|flow| text[flow].to_vec())
+        .collect();
     let mobi = section
         .header
         .mobi

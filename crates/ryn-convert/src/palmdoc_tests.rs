@@ -95,3 +95,21 @@ fn a_book_with_wrapped_lines_joins_them_and_keeps_the_lines_of_its_contents() {
     }
     assert_eq!(paragraphs(&blocks.join("\n\n")), expected);
 }
+
+#[test]
+fn a_book_with_a_far_reading_position_converts() {
+    let text = b"Zoo text.\n\nMore text.".to_vec();
+    let mut record0 = vec![0u8; 16];
+    record0[..2].copy_from_slice(&1u16.to_be_bytes());
+    record0[4..8].copy_from_slice(&(text.len() as u32).to_be_bytes());
+    record0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    record0[12..16].copy_from_slice(&0x0001_2345u32.to_be_bytes());
+    let data = crate::pdb::tests::pdb("Zoo Notes", b"TEXtREAd", &[record0, text]);
+    let book = crate::convert(&data).expect("a conversion");
+    assert_eq!(book.kind, crate::SourceKind::PalmDoc);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.epub");
+    std::fs::write(&path, book.epub).unwrap();
+    let text = ryn_formats::extract_text(&path, ryn_api::Format::Epub).unwrap();
+    assert!(text.contains("Zoo text.\nMore text."), "{text}");
+}

@@ -10,6 +10,7 @@ use std::thread;
 use parking_lot::Mutex;
 use ryn_api::{AnnotationContext, AnnotationLocation, Footnote, LabelPlace};
 use ryn_parse::clean::is_unseen;
+use ryn_parse::cut::{cut_at_word, word_reach};
 use ryn_parse::percent;
 use unicode_normalization::UnicodeNormalization;
 
@@ -138,6 +139,8 @@ pub struct ChapterText {
     page_breaks: Vec<(usize, String)>,
     /// Sorted ranges that do not touch or overlap.
     hidden: Vec<Range<usize>>,
+    /// Sorted by the start. A range can hold others.
+    hidden_elements: Vec<Range<usize>>,
     formulas: Vec<ChapterFormula>,
 }
 
@@ -176,6 +179,7 @@ struct Open {
     name: String,
     skipped: bool,
     id: Option<String>,
+    anchor_name: Option<String>,
     start: usize,
     raw_start: usize,
     block: bool,
@@ -220,6 +224,7 @@ struct Builder<'v> {
     open_names: HashMap<String, usize>,
     visit: Option<Visitor<'v>>,
     math: Option<OpenFormula>,
+    anchor_names: HashMap<String, Extent>,
 }
 
 /// `case` is `epub:case` of an `epub:switch`: the reader shows its `epub:default`. An element that
@@ -239,13 +244,12 @@ pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
         })
 }
 
-fn joined(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
-    ranges.sort_by_key(|r| r.start);
-    let mut out: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
-    for range in ranges {
+fn joined(sorted: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::with_capacity(sorted.len());
+    for range in sorted {
         match out.last_mut() {
             Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
-            _ => out.push(range),
+            _ => out.push(range.clone()),
         }
     }
     out
@@ -288,6 +292,7 @@ impl Builder<'_> {
                     name,
                     skipped: true,
                     id: None,
+                    anchor_name: None,
                     start: 0,
                     raw_start: 0,
                     block: false,
@@ -309,12 +314,15 @@ impl Builder<'_> {
             .unwrap_or_default();
         let role = attribute(attrs, "role").unwrap_or_default();
         let id = attribute(attrs, "id").map(str::to_owned);
+        let anchor_name = attribute(attrs, "name")
+            .filter(|_| name == "a")
+            .map(str::to_owned);
         let link = match (name.as_str(), attribute(attrs, "href")) {
             ("a", Some(href)) => {
                 self.out.links.push(Link {
                     range: start..start,
                     href: href.to_owned(),
-                    id: id.clone(),
+                    id: id.clone().or_else(|| anchor_name.clone()),
                     noteref: types.contains(&"noteref") || role == "doc-noteref",
                     backlink: types.contains(&"backlink") || role == "doc-backlink",
                 });
@@ -360,6 +368,7 @@ impl Builder<'_> {
             name,
             skipped: false,
             id,
+            anchor_name,
             start,
             raw_start: self.out.raw.len(),
             block,
@@ -433,23 +442,28 @@ impl Builder<'_> {
                 self.math = None;
             }
         }
-        if let Some(id) = open.id {
-            let extent = Extent {
-                start,
-                end,
-                raw_start: open.raw_start,
-                raw_end: self.out.raw.len(),
-                block: open.block,
-            };
-            if self.out.elements.insert(id.clone(), extent).is_some() {
-                self.out.duplicated.insert(id);
-            }
+        let extent = Extent {
+            start,
+            end,
+            raw_start: open.raw_start,
+            raw_end: self.out.raw.len(),
+            block: open.block,
+        };
+        if let Some(name) = open.anchor_name {
+            self.anchor_names
+                .entry(name)
+                .or_insert_with(|| extent.clone());
+        }
+        if let Some(id) = open.id
+            && self.out.elements.insert(id.clone(), extent).is_some()
+        {
+            self.out.duplicated.insert(id);
         }
         if let Some(index) = open.link {
             self.out.links[index].range = start..end;
         }
         if open.hides && start < end {
-            self.out.hidden.push(start..end);
+            self.out.hidden_elements.push(start..end);
         }
         if let Some(label) = open.page_break {
             let label = label.unwrap_or_else(|| {
@@ -563,7 +577,6 @@ struct Rendered {
     limit: usize,
     steps: usize,
     more: bool,
-    shown: bool,
     last_space: bool,
     /// The label, and its start in `text` in bytes.
     labels: Vec<(Range<usize>, usize)>,
@@ -577,15 +590,13 @@ impl Rendered {
             limit,
             steps,
             more: false,
-            shown: false,
-            last_space: false,
+            last_space: true,
             labels: Vec::new(),
         }
     }
 
     fn shown(after_text: bool) -> Rendered {
         Rendered {
-            shown: true,
             last_space: !after_text,
             ..Rendered::new(usize::MAX, usize::MAX)
         }
@@ -612,6 +623,21 @@ impl Rendered {
             return true;
         }
         false
+    }
+}
+
+struct Hidden<'a> {
+    ranges: &'a [Range<usize>],
+    /// The element of a note. A book can hide its notes on the page, so the elements around it hide
+    /// no text of the note.
+    note: Option<Range<usize>>,
+}
+
+impl Hidden<'_> {
+    fn is_around_note(&self, hidden: &Range<usize>) -> bool {
+        self.note.as_ref().is_some_and(|note| {
+            hidden.start <= note.start && note.start < hidden.end && note.end <= hidden.end
+        })
     }
 }
 
@@ -649,6 +675,7 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
         open_names: HashMap::new(),
         visit,
         math: None,
+        anchor_names: HashMap::new(),
     };
     let mut tokens = Tokenizer::new(html);
     while let Some(token) = tokens.next() {
@@ -687,10 +714,15 @@ fn build_with(html: &str, visit: Option<Visitor<'_>>, file_text: bool, bytes: bo
         builder.finish(open);
     }
     let mut out = builder.out;
+    // As in a browser, an ID goes before the name of an anchor.
+    for (name, extent) in builder.anchor_names {
+        out.elements.entry(name).or_insert(extent);
+    }
     if file_text {
         out.raw_to_text.push(out.chars.len());
     }
-    out.hidden = joined(std::mem::take(&mut out.hidden));
+    out.hidden_elements.sort_by_key(|h| h.start);
+    out.hidden = joined(&out.hidden_elements);
     out
 }
 
@@ -952,32 +984,36 @@ impl ChapterText {
     #[cfg(test)]
     fn render(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool) -> String {
         let mut out = Rendered::new(usize::MAX, usize::MAX);
-        self.render_into(range, skip, &mut out);
+        let hidden = Hidden {
+            ranges: &[],
+            note: None,
+        };
+        self.render_into(range, skip, hidden, &mut out);
         out.text
     }
 
-    fn render_into(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool, out: &mut Rendered) {
+    fn render_into(
+        &self,
+        range: Range<usize>,
+        skip: &dyn Fn(&Link) -> bool,
+        mut hidden: Hidden,
+        out: &mut Rendered,
+    ) {
         let end = range.end.min(self.chars.len());
         let mut at = range.start;
         // The links are in document order, so their starts never decrease.
         let mut next = self.links.partition_point(|l| l.range.start < at);
-        let mut hidden = if out.shown {
-            self.hidden.partition_point(|h| h.end <= at)
-        } else {
-            self.hidden.len()
-        };
         while at < end {
             if out.step() {
                 return;
             }
-            while self.hidden.get(hidden).is_some_and(|h| h.end <= at) {
-                hidden += 1;
-            }
-            if let Some(h) = self.hidden.get(hidden)
-                && h.start <= at
+            if let Some((first, rest)) = hidden.ranges.split_first()
+                && first.start <= at
             {
-                at = h.end;
-                hidden += 1;
+                hidden.ranges = rest;
+                if !hidden.is_around_note(first) {
+                    at = at.max(first.end);
+                }
                 continue;
             }
             while next < self.links.len() && self.links[next].range.start < at {
@@ -1016,7 +1052,7 @@ impl ChapterText {
             }
             let c = self.chars[at];
             let line = c == ' ' && self.breaks.contains(&at);
-            if out.shown && c == ' ' && out.last_space {
+            if c == ' ' && out.last_space {
                 if line && out.text.ends_with(' ') {
                     out.text.pop();
                     out.text.push('\n');
@@ -1074,7 +1110,12 @@ impl ChapterText {
         let (after_end, cut_after) = self.context_end(end);
         let keep = |_: &Link| false;
         let mut out = Rendered::shown(false);
-        self.render_into(before_start..start, &keep, &mut out);
+        self.render_into(
+            before_start..start,
+            &keep,
+            self.hidden_from(before_start),
+            &mut out,
+        );
         let mut before = out.text;
         let mut cut = 0;
         if cut_before {
@@ -1097,7 +1138,7 @@ impl ChapterText {
             })
             .collect();
         let mut out = Rendered::shown(true);
-        self.render_into(end..after_end, &keep, &mut out);
+        self.render_into(end..after_end, &keep, self.hidden_from(end), &mut out);
         let mut after = out.text;
         if cut_after {
             after.push('…');
@@ -1132,6 +1173,13 @@ impl ChapterText {
         }
     }
 
+    fn hidden_from(&self, at: usize) -> Hidden<'_> {
+        Hidden {
+            ranges: &self.hidden[self.hidden.partition_point(|h| h.end <= at)..],
+            note: None,
+        }
+    }
+
     fn hidden_at(&self, at: usize) -> Option<&Range<usize>> {
         let next = self.hidden.partition_point(|h| h.end <= at);
         self.hidden.get(next).filter(|h| h.start <= at)
@@ -1141,8 +1189,11 @@ impl ChapterText {
         self.hidden_at(at).is_some()
     }
 
-    fn shown_space(&self, at: usize) -> bool {
-        self.chars[at] == ' ' && !self.in_hidden(at)
+    fn space_near(&self, places: impl Iterator<Item = usize>) -> Option<usize> {
+        places
+            .filter(|&at| !self.in_hidden(at))
+            .take(word_reach(MAX_CONTEXT))
+            .find(|&at| self.chars[at] == ' ')
     }
 
     fn context_start(&self, start: usize) -> (usize, bool) {
@@ -1171,9 +1222,7 @@ impl ChapterText {
             count += 1;
             if count > MAX_CONTEXT {
                 let from = last;
-                let word = (from..start)
-                    .find(|&i| self.shown_space(i))
-                    .map_or(from, |i| i + 1);
+                let word = self.space_near(from..start).map_or(from, |i| i + 1);
                 return (word, true);
             }
             last = p;
@@ -1209,10 +1258,7 @@ impl ChapterText {
             count += 1;
             if count > MAX_CONTEXT {
                 let to = at;
-                let word = (end + 1..=to)
-                    .rev()
-                    .find(|&i| self.shown_space(i))
-                    .unwrap_or(to);
+                let word = self.space_near((end + 1..=to).rev()).unwrap_or(to);
                 return (word, true);
             }
             at += 1;
@@ -1251,7 +1297,14 @@ impl ChapterText {
         };
         let given = NOTE_STEPS.min(*steps);
         let mut out = Rendered::new(MAX_NOTE, given);
-        self.render_into(range, &back, &mut out);
+        let first = self
+            .hidden_elements
+            .partition_point(|h| h.start < range.start);
+        let hidden = Hidden {
+            ranges: &self.hidden_elements[first..],
+            note: Some(extent.start..extent.end),
+        };
+        self.render_into(range, &back, hidden, &mut out);
         *steps -= given - out.steps;
         let text = out.text.trim();
         if text.is_empty() {
@@ -1260,9 +1313,7 @@ impl ChapterText {
         if !out.more && text.chars().count() <= MAX_NOTE {
             return Some(text.to_owned());
         }
-        let head: String = text.chars().take(MAX_NOTE).collect();
-        let head = head.rfind(' ').map_or(head.as_str(), |i| &head[..i]);
-        Some(format!("{head}…"))
+        Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
     }
 }
 
@@ -1362,15 +1413,9 @@ struct EntryNames {
 }
 
 impl EntryNames {
-    fn read(path: &Path) -> EntryNames {
+    fn of(book: &Book) -> EntryNames {
         let mut names = EntryNames::default();
-        let Ok(file) = std::fs::File::open(path) else {
-            return names;
-        };
-        let Ok(archive) = zip::ZipArchive::new(std::io::BufReader::new(file)) else {
-            return names;
-        };
-        for name in archive.file_names() {
+        for name in book.file_names() {
             names.exact.insert(name.to_owned());
             names
                 .folded
@@ -1391,8 +1436,19 @@ impl EntryNames {
     }
 }
 
+fn unless_damaged(
+    read: Result<Option<Vec<u8>>, FormatError>,
+) -> Result<Option<Vec<u8>>, FormatError> {
+    match read {
+        Err(FormatError::Io(error)) => Err(FormatError::Io(error)),
+        read => Ok(read.ok().flatten()),
+    }
+}
+
+type OpenEntries<'a> = &'a (dyn Fn() -> Result<Book, FormatError> + Sync);
+
 fn parse_documents(
-    path: &Path,
+    open: OpenEntries,
     documents: &[String],
     file_text: bool,
 ) -> Result<HashMap<String, ChapterText>, FormatError> {
@@ -1401,25 +1457,31 @@ fn parse_documents(
     } else {
         MAX_BOOK_TEXT_BYTES
     };
-    parse_documents_within(path, documents, file_text, limit as u64)
+    parse_documents_within(open, documents, file_text, limit as u64)
 }
 
 fn parse_documents_within(
-    path: &Path,
+    open: OpenEntries,
     documents: &[String],
     file_text: bool,
     limit: u64,
 ) -> Result<HashMap<String, ChapterText>, FormatError> {
     let next = AtomicUsize::new(0);
     let read = AtomicU64::new(0);
-    let too_large = AtomicBool::new(false);
+    let stop = AtomicBool::new(false);
+    let failure = Mutex::new(None);
+    let fail = |error: FormatError| {
+        failure.lock().get_or_insert(error);
+        stop.store(true, Ordering::Relaxed);
+    };
     let chapters = Mutex::new(HashMap::new());
     let work = || {
-        let Ok(mut book) = Book::open_entries(path) else {
-            return;
+        let mut book = match open() {
+            Ok(book) => book,
+            Err(error) => return fail(error),
         };
         loop {
-            if too_large.load(Ordering::Relaxed) {
+            if stop.load(Ordering::Relaxed) {
                 return;
             }
             let Some(href) = documents.get(next.fetch_add(1, Ordering::Relaxed)) else {
@@ -1429,10 +1491,16 @@ fn parse_documents_within(
             let result = book.read_entry_charged(href, MAX_ENTRY_SIZE, &mut budget);
             let before = read.fetch_add(budget.spent(), Ordering::Relaxed);
             if budget.is_spent() || before.saturating_add(budget.spent()) > limit {
-                too_large.store(true, Ordering::Relaxed);
-                return;
+                return fail(FormatError::Unsupported(format!(
+                    // Not UI text: an error of the reader of the file format, for developers.
+                    "the documents of the book have more than {limit} bytes"
+                )));
             }
-            if let Ok(Some(bytes)) = result
+            let bytes = match unless_damaged(result) {
+                Ok(bytes) => bytes,
+                Err(error) => return fail(error),
+            };
+            if let Some(bytes) = bytes
                 && !crate::meta::is_binary_document(&bytes)
             {
                 let html = decode_text_file(&bytes);
@@ -1456,13 +1524,10 @@ fn parse_documents_within(
             work();
         });
     }
-    if too_large.load(Ordering::Relaxed) {
-        return Err(FormatError::Unsupported(format!(
-            // Not UI text: an error of the reader of the file format, for developers.
-            "the documents of the book have more than {limit} bytes"
-        )));
+    match failure.into_inner() {
+        Some(error) => Err(error),
+        None => Ok(chapters.into_inner()),
     }
-    Ok(chapters.into_inner())
 }
 
 fn directory(path: &str) -> &str {
@@ -1585,21 +1650,21 @@ fn ncx_page_list(src: &str) -> Vec<(String, String)> {
 
 impl BookText {
     pub fn open_for_reading(path: &Path) -> Result<BookText, FormatError> {
-        BookText::read(path, false)
+        BookText::read(&|| Book::open_entries(path), false)
     }
 
     pub fn open(path: &Path) -> Result<BookText, FormatError> {
-        BookText::read(path, true)
+        BookText::read(&|| Book::open_entries(path), true)
     }
 
-    fn read(path: &Path, file_text: bool) -> Result<BookText, FormatError> {
-        let mut book = Book::open(path)?;
+    fn read(open: OpenEntries, file_text: bool) -> Result<BookText, FormatError> {
+        let mut book = open()?.with_package()?;
         let spine = book.spine_documents();
         let mut hrefs = book.html_documents();
         hrefs.extend(spine.iter().cloned());
         // `Book::read_entry` ignores the ASCII case, so many paths can name one large entry. Read
         // and keep each entry once.
-        let entries = EntryNames::read(path);
+        let entries = EntryNames::of(&book);
         let mut documents = Vec::new();
         let mut aliases = HashMap::new();
         let mut alias_names = Vec::new();
@@ -1616,7 +1681,7 @@ impl BookText {
                 documents.push(href);
             }
         }
-        let chapters = parse_documents(path, &documents, file_text)?;
+        let chapters = parse_documents(open, &documents, file_text)?;
         let mut chapter_names: Vec<String> = documents
             .into_iter()
             .filter(|d| chapters.contains_key(d))
@@ -1655,7 +1720,7 @@ impl BookText {
 
         let mut list = Vec::new();
         if let Some(nav) = book.nav_document()
-            && let Ok(Some(bytes)) = book.read_entry(&nav)
+            && let Some(bytes) = unless_damaged(book.read_entry(&nav))?
         {
             list = nav_page_list(&decode_text_file(&bytes))
                 .into_iter()
@@ -1664,7 +1729,7 @@ impl BookText {
         }
         if list.is_empty()
             && let Some(ncx) = book.ncx_document()
-            && let Ok(Some(bytes)) = book.read_entry(&ncx)
+            && let Some(bytes) = unless_damaged(book.read_entry(&ncx))?
         {
             list = ncx_page_list(&decode_text_file(&bytes))
                 .into_iter()
@@ -1819,3 +1884,7 @@ mod booktext_file_text_budget_tests;
 #[cfg(test)]
 #[path = "booktext_formulas_tests.rs"]
 mod booktext_formulas_tests;
+
+#[cfg(test)]
+#[path = "booktext_read_faults_tests.rs"]
+mod booktext_read_faults_tests;

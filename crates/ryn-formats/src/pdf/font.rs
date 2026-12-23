@@ -7,6 +7,7 @@ use super::cmap::CMap;
 use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, standard_text, winansi_char};
 use super::object::{Dict, Lexer, Object, Stream, Token};
+use super::symbol::own_encoding;
 
 /// The largest CID that the PDF reference allows. The `W` array gives no width for a larger one.
 const MAX_CID: i64 = 65_535;
@@ -21,7 +22,11 @@ const MAX_FONT_NAME: usize = 256;
 
 /// The most entries of a `Differences` array: a real one has at most 256 names and some codes. Many
 /// fonts can share one array, and each font reads it.
-pub(super) const MAX_DIFFERENCES: usize = 1024;
+const MAX_DIFFERENCES: usize = 1024;
+
+/// The large signs of a TeX maths font are almost 4 em high. Some bitmap fonts have a `FontMatrix`
+/// of 1 and glyphs in pixels: a larger glyph shows such a font, and its size is about one em.
+const MAX_GLYPH_EMS: f64 = 5.0;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FontFace {
@@ -46,6 +51,7 @@ enum Kind {
         widths: Vec<f64>,
     },
     Composite {
+        identity: bool,
         encoding: Option<Arc<CMap>>,
         widths: HashMap<u32, f64>,
         default_width: f64,
@@ -93,6 +99,43 @@ fn strip_subset(name: &str) -> &str {
         }
         _ => name,
     }
+}
+
+pub(super) fn base_font(doc: &Document, dict: &Dict) -> String {
+    doc.get(dict, b"BaseFont")
+        .and_then(Object::as_name)
+        .map(|n| {
+            let n = &n[..n.len().min(MAX_FONT_NAME)];
+            strip_subset(&String::from_utf8_lossy(n)).to_owned()
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn has_identity_encoding(doc: &Document, dict: &Dict) -> bool {
+    matches!(
+        doc.get(dict, b"Encoding").and_then(Object::as_name),
+        Some(b"Identity-H" | b"Identity-V")
+    )
+}
+
+/// The code of an identity encoding always has two bytes, but some `ToUnicode` CMaps write only the
+/// low byte.
+pub(super) fn composite_text<'a>(
+    to_unicode: &'a CMap,
+    code: &[u8],
+    identity: bool,
+) -> Option<std::borrow::Cow<'a, str>> {
+    to_unicode.lookup_ref(code).or_else(|| match code {
+        [0, low] if identity => to_unicode.lookup_ref(&[*low]),
+        _ => None,
+    })
+}
+
+pub(super) fn is_named_encoding(name: Option<&[u8]>) -> bool {
+    matches!(
+        name,
+        Some(b"WinAnsiEncoding" | b"MacRomanEncoding" | b"StandardEncoding")
+    )
 }
 
 fn style_from_name(name: &str) -> (bool, bool, bool) {
@@ -225,6 +268,55 @@ fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
     data.windows(needle.len()).position(|w| w == needle)
 }
 
+fn numbers<const N: usize>(doc: &Document, dict: &Dict, key: &[u8]) -> Option<[f64; N]> {
+    let items = doc.get(dict, key)?.as_array()?;
+    let numbers: Vec<f64> = items
+        .iter()
+        .take(N + 1)
+        .filter_map(|o| doc.resolve(o).as_f64())
+        .collect();
+    numbers.try_into().ok()
+}
+
+/// The bitmap fonts of TeX name a glyph by its code: `a65`.
+fn names_code(name: &[u8], code: usize) -> bool {
+    let letters = name.iter().take_while(|b| b.is_ascii_alphabetic()).count();
+    letters > 0
+        && std::str::from_utf8(&name[letters..])
+            .ok()
+            .and_then(|digits| digits.parse().ok())
+            == Some(code)
+}
+
+/// `own`: the font has an encoding of its own. `glyph_text` does not know all of its glyph names,
+/// such as `a71`, and they almost always stand at their own codes.
+pub(super) fn apply_differences(
+    doc: &Document,
+    differences: &[Object],
+    own: bool,
+    text: &mut [String],
+) {
+    let mut code: Option<usize> = None;
+    for item in differences.iter().take(MAX_DIFFERENCES) {
+        match doc.resolve(item) {
+            Object::Int(n) => code = usize::try_from(*n).ok(),
+            Object::Name(name) => {
+                if let Some(c) = code
+                    && let Some(slot) = text.get_mut(c)
+                {
+                    match glyph_text(name) {
+                        Some(text) => *slot = text,
+                        None if names_code(name, c) || (own && name != b".notdef") => {}
+                        None => slot.clear(),
+                    }
+                }
+                code = code.map(|c| c + 1);
+            }
+            _ => {}
+        }
+    }
+}
+
 type BuiltinEncoding = Vec<Option<Vec<u8>>>;
 
 type CodeTexts = Vec<Option<String>>;
@@ -288,14 +380,7 @@ impl Font {
             .get(b"Subtype")
             .and_then(Object::as_name)
             .unwrap_or_default();
-        let base = doc
-            .get(dict, b"BaseFont")
-            .and_then(Object::as_name)
-            .map(|n| {
-                let n = &n[..n.len().min(MAX_FONT_NAME)];
-                strip_subset(&String::from_utf8_lossy(n)).to_owned()
-            })
-            .unwrap_or_default();
+        let base = base_font(doc, dict);
         let descendant = if subtype == b"Type0" {
             doc.get(dict, b"DescendantFonts")
                 .and_then(Object::as_array)
@@ -399,6 +484,7 @@ impl Font {
             return Font {
                 face,
                 kind: Kind::Composite {
+                    identity: has_identity_encoding(doc, dict),
                     encoding,
                     widths,
                     default_width,
@@ -409,23 +495,10 @@ impl Font {
             };
         }
 
-        let mut width_scale = 0.001;
-        let mut size_scale = 1.0;
-        if subtype == b"Type3"
-            && let Some(matrix) = doc.get(dict, b"FontMatrix").and_then(Object::as_array)
-        {
-            let m: Vec<f64> = matrix
-                .iter()
-                .filter_map(|o| doc.resolve(o).as_f64())
-                .collect();
-            if m.len() == 6 {
-                width_scale = m[0];
-                size_scale = (m[3] * 1000.0).abs();
-                if !(size_scale.is_finite() && size_scale > 0.0) {
-                    size_scale = 1.0;
-                }
-            }
-        }
+        let matrix = (subtype == b"Type3")
+            .then(|| numbers::<6>(doc, dict, b"FontMatrix"))
+            .flatten();
+        let width_scale = matrix.map_or(0.001, |m| m[0]);
         let (encoding_name, differences) = match doc.get(dict, b"Encoding") {
             Some(Object::Name(name)) => (Some(name.as_slice()), None),
             Some(Object::Dict(encoding)) => (
@@ -436,10 +509,7 @@ impl Font {
         };
         // A named base encoding wins over the encoding of the font program, so the program is not
         // decoded: it can inflate to hundreds of megabytes.
-        let named = matches!(
-            encoding_name,
-            Some(b"WinAnsiEncoding" | b"MacRomanEncoding" | b"StandardEncoding")
-        );
+        let named = is_named_encoding(encoding_name);
         let builtin = descriptor
             .filter(|_| !named)
             .and_then(|d| doc.get(d, b"FontFile"))
@@ -447,16 +517,20 @@ impl Font {
                 Object::Stream(s) => streams.builtin_encoding(doc, s),
                 _ => None,
             });
-        let mut text: Vec<String> = match (encoding_name, &builtin) {
-            (Some(b"WinAnsiEncoding"), _) => (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
-            (Some(b"MacRomanEncoding"), _) => {
+        let own = own_encoding(&base).filter(|_| !named);
+        let mut text: Vec<String> = match (encoding_name, &builtin, own) {
+            (Some(b"WinAnsiEncoding"), ..) => {
+                (0..=255u8).map(|b| simple(winansi_char(b))).collect()
+            }
+            (Some(b"MacRomanEncoding"), ..) => {
                 (0..=255u8).map(|b| simple(macroman_char(b))).collect()
             }
-            (Some(b"StandardEncoding"), _) => (0..=255u8).map(standard_text).collect(),
-            (_, Some(table)) => table
+            (Some(b"StandardEncoding"), ..) => (0..=255u8).map(standard_text).collect(),
+            (_, Some(table), _) => table
                 .iter()
                 .map(|name| name.as_deref().and_then(glyph_text).unwrap_or_default())
                 .collect(),
+            (_, None, Some(own)) => (0..=255u8).map(|b| simple(own(b))).collect(),
             _ if subtype == b"TrueType" => (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
             _ => (0..=255u8).map(standard_text).collect(),
         };
@@ -478,19 +552,12 @@ impl Font {
                 }
             }
         }
-        let mut code: Option<usize> = None;
-        for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
-            match doc.resolve(item) {
-                Object::Int(n) => code = usize::try_from(*n).ok(),
-                Object::Name(name) => {
-                    if let Some(c) = code.filter(|&c| c < 256) {
-                        text[c] = glyph_text(name).unwrap_or_default();
-                    }
-                    code = code.map(|c| c + 1);
-                }
-                _ => {}
-            }
-        }
+        apply_differences(
+            doc,
+            differences.unwrap_or_default(),
+            own.is_some(),
+            &mut text,
+        );
         let first = doc
             .get(dict, b"FirstChar")
             .and_then(Object::as_int)
@@ -524,6 +591,17 @@ impl Font {
             }
             None => {}
         }
+        let size_scale = matrix.map_or(1.0, |m| {
+            let bbox = numbers::<4>(doc, dict, b"FontBBox").unwrap_or_default();
+            let height = ((bbox[3] - bbox[1]) * m[3]).abs();
+            let widest = widths.iter().fold(0.0, |a: f64, w| a.max((w * m[0]).abs()));
+            let em = height.max(widest);
+            if em.is_finite() && em > MAX_GLYPH_EMS {
+                em
+            } else {
+                1.0
+            }
+        });
         if let Some(map) = &to_unicode {
             for (code, t) in text.iter_mut().enumerate() {
                 if let Some(mapped) = map.lookup(&[code as u8]) {
@@ -559,6 +637,7 @@ impl Font {
                 }
             }
             Kind::Composite {
+                identity,
                 encoding,
                 widths,
                 default_width,
@@ -567,6 +646,7 @@ impl Font {
                 let mut i = 0;
                 while i < bytes.len() {
                     let len = lengths
+                        .filter(|_| !identity)
                         .and_then(|m| m.code_length(&bytes[i..]))
                         .unwrap_or(2)
                         .min(bytes.len() - i);
@@ -579,7 +659,7 @@ impl Font {
                     let text = self
                         .to_unicode
                         .as_ref()
-                        .and_then(|m| m.lookup_ref(code))
+                        .and_then(|m| composite_text(m, code, *identity))
                         .unwrap_or_default();
                     f(CodeChar {
                         text,

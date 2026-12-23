@@ -391,9 +391,10 @@ fn quote(text: &str) -> String {
     if one.chars().count() <= QUOTE_MAX {
         return one;
     }
-    let cut: String = one.chars().take(QUOTE_MAX - 1).collect();
-    let cut = cut.rsplit_once(' ').map(|(a, _)| a).unwrap_or(&cut);
-    format!("{cut}…")
+    format!(
+        "{}…",
+        ryn_api::reading_place::cut_at_word(&one, QUOTE_MAX - 1)
+    )
 }
 
 #[cfg(test)]

@@ -2,10 +2,9 @@
 //! `trailer` dictionaries. This also reads files with a damaged or missing table.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
 use std::sync::Arc;
 
-use flate2::read::{DeflateDecoder, ZlibDecoder};
+use flate2::{Decompress, FlushDecompress, Status};
 use parking_lot::Mutex;
 
 use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
@@ -28,11 +27,15 @@ const MIN_RETRY_SCAN: usize = 16 * 1024 * 1024;
 /// The bytes before a keyword that the object scan reads to find a `%` on its line. The bound keeps
 /// the check of many headers on one long line linear.
 const MAX_COMMENT_LOOKBACK: usize = 256;
+/// Real files have only an end of line between the end that `/Length` gives and `endstream`. The
+/// bound keeps the load of many streams linear.
+const MAX_BLANKS_BEFORE_ENDSTREAM: usize = 256;
 /// The zeros that a PNG predictor may add to a short last row, beyond twice the input. Without it,
 /// one byte of input with `/Columns` of 2^24 makes 256 MiB.
 const MAX_PREDICTOR_PADDING: usize = 64 * 1024;
 /// The deepest node of the page tree that the walk reads: the walk is a recursion.
 const MAX_PAGE_TREE_DEPTH: usize = 64;
+const INFLATE_STEP: usize = 8 * 1024;
 
 pub struct Document {
     objects: HashMap<u32, Object>,
@@ -894,6 +897,23 @@ pub fn unpredict(
                     i += 2;
                 }
             }
+        } else if matches!(bits, 1 | 2 | 4) {
+            let mask = (1u8 << bits) - 1;
+            let mut left = vec![0u8; colors];
+            for line in data.chunks_mut(row) {
+                left.fill(0);
+                let mut color = 0;
+                for byte in line {
+                    let mut out = 0;
+                    for shift in (0..8).step_by(bits).rev() {
+                        let sample = (left[color] + (*byte >> shift & mask)) & mask;
+                        left[color] = sample;
+                        out |= sample << shift;
+                        color = (color + 1) % colors;
+                    }
+                    *byte = out;
+                }
+            }
         }
         return Ok(data);
     }
@@ -1088,9 +1108,11 @@ fn parse_indirect_object(
         .and_then(|len| begin.checked_add(len))
         .filter(|&end| end <= data.len())
         .filter(|&end| {
-            let mut after = Lexer::new(data, end);
+            let reach = end + MAX_BLANKS_BEFORE_ENDSTREAM + b"endstream".len();
+            let near = &data[end..reach.min(data.len())];
+            let mut after = Lexer::new(near, 0);
             after.skip_whitespace();
-            data[after.pos..].starts_with(b"endstream")
+            near[after.pos..].starts_with(b"endstream")
         });
     let (end, next) = match declared_end {
         Some(end) => (end, end),
@@ -1115,24 +1137,41 @@ fn parse_indirect_object(
     Ok((Object::Stream(stream), next))
 }
 
-/// One byte over `limit`, so that the caller sees an output that is too large.
-fn read_capped(reader: impl Read, out: &mut Vec<u8>, limit: u64) -> std::io::Result<usize> {
-    reader.take(limit.saturating_add(1)).read_to_end(out)
+/// `false` if the data breaks off or is damaged. The output can be up to `INFLATE_STEP` bytes longer
+/// than `limit`.
+fn inflate_into(out: &mut Vec<u8>, data: &[u8], zlib_header: bool, limit: u64) -> bool {
+    // `flate2::read` loses the bytes that it wrote in the call that finds the damage.
+    let mut decoder = Decompress::new(zlib_header);
+    let mut step = vec![0; INFLATE_STEP];
+    let mut rest = data;
+    while !exceeds(out.len(), limit) {
+        let (total_in, total_out) = (decoder.total_in(), decoder.total_out());
+        let status = decoder.decompress(rest, &mut step, FlushDecompress::None);
+        let read = usize::try_from(decoder.total_in() - total_in).unwrap_or(usize::MAX);
+        let written = usize::try_from(decoder.total_out() - total_out).unwrap_or(usize::MAX);
+        rest = rest.get(read..).unwrap_or_default();
+        out.extend_from_slice(step.get(..written).unwrap_or_default());
+        match status {
+            Ok(Status::StreamEnd) => return true,
+            Ok(_) if read > 0 || written > 0 => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// If the data breaks off, the bytes before the break are kept.
 fn inflate(data: &[u8], limit: u64) -> Result<Vec<u8>, FormatError> {
     let limit = limit.min(MAX_STREAM_SIZE);
     let mut out = Vec::new();
-    let result = read_capped(ZlibDecoder::new(data), &mut out, limit);
-    if result.is_err() && out.is_empty() {
-        out.clear();
-        let _ = read_capped(DeflateDecoder::new(data), &mut out, limit);
+    let whole = inflate_into(&mut out, data, true, limit);
+    if !whole && out.is_empty() {
+        inflate_into(&mut out, data, false, limit);
     }
-    if u64::try_from(out.len()).unwrap_or(u64::MAX) > limit {
+    if exceeds(out.len(), limit) {
         return Err(too_large());
     }
-    if out.is_empty() && !data.is_empty() && result.is_err() {
+    if out.is_empty() && !data.is_empty() && !whole {
         // Not UI text: an error of the reader of the file format, for developers.
         return Err(malformed("invalid Flate data"));
     }
@@ -1253,3 +1292,7 @@ mod document_key_index_tests;
 #[cfg(test)]
 #[path = "document_comment_tests.rs"]
 mod document_comment_tests;
+
+#[cfg(test)]
+#[path = "document_damaged_flate_tests.rs"]
+mod document_damaged_flate_tests;

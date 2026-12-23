@@ -447,7 +447,7 @@ book-sync-first-failed = The sync Device → { -brand-name } did not complete, s
 # The reason of book-sync-first-failed if the device has a highlight or a note that the sync
 # cannot bring to the library. "without syncing" is the other button of the alert:
 # book-remove-device-now, book-send-again-now, or settings-ereaders-restore-now.
-book-sync-first-highlights-unread = Some highlights or notes on the device cannot be read, or are too long to sync. To go on without them, try again without syncing.
+book-sync-first-highlights-left-out = Some highlights or notes on the device cannot be read, are too long to sync, or can be of another book. To go on without them, try again without syncing.
 
 ### The alert of "Send progress to …" (BookSendProgress.dc.html).
 

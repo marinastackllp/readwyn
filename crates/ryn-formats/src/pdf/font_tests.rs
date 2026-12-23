@@ -91,5 +91,68 @@ fn type3_widths_use_the_font_matrix() {
     let chars = f.decode(b"a");
     assert_eq!(chars[0].text, "a");
     assert!((chars[0].width - 0.5).abs() < 1e-9);
-    assert!((f.size_scale - 10.0).abs() < 1e-9);
+    assert!((f.size_scale - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_glyph_name_that_holds_its_code_keeps_the_text_of_the_code() {
+    let f = font(
+        "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type3 /FontMatrix [0.012 0 0 0.012 0 0] \
+             /FirstChar 65 /Widths [70 70 70] \
+             /Encoding << /Differences [65 /a65 /a66 /a1] >> >> endobj",
+    );
+    let chars = f.decode(b"ABC");
+    let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
+    assert_eq!(texts, ["A", "B", ""]);
+}
+
+#[test]
+fn a_symbol_font_without_an_encoding_has_its_own_letters() {
+    let texts = |font_dict: &str, bytes: &[u8]| -> String {
+        let f = font(&format!(
+            "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 {font_dict} >> endobj"
+        ));
+        f.decode(bytes).iter().map(|c| c.text.as_ref()).collect()
+    };
+    assert_eq!(texts("/BaseFont /Symbol", b"abm W \xA3\xE5"), "αβμ Ω ≤∑");
+    assert_eq!(texts("/BaseFont /Symbol,Bold", b"p"), "π");
+    assert_eq!(texts("/BaseFont /ABCDEF+SymbolMT", b"p"), "π");
+    assert_eq!(texts("/BaseFont /ZapfDingbats", b"ln4\xAC\xD5"), "●■✔①→");
+    assert_eq!(
+        texts(
+            "/BaseFont /Symbol /Encoding << /Differences [34 /universal 97 /beta 109 /.notdef] >>",
+            b"\"abm"
+        ),
+        "∀ββ"
+    );
+    assert_eq!(
+        texts("/BaseFont /Symbol /Encoding /WinAnsiEncoding", b"abm"),
+        "abm"
+    );
+    assert_eq!(texts("/BaseFont /SymbolicSans", b"abm"), "abm");
+}
+
+#[test]
+fn an_identity_encoding_has_codes_of_two_bytes() {
+    for (encoding, code) in [
+        ("Identity-H", "<0003>"),
+        ("Identity-V", "<0003>"),
+        ("Identity-H", "<03>"),
+    ] {
+        let cmap = format!(
+            "1 begincodespacerange <00> <FF> endcodespacerange \
+             1 beginbfchar {code} <0041> endbfchar"
+        );
+        let f = font(&format!(
+            "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /{encoding} \
+             /DescendantFonts [2 0 R] /ToUnicode 3 0 R >> endobj\n\
+             2 0 obj << /Subtype /CIDFontType2 /DW 500 /W [3 [250]] >> endobj\n\
+             3 0 obj << /Length {} >>\nstream\n{cmap}\nendstream endobj",
+            cmap.len()
+        ));
+        let chars = f.decode(b"\x00\x03\x00\x03");
+        let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
+        assert_eq!(texts, ["A", "A"], "{encoding} {code}");
+        assert!((chars[0].width - 0.25).abs() < 1e-9);
+    }
 }

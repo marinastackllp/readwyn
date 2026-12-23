@@ -17,8 +17,8 @@ const DUNE_KEPUB: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 const PIRANESI_KEPUB: &str = "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub";
 
 const STOPPED: &str = "The sync Device → Readwyn did not complete, so the e-reader did not \
-     change. Some highlights or notes on the device cannot be read, or are too long to sync. \
-     To go on without them, try again without syncing.";
+     change. Some highlights or notes on the device cannot be read, are too long to sync, \
+     or can be of another book. To go on without them, try again without syncing.";
 
 fn on_the_kobo(book: BookId, path: &str) -> (KoboBook, CalibreDeviceEntry) {
     let library = ryn_fixtures::calibre::standard_books()

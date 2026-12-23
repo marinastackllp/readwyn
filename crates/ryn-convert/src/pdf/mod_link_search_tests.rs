@@ -38,10 +38,7 @@ fn line(pieces: Vec<Piece>) -> Line {
 
 fn link(x0: f64, y0: f64, x1: f64, y1: f64) -> PageLink {
     PageLink {
-        x0,
-        y0,
-        x1,
-        y1,
+        areas: vec![Area { x0, y0, x1, y1 }],
         target: LinkTarget::Uri("https://example.com/".into()),
     }
 }
@@ -57,7 +54,8 @@ fn every_link(lines: &[Line], links: &[PageLink], first: usize) -> Vec<Option<us
             );
             links
                 .iter()
-                .position(|l| {
+                .position(|link| {
+                    let l = link.areas[0];
                     cx >= l.x0 - 1.0 && cx <= l.x1 + 1.0 && cy >= l.y0 - 2.0 && cy <= l.y1 + 2.0
                 })
                 .map(|k| first + k)
@@ -102,7 +100,7 @@ fn each_piece_gets_the_first_link_that_covers_it() {
     links.insert(20, link(f64::NAN, 100.0, 200.0, 140.0));
     let expected = every_link(&lines, &links, 40);
     assert!(expected.iter().flatten().count() > 100, "{expected:?}");
-    assert!(link_pieces(&mut lines, &links, 40));
+    assert!(link_pieces(&mut lines, &links, &Frame::default(), 40));
     let found: Vec<Option<usize>> = lines
         .iter()
         .flat_map(|l| l.pieces.iter())
@@ -117,14 +115,19 @@ fn a_link_in_a_text_without_spaces_covers_only_its_characters() {
     text.text = "\u{898B}\u{3088}\u{7B2C}\u{4E00}\u{7AE0}".into();
     text.starts = vec![10.0, 20.0, 30.0, 40.0, 50.0];
     let mut lines = vec![line(vec![text])];
-    assert!(link_pieces(&mut lines, &[link(29.0, 90.0, 61.0, 101.0)], 0));
+    assert!(link_pieces(
+        &mut lines,
+        &[link(29.0, 90.0, 61.0, 101.0)],
+        &Frame::default(),
+        0
+    ));
     assert_eq!(lines[0].pieces[0].links, [(6..15, 0)]);
 }
 
 #[test]
 fn a_page_without_links_keeps_its_pieces() {
     let mut lines = vec![line(vec![piece(10.0, 20.0, 100.0, 10.0)])];
-    assert!(link_pieces(&mut lines, &[], 0));
+    assert!(link_pieces(&mut lines, &[], &Frame::default(), 0));
     assert_eq!(linked(&lines[0].pieces[0]), None);
 }
 
@@ -146,7 +149,7 @@ fn many_pieces_and_many_links_at_one_height_stay_bounded() {
     let (complete, lines) = ryn_test_rules::cpu::within(
         Duration::from_secs(20),
         "a link search of 200,000 pieces and 200,000 links",
-        move || (link_pieces(&mut lines, &links, 0), lines),
+        move || (link_pieces(&mut lines, &links, &Frame::default(), 0), lines),
     );
     assert!(!complete, "the page must go over the limit");
     assert!(lines[0].pieces.iter().all(|p| linked(p).is_none()));
@@ -165,6 +168,6 @@ fn a_link_over_every_piece_ends_the_search_of_each_piece() {
     )];
     let mut links = vec![link(0.0, 0.0, 600.0, 800.0)];
     links.extend((0..COUNT).map(|_| link(0.0, 0.0, 600.0, 800.0)));
-    assert!(link_pieces(&mut lines, &links, 3));
+    assert!(link_pieces(&mut lines, &links, &Frame::default(), 3));
     assert!(lines[0].pieces.iter().all(|p| linked(p) == Some(3)));
 }

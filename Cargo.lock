@@ -7453,6 +7453,7 @@ dependencies = [
  "ryn-api",
  "ryn-hash",
  "ryn-parse",
+ "ryn-search",
  "ryn-test-rules",
  "serde",
  "serde_json",
@@ -7530,6 +7531,7 @@ dependencies = [
 name = "ryn-fixtures"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "jpeg-encoder",
  "rusqlite",
  "ryn-knobs",

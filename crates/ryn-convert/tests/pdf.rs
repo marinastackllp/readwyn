@@ -423,6 +423,120 @@ fn a_link_covers_only_the_words_under_its_rectangle() {
     assert_eq!(web_links(&conversion.epub), expected);
 }
 
+#[test]
+fn a_link_that_goes_on_in_the_next_line_leaves_the_words_around_it() {
+    let page = line(
+        "F1",
+        10.0,
+        40.0,
+        520.0,
+        "The method is given in full in the second",
+    ) + &line(
+        "F1",
+        10.0,
+        40.0,
+        508.0,
+        "chapter, and the proof is in an annex.",
+    );
+    let link = |rect: &str, address: &str| {
+        format!(
+            "<< /Type /Annot /Subtype /Link /Rect [{rect}] \
+             /A << /S /URI /URI (https://example.com/{address}) >> "
+        )
+    };
+    let annots = link("40 505 245 529", "method")
+        + "/QuadPoints [195 529 245 529 195 517 245 517 40 517 75 517 40 505 75 505] >> "
+        + &link("200 505 225 517", "proof")
+        + ">>";
+    let conversion = convert(&pdf(&[page], &[&annots], None)).unwrap();
+    let expected = [("method", "the second chapter"), ("proof", "annex")]
+        .map(|(address, text)| (address.to_owned(), text.to_owned()));
+    assert_eq!(web_links(&conversion.epub), expected);
+}
+
+fn sideways(x: f64, y: f64, text: &str) -> String {
+    format!("BT /F1 10 Tf 0 1 -1 0 {x} {y} Tm ({text}) Tj ET\n")
+}
+
+#[test]
+fn a_link_on_a_page_of_sideways_text_covers_its_own_words() {
+    let page = sideways(100.0, 100.0, "Its proof is in note twelve.")
+        + &sideways(300.0, 100.0, "The table has a second row here.");
+    let annots = "<< /Type /Annot /Subtype /Link /Rect [91 200 103 230] \
+         /A << /S /URI /URI (https://example.com/note) >> >> \
+         << /Type /Annot /Subtype /Link /Rect [291 180 303 210] \
+         /A << /S /URI /URI (https://example.com/row) >> >>";
+    let conversion = convert(&pdf(&[page], &[annots], None)).unwrap();
+    let expected = [("note", "twelve"), ("row", "second")]
+        .map(|(address, text)| (address.to_owned(), text.to_owned()));
+    assert_eq!(web_links(&conversion.epub), expected);
+}
+
+fn chapter_of(epub: &[u8], part: &str) -> String {
+    read_zip(epub, ".xhtml")
+        .into_iter()
+        .map(|(_, data)| String::from_utf8(data).unwrap())
+        .find(|text| text.contains(part))
+        .unwrap()
+}
+
+#[test]
+fn an_image_between_two_rows_of_sideways_text_stays_between_them() {
+    let page = sideways(100.0, 100.0, "The first row of the table.")
+        + "q 40 0 0 40 180 40 cm /Im Do Q\n"
+        + &sideways(300.0, 100.0, "The second row of the table.");
+    let conversion = convert(&pdf(&[page], &[], None)).unwrap();
+    let text = chapter_of(&conversion.epub, "The second row");
+    let place = |part: &str| text.find(part).unwrap();
+    assert!(place("The first row") < place("<img"), "{text}");
+    assert!(place("<img") < place("The second row"), "{text}");
+}
+
+#[test]
+fn a_link_to_a_page_of_turned_text_opens_the_row_or_the_page() {
+    let linked = |turn: &str, starts: [(f64, f64); 3], destination: &str| {
+        let rows = ["The first row", "The second row", "The third row"];
+        let table: String = rows
+            .iter()
+            .zip(starts)
+            .map(|(row, (x, y))| {
+                format!("BT /F1 10 Tf {turn} {x} {y} Tm ({row} of the table.) Tj ET\n")
+            })
+            .collect();
+        let last = line("F1", 10.0, 40.0, 520.0, "See the second row of the table.");
+        let annots = format!(
+            "<< /Type /Annot /Subtype /Link /Rect [60 517 110 529] /Dest [10 0 R {destination}] >>"
+        );
+        let conversion = convert(&pdf(&[table, last], &["", &annots], None)).unwrap();
+        let text = chapter_of(&conversion.epub, "The second row");
+        let (_, rest) = text.split_once("href=\"#").unwrap();
+        let (anchor, _) = rest.split_once('"').unwrap();
+        let (_, block) = text.split_once(&format!("id=\"{anchor}\">")).unwrap();
+        block.split_once(" of the").unwrap().0.to_owned()
+    };
+    let up = ("0 1 -1 0", [(100.0, 100.0), (200.0, 100.0), (300.0, 100.0)]);
+    let down = ("0 -1 1 0", [(300.0, 500.0), (200.0, 500.0), (100.0, 500.0)]);
+    let over = (
+        "-1 0 0 -1",
+        [(300.0, 100.0), (300.0, 200.0), (300.0, 300.0)],
+    );
+    for ((turn, starts), destination) in [
+        (up, "/XYZ 190 310 null"),
+        (down, "/XYZ 210 310 null"),
+        (over, "/XYZ 310 190 null"),
+        (up, "/FitR 190 100 205 500"),
+        (down, "/FitR 195 100 210 500"),
+        (over, "/FitR 100 190 310 205"),
+    ] {
+        let row = linked(turn, starts, destination);
+        assert_eq!(row, "The second row", "{turn} {destination}");
+    }
+    for (turn, starts) in [up, down, over] {
+        let row = linked(turn, starts, "/XYZ 0 600 null");
+        assert_eq!(row, "The first row", "{turn}");
+    }
+}
+
 fn converted_text(pages: &[String]) -> String {
     let conversion = convert(&pdf(pages, &[], None)).unwrap();
     let structure = inspect::epub_structure(&conversion.epub).unwrap();

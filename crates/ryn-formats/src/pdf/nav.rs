@@ -14,6 +14,13 @@ const MAX_OUTLINE_ITEMS: usize = 100_000;
 /// array. The largest real count is about 1,700.
 const MAX_ANNOTATIONS: usize = 500_000;
 
+/// The quadrilaterals of all links of one document: many links can name one long `QuadPoints` array.
+/// A link after the limit uses its `Rect`.
+const MAX_QUADRILATERALS: usize = 500_000;
+
+/// ISO 32000 ignores `QuadPoints` outside `Rect`, but a writer can round the two differently.
+const QUADRILATERAL_MARGIN: f64 = 2.0;
+
 /// The bytes of all web addresses of one document: many links can name one long `URI` string.
 const MAX_URI_BYTES: usize = 64 << 20;
 
@@ -28,8 +35,11 @@ const MAX_NAME_BYTES: usize = 1024;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Destination {
     pub page: usize,
-    /// In points from the top of the page.
+    /// In points from the left side and the top of the page.
+    pub left: Option<f64>,
     pub top: Option<f64>,
+    /// Only a destination that is a rectangle has it.
+    pub lower_right: Option<(f64, f64)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,12 +48,30 @@ pub enum LinkTarget {
     Uri(String),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct PageLink {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
     pub x0: f64,
     pub y0: f64,
     pub x1: f64,
     pub y1: f64,
+}
+
+impl Area {
+    pub(super) fn turned(self, turn: impl Fn(f64, f64) -> (f64, f64)) -> Area {
+        let (ax, ay) = turn(self.x0, self.y0);
+        let (bx, by) = turn(self.x1, self.y1);
+        Area {
+            x0: ax.min(bx),
+            y0: ay.min(by),
+            x1: ax.max(bx),
+            y1: ay.max(by),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageLink {
+    pub areas: Vec<Area>,
     pub target: LinkTarget,
 }
 
@@ -60,6 +88,7 @@ pub struct Navigator<'d> {
     by_index: Vec<Option<Matrix>>,
     names: HashMap<Vec<u8>, &'d Object>,
     annotations: AtomicUsize,
+    quadrilaterals: AtomicUsize,
     uri_bytes: AtomicUsize,
 }
 
@@ -71,6 +100,17 @@ fn view(page: &Page<'_>) -> Matrix {
         270 => Matrix([0.0, -1.0, -1.0, 0.0, y1, x1]),
         _ => Matrix([1.0, 0.0, 0.0, -1.0, -x0, y1]),
     }
+}
+
+fn viewed_point(matrix: &Matrix, x: Option<f64>, y: Option<f64>) -> (Option<f64>, Option<f64>) {
+    let (left, top) = matrix.apply(x.unwrap_or(0.0), y.unwrap_or(0.0));
+    let sideways = matrix.0[0] == 0.0;
+    let (from_x, from_y) = if sideways { (y, x) } else { (x, y) };
+    (from_x.map(|_| left), from_y.map(|_| top))
+}
+
+fn viewed(matrix: &Matrix, [x0, y0, x1, y1]: [f64; 4]) -> Area {
+    Area { x0, y0, x1, y1 }.turned(|x, y| matrix.apply(x, y))
 }
 
 impl<'d> Navigator<'d> {
@@ -111,6 +151,7 @@ impl<'d> Navigator<'d> {
             by_index,
             names,
             annotations: AtomicUsize::new(0),
+            quadrilaterals: AtomicUsize::new(0),
             uri_bytes: AtomicUsize::new(0),
         }
     }
@@ -137,14 +178,27 @@ impl<'d> Navigator<'d> {
                 };
                 let kind = items.get(1).and_then(Object::as_name).unwrap_or(b"Fit");
                 let number = |i: usize| items.get(i).and_then(|o| self.doc.resolve(o).as_f64());
-                let user_top = match kind {
-                    b"XYZ" => number(3),
-                    b"FitH" | b"FitBH" => number(2),
-                    b"FitR" => number(5),
-                    _ => None,
+                let mut lower_right = None;
+                let (left, top) = match kind {
+                    b"XYZ" => viewed_point(&matrix, number(2), number(3)),
+                    b"FitH" | b"FitBH" => viewed_point(&matrix, None, number(2)),
+                    b"FitV" | b"FitBV" => viewed_point(&matrix, number(2), None),
+                    b"FitR" => match [number(2), number(3), number(4), number(5)] {
+                        [Some(x0), Some(y0), Some(x1), Some(y1)] => {
+                            let area = viewed(&matrix, [x0, y0, x1, y1]);
+                            lower_right = Some((area.x1, area.y1));
+                            (Some(area.x0), Some(area.y0))
+                        }
+                        _ => (None, None),
+                    },
+                    _ => (None, None),
                 };
-                let top = user_top.map(|y| matrix.apply(number(2).unwrap_or(0.0), y).1);
-                Some(Destination { page: index, top })
+                Some(Destination {
+                    page: index,
+                    left,
+                    top,
+                    lower_right,
+                })
             }
             Object::Name(name) | Object::String(name) => {
                 if name.len() > MAX_NAME_BYTES {
@@ -218,17 +272,46 @@ impl<'d> Navigator<'d> {
             let Some(target) = self.target(dict) else {
                 continue;
             };
-            let (ax, ay) = matrix.apply(r[0], r[1]);
-            let (bx, by) = matrix.apply(r[2], r[3]);
-            out.push(PageLink {
-                x0: ax.min(bx),
-                y0: ay.min(by),
-                x1: ax.max(bx),
-                y1: ay.max(by),
-                target,
-            });
+            let rect = viewed(&matrix, [r[0], r[1], r[2], r[3]]);
+            let areas = self
+                .quadrilaterals(dict, &matrix, rect)
+                .unwrap_or_else(|| vec![rect]);
+            out.push(PageLink { areas, target });
         }
         out
+    }
+
+    fn quadrilaterals(&self, dict: &Dict, matrix: &Matrix, rect: Area) -> Option<Vec<Area>> {
+        let points = self
+            .doc
+            .get(dict, b"QuadPoints")
+            .and_then(Object::as_array)
+            .filter(|points| !points.is_empty() && points.len().is_multiple_of(8))?;
+        let count = points.len() / 8;
+        let before = self.quadrilaterals.fetch_add(count, Ordering::Relaxed);
+        if before.saturating_add(count) > MAX_QUADRILATERALS {
+            return None;
+        }
+        let area = |quadrilateral: &[Object]| {
+            let mut bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+            for point in quadrilateral.chunks_exact(2) {
+                let x = self.doc.resolve(&point[0]).as_f64()?;
+                let y = self.doc.resolve(&point[1]).as_f64()?;
+                bounds = [
+                    bounds[0].min(x),
+                    bounds[1].min(y),
+                    bounds[2].max(x),
+                    bounds[3].max(y),
+                ];
+            }
+            let area = viewed(matrix, bounds);
+            let inside = area.x0 >= rect.x0 - QUADRILATERAL_MARGIN
+                && area.y0 >= rect.y0 - QUADRILATERAL_MARGIN
+                && area.x1 <= rect.x1 + QUADRILATERAL_MARGIN
+                && area.y1 <= rect.y1 + QUADRILATERAL_MARGIN;
+            inside.then_some(area)
+        };
+        points.chunks_exact(8).map(area).collect()
     }
 
     pub fn outline(&self) -> Vec<OutlineItem> {

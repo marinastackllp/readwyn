@@ -3,6 +3,8 @@
 pub mod books;
 pub mod calibre;
 pub mod claims;
+pub mod comics;
+pub mod huff;
 pub mod kindle;
 pub mod kobo;
 pub mod kobo_layouts;

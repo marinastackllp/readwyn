@@ -42,3 +42,36 @@ fn a_clipping_of_a_mobi_book_does_not_go_to_a_kfx_book_of_a_shorter_title() {
         "the highlight of \"Dune Messiah\" was given to the KFX book \"Dune\": {on_dune:?}"
     );
 }
+
+#[test]
+fn a_clipping_of_a_removed_book_does_not_go_to_a_book_of_a_shorter_title() {
+    let root = tempfile::tempdir().unwrap();
+    let mount = root.path().join("Kindle");
+    write_kindle(&mount, &[]);
+    fs::write(mount.join(KFX), b"a KFX container that is not a MOBI book").unwrap();
+    let clippings: String = [
+        ("Dune (Dune Chronicles, Book 1) (Frank Herbert)", "series"),
+        ("Dune: Deluxe Edition (Frank Herbert)", "subtitle"),
+        ("Dune? A Guide (Frank Herbert)", "question"),
+        ("Dune (Frank Herbert)", "title"),
+        ("Dune Messiah (Frank Herbert)", "sequel"),
+        ("Dune's Children (Frank Herbert)", "inside a word"),
+        ("Dune: House Atreides (Brian Herbert;Kevin J. Anderson)", "other author"),
+    ]
+    .iter()
+    .zip(1..)
+    .map(|((title, text), at)| {
+        format!(
+            "{title}\r\n- Your Highlight on page {at} | Location {at}0-{at}1 | Added on Monday, September 28, 2026 1:03:31 AM\r\n\r\n{text}\r\n==========\r\n"
+        )
+    })
+    .collect();
+    fs::write(mount.join("documents/My Clippings.txt"), clippings).unwrap();
+    let device = KindleDevice::at(&mount).unwrap();
+    let texts: Vec<String> = device
+        .read_annotations()
+        .into_iter()
+        .map(|a| a.text)
+        .collect();
+    assert_eq!(texts, ["series", "subtitle", "question", "title"]);
+}

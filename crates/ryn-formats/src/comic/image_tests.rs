@@ -93,20 +93,27 @@ fn other_bytes_give_no_size() {
 }
 
 #[test]
-fn a_reader_skips_large_segments_up_to_the_limit() {
+fn a_reader_skips_large_segments() {
     let b = jpeg_header(10, 20, 0xC0, 60_000);
     let mut padded = b.clone();
     padded.extend(vec![0u8; 1_000_000]);
-    assert_eq!(size_from_reader(&mut padded.as_slice()), Some((10, 20)));
+    assert_eq!(read_size(&mut padded.as_slice()).unwrap(), Some((10, 20)));
     let mut big = vec![0xFF, 0xD8];
     for _ in 0..5 {
         big.extend([0xFF, 0xE2, 0xFF, 0xFF]);
         big.extend(vec![0u8; 0xFFFD]);
     }
     big.extend(jpeg_header(10, 20, 0xC0, 0)[2..].to_vec());
-    assert_eq!(size_from_reader(&mut big.as_slice()), None);
-    assert_eq!(size_from_reader(&mut &b[..b.len() - 15]), None);
-    assert_eq!(size_from_reader(&mut &b""[..]), None);
+    assert_eq!(read_size(&mut big.as_slice()).unwrap(), Some((10, 20)));
+    assert_eq!(read_size(&mut &big[..200_000]).unwrap(), None);
+    assert_eq!(read_size(&mut &b[..b.len() - 15]).unwrap(), None);
+    assert_eq!(read_size(&mut &b""[..]).unwrap(), None);
+}
+
+#[test]
+fn a_jpeg_header_without_an_end_gives_no_size() {
+    let mut endless = (&[0xFF, 0xD8][..]).chain(std::io::repeat(0xFF));
+    assert_eq!(read_size(&mut endless).unwrap(), None);
 }
 
 pub(crate) fn bmp_header(width: i32, height: i32, dib: u32) -> Vec<u8> {
@@ -234,7 +241,7 @@ fn a_bigtiff_gives_its_size_from_its_first_ifd() {
 fn a_reader_finds_a_tiff_ifd_within_the_limit() {
     let short = [(256, 3, 64), (257, 3, 48)];
     let near = tiff_header(false, 200_000, &short);
-    assert_eq!(size_from_reader(&mut &near[..]), Some((64, 48)));
+    assert_eq!(read_size(&mut &near[..]).unwrap(), Some((64, 48)));
     let far = tiff_header(false, HEAD_LIMIT as u32 + 10, &short);
-    assert_eq!(size_from_reader(&mut &far[..]), None);
+    assert_eq!(read_size(&mut &far[..]).unwrap(), None);
 }

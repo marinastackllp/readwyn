@@ -93,7 +93,6 @@ core-sync-no-place = Aucune position dans la copie sur l’appareil ({ $reason }
 core-sync-progress-stays = La progression reste dans { -brand-name }. { $reason }
 core-sync-no-epub = le livre n’a pas d’EPUB dans la bibliothèque
 core-sync-no-highlights-kindle = les surlignages ne sont pas envoyés vers une liseuse Kindle
-core-sync-highlights-cannot-go = « { $title } » : impossible d’envoyer les surlignages vers l’appareil : { $reason }
 core-sync-out-of-date = Cet aperçu n’est plus à jour. Ouvrez de nouveau la synchronisation.
 core-sync-other-device = Un autre appareil est maintenant connecté. Ouvrez de nouveau la synchronisation.
 core-sync-kobo-adding-files = { $count ->
@@ -107,6 +106,7 @@ core-sync-words-left-out = Les mots de Mes mots sur l’appareil ne peuvent pas 
 core-sync-highlights-left-out = Les surlignages sur l’appareil ne peuvent pas être lus : cette synchronisation les exclut. Le reste de la synchronisation continue.
 core-sync-ratings-left-out = Les évaluations sur l’appareil ne peuvent pas être lues : cette synchronisation les exclut. Le reste de la synchronisation continue.
 core-sync-collections-left-out = Les collections sur l’appareil ne peuvent pas être lues : cette synchronisation les exclut. Le reste de la synchronisation continue.
+core-sync-highlights-of-another-book = Certains surlignages sur l’appareil peuvent venir de ce livre ou d’un autre : cette synchronisation les exclut. Le reste de la synchronisation continue.
 core-sync-highlights-not-written = Les surlignages sur l’appareil ne peuvent pas être changés sans risque : cette synchronisation exclut leurs modifications. Le reste de la synchronisation continue.
 core-sync-ratings-not-written = Les évaluations sur l’appareil ne peuvent pas être changées sans risque : cette synchronisation exclut leurs modifications. Le reste de la synchronisation continue.
 core-sync-reading-not-written = La progression de lecture sur l’appareil ne peut pas être changée sans risque : cette synchronisation exclut ses modifications. Le reste de la synchronisation continue.
@@ -139,6 +139,11 @@ core-sync-tolino-unknown-entries = { $count ->
     [one] { $count } entrée de notes.txt a une forme que { -brand-name } ne connaît pas : cette synchronisation l’ignore donc.
     [many] { $count } entrées de notes.txt ont une forme que { -brand-name } ne connaît pas : cette synchronisation les ignore donc.
    *[other] { $count } entrées de notes.txt ont une forme que { -brand-name } ne connaît pas : cette synchronisation les ignore donc.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] { $count } surlignage de notes.txt vient d’un livre que { -brand-name } ne trouve pas sur la liseuse Tolino : cette synchronisation l’ignore donc.
+    [many] { $count } surlignages de notes.txt viennent de livres que { -brand-name } ne trouve pas sur la liseuse Tolino : cette synchronisation les ignore donc.
+   *[other] { $count } surlignages de notes.txt viennent de livres que { -brand-name } ne trouve pas sur la liseuse Tolino : cette synchronisation les ignore donc.
 }
 
 core-tolino-lacks-model = Le stockage d’une liseuse Tolino n’indique pas son modèle.

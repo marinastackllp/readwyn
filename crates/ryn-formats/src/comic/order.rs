@@ -97,16 +97,11 @@ impl NaturalKey {
     pub(crate) fn new(name: &str) -> NaturalKey {
         let mut order = Vec::with_capacity(name.len());
         let mut zeros = Vec::new();
-        let bytes = name.as_bytes();
-        let mut at = 0;
-        while at < bytes.len() {
-            if bytes[at].is_ascii_digit() {
-                let end = bytes[at..]
-                    .iter()
-                    .position(|b| !b.is_ascii_digit())
-                    .map_or(bytes.len(), |n| at + n);
-                let run = &bytes[at..end];
-                let leading = run.iter().take_while(|&&b| b == b'0').count();
+        let mut rest = name;
+        while let Some(c) = rest.chars().next() {
+            let run: Vec<u8> = rest.chars().map_while(digit).collect();
+            if !run.is_empty() {
+                let leading = run.iter().take_while(|&&d| d == 0).count();
                 let leading = leading.min(run.len() - 1);
                 let digits = &run[leading..];
                 match u8::try_from(digits.len()) {
@@ -116,14 +111,11 @@ impl NaturalKey {
                         push_count(&mut order, digits.len() as u64);
                     }
                 }
-                order.extend(digits.iter().map(|d| d - b'0'));
+                order.extend_from_slice(digits);
                 push_count(&mut zeros, leading as u64);
-                at = end;
+                rest = rest.trim_start_matches(|c| digit(c).is_some());
                 continue;
             }
-            let Some(c) = name.get(at..).and_then(|rest| rest.chars().next()) else {
-                break;
-            };
             match c {
                 '/' | '\\' => order.extend_from_slice(&SEPARATOR),
                 '\0' => order.extend_from_slice(&NUL),
@@ -132,7 +124,7 @@ impl NaturalKey {
                     order.extend_from_slice(lower(c).encode_utf8(&mut utf8).as_bytes());
                 }
             }
-            at += c.len_utf8();
+            rest = &rest[c.len_utf8()..];
         }
         NaturalKey { order, zeros }
     }
@@ -149,6 +141,15 @@ fn push_count(out: &mut Vec<u8>, count: u64) {
             out.extend_from_slice(&bytes[skip..]);
         }
     }
+}
+
+fn digit(c: char) -> Option<u8> {
+    let zero = match c {
+        '0'..='9' => '0',
+        '０'..='９' => '０',
+        _ => return None,
+    };
+    u8::try_from(u32::from(c) - u32::from(zero)).ok()
 }
 
 fn lower(c: char) -> char {

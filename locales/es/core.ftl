@@ -93,7 +93,6 @@ core-sync-no-place = No tiene posición en la copia del dispositivo ({ $reason }
 core-sync-progress-stays = El progreso se queda en { -brand-name }. { $reason }
 core-sync-no-epub = el libro no tiene EPUB en la biblioteca
 core-sync-no-highlights-kindle = los resaltados no se envían a un Kindle
-core-sync-highlights-cannot-go = { $title }: no se pueden enviar los resaltados al dispositivo: { $reason }
 core-sync-out-of-date = Esta vista previa no está actualizada. Vuelve a abrir la sincronización.
 core-sync-other-device = Ahora hay otro dispositivo conectado. Vuelve a abrir la sincronización.
 core-sync-kobo-adding-files = { $count ->
@@ -107,6 +106,7 @@ core-sync-words-left-out = No se pueden leer las palabras de Mis palabras del di
 core-sync-highlights-left-out = No se pueden leer los resaltados del dispositivo, así que esta sincronización los excluye. El resto de la sincronización continúa.
 core-sync-ratings-left-out = No se pueden leer las valoraciones del dispositivo, así que esta sincronización las excluye. El resto de la sincronización continúa.
 core-sync-collections-left-out = No se pueden leer las colecciones del dispositivo, así que esta sincronización las excluye. El resto de la sincronización continúa.
+core-sync-highlights-of-another-book = Algunos resaltados del dispositivo pueden ser de este libro o de otro, así que esta sincronización los excluye. El resto de la sincronización continúa.
 core-sync-highlights-not-written = No se pueden cambiar de forma segura los resaltados del dispositivo, así que esta sincronización excluye sus cambios. El resto de la sincronización continúa.
 core-sync-ratings-not-written = No se pueden cambiar de forma segura las valoraciones del dispositivo, así que esta sincronización excluye sus cambios. El resto de la sincronización continúa.
 core-sync-reading-not-written = No se puede cambiar de forma segura el progreso de lectura del dispositivo, así que esta sincronización excluye sus cambios. El resto de la sincronización continúa.
@@ -139,6 +139,11 @@ core-sync-tolino-unknown-entries = { $count ->
     [one] 1 entrada de notes.txt tiene una forma que { -brand-name } no conoce, así que esta sincronización la omite.
     [many] { $count } de entradas de notes.txt tienen una forma que { -brand-name } no conoce, así que esta sincronización las omite.
    *[other] { $count } entradas de notes.txt tienen una forma que { -brand-name } no conoce, así que esta sincronización las omite.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 resaltado de notes.txt es de un libro que { -brand-name } no encuentra en el Tolino, así que esta sincronización lo omite.
+    [many] { $count } de resaltados de notes.txt son de libros que { -brand-name } no encuentra en el Tolino, así que esta sincronización los omite.
+   *[other] { $count } resaltados de notes.txt son de libros que { -brand-name } no encuentra en el Tolino, así que esta sincronización los omite.
 }
 
 core-tolino-lacks-model = El almacenamiento de un Tolino no indica su modelo.

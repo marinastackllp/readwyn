@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::ReadingHost;
 use crate::reader::format_error;
 
-const TABLE_VERSION: u32 = 2;
+const TABLE_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ComicTable {
@@ -88,13 +88,31 @@ pub(crate) const MAX_PAGE_FILES: usize = 64;
 /// The most bytes of the page files that the pages folder of an open comic keeps.
 pub(crate) const MAX_PAGE_FILES_BYTES: u64 = 64 * 1024 * 1024;
 
+fn kept_table(file: &Path) -> Option<ComicTable> {
+    let table: ComicTable = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    (table.version == TABLE_VERSION).then_some(table)
+}
+
+fn keep_table(folder: &Path, hash: &str, scan: &ComicScan) -> ApiResult<ComicTable> {
+    let file = folder.join(format!("{hash}.json"));
+    let table = ComicTable::of(scan);
+    let json = serde_json::to_vec(&table).map_err(|e| ApiError::other(e.to_string()))?;
+    ryn_host::config::make_folders(folder, 1)?;
+    if file.is_file() && kept_table(&file).is_none() {
+        // Before the write of the table: a table of this version vouches for the copy beside it.
+        let copy = folder.join(format!("{hash}.cbz"));
+        match std::fs::remove_file(&copy) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io_error(&copy, e)),
+            _ => {}
+        }
+    }
+    ryn_host::config::write_cache_if_changed(&file, &json)?;
+    Ok(table)
+}
+
 pub fn keep_comic_in(folder: &Path, hash: &str, archive: &Path, scan: &ComicScan) -> ApiResult<()> {
     ryn_host::blobs::check(archive)?;
-    let file = folder.join(format!("{hash}.json"));
-    let json =
-        serde_json::to_vec(&ComicTable::of(scan)).map_err(|e| ApiError::other(e.to_string()))?;
-    ryn_host::config::make_folders(folder, 1)?;
-    ryn_host::config::write_cache_if_changed(&file, &json)?;
+    keep_table(folder, hash, scan)?;
     if scan.format != Format::Cbz {
         reading_copy_in(folder, hash, archive, scan.format)?;
     }
@@ -157,11 +175,14 @@ pub(crate) fn extract_page(
         .lock()
         .read(&page.name)
         .map_err(|e| format_error(folder, e))?;
-    check_page(&bytes)?;
+    if let Some((width, height)) = ryn_formats::comic::image_size(&bytes) {
+        too_large(width, height)?;
+    }
     let (file, bytes) = match ryn_formats::comic::still_frame(&bytes) {
         Some(png) => (still, png),
         None => (file, bytes),
     };
+    check_page(&bytes)?;
     let bytes = ryn_formats::raster::png_for_window(&bytes).unwrap_or(bytes);
     ryn_host::config::make_folders(folder, 3)?;
     ryn_api::fs_temp::replace(&file, &bytes).map_err(|e| io_error(&file, e))?;
@@ -271,21 +292,13 @@ impl dyn ReadingHost + '_ {
         library: &LibraryId,
         file: &FileInfo,
     ) -> ApiResult<ComicTable> {
-        let path = table_file(self, library, &file.content_hash);
-        if let Ok(bytes) = std::fs::read(&path)
-            && let Ok(table) = serde_json::from_slice::<ComicTable>(&bytes)
-            && table.version == TABLE_VERSION
-        {
+        if let Some(table) = kept_table(&table_file(self, library, &file.content_hash)) {
             return Ok(table);
         }
         ryn_host::blobs::check(&file.path)?;
         let scan = ryn_formats::comic::scan(&file.path, file.format)
             .map_err(|e| format_error(&file.path, e))?;
-        let table = ComicTable::of(&scan);
-        let json = serde_json::to_vec(&table).map_err(|e| ApiError::other(e.to_string()))?;
-        ryn_host::config::make_folders(&folder(self, library), 1)?;
-        ryn_host::config::write_cache_if_changed(&path, &json)?;
-        Ok(table)
+        keep_table(&folder(self, library), &file.content_hash, &scan)
     }
 
     pub fn comic_cbz(&self, library: &LibraryId, file: &FileInfo) -> ApiResult<PathBuf> {

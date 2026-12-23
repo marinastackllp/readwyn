@@ -574,15 +574,7 @@ impl ReaderDoc {
 }
 
 fn bookmark_text(text: &str) -> String {
-    let line = spaced(text);
-    if line.chars().count() <= BOOKMARK_TEXT {
-        return line;
-    }
-    let cut: String = line.chars().take(BOOKMARK_TEXT + 1).collect();
-    match cut.rfind(' ') {
-        Some(space) => cut[..space].to_owned(),
-        None => cut.chars().take(BOOKMARK_TEXT).collect(),
-    }
+    ryn_parse::cut::cut_at_word(&spaced(text), BOOKMARK_TEXT).to_owned()
 }
 
 fn attribute<'a>(attrs: &'a [(&str, String)], name: &str) -> Option<&'a str> {

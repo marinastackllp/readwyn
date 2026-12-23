@@ -1,5 +1,6 @@
+use ryn_fixtures::huff::{cdic_record, huff_record, pack};
+
 use super::*;
-use crate::huff::tests::{cdic_record, huff_record, pack};
 use crate::pdb::{Pdb, tests::pdb};
 
 fn bomb(p0: &[u8], codes: usize, text_length: usize) -> Vec<u8> {

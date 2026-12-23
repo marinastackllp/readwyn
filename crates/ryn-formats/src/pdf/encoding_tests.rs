@@ -48,6 +48,86 @@ fn maps_glyph_names() {
 }
 
 #[test]
+fn maps_the_names_of_the_adobe_glyph_list() {
+    for (name, text) in [
+        ("afii10018", "Б"),
+        ("afii10065", "а"),
+        ("afii57664", "א"),
+        ("Dcroat", "Đ"),
+        ("dcroat", "đ"),
+        ("dmacron", "đ"),
+        ("ldotaccent", "\u{140}"),
+        ("foursuperior", "⁴"),
+        ("fourinferior", "₄"),
+        ("infinity", "∞"),
+        ("lessequal", "≤"),
+        ("daletpatah", "\u{5D3}\u{5B7}"),
+    ] {
+        assert_eq!(glyph_text(name.as_bytes()).as_deref(), Some(text), "{name}");
+    }
+}
+
+#[test]
+fn a_styled_form_of_a_glyph_gives_its_plain_character() {
+    for (name, text) in [
+        ("oneoldstyle", "1"),
+        ("nineoldstyle", "9"),
+        ("Asmall", "A"),
+        ("Eacutesmall", "É"),
+        ("dollarsuperior", "$"),
+        ("periodinferior", "."),
+        ("onefitted", "1"),
+        ("trademarkserif", "\u{2122}"),
+        ("registersans", "®"),
+        ("threequartersemdash", "\u{2014}"),
+        ("maiekupperleftthai", "\u{E48}"),
+        ("saraiileftthai", "\u{E35}"),
+    ] {
+        assert_eq!(glyph_text(name.as_bytes()).as_deref(), Some(text), "{name}");
+    }
+}
+
+#[test]
+fn a_ligature_name_gives_the_text_of_each_part() {
+    for (name, text) in [
+        ("f_i", "fi"),
+        ("f_f_i", "ffi"),
+        ("T_h.liga", "Th"),
+        ("f_i.a_b", "fi"),
+        ("uni0066_eacute", "fé"),
+        ("a_alt", "a"),
+        ("f_f_alt", "ff"),
+    ] {
+        assert_eq!(glyph_text(name.as_bytes()).as_deref(), Some(text), "{name}");
+    }
+    assert_eq!(glyph_text(b"glyph_a"), None);
+    assert_eq!(glyph_text(b".notdef"), None);
+}
+
+#[test]
+fn a_numbered_glyph_name_is_no_dingbat() {
+    assert_eq!(glyph_text(b"a65"), None);
+    assert_eq!(glyph_text(b"controlSTX"), None);
+}
+
+#[test]
+fn a_comma_accent_gives_the_letter_of_its_alphabet() {
+    for (name, text) in [
+        ("gcommaaccent", "\u{123}"),
+        ("kcommaaccent", "\u{137}"),
+        ("lcommaaccent", "\u{13C}"),
+        ("ncommaaccent", "\u{146}"),
+        ("rcommaaccent", "\u{157}"),
+        ("Kcommaaccent", "\u{136}"),
+        ("scommaaccent", "\u{219}"),
+        ("Tcommaaccent", "\u{21A}"),
+        ("tcommaaccent", "\u{21B}"),
+    ] {
+        assert_eq!(glyph_text(name.as_bytes()).as_deref(), Some(text), "{name}");
+    }
+}
+
+#[test]
 fn removes_the_language_escapes_of_text_strings() {
     let title = b"\xFE\xFF\x00\x1B\x65\x6E\x00\x1B\x00Z\x00o\x00o";
     assert_eq!(decode_text_string(title), "Zoo");

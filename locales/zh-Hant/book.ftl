@@ -279,7 +279,7 @@ book-send-again-sync-first = 先同步，再傳送
 book-send-again-now = 不同步，直接傳送
 book-syncing-from-device = 正在從裝置同步
 book-sync-first-failed = 「裝置 → { -brand-name }」同步未完成，因此 { $device } 沒有任何變更。{ $reason }
-book-sync-first-highlights-unread = 裝置上的部分螢光標記或筆記無法讀取，或因太長而無法同步。若要在不保留它們的情況下繼續，請選擇不同步，然後再試一次。
+book-sync-first-highlights-left-out = 裝置上的部分螢光標記或筆記無法讀取、因太長而無法同步，或可能屬於另一本書。若要在不保留它們的情況下繼續，請選擇不同步，然後再試一次。
 
 book-send-progress-title = 要將進度傳送到 { $service } 嗎？
 book-send-progress-text = { -brand-name } 會傳送《{ $title }》的進度 { $percent }%。上次傳送的進度是 { $last }%（{ $date }）。{ $service } 會將它發布到你的動態中。

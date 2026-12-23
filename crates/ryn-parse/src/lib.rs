@@ -16,3 +16,4 @@ pub mod path;
 pub mod percent;
 pub mod roman;
 pub mod wav;
+pub mod xml_nesting;

@@ -3,12 +3,13 @@ use std::path::Path;
 use ryn_parse::bytes::be_u32;
 
 use crate::html::html_to_text;
+use crate::huff::Huff;
 use crate::meta::{
     checked_cover, classify_identifier, decode_cp1252, normalize_date, normalize_isbn,
 };
 use crate::palm::{
-    self, Header, MAX_RECORD_OUTPUT, MAX_TEXT, NO_INDEX, PalmError, Pdb, locale_language,
-    split_unique,
+    self, COMPRESSION_HUFF, COMPRESSION_NONE, COMPRESSION_PALMDOC, Header, MAX_RECORD_OUTPUT,
+    MAX_TEXT, NO_INDEX, PalmError, Pdb, locale_language, split_unique,
 };
 use crate::{Cover, EmbeddedMetadata, FormatError};
 
@@ -19,9 +20,7 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
 
 pub fn extract_text(path: &Path) -> Result<String, FormatError> {
     let data = std::fs::read(path)?;
-    let mobi = Mobi::parse(&data)?;
-    let html = mobi.decode(&mobi.raw_text()?);
-    Ok(html_to_text(&html))
+    Ok(html_to_text(&Mobi::parse(&data)?.markup()?))
 }
 
 pub fn text_bytes(data: &[u8]) -> Result<Vec<u8>, FormatError> {
@@ -30,8 +29,7 @@ pub fn text_bytes(data: &[u8]) -> Result<Vec<u8>, FormatError> {
 
 pub fn extract_markup(path: &Path) -> Result<String, FormatError> {
     let data = std::fs::read(path)?;
-    let mobi = Mobi::parse(&data)?;
-    Ok(mobi.decode(&mobi.raw_text()?))
+    Mobi::parse(&data)?.markup()
 }
 
 fn malformed(message: &str) -> FormatError {
@@ -139,27 +137,27 @@ impl<'a> Mobi<'a> {
         })
     }
 
+    fn markup(&self) -> Result<String, FormatError> {
+        let text = self.raw_text()?;
+        let flows = self.header.flows(text.len(), |i| self.pdb.record(i));
+        Ok(self.decode(&text[flows[0].clone()]))
+    }
+
     fn raw_text(&self) -> Result<Vec<u8>, FormatError> {
         if self.header.encryption != 0 {
             // Not UI text: an error of the reader of the file format, for developers.
             return Err(FormatError::Unsupported("DRM-encrypted MOBI text".into()));
         }
-        let compression = self.header.compression;
-        match compression {
-            1 | 2 => {}
-            17480 => {
-                return Err(FormatError::Unsupported(
-                    // Not UI text: an error of the reader of the file format, for developers.
-                    "HUFF/CDIC-compressed MOBI text".into(),
-                ));
-            }
+        let huff = match self.header.compression {
+            COMPRESSION_NONE | COMPRESSION_PALMDOC => None,
+            COMPRESSION_HUFF => Some(Huff::of_book(&self.header, |i| self.pdb.record(i))?),
             other => {
                 return Err(FormatError::Unsupported(format!(
                     // Not UI text: an error of the reader of the file format, for developers.
                     "MOBI text compression {other}"
                 )));
             }
-        }
+        };
         let flags = self.header.mobi.as_ref().map_or(0, |m| m.extra_flags);
         let mut text = Vec::new();
         let records = palm::text_records(self.header.text_records, |index| self.pdb.record(index));
@@ -172,10 +170,10 @@ impl<'a> Mobi<'a> {
                 // Not UI text: an error of the reader of the file format, for developers.
                 .ok_or_else(|| malformed("the trailing entries of a text record do not fit"))?;
             let body = &record[..record.len() - trailing];
-            if compression == 2 {
-                text.extend(palmdoc_decompress(body)?);
-            } else {
-                text.extend_from_slice(body);
+            match (&huff, self.header.compression) {
+                (Some(huff), _) => text.extend(huff.decompress(body)?),
+                (None, COMPRESSION_PALMDOC) => text.extend(palmdoc_decompress(body)?),
+                (None, _) => text.extend_from_slice(body),
             }
             if text.len() > MAX_TEXT {
                 return Err(malformed(

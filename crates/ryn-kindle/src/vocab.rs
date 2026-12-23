@@ -10,7 +10,7 @@ use ryn_api::Timestamp;
 use ryn_device::database::{ReadConnection, ReadError};
 use ryn_device::words::{DeviceWord, MAX_FIELD_BYTES, MAX_WORD_BYTES, MAX_WORDS};
 
-use crate::{KindleDevice, KindleError, header};
+use crate::{KindleDevice, KindleError};
 
 pub const VOCAB_DB: &str = "system/vocabulary/vocab.db";
 
@@ -163,8 +163,9 @@ impl KindleDevice {
         let mut by_uid: HashMap<u32, Option<String>> = HashMap::new();
         let mut by_asin: HashMap<String, String> = HashMap::new();
         let mut by_title: HashMap<String, String> = HashMap::new();
+        let mut finder = ryn_device::files::FileFinder::new();
         for path in crate::book_paths(&self.mount) {
-            let Some(found) = header::read_header(&self.mount.join(&path)) else {
+            let Some(found) = self.header_with(&path, &mut finder).ok().flatten() else {
                 continue;
             };
             if let Some(uid) = found.unique_id {

@@ -1,6 +1,7 @@
 use ryn_text::text;
 use std::path::{Path, PathBuf};
 
+use ryn_api::author_name::{each_name_once, first_name_first};
 use ryn_api::language_code::three_letter;
 use ryn_api::{
     AddProgress, AddReport, AddStep, ApiError, ApiResult, BookDetail, BookId, Format, LibraryId,
@@ -79,12 +80,8 @@ fn title_and_authors(metadata: &EmbeddedMetadata, path: &Path) -> (String, Vec<S
                 // Not UI text: the stored title of a book without a title, a value of the library.
                 .unwrap_or_else(|| "Untitled".to_owned())
         });
-    let mut authors: Vec<String> = metadata
-        .authors
-        .iter()
-        .filter(|a| !a.trim().is_empty())
-        .map(|a| ryn_api::author_name::first_name_first(a))
-        .collect();
+    let names = metadata.authors.iter().filter(|a| !a.trim().is_empty());
+    let mut authors = each_name_once(names.map(|a| first_name_first(a)));
     if authors.is_empty() {
         // Not UI text: a value of the library that `ryn_store::author_sort` compares.
         authors.push("Unknown".to_owned());

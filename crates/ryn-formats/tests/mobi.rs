@@ -5,7 +5,11 @@ use ryn_api::Format;
 use ryn_fixtures::books::{BookSpec, MobiCompression, mobi};
 use ryn_formats::{FormatError, extract_text, read_metadata, word_count};
 
-const COMPRESSIONS: [MobiCompression; 2] = [MobiCompression::None, MobiCompression::PalmDoc];
+const COMPRESSIONS: [MobiCompression; 3] = [
+    MobiCompression::None,
+    MobiCompression::PalmDoc,
+    MobiCompression::Huff,
+];
 
 fn record0_offset(bytes: &[u8]) -> usize {
     u32::from_be_bytes(bytes[78..82].try_into().unwrap()) as usize
@@ -136,14 +140,14 @@ fn cover_falls_back_to_the_thumbnail() {
 }
 
 #[test]
-fn huff_cdic_text_is_unsupported_but_metadata_works() {
-    let mut bytes = mobi(&full_spec(), MobiCompression::PalmDoc);
-    let start = record0_offset(&bytes);
-    bytes[start..start + 2].copy_from_slice(&17480u16.to_be_bytes());
+fn a_huff_book_with_a_damaged_dictionary_gives_its_metadata_only() {
+    let mut bytes = mobi(&full_spec(), MobiCompression::Huff);
+    let table = bytes.windows(4).position(|w| w == b"CDIC").unwrap();
+    bytes[table] = b'X';
     let (_dir, path) = write_temp("book.mobi", &bytes);
     assert!(matches!(
         extract_text(&path, Format::Mobi),
-        Err(FormatError::Unsupported(_))
+        Err(FormatError::Malformed(_))
     ));
     let meta = read_metadata(&path, Format::Mobi).unwrap();
     assert_eq!(meta.title.as_deref(), Some("The Left Hand of Darkness"));
@@ -229,4 +233,44 @@ fn the_markup_of_a_mobi_keeps_its_tags_and_its_text() {
         let first = text.split_whitespace().next().unwrap();
         assert!(markup.contains(first), "the markup holds the text");
     }
+}
+
+#[test]
+fn a_plain_palm_book_with_a_far_reading_position_gives_its_text() {
+    let mut record0 = vec![0u8; 16];
+    record0[..2].copy_from_slice(&1u16.to_be_bytes());
+    record0[4..8].copy_from_slice(&9u32.to_be_bytes());
+    record0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    record0[12..16].copy_from_slice(&0x0001_2345u32.to_be_bytes());
+    let (_dir, path) = write_temp("book.pdb", &palm(b"TEXtREAd", &[&record0, b"Zoo text."]));
+    assert_eq!(extract_text(&path, Format::Mobi).unwrap(), "Zoo text.");
+}
+
+#[test]
+fn the_text_of_a_kf8_book_leaves_out_its_style_sheets_and_drawings() {
+    let page = "<html><head></head><body><p>one two three</p></body></html>";
+    let sheet = ".a { margin: 0 } .b { color: red }";
+    let drawing = "<svg><text>four five</text></svg>";
+    let text = [page, sheet, drawing].concat();
+    let mut record0 = vec![0u8; 16 + 232];
+    record0[..2].copy_from_slice(&1u16.to_be_bytes());
+    record0[4..8].copy_from_slice(&(text.len() as u32).to_be_bytes());
+    record0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    record0[16..20].copy_from_slice(b"MOBI");
+    record0[20..24].copy_from_slice(&232u32.to_be_bytes());
+    record0[0x1C..0x20].copy_from_slice(&65001u32.to_be_bytes());
+    record0[0x24..0x28].copy_from_slice(&8u32.to_be_bytes());
+    record0[0xC0..0xC4].copy_from_slice(&2u32.to_be_bytes());
+    let mut fdst = b"FDST".to_vec();
+    let sheet_at = page.len();
+    let drawing_at = sheet_at + sheet.len();
+    let ends = [0, sheet_at, sheet_at, drawing_at, drawing_at, text.len()];
+    for n in [12, 3].into_iter().chain(ends) {
+        fdst.extend((n as u32).to_be_bytes());
+    }
+    let book = palm(b"BOOKMOBI", &[&record0, text.as_bytes(), &fdst]);
+    let (_dir, path) = write_temp("book.azw3", &book);
+    assert_eq!(extract_text(&path, Format::Mobi).unwrap(), "one two three");
+    assert_eq!(word_count(&path, Format::Mobi).unwrap(), 3);
+    assert_eq!(ryn_formats::mobi_markup(&path).unwrap(), page);
 }

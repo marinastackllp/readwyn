@@ -38,10 +38,12 @@ fn main() {
             );
         }
         for l in &page.links {
-            println!(
-                "link {:.0},{:.0}-{:.0},{:.0} {:?}",
-                l.x0, l.y0, l.x1, l.y1, l.target
-            );
+            for a in &l.areas {
+                println!(
+                    "link {:.0},{:.0}-{:.0},{:.0} {:?}",
+                    a.x0, a.y0, a.x1, a.y1, l.target
+                );
+            }
         }
     }
 }

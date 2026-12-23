@@ -2,6 +2,7 @@
 mod support;
 
 use std::fs;
+use std::path::PathBuf;
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, LeftOutKind, SyncChoices, SyncDirection, SyncItem, SyncPreview};
@@ -18,6 +19,28 @@ fn red_rising() -> BookSpec {
     spec
 }
 
+fn clipping(title: &str, text: &str, location: u32) -> String {
+    format!(
+        "{title}\r\n\
+         - Your Highlight on page 4 | Location {location}-{location} | Added on Monday, September 28, 2026 1:{location}:00 AM\r\n\r\n\
+         {text}\r\n==========\r\n"
+    )
+}
+
+fn kindle_with_the_kfx_book(env: &Env, clippings: &[String]) -> PathBuf {
+    let mount = env.paths.mount_roots[0].join("Kindle");
+    fs::create_dir_all(mount.join("documents")).unwrap();
+    fs::create_dir_all(mount.join("system")).unwrap();
+    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
+    fs::write(
+        mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
+        b"\xe0\x01\x00\xea not a MOBI book",
+    )
+    .unwrap();
+    fs::write(mount.join("documents/My Clippings.txt"), clippings.concat()).unwrap();
+    mount
+}
+
 fn names_the_book(review: &SyncPreview, book: BookId) {
     let named: Vec<_> = review
         .left_out_rows
@@ -28,7 +51,7 @@ fn names_the_book(review: &SyncPreview, book: BookId) {
     assert_eq!(named[0].kind, LeftOutKind::Book);
     assert_eq!(
         named[0].reason,
-        ryn_text::text!("core-sync-highlights-left-out")
+        ryn_text::text!("core-sync-highlights-of-another-book")
     );
 }
 
@@ -39,23 +62,9 @@ fn a_second_book_of_the_title_on_a_kindle_deletes_no_highlight_of_the_library() 
         let lib = env.imported();
         let file = env.file("Red Rising - Pierce Brown.epub", &epub(&red_rising()));
         let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
-        let mount = env.paths.mount_roots[0].join("Kindle");
-        fs::create_dir_all(mount.join("documents")).unwrap();
-        fs::create_dir_all(mount.join("system")).unwrap();
-        fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
-        fs::write(
-            mount.join("documents/Red Rising_ABCDEF0123456789.kfx"),
-            b"\xe0\x01\x00\xea not a MOBI book",
-        )
-        .unwrap();
-        let clippings = [(FREE, 10), (HOPE, 30)].map(|(text, location)| {
-            format!(
-                "Red Rising (Brown, Pierce)\r\n\
-                 - Your Highlight on page 4 | Location {location}-{location} | Added on Monday, September 28, 2026 1:{location}:00 AM\r\n\r\n\
-                 {text}\r\n==========\r\n"
-            )
-        });
-        fs::write(mount.join("documents/My Clippings.txt"), clippings.concat()).unwrap();
+        let clippings = [(FREE, 10), (HOPE, 30)]
+            .map(|(text, location)| clipping("Red Rising (Brown, Pierce)", text, location));
+        let mount = kindle_with_the_kfx_book(&env, &clippings);
         env.sync_at(&lib, &mount, SyncDirection::FromDevice);
         let before = env.core.book(&lib, book).unwrap().annotations;
         assert_eq!(before.len(), 2, "the first sync brought the highlights");
@@ -86,6 +95,47 @@ fn a_second_book_of_the_title_on_a_kindle_deletes_no_highlight_of_the_library() 
 }
 
 #[test]
+fn a_clipping_of_a_removed_book_with_a_longer_title_changes_no_highlight_of_the_library() {
+    for merge in [false, true] {
+        let env = Env::new();
+        let lib = env.imported();
+        let file = env.file("Red Rising - Pierce Brown.epub", &epub(&red_rising()));
+        let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+        let own = clipping("Red Rising (Brown, Pierce)", FREE, 10);
+        let second = clipping("Red Rising (Brown, Pierce)", HOPE, 30);
+        let mount = kindle_with_the_kfx_book(&env, &[own.clone(), second]);
+        env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+        let before = env.core.book(&lib, book).unwrap().annotations;
+        assert_eq!(before.len(), 2, "the first sync brought the highlights");
+
+        let of_another = clipping("Red Rising Dawn (Else, Somebody)", "Break the chains.", 20);
+        kindle_with_the_kfx_book(&env, &[own, of_another]);
+        let review = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        names_the_book(&review, book);
+        assert_eq!(
+            review.unread_highlights,
+            [book],
+            "a step that deletes the copy must ask first"
+        );
+        let choices = SyncChoices {
+            merge,
+            unchecked: Vec::new(),
+        };
+        env.core
+            .apply_device_sync(&lib, review.id, &choices)
+            .unwrap();
+        assert_eq!(
+            env.core.book(&lib, book).unwrap().annotations,
+            before,
+            "merge: {merge}"
+        );
+    }
+}
+
+#[test]
 fn the_review_of_an_android_tolino_names_a_book_whose_title_is_there_twice() {
     let env = Env::new();
     let lib = env.imported();
@@ -94,13 +144,16 @@ fn the_review_of_an_android_tolino_names_a_book_whose_title_is_there_twice() {
     let mount = env.paths.mount_roots[0].join("tolino");
     fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
     fs::create_dir_all(mount.join("Books/Favourites")).unwrap();
-    for path in ["Books/Red Rising.epub", "Books/Favourites/Red Rising.epub"] {
-        fs::write(mount.join(path), epub(&red_rising())).unwrap();
-    }
+    fs::write(mount.join("Books/Red Rising.epub"), epub(&red_rising())).unwrap();
+    fs::write(
+        mount.join("Books/Favourites/Red Rising.epub"),
+        epub(&BookSpec::new("Red Rising", "Another Author")),
+    )
+    .unwrap();
     fs::write(
         mount.join("notes.txt"),
         format!(
-            "Red Rising (Brown, Pierce)\nHighlight\u{a0}on page\u{a0}1: \n\"{HOPE}\"\nAdded on\u{a0}09/28/2026 | 13:01\n\n-----------------------------------\n\n"
+            "Red Rising\nHighlight\u{a0}on page\u{a0}1: \n\"{HOPE}\"\nAdded on\u{a0}09/28/2026 | 13:01\n\n-----------------------------------\n\n"
         ),
     )
     .unwrap();

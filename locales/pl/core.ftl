@@ -93,7 +93,6 @@ core-sync-no-place = Nie ma położenia w kopii na urządzeniu ({ $reason }).
 core-sync-progress-stays = Postęp zostaje w aplikacji { -brand-name }. { $reason }
 core-sync-no-epub = książka nie ma pliku EPUB w bibliotece
 core-sync-no-highlights-kindle = zakreślenia nie trafiają na czytnik Kindle
-core-sync-highlights-cannot-go = { $title }: zakreślenia nie mogą trafić na urządzenie: { $reason }
 core-sync-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizację ponownie.
 core-sync-other-device = Teraz jest podłączone inne urządzenie. Otwórz synchronizację ponownie.
 core-sync-kobo-adding-files = { $count ->
@@ -108,6 +107,7 @@ core-sync-words-left-out = Nie można odczytać słów z listy „Moje słowa�
 core-sync-highlights-left-out = Nie można odczytać zakreśleń na urządzeniu, więc ta synchronizacja je pomija. Pozostałe dane są synchronizowane normalnie.
 core-sync-ratings-left-out = Nie można odczytać ocen na urządzeniu, więc ta synchronizacja je pomija. Pozostałe dane są synchronizowane normalnie.
 core-sync-collections-left-out = Nie można odczytać kolekcji na urządzeniu, więc ta synchronizacja je pomija. Pozostałe dane są synchronizowane normalnie.
+core-sync-highlights-of-another-book = Niektóre zakreślenia na urządzeniu mogą pochodzić z tej książki lub z innej, więc ta synchronizacja je pomija. Pozostałe dane są synchronizowane normalnie.
 core-sync-highlights-not-written = Nie można bezpiecznie zmienić zakreśleń na urządzeniu, więc ta synchronizacja pomija ich zmiany. Pozostałe dane są synchronizowane normalnie.
 core-sync-ratings-not-written = Nie można bezpiecznie zmienić ocen na urządzeniu, więc ta synchronizacja pomija ich zmiany. Pozostałe dane są synchronizowane normalnie.
 core-sync-reading-not-written = Nie można bezpiecznie zmienić postępu czytania na urządzeniu, więc ta synchronizacja pomija jego zmiany. Pozostałe dane są synchronizowane normalnie.
@@ -142,6 +142,12 @@ core-sync-tolino-unknown-entries = { $count ->
     [few] { $count } wpisy w pliku notes.txt mają format, którego { -brand-name } nie zna, więc ta synchronizacja je pomija.
     [many] { $count } wpisów w pliku notes.txt ma format, którego { -brand-name } nie zna, więc ta synchronizacja je pomija.
    *[other] { $count } wpisu w pliku notes.txt ma format, którego { -brand-name } nie zna, więc ta synchronizacja je pomija.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 zakreślenie w pliku notes.txt pochodzi z książki, której { -brand-name } nie znajduje na czytniku Tolino, więc ta synchronizacja je pomija.
+    [few] { $count } zakreślenia w pliku notes.txt pochodzą z książek, których { -brand-name } nie znajduje na czytniku Tolino, więc ta synchronizacja je pomija.
+    [many] { $count } zakreśleń w pliku notes.txt pochodzi z książek, których { -brand-name } nie znajduje na czytniku Tolino, więc ta synchronizacja je pomija.
+   *[other] { $count } zakreślenia w pliku notes.txt pochodzi z książek, których { -brand-name } nie znajduje na czytniku Tolino, więc ta synchronizacja je pomija.
 }
 
 core-tolino-lacks-model = Pamięć czytnika Tolino nie podaje jego modelu.

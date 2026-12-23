@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::Format;
 use sevenz_rust2::{BlockDecoder, Password};
 
-use super::image::{image_size, read_size, size_from_reader};
+use super::image::{image_size, read_size};
 use super::info::parse_comic_info;
 use super::order::{
     choose_comic_info, comic_info_before, is_comic_info_name, is_page_name, natural_order,
@@ -18,7 +18,7 @@ use super::order::{
 use super::zip_source::{ZipSource, open_archive};
 use super::{
     MAX_ARCHIVE_BYTES, MAX_COMPRESSION_RATIO, MAX_PAGE_BYTES, RATIO_SLACK_BYTES, kept_and_cover,
-    page_entries,
+    page_entries, sevenz_source,
 };
 use crate::FormatError;
 use crate::image_end::{CutAtImageEnd, cut_at_image_end};
@@ -84,7 +84,6 @@ pub(crate) struct SevenZ<R = BufReader<File>> {
     archive: sevenz_rust2::Archive,
     source: R,
     password: Password,
-    threads: u32,
     kept: HashMap<usize, Vec<u8>>,
     info: Option<(usize, String)>,
     pub stats: Stats,
@@ -96,7 +95,7 @@ pub(crate) enum Archive {
     SevenZ(Box<SevenZ>),
 }
 
-fn malformed(what: &str, error: impl std::fmt::Display) -> FormatError {
+pub(crate) fn malformed(what: &str, error: impl std::fmt::Display) -> FormatError {
     FormatError::Malformed(format!("{what}: {error}"))
 }
 
@@ -116,6 +115,13 @@ fn unless_damaged<T>(read: std::io::Result<T>) -> Result<Option<T>, FormatError>
     }
 }
 
+pub(crate) fn unless_malformed<T>(read: Result<T, FormatError>) -> Result<Option<T>, FormatError> {
+    match read {
+        Err(FormatError::Io(e)) => Err(FormatError::Io(e)),
+        read => Ok(read.ok()),
+    }
+}
+
 pub(crate) fn zip_failed(what: &str, error: zip::result::ZipError) -> FormatError {
     match error {
         zip::result::ZipError::Io(e) => read_failed(what, e),
@@ -123,7 +129,7 @@ pub(crate) fn zip_failed(what: &str, error: zip::result::ZipError) -> FormatErro
     }
 }
 
-fn sevenz_failed(what: &str, error: sevenz_rust2::Error) -> FormatError {
+pub(crate) fn sevenz_failed(what: &str, error: sevenz_rust2::Error) -> FormatError {
     match error {
         sevenz_rust2::Error::Io(e, _) | sevenz_rust2::Error::FileOpen(e, _) => read_failed(what, e),
         other => malformed(what, other),
@@ -152,25 +158,38 @@ impl<R: Read> Read for Watched<R> {
     }
 }
 
-fn zip_entry_name<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, index: usize) -> Option<String> {
-    let decoded = zip.name_for_index(index)?.to_owned();
+fn entry_failed(error: zip::result::ZipError) -> FormatError {
+    // Not UI text: an error of the reader of the file format, for developers.
+    zip_failed("an entry does not open", error)
+}
+
+fn zip_entry_name<R: Read + Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    index: usize,
+    has_slashes: bool,
+) -> Result<Option<String>, FormatError> {
+    let Some(decoded) = zip.name_for_index(index).map(str::to_owned) else {
+        return Ok(None);
+    };
     let name = if decoded.contains('\\') && !decoded.is_ascii() {
-        match zip.by_index_raw(index) {
-            Ok(entry) => shift_jis_backslashes(entry.name_raw(), &decoded),
-            Err(_) => decoded,
+        match unless_malformed(zip.by_index_raw(index).map_err(entry_failed))? {
+            Some(entry) => without_second_bytes(entry.name_raw(), &decoded, has_slashes),
+            None => decoded,
         }
     } else {
         decoded
     };
-    normalize_entry_name(&name)
+    Ok(normalize_entry_name(&name))
+}
+
+fn uses_slashes<R: Read + Seek>(zip: &zip::ZipArchive<R>) -> bool {
+    zip.file_names().any(|name| name.contains('/'))
 }
 
 const KEPT_BACKSLASH: char = '\u{FF3C}';
 
 /// The ZIP reader decodes a name without the UTF-8 flag as CP437, one character for each byte.
-/// Japanese tools write Shift-JIS there, and the second byte of a character such as 表 (95 5C) is
-/// the byte of a backslash.
-fn shift_jis_backslashes(raw: &[u8], decoded: &str) -> String {
+fn without_second_bytes(raw: &[u8], decoded: &str, has_slashes: bool) -> String {
     let mut chars: Vec<char> = decoded.chars().collect();
     if chars.len() != raw.len()
         || std::str::from_utf8(raw).is_ok()
@@ -178,20 +197,64 @@ fn shift_jis_backslashes(raw: &[u8], decoded: &str) -> String {
     {
         return decoded.to_owned();
     }
+    for at in backslash_second_bytes(raw, has_slashes) {
+        chars[at] = KEPT_BACKSLASH;
+    }
+    chars.into_iter().collect()
+}
+
+fn tar_entry_name(raw: &[u8]) -> Option<String> {
+    let mut name = Vec::with_capacity(raw.len());
+    let mut from = 0;
+    if std::str::from_utf8(raw).is_err() {
+        for at in backslash_second_bytes(raw, true) {
+            name.extend(&raw[from..at]);
+            name.extend(KEPT_BACKSLASH.to_string().as_bytes());
+            from = at + 1;
+        }
+    }
+    name.extend(&raw[from..]);
+    normalize_entry_name(&String::from_utf8_lossy(&name))
+}
+
+/// 5C is a backslash, and also the second byte of 表 (95 5C) in Shift-JIS and of 功 (A5 5C) in Big5.
+/// A lead byte of Big5 can be a whole letter of another encoding, so Big5 needs one more sign.
+fn backslash_second_bytes(raw: &[u8], has_slashes: bool) -> Vec<usize> {
+    let mut found = second_bytes(
+        raw,
+        |lead| matches!(lead, 0x81..=0x9F | 0xE0..=0xFC),
+        |trail| matches!(trail, 0x40..=0x7E | 0x80..=0xFC),
+    );
+    let big5 = second_bytes(
+        raw,
+        |lead| matches!(lead, 0x81..=0xFE),
+        |trail| matches!(trail, 0x40..=0x7E | 0xA1..=0xFE),
+    );
+    found.extend(
+        big5.into_iter().filter(|&at| {
+            has_slashes || matches!(raw.get(at + 1), None | Some(b'.' | b'/' | b'\\'))
+        }),
+    );
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+fn second_bytes(raw: &[u8], lead: fn(u8) -> bool, trail: fn(u8) -> bool) -> Vec<usize> {
+    let mut found = Vec::new();
     let mut i = 0;
     while i < raw.len() {
-        let lead = matches!(raw[i], 0x81..=0x9F | 0xE0..=0xFC);
         match raw.get(i + 1) {
-            Some(&trail) if lead && matches!(trail, 0x40..=0x7E | 0x80..=0xFC) => {
-                if trail == b'\\' {
-                    chars[i + 1] = KEPT_BACKSLASH;
+            Some(&second) if lead(raw[i]) && trail(second) => {
+                if second == b'\\' {
+                    found.push(i + 1);
                 }
                 i += 2;
             }
             _ => i += 1,
         }
     }
-    chars.into_iter().collect()
+    found
 }
 
 struct Exact<R> {
@@ -299,10 +362,7 @@ impl Archive {
     fn reader(&mut self, page: &Found) -> Result<Box<dyn Read + '_>, FormatError> {
         match (self, page.at) {
             (Archive::Zip(zip), Loc::Zip(index)) => {
-                let entry = zip
-                    .by_index(index)
-                    // Not UI text: an error of the reader of the file format, for developers.
-                    .map_err(|e| zip_failed("an entry does not open", e))?;
+                let entry = zip.by_index(index).map_err(entry_failed)?;
                 Ok(Box::new(Exact::new(entry, page.len)))
             }
             (Archive::Tar(file), Loc::Tar { offset, len }) => {
@@ -344,7 +404,7 @@ impl Archive {
         }
         for (i, page) in pages.iter().enumerate() {
             // A page with a damaged local header is left out.
-            if let Ok(mut reader) = self.cut_reader(page) {
+            if let Some(mut reader) = unless_malformed(self.cut_reader(page))? {
                 each(i, &mut reader)?;
             }
         }
@@ -370,8 +430,19 @@ impl Archive {
 fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
     let file_len = std::fs::metadata(path)?.len();
     let mut zip = open_archive(path)?;
+    let listing = list_zip(&mut zip, file_len, probe, limits)?;
+    Ok((Archive::Zip(Box::new(zip)), listing))
+}
+
+fn list_zip<R: Read + Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    file_len: u64,
+    probe: Probe,
+    limits: &Limits,
+) -> Result<Listing, FormatError> {
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
+    let has_slashes = uses_slashes(zip);
     for index in 0..zip.len() {
         if zip
             .name_for_index(index)
@@ -379,7 +450,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
         {
             continue;
         }
-        let Some(name) = zip_entry_name(&mut zip, index) else {
+        let Some(name) = zip_entry_name(zip, index, has_slashes)? else {
             continue;
         };
         if is_page_name(&name) {
@@ -397,7 +468,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     // directory decompress nothing.
     for page in &mut listing.pages {
         let Loc::Zip(index) = page.at else { continue };
-        if let Ok(entry) = zip.by_index(index) {
+        if let Some(entry) = unless_malformed(zip.by_index(index).map_err(entry_failed))? {
             page.len = entry.size();
         }
     }
@@ -410,8 +481,8 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     if probe == Probe::Sizes {
         for page in &mut listing.pages {
             let Loc::Zip(index) = page.at else { continue };
-            if let Ok(entry) = zip.by_index(index) {
-                page.size = size_from_reader(&mut Exact::new(entry, page.len));
+            if let Some(entry) = unless_malformed(zip.by_index(index).map_err(entry_failed))? {
+                page.size = unless_damaged(read_size(&mut Exact::new(entry, page.len)))?.flatten();
             }
         }
     }
@@ -419,26 +490,32 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     if let Some(chosen) = choose_comic_info(&names) {
         let (name, index) = &infos[chosen];
         let mut bytes = Vec::new();
-        let read = zip
-            .by_index(*index)
-            .ok()
-            .and_then(|e| e.take(INFO_LIMIT).read_to_end(&mut bytes).ok());
-        if read.is_some() {
+        if let Some(entry) = unless_malformed(zip.by_index(*index).map_err(entry_failed))?
+            && unless_damaged(entry.take(INFO_LIMIT).read_to_end(&mut bytes))?.is_some()
+        {
             listing.info = Some((name.clone(), bytes));
         }
     }
-    Ok((Archive::Zip(Box::new(zip)), listing))
+    Ok(listing)
 }
 
 fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
+    let file = File::open(path)?;
+    let file_len = file.metadata()?.len();
+    let listing = list_tar(BufReader::new(file), file_len, probe, limits)?;
+    Ok((Archive::Tar(BufReader::new(File::open(path)?)), listing))
+}
+
+fn list_tar<R: Read + Seek>(
+    source: R,
+    file_len: u64,
+    probe: Probe,
+    limits: &Limits,
+) -> Result<Listing, FormatError> {
     let mut listing = Listing::default();
     let mut best_info: Option<(String, Vec<u8>)> = None;
-    let file_len;
     {
-        let file = File::open(path)?;
-        file_len = file.metadata()?.len();
-        let file = BufReader::new(file);
-        let mut archive = tar::Archive::new(file);
+        let mut archive = tar::Archive::new(source);
         // Raw entries: the `tar` crate would read a long name of any length into memory.
         let entries = archive
             .entries_with_seek()
@@ -454,6 +531,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
                 // is cut: keep the entries before it.
                 // Not UI text: an error of the reader of the file format, for developers.
                 Err(e) if first => return Err(read_failed("the TAR archive does not open", e)),
+                Err(e) if e.raw_os_error().is_some() => return Err(FormatError::Io(e)),
                 Err(_) => break,
             };
             first = false;
@@ -464,7 +542,7 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
             }
             let kind = entry.header().entry_type();
             if kind.is_gnu_longname() || kind.is_pax_local_extensions() {
-                long_name = extension_name(&mut entry, len);
+                long_name = extension_name(&mut entry, len)?;
                 continue;
             }
             if kind.is_gnu_longlink() || kind.is_pax_global_extensions() {
@@ -476,13 +554,12 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
             if !kind.is_file() {
                 continue;
             }
-            let raw = String::from_utf8_lossy(&path).into_owned();
-            let Some(name) = normalize_entry_name(&raw) else {
+            let Some(name) = tar_entry_name(&path) else {
                 continue;
             };
             if is_page_name(&name) {
                 let size = match probe {
-                    Probe::Sizes => size_from_reader(&mut entry),
+                    Probe::Sizes => unless_damaged(read_size(&mut entry))?.flatten(),
                     Probe::List => None,
                 };
                 listing.pages.push(Found {
@@ -497,11 +574,8 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
                     .is_none_or(|(best, _)| comic_info_before(&name, best))
             {
                 let mut bytes = Vec::new();
-                if (&mut entry)
-                    .take(INFO_LIMIT)
-                    .read_to_end(&mut bytes)
-                    .is_ok()
-                {
+                let read = (&mut entry).take(INFO_LIMIT).read_to_end(&mut bytes);
+                if unless_damaged(read)?.is_some() {
                     best_info = Some((name, bytes));
                 }
             }
@@ -514,32 +588,38 @@ fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
         .fold(0, u64::saturating_add);
     check_limits(&listing.pages, total, file_len, limits)?;
     listing.info = best_info;
-    Ok((Archive::Tar(BufReader::new(File::open(path)?)), listing))
+    Ok(listing)
 }
 
-fn extension_name<R: Read>(entry: &mut tar::Entry<'_, R>, len: u64) -> Option<Vec<u8>> {
+fn extension_name<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    len: u64,
+) -> Result<Option<Vec<u8>>, FormatError> {
     if len > MAX_TAR_NAME_BYTES {
-        return None;
+        return Ok(None);
     }
     if entry.header().entry_type().is_pax_local_extensions() {
         // Not UI text: a key of a PAX record of the TAR format.
-        return entry
-            .pax_extensions()
-            .ok()??
+        return Ok(unless_damaged(entry.pax_extensions())?
+            .flatten()
+            .into_iter()
+            .flatten()
             .flatten()
             .find(|record| matches!(record.key(), Ok("path")))
-            .map(|record| record.value_bytes().to_vec());
+            .map(|record| record.value_bytes().to_vec()));
     }
     let mut name = Vec::new();
-    entry
+    let read = entry
         .by_ref()
         .take(MAX_TAR_NAME_BYTES)
-        .read_to_end(&mut name)
-        .ok()?;
+        .read_to_end(&mut name);
+    if unless_damaged(read)?.is_none() {
+        return Ok(None);
+    }
     while name.last() == Some(&0) {
         name.pop();
     }
-    Some(name)
+    Ok(Some(name))
 }
 
 fn open_7z(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
@@ -556,9 +636,7 @@ fn read_7z<R: Read + Seek>(
     limits: &Limits,
 ) -> Result<(SevenZ<R>, Listing), FormatError> {
     let password = Password::empty();
-    let archive = sevenz_rust2::Archive::read(&mut source, &password)
-        // Not UI text: an error of the reader of the file format, for developers.
-        .map_err(|e| sevenz_failed("the 7z archive does not open", e))?;
+    let archive = sevenz_source::open_archive(&mut source, file_len, &password)?;
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
     for (index, entry) in archive.files.iter().enumerate() {
@@ -588,12 +666,10 @@ fn read_7z<R: Read + Seek>(
     check_limits(&listing.pages, total, file_len, limits)?;
     let names: Vec<&str> = infos.iter().map(|(n, _)| n.as_str()).collect();
     let info = choose_comic_info(&names).map(|i| (infos[i].1, infos[i].0.clone()));
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
     let mut sevenz = SevenZ {
         archive,
         source,
         password,
-        threads,
         kept: HashMap::new(),
         info,
         stats: Stats::default(),
@@ -659,7 +735,8 @@ impl<R: Read + Seek> SevenZ<R> {
             let first = self.archive.stream_map.block_first_file_index[block];
             let mut offset = 0usize;
             let decoder = BlockDecoder::new(
-                self.threads,
+                // With more threads, each one has a dictionary and holds whole parts of the block.
+                1,
                 block,
                 &self.archive,
                 &self.password,
@@ -931,9 +1008,10 @@ pub struct ZipPages {
 impl ZipPages {
     pub fn open(path: &Path) -> Result<ZipPages, FormatError> {
         let mut zip = open_archive(path)?;
+        let has_slashes = uses_slashes(&zip);
         let mut names = HashMap::new();
         for index in 0..zip.len() {
-            if let Some(name) = zip_entry_name(&mut zip, index) {
+            if let Some(name) = zip_entry_name(&mut zip, index, has_slashes)? {
                 names.entry(name).or_insert(index);
             }
         }

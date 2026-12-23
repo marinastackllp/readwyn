@@ -38,6 +38,23 @@ fn a_title_loses_the_tex_code_that_a_tool_left_in_it() {
 }
 
 #[test]
+fn a_title_keeps_the_windows_path_that_a_tool_left_in_it() {
+    let title = |t: &str| title_without_tex(t.to_owned());
+    for path in [
+        r"Microsoft Word - C:\Books\Emma.doc",
+        r"c:\Books\Emma.doc",
+        r"\\server\Books\Emma.doc",
+        r"Microsoft Word - \\server\Books\Emma.doc",
+    ] {
+        assert_eq!(title(path).as_deref(), Some(path));
+    }
+    assert_eq!(
+        title(r"The Elements:\texorpdfstring{x}{y}").as_deref(),
+        Some("The Elements")
+    );
+}
+
+#[test]
 fn the_metadata_of_a_pdf_has_no_tex_code_in_the_title() {
     let pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n\
         2 0 obj << /Title (Plays: 1856 {protect edef U00{U00 }let enc@update) >> endobj\n\
@@ -164,4 +181,41 @@ fn a_comma_between_two_semicolons_belongs_to_the_name() {
         split_authors("Smith J, Jones K; Lee A"),
         ["Smith J", "Jones K", "Lee A"]
     );
+}
+
+fn inline_image(resources: &str, space: &str) -> Result<PdfImage, FormatError> {
+    let content = format!("q 20 0 0 10 50 50 cm BI /W 2 /H 1 /BPC 8 /CS {space} ID abcdef EI Q");
+    let pdf = format!(
+        "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+         2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >> endobj\n\
+         3 0 obj << /Type /Page /Parent 2 0 R /Resources << /ColorSpace << {resources} >> >> \
+         /Contents 4 0 R >> endobj\n\
+         4 0 obj << /Length {} >>\nstream\n{content}\nendstream endobj\n\
+         5 0 obj << /N 3 /Length 1 >>\nstream\nx\nendstream endobj\n\
+         6 0 obj [/ICCBased 5 0 R] endobj\n\
+         trailer << /Root 1 0 R >>\n%%EOF\n",
+        content.len()
+    );
+    let document = PdfDocument::load(pdf.as_bytes()).unwrap();
+    let pages = document.pages(1);
+    document.image(&pages[0], &pages[0].content.images[0].source)
+}
+
+#[test]
+fn an_inline_image_finds_its_colour_space_in_the_resources_of_the_page() {
+    let rgb = PdfImage::Pixels {
+        width: 2,
+        height: 1,
+        channels: 3,
+        data: b"abcdef".to_vec(),
+    };
+    for resources in ["/Cs1 [/ICCBased 5 0 R]", "/Cs1 6 0 R", "/Cs1 /DeviceRGB"] {
+        assert_eq!(inline_image(resources, "/Cs1").unwrap(), rgb, "{resources}");
+    }
+    assert_eq!(inline_image("/RGB /DeviceGray", "/RGB").unwrap(), rgb);
+}
+
+#[test]
+fn an_inline_image_of_an_unknown_colour_space_does_not_show_wrong_pixels() {
+    assert!(inline_image("/Cs1 6 0 R", "/Cs2").is_err());
 }

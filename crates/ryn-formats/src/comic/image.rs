@@ -2,20 +2,24 @@ use std::io::Read;
 
 use ryn_parse::bytes::{be_u16, be_u32, be_u64, le_u16, le_u24, le_u32, le_u64};
 
-/// A JPEG can have large APPn segments (Exif, ICC profiles) before its frame header.
 pub(crate) const HEAD_LIMIT: usize = 256 * 1024;
+
+/// An ICC profile alone can fill 255 segments of 64 KB before the frame header of a JPEG.
+const MAX_SKIPPED_JPEG_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Probe {
     Size(u32, u32),
     Need(usize),
+    /// Of the bytes before this offset, only the first two of the file are still needed.
+    Skip(usize),
     Invalid,
 }
 
 pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     match probe(bytes) {
         Probe::Size(width, height) => Some((width, height)),
-        Probe::Need(_) | Probe::Invalid => None,
+        Probe::Need(_) | Probe::Skip(_) | Probe::Invalid => None,
     }
 }
 
@@ -146,7 +150,7 @@ pub fn is_animated(bytes: &[u8]) -> bool {
     bytes.starts_with(b"RIFF") && webp_frames(bytes) > 1
 }
 
-/// The caller checks the size of the image first ([`decode_cost`]).
+/// The caller checks the size of the image first ([`image_size`]).
 pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     if !is_animated(bytes) {
         return None;
@@ -181,14 +185,11 @@ pub fn still_frame(bytes: &[u8]) -> Option<Vec<u8>> {
     .flatten()
 }
 
-pub(crate) fn size_from_reader(reader: &mut dyn Read) -> Option<(u32, u32)> {
-    read_size(reader).ok().flatten()
-}
-
 pub(crate) fn read_size(reader: &mut dyn Read) -> std::io::Result<Option<(u32, u32)>> {
     let mut buf = Vec::new();
     let mut want = 64;
     let mut eof = false;
+    let mut skipped = 0;
     loop {
         if buf.len() < want && !eof {
             let missing = (want - buf.len()) as u64;
@@ -203,6 +204,15 @@ pub(crate) fn read_size(reader: &mut dyn Read) -> std::io::Result<Option<(u32, u
                     return Ok(None);
                 }
                 want = n.max(buf.len() + 8192).min(HEAD_LIMIT);
+            }
+            Probe::Skip(n) => {
+                skipped += n;
+                if skipped > MAX_SKIPPED_JPEG_BYTES {
+                    return Ok(None);
+                }
+                let unread = n.saturating_sub(buf.len()) as u64;
+                buf.drain(2..n.min(buf.len()));
+                std::io::copy(&mut (&mut *reader).take(unread), &mut std::io::sink())?;
             }
         }
     }
@@ -239,9 +249,16 @@ fn sized(width: u32, height: u32) -> Probe {
 
 fn jpeg(b: &[u8]) -> Probe {
     let mut i = 2;
+    let more = |i, n| {
+        if i > 2 {
+            Probe::Skip(i)
+        } else {
+            Probe::Need(n)
+        }
+    };
     loop {
         if i + 2 > b.len() {
-            return Probe::Need(i + 2);
+            return more(i, i + 2);
         }
         if b[i] != 0xFF {
             return Probe::Invalid;
@@ -260,14 +277,14 @@ fn jpeg(b: &[u8]) -> Probe {
             _ => {}
         }
         let Some(len) = be_u16(b, i + 2).map(usize::from) else {
-            return Probe::Need(i + 4);
+            return more(i, i + 4);
         };
         if len < 2 {
             return Probe::Invalid;
         }
         if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
             let (Some(height), Some(width)) = (be_u16(b, i + 5), be_u16(b, i + 7)) else {
-                return Probe::Need(i + 9);
+                return more(i, i + 9);
             };
             return sized(width.into(), height.into());
         }

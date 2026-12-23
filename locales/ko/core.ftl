@@ -93,7 +93,6 @@ core-sync-no-place = 기기에 있는 사본에서 위치를 찾을 수 없습�
 core-sync-progress-stays = 진행률은 { -brand-name }에 그대로 남습니다. { $reason }
 core-sync-no-epub = 서재에 이 책의 EPUB이 없습니다
 core-sync-no-highlights-kindle = 하이라이트는 Kindle로 보내지 않습니다
-core-sync-highlights-cannot-go = { $title }: 하이라이트를 기기로 보낼 수 없습니다: { $reason }
 core-sync-out-of-date = 이 미리 보기는 최신 상태가 아닙니다. 동기화를 다시 여십시오.
 core-sync-other-device = 지금 다른 기기가 연결되어 있습니다. 동기화를 다시 여십시오.
 core-sync-kobo-adding-files = { $count ->
@@ -105,6 +104,7 @@ core-sync-words-left-out = 기기에 있는 내 단어장의 단어를 읽을 �
 core-sync-highlights-left-out = 기기의 하이라이트를 읽을 수 없으므로, 이번 동기화에서 제외합니다. 나머지 동기화는 계속됩니다.
 core-sync-ratings-left-out = 기기의 평점을 읽을 수 없으므로, 이번 동기화에서 제외합니다. 나머지 동기화는 계속됩니다.
 core-sync-collections-left-out = 기기의 컬렉션을 읽을 수 없으므로, 이번 동기화에서 제외합니다. 나머지 동기화는 계속됩니다.
+core-sync-highlights-of-another-book = 기기의 일부 하이라이트는 이 책의 것인지 다른 책의 것인지 알 수 없으므로, 이번 동기화에서 제외합니다. 나머지 동기화는 계속됩니다.
 core-sync-highlights-not-written = 기기의 하이라이트를 안전하게 변경할 수 없으므로, 이번 동기화에서 하이라이트의 변경 사항을 제외합니다. 나머지 동기화는 계속됩니다.
 core-sync-ratings-not-written = 기기의 평점을 안전하게 변경할 수 없으므로, 이번 동기화에서 평점의 변경 사항을 제외합니다. 나머지 동기화는 계속됩니다.
 core-sync-reading-not-written = 기기의 독서 진행률을 안전하게 변경할 수 없으므로, 이번 동기화에서 진행률의 변경 사항을 제외합니다. 나머지 동기화는 계속됩니다.
@@ -133,6 +133,9 @@ core-sync-tolino-no-place = { $count ->
 }
 core-sync-tolino-unknown-entries = { $count ->
    *[other] notes.txt의 항목 { $count }개가 { -brand-name }이 모르는 형식이어서 이번 동기화에서 제외됩니다.
+}
+core-sync-tolino-no-book = { $count ->
+   *[other] notes.txt의 하이라이트 { $count }개는 { -brand-name }이 Tolino에서 찾지 못한 책의 것이어서 이번 동기화에서 제외됩니다.
 }
 
 core-tolino-lacks-model = Tolino의 저장 공간에는 모델명이 없습니다.

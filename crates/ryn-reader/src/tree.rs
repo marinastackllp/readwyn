@@ -1123,7 +1123,9 @@ impl<'a> Builder<'a> {
                     self.links.push(LinkBuild {
                         target,
                         href: href.to_owned(),
-                        id: attribute(attrs, "id").map(str::to_owned),
+                        id: attribute(attrs, "id")
+                            .or_else(|| attribute(attrs, "name"))
+                            .map(str::to_owned),
                         noteref: types.contains(&"noteref") || role == "doc-noteref",
                         text: String::new(),
                     });

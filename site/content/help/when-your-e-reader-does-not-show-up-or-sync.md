@@ -30,6 +30,7 @@ An older Tolino (firmware 1 to 16) keeps your reading inside the device, where a
 
 - A highlight whose text is in the book more than once, or not in the book on your computer, comes in without a place. The review of the sync says so.
 - The review counts each entry of notes.txt that Readwyn cannot read, for example an entry that a program on your computer changed. Such an entry stays out.
+- The review counts the highlights of a book that Readwyn does not find on the Tolino, for example a book that you removed, or a book from the tolino shop. They stay out.
 - A change of a highlight on the Tolino, for example a new note, does not change the highlight that Readwyn has already brought in. Change it in Readwyn.
 - A highlight that you delete on the Tolino stays in notes.txt, so it stays in Readwyn too. Delete it in Readwyn.
 - A book of a shelf goes into a folder of the shelf, and the Tolino makes a collection of the folder. This needs firmware 1.8.2 or later. A Tolino that does not tell its firmware gets every book in the folder Books.

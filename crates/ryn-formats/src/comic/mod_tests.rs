@@ -22,6 +22,16 @@ fn jpeg(width: u16, height: u16, len: usize) -> Vec<u8> {
     bytes
 }
 
+fn jpeg_with_a_print_profile(width: u16, height: u16) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xD8];
+    for _ in 0..9 {
+        bytes.extend([0xFF, 0xE2, 0xFF, 0xFF]);
+        bytes.extend([0; 0xFFFD]);
+    }
+    bytes.extend(&image::tests::jpeg_header(width, height, 0xC0, 0)[2..]);
+    bytes
+}
+
 fn write(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
@@ -53,6 +63,20 @@ fn an_entry_that_gives_more_than_its_declared_size_is_rejected() {
     let scan = scan(&path, Format::Cbz).unwrap();
     assert_eq!((scan.pages[0].width, scan.pages[0].height), (10, 20));
     assert_eq!(scan.cover, None);
+}
+
+#[test]
+fn a_page_with_a_large_print_profile_has_its_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = jpeg_with_a_print_profile(1500, 1000);
+    let path = write(
+        dir.path(),
+        "print.cbz",
+        &zip_of(&[("p1.jpg", page.clone(), false), ("p2.jpg", page, true)]),
+    );
+    for page in scan(&path, Format::Cbz).unwrap().pages {
+        assert_eq!((page.width, page.height, page.spread), (1500, 1000, true));
+    }
 }
 
 #[test]
