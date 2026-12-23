@@ -27,7 +27,7 @@ use crate::epub_out::{GuideRef, Landmark, TocEntry, font_extension, relative};
 use crate::html::{self, Cleaner, Document};
 use crate::indx::Index;
 use crate::mobi::{NO_INDEX, Section};
-use crate::mobi6::{body_attributes, nest};
+use crate::mobi6::{TocLabels, body_attributes, nest};
 
 /// The prefix of the IDs of the anchors that the converter adds.
 pub const ANCHOR: &str = "ryn-pos";
@@ -368,6 +368,10 @@ pub fn read_ncx(section: &Section, assembled: &Assembled) -> Vec<Kf8Entry> {
     .collect()
 }
 
+/// The most entries of a guide that the converter reads (1,000). A real guide has about
+/// ten. An entry takes 5 bytes of the file, and it can name a title of 1 MiB.
+const MAX_GUIDE_ENTRIES: usize = 1_000;
+
 /// The guide: `(type, title, position)` of each entry.
 fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, usize)> {
     let Some(mobi) = &section.header.mobi else {
@@ -376,9 +380,10 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
     if mobi.guide_index == NO_INDEX {
         return Vec::new();
     }
-    let Ok(index) = Index::read(section, mobi.guide_index) else {
+    let Ok(index) = Index::read_limited(section, mobi.guide_index, MAX_GUIDE_ENTRIES) else {
         return Vec::new();
     };
+    let mut titles = TocLabels::default();
     index
         .entries
         .iter()
@@ -390,8 +395,9 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
             let title = e
                 .tag(1)
                 .and_then(|o| index.cncx(o))
-                .map(|b| section.decode(b))
+                .map(|b| titles.label(section, b))
                 .unwrap_or_default();
+            titles.keep(&title);
             Some((e.name_text(), title, position))
         })
         .collect()
@@ -1001,3 +1007,7 @@ mod kf8_images_of_the_chapters_tests;
 #[cfg(test)]
 #[path = "kf8_toc_entries_without_a_place_tests.rs"]
 mod kf8_toc_entries_without_a_place_tests;
+
+#[cfg(test)]
+#[path = "kf8_guide_titles_tests.rs"]
+mod kf8_guide_titles_tests;
