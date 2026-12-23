@@ -839,6 +839,101 @@ fn clean_gap(gap: &str, out: &mut String) {
     }
 }
 
+/// An HTML parser ends a comment also at `--!>`, an XML parser does not.
+fn only_plain_comments(gap: &str) -> bool {
+    gap.split_inclusive("-->").all(|comment| {
+        comment
+            .strip_prefix("<!--")
+            .and_then(|rest| rest.strip_suffix("-->"))
+            .is_some_and(|body| !body.contains("--!>"))
+    })
+}
+
+/// Whether an HTML parser can read a reference of `raw` otherwise than [`entities::decode`]:
+/// it knows more names, and it needs no `;` (`&#114l(;` starts with an `r`).
+fn has_unknown_reference(raw: &str) -> bool {
+    raw.split('&').skip(1).any(|after| {
+        if !after.starts_with(|c: char| c == '#' || c.is_ascii_alphabetic()) {
+            return false;
+        }
+        let Some((name, _)) = after.split_once(';') else {
+            return true;
+        };
+        let malformed = name.strip_prefix('#').is_some_and(|number| !match number
+            .strip_prefix(['x', 'X'])
+        {
+            Some(hex) => hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            None => number.bytes().all(|b| b.is_ascii_digit()),
+        });
+        let reference = format!("&{name};");
+        malformed || entities::decode(&reference) == reference
+    })
+}
+
+/// The text of the content of a `style` element as an XML parser reads it, or `None` if an
+/// HTML parser can find another text in an SVG image, where it decodes the content too.
+fn style_text(content: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut tokens = Tokenizer::new(content);
+    let mut read = 0;
+    while let Some(token) = tokens.next() {
+        let range = tokens.token_range();
+        let gap = content.get(read..range.start)?;
+        read = range.end;
+        let raw = content.get(range)?;
+        let Token::Text(part) = token else {
+            return None;
+        };
+        let plain = if raw.starts_with("<![CDATA[") {
+            raw.ends_with("]]>")
+        } else {
+            !has_unknown_reference(raw)
+        };
+        if !plain || !only_plain_comments(gap) {
+            return None;
+        }
+        text.push_str(&part);
+    }
+    only_plain_comments(content.get(read..)?).then_some(text)
+}
+
+/// Writes the content of a `style` element, which must be safe with its markup decoded (XML)
+/// and as it is (HTML). `prefixed`: an HTML parser reads the content as markup (`svg:style`).
+fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
+    let safe = |css: &str| matches!(clean_css_in(css, Some(folder)), Cow::Borrowed(_));
+    let text = style_text(content);
+    // An HTML parser ends a CDATA section at its first `>`, so a `<` in it can start a tag.
+    let markup_in_cdata =
+        |text: &str| prefixed && content.contains("<![CDATA[") && text.contains('<');
+    if let Some(text) = &text
+        && !markup_in_cdata(text)
+        && safe(content)
+        && safe(text)
+    {
+        out.push_str(content);
+        return;
+    }
+    // An old book has its rules in a comment, which an HTML parser reads as CSS.
+    let text = text
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or_else(|| entities::decode(content));
+    let mut written = String::new();
+    escape::write_style(&clean_css_in(&text, Some(folder)), &mut written);
+    // The escapes change what an HTML parser reads. Only a crafted sheet is unsafe there.
+    if safe(&written) {
+        out.push_str(&written);
+    }
+}
+
+/// An open `svg:style`, whose content the tokenizer gives as markup.
+struct PrefixedStyle {
+    /// Its place in the stack.
+    at: usize,
+    out_tag: usize,
+    out_content: usize,
+    src_content: usize,
+}
+
 /// Cleans an XHTML or SVG document of the book file `path` (its path in the book) with
 /// the rules of this module, and keeps every other byte.
 ///
@@ -847,8 +942,7 @@ fn clean_gap(gap: &str, out: &mut String) {
 ///   canonical text.
 /// - [`clean_attribute`] decides each attribute. A start tag with a changed attribute is
 ///   written again; another start tag keeps its bytes.
-/// - The content of a `style` element goes through [`clean_css`]. It must be safe when it
-///   is read with its references decoded (XML) and as it is (HTML).
+/// - [`clean_style`] decides the content of a `style` element.
 /// - A `link` that loses its `href` goes.
 /// - A CDATA section that holds `<` becomes escaped text: an HTML parser ends a CDATA
 ///   section at its first `>`.
@@ -864,12 +958,14 @@ pub fn clean_document(src: &str, path: &str) -> String {
     let mut open: HashMap<String, usize> = HashMap::new();
     // The place in `stack` of the element that goes with its content.
     let mut removing: Option<usize> = None;
+    let mut style: Option<PrefixedStyle> = None;
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
         if removing.is_none() {
             clean_gap(src.get(copied..range.start).unwrap_or_default(), &mut out);
         }
         copied = range.end;
+        let start = range.start;
         let raw = src.get(range).unwrap_or_default();
         match token {
             Token::Start {
@@ -879,8 +975,11 @@ pub fn clean_document(src: &str, path: &str) -> String {
             } => {
                 let local = local_name(name);
                 let void = self_closing || VOID.contains(&local.as_str());
+                let prefixed_style = local == "style" && name.contains(':');
                 let action = if removing.is_some() {
                     Action::Remove
+                } else if prefixed_style && style.is_some() {
+                    Action::Unwrap
                 } else {
                     element_action(&local, attrs.iter().map(|(n, v)| (*n, v.as_str())))
                 };
@@ -894,7 +993,8 @@ pub fn clean_document(src: &str, path: &str) -> String {
                         unwrapped: action == Action::Unwrap,
                     });
                 }
-                if action != Action::Keep {
+                // After `<style/>`, an HTML parser reads the text of the page as CSS.
+                if action != Action::Keep || (self_closing && name.eq_ignore_ascii_case("style")) {
                     continue;
                 }
                 // The tokenizer drops the later attributes, so nothing checked them.
@@ -915,10 +1015,19 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     // A `link` that lost its target goes. It is void, so nothing is open.
                     continue;
                 }
+                let out_tag = out.len();
                 if changed {
                     start_tag(name, &kept, self_closing, &mut out);
                 } else {
                     out.push_str(raw);
+                }
+                if prefixed_style && !void {
+                    style = Some(PrefixedStyle {
+                        at: stack.len() - 1,
+                        out_tag,
+                        out_content: out.len(),
+                        src_content: copied,
+                    });
                 }
             }
             Token::End { name } => {
@@ -948,6 +1057,16 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     }
                     None => {}
                 }
+                if let Some(style) = style.take_if(|s| at <= s.at) {
+                    if at == style.at {
+                        let content = src.get(style.src_content..start).unwrap_or_default();
+                        out.truncate(style.out_content);
+                        clean_style(content, folder, true, &mut out);
+                    } else {
+                        // Without its end tag, it holds the text of the book.
+                        out.replace_range(style.out_tag..style.out_content, "");
+                    }
+                }
                 if !unwrapped {
                     out.push_str(raw);
                 }
@@ -956,46 +1075,25 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if removing.is_some() {
                     continue;
                 }
-                let in_style = stack.last().is_some_and(|o| o.name == "style");
-                let cleaned = if in_style {
-                    clean_css_in(&text, Some(folder))
-                } else {
-                    Cow::Borrowed(text.as_str())
-                };
-                let cdata_with_markup = raw.starts_with("<![CDATA[") && text.contains('<');
-                if matches!(cleaned, Cow::Owned(_)) || cdata_with_markup {
-                    escape::write_text(&cleaned, &mut out);
+                if raw.starts_with("<![CDATA[") && text.contains('<') {
+                    escape::write_text(&text, &mut out);
                 } else {
                     out.push_str(raw);
                 }
             }
+            // The content of a `style` element: a `script` always goes.
             Token::Raw(content) => {
-                if removing.is_some() {
-                    continue;
-                }
-                // The content of a `style` element (a `script` always goes). An XML
-                // parser decodes its references, an HTML parser does not: both readings
-                // must be safe.
-                let decoded = entities::decode(content);
-                let raw_safe = matches!(clean_css_in(content, Some(folder)), Cow::Borrowed(_));
-                let decoded_safe = matches!(clean_css_in(&decoded, Some(folder)), Cow::Borrowed(_));
-                if raw_safe && decoded_safe {
-                    out.push_str(content);
-                } else {
-                    let cleaned = clean_css_in(&decoded, Some(folder));
-                    for c in cleaned.chars() {
-                        match c {
-                            '&' => out.push_str("&amp;"),
-                            '<' => out.push_str("&lt;"),
-                            c => out.push(c),
-                        }
-                    }
+                if removing.is_none() {
+                    clean_style(content, folder, false, &mut out);
                 }
             }
         }
     }
     if removing.is_none() {
         clean_gap(src.get(copied..).unwrap_or_default(), &mut out);
+    }
+    if let Some(style) = style {
+        out.replace_range(style.out_tag..style.out_content, "");
     }
     out
 }
@@ -1126,3 +1224,7 @@ mod package_tests;
 #[cfg(test)]
 #[path = "safe_markup_css_syntax_tests.rs"]
 mod css_syntax_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_style_text_tests.rs"]
+mod style_text_tests;
