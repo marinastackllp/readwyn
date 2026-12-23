@@ -3,8 +3,8 @@
 //! The importer reads a calibre library folder: `metadata.db`, the book files, and the
 //! covers. It reads a copy of `metadata.db` and never writes to the calibre library. It
 //! keeps book IDs, identifiers, covers, files, ratings, reviews, and all Kobo and
-//! Goodreads data. Custom columns without a native field are kept as extra fields named
-//! `#<label>`.
+//! Goodreads data. A custom column without a native field, and a value that the native
+//! field of its column cannot take, are kept as extra fields named `#<label>`.
 //!
 //! A calibre library comes from outside (`docs/security.md`). The importer copies only
 //! regular files inside the library folder, reads only the tables of `metadata.db` (no
@@ -1935,6 +1935,16 @@ impl CalibreLibrary {
             .get("kobo_last_read")
             .and_then(|v| parse_calibre_datetime(&v.render()));
         let progress_at = last_read.unwrap_or(changed_at);
+        let has_progress = custom
+            .get("kobo_percent_read")
+            .is_some_and(|v| v.as_int().is_some());
+        // The extra field `#<label>`: a value of a column without a native field, and a value
+        // that the native field of its column cannot take ("1,024" pages, a list).
+        let extra = |label: &str, value: &Value| Event::ExtraSet {
+            book,
+            key: format!("#{label}"),
+            value: Some(value.render()),
+        };
         let mut status = None;
         for (label, value) in &custom_list {
             match *label {
@@ -2020,67 +2030,58 @@ impl CalibreLibrary {
                         });
                     }
                 }
-                "kobo_percent_read" => {
-                    if let Some(percent) = value.as_int() {
-                        events.push(Event::ProgressRecorded {
-                            book,
-                            percent: percent.clamp(0, 100) as f32,
-                            at: progress_at,
-                            source: None,
-                        });
-                    }
-                }
+                "kobo_percent_read" => events.push(match value.as_int() {
+                    Some(percent) => Event::ProgressRecorded {
+                        book,
+                        percent: percent.clamp(0, 100) as f32,
+                        at: progress_at,
+                        source: None,
+                    },
+                    None => extra(label, value),
+                }),
                 "kobo_last_read" => {
-                    if !custom.contains_key("kobo_percent_read") {
-                        // Without a percentage there is no progress record; keep the date.
-                        events.push(Event::ExtraSet {
-                            book,
-                            key: "#kobo_last_read".into(),
-                            value: Some(value.render()),
-                        });
+                    // The date is the time of the progress record. Without that record, or if
+                    // the value is no date, keep the value.
+                    if !has_progress || last_read.is_none() {
+                        events.push(extra(label, value));
                     }
                 }
-                "kobo_time_spent_reading" => {
-                    if let Some(seconds) = value.as_int() {
-                        events.push(Event::TimeSpentRecorded {
-                            book,
-                            seconds: seconds.max(0) as u64,
-                            at: progress_at,
-                        });
-                    }
-                }
-                "kobo_rest_of_book_estimate" => {
-                    if let Some(seconds) = value.as_int() {
-                        events.push(Event::RestEstimateRecorded {
-                            book,
-                            seconds: seconds.max(0) as u64,
-                            at: progress_at,
-                        });
-                    }
-                }
+                "kobo_time_spent_reading" => events.push(match value.as_int() {
+                    Some(seconds) => Event::TimeSpentRecorded {
+                        book,
+                        seconds: seconds.max(0) as u64,
+                        at: progress_at,
+                    },
+                    None => extra(label, value),
+                }),
+                "kobo_rest_of_book_estimate" => events.push(match value.as_int() {
+                    Some(seconds) => Event::RestEstimateRecorded {
+                        book,
+                        seconds: seconds.max(0) as u64,
+                        at: progress_at,
+                    },
+                    None => extra(label, value),
+                }),
+                // A count out of the range of its field is no count: it does not wrap.
                 "page_count" => {
-                    // A count out of the range of its field is no count: it does not wrap.
-                    if let Some(pages) = value.as_int().and_then(|n| u32::try_from(n).ok()) {
-                        events.push(Event::PageCountSet {
+                    events.push(match value.as_int().and_then(|n| u32::try_from(n).ok()) {
+                        Some(pages) => Event::PageCountSet {
                             book,
                             pages: Some(pages),
-                        });
-                    }
+                        },
+                        None => extra(label, value),
+                    })
                 }
                 "word_count" => {
-                    if let Some(words) = value.as_int().and_then(|n| u64::try_from(n).ok()) {
-                        events.push(Event::WordCountSet {
+                    events.push(match value.as_int().and_then(|n| u64::try_from(n).ok()) {
+                        Some(words) => Event::WordCountSet {
                             book,
                             words: Some(words),
-                        });
-                    }
+                        },
+                        None => extra(label, value),
+                    })
                 }
-                // A column without a native field is the extra field `#<label>`.
-                other => events.push(Event::ExtraSet {
-                    book,
-                    key: format!("#{other}"),
-                    value: Some(value.render()),
-                }),
+                _ => events.push(extra(label, value)),
             }
         }
         // The read history: calibre has one last-read date and the shelf.
