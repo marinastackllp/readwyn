@@ -7,7 +7,9 @@ use super::content::{
 };
 use super::document::Document;
 use super::encoding::{macroman_char, winansi_char};
-use super::font::{apply_differences, base_font, is_named_encoding};
+use super::font::{
+    apply_differences, base_font, composite_text, has_identity_encoding, is_named_encoding,
+};
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
 use super::symbol::own_encoding;
 
@@ -250,6 +252,7 @@ impl<'d> Extractor<'d> {
 
 struct Font {
     composite: bool,
+    identity: bool,
     to_unicode: Option<Rc<CMap>>,
     encoding: Vec<String>,
 }
@@ -258,6 +261,7 @@ impl Default for Font {
     fn default() -> Font {
         Font {
             composite: false,
+            identity: false,
             to_unicode: None,
             encoding: (0..=255u8).map(|b| simple_char(winansi_char(b))).collect(),
         }
@@ -280,6 +284,7 @@ impl Font {
     ) -> Font {
         let mut font = Font {
             composite: dict.get(b"Subtype").and_then(Object::as_name) == Some(b"Type0"),
+            identity: has_identity_encoding(doc, dict),
             ..Font::default()
         };
         if let Some(Object::Stream(stream)) = doc.get(dict, b"ToUnicode") {
@@ -329,11 +334,15 @@ impl Font {
             while i < bytes.len() && out.len() < limit {
                 // A CMap can give a code of no bytes. Take at least one, so that the loop moves
                 // forward.
-                let len = cmap.code_length(&bytes[i..]).unwrap_or(2).max(1);
+                let len = if self.identity {
+                    2
+                } else {
+                    cmap.code_length(&bytes[i..]).unwrap_or(2).max(1)
+                };
                 let Some(code) = bytes.get(i..i + len) else {
                     break;
                 };
-                if let Some(text) = cmap.lookup(code) {
+                if let Some(text) = composite_text(cmap, code, self.identity) {
                     out.push_str(&text);
                 }
                 i += len;

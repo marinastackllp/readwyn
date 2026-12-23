@@ -131,3 +131,28 @@ fn a_symbol_font_without_an_encoding_has_its_own_letters() {
     );
     assert_eq!(texts("/BaseFont /SymbolicSans", b"abm"), "abm");
 }
+
+#[test]
+fn an_identity_encoding_has_codes_of_two_bytes() {
+    for (encoding, code) in [
+        ("Identity-H", "<0003>"),
+        ("Identity-V", "<0003>"),
+        ("Identity-H", "<03>"),
+    ] {
+        let cmap = format!(
+            "1 begincodespacerange <00> <FF> endcodespacerange \
+             1 beginbfchar {code} <0041> endbfchar"
+        );
+        let f = font(&format!(
+            "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /{encoding} \
+             /DescendantFonts [2 0 R] /ToUnicode 3 0 R >> endobj\n\
+             2 0 obj << /Subtype /CIDFontType2 /DW 500 /W [3 [250]] >> endobj\n\
+             3 0 obj << /Length {} >>\nstream\n{cmap}\nendstream endobj",
+            cmap.len()
+        ));
+        let chars = f.decode(b"\x00\x03\x00\x03");
+        let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
+        assert_eq!(texts, ["A", "A"], "{encoding} {code}");
+        assert!((chars[0].width - 0.25).abs() < 1e-9);
+    }
+}

@@ -51,6 +51,7 @@ enum Kind {
         widths: Vec<f64>,
     },
     Composite {
+        identity: bool,
         encoding: Option<Arc<CMap>>,
         widths: HashMap<u32, f64>,
         default_width: f64,
@@ -108,6 +109,26 @@ pub(super) fn base_font(doc: &Document, dict: &Dict) -> String {
             strip_subset(&String::from_utf8_lossy(n)).to_owned()
         })
         .unwrap_or_default()
+}
+
+pub(super) fn has_identity_encoding(doc: &Document, dict: &Dict) -> bool {
+    matches!(
+        doc.get(dict, b"Encoding").and_then(Object::as_name),
+        Some(b"Identity-H" | b"Identity-V")
+    )
+}
+
+/// The code of an identity encoding always has two bytes, but some `ToUnicode` CMaps write only the
+/// low byte.
+pub(super) fn composite_text<'a>(
+    to_unicode: &'a CMap,
+    code: &[u8],
+    identity: bool,
+) -> Option<std::borrow::Cow<'a, str>> {
+    to_unicode.lookup_ref(code).or_else(|| match code {
+        [0, low] if identity => to_unicode.lookup_ref(&[*low]),
+        _ => None,
+    })
 }
 
 pub(super) fn is_named_encoding(name: Option<&[u8]>) -> bool {
@@ -463,6 +484,7 @@ impl Font {
             return Font {
                 face,
                 kind: Kind::Composite {
+                    identity: has_identity_encoding(doc, dict),
                     encoding,
                     widths,
                     default_width,
@@ -615,6 +637,7 @@ impl Font {
                 }
             }
             Kind::Composite {
+                identity,
                 encoding,
                 widths,
                 default_width,
@@ -623,6 +646,7 @@ impl Font {
                 let mut i = 0;
                 while i < bytes.len() {
                     let len = lengths
+                        .filter(|_| !identity)
                         .and_then(|m| m.code_length(&bytes[i..]))
                         .unwrap_or(2)
                         .min(bytes.len() - i);
@@ -635,7 +659,7 @@ impl Font {
                     let text = self
                         .to_unicode
                         .as_ref()
-                        .and_then(|m| m.lookup_ref(code))
+                        .and_then(|m| composite_text(m, code, *identity))
                         .unwrap_or_default();
                     f(CodeChar {
                         text,

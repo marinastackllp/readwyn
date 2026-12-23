@@ -100,3 +100,22 @@ fn a_symbol_font_without_an_encoding_has_its_own_letters() {
     let text = page_text(&doc, b"BT /Z 9 Tf (l) Tj /S 9 Tf (m) Tj ET", resources);
     assert_eq!(text, "●μ");
 }
+
+#[test]
+fn an_identity_encoding_has_codes_of_two_bytes() {
+    for code in ["<0003>", "<03>"] {
+        let cmap = format!(
+            "1 begincodespacerange <00> <FF> endcodespacerange \
+             1 beginbfchar {code} <0041> endbfchar"
+        );
+        let source = format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Type0 /Encoding /Identity-H /ToUnicode 3 0 R >> endobj\n\
+             3 0 obj << /Length {} >>\nstream\n{cmap}\nendstream endobj",
+            cmap.len()
+        );
+        let doc = Document::load(source.as_bytes()).unwrap();
+        let dict = doc.resolve(&Object::Ref(1, 0)).as_dict().unwrap();
+        let font = Font::load(&doc, dict, &mut HashMap::new());
+        assert_eq!(font.decode(b"\x00\x03\x00\x03", usize::MAX), "AA", "{code}");
+    }
+}
