@@ -628,6 +628,33 @@ fn front_page_items(
         .collect()
 }
 
+/// An entry with the entries under it, which takes one of the entries that are `left`. A
+/// heading has no `href`: it points to the first entry under it, as the reader shows it. A
+/// heading without a label, or with no entry under it, gives its place to its children.
+fn with_children(
+    label: String,
+    href: Option<String>,
+    left: &mut usize,
+    children: impl FnOnce(&mut usize) -> Vec<TocEntry>,
+) -> Vec<TocEntry> {
+    if href.is_none() && label.is_empty() {
+        return children(left);
+    }
+    *left -= 1;
+    let children = children(left);
+    match href.or_else(|| children.first().map(|c| c.href.clone())) {
+        Some(href) => vec![TocEntry {
+            label,
+            href,
+            children,
+        }],
+        None => {
+            *left += 1;
+            children
+        }
+    }
+}
+
 /// The table of contents of a navigation document: at most `MAX_TOC_ENTRIES` entries, in
 /// document order; the later entries are left out.
 fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
@@ -640,30 +667,16 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
             let link = li
                 .elements()
                 .find(|e| e.local() == "a" || e.local() == "span");
-            match link.and_then(|a| Some((a, a.attr("href")?))) {
-                Some((a, href)) => {
-                    *left -= 1;
-                    let (full, fragment) = full_href(base, href);
-                    let label = words(&a.text());
-                    let children = li
-                        .elements()
-                        .find(|e| e.local() == "ol")
-                        .map(|o| list(o, base, left))
-                        .unwrap_or_default();
-                    out.push(TocEntry {
-                        label,
-                        href: join_fragment(full, fragment),
-                        children,
-                    });
-                }
-                // An entry without a link (a heading `span`) keeps its children.
-                None => out.extend(
-                    li.elements()
-                        .find(|e| e.local() == "ol")
-                        .map(|o| list(o, base, left))
-                        .unwrap_or_default(),
-                ),
-            }
+            let href = link.and_then(|a| a.attr("href"));
+            let href = href.map(|href| {
+                let (full, fragment) = full_href(base, href);
+                join_fragment(full, fragment)
+            });
+            let label = link.map(|a| words(&a.text())).unwrap_or_default();
+            out.extend(with_children(label, href, left, |left| {
+                let children = li.elements().find(|e| e.local() == "ol");
+                children.map(|o| list(o, base, left)).unwrap_or_default()
+            }));
         }
         out
     }
@@ -693,20 +706,17 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
                 .find(|c| c.local() == "navlabel")
                 .map(|l| l.text())
                 .unwrap_or_default();
-            let Some(src) = p
+            let src = p
                 .elements()
                 .find(|c| c.local() == "content")
-                .and_then(|c| c.attr("src"))
-            else {
-                continue;
-            };
-            *left -= 1;
-            let (full, fragment) = full_href(base, src);
-            out.push(TocEntry {
-                label: words(&label),
-                href: join_fragment(full, fragment),
-                children: points(p, base, left),
+                .and_then(|c| c.attr("src"));
+            let href = src.map(|src| {
+                let (full, fragment) = full_href(base, src);
+                join_fragment(full, fragment)
             });
+            out.extend(with_children(words(&label), href, left, |left| {
+                points(p, base, left)
+            }));
         }
         out
     }

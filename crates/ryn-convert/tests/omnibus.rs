@@ -1535,3 +1535,99 @@ fn a_split_of_a_fixed_book_gives_fixed_books() {
         assert!(opf.contains(">none</meta>"), "{opf}");
     }
 }
+
+/// The label and the depth of each entry of the split sheet.
+fn sheet_of(epub: &[u8]) -> Vec<(String, u32)> {
+    let entries = outline(epub).unwrap().entries;
+    entries.into_iter().map(|e| (e.label, e.depth)).collect()
+}
+
+fn labels(entries: &[(&str, u32)]) -> Vec<(String, u32)> {
+    entries.iter().map(|(l, d)| ((*l).into(), *d)).collect()
+}
+
+/// An omnibus whose contents group the chapters under headings without a link. The first
+/// chapter is a page of one image.
+fn book_with_headings() -> Vec<u8> {
+    let ids = ["c1", "c2", "c3", "c4"];
+    let manifest: String = ids
+        .iter()
+        .map(|id| {
+            format!("<item id=\"{id}\" href=\"{id}.xhtml\" media-type=\"application/xhtml+xml\"/>")
+        })
+        .collect();
+    let spine: String = ids
+        .iter()
+        .map(|id| format!("<itemref idref=\"{id}\"/>"))
+        .collect();
+    let cover = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title/></head><body><img src=\"a.png\" alt=\"\"/></body></html>";
+    let text = chapter("", "Chapter", "<p>Text.</p>");
+    let epub = epub3(
+        "Omnibus",
+        &format!("{manifest}<item id=\"png\" href=\"a.png\" media-type=\"image/png\"/>"),
+        &spine,
+        &[],
+        &[
+            ("OEBPS/c1.xhtml", cover.as_bytes()),
+            ("OEBPS/c2.xhtml", text.as_bytes()),
+            ("OEBPS/c3.xhtml", text.as_bytes()),
+            ("OEBPS/c4.xhtml", text.as_bytes()),
+            ("OEBPS/a.png", PNG),
+        ],
+    );
+    with(
+        &epub,
+        "OEBPS/nav.xhtml",
+        "<ol></ol>",
+        "<ol><li><span>Book One: The Harbour</span><ol><li><a href=\"c1.xhtml\">Front</a></li><li><a href=\"c2.xhtml\">1</a></li></ol></li><li><span>No chapter</span></li><li><span>Book Two</span><ol><li><a href=\"c3.xhtml\">1</a></li><li><a href=\"c4.xhtml\">2</a></li></ol></li></ol>",
+    )
+}
+
+#[test]
+fn a_heading_of_the_contents_without_a_link_stays_in_the_split_sheet_and_the_new_books() {
+    let source = book_with_headings();
+    let one = [("Book One: The Harbour", 0), ("Front", 1), ("1", 1)];
+    let two = [("Book Two", 0), ("1", 1), ("2", 1)];
+    assert_eq!(sheet_of(&source), labels(&[one, two].concat()));
+    // A new book can start at the heading.
+    let part = |entry| SplitPart {
+        entry,
+        book: new_book("Part", "urn:uuid:part"),
+    };
+    let options = SplitOptions {
+        parts: vec![part(0), part(3)],
+    };
+    let parts = split(&source, &options).unwrap();
+    assert_eq!(sheet_of(&parts[0]), labels(&one));
+    assert_eq!(sheet_of(&parts[1]), labels(&two));
+}
+
+#[test]
+fn a_merge_keeps_a_heading_of_the_contents_without_a_link() {
+    // The merge leaves out the page of one image, the first page under the heading.
+    let merged = merge_two(book_with_headings(), book("Second", "beta", PNG));
+    let expected = [
+        ("A Book", 0),
+        ("Book One: The Harbour", 1),
+        ("1", 2),
+        ("Book Two", 1),
+        ("1", 2),
+        ("2", 2),
+        ("A Book", 0),
+        ("One", 1),
+        ("Two", 1),
+    ];
+    assert_eq!(sheet_of(&merged), labels(&expected));
+}
+
+#[test]
+fn a_heading_of_an_ncx_without_a_target_stays_with_its_chapters() {
+    let source = with(
+        &book("Old", "alpha", PNG),
+        "OEBPS/toc.ncx",
+        "<navMap>",
+        "<navMap><navPoint id=\"h\" playOrder=\"9\"><navLabel><text>Part One</text></navLabel><navPoint id=\"h1\" playOrder=\"9\"><navLabel><text>Start</text></navLabel><content src=\"text/chapter1.xhtml\"/></navPoint></navPoint>",
+    );
+    let expected = [("Part One", 0), ("Start", 1), ("One", 0), ("Two", 0)];
+    assert_eq!(sheet_of(&source), labels(&expected));
+}

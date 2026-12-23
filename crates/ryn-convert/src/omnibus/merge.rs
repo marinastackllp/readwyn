@@ -498,7 +498,8 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
 }
 
 /// The table of contents of one source book in the merged book. An entry whose target
-/// is not a document of the book gives its place to its children.
+/// is not a document of the book gives its place to its children. A heading, which points to
+/// the first entry under it, points to the first one that stays.
 fn book_toc(
     entries: &[TocEntry],
     prefix: &str,
@@ -522,6 +523,14 @@ fn book_toc(
                     Some(f) => format!("{full}#{f}"),
                     None => full,
                 },
+                children,
+            });
+        } else if e.children.first().is_some_and(|c| c.href == e.href)
+            && let Some(first) = children.first()
+        {
+            out.push(TocEntry {
+                label: e.label.clone(),
+                href: first.href.clone(),
                 children,
             });
         } else {
