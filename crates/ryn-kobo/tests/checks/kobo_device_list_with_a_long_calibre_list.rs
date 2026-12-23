@@ -1,6 +1,5 @@
 //! The list of the books of a Kobo looks up the calibre entry of each book file in a map:
-//! many new book files and a long `metadata.calibre` do not stall the e-reader screen
-//! (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+//! many new book files and a long `metadata.calibre` do not stall the e-reader screen.
 
 use std::fmt::Write as _;
 use std::fs;

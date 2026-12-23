@@ -18,8 +18,7 @@ use zip::write::SimpleFileOptions;
 
 /// The largest ZIP entry that the conversion reads, after decompression. It is the limit
 /// of the EPUB reader of `ryn_formats` (`crates/ryn-formats/src/epub.rs`): a book that
-/// the library can read converts. The largest entry of `corpus/` has about 230 KB
-/// (`docs/security.md`).
+/// the library can read converts. The largest entry of `corpus/` has about 230 KB.
 pub const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
 const NO_SPANS: [&str; 10] = [
@@ -185,9 +184,8 @@ pub fn convert_chapter(html: &str) -> String {
     out
 }
 
-/// A text entry after the rules of `ryn_formats::safe_markup` (`docs/security.md`,
-/// "Files that the app writes from a book"). The entry keeps its bytes if the rules
-/// change nothing; else it becomes the cleaned text in UTF-8.
+/// A text entry after the rules of `ryn_formats::safe_markup`. The entry keeps its bytes if
+/// the rules change nothing; else it becomes the cleaned text in UTF-8.
 fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> {
     let text = ryn_formats::decode_text_file(&bytes);
     let cleaned = clean(&text);
@@ -200,9 +198,8 @@ fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> 
 
 /// The new path of each entry of `archive` whose path is not clean
 /// (`ryn_formats::clean_archive_path`), so that no name of a file of the KEPUB hides
-/// letters, shows them in a false order, or breaks a line (`docs/security.md`, "Files that
-/// the app writes from a book"). The files of `META-INF/` and the package files keep their
-/// paths: the container names them.
+/// letters, shows them in a false order, or breaks a line. The files of `META-INF/` and
+/// the package files keep their paths: the container names them.
 fn clean_paths<R: Read + Seek>(archive: &zip::ZipArchive<R>) -> Renamed {
     let paths: Vec<String> = (0..archive.len())
         .filter_map(|index| archive.name_for_index(index))
@@ -298,12 +295,12 @@ pub fn convert(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// The book file that "Send to device" writes to a Kobo: the EPUB at `path` with
-/// `details` in its package document (`docs/devices/kobo.md`, "The details of a sent book"),
-/// and with the spans of a KEPUB if `kepub` is true. The entries otherwise get what
-/// [`convert`] does to them (the rules of `ryn_formats::safe_markup` and the clean paths),
-/// so the chapters of two sends of one book differ only if the library file differs. The
-/// result is the same for the same input. A package document that is not UTF-8, or that
-/// has no `metadata` element, keeps its details. The limits of [`convert`] apply.
+/// `details` in its package document, and with the spans of a KEPUB if `kepub` is true.
+/// The entries otherwise get what [`convert`] does to them (the rules of
+/// `ryn_formats::safe_markup` and the clean paths), so the chapters of two sends of one
+/// book differ only if the library file differs. The result is the same for the same
+/// input. A package document that is not UTF-8, or that has no `metadata` element, keeps
+/// its details. The limits of [`convert`] apply.
 pub fn device_book(path: &Path, kepub: bool, details: &PackageDetails) -> Result<Vec<u8>, String> {
     rebuild(path, kepub, Some(details))
 }
@@ -353,9 +350,8 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
         if entry.is_dir() || name.is_empty() || written.contains(&name) {
             continue;
         }
-        // A symbolic link is no file of the book: its data is the path that it names
-        // (`docs/security.md`, "Files from outside"). A later entry of its path does not
-        // take its place, as in the reader.
+        // A symbolic link is no file of the book: its data is the path that it names.
+        // A later entry of its path does not take its place, as in the reader.
         if ryn_formats::is_link_entry(&entry) {
             written.insert(name);
             continue;

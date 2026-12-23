@@ -1,5 +1,5 @@
 //! A backup of the Kobo database is a file of the Mac: a fault of its folder is the fault of
-//! the Mac, not of the e-reader (`docs/storage.md`, "Faults of the computer").
+//! the Mac, not of the e-reader.
 
 use super::*;
 use ryn_api::fault::Fault;

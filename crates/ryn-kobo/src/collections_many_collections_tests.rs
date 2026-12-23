@@ -1,6 +1,6 @@
-//! A write of many collections with long names (`docs/security.md`, "A connected Kobo or
-//! Kindle"): the write looks up the collections of the device in one scan of `Shelf`, so it
-//! ends within the time of a write, and the database reads again after it.
+//! A write of many collections with long names: the write looks up the collections
+//! of the device in one scan of `Shelf`, so it ends within the time of a write, and the
+//! database reads again after it.
 
 use super::*;
 use crate::write::DeviceWrite;

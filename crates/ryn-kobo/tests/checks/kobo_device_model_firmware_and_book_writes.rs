@@ -198,7 +198,7 @@ fn mut_a_file_title_drops_only_book_extensions() {
 }
 
 /// A link on the device to a file of the Mac with the same bytes is no copy of the book: the
-/// comparison does not follow a link on the device (`docs/security.md`).
+/// comparison does not follow a link on the device.
 #[cfg(unix)]
 #[test]
 fn sec_a_link_on_the_device_is_never_the_same_content() {

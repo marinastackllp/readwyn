@@ -1,6 +1,5 @@
-// Tests of `crates/ryn-kobo/src/lib.rs` (`docs/security.md`, "A connected Kobo or Kindle"):
-// the work of a list of the device and of a capture stays linear in the count of the rows,
-// the files, and the highlights.
+// Tests of `crates/ryn-kobo/src/lib.rs`: the work of a list of the device and of a
+// capture stays linear in the count of the rows, the files, and the highlights.
 
 use std::time::Duration;
 

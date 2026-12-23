@@ -1,9 +1,8 @@
 //! A send of many books to a large Kobo reads each folder of the device at most once and
-//! lists the books of the device at most once (`SentFiles`, `docs/security.md`, "A lookup
-//! in a list of the data uses a map or an index"): the file names that macOS wrote in NFD,
-//! on a file system that compares names byte for byte (the copy of the device on the server
-//! of another computer, a Kobo on Linux or on Windows), do not make the send quadratic in
-//! the number of books.
+//! lists the books of the device at most once (`SentFiles`): the file names that
+//! macOS wrote in NFD, on a file system that compares names byte for byte (the copy of the
+//! device on the server of another computer, a Kobo on Linux or on Windows), do not make
+//! the send quadratic in the number of books.
 
 use std::fs;
 use std::sync::mpsc::{self, RecvTimeoutError};

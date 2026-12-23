@@ -5,9 +5,9 @@
 //! Outside the tests, [`reached`] does nothing. A test plans a fault at a step
 //! ([`plan`]): the step either fails with an error, as a disk error does, or the process
 //! stops there, as a power loss does (a panic that the test catches). The test then
-//! checks that the device files hold the old state or the new state
-//! (`docs/devices/kobo.md`, "A sync that stops"). A test can also change the device files
-//! at a step ([`plan_change`]), as another program does.
+//! checks that the device files hold the old state or the new state.
+//! A test can also change the device files at a step ([`plan_change`]), as another program
+//! does.
 
 /// A step of a write to a Kobo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

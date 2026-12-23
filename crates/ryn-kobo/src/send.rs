@@ -1,6 +1,6 @@
 //! "Send to device" of a book that is on the Kobo already: the new file carries the
 //! details of the library, and the `content` row of the book gets them too, with the size
-//! of the new file (`docs/devices/kobo.md`, "The details of a sent book").
+//! of the new file.
 //!
 //! The Kobo reads the details of a book (the title, the authors, the series and its number,
 //! the publisher, the language, and the description) from the package document of its file
@@ -235,8 +235,8 @@ type Entries = Vec<(String, Vec<u8>)>;
 /// by name. `None` if the archive does not open, or if an entry is larger
 /// than [`MAX_ENTRY_SIZE`], or all entries larger than [`MAX_BOOK_SIZE`] together. An error
 /// of the reader that is a fault of the disk ([`ryn_api::fault::Fault::of_device_io`]) is
-/// the error: a file that the disk cannot read is never a file that is no EPUB
-/// (`docs/devices/kobo.md`, "The details of a sent book"). A damaged archive is no EPUB.
+/// the error: a file that the disk cannot read is never a file that is no EPUB.
+/// A damaged archive is no EPUB.
 fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries>> {
     /// The fault of the disk in the error of the archive, if any.
     fn fault(error: zip::result::ZipError) -> std::io::Result<()> {
@@ -284,8 +284,7 @@ fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries
 
 /// True if the EPUB at `old` and the EPUB `new` have the same entries with the same bytes,
 /// except the package document of `old`. A file that does not open as an EPUB is not
-/// such a file. An error of the disk of the Kobo is the error, not another file
-/// (`docs/storage.md`, "Faults of the computer").
+/// such a file. An error of the disk of the Kobo is the error, not another file.
 fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
     let Some(book) = crate::opened(ryn_formats::Epub::open(old), old)? else {
         return Ok(false);
@@ -312,8 +311,7 @@ fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
 }
 
 /// True if a regular file is at `target` on the device. A missing entry is no file; an
-/// error of the disk of the Kobo is the error, not a missing file (`docs/storage.md`,
-/// "Faults of the computer").
+/// error of the disk of the Kobo is the error, not a missing file.
 fn is_file_at(target: &Path) -> Result<bool, KoboError> {
     match fs::symlink_metadata(target) {
         Ok(meta) => Ok(meta.is_file()),
@@ -337,8 +335,7 @@ fn is_file_at(target: &Path) -> Result<bool, KoboError> {
 ///   the files that the send wrote where the Kobo had no file, which the check of the
 ///   files without a row leaves out. So one list gives the same answers.
 ///
-/// A loop over the books of a send then stays linear in the number of books of the device
-/// (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+/// A loop over the books of a send then stays linear in the number of books of the device.
 #[derive(Debug, Default)]
 pub struct SentFiles {
     /// The device keys, in the form of [`ryn_device::files::fat_form`].
@@ -512,7 +509,7 @@ impl KoboDevice {
         let _write = ryn_device::facts::begin_write(&self.mount);
         // The temporary name holds the ID of the process: a send that stops leaves a file
         // that the next write to the folder or the next start removes
-        // (`ryn_device::files::temp_file_of`, `docs/storage.md`, "Faults of the computer").
+        // (`ryn_device::files::temp_file_of`).
         let temp = ryn_device::files::temp_file_of(&target);
         let filled = ryn_device::files::new_temp_file(&temp).and_then(|mut out| {
             use std::io::Write;

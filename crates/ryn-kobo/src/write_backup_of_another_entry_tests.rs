@@ -1,6 +1,6 @@
 //! The copy of a backup meets another entry than a regular file (a folder, a link, a pipe)
 //! that took the place of a file of the Kobo after its check: the copy does not follow it
-//! or wait for it, and the error is the message of the check (`docs/security.md`).
+//! or wait for it, and the error is the message of the check.
 
 use super::*;
 

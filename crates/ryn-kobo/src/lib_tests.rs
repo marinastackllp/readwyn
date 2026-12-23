@@ -552,7 +552,7 @@ fn reads_the_colour_of_each_highlight() {
     )
     .unwrap();
     drop(conn);
-    // A firmware without the `Color` column gives no colour (`docs/devices/kobo.md`).
+    // A firmware without the `Color` column gives no colour.
     let old = device.read_annotations().unwrap();
     assert!(old.iter().all(|a| a.color.is_none()));
     assert_eq!(old.len(), found.len());

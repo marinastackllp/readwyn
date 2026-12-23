@@ -1,6 +1,6 @@
-// Tests of the dictionaries of `crates/ryn-kobo/src/words.rs` (`docs/security.md`): a name
-// is a dictionary only with a language code, and the app reads at most `MAX_DICT_ENTRIES`
-// entries of `.kobo/dict`.
+// Tests of the dictionaries of `crates/ryn-kobo/src/words.rs`: a name is a dictionary
+// only with a language code, and the app reads at most `MAX_DICT_ENTRIES` entries of
+// `.kobo/dict`.
 
 use std::fs;
 

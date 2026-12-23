@@ -1,7 +1,6 @@
 //! The restore of a Kobo backup: the database of the backup goes back on the Kobo through a
 //! temporary file, a sync, and a rename, the database that it replaces goes to a new
-//! backup, and a fault at any step leaves the old or the new state
-//! (`docs/devices/kobo.md`, "The restore of a backup").
+//! backup, and a fault at any step leaves the old or the new state.
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};

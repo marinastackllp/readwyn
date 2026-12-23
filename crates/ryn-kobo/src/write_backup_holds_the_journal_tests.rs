@@ -1,7 +1,6 @@
 //! The backup of a guarded write when a stopped write left its `-journal` file beside the
 //! device database: the database file holds pages that were not committed, so the backup
-//! holds the `-journal` file too, and a restore gives the committed state
-//! (`docs/devices/kobo.md`, "The restore of a backup").
+//! holds the `-journal` file too, and a restore gives the committed state.
 
 use super::*;
 use crate::stops::{Fault, plan};
