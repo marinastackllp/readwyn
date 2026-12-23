@@ -212,3 +212,21 @@ fn a_tag_with_too_many_attributes_keeps_only_the_checked_ones() {
     assert!(package.contains("href=\"a.png\""));
     assert!(out.starts_with("<img a0=\"\" a1=\"\"") && out.ends_with("<p>Kept.</p>"));
 }
+
+#[test]
+fn the_text_after_an_instruction_without_its_question_mark_stays() {
+    let html = "<html><body><p>One<?xml:namespace prefix = o ns = \"urn:schemas-microsoft-com:office:office\" /><o:p></o:p></p><p>Two</p></body></html>";
+    let out = clean(html);
+    assert_eq!(
+        out,
+        "<html><body><p>One<o:p></o:p></p><p>Two</p></body></html>"
+    );
+    assert_eq!(ChapterText::parse(html).text(), "One Two");
+    assert_eq!(ChapterText::parse(&out).text(), "One Two");
+}
+
+#[test]
+fn an_xml_declaration_without_its_question_mark_is_removed() {
+    let html = "<?xml version=\"1.0\" encoding=\"utf-8\"><html><body><p>One</p></body></html>";
+    assert_eq!(clean(html), "<html><body><p>One</p></body></html>");
+}

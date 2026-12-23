@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use ryn_api::Timestamp;
 
+use crate::markup::instruction_end;
 use crate::{Cover, Token, Tokenizer, local_name};
 
 /// calibre writes the year 101 for an undefined date, and a published date as local midnight of its
@@ -405,9 +406,8 @@ pub fn encode_text_file(text: String) -> Vec<u8> {
         labels.extend(rest.find('"').map(|end| CHARSET.len()..CHARSET.len() + end));
     } else {
         let start = text.len() - text.trim_ascii_start().len();
-        if text[start..].starts_with("<?xml")
-            && let Some(end) = text[start..].find("?>")
-        {
+        if text[start..].starts_with("<?xml") {
+            let end = instruction_end(&text[start..]);
             labels.extend(label(start..start + end, "encoding"));
         }
         let mut tokens = Tokenizer::new(&text);

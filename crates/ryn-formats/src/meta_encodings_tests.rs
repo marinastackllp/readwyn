@@ -99,6 +99,8 @@ fn a_text_that_goes_out_in_utf8_declares_it() {
     };
     assert_eq!(encoded(&html("windows-1251")), html("utf-8"));
     assert_eq!(encoded(&html("UTF-8")), html("UTF-8"));
+    let unclosed = |encoding: &str| html(encoding).replace("?>", ">");
+    assert_eq!(encoded(&unclosed("windows-1251")), unclosed("utf-8"));
     assert_eq!(
         encoded("@charset \"iso-8859-1\"; p { color: red; }"),
         "@charset \"utf-8\"; p { color: red; }"

@@ -179,6 +179,21 @@ impl<'a> Tokenizer<'a> {
     }
 }
 
+/// HTML of Word holds `<?xml:namespace ... />`, which an HTML parser ends at the first `>`.
+pub(crate) fn instruction_end(src: &str) -> usize {
+    let body = src.get(2..).unwrap_or_default();
+    let holds_tags = body
+        .trim_start_matches(|c| !matches!(c, '<' | '>'))
+        .starts_with('<');
+    let limit = if holds_tags { "<?" } else { "<" };
+    body.split(limit)
+        .next()
+        .and_then(|part| part.find("?>"))
+        .map(|at| at + 4)
+        .or_else(|| body.find('>').map(|at| at + 3))
+        .unwrap_or(src.len())
+}
+
 /// Returns the length with the `>`, and the offset of the `[` of the internal subset.
 pub(crate) fn declaration_parts(src: &str) -> (usize, Option<usize>) {
     let bytes = src.as_bytes();
@@ -268,7 +283,7 @@ impl<'a> Iterator for Tokenizer<'a> {
             } else if rest.starts_with("<!") {
                 self.declaration();
             } else if rest.starts_with("<?") {
-                self.skip_past(2, "?>");
+                self.pos += instruction_end(rest);
             } else if rest.starts_with("</") {
                 if let Some(token) = self.end_tag() {
                     return Some(token);

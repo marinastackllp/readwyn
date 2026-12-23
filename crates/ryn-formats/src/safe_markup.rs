@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_parse::{bytes, entities, escape, percent};
 
-use crate::markup::{MAX_TAG_ATTRIBUTES, Token, Tokenizer, declaration_parts, local_name};
+use crate::markup::{
+    MAX_TAG_ATTRIBUTES, Token, Tokenizer, declaration_parts, instruction_end, local_name,
+};
 use crate::meta::{decode_text_file, is_binary_document};
 
 /// The void elements of the canonical-text rules (`booktext.rs`).
@@ -744,15 +746,12 @@ fn clean_gap(gap: &str, out: &mut String) {
             }
             end
         } else if rest.starts_with("<?") {
-            let end = rest
-                .get(2..)
-                .and_then(|r| r.find("?>"))
-                .map_or(rest.len(), |e| 2 + e + 2);
+            let end = instruction_end(rest);
             let instruction = &rest[..end];
             let declaration = instruction.strip_prefix("<?xml").is_some_and(|after| {
                 after.starts_with(|c: char| c.is_ascii_whitespace() || c == '?')
             });
-            if declaration && !holds_a_tag(instruction) {
+            if declaration && instruction.ends_with("?>") && !holds_a_tag(instruction) {
                 out.push_str(instruction);
             }
             end
