@@ -1039,3 +1039,18 @@ fn sentences_of_two_languages_do_not_join() {
     let joined = join_short(sentences, 5);
     assert_eq!(texts(&joined), ["Hij zeide", "mais non"]);
 }
+
+#[test]
+fn a_hesitation_has_no_number() {
+    for text in [
+        "“No... I... I can’t do it.”",
+        "“No . . . I . . . I can’t do it.”",
+        "“No. . . . I. . . . I can’t do it.”",
+    ] {
+        let ch = chapter(vec![block(BlockRole::Paragraph, vec![run(text, 0)])]);
+        for unit in texts(&chapter_sentences(&ch)) {
+            let spoken = crate::phonemes::book_text(unit, "en-US");
+            assert!(!spoken.contains(|c: char| c.is_ascii_digit()), "{spoken}");
+        }
+    }
+}

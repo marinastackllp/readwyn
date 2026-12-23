@@ -381,3 +381,13 @@ fn an_amount_of_money_is_no_year() {
         "In eighteen forty-two £500 was a fortune."
     );
 }
+
+#[test]
+fn a_letter_that_breaks_off_is_no_heading() {
+    for text in ["I...", "I . . .", "I. . . .", "I .", "I—", "I-", "M..."] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    assert_eq!(roman_numerals("I.", "en-US"), "1.");
+    assert_eq!(roman_numerals("— I —", "en-US"), "— 1 —");
+    assert_eq!(roman_numerals("II...", "en-US"), "2...");
+}

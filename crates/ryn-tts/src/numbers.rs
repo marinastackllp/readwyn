@@ -1491,6 +1491,14 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     out
 }
 
+/// True if an ellipsis follows: "...", ". . .", or " .", which is the start of a spaced
+/// ellipsis that the split of the sentences cut.
+fn trails_off(after: &str) -> bool {
+    let mut marks = after.chars().filter(|c| !c.is_whitespace());
+    marks.next() == Some('.')
+        && (after.starts_with(char::is_whitespace) || marks.next() == Some('.'))
+}
+
 /// What the word `k` reads as if it is a Roman numeral in its place, and the index of
 /// the character after the text that it replaces.
 /// The marks around the numeral of a heading: "-IV-", "[IV]", "(IV)", "— IV —".
@@ -1594,8 +1602,14 @@ fn read_numeral(
     // "DI", "MI", and "CI" alone are words of Italian, Spanish, and Portuguese ("DI" on
     // its own line of a title page), not 501, 1001, and 101.
     let common_word = matches!(letters, "DI" | "MI" | "CI") && matches!(lang, "it" | "es" | "pt");
+    // A letter that trails off or breaks off ("I...", "I . . .", "I—") is no heading.
+    let one = letters.chars().count() == 1;
+    let trails_off = one && trails_off(&after);
+    let breaks_off = one && !marked && after.starts_with(['—', '–', '-']);
     let alone = first
         && !common_word
+        && !trails_off
+        && !breaks_off
         && (frame(after.trim().trim_end_matches(['.', ':']))
             || (after.starts_with(". ") && !initial)
             || after.starts_with(") ")
