@@ -250,7 +250,7 @@ fn perform(action: MenuAction) {
             }
             refresh();
             let (title, body) = super::hidden_notification();
-            notify(title, body);
+            notify_text("hidden", title, body);
             // The notification can be off: the app shows the setting too.
             super::open_app(Some("readwyn://server/menu-bar"));
         }
@@ -494,7 +494,7 @@ fn answer_of_action(action: &str) -> Option<Answer> {
     (action != "__closed").then(|| super::answer_of(action))
 }
 
-fn notify(title: &str, body: &str) {
+pub fn notify_text(_id: &str, title: &str, body: &str) {
     let (title, body) = (title.to_owned(), body.to_owned());
     std::thread::spawn(move || {
         let shown = notify_rust::Notification::new()

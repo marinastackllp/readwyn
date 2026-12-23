@@ -229,3 +229,36 @@ fn a_request_posts_the_notification_of_the_design() {
         )
     );
 }
+
+/// The disk of the app folder leaves before the user selects "Turn off Readwyn server".
+#[test]
+#[cfg(unix)]
+fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
+    let root = tempfile::tempdir().unwrap();
+    let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
+    server.save_enabled(true).unwrap();
+    let folder = server.core().paths().app_support.clone();
+    let away = root.path().join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let result = stop_sharing(&server);
+    std::fs::rename(&away, &folder).unwrap();
+
+    assert!(ServerConfig::read(&folder).unwrap().enabled);
+    let error = result.expect_err("the setting is still on, so the turn-off failed");
+    assert_eq!(
+        not_off_notification(&error),
+        (
+            "Readwyn server was not turned off",
+            format!(
+                "It still shares your libraries. {}",
+                ryn_api::fault::Fault::FolderGone.message()
+            )
+        )
+    );
+    assert!(server.holds_libraries());
+    assert!(server.config().enabled);
+
+    stop_sharing(&server).unwrap();
+    assert!(!ServerConfig::read(&folder).unwrap().enabled);
+    assert!(!server.holds_libraries());
+}

@@ -27,6 +27,10 @@ agent-hidden-title = { $system ->
    *[other] 系統匣圖示已隱藏
 }
 agent-hidden-body = 若要再次顯示，請打開設定 › 其他裝置。
+# The notification after "Turn off Readwyn server" failed: the server runs on. `$reason` is
+# the error, in whole sentences (fault.ftl, core-file-unreadable).
+agent-not-off-title = { -brand-name } 伺服器未能關閉
+agent-not-off-body = 它仍在分享你的書庫。{ $reason }
 # The buttons of the notification of a request.
 agent-allow = 允許
 agent-deny = 拒絕
