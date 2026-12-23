@@ -145,6 +145,42 @@ fn a_screen_of_one_dark_colour_is_dark_and_a_desktop_is_not() {
     assert!(!dark(""));
 }
 
+fn steps_of_a_seat(looks: [&str; 4]) -> (bool, Vec<&'static str>) {
+    let steps = std::cell::RefCell::new(Vec::new());
+    let mut looks = looks.into_iter();
+    let drawn = draws(
+        || {
+            steps.borrow_mut().push("look");
+            looks.next().unwrap().to_owned()
+        },
+        |_| steps.borrow_mut().push("new session"),
+    );
+    (drawn, steps.into_inner())
+}
+
+#[test]
+fn a_seat_gets_a_look_after_each_new_session() {
+    let steps = [
+        "look",
+        "new session",
+        "look",
+        "new session",
+        "look",
+        "new session",
+        "look",
+    ];
+    assert_eq!(
+        steps_of_a_seat(["85.6667"; 4]),
+        (false, steps.to_vec()),
+        "a screen that stays dark"
+    );
+    assert_eq!(
+        steps_of_a_seat(["85.6667", "85.6667", "85.6667", "14234.7"]),
+        (true, steps.to_vec()),
+        "a screen that the third new session draws"
+    );
+}
+
 #[test]
 fn a_png_is_complete_only_with_its_end_chunk() {
     let end = b"\0\0\0\0IEND\xaeB`\x82";

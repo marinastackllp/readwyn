@@ -728,29 +728,47 @@ pub fn dark(text: &str) -> bool {
 /// The session of a seat can paint one dark colour, also at the right mode. A new session draws the
 /// desktop.
 fn wake(incus: &Incus, config: &Config, width: u32, height: u32) -> Result<()> {
-    for _ in 0..4 {
-        let mean = incus
+    let look = || {
+        incus
             .sh_output(&config.vm, Some(&config.user), BRIGHTNESS)
-            .unwrap_or_default();
+            .unwrap_or_default()
+    };
+    let new_session = |mean: &str| {
+        eprintln!(
+            "{}: a dark screen ({}), a new session",
+            config.vm,
+            mean.trim()
+        );
+        let _ = incus.sh(&config.vm, None, "systemctl restart gdm3");
+        std::thread::sleep(Duration::from_secs(15));
+        if session_ready(incus, config, Duration::from_secs(300)) {
+            let _ = crate::screen_size(incus, config, width, height);
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    };
+    if draws(look, new_session) {
+        Ok(())
+    } else {
+        Err(format!("the screen of {} stays dark", config.vm))
+    }
+}
+
+fn draws(mut look: impl FnMut() -> String, mut new_session: impl FnMut(&str)) -> bool {
+    for sessions_left in (0..=3).rev() {
+        let mean = look();
         if !mean.trim().is_empty() && !dark(&mean) {
-            return Ok(());
+            return true;
+        }
+        if sessions_left == 0 {
+            break;
         }
         if dark(&mean) {
-            eprintln!(
-                "{}: a dark screen ({}), a new session",
-                config.vm,
-                mean.trim()
-            );
-            let _ = incus.sh(&config.vm, None, "systemctl restart gdm3");
-            std::thread::sleep(Duration::from_secs(15));
-            if !session_ready(incus, config, Duration::from_secs(300)) {
-                continue;
-            }
-            let _ = crate::screen_size(incus, config, width, height);
+            new_session(&mean);
+        } else {
+            std::thread::sleep(Duration::from_secs(5));
         }
-        std::thread::sleep(Duration::from_secs(5));
     }
-    Err(format!("the screen of {} stays dark", config.vm))
+    false
 }
 
 fn seat(leases: &Leases, base: &Config, code: &str, out: &Path) -> Result<()> {
