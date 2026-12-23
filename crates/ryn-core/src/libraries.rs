@@ -1,7 +1,7 @@
 //! The libraries of the server: the first library, renames, and the figures of each
 //! library (`docs/features.md` row 9).
 
-use ryn_host::library_file::LIBRARY_FORMAT;
+use ryn_host::library_file::names_library;
 use ryn_text::text;
 use std::fs;
 use std::path::{Component, Path};
@@ -333,33 +333,3 @@ mod unfinished_import_tests;
 #[cfg(test)]
 #[path = "libraries_list_of_another_process_tests.rs"]
 mod list_of_another_process_tests;
-
-/// True if the `library.json` of `folder` names `library`: the folder is the data folder
-/// of that library, and its deletion deletes nothing else.
-fn names_library(folder: &Path, library: &LibraryId) -> bool {
-    ryn_host::library_file::library_id(folder).is_ok_and(|id| id.as_ref() == Some(library))
-}
-
-/// Refuses the library in `folder` if its `library.json` has a higher format than
-/// [`LIBRARY_FORMAT`]: a newer version of the app made it, and this version does not know
-/// its records (`docs/storage.md`, "Design: append-only log and SQLite cache"). No identity
-/// file, or one without a format that reads, is no refusal: the log tells the rest. A file
-/// that does not read is the error with its fault: the format is not known then.
-pub(crate) fn check_library_format(folder: &Path) -> ApiResult<()> {
-    #[derive(serde::Deserialize)]
-    struct Format {
-        format: u64,
-    }
-    let path = folder.join(crate::config::LIBRARY_FILE);
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(crate::config::io_error(&path, error)),
-    };
-    match serde_json::from_slice::<Format>(ryn_parse::bytes::without_utf8_bom(&bytes)) {
-        Ok(file) if file.format > u64::from(LIBRARY_FORMAT) => {
-            Err(ApiError::other(text!("core-library-newer")))
-        }
-        _ => Ok(()),
-    }
-}

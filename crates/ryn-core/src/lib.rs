@@ -630,7 +630,7 @@ impl Core {
         // A library of a newer version does not open: this version would skip the records
         // that it does not know (`docs/storage.md`, "Design: append-only log and SQLite
         // cache").
-        libraries::check_library_format(&info.data_folder)?;
+        ryn_host::library_file::check_library_format(&info.data_folder)?;
         // The cache root is a cache: the core makes it before the open, so that a cache
         // root that goes away during the open is a folder that is gone
         // (`refine_store_error`).

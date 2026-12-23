@@ -7,9 +7,10 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use ryn_api::{ApiError, ApiResult, LibraryId};
+use ryn_text::text;
 use serde::{Deserialize, Serialize};
 
-use crate::config::write_if_changed;
+use crate::config::{io_error, write_if_changed};
 
 pub const LIBRARY_FILE: &str = "library.json";
 
@@ -56,6 +57,36 @@ pub fn library_id(folder: &Path) -> io::Result<Option<LibraryId>> {
         Ok(bytes) => Ok(LibraryFile::parse(&bytes).map(|file| file.id)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(e),
+    }
+}
+
+/// True if the `library.json` of `folder` names `library`: the folder is the data folder
+/// of that library, and its deletion deletes nothing else.
+pub fn names_library(folder: &Path, library: &LibraryId) -> bool {
+    library_id(folder).is_ok_and(|id| id.as_ref() == Some(library))
+}
+
+/// Refuses the library in `folder` if its `library.json` has a higher format than
+/// [`LIBRARY_FORMAT`]: a newer version of the app made it, and this version does not know
+/// its records (`docs/storage.md`, "Design: append-only log and SQLite cache"). No identity
+/// file, or one without a format that reads, is no refusal: the log tells the rest. A file
+/// that does not read is the error with its fault: the format is not known then.
+pub fn check_library_format(folder: &Path) -> ApiResult<()> {
+    #[derive(Deserialize)]
+    struct Format {
+        format: u64,
+    }
+    let path = folder.join(LIBRARY_FILE);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io_error(&path, error)),
+    };
+    match serde_json::from_slice::<Format>(ryn_parse::bytes::without_utf8_bom(&bytes)) {
+        Ok(file) if file.format > u64::from(LIBRARY_FORMAT) => {
+            Err(ApiError::other(text!("core-library-newer")))
+        }
+        _ => Ok(()),
     }
 }
 

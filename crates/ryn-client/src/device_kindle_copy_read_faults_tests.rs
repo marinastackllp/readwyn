@@ -49,7 +49,7 @@ fn copy_of(base: &Path, mount: &Path) -> ApiResult<DeviceCopy> {
 fn highlights(mount: &Path) -> Vec<String> {
     let device = ryn_kindle::KindleDevice::at(mount).unwrap();
     let read = device.read_annotations_checked().unwrap();
-    read.into_iter().map(|a| a.text).collect()
+    read.found.into_iter().map(|a| a.text).collect()
 }
 
 /// Checks that the copy stops with the fault while `relative` does not read, and that it
