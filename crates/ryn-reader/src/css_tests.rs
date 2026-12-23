@@ -310,7 +310,7 @@ fn visibility_hides_an_element() {
     assert_eq!(invisible("visibility: hidden"), Some(true));
     assert_eq!(invisible("visibility: collapse"), Some(true));
     assert_eq!(invisible("visibility: visible"), Some(false));
-    assert_eq!(invisible("visibility: inherit"), None);
+    assert_eq!(invisible("visibility: inherit"), Some(false));
     let d = parse_declarations("display: none; visibility: visible");
     assert_eq!((d.hidden, d.invisible), (Some(true), Some(false)));
 }

@@ -141,6 +141,27 @@ fn roman(number: i64) -> String {
     out
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Book,
+    Parent,
+    Tag,
+}
+
+impl Origin {
+    fn of(value: &str) -> Origin {
+        match value {
+            "inherit" | "unset" => Origin::Parent,
+            "revert" => Origin::Tag,
+            _ => Origin::Book,
+        }
+    }
+
+    fn book(self, value: bool) -> Option<bool> {
+        (self == Origin::Book).then_some(value)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Declarations {
     pub align: Option<TextAlignment>,
@@ -220,6 +241,10 @@ pub struct Declarations {
     pub padding_left_pct: Option<bool>,
     pub padding_right_pct: Option<bool>,
     pub text_indent_pct: Option<bool>,
+    pub italic_origin: Option<Origin>,
+    pub weight_origin: Option<Origin>,
+    pub small_caps_origin: Option<Origin>,
+    pub rtl_origin: Option<Origin>,
 }
 
 impl Declarations {
@@ -302,7 +327,30 @@ impl Declarations {
             text_indent_pct,
             text_indent_font,
             width_zero,
-            background
+            background,
+            italic_origin,
+            weight_origin,
+            small_caps_origin,
+            rtl_origin
+        );
+    }
+
+    pub fn take_origins(&mut self, tag: &Declarations) {
+        macro_rules! take {
+            ($($field:ident / $origin:ident),*) => {$(
+                match self.$origin {
+                    Some(Origin::Parent) => self.$field = None,
+                    Some(Origin::Tag) => self.$field = tag.$field,
+                    Some(Origin::Book) | None => {}
+                }
+            )*};
+        }
+        take!(
+            italic / italic_origin,
+            bold / weight_origin,
+            medium / weight_origin,
+            small_caps / small_caps_origin,
+            rtl / rtl_origin
         );
     }
 
@@ -773,14 +821,22 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.padding_left_pct = percent_length(left);
                 }
             }
-            "font-style" => out.italic = Some(matches!(value.as_str(), "italic" | "oblique")),
+            "font-style" => {
+                let origin = Origin::of(&value);
+                out.italic_origin = Some(origin);
+                out.italic = origin.book(matches!(value.as_str(), "italic" | "oblique"));
+            }
             "font-weight" => {
+                let origin = Origin::of(&value);
                 let weight = weight(&value);
-                out.bold = Some(weight >= 600);
-                out.medium = Some((500..600).contains(&weight));
+                out.weight_origin = Some(origin);
+                out.bold = origin.book(weight >= 600);
+                out.medium = origin.book((500..600).contains(&weight));
             }
             "font-variant" | "font-variant-caps" => {
-                out.small_caps = Some(value.contains("small-caps"))
+                let origin = Origin::of(&value);
+                out.small_caps_origin = Some(origin);
+                out.small_caps = origin.book(value.contains("small-caps"));
             }
             "text-decoration" | "text-decoration-line" => {
                 let lines = |line: &str| value.split_whitespace().any(|v| v == line);
@@ -818,6 +874,9 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     out.bold = Some(weight_of >= 600);
                     out.medium = Some((500..600).contains(&weight_of));
                     out.small_caps = Some(small_caps);
+                    out.italic_origin = Some(Origin::Book);
+                    out.weight_origin = Some(Origin::Book);
+                    out.small_caps_origin = Some(Origin::Book);
                 }
             }
             // `superscript` stays as it is: a `sup` with `top` or `text-top` is still raised.
@@ -844,13 +903,14 @@ pub fn parse_declarations(body: &str) -> Declarations {
                     "inline-block" | "inline-flex" | "inline-table" | "inline-grid" => {
                         Some(Display::InlineBlock)
                     }
-                    "inline" => Some(Display::Inline),
+                    "inline" | "initial" | "unset" => Some(Display::Inline),
+                    "inherit" | "revert" => Some(Display::Shown),
                     _ if value.starts_with("table-") || value == "contents" => Some(Display::Shown),
                     _ => None,
                 };
                 if let Some(display) = display {
                     out.display = Some(display);
-                    out.list_item = Some(value == "list-item");
+                    out.list_item = Some(matches!(value.as_str(), "list-item" | "revert"));
                     out.hidden = Some(display == Display::None);
                     out.shrink = Some(matches!(
                         value.as_str(),
@@ -952,11 +1012,15 @@ pub fn parse_declarations(body: &str) -> Declarations {
             }
             "border-left" => out.border_left = Some(border_shows(&value)),
             "border-right" => out.border_right = Some(border_shows(&value)),
-            "direction" => out.rtl = Some(value == "rtl"),
+            "direction" => {
+                let origin = Origin::of(&value);
+                out.rtl_origin = Some(origin);
+                out.rtl = origin.book(value == "rtl");
+            }
             "visibility" => {
                 out.invisible = match value.as_str() {
                     "hidden" | "collapse" => Some(true),
-                    "visible" => Some(false),
+                    "visible" | "initial" | "inherit" | "unset" | "revert" => Some(false),
                     _ => out.invisible,
                 }
             }
