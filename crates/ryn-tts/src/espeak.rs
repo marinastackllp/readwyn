@@ -145,6 +145,8 @@ pub struct Espeak {
 impl Espeak {
     pub fn new(voice: &str, pack: Option<&Path>) -> Option<Espeak> {
         let (program, data) = find()?;
+        // `run` changes the folder of the program, and a relative path would start there.
+        let program = std::path::absolute(program).ok()?;
         let data = pack
             .filter(|p| p.join("espeak-ng-data").is_dir())
             .map(Path::to_path_buf)
@@ -209,7 +211,8 @@ impl Espeak {
         let form = if self.pinyin { "-x" } else { "--ipa" };
         command.args(["-q", form, "-v", &self.voice]);
         if let Some(data) = &self.data {
-            command.arg(format!("--path={}", data.display()));
+            // espeak-ng.exe loses each letter of an argument outside the ANSI code page of Windows.
+            command.arg("--path=.").current_dir(data);
         }
         let output = ryn_api::child::run(&mut command, Some(clause.as_bytes()), CLAUSE_DEADLINE)
             .map_err(|error| match error {

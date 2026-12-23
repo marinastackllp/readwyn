@@ -219,3 +219,31 @@ fn a_link_to_the_command_line_finds_the_espeak_ng_of_the_app() {
         assert_eq!(found.as_ref(), Some(&espeak), "{}", program.display());
     }
 }
+
+/// The program loses each letter outside ASCII in its arguments, as a C program on Windows does
+/// with a letter outside the code page of the system.
+#[cfg(unix)]
+#[test]
+fn a_voice_in_a_folder_with_any_name_speaks() {
+    let dir = tempfile::tempdir().expect("dir");
+    let program = dir.path().join("espeak-ng");
+    ryn_test_rules::script::write(
+        &program,
+        "#!/bin/sh\n\
+         for word in \"$@\"; do\n\
+         case $word in --path=*) data=${word#--path=};; esac\n\
+         done\n\
+         data=$(printf %s \"$data\" | LC_ALL=C tr -c ' -~' '?')\n\
+         exec cat \"$data/espeak-ng-data/ipa\"\n",
+    );
+    let pack = dir.path().join("Иван王");
+    std::fs::create_dir_all(pack.join("espeak-ng-data")).expect("data");
+    std::fs::write(pack.join("espeak-ng-data/ipa"), "həlˈoʊ").expect("ipa");
+    let espeak = Espeak {
+        program,
+        data: Some(pack),
+        voice: "en-us".to_owned(),
+        pinyin: false,
+    };
+    assert_eq!(espeak.phonemes("Hello.").expect("phonemes"), "həlˈoʊ.");
+}
