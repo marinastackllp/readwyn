@@ -52,7 +52,8 @@ If the code writes data of the user or takes a lock of the core, read also `docs
 
 ## Comments in code
 
-- Write a code comment only for what the code cannot say: why a decision was made, an invariant that is not visible, a trap of a platform, a `SAFETY` note, a link to a board or a document, or a doc test. Leave out a comment that repeats the code.
+- Write a comment only if it is one of these, in one or two lines: a surprising behaviour of a system, a device, a format, or a library; the reason for a choice that a reader would otherwise correct; a condition that the code does not show (an order, a lock, a unit, a range); a `SAFETY` note; or text that a tool reads.
+- If you cannot name what breaks without the comment, leave it out.
 
 ## The crates
 

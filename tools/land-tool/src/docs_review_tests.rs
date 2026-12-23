@@ -64,3 +64,48 @@ fn only_a_line_with_text_is_an_addition() {
     // A text that starts with two plus signs is a line, not the header of a file.
     assert!(adds_a_line(&format!("{head}@@ -3,0 +4 @@\n+++ b\n")));
 }
+
+#[test]
+fn a_comment_line_has_the_mark_of_its_language() {
+    for (path, line) in [
+        ("crates/a/src/lib.rs", "    /// Doc."),
+        ("tools/a/src/main.rs", "//! Top."),
+        ("fuzz/a/x.rs", "/* Old. */"),
+        ("crates/ryn-render3d/shaders/ao.metal", "// Note."),
+        ("site/static/css/site.css", "/* Note. */"),
+        ("tools/land", "# Note."),
+        ("Cargo.toml", "# Note."),
+        ("tools/windows-driver/guest/prepare-test.ps1", "# Note."),
+    ] {
+        assert!(is_comment(path, line), "{path}: {line}");
+    }
+    for (path, line) in [
+        ("crates/a/src/lib.rs", "let a = 1; // Beside."),
+        ("crates/a/src/lib.rs", "#[test]"),
+        ("crates/a/src/lib.rs", ""),
+        ("tools/land", "#!/usr/bin/env bash"),
+        ("vendor/gpui/src/lib.rs", "// Note."),
+        ("locales/en/about.ftl", "# Note."),
+        ("docs/information/text.md", "# Text"),
+        ("site/templates/base.html", "// Note."),
+        ("crates/a/tests/fixtures/a.js", "// Note."),
+    ] {
+        assert!(!is_comment(path, line), "{path}: {line}");
+    }
+}
+
+#[test]
+fn the_comment_lines_of_a_diff_keep_their_file() {
+    let diff = "diff --git a/crates/a/src/x.rs b/crates/a/src/x.rs\n\
+                --- a/crates/a/src/x.rs\n+++ b/crates/a/src/x.rs\n\
+                @@ -1,2 +1,2 @@\n-// Old.\n+    // New.\n+fn a() {}\n\
+                diff --git a/crates/a/src/y.rs b/crates/a/src/y.rs\n\
+                --- a/crates/a/src/y.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// Gone.\n";
+    assert_eq!(
+        comment_changes(diff),
+        CommentChanges {
+            added: vec![("crates/a/src/x.rs".to_owned(), "// New.".to_owned())],
+            removed: 2,
+        }
+    );
+}

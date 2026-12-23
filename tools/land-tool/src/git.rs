@@ -74,26 +74,35 @@ impl Git {
 
     /// The patch id of `diff`: a hash of its changed lines and their files.
     pub fn patch_id(&self, diff: &[u8]) -> Result<String, String> {
+        self.id_of(&["patch-id", "--stable"], diff)
+    }
+
+    pub fn hash(&self, text: &[u8]) -> Result<String, String> {
+        self.id_of(&["hash-object", "--stdin"], text)
+    }
+
+    /// The first 12 characters of the hash that `git ARGS` prints for `input`.
+    fn id_of(&self, args: &[&str], text: &[u8]) -> Result<String, String> {
+        let name = args.join(" ");
         let mut child = self
-            .command(&["patch-id", "--stable"])
+            .command(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("git patch-id: {e}"))?;
-        // git reads the whole diff before it prints the one line.
+            .map_err(|e| format!("git {name}: {e}"))?;
         if let Some(mut input) = child.stdin.take() {
             input
-                .write_all(diff)
-                .map_err(|e| format!("git patch-id: {e}"))?;
+                .write_all(text)
+                .map_err(|e| format!("git {name}: {e}"))?;
         }
         let out = child
             .wait_with_output()
-            .map_err(|e| format!("git patch-id: {e}"))?;
+            .map_err(|e| format!("git {name}: {e}"))?;
         String::from_utf8_lossy(&out.stdout)
             .split_whitespace()
             .next()
             .map(|id| id.chars().take(12).collect())
-            .ok_or_else(|| "git patch-id gave no id".to_owned())
+            .ok_or_else(|| format!("git {name} gave no id"))
     }
 
     /// True if `git ARGS` exits with 0.

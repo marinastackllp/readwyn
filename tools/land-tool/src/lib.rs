@@ -115,7 +115,7 @@ pub enum Command {
     MacosSpace {
         limit_gib: u64,
     },
-    /// The review of an addition to the documents (`docs_review`).
+    /// The review of an addition to the documents or to the comments (`docs_review`).
     DocsReview {
         action: docs_review::Action,
         options: Options,
@@ -252,9 +252,10 @@ tools/land check --macos
 tools/land install  installs the pre-push hook that refuses a push to main that tools/land
                     did not start, for every worktree of this clone.
 tools/land docs-review
-                    prints the task text of the reviewer of an addition to docs/. A branch
-                    with an addition lands only after approve. After {passes} rejections, the
-                    text comes out, or owner records the words of the owner that let it in.
+                    prints the task text of the reviewer of an addition to docs/, and of the
+                    comments of a branch that adds more comment lines than it removes. Such
+                    a branch lands only after approve. After {passes} rejections, the text
+                    comes out, or owner records the words of the owner that let it in.
 --worktree-roots REPAIR_ROOT:ROOT
                     for a test only: the roots of the worktrees of the cleanup of the disk
                     of the host at a landing, in place of the roots of the user.

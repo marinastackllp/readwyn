@@ -1,12 +1,7 @@
-//! The review of an addition to the documents: `tools/land docs-review`. A branch that adds a
-//! line to a document of `docs/` lands only if a reviewer approved exactly these changes. The
-//! reviewer has [`PASSES`] passes. If the last one rejects the text too, the added text comes
-//! out of the branch, or the owner decides.
+//! `tools/land docs-review`: the review of the text that a branch adds to `docs/`, and of the
+//! comments of a branch that adds more comment lines than it removes.
 //!
-//! The approval holds for an id: the patch id of the changed lines without their context. A
-//! merge of `main` keeps the id, and a new edit of a document changes it. The verdicts are in
-//! the git folder of the worktree (`land/docs-review`), one line each, until the branch lands.
-//! The program cannot see who runs `approve`: the task text says that the writer never does.
+//! An approval holds for an id, which a merge of `main` or a change of the code alone keeps.
 
 use std::path::PathBuf;
 
@@ -118,52 +113,156 @@ pub fn approval<'a>(entries: &'a [Entry], branch: &str, id: &str) -> Option<&'a 
         .filter(|e| e.verdict != Verdict::Rejected)
 }
 
-/// The changes of a branch to the documents.
+/// The changes of a branch that need the review.
 struct Changes {
     base: String,
     id: String,
+    /// The documents, if the branch adds a line to one.
     files: Vec<String>,
+    /// The added comment lines with their files, if the branch adds more than it removes.
+    comments: Vec<(String, String)>,
 }
 
-/// The changes of `head` to the documents since it left `target`, or `None` if they add no
-/// line.
+impl Changes {
+    fn list(&self) -> String {
+        let mut files = self.files.clone();
+        files.extend(self.comments.iter().map(|(path, _)| path.clone()));
+        files.dedup();
+        files.join(", ")
+    }
+}
+
+/// The comment lines that a diff adds and removes.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CommentChanges {
+    pub added: Vec<(String, String)>,
+    pub removed: usize,
+}
+
+/// True if `line` of the file `path` is only a comment, and the file is source code of our own.
+pub fn is_comment(path: &str, line: &str) -> bool {
+    let line = line.trim_start();
+    let outside = [
+        "vendor/",
+        "locales/",
+        "docs/",
+        "design/",
+        "site/static/voices/",
+    ]
+    .iter()
+    .any(|folder| path.starts_with(folder))
+        || ["/fixtures/", "/testdata/", "/seeds/"]
+            .iter()
+            .any(|folder| path.contains(folder));
+    if outside {
+        return false;
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match name.rsplit_once('.').map(|(_, extension)| extension) {
+        Some("rs" | "metal" | "wgsl" | "js" | "mjs" | "ts" | "css" | "h") => {
+            line.starts_with("//") || line.starts_with("/*")
+        }
+        Some("sh" | "toml" | "ps1") => line.starts_with('#') && !line.starts_with("#!"),
+        None if path.starts_with("tools/") => line.starts_with('#') && !line.starts_with("#!"),
+        _ => false,
+    }
+}
+
+pub fn comment_changes(diff: &str) -> CommentChanges {
+    let mut found = CommentChanges::default();
+    let (mut path, mut in_hunk) = (String::new(), false);
+    for line in diff.lines() {
+        if line.starts_with("diff --git ") {
+            in_hunk = false;
+        } else if line.starts_with("@@ ") {
+            in_hunk = true;
+        } else if !in_hunk {
+            // The new name of a deleted file is /dev/null, so the old one stays.
+            if let Some(name) = line
+                .strip_prefix("--- a/")
+                .or_else(|| line.strip_prefix("+++ b/"))
+            {
+                path = name.to_owned();
+            }
+        } else if let Some(text) = line.strip_prefix('+') {
+            if is_comment(&path, text) {
+                found.added.push((path.clone(), text.trim().to_owned()));
+            }
+        } else if let Some(text) = line.strip_prefix('-')
+            && is_comment(&path, text)
+        {
+            found.removed += 1;
+        }
+    }
+    found
+}
+
+/// The changes of `head` since it left `target` that need the review, or `None`.
 fn changes(git: &Git, target: &str, head: &str) -> Result<Option<Changes>, String> {
     let base = git.run(&["merge-base", target, head])?;
+    let documents = diff(git, &base, head, &PATHS)?;
+    let (mut files, mut parts) = (Vec::new(), Vec::new());
+    if adds_a_line(&String::from_utf8_lossy(&documents)) {
+        let mut names = vec![
+            "diff",
+            "-z",
+            "--name-only",
+            "--no-renames",
+            &base,
+            head,
+            "--",
+        ];
+        names.extend(PATHS);
+        files = git.nul_lines(&names)?;
+        parts.push(git.patch_id(&documents)?);
+    }
+    let code = diff(git, &base, head, &[":(exclude)vendor", ":(exclude)docs"])?;
+    let found = comment_changes(&String::from_utf8_lossy(&code));
+    let mut comments = Vec::new();
+    if found.added.len() > found.removed {
+        comments = found.added;
+        let lines: Vec<String> = comments.iter().map(|(p, t)| format!("{p}\t{t}")).collect();
+        parts.push(git.hash(lines.join("\n").as_bytes())?);
+    }
+    let id = match parts.as_slice() {
+        [] => return Ok(None),
+        [one] => one.clone(),
+        all => git.hash(all.join(" ").as_bytes())?,
+    };
+    Ok(Some(Changes {
+        base,
+        id,
+        files,
+        comments,
+    }))
+}
+
+fn diff(git: &Git, base: &str, head: &str, paths: &[&str]) -> Result<Vec<u8>, String> {
     let mut args = vec![
+        "-c",
+        "core.quotePath=false",
         "diff",
         "-U0",
         "--no-color",
         "--no-ext-diff",
         "--no-renames",
         "--diff-algorithm=histogram",
-        base.as_str(),
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
         head,
         "--",
     ];
-    args.extend(PATHS);
+    args.extend(paths);
     let diff = git.output(&args)?;
-    if !diff.status.success() {
-        return Err(format!(
+    if diff.status.success() {
+        Ok(diff.stdout)
+    } else {
+        Err(format!(
             "git diff failed: {}",
             String::from_utf8_lossy(&diff.stderr).trim()
-        ));
+        ))
     }
-    if !adds_a_line(&String::from_utf8_lossy(&diff.stdout)) {
-        return Ok(None);
-    }
-    let mut names = vec![
-        "diff",
-        "-z",
-        "--name-only",
-        "--no-renames",
-        &base,
-        head,
-        "--",
-    ];
-    names.extend(PATHS);
-    let files = git.nul_lines(&names)?;
-    let id = git.patch_id(&diff.stdout)?;
-    Ok(Some(Changes { base, id, files }))
 }
 
 /// True if `diff` adds a line with text.
@@ -200,14 +299,14 @@ fn entries(git: &Git) -> Result<Vec<Entry>, String> {
 fn no_pass_left() -> String {
     format!(
         "the review rejected the text {PASSES} times. Take each added line out of the \
-         documents, land the rest, and name the rejected text in your report. Only the owner \
+         documents and the comments, land the rest, and name the rejected text in your report. Only the owner \
          can let the text in: `tools/land docs-review owner ID --text WORDS`, with the words \
          of the owner"
     )
 }
 
 /// Checks the review of the branch before its landing. Returns the trailer of the landing
-/// commit, or `None` if the branch adds nothing to the documents.
+/// commit, or `None` if the branch needs no review.
 pub(crate) fn check(
     git: &Git,
     target: &str,
@@ -225,7 +324,7 @@ pub(crate) fn check(
             entry.id
         )));
     }
-    let list = changes.files.join(", ");
+    let list = changes.list();
     Err(if rejections(&entries, branch).len() >= PASSES {
         format!("the branch adds text to {list}, and {}", no_pass_left())
     } else {
@@ -257,15 +356,18 @@ pub fn run(action: &Action, options: &Options) -> Result<String, String> {
     let branch = git
         .run(&["symbolic-ref", "--short", "-q", "HEAD"])
         .map_err(|_| "the checkout has no branch".to_owned())?;
-    if !git
-        .run(&["status", "--porcelain", "--", "docs"])?
-        .is_empty()
-    {
-        return Err("docs/ has uncommitted changes: commit them before the review".to_owned());
+    if !git.run(&["status", "--porcelain"])?.is_empty() {
+        return Err(
+            "the checkout has uncommitted changes: commit them before the review".to_owned(),
+        );
     }
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
     let Some(changes) = changes(&git, &target, "HEAD")? else {
-        return Ok("the branch adds no text to the documents: no review is necessary".to_owned());
+        return Ok(
+            "the branch adds no text to the documents, and no comment line in total: no review \
+             is necessary"
+                .to_owned(),
+        );
     };
     let entries = entries(&git)?;
     let reasons = rejections(&entries, &branch);
@@ -339,44 +441,38 @@ fn task(git: &Git, branch: &str, changes: &Changes, reasons: &[&str]) -> String 
              earlier pass.\n"
         )
     };
+    let mut parts = String::new();
+    if !changes.files.is_empty() {
+        parts.push_str(&DOCUMENTS.replace("{files}", &changes.files.join(" ")));
+    }
+    if !changes.comments.is_empty() {
+        let mut list = String::new();
+        let mut last = "";
+        for (path, line) in &changes.comments {
+            if path != last {
+                list.push_str(&format!("{path}\n"));
+                last = path;
+            }
+            list.push_str(&format!("    {line}\n"));
+        }
+        parts.push_str(&COMMENTS.replace("{list}", &list));
+    }
     TASK.replace("{pass}", &(reasons.len() + 1).to_string())
         .replace("{passes}", &PASSES.to_string())
         .replace("{folder}", &git.dir.display().to_string())
         .replace("{branch}", branch)
-        .replace("{base}", &changes.base)
-        .replace("{files}", &changes.files.join(" "))
         .replace("{id}", &changes.id)
-        // The text of a reviewer goes in last, so that no hole in it is filled.
+        // The text of the branch and of a reviewer goes in last, so that no hole in it is filled.
+        .replace("{parts}", &parts.replace("{base}", &changes.base))
         .replace("{earlier}", &earlier)
 }
 
 const TASK: &str = "\
-# Review an addition to the documents: pass {pass} of {passes}
+# Review the text that a branch adds: pass {pass} of {passes}
 
 You review text that another agent wrote for the branch `{branch}`. If you wrote it, stop: the
-writer never reviews. Edit no file, and start no subagent.
-
-The documents hold only what the code does not give and an agent needs. They grow bad when each
-change adds its own sentence. Your job is to keep them short.
-
-1. Go to `{folder}`.
-2. Read the changes: `git diff {base} HEAD -- {files}`.
-3. Read each changed file in full, and the start of `docs/README.md`. Search the other files of
-   `docs/information/` for the same subject.
-4. Judge each added or changed sentence with these questions, in this order:
-   - **Delete it?** The code, a comment, a test, or `--help` gives it. Or no agent would break a
-     rule, repeat a decision of the owner, damage data, or lose much time without it. Or it tells
-     the history of a change.
-   - **Merge it?** Another sentence says the same or a part of it. One sentence must say both.
-   - **Change or delete another sentence?** The addition makes an old sentence wrong, weaker, or
-     unnecessary.
-   - **Shorten it?** Fewer words give the same meaning.
-   - **Move it?** The agent that needs it reads another file or another part.
-   - **Correct it?** The code does not agree with it.
-5. Look at what the change removes. A decision of the owner, a danger to the data of a user, or a
-   security rule must not get lost.
-6. If the branch raises `DOCS_WORD_BUDGET`, reject it, unless the owner asked for it.
-{earlier}
+writer never reviews. Edit no file, and start no subagent. Go to `{folder}`.
+{parts}{earlier}
 ## The verdict
 
 Approve only if you would change nothing. A different wording that is not shorter or clearer is no
@@ -388,6 +484,56 @@ fault. Run one of these commands in `{folder}`:
 
 Then report the verdict and its reasons to the agent that started you.
 ";
+
+const DOCUMENTS: &str = "
+## The documents
+
+The documents hold only what the code does not give and an agent needs. They grow bad when each
+change adds its own sentence. Your job is to keep them short.
+
+1. Read the changes: `git diff {base} HEAD -- {files}`.
+2. Read each changed file in full, and the start of `docs/README.md`. Search the other files of
+   `docs/information/` for the same subject.
+3. Judge each added or changed sentence with these questions, in this order:
+   - **Delete it?** The code, a comment, a test, or `--help` gives it. Or no agent would break a
+     rule, repeat a decision of the owner, damage data, or lose much time without it. Or it tells
+     the history of a change.
+   - **Merge it?** Another sentence says the same or a part of it. One sentence must say both.
+   - **Change or delete another sentence?** The addition makes an old sentence wrong, weaker, or
+     unnecessary.
+   - **Shorten it?** Fewer words give the same meaning.
+   - **Move it?** The agent that needs it reads another file or another part.
+   - **Correct it?** The code does not agree with it.
+4. Look at what the change removes. A decision of the owner, a danger to the data of a user, or a
+   security rule must not get lost.
+5. If the branch raises `DOCS_WORD_BUDGET`, reject it, unless the owner asked for it.
+";
+
+const COMMENTS: &str = "
+## The comments
+
+The branch adds more comment lines to the code than it removes. Judge each added comment with its
+code (`git diff {base} HEAD`). The test: a good engineer reads the code without the comment, then
+changes it. If you cannot name what the engineer would break, the comment goes. If you are not
+sure, it goes too.
+
+A comment stays only if it is one of these, in one or two lines:
+
+- **trap**: a surprising behaviour of a system, a device, a file format, a library, or a screen
+  reader.
+- **why**: the reason for a choice or a number that a reader would otherwise correct.
+- **rule**: a condition that the code does not show and that a change can break: an order, a lock,
+  a unit, a range, a meaning of `None`.
+- **safety**: a `SAFETY` note, or a `# Safety` part.
+- **tool**: a tool, a test, or the compiler reads it.
+
+These go: a comment that repeats the name, the type, or the code; the steps of a function or a
+test; the history of a change, a date, or who decided; a copy of a document or of another comment;
+an explanation of a name that is not clear (ask for a better name).
+
+The added comment lines (a moved line is in the list too):
+
+{list}";
 
 #[cfg(test)]
 #[path = "docs_review_tests.rs"]

@@ -746,6 +746,67 @@ fn a_deletion_a_plan_and_a_generated_document_need_no_review() {
     assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
 }
 
+const SOURCE: &str = "crates/a/src/lib.rs";
+
+#[test]
+fn a_branch_with_more_comment_lines_lands_only_after_its_approval() {
+    let f = Fixture::new();
+    let commented = "/// Adds.\nfn add() {}\n\n// Loud.\nfn b() {}\n";
+    commit(&f.work(), SOURCE, commented, "Add");
+    let r = f.run(&f.work(), &["--dry-run"], &[]);
+    assert!(!r.passed(), "{r:?}");
+    assert!(
+        r.text.contains(SOURCE) && r.text.contains("tools/land docs-review"),
+        "{}",
+        r.text
+    );
+    let task = f.run(&f.work(), &["docs-review"], &[]).text;
+    assert!(
+        task.contains("/// Adds.") && task.contains("// Loud."),
+        "{task}"
+    );
+    f.approve_docs();
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+    // A change of the code alone keeps the approval, and another comment line does not.
+    let code = commented.replace("fn b() {}", "fn b() { add() }");
+    commit(&f.work(), SOURCE, &code, "Use it");
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+    commit(&f.work(), SOURCE, &format!("{code}// More.\n"), "More");
+    assert!(!f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
+#[test]
+fn a_moved_comment_and_a_comment_out_of_scope_need_no_review() {
+    let f = Fixture::new();
+    f.move_main(SOURCE, "// One.\nfn a() {}\nfn b() {}\n");
+    git(&f.work(), &["pull", "-q", "--no-rebase", "origin", "main"]);
+    commit(&f.work(), SOURCE, "fn a() {}\nfn b() {}\n", "Out");
+    commit(
+        &f.work(),
+        "crates/b/src/lib.rs",
+        "// One.\nfn a() {}\n",
+        "In",
+    );
+    commit(&f.work(), "vendor/x/src/lib.rs", "// A.\n// B.\n", "Vendor");
+    commit(&f.work(), "tools/start", "#!/bin/sh\nexit 0\n", "A script");
+    let r = f.run(&f.work(), &["docs-review"], &[]);
+    assert!(r.text.contains("no review is necessary"), "{r:?}");
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
+#[test]
+fn one_approval_covers_the_documents_and_the_comments() {
+    let f = Fixture::new();
+    commit(&f.work(), GUIDE, "# Guide\n\nMore.\n", "A longer guide");
+    let id = f.docs_id();
+    commit(&f.work(), "tools/start", "#!/bin/sh\n# Starts.\n", "Start");
+    assert_ne!(f.docs_id(), id);
+    let task = f.run(&f.work(), &["docs-review"], &[]).text;
+    assert!(task.contains(GUIDE) && task.contains("# Starts."), "{task}");
+    f.approve_docs();
+    assert!(f.run(&f.work(), &["--dry-run"], &[]).passed());
+}
+
 #[test]
 fn a_dry_run_checks_everything_and_pushes_nothing() {
     let f = Fixture::new();
