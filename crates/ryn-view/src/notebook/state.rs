@@ -226,6 +226,24 @@ impl HighlightSearch {
             select: if keep.is_none() { first } else { None },
         }
     }
+
+    /// [`Self::apply_hits`] for a search that ran again by itself. A book without hits that
+    /// the user opened beside the hits stays.
+    pub fn apply_hits_again(
+        &mut self,
+        hits: Vec<HighlightHits>,
+        query: String,
+        turn: u64,
+        current: Option<BookId>,
+    ) -> SearchApplied {
+        let opened = self.results().is_some_and(|old| {
+            !old.is_empty() && current.is_some_and(|book| old.iter().all(|h| h.book != book))
+        });
+        match self.apply_hits(hits, query, turn, current) {
+            SearchApplied::Shown { .. } if opened => SearchApplied::Shown { select: None },
+            applied => applied,
+        }
+    }
 }
 
 /// A row of the book list of the Highlights view.

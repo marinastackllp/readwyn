@@ -277,6 +277,8 @@ pub struct Fake {
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
+    /// True: `search_highlights` fails, as it does while the other computer is away.
+    pub search_fails: Arc<Mutex<bool>>,
     /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
     /// disk ([`Fake::saves`]).
     pub saves_fail: Arc<Mutex<bool>>,
@@ -437,6 +439,7 @@ impl Fake {
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
             book_fails: Arc::default(),
+            search_fails: Arc::default(),
             saves_fail: Arc::default(),
             lists_fail: Arc::default(),
             update_fails: Arc::default(),
@@ -876,6 +879,24 @@ impl ryn_api::PartialBackend for Fake {
             .find(|d| d.row.id == book)
             .cloned()
             .ok_or_else(|| ApiError::not_found("no book"))
+    }
+    fn search_highlights(&self, _: &LibraryId, query: &str) -> ApiResult<Vec<HighlightHits>> {
+        if *self.search_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer cannot be reached."));
+        }
+        let details = self.details.lock().unwrap();
+        let hits = details.iter().map(|detail| HighlightHits {
+            book: detail.row.id,
+            title: detail.row.title.clone(),
+            authors: detail.row.authors.clone(),
+            annotations: detail
+                .annotations
+                .iter()
+                .filter(|a| a.text.contains(query))
+                .cloned()
+                .collect(),
+        });
+        Ok(hits.filter(|h| !h.annotations.is_empty()).collect())
     }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
         self.added

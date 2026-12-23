@@ -12,11 +12,14 @@ use crate::window::prelude::*;
 const WORDS_SAID_FOR: Duration = Duration::from_secs(6);
 
 impl LibraryWindow {
+    /// Loads the books with highlights, the highlights of the book that shows, and the hits
+    /// of the search.
     pub fn load_notebook_books(&mut self, cx: &mut Context<Self>) {
         let library = self.library();
         let Some(request) = self.state.notebook.books_request(library) else {
             return;
         };
+        self.search_highlights_again(cx);
         let library = request.library.clone();
         self.call(
             None,

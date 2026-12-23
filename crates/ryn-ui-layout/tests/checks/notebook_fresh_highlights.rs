@@ -69,6 +69,47 @@ fn the_notebook_that_opens_shows_what_a_sync_changed_in_its_book() {
 }
 
 #[test]
+fn a_search_finds_the_highlights_that_came_after_it() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![book(1, "Moby-Dick", vec![marked("a", "The whale")])]);
+    let details = fake.details.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.set_notebook_query("harpoon", cx));
+    assert!(view.read_with(vcx, |v, _| v.state.notebook.no_hits().is_some()));
+
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    bring(&details, marked("b", "A harpoon"));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    assert_eq!(shown(&view, vcx), ["b"]);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.notebook.no_hits(), None);
+        assert_eq!(v.state.notebook.book_row_count(), 1);
+    });
+}
+
+#[test]
+fn a_search_finds_the_highlight_that_the_user_made_in_the_reader() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![book(1, "Moby-Dick", vec![marked("a", "The whale")])]);
+    let chapter = chapter(PROSE, 10, vec![]);
+    fake.reader = Some((reader_book("Moby-Dick", &chapter, 3), chapter));
+    let details = fake.details.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
+    assert_eq!(shown(&view, vcx), ["a"]);
+
+    update(&view, vcx, |v, _, cx| v.open_book_at(BookId(1), None, cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+    bring(&details, marked("b", "A white whale"));
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(shown(&view, vcx), ["a", "b"]);
+}
+
+#[test]
 fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![
@@ -101,4 +142,41 @@ fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
     details.lock().unwrap().push(walden);
     update(&view, vcx, |v, _, cx| v.select_notebook_book(BookId(2), cx));
     assert_eq!(shown(&view, vcx), ["b"]);
+}
+
+/// The user deletes a highlight while the search cannot run: the delete worked, and its toast
+/// keeps its Undo.
+#[test]
+fn a_repeated_search_that_fails_leaves_the_toast_and_the_hits() {
+    let mut cx = TestAppContext::single();
+    let marks = vec![marked("a", "The whale"), marked("b", "A white whale")];
+    let fake = Fake::new(vec![book(1, "Moby-Dick", marks)]);
+    let fails = fake.search_fails.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    settle(vcx);
+    assert_eq!(shown(&view, vcx), ["b"]);
+    assert!(!view.read_with(vcx, |v, _| v.state.notices.is_error));
+    assert!(vcx.debug_bounds("undo-delete").is_some(), "the Undo shows");
+}
+
+#[test]
+fn a_book_that_opens_in_the_notebook_stays_when_the_search_runs_again() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![
+        book(1, "Moby-Dick", vec![marked("a", "The whale")]),
+        book(2, "Walden", vec![marked("b", "The pond")]),
+    ]);
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
+    update(&view, vcx, |v, window, cx| {
+        v.open_in_notebook(BookId(2), window, cx)
+    });
+    settle(vcx);
+    let book = view.read_with(vcx, |v, _| v.state.notebook.book);
+    assert_eq!(book, Some(BookId(2)));
 }

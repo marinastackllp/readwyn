@@ -429,6 +429,21 @@ impl LibraryWindow {
     /// Searches the highlights and notes of the library. An empty query shows every
     /// highlight again.
     pub fn search_highlights(&mut self, query: String, cx: &mut Context<Self>) {
+        self.run_highlight_search(query, false, cx);
+    }
+
+    /// Runs the search whose hits show again, because the highlights can have changed. The
+    /// user did not ask for it: if it fails, the old hits stay without a message.
+    pub(crate) fn search_highlights_again(&mut self, cx: &mut Context<Self>) {
+        let field = self.notebook.search.read(cx).text();
+        let hits = &self.state.notebook.search.hits;
+        // Another text in the field has a search of its own, which this one would end.
+        if hits.as_ref().is_some_and(|(query, _)| *query == field) {
+            self.run_highlight_search(field, true, cx);
+        }
+    }
+
+    fn run_highlight_search(&mut self, query: String, again: bool, cx: &mut Context<Self>) {
         let Some(turn) = self.state.notebook.search.begin(&query) else {
             self.desk.hovered_highlight = None;
             cx.notify();
@@ -438,17 +453,32 @@ impl LibraryWindow {
             return;
         };
         let asked = query.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| actions::search_highlights(backend, &library, &asked),
-            move |view, hits: Vec<HighlightHits>, cx| {
-                let SearchApplied::Shown { select } =
-                    view.state.notebook.apply_hits(hits, query, turn)
-                else {
+            move |view, result: ApiResult<Vec<HighlightHits>>, cx| {
+                let hits = match result {
+                    Ok(hits) => hits,
+                    Err(_) if again => return,
+                    Err(error) => {
+                        view.state.notices.error(error.message);
+                        return;
+                    }
+                };
+                let notebook = &mut view.state.notebook;
+                let applied = if again {
+                    let current = notebook.book;
+                    notebook.search.apply_hits_again(hits, query, turn, current)
+                } else {
+                    notebook.apply_hits(hits, query, turn)
+                };
+                let SearchApplied::Shown { select } = applied else {
                     return;
                 };
-                view.desk.hovered_highlight = None;
+                if !again {
+                    view.desk.hovered_highlight = None;
+                }
                 match select {
                     // The reply comes in the background: a menu that opened meanwhile
                     // stays open.

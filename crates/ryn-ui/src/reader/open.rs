@@ -124,6 +124,9 @@ impl LibraryWindow {
             Some(close) => self.refresh_after_close(close, closed.notebook_books, cx),
             None => self.refresh(cx),
         }
+        if self.state.screen == Screen::Notebook {
+            self.load_notebook_books(cx);
+        }
         if let Some(book) = closed.detail {
             // The focus goes back to the action that opened the reader.
             self.book.focus_action = true;
