@@ -1221,6 +1221,140 @@ fn counts_high(word: &str, heading: bool) -> bool {
     }
 }
 
+/// True if a numeral after `word`, in lower case and no word of [`part_words`], counts
+/// things and not rulers: "World War II", "Apollo XI".
+fn counts_things(word: &str, lang: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let words: &[&str] = match lang {
+        "en" => &[
+            "war", "type", "phase", "class", "stage", "grade", "level", "step", "category",
+            "group", "division", "series", "season", "episode", "round", "game", "bowl", "mark",
+            "model", "version", "edition", "title", "article", "schedule", "annex", "appendix",
+            "exhibit", "figure", "table", "plate", "map", "chart", "note", "rule", "case", "test",
+            "problem", "question", "theorem", "essay", "sermon", "sonnet", "poem", "ode", "hymn",
+            "elegy", "epistle", "satire", "eclogue", "fable", "tale", "dialogue", "symphony",
+            "dynasty", "unit", "legion", "corps", "factor", "vatican", "titan", "fantasy", "rocky",
+        ],
+        "de" => &[
+            "weltkrieg",
+            "typ",
+            "phase",
+            "klasse",
+            "stufe",
+            "gruppe",
+            "kategorie",
+            "serie",
+            "modell",
+            "artikel",
+            "anhang",
+            "anlage",
+            "tafel",
+            "tabelle",
+            "abbildung",
+            "legion",
+        ],
+        "nl" => &[
+            "wereldoorlog",
+            "type",
+            "fase",
+            "klasse",
+            "groep",
+            "categorie",
+            "artikel",
+            "bijlage",
+            "tabel",
+            "figuur",
+        ],
+        "es" | "pt" | "it" => &["tipo", "fase", "clase", "classe", "grupo", "gruppo"],
+        _ => &[],
+    };
+    matches!(word, "apollo" | "saturn" | "gemini" | "amendment") || words.contains(&word)
+}
+
+/// True if a numeral of one letter after `word`, in lower case, is a letter that stands for
+/// a name: "Mr X", "Malcolm X".
+fn has_letter_as_name(word: &str, letter: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const TITLES: &[&str] = &[
+        "mr",
+        "mrs",
+        "ms",
+        "miss",
+        "madam",
+        "madame",
+        "mister",
+        "doctor",
+        "dr",
+        "prof",
+        "agent",
+        "captain",
+        "colonel",
+        "major",
+        "count",
+        "countess",
+        "baron",
+        "lord",
+        "lady",
+        "judge",
+        "herr",
+        "frau",
+        "monsieur",
+        "señor",
+        "señora",
+        "senhor",
+        "senhora",
+        "signor",
+        "signora",
+        "meneer",
+        "mevrouw",
+        "pan",
+        "pani",
+        "doktor",
+        "docteur",
+        "dottor",
+        "fru",
+        "господин",
+        "госпожа",
+    ];
+    const THINGS: &[&str] = &[
+        "malcolm", "area", "planet", "project", "model", "brand", "weapon", "patient",
+    ];
+    TITLES.contains(&word)
+        || matches!(
+            word,
+            "professor" | "inspector" | "mademoiselle" | "fräulein"
+        )
+        || (letter == "X" && (THINGS.contains(&word) || word == "generation"))
+}
+
+/// True if the English "I" before a word and after the thing `words[k - 1]` can be the
+/// pronoun: "I told Mark I left", "After the Second World War I went home". "World War I
+/// began" and "a Type I error" have the number.
+fn pronoun_after_thing(chars: &[char], words: &[Word], k: usize) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    const BEFORE_THING: &[&str] = &[
+        "the", "this", "that", "my", "your", "his", "her", "its", "our", "their", "every", "each",
+        "any", "no", "which", "what", "whose",
+    ];
+    let word = |j: usize| -> String {
+        chars[words[j].start..words[j].end]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    };
+    let number = match word(k - 1).as_str() {
+        "type" | "phase" => true,
+        "war" => k >= 2 && word(k - 2) == "world",
+        _ => false,
+    };
+    !number
+        || (1..k)
+            .rev()
+            .take(3)
+            .take_while(|&j| chars[words[j - 1].end..words[j].start] == [' '])
+            .any(|j| BEFORE_THING.contains(&word(j - 1).as_str()))
+}
+
 /// The words before a Roman numeral that make it a century, read as a number: "siglo
 /// XIX" reads "siglo 19". In lower case.
 fn century_words(lang: &str) -> &'static [&'static str] {
@@ -1476,7 +1610,7 @@ fn is_name(word: &[char]) -> bool {
 /// - with the French ordinal endings ("XIXe", "Ier"): the ordinal;
 /// - after a name ("Henry VIII", "Karl V."): the ordinal of the language ([`regnal`]).
 ///   "I" counts there only before a mark or at the end of the text: "Henry I." but not
-///   "Then Tom and I left".
+///   "Then Tom and I left". After a thing ("World War II", [`counts_things`]): the number.
 ///
 /// The number goes as digits, which the voice or [`spell`] reads; an ordinal goes as
 /// words where Readwyn has them.
@@ -1776,24 +1910,35 @@ fn read_numeral(
     if part || century || alone || list || century_after {
         return Some((n.to_string(), word.end));
     }
+    // The thing or the things that the numeral counts: "Type II", "Chapters II and III".
+    let thing = lower.as_deref().is_some_and(|w| counts_things(w, lang));
+    let things = lang == "en"
+        && lower
+            .as_deref()
+            .and_then(|w| w.strip_suffix('s'))
+            .is_some_and(|w| {
+                (counts_things(w, lang) && w != "mark") || part_words(lang).contains(&w)
+            });
     // A regnal number: after a name, with one space between. A name in capitals
     // ("HENRY VIII") counts before a numeral of two letters, or "V" or "X".
     let name = k.checked_sub(1).is_some_and(|j| {
         let before = &chars[words[j].start..words[j].end];
         let capitals = before.len() >= 3
             && before.iter().all(|c| c.is_uppercase())
-            && (letters.chars().count() >= 2 || matches!(letters, "V" | "X"));
+            && (letters.chars().count() >= 2 || matches!(letters, "V" | "X") || thing);
         (is_name(before) || capitals) && gap == " "
     });
-    // A regnal number is small: "Vitamin C" and "Block D" are no kings.
-    if !name || n >= 40 {
+    // A regnal number is small: "Vitamin C" and "Block D" are no kings. "Super Bowl XLII"
+    // counts higher, and "Type C" has a letter.
+    if !name || (n >= 40 && (one || !thing)) {
         return None;
     }
     // "I" is a word in English, and a word after a sentence start in other languages
     // ("I promessi sposi"): it counts only before a mark or at the end.
     // "V" is a preposition of Czech, Slovak, and Polish ("Fabry V elektrárně").
     let word_letter = letters == "I" || (letters == "V" && matches!(lang, "cs" | "sk" | "pl"));
-    if word_letter && after.trim_start().starts_with(char::is_alphanumeric) {
+    let counted = thing && lang != "it" && !(lang == "en" && pronoun_after_thing(chars, words, k));
+    if word_letter && !counted && after.trim_start().starts_with(char::is_alphanumeric) {
         return None;
     }
     if lang == "en"
@@ -1802,6 +1947,16 @@ fn read_numeral(
             || (letters.len() == 1 && lower.as_deref().is_some_and(is_before_pronoun)))
     {
         return None;
+    }
+    if one
+        && lower
+            .as_deref()
+            .is_some_and(|w| has_letter_as_name(w, letters))
+    {
+        return None;
+    }
+    if thing || things {
+        return Some((n.to_string(), word.end));
     }
     // The full stop of a German ordinal ("Karl V. kam") goes, unless it ends the text.
     let mut end = word.end;

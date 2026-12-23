@@ -566,3 +566,75 @@ fn the_word_i_after_the_first_word_of_a_sentence_stays_a_word() {
         assert_eq!(roman_numerals(text, "en-US"), spoken);
     }
 }
+
+#[test]
+fn a_numeral_after_a_word_that_is_no_ruler_is_no_ordinal() {
+    for (text, tag, spoken) in [
+        ("in World War II.", "en-US", "in World War 2."),
+        (
+            "After World War I, he left.",
+            "en-US",
+            "After World War 1, he left.",
+        ),
+        ("WORLD WAR II", "en-US", "WORLD WAR 2"),
+        ("Apollo XI landed.", "en-US", "Apollo 11 landed."),
+        ("Type II diabetes", "en-US", "Type 2 diabetes"),
+        ("Malcolm X spoke", "en-US", "Malcolm X spoke"),
+        ("MALCOLM X", "en-US", "MALCOLM X"),
+        (
+            "World War I began in 1914.",
+            "en-US",
+            "World War 1 began in 1914.",
+        ),
+        ("a Type I error", "en-US", "a Type 1 error"),
+        ("WORLD WAR I", "en-US", "WORLD WAR 1"),
+        ("Super Bowl XLII", "en-US", "Super Bowl 42"),
+        ("Chapters II and V", "en-US", "Chapters 2 and V"),
+        ("Hepatitis Type C", "en-US", "Hepatitis Type C"),
+        (
+            "The Case I took was hard.",
+            "en-US",
+            "The Case I took was hard.",
+        ),
+        (
+            "After the Great War I went home.",
+            "en-US",
+            "After the Great War I went home.",
+        ),
+        (
+            "After the Second World War I went home.",
+            "en-US",
+            "After the Second World War I went home.",
+        ),
+        (
+            "I told Mark I was leaving.",
+            "en-US",
+            "I told Mark I was leaving.",
+        ),
+        (
+            "A Question I Asked Myself",
+            "en-US",
+            "A Question I Asked Myself",
+        ),
+        ("The Type I like", "en-US", "The Type I like"),
+        ("Mark II", "en-US", "Mark 2"),
+        ("John Marks III", "en-US", "John Marks the third"),
+        ("Doktor X kam", "de-DE", "Doktor X kam"),
+        (
+            "Mr X came with Madame V.",
+            "en-GB",
+            "Mr X came with Madame V.",
+        ),
+        ("Area X", "en-US", "Area X"),
+        ("Herr X kam", "de-DE", "Herr X kam"),
+        ("Monsieur X entra", "fr-FR", "Monsieur X entra"),
+        ("El Señor X", "es-ES", "El Señor X"),
+        ("Henry VIII", "en-US", "Henry the eighth"),
+        ("Malcolm III", "en-US", "Malcolm the third"),
+        ("John Smith III", "en-US", "John Smith the third"),
+        ("Diabetes Typ II ist", "de-DE", "Diabetes Typ 2 ist"),
+        ("na Wereldoorlog II.", "nl-NL", "na Wereldoorlog 2."),
+    ] {
+        assert_eq!(roman_numerals(text, tag), spoken);
+    }
+}
