@@ -276,12 +276,7 @@ impl ReaderView {
     }
 
     pub fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let Some(next) = self
-            .model
-            .find
-            .as_ref()
-            .and_then(|find| find.next_match(forward))
-        else {
+        let Some(next) = self.model.step_match(forward) else {
             if let Some(find) = &mut self.model.find
                 && find.say_again()
             {
