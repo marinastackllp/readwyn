@@ -1,37 +1,5 @@
-//! Pocket TTS: the Natural voices of German.
-//!
-//! The rules come from the clean-room specification `docs/clean-room/pocket-tts.md`. A
-//! pack holds one 6-layer language bundle of the ONNX export `KevinAHM/pocket-tts-onnx`
-//! and the voice files of that language. One sentence:
-//!
-//! 1. [`prepare`] cleans the text, and [`chunks`] cuts a sentence of more than
-//!    `max_token_per_chunk` tokens.
-//! 2. The SentencePiece model gives the token IDs, and `text_conditioner.onnx` the text
-//!    vectors.
-//! 3. `flow_lm_main` reads the text after the voice state of the voice file
-//!    ([`voice_states`]), then makes one frame for each step: a conditioning vector and
-//!    an end-of-speech logit. `flow_lm_flow` turns noise into the frame. [`Ending`] says
-//!    when to stop.
-//! 4. `mimi_decoder` turns the frames into audio at 24 kHz, and [`fade_in`] removes the
-//!    click of a fresh decoder state.
-//!
-//! The choices where the specification leaves a gap:
-//!
-//! - The character map of the current reference applies to the April bundles too: their
-//!   tokenizers also have no piece for these characters. The text is trimmed again after
-//!   the map.
-//! - The maximum number of frames stops the generation even if the frames after the end
-//!   are not all made.
-//! - A long sentence splits at sentence marks, then a part that is still too long at
-//!   commas, semicolons, and colons, then at spaces. A part that ends in a decimal number
-//!   joins the next one. There is no list of abbreviations: the sentences of
-//!   [`crate::text`] come here one at a time, and a cut happens only in a sentence of
-//!   more than 50 tokens.
-//! - The noise of a sentence is seeded from its prepared text: the same sentence always
-//!   gives the same audio.
-//! - The graphs are the INT8 graphs where the export has them (`flow_lm_main`,
-//!   `flow_lm_flow`, `mimi_decoder`): the float `flow_lm_main` alone is above the
-//!   limit of one download.
+//! The graphs are INT8 where the export has them: the float `flow_lm_main` alone is above the limit
+//! of one download.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -47,20 +15,14 @@ use crate::TtsError;
 use crate::catalog::VoiceSpec;
 use crate::engine::{Shared, Synth, session};
 
-/// The end-of-speech logit crosses the threshold if it is greater.
 pub const END_THRESHOLD: f32 = -4.0;
-/// The first generation steps whose logit does not count (0.48 s).
 pub const IGNORED_STEPS: usize = 6;
-/// The noise of a frame has the variance of the temperature.
 pub const TEMPERATURE: f32 = 0.3;
-/// The positions of the context of the flow LM.
 pub const CONTEXT: usize = 1000;
-/// The samples of the fade-in at the start of a fresh decoder state (5 ms).
+/// In samples (5 ms).
 pub const FADE_IN: usize = 120;
-/// The frames of one call of the decoder.
 const DECODE_BLOCK: usize = 12;
 
-/// The graphs of a pack.
 pub const TEXT_CONDITIONER: &str = "text_conditioner.onnx";
 pub const FLOW_LM_MAIN: &str = "flow_lm_main_int8.onnx";
 pub const FLOW_LM_FLOW: &str = "flow_lm_flow_int8.onnx";
@@ -70,20 +32,13 @@ fn engine_error(e: impl std::fmt::Display) -> TtsError {
     TtsError::Engine(e.to_string())
 }
 
-// Text preparation.
-
-/// The rules of the text preparation of a bundle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rules {
-    /// The language of the bundle: `german`, `italian`, `spanish`, `portuguese`.
     pub language: String,
-    /// Replace each `;` with `,`.
     pub remove_semicolons: bool,
-    /// Put 8 spaces before a text of fewer than 5 words.
     pub pad_short: bool,
 }
 
-/// A text ready for the tokenizer, and its number of words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub text: String,
@@ -95,8 +50,8 @@ const CLAUSE_MARKS: &[char] = &[',', ';', ':'];
 const CLOSERS: &[char] = &['"', '\'', '\u{201D}', '\u{2019}', ')', ']', '»'];
 const OPEN_ENDS: &[char] = &[',', ';', ':', '-', '–', '—'];
 
-/// The character map of a language: `None` deletes the character. The tokenizers have no
-/// piece for these characters, so the model speaks a filler or stops before them.
+/// The tokenizers have no piece for these characters: the model speaks a filler or stops before
+/// them.
 fn map_char(c: char, language: &str) -> Option<char> {
     match c {
         '"' | '\u{201C}' | '\u{201D}' | '\u{201E}' | '«' | '»' | '(' | ')' | '[' | ']' => None,
@@ -112,8 +67,6 @@ fn has_map(language: &str) -> bool {
     matches!(language, "german" | "italian" | "spanish" | "portuguese")
 }
 
-/// Removes a comma, semicolon, or colon (and the spaces before it) that follows a
-/// sentence mark.
 fn drop_mark_after_sentence_end(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -129,7 +82,6 @@ fn drop_mark_after_sentence_end(text: &str) -> String {
     out
 }
 
-/// Makes sure that `text` ends with a sentence mark, inside its closing quotes.
 fn end_with_mark(text: &str) -> String {
     let core = text.trim_end_matches(|c: char| CLOSERS.contains(&c) || c == ' ');
     if core.is_empty() || core.ends_with(SENTENCE_MARKS) {
@@ -143,9 +95,6 @@ fn end_with_mark(text: &str) -> String {
     format!("{text}.")
 }
 
-/// Readwyn's own step before [`prepare`]: the text of a book as the voices read it
-/// ([`crate::phonemes::book_text`]), then the numbers of `text` as words of the language
-/// of the bundle ([`crate::numbers`]).
 pub fn spell_numbers(text: &str, rules: &Rules) -> String {
     let tag = match rules.language.as_str() {
         "german" => "de",
@@ -158,12 +107,10 @@ pub fn spell_numbers(text: &str, rules: &Rules) -> String {
     quotation_marks(&text)
 }
 
-/// The quotation marks that [`prepare`] keeps, out of `text`: the single quotes "‚" and
-/// "‘", and a straight "'" at the start of a word with its closing "'" at the end of a
-/// later word or after a mark of the end of a sentence ("sein …'"). A colon is a comma, except between digits ("3:15"). With the marks, the
-/// model babbles or adds a word ("'Weiber" as "weil bei"), and after a colon ("sagte:
-/// »Nun", "bestellen: Die") it says a word that is not in the text. An apostrophe in a
-/// word or at its end ("geht's", "hab'") stays.
+/// With a single quotation mark, the model babbles or adds a word ("'Weiber" as "weil bei"). After
+/// a colon ("sagte: »Nun") it says a word that is not in the text, so a colon is a comma, but not
+/// in "3:15".
+/// An apostrophe in a word or at its end ("geht's", "hab'") stays.
 fn quotation_marks(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -187,7 +134,6 @@ fn quotation_marks(text: &str) -> String {
                 open = false;
                 continue;
             }
-            // A colon between digits is a time or a ratio ("3:15").
             ':' if !(before.is_some_and(|c| c.is_ascii_digit())
                 && after.is_some_and(|c| c.is_ascii_digit())) =>
             {
@@ -203,7 +149,6 @@ fn quotation_marks(text: &str) -> String {
     out
 }
 
-/// The text of `text` as the model reads it, or `None` if nothing is left to say.
 pub fn prepare(text: &str, rules: &Rules) -> Option<Prepared> {
     let mut text = text.trim().to_owned();
     if has_map(&rules.language) {
@@ -233,10 +178,6 @@ pub fn prepare(text: &str, rules: &Rules) -> Option<Prepared> {
     Some(Prepared { text, words })
 }
 
-// Long sentences.
-
-/// The parts of `text`, cut at the spaces after a mark of `marks` (closing quotes stay
-/// with their mark).
 fn split_after(text: &str, marks: &[char]) -> Vec<String> {
     let mut parts = Vec::new();
     let mut start = 0;
@@ -254,7 +195,6 @@ fn split_after(text: &str, marks: &[char]) -> Vec<String> {
     parts
 }
 
-/// Whether `text` ends in a decimal number, then only marks: "3,50." or "2.5)".
 fn ends_with_decimal(text: &str) -> bool {
     let t = text.trim_end_matches(|c: char| !c.is_alphanumeric() && c != '_');
     let u = t.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -267,8 +207,6 @@ fn ends_with_decimal(text: &str) -> bool {
     v.ends_with(|c: char| c.is_ascii_digit())
 }
 
-/// Puts `pieces`, in order, into chunks of at most `limit` by `count`. A piece above the
-/// limit is a chunk of its own.
 fn pack(pieces: Vec<String>, limit: usize, count: &dyn Fn(&str) -> usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
@@ -290,7 +228,6 @@ fn pack(pieces: Vec<String>, limit: usize, count: &dyn Fn(&str) -> usize) -> Vec
     out
 }
 
-/// The chunks of a prepared text, each of at most `limit` tokens by `count` where it can.
 pub fn chunks(text: &str, limit: usize, count: &dyn Fn(&str) -> usize) -> Vec<String> {
     if count(text) <= limit {
         return vec![text.to_owned()];
@@ -327,20 +264,15 @@ pub fn chunks(text: &str, limit: usize, count: &dyn Fn(&str) -> usize) -> Vec<St
     pack(joined, limit, count)
 }
 
-// End of speech.
-
-/// The most generation steps for `tokens` tokens: 3 tokens a second, and 2 seconds.
+/// 3 tokens a second, and 2 seconds more.
 pub fn max_frames(tokens: usize) -> usize {
     ((tokens + 6) * 25).div_ceil(6)
 }
 
-/// The frames after the end step: `given` (from the bundle), else 5 for a text of 4 words
-/// or fewer and 3 for a longer one.
 pub fn frames_after_end(words: usize, given: Option<usize>) -> usize {
     given.unwrap_or(if words <= 4 { 5 } else { 3 })
 }
 
-/// When the generation of a chunk stops.
 #[derive(Debug, Clone)]
 pub struct Ending {
     after: usize,
@@ -357,7 +289,6 @@ impl Ending {
         }
     }
 
-    /// Whether to stop at `step`, before it makes a frame, with its end-of-speech logit.
     pub fn stop(&mut self, step: usize, logit: f32) -> bool {
         if step >= self.max {
             return true;
@@ -368,15 +299,11 @@ impl Ending {
         self.end.is_some_and(|end| step >= end + self.after)
     }
 
-    /// The step where the logit first crossed the threshold.
     pub fn end(&self) -> Option<usize> {
         self.end
     }
 }
 
-// The bundle and the states.
-
-/// One state input of a graph, from a manifest of `bundle.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct StateSpec {
     pub input_name: String,
@@ -392,7 +319,6 @@ fn default_tokenizer() -> String {
     "tokenizer.model".to_owned()
 }
 
-/// `bundle.json` of a language bundle.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Bundle {
     pub language: String,
@@ -425,7 +351,6 @@ impl Bundle {
     }
 }
 
-/// The values of a state.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Data {
     F32(Vec<f32>),
@@ -433,14 +358,12 @@ pub enum Data {
     Bool(Vec<bool>),
 }
 
-/// A state of a graph, as plain data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct State {
     pub shape: Vec<usize>,
     pub data: Data,
 }
 
-/// The first value of a state, from its manifest entry.
 pub fn initial(spec: &StateSpec) -> Result<State, TtsError> {
     let n: usize = spec.shape.iter().product();
     let bad = || {
@@ -474,8 +397,6 @@ fn voice_error(e: impl std::fmt::Display) -> TtsError {
     engine_error(format!("the voice file: {e}"))
 }
 
-/// The states of `flow_lm_main` after the voice of a voice file (`safetensors`): the
-/// cache of each layer in its first positions, and the position counter.
 pub fn voice_states(manifest: &[StateSpec], bytes: &[u8]) -> Result<Vec<State>, TtsError> {
     use safetensors::{Dtype, SafeTensors};
     let file = SafeTensors::deserialize(bytes).map_err(voice_error)?;
@@ -544,7 +465,6 @@ pub fn voice_states(manifest: &[StateSpec], bytes: &[u8]) -> Result<Vec<State>, 
         .collect()
 }
 
-/// The positions that the voice takes: the position counter of the voice states.
 pub fn voice_positions(states: &[State]) -> Option<usize> {
     states.iter().find_map(|s| match &s.data {
         Data::I64(v) => v.first().map(|&p| p.max(0) as usize),
@@ -552,19 +472,17 @@ pub fn voice_positions(states: &[State]) -> Option<usize> {
     })
 }
 
-/// Ramps the first [`FADE_IN`] samples from 0 to 1.
 pub fn fade_in(samples: &mut [f32]) {
     for (k, s) in samples.iter_mut().take(FADE_IN).enumerate() {
         *s *= k as f32 / (FADE_IN - 1) as f32;
     }
 }
 
-/// The seed of the noise of a chunk: FNV-1a of its prepared text.
+/// The same sentence always gives the same audio.
 pub fn seed(text: &str) -> u64 {
     ryn_hash::fnv1a_64(text.as_bytes())
 }
 
-/// The SentencePiece model of a bundle.
 pub struct Tokenizer(kitoken::Kitoken);
 
 impl Tokenizer {
@@ -578,7 +496,6 @@ impl Tokenizer {
             .map_err(|e| engine_error(format!("tokenizer: {e}")))
     }
 
-    /// The piece IDs of `text`, without BOS or EOS.
     pub fn ids(&self, text: &str) -> Result<Vec<u32>, TtsError> {
         self.0
             .encode(text, false)
@@ -586,8 +503,6 @@ impl Tokenizer {
             .map_err(|e| engine_error(format!("tokenizer: {e}")))
     }
 }
-
-// The engine.
 
 fn to_value(state: &State) -> Result<DynValue, TtsError> {
     let shape = state.shape.clone();
@@ -605,18 +520,14 @@ fn floats(shape: [usize; 3], data: Vec<f32>) -> Result<DynValue, TtsError> {
         .map_err(engine_error)
 }
 
-/// What one chunk did: for the measurements of a voice.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChunkReport {
     pub tokens: usize,
     pub frames: usize,
-    /// The end step, or `None` if the chunk ran to its maximum.
     pub end: Option<usize>,
-    /// The end-of-speech logit of each generation step.
     pub logits: Vec<f32>,
 }
 
-/// A Pocket TTS voice.
 pub struct Pocket {
     bundle: Bundle,
     tokenizer: Tokenizer,
@@ -624,22 +535,16 @@ pub struct Pocket {
     main: Shared,
     flow: Shared,
     decoder: Shared,
-    /// The `flow_lm_main` states after the voice.
     voice: Vec<DynValue>,
-    /// The first `mimi_decoder` states.
     mimi: Vec<DynValue>,
-    /// The most tokens of one chunk that fit the context after the voice.
     room: usize,
-    /// The variance of the noise.
     pub temperature: f32,
-    /// What the chunks of the last sentence did.
     pub reports: Vec<ChunkReport>,
 }
 
 impl Pocket {
-    /// The voice `voice` (the stem of its voice file) of the pack in `folder`.
     pub fn load(folder: &Path, voice: &str) -> Result<Pocket, TtsError> {
-        // The voice states below are tensors: ONNX Runtime starts first.
+        // ONNX Runtime starts first: the voice states below are tensors.
         crate::engine::environment()?;
         let read = |name: &str| {
             std::fs::read(folder.join(name)).map_err(|e| TtsError::Missing(format!("{name}: {e}")))
@@ -679,8 +584,6 @@ impl Pocket {
         })
     }
 
-    /// One call of `flow_lm_main`: the conditioning vector, the end-of-speech logit, and
-    /// the new states.
     fn step(
         &self,
         sequence: DynValue,
@@ -717,7 +620,6 @@ impl Pocket {
         Ok((conditioning, eos, states))
     }
 
-    /// The next frame from the conditioning vector and the noise: one flow step.
     fn frame(&self, conditioning: Vec<f32>, noise: Vec<f32>) -> Result<Vec<f32>, TtsError> {
         let width = conditioning.len();
         let latent = noise.len();
@@ -736,7 +638,6 @@ impl Pocket {
         Ok(noise.iter().zip(dir).map(|(x, d)| x + d).collect())
     }
 
-    /// The frames of one chunk.
     fn generate(
         &self,
         ids: &[u32],
@@ -793,7 +694,6 @@ impl Pocket {
         Ok((frames, report))
     }
 
-    /// The audio of the frames of one chunk, from a fresh decoder state.
     fn decode(&self, frames: &[f32]) -> Result<Vec<f32>, TtsError> {
         let latent = self.bundle.latent_dim;
         let manifest = &self.bundle.mimi_state_manifest;
@@ -873,7 +773,6 @@ impl Synth for Pocket {
     }
 }
 
-/// The voice `voice` of the Pocket TTS pack in `folder`.
 pub fn load(folder: &Path, voice: &VoiceSpec) -> Result<Box<dyn Synth>, TtsError> {
     Ok(Box::new(Pocket::load(folder, voice.engine_voice)?))
 }

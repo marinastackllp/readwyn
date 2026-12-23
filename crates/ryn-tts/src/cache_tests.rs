@@ -37,7 +37,6 @@ fn past_the_limit_the_files_used_longest_ago_go() {
         cache.put(&key(n), &[0u8; 30]).expect("put");
         age(&cache, &key(n), 100 - u64::from(n));
     }
-    // A read of the oldest file makes it the newest.
     assert!(cache.get(&key(0)).is_some());
     cache.put(&key(9), &[0u8; 30]).expect("put");
     assert!(cache.size() <= 117, "{}", cache.size());

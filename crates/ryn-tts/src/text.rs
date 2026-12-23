@@ -1,44 +1,10 @@
-//! The sentences of a chapter: what one call of an engine speaks, with its place in the
-//! canonical text of the chapter.
-//!
-//! The reader, the listening, and Create audiobook take the sentences of a chapter from
-//! its render tree ([`chapter_sentences`]), so the same text gives the same sentences,
-//! and the same sentence has the same key in the audio cache ([`audio_key`]).
-//!
-//! The rules:
-//!
-//! - Each text block is a paragraph: a heading, a paragraph, a list item, a caption, or a
-//!   cell of a table, in document order. A line break is a space.
-//! - A footnote mark (a superscript run that links to a footnote) is not read.
-//! - A sentence ends after `.`, `!`, `?`, or `…`, with the closing quotes and brackets
-//!   that follow, before a space. It does not end after a title or an abbreviation of
-//!   [`ABBREVIATIONS`], after a single capital letter (an initial), after letters with
-//!   stops ("A.D.", "U.S."), after the day of a German date ("Am 12. Oktober"), after
-//!   "руб." before the kopecks ("31 руб. 25 коп."), or before a word in lower case. In Chinese and Japanese it
-//!   ends after `。`, `！`, or `？` without a space, and the white space between two
-//!   characters (the end of a printed line) goes.
-//! - A paragraph that ends without a mark of the end of a sentence, before a paragraph
-//!   that starts with a letter in lower case, goes on in it: the two sentences are one
-//!   ([`runs_on`]). Some books have each printed line as a paragraph. A line of Chinese
-//!   or Japanese goes on in the next without a space.
-//! - A sentence longer than [`MAX_CHARS`] characters splits at the last comma, semicolon,
-//!   colon, or dash (or the Chinese "，", "；", "：", "、") before the limit, else at the
-//!   last space.
-//! - A passage that the book marks as another language than its chapter (`lang` of a
-//!   run) is a sentence of its own, with its language ([`Sentence::lang`]): the voice of
-//!   that language reads it. The part ends at the first space after its last letter, and
-//!   no sentence joins a sentence of another language.
-//! - A sentence without a letter or a digit ("* * *") is not read.
-
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 use sha2::{Digest, Sha256};
 
-/// The longest sentence that one call of an engine speaks, in characters. Kokoro takes at
-/// most 510 phonemes, and sounds rushed near that limit.
+/// In characters. Kokoro takes at most 510 phonemes, and sounds rushed near that limit.
 pub const MAX_CHARS: usize = 250;
 
-/// The words before a full stop that do not end a sentence: titles and abbreviations, in
-/// lower case, without the stop. Readwyn's own selection.
+/// In lower case, without the last stop.
 pub const ABBREVIATIONS: [&str; 42] = [
     "mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "rev", "gen", "col", "capt", "lt", "sgt",
     "hon", "mt", "ft", "no", "vol", "ch", "fig", "p", "pp", "vs", "etc", "e.g", "i.e", "a.m",
@@ -46,51 +12,34 @@ pub const ABBREVIATIONS: [&str; 42] = [
     "n°", "nº",
 ];
 
-/// One sentence of a chapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sentence {
-    /// The spine index of the chapter.
     pub chapter: u32,
-    /// The canonical-text range of the sentence in the chapter: the offset of its first
-    /// character, and one more than the offset of its last character.
+    /// The range in the canonical text of the chapter, in characters. `end` is one after the last
+    /// character.
     pub start: u32,
     pub end: u32,
-    /// The text as the engine speaks it: the characters of the range, with each run of
-    /// white space as one space.
     pub text: String,
-    /// The canonical offset of each character of `text`, in order. The text leaves out
-    /// a footnote mark, and the render tree has no run for hidden text (the readings of
-    /// ruby), so the offsets can have gaps. A space of a run of white space has the offset
-    /// of the first character of the run. A character of the words of a formula has the
-    /// offset of the start of the formula. The separator of two sentences that
-    /// [`join_short`] joins has offsets between the two sentences.
+    /// The canonical offset of each character of `text`. There can be gaps: `text` has no footnote
+    /// marks and no readings of ruby. Each character of the words of a formula has the offset of
+    /// the start of the formula.
     pub offsets: Vec<u32>,
-    /// True for the text of a heading: a longer pause follows it.
     pub heading: bool,
-    /// True for the last sentence of a paragraph: a pause follows it.
     pub ends_paragraph: bool,
-    /// The formulas of the sentence, in order: the text has their words in place of their
-    /// characters.
     pub formulas: Vec<FormulaSpan>,
-    /// The primary language of a passage that the book marks as another language than its
-    /// chapter ("fr" for `<span lang="fr">` in a Dutch chapter): the voice of that
-    /// language reads it. `None`: the language of the chapter.
+    /// The primary language of a passage in another language than its chapter. `None`: the language
+    /// of the chapter.
     pub lang: Option<String>,
 }
 
-/// A formula in the text of a sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormulaSpan {
-    /// The character range of its words in the text of the sentence.
+    /// In characters of [`Sentence::text`].
     pub text: std::ops::Range<usize>,
-    /// Its canonical-text range in the chapter.
     pub range: std::ops::Range<u32>,
 }
 
 impl Sentence {
-    /// The sentence of chapter `chapter` whose canonical text is `text`, from `start` on:
-    /// each run of white space is one space, and the text has no white space at its ends.
-    /// It is no heading, does not end a paragraph, and has no formula.
     pub fn from_text(chapter: u32, start: u32, text: &str) -> Sentence {
         let mut spoken = String::new();
         let mut offsets = Vec::new();
@@ -125,16 +74,11 @@ impl Sentence {
     }
 }
 
-/// The canonical offset of character `index` of the text of `sentence`: a character of
-/// the words of a formula gives the start of the formula. An index after the text gives
-/// the end of the sentence.
 fn text_to_offset(sentence: &Sentence, index: usize) -> u32 {
     sentence.offsets.get(index).copied().unwrap_or(sentence.end)
 }
 
-/// The canonical offset after the character before `index` of the text of `sentence`:
-/// the end of a word that ends at `index`. A word of a formula ends where the formula
-/// ends, so that the mark of a word of a formula covers the whole formula.
+/// A word of a formula ends where the formula ends, so that the mark covers the whole formula.
 pub fn word_end_offset(sentence: &Sentence, index: usize) -> u32 {
     let end = sentence
         .formulas
@@ -142,7 +86,6 @@ pub fn word_end_offset(sentence: &Sentence, index: usize) -> u32 {
         .find(|span| span.text.start < index && index <= span.text.end)
         .map_or_else(
             || match index.checked_sub(1) {
-                // The end of the character before `index`.
                 Some(before) => text_to_offset(sentence, before).saturating_add(1),
                 None => sentence.start,
             },
@@ -151,9 +94,6 @@ pub fn word_end_offset(sentence: &Sentence, index: usize) -> u32 {
     end.clamp(sentence.start, sentence.end.max(sentence.start))
 }
 
-/// The key of the audio of a sentence: the SHA-256 of the text, the voice, and the
-/// audio stamp of the pack (`catalog::Pack::audio_stamp`), in hex. The audio cache
-/// ([`crate::cache`]) and an audiobook ([`crate::audiobook`]) use the same key.
 pub fn audio_key(text: &str, voice: &str, revision: &str) -> String {
     let mut hash = Sha256::new();
     for part in [text, voice, revision] {
@@ -163,11 +103,6 @@ pub fn audio_key(text: &str, voice: &str, revision: &str) -> String {
     hex::encode(hash.finalize())
 }
 
-/// The character index in `sentence.text` of the start of the word that holds the
-/// canonical `offset`: the first character at or after the offset
-/// ([`Sentence::offsets`]), moved back to the start of its word. An offset on a space, or
-/// in text that the sentence leaves out (a footnote mark), gives the word after it. An
-/// offset in a formula gives its first word.
 pub fn word_start(sentence: &Sentence, offset: u32) -> usize {
     if let Some(span) = sentence
         .formulas
@@ -180,9 +115,8 @@ pub fn word_start(sentence: &Sentence, offset: u32) -> usize {
     word_start_in(&sentence.text, index)
 }
 
-/// The character index of the start of the word of `text` that holds character `index`.
-/// A space gives the word after it. Each Chinese or Japanese character is a word of its
-/// own: that text has no spaces.
+/// In characters. A space gives the word after it. Each Chinese or Japanese character is a word:
+/// that text has no spaces.
 pub fn word_start_in(text: &str, index: usize) -> usize {
     let chars: Vec<char> = text.chars().collect();
     let mut i = index.min(chars.len());
@@ -199,12 +133,10 @@ pub fn word_start_in(text: &str, index: usize) -> usize {
     i
 }
 
-/// True for a character of Chinese or Japanese script: kana and the unified ideographs.
 fn is_ideograph(c: char) -> bool {
     matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
 }
 
-/// The count of the words of `text`, by the rule of [`word_start_in`].
 pub fn word_count(text: &str) -> usize {
     let mut count = 0;
     let mut before: Option<char> = None;
@@ -218,8 +150,6 @@ pub fn word_count(text: &str) -> usize {
     count
 }
 
-/// The time that the voice takes for `c`, in units of one character: a mark of a pause
-/// takes longer. Readwyn's own estimate.
 fn char_time(c: char) -> f64 {
     match c {
         ',' | ';' | ':' | '—' | '–' | '，' | '、' | '；' | '：' => 4.0,
@@ -228,14 +158,10 @@ fn char_time(c: char) -> f64 {
     }
 }
 
-/// True for a character that is not a letter, a digit, white space, or Chinese or
-/// Japanese script: a mark that stays with the word before it.
 fn is_mark(c: char) -> bool {
     !c.is_alphanumeric() && !c.is_whitespace() && !is_ideograph(c)
 }
 
-/// The end of the word that starts at character `start` of `chars`: before the white
-/// space after it, with the marks that follow it.
 fn word_end(chars: &[char], start: usize) -> usize {
     let mut end = start;
     if chars.get(start).is_some_and(|&c| is_ideograph(c)) {
@@ -254,10 +180,7 @@ fn word_end(chars: &[char], start: usize) -> usize {
     end
 }
 
-/// The character range of the word of `text` that the voice speaks at `part` (0 to 1)
-/// of its audio. Each character takes one unit of time, and a mark of a pause takes
-/// more ([`char_time`]). The word has no white space, and keeps the marks after it. A
-/// mark alone ("。" after a Chinese character) belongs to the word before it.
+/// The range is in characters.
 pub fn word_at(text: &str, part: f64) -> std::ops::Range<usize> {
     let chars: Vec<char> = text.chars().collect();
     let Some(last) = chars.len().checked_sub(1) else {
@@ -292,24 +215,14 @@ pub fn word_at(text: &str, part: f64) -> std::ops::Range<usize> {
     }
 }
 
-/// The canonical offset of the character at `index` of `sentence.text`
-/// ([`Sentence::offsets`]), inside the range of the sentence (at most `end - 1`).
 pub fn word_offset(sentence: &Sentence, index: usize) -> u32 {
     let last = sentence.end.saturating_sub(1).max(sentence.start);
     text_to_offset(sentence, index).clamp(sentence.start, last)
 }
 
-/// Joins each sentence of fewer than `min_words` words with the sentences after it,
-/// across paragraphs, until the unit has `min_words` words. The mark at the end of a
-/// joined sentence, with its closing quotes, becomes a comma: "„Ja.“" and "„Komm
-/// schnell!“" speak as "„Ja, „Komm schnell, …". A heading never joins, and the last
-/// sentence of the chapter stays as it is. `min_words` 0 joins nothing.
-///
-/// Readwyn's own rule for Pocket TTS, which says nothing for a text of one word ("Ja.")
-/// and often a wrong word for a text of two or three words. 8 spaces before the text (the
-/// option `pad_with_spaces_for_short_inputs`) and a later end of speech do not help; the
-/// joined units do. In a joined unit, a voice can still leave out a first short word
-/// ("Nein,").
+/// Pocket TTS says nothing for a text of one word ("Ja.") and often a wrong word for two or three
+/// words. 8 spaces before the text (`pad_with_spaces_for_short_inputs`) and a later end of speech
+/// do not help.
 pub fn join_short(sentences: Vec<Sentence>, min_words: usize) -> Vec<Sentence> {
     let words = |s: &Sentence| s.text.split_whitespace().count();
     let mut out: Vec<Sentence> = Vec::with_capacity(sentences.len());
@@ -321,12 +234,9 @@ pub fn join_short(sentences: Vec<Sentence>, min_words: usize) -> Vec<Sentence> {
                     .text
                     .trim_end_matches(|c: char| ".!?…\"“”»«’)]".contains(c))
                     .to_owned();
-                // The words of the next sentence come after the kept text and ", ".
                 let shift = kept.chars().count() + 2;
                 let kept_chars = kept.chars().count();
-                // The comma takes the offset of the first mark that it replaces, and the
-                // space the offset after the joined sentence: both are before the next
-                // sentence.
+                // The comma and the space take offsets before the next sentence.
                 let comma = unit.offsets.get(kept_chars).copied().unwrap_or(unit.end);
                 unit.offsets.truncate(kept_chars);
                 unit.offsets.push(comma);
@@ -352,17 +262,13 @@ pub fn join_short(sentences: Vec<Sentence>, min_words: usize) -> Vec<Sentence> {
     out
 }
 
-/// The sentences of `chapter`, in reading order.
 pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
     let formulas: Vec<Option<Words>> = chapter.formulas.iter().map(formula_words).collect();
     let chapter_lang = chapter.lang.as_deref().map(crate::catalog::primary);
     let mut out = Vec::new();
     let mut initial = None;
-    // The index in `out` of the last sentence of the paragraph before, if the block
-    // before was a paragraph, and the count of characters of that paragraph.
     let mut last_of_paragraph: Option<usize> = None;
     let mut line = 0;
-    // True after a heading, until a paragraph: the next paragraph opens the chapter.
     let mut after_heading = false;
     for block in &chapter.blocks {
         match block {
@@ -426,13 +332,9 @@ pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
     out
 }
 
-/// True if the sentence `next`, the first of a paragraph, goes on the sentence `last`, the
-/// last of the paragraph before: `last` ends without a mark of the end of a sentence and
-/// `next` starts with a letter in lower case, or both are lines of Chinese or Japanese
-/// ([`ideograph_lines`]). Some books of Project Gutenberg have each line of the printed
-/// page as a paragraph ("od razu w" / "słoneczną kąpiel dnia."), and a voice reads a line
-/// alone with the tune of the end of a sentence, and a lone last word ("w") as a
-/// syllable. The joined sentence is at most [`MAX_CHARS`] long.
+/// Some books of Project Gutenberg have each printed line as a paragraph ("od razu w" / "słoneczną
+/// kąpiel dnia."). A voice reads a line alone with the tune of the end of a sentence, and a lone
+/// last word ("w") as a syllable.
 fn runs_on(last: &Sentence, next: &Sentence, line: usize) -> bool {
     let end = last.text.chars().next_back();
     !last.heading
@@ -444,15 +346,11 @@ fn runs_on(last: &Sentence, next: &Sentence, line: usize) -> bool {
         && last.text.chars().count() + 1 + next.text.chars().count() <= MAX_CHARS
 }
 
-/// The least count of characters of a printed line of Chinese or Japanese that goes on
-/// in the next paragraph. A shorter line is a title ("《吶喊》自序"). Readwyn's own value.
+/// In characters. A shorter line is a title ("《吶喊》自序").
 const MIN_IDEOGRAPH_LINE: usize = 12;
 
-/// True if `last` ends a line of Chinese or Japanese in a sentence (with a character or
-/// a comma) and `next` starts with a character. These scripts have no capitals, so a
-/// line of at least [`MIN_IDEOGRAPH_LINE`] characters goes on in the next ([`runs_on`]
-/// counts the whole line, not its last sentence: "…鈔古碑。客" goes on in "中少有人來").
-/// The two join without a space.
+/// These scripts have no capitals, so a long line goes on in the next. [`runs_on`] counts the whole
+/// line, not its last sentence.
 fn ideograph_lines(last: &Sentence, next: &Sentence) -> bool {
     last.text
         .chars()
@@ -461,8 +359,6 @@ fn ideograph_lines(last: &Sentence, next: &Sentence) -> bool {
         && next.text.chars().next().is_some_and(is_ideograph)
 }
 
-/// Joins the sentence `next` to `last`. A space, with the offset of the last character
-/// of `last`, goes between them, except between two lines of Chinese or Japanese.
 fn join_line(last: &mut Sentence, next: Sentence) {
     let space = !ideograph_lines(last, &next);
     let shift = last.text.chars().count() + usize::from(space);
@@ -482,11 +378,8 @@ fn join_line(last: &mut Sentence, next: Sentence) {
         }));
 }
 
-/// The first word of a paragraph after a drop cap or of the first paragraph after a
-/// heading, in small capitals before a word in lower case ("IT is a truth", from
-/// `<span class="letra">I</span>T is`), in lower case after its first letter: "It is a
-/// truth". A word in capitals before a name ("MR. BENNET") stays for [`crate::phonemes`],
-/// and so does a word without a vowel ("BBC is").
+/// Some books have the first word of a chapter in small capitals ("IT is a truth"). A word before a
+/// name ("MR. BENNET") stays for [`crate::phonemes`].
 fn small_capitals(chars: &mut [Placed]) {
     let end = chars
         .iter()
@@ -512,12 +405,8 @@ fn small_capitals(chars: &mut [Placed]) {
     }
 }
 
-/// The letter of a drop cap: an image whose description is one capital letter, as the
-/// books of Project Gutenberg have at the start of a chapter (`<img alt="M">` before
-/// "R. BENNET was among"), or a few words that end in one capital letter
-/// (`<img alt="Декоративная буква Б">` before "лагодаря"). The paragraph after it starts
-/// with the letter: after a description of words, only if the paragraph starts with a
-/// letter in lower case, the rest of the word ([`Initial::described`]).
+/// Books of Project Gutenberg have a drop cap as an image: `<img alt="M">` before "R. BENNET was
+/// among", or `<img alt="Декоративная буква Б">` before "лагодаря".
 fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     let alt = image.alt.as_deref()?.trim();
     let mut words = alt.split_whitespace().rev();
@@ -534,21 +423,15 @@ fn drop_cap(image: &ryn_api::ImageBlock) -> Option<Initial> {
     )
 }
 
-/// The letter of a drop cap ([`drop_cap`]).
 #[derive(Debug, Clone, Copy)]
 struct Initial {
     c: char,
     offset: u32,
-    /// The description of the image has words before the letter.
     described: bool,
 }
 
-/// The words of a formula and its canonical-text range.
 type Words = (String, std::ops::Range<u32>);
 
-/// The words that the voice speaks for `formula`: the description of the publisher, else
-/// the words of its structure. `None` for a formula without a
-/// description that does not parse: the voice reads its text.
 fn formula_words(formula: &ryn_api::Formula) -> Option<Words> {
     let description = formula
         .description
@@ -562,22 +445,16 @@ fn formula_words(formula: &ryn_api::Formula) -> Option<Words> {
     Some((words, formula.start..formula.end))
 }
 
-/// A character of a paragraph with its canonical offset. A space of a line break has
-/// the offset of the character before it. A character of the words of a formula has the
-/// offset of the start of the formula, and the range of the formula.
 #[derive(Debug, Clone)]
 struct Placed {
     c: char,
     offset: u32,
     formula: Option<std::ops::Range<u32>>,
-    /// The primary language of its run, if the book marks the run as another language
-    /// than the chapter ([`Sentence::lang`]).
     lang: Option<std::sync::Arc<str>>,
 }
 
-/// A run that links to a footnote and is superscript, or is a short mark: one to three
-/// digits, or "*" and "†" (`<a><span class="footnote">1</span></a>` after
-/// "Adventures.", in Project Gutenberg #30774).
+/// A short link is a mark too: some books have no superscript (`<a><span
+/// class="footnote">1</span></a>` in Project Gutenberg #30774).
 fn is_footnote_mark(run: &ryn_api::StyledRun) -> bool {
     let text = run.text.trim();
     let short = (1..=3).contains(&text.chars().count())
@@ -597,7 +474,6 @@ fn paragraph(
     out: &mut Vec<Sentence>,
 ) {
     let mut chars: Vec<Placed> = Vec::new();
-    // The formula whose words are in `chars` already: its other runs add nothing.
     let mut spoken: Option<u32> = None;
     for inline in &block.inlines {
         match inline {
@@ -650,7 +526,6 @@ fn paragraph(
     }
     drop_note_marks(&mut chars);
     drop_wide_spaces(&mut chars);
-    // The letter of a drop cap goes before a paragraph that starts with a letter.
     if let Some(Initial {
         c,
         offset,
@@ -695,9 +570,8 @@ fn paragraph(
     }
 }
 
-/// The parts of a sentence in one language each ([`Placed::lang`]). The language of a
-/// letter or a digit decides; a part ends at the first space after its last letter, so
-/// the quote marks and the stop of a passage stay with it ("«c'est la vie»,").
+/// A part ends at the first space after its last letter, so that the quote marks and the stop stay
+/// with it ("«c'est la vie»,").
 fn language_parts(chars: &[Placed]) -> Vec<&[Placed]> {
     let mut parts = Vec::new();
     let mut start = 0;
@@ -724,9 +598,8 @@ fn language_parts(chars: &[Placed]) -> Vec<&[Placed]> {
     parts
 }
 
-/// Takes out the mark of a note that is plain text: one to three digits, or one capital
-/// letter, in brackets right after a word or a mark ("SAN MARTINO[1]", "gegaan[2] liet",
-/// "atramentem.[A]"). A mark in brackets after a space ("see [3]", "Plan [B]") stays.
+/// The mark of a note as plain text ("gegaan[2] liet", "atramentem.[A]"). After a space ("Plan
+/// [B]") it stays.
 fn drop_note_marks(chars: &mut Vec<Placed>) {
     let mut i = 1;
     while i < chars.len() {
@@ -751,8 +624,7 @@ fn drop_note_marks(chars: &mut Vec<Placed>) {
     }
 }
 
-/// A closing quote or bracket, which stays with the sentence before it. German quotes
-/// close with "«" and "‹" ("»Was ist mit mir geschehen?«").
+/// German quotes close with "«" and "‹".
 fn is_closing(c: char) -> bool {
     matches!(
         c,
@@ -760,20 +632,16 @@ fn is_closing(c: char) -> bool {
     )
 }
 
-/// True for a mark of the end of a sentence of Chinese or Japanese: it ends the sentence
-/// without a space after it.
 fn is_wide_end(c: char) -> bool {
     matches!(c, '。' | '！' | '？')
 }
 
-/// True for a character or a wide mark of Chinese or Japanese ("，", "。", "「").
 fn is_wide(c: char) -> bool {
     is_ideograph(c) || matches!(c as u32, 0x3000..=0x303F | 0xFF01..=0xFF60)
 }
 
-/// Takes out the white space between two characters or wide marks of Chinese or
-/// Japanese: the end of a printed line in a paragraph ("要到那 兒"). These scripts have
-/// no space between words, and the voice reads the space as a pause in the word.
+/// The end of a printed line is a space in the text ("要到那 兒"), and the voice reads it as a pause in
+/// the word.
 fn drop_wide_spaces(chars: &mut Vec<Placed>) {
     let mut out: Vec<Placed> = Vec::with_capacity(chars.len());
     let mut i = 0;
@@ -801,13 +669,10 @@ fn is_end(c: char) -> bool {
     matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？')
 }
 
-/// The word that ends just before the full stop at `stop`, in lower case: "mr" in
-/// "Mr.", "e.g" in "e.g.".
 fn word_before(chars: &[Placed], stop: usize) -> String {
     let start = chars[..stop]
         .iter()
         .rposition(|p| {
-            // A dash of dialogue ("—D. Gloria") and an opening mark of a quote start a word.
             p.c.is_whitespace()
                 || matches!(
                     p.c,
@@ -822,13 +687,11 @@ fn word_before(chars: &[Placed], stop: usize) -> String {
         .to_lowercase()
 }
 
-/// True if the full stop at `stop` belongs to a word and does not end the sentence.
 fn stop_in_word(chars: &[Placed], stop: usize) -> bool {
     let word = word_before(chars, stop);
     if ABBREVIATIONS.contains(&word.as_str()) {
         return true;
     }
-    // "31 руб. 25 коп.": the rubles and the kopecks are one sum.
     if word == "руб" {
         let rest: String = chars[stop + 1..].iter().take(16).map(|p| p.c).collect();
         let rest = rest.trim_start();
@@ -838,11 +701,10 @@ fn stop_in_word(chars: &[Placed], stop: usize) -> bool {
             return true;
         }
     }
-    // "MM." in capitals: the French "messieurs" before names. "mm." is a unit of length.
+    // "MM." is the French "messieurs", and "mm." is a unit of length.
     if word == "mm" && chars[stop - 1].c == 'M' {
         return true;
     }
-    // Letters with stops ("A.D.", "U.S."): one abbreviation.
     if word.contains('.')
         && word
             .split('.')
@@ -850,13 +712,11 @@ fn stop_in_word(chars: &[Placed], stop: usize) -> bool {
     {
         return true;
     }
-    // An initial: one capital letter ("J.").
     let mut letters = word.chars();
     matches!((letters.next(), letters.next()), (Some(c), None) if c.is_alphabetic())
         && chars[stop - 1].c.is_uppercase()
 }
 
-/// True if the full stop at `stop` follows the day of a German date ("Am 12. Oktober").
 fn day_of_a_date(chars: &[Placed], stop: usize) -> bool {
     let digits = chars[..stop]
         .iter()
@@ -871,13 +731,11 @@ fn day_of_a_date(chars: &[Placed], stop: usize) -> bool {
     crate::numbers::de_day(&rest).is_some()
 }
 
-/// The ranges of the sentences of a paragraph, as indexes into `chars`.
 fn sentence_ranges(chars: &[Placed]) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     let mut start = 0;
     let mut i = 0;
     while i < chars.len() {
-        // A mark in the words of a formula does not end a sentence.
         if !is_end(chars[i].c) || chars[i].formula.is_some() {
             i += 1;
             continue;
@@ -893,9 +751,8 @@ fn sentence_ranges(chars: &[Placed]) -> Vec<(usize, usize)> {
             .find(|p| !p.c.is_whitespace())
             .map(|p| p.c);
         let lower_next = next.is_some_and(|c| c.is_lowercase());
-        // The check of the word before a full stop runs only for a stop that could end
-        // the sentence: in a long run of text without a space ("a.b.c.…"), each check
-        // would read the run back to its start, in quadratic time.
+        // The checks of the stop come last: they read back to the start of the run, which is
+        // quadratic in a text without a space ("a.b.c.…").
         let ends = at_space
             && !lower_next
             && !(chars[i].c == '.' && end == i + 1 && stop_in_word(chars, i))
@@ -912,15 +769,13 @@ fn sentence_ranges(chars: &[Placed]) -> Vec<(usize, usize)> {
     ranges
 }
 
-/// Splits a sentence longer than [`MAX_CHARS`] into parts. A loop, not a recursion: a
-/// paragraph of a book can have millions of characters without a sentence end, and the
-/// threads of the narrator and of an audiobook have the default stack.
+/// A loop, not a recursion: a paragraph can have millions of characters without a sentence end, and
+/// the threads of the narrator and of an audiobook have the default stack.
 fn split_long(chars: &[Placed]) -> Vec<&[Placed]> {
     let mut parts = Vec::new();
     let mut rest = trim(chars);
     while rest.len() > MAX_CHARS {
         let window = &rest[..=MAX_CHARS];
-        // A mark between two digits is a part of a number ("30,000", "3:15").
         let digit = |i: usize| rest.get(i).is_some_and(|p| p.c.is_ascii_digit());
         let at_mark = (0..window.len())
             .rev()
@@ -962,12 +817,9 @@ fn make(chapter: u32, chars: &[Placed], heading: bool) -> Option<Sentence> {
         return None;
     }
     let mut text = String::new();
-    // The offset of each character of `text`.
     let mut offsets = Vec::new();
-    // The count of the characters of `text`, and the formulas with their words in it.
     let mut count = 0;
     let mut formulas: Vec<FormulaSpan> = Vec::new();
-    // The offset of the first character of the run of white space before `p`.
     let mut space: Option<u32> = None;
     for p in chars {
         if p.c.is_whitespace() {

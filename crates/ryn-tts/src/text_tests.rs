@@ -63,7 +63,6 @@ fn a_paragraph_splits_at_the_end_of_each_sentence() {
     );
     assert_eq!((s[0].chapter, s[0].start, s[0].end), (3, 100, 112));
     assert_eq!((s[1].start, s[1].end), (113, 120));
-    // Two spaces in the text: the offsets of the canonical text still match.
     assert_eq!(s[4].start, 100 + 36);
 }
 
@@ -99,7 +98,6 @@ fn a_title_an_initial_and_a_lower_case_word_do_not_end_a_sentence() {
 
 #[test]
 fn a_paragraph_of_one_printed_line_goes_on_in_the_next() {
-    // Sklepy cynamonowe, Bruno Schulz, Project Gutenberg #8119: each line is a paragraph.
     let ch = chapter(vec![
         block(
             BlockRole::Paragraph,
@@ -128,15 +126,12 @@ fn a_paragraph_of_one_printed_line_goes_on_in_the_next() {
     let joined = &sentences[0];
     assert_eq!((joined.start, joined.end), (0, 122));
     assert_eq!(joined.offsets.len(), joined.text.chars().count());
-    // More text of the second paragraph follows; the next sentence ends it.
     assert!(!joined.ends_paragraph);
     assert!(sentences[1].ends_paragraph);
 }
 
 #[test]
 fn a_chinese_paragraph_of_one_printed_line_goes_on_in_the_next() {
-    // 吶喊, Lu Xun, Project Gutenberg #27166: each line is a paragraph, and Chinese has
-    // no capitals. A short line ("《吶喊》自序", a title) does not go on.
     let ch = chapter(vec![
         block(BlockRole::Paragraph, vec![run("《吶喊》自序", 0)]),
         block(
@@ -175,8 +170,6 @@ fn a_chinese_paragraph_of_one_printed_line_goes_on_in_the_next() {
 
 #[test]
 fn a_chinese_line_goes_on_by_the_length_of_the_line_not_of_its_last_sentence() {
-    // 吶喊, Project Gutenberg #27166: the line ends with a sentence of one character ("客"),
-    // whose word goes on in the next line ("客中").
     let ch = chapter(vec![
         block(
             BlockRole::Paragraph,
@@ -198,8 +191,6 @@ fn a_chinese_line_goes_on_by_the_length_of_the_line_not_of_its_last_sentence() {
 
 #[test]
 fn a_chinese_full_stop_ends_a_sentence_without_a_space() {
-    // 歐遊雜記, Zhu Ziqing, Project Gutenberg #24110: the line of the printed page ends
-    // in "那" and "兒" starts the next, with a space between them.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -219,7 +210,6 @@ fn a_chinese_full_stop_ends_a_sentence_without_a_space() {
     );
     let s = &sentences[1];
     assert_eq!(s.offsets.len(), s.text.chars().count());
-    // "兒" keeps its place in the chapter, after the space.
     let at = s.text.chars().position(|c| c == '兒').unwrap();
     assert_eq!(s.offsets[at], 36);
 }
@@ -258,7 +248,6 @@ fn a_paragraph_that_ends_a_sentence_or_a_heading_does_not_go_on() {
 
 #[test]
 fn a_portuguese_title_does_not_end_a_sentence() {
-    // O crime do padre Amaro, Eça de Queirós, Project Gutenberg #31971.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -277,8 +266,6 @@ fn a_portuguese_title_does_not_end_a_sentence() {
 
 #[test]
 fn rubles_before_kopecks_do_not_end_a_sentence() {
-    // Project Gutenberg #16527: "руб." ended the sentence, and the voice read "25 коп."
-    // as a sentence of its own.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -299,7 +286,6 @@ fn rubles_before_kopecks_do_not_end_a_sentence() {
 
 #[test]
 fn a_day_before_a_german_month_does_not_end_a_sentence() {
-    // Aus der Jugendzeit, Project Gutenberg #60703.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -315,7 +301,6 @@ fn a_day_before_a_german_month_does_not_end_a_sentence() {
             "Es war der 30. Mai."
         ]
     );
-    // A number that is no day ("1851.") ends the sentence.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run("Das war 1851. Mai und Juni kamen.", 0)],
@@ -328,8 +313,6 @@ fn a_day_before_a_german_month_does_not_end_a_sentence() {
 
 #[test]
 fn a_dash_of_dialogue_before_a_title_does_not_end_a_sentence() {
-    // Dom Casmurro, Machado de Assis, Project Gutenberg #55752; O crime do padre Amaro,
-    // Project Gutenberg #31971.
     let ch = chapter(vec![
         block(
             BlockRole::Paragraph,
@@ -416,8 +399,6 @@ fn a_footnote_mark_and_text_without_letters_are_not_read() {
 
 #[test]
 fn a_short_link_to_a_footnote_is_a_mark_without_superscript() {
-    // Project Gutenberg #30774: `Adventures.<a><span class="footnote">1</span></a>`, a
-    // link that is not superscript.
     let link = || {
         Some(std::sync::Arc::new(LinkTarget {
             chapter: 9,
@@ -432,7 +413,6 @@ fn a_short_link_to_a_footnote_is_a_mark_without_superscript() {
         link: link(),
         ..Default::default()
     };
-    // A link of words to a footnote is text.
     let words = StyledRun {
         text: "see the note".to_owned(),
         start: 40,
@@ -501,14 +481,12 @@ fn a_long_sentence_splits_at_a_comma_near_the_limit() {
         assert!(part.text.chars().count() <= MAX_CHARS, "{}", part.text);
     }
     assert!(s[0].text.ends_with(','));
-    // The parts cover the sentence without a gap.
     assert_eq!(s[0].start, 0);
     assert_eq!(s.last().map(|p| p.end), Some(long.chars().count() as u32));
 }
 
 #[test]
 fn a_long_sentence_does_not_split_inside_a_number() {
-    // Project Gutenberg #11287: a long sentence with "30,000" near the limit.
     let head = "en de troepen marcheerden door het land en over de heuvels ".repeat(3);
     let long = format!(
         "{head}met hun kanonnen en 30,000 man naar de stad aan de rivier en over de brug naar het oude kasteel."
@@ -588,9 +566,7 @@ fn a_short_sentence_joins_the_next_ones_until_the_unit_has_its_words() {
     );
     assert_eq!((joined[1].start, joined[1].end), (12, 66));
     assert!(joined[1].ends_paragraph && !joined[1].heading);
-    // A heading never joins, and the last short sentence stays alone.
     assert!(joined[0].heading);
-    // Without a minimum, nothing joins.
     let alone = vec![
         sentence("Ja.", 0, false, true),
         sentence("Nein.", 4, false, true),
@@ -600,25 +576,19 @@ fn a_short_sentence_joins_the_next_ones_until_the_unit_has_its_words() {
 
 #[test]
 fn an_offset_maps_to_the_start_of_its_word() {
-    // "Alpha beta gamma." at offset 100: "beta" is at 106.
     let s = sentence("Alpha beta gamma.", 100, false, true);
     assert_eq!(word_start(&s, 100), 0);
     assert_eq!(word_start(&s, 103), 0);
     assert_eq!(word_start(&s, 106), 6);
     assert_eq!(word_start(&s, 108), 6);
-    // A space starts the word after it.
     assert_eq!(word_start(&s, 105), 6);
-    // Before the sentence: its first word. After it: its last word.
     assert_eq!(word_start(&s, 0), 0);
     assert_eq!(word_start(&s, 999), 11);
-    // Each Chinese character is a word.
     let zh = sentence("他走进了房间。", 0, false, true);
     assert_eq!(word_start(&zh, 3), 3);
-    // The inverse: the offset of a character, inside the sentence.
     assert_eq!(word_offset(&s, 6), 106);
     assert_eq!(word_offset(&s, 0), 100);
     assert_eq!(word_offset(&s, 99), 116);
-    // The round trip keeps the word.
     assert_eq!(word_start(&s, word_offset(&s, 11)), 11);
 }
 
@@ -627,23 +597,17 @@ fn words_count_by_the_rule_of_word_start() {
     assert_eq!(word_count("eta theta."), 2);
     assert_eq!(word_count(" Alpha  beta, gamma "), 3);
     assert_eq!(word_count(""), 0);
-    // Each Chinese character is a word.
     assert_eq!(word_count("房间。"), 3);
     assert_eq!(word_count("他走 进"), 3);
 }
 
 #[test]
 fn the_word_at_a_part_of_the_audio() {
-    // 16 characters of one unit of time, and a full stop of six.
     let t = "Alpha beta gamma.";
     assert_eq!(word_at(t, 0.0), 0..5);
     assert_eq!(word_at(t, 0.4), 6..10);
-    // The last word keeps its stop.
     assert_eq!(word_at(t, 1.0), 11..17);
-    // A comma takes the time of a pause: at 35 %, "One," still plays. By characters
-    // alone, it would be "two".
     assert_eq!(word_at("One, two three", 0.35), 0..4);
-    // Each Chinese character is a word, and a mark stays with the word before it.
     let zh = "他走进了房间。";
     assert_eq!(word_at(zh, 0.3), 3..4);
     assert_eq!(word_at(zh, 0.95), 5..7);
@@ -660,8 +624,6 @@ fn formula_run(text: &str, start: u32, formula: u32) -> Inline {
     })
 }
 
-/// "Halfway lies x+12, and more. Then 3.": "x+12" (100 to 104) is the formula "x plus 1, over
-/// 2"... as a fraction, without a description; the second formula has one.
 fn maths_chapter() -> RenderChapter {
     let mut ch = chapter(vec![block(
         BlockRole::Paragraph,
@@ -705,7 +667,6 @@ fn a_formula_speaks_its_words_in_place_of_its_characters() {
             "Then three apples."
         ]
     );
-    // The sentences keep the canonical ranges of the page.
     assert_eq!((s[0].start, s[0].end), (87, 115));
     assert_eq!((s[1].start, s[1].end), (116, 123));
     let words = "the fraction x plus 1, over 2, end fraction";
@@ -722,17 +683,12 @@ fn a_formula_speaks_its_words_in_place_of_its_characters() {
 fn a_word_of_a_formula_marks_the_whole_formula() {
     let s = &chapter_sentences(&maths_chapter())[0];
     let plus = s.text.find("plus").expect("plus");
-    // Each word of the formula maps to the formula: its start, and its end.
     assert_eq!(word_offset(s, plus), 100);
     assert_eq!(word_end_offset(s, plus + 4), 104);
-    // A word after the formula maps back to its own offset.
     let and = s.text.find("and").expect("and");
     assert_eq!(word_offset(s, and), 106);
     assert_eq!(word_end_offset(s, and + 3), 109);
-    // A word before it is as before.
     assert_eq!(word_offset(s, 8), 95);
-    // The inverse: an offset in the formula starts at its first word, and an offset after
-    // it at its own word.
     assert_eq!(word_start(s, 102), 13);
     assert_eq!(word_start(s, 107), and);
     assert_eq!(word_start(s, 95), 8);
@@ -761,7 +717,6 @@ fn image(alt: Option<&str>, offset: u32) -> RenderBlock {
 
 #[test]
 fn the_letter_of_a_drop_cap_starts_its_paragraph() {
-    // Pride and Prejudice, Project Gutenberg #1342: `<img alt="M"/>R. BENNET was among`.
     let ch = chapter(vec![
         block(BlockRole::Heading(2), vec![run("CHAPTER II.", 0)]),
         image(Some("M"), 12),
@@ -781,8 +736,6 @@ fn the_letter_of_a_drop_cap_starts_its_paragraph() {
 
 #[test]
 fn the_first_word_after_a_drop_cap_in_capitals_is_a_word() {
-    // Pride and Prejudice, Project Gutenberg #1342: `<img alt="I"/>T is a truth`. The
-    // rest of the first word is in small capitals.
     let ch = chapter(vec![
         image(Some("I"), 0),
         block(
@@ -806,7 +759,6 @@ fn the_first_word_after_a_drop_cap_in_capitals_is_a_word() {
 
 #[test]
 fn the_sign_of_a_number_does_not_end_a_sentence() {
-    // Max Havelaar, Project Gutenberg #11024.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -822,7 +774,6 @@ fn the_sign_of_a_number_does_not_end_a_sentence() {
 
 #[test]
 fn a_german_closing_quote_ends_a_sentence() {
-    // Die Verwandlung, Project Gutenberg #22367: German quotes close with "«".
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run("»Was ist mit mir geschehen?« Es war kein Traum.", 0)],
@@ -835,7 +786,6 @@ fn a_german_closing_quote_ends_a_sentence() {
 
 #[test]
 fn the_first_word_of_a_chapter_in_small_capitals_is_a_word() {
-    // Pride and Prejudice, Project Gutenberg #1342: `<span class="letra">I</span>T is`.
     let ch = chapter(vec![
         block(BlockRole::Heading(2), vec![run("Chapter I.", 0)]),
         block(
@@ -860,7 +810,6 @@ fn the_first_word_of_a_chapter_in_small_capitals_is_a_word() {
 
 #[test]
 fn messieurs_in_capitals_does_not_end_a_sentence() {
-    // Le tour du monde en quatre-vingts jours, Project Gutenberg #800.
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -879,8 +828,6 @@ fn messieurs_in_capitals_does_not_end_a_sentence() {
 
 #[test]
 fn a_drop_cap_with_words_before_its_letter_starts_a_word_in_lower_case() {
-    // Project Gutenberg #30774: `<img alt="Декоративная буква Б">` before "лагодаря", and
-    // `<img alt="Декоративная буква В">` before "ъ Вербное".
     let ch = chapter(vec![
         image(Some("Декоративная буква Б"), 0),
         block(
@@ -906,7 +853,6 @@ fn an_image_that_is_no_drop_cap_gives_no_letter() {
     let ch = chapter(vec![
         image(Some("A map of the town"), 0),
         block(BlockRole::Paragraph, vec![run("Rain fell.", 1)]),
-        // A description of words before a paragraph that starts with a capital.
         image(Some("Plate A"), 11),
         block(BlockRole::Paragraph, vec![run("The town.", 11)]),
         image(Some("M"), 11),
@@ -922,7 +868,6 @@ fn an_image_that_is_no_drop_cap_gives_no_letter() {
 
 #[test]
 fn a_note_mark_in_brackets_after_a_word_is_not_read() {
-    // Ricordi del 1870-71 (Project Gutenberg #42541) and Max Havelaar (#11024).
     let ch = chapter(vec![
         block(
             BlockRole::Heading(2),
@@ -942,14 +887,12 @@ fn a_note_mark_in_brackets_after_a_word_is_not_read() {
             "Zie [3] en [12a]."
         ]
     );
-    // The words after the mark keep their places.
     let liet = sentences[1].text.find("liet").unwrap();
     assert_eq!(sentences[1].offsets[liet], 100 + 17);
 }
 
 #[test]
 fn a_note_mark_of_one_capital_letter_after_a_word_is_not_read() {
-    // Pies Baskerville'ów, Project Gutenberg #34079: the notes are "[A]", "[B]".
     let ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![run(
@@ -968,7 +911,6 @@ fn a_note_mark_of_one_capital_letter_after_a_word_is_not_read() {
 
 #[test]
 fn a_passage_of_another_language_is_a_sentence_of_its_own() {
-    // Eline Vere, Louis Couperus, Project Gutenberg #19563.
     let mut ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![
@@ -998,14 +940,12 @@ fn a_passage_of_another_language_is_a_sentence_of_its_own() {
         langs(&sentences),
         [None, Some("fr"), None, None, Some("fr")]
     );
-    // The offsets of a part stay those of its characters.
     assert_eq!(sentences[1].start, 39);
     assert_eq!(sentences[1].offsets[0], 39);
 }
 
 #[test]
 fn a_quote_mark_goes_with_its_passage_and_the_language_of_the_chapter_is_no_passage() {
-    // Eline Vere, Project Gutenberg #19563: the quote of a dialogue in French.
     let mut ch = chapter(vec![block(
         BlockRole::Paragraph,
         vec![
@@ -1027,7 +967,6 @@ fn a_quote_mark_goes_with_its_passage_and_the_language_of_the_chapter_is_no_pass
 
 #[test]
 fn sentences_of_two_languages_do_not_join() {
-    // A printed line as a paragraph does not go on in a line of another language.
     let mut ch = chapter(vec![
         block(BlockRole::Paragraph, vec![run("Hij zeide", 0)]),
         block(BlockRole::Paragraph, vec![run_in("mais non", 20, "fr")]),
@@ -1035,7 +974,6 @@ fn sentences_of_two_languages_do_not_join() {
     ch.lang = Some("nl".to_owned());
     let sentences = chapter_sentences(&ch);
     assert_eq!(texts(&sentences), ["Hij zeide", "mais non"]);
-    // A short sentence joins the next only in its own language.
     let joined = join_short(sentences, 5);
     assert_eq!(texts(&joined), ["Hij zeide", "mais non"]);
 }

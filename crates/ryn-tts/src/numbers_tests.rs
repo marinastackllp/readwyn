@@ -79,7 +79,6 @@ fn a_mark_that_is_not_part_of_a_number_stays() {
     assert_eq!(spell("1, 2, 3.", "es-ES"), "uno, dos, tres.");
     assert_eq!(spell("Chapter 7.", "en-US"), "Chapter seven.");
     assert_eq!(spell("no digits", "fr-FR"), "no digits");
-    // A language without number words keeps its digits.
     assert_eq!(spell("42", "ja"), "42");
 }
 
@@ -99,10 +98,8 @@ fn a_roman_numeral_has_its_value_only_in_its_standard_form() {
 
 #[test]
 fn a_roman_numeral_after_the_word_of_a_chapter_reads_as_a_number() {
-    // Pride and Prejudice, Project Gutenberg #1342.
     assert_eq!(roman_numerals("CHAPTER XIV.", "en-US"), "CHAPTER 14.");
     assert_eq!(roman_numerals("Chapter I.", "en-GB"), "Chapter 1.");
-    // Les trois mousquetaires, Project Gutenberg #13951.
     assert_eq!(roman_numerals("CHAPITRE IV", "fr-FR"), "CHAPITRE 4");
     assert_eq!(roman_numerals("Capítulo IX", "es-ES"), "Capítulo 9");
     assert_eq!(roman_numerals("Глава XII", "ru-RU"), "Глава 12");
@@ -113,18 +110,14 @@ fn a_heading_of_a_roman_numeral_alone_reads_as_a_number() {
     assert_eq!(roman_numerals("XIV.", "en-US"), "14.");
     assert_eq!(roman_numerals("I.", "de-DE"), "1.");
     assert_eq!(roman_numerals("IV. The ball", "en-US"), "4. The ball");
-    // Trafalgar, Project Gutenberg #16961: an initial at the start of a unit.
     assert_eq!(roman_numerals("D. Alonso", "es-ES"), "D. Alonso");
     assert_eq!(
         roman_numerals("M. Dupont entra.", "fr-FR"),
         "M. Dupont entra."
     );
     assert_eq!(roman_numerals("C.", "en-US"), "100.");
-    // Episodios Nacionales, Trafalgar, Project Gutenberg #16961.
     assert_eq!(roman_numerals("-IV-", "es-ES"), "-4-");
     assert_eq!(roman_numerals("[XII]", "en-US"), "[12]");
-    // El amigo Manso, Project Gutenberg #17340: a title in lower case after the dashes,
-    // and a comma after them in the table of contents.
     assert_eq!(roman_numerals("-I- Perdido", "es-ES"), "-1- Perdido");
     assert_eq!(roman_numerals("-V- Trabajo.", "es-ES"), "-5- Trabajo.");
     assert_eq!(roman_numerals("-I-,", "es-ES"), "-1-,");
@@ -135,12 +128,10 @@ fn a_heading_of_a_roman_numeral_alone_reads_as_a_number() {
 
 #[test]
 fn a_czech_v_after_a_name_is_a_word_and_a_century_before_its_word_is_a_number() {
-    // R.U.R., Project Gutenberg #13083: the speaker, then the line.
     assert_eq!(
         roman_numerals("Fabry V elektrárně, učený pane.", "cs-CZ"),
         "Fabry V elektrárně, učený pane."
     );
-    // Project Gutenberg #34225: "stol." is "století" before this step.
     assert_eq!(
         roman_numerals("Koncem XVII. století ležela Větka", "cs-CZ"),
         "Koncem 17. století ležela Větka"
@@ -150,7 +141,6 @@ fn a_czech_v_after_a_name_is_a_word_and_a_century_before_its_word_is_a_number() 
 
 #[test]
 fn a_word_alone_that_is_a_numeral_stays_a_word() {
-    // Ricordi del 1870-71, Project Gutenberg #42541: the title page has "DI" on a line.
     assert_eq!(roman_numerals("DI", "it-IT"), "DI");
     assert_eq!(roman_numerals("MI", "es-ES"), "MI");
     assert_eq!(roman_numerals("DI.", "en-GB"), "501.");
@@ -158,14 +148,12 @@ fn a_word_alone_that_is_a_numeral_stays_a_word() {
 
 #[test]
 fn a_roman_numeral_after_an_abbreviation_of_a_volume_reads_as_a_number() {
-    // Le opere di Giuseppe Parini, Project Gutenberg #45334.
     assert_eq!(roman_numerals("Vol. I.", "it-IT"), "Vol. 1.");
     assert_eq!(roman_numerals("Vol. II.", "pt-BR"), "Vol. 2.");
 }
 
 #[test]
 fn a_list_of_roman_numerals_reads_as_numbers() {
-    // Pride and Prejudice, Project Gutenberg #1342: the table of contents.
     assert_eq!(
         roman_numerals("Chapter: I., II., III., IV., XLI.", "en-GB"),
         "Chapter: 1., 2., 3., 4., 41."
@@ -191,7 +179,6 @@ fn the_word_i_stays_a_word() {
 
 #[test]
 fn a_regnal_number_reads_as_the_language_reads_it() {
-    // A Child's History of England, Project Gutenberg #699.
     assert_eq!(
         roman_numerals("Henry VIII was king.", "en-GB"),
         "Henry the eighth was king."
@@ -254,7 +241,6 @@ fn a_word_that_looks_like_a_numeral_stays_a_word() {
 
 #[test]
 fn a_year_reads_as_a_year_and_the_other_numbers_stay() {
-    // The Hound of the Baskervilles, Project Gutenberg #2852.
     assert_eq!(
         years(
             "“Presented to James Mortimer, M.R.C.S., from his friends of the C.C.H.,” 1884.",
@@ -267,8 +253,6 @@ fn a_year_reads_as_a_year_and_the_other_numbers_stay() {
         "achtzehnhundertzweiundvierzig und 2024"
     );
     assert_eq!(years("år 1842", "sv-SE"), "år artonhundrafyrtiotvå");
-    // De Geschiedenis van den Belgischen Opstand, Project Gutenberg #11287: espeak-ng reads
-    // "1815" as an amount, "duizend achthonderdvijftien".
     assert_eq!(
         years("Zoo was de toestand sedert 1815.", "nl-NL"),
         "Zoo was de toestand sedert achttienhonderdvijftien."
@@ -289,12 +273,10 @@ fn a_year_reads_as_a_year_and_the_other_numbers_stay() {
 
 #[test]
 fn a_heading_of_a_numeral_and_a_title_in_capitals_reads_the_number() {
-    // Le tour du monde en quatre-vingts jours, Project Gutenberg #800.
     assert_eq!(
         roman_numerals("II OÙ PASSEPARTOUT EST CONVAINCU", "fr-FR"),
         "2 OÙ PASSEPARTOUT EST CONVAINCU"
     );
-    // A numeral of one letter in a language where "I", "V", and "X" are no words.
     assert_eq!(
         roman_numerals(
             "I DANS LEQUEL PHILEAS FOGG ET PASSEPARTOUT S'ACCEPTENT RÉCIPROQUEMENT",
@@ -310,21 +292,17 @@ fn a_heading_of_a_numeral_and_a_title_in_capitals_reads_the_number() {
         roman_numerals("X OÙ PASSEPARTOUT EST TROP HEUREUX", "fr-FR"),
         "10 OÙ PASSEPARTOUT EST TROP HEUREUX"
     );
-    // "I" is a word of Italian ("the"), and "V" of Czech ("in").
     assert_eq!(
         roman_numerals("I PROMESSI SPOSI", "it-IT"),
         "I PROMESSI SPOSI"
     );
     assert_eq!(roman_numerals("V ELEKTRÁRNĚ", "cs-CZ"), "V ELEKTRÁRNĚ");
-    // La Barraca, Vicente Blasco Ibáñez, Project Gutenberg #14944: the Italian title of a
-    // translation in a Spanish book.
     assert_eq!(
         roman_numerals("I QUATTRO CAVALIERI DELL'APOCALIPSE. Trad.", "es-ES"),
         "I QUATTRO CAVALIERI DELL'APOCALIPSE. Trad."
     );
     assert_eq!(roman_numerals("I AM HERE", "en-GB"), "I AM HERE");
     assert_eq!(roman_numerals("MIX it well", "en-GB"), "MIX it well");
-    // A Child's History of England, Project Gutenberg #699.
     assert_eq!(
         roman_numerals("ENGLAND UNDER HENRY VIII", "en-GB"),
         "ENGLAND UNDER HENRY the eighth"
@@ -334,7 +312,6 @@ fn a_heading_of_a_numeral_and_a_title_in_capitals_reads_the_number() {
 
 #[test]
 fn a_german_day_before_a_month_reads_as_an_ordinal() {
-    // Aus der Jugendzeit, Project Gutenberg #60703.
     assert_eq!(
         german_dates("Eschau bei Aschaffenburg, den 30. Mai 1851"),
         "Eschau bei Aschaffenburg, den dreißigsten Mai 1851"
@@ -343,12 +320,10 @@ fn a_german_day_before_a_month_reads_as_an_ordinal() {
         german_dates("Am 12. Oktober 1613, morgens drei Uhr"),
         "Am zwölften Oktober 1613, morgens drei Uhr"
     );
-    // After "der", "die", or "das", the ending is "-te".
     assert_eq!(
         german_dates("der 1. März war kalt, bis zum 3. Juli"),
         "der erste März war kalt, bis zum dritten Juli"
     );
-    // A number that is no day, or no month after it, stays.
     assert_eq!(
         german_dates("im Jahre 37. Dann kam der 40. Mai, Seite 12. Maier"),
         "im Jahre 37. Dann kam der 40. Mai, Seite 12. Maier"
@@ -357,7 +332,6 @@ fn a_german_day_before_a_month_reads_as_an_ordinal() {
 
 #[test]
 fn a_finnish_ordinal_in_digits_reads_as_an_ordinal() {
-    // Välskärin kertomuksia 1, Project Gutenberg #36190.
     assert_eq!(finnish_ordinals("3."), "kolmas");
     assert_eq!(
         finnish_ordinals("syyskuun 8. p:nä 1769"),
@@ -369,7 +343,6 @@ fn a_finnish_ordinal_in_digits_reads_as_an_ordinal() {
         "kahdeskymmenesensimmäinen luku"
     );
     assert_eq!(finnish_ordinals("12. luku"), "kahdestoista luku");
-    // A number at the end of a sentence stays.
     assert_eq!(
         finnish_ordinals("Hän tuli vuonna 1769. Sitten 4. Hän"),
         "Hän tuli vuonna 1769. Sitten 4. Hän"

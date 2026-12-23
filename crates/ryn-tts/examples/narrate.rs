@@ -1,22 +1,3 @@
-//! Speaks one paragraph as the narrator of the reader does, for a clip of the website: the
-//! sentences of [`text::chapter_sentences`], one call of the voice for each unit, and the
-//! pause of the narrator after each unit but the last.
-//!
-//! ```text
-//! RYN_TTS_PACKS=.tools/tts/packs cargo run --release -p ryn-tts --example narrate -- TEXT_FILE OUT_DIR
-//! cargo run -p ryn-tts --example narrate -- files
-//! ```
-//!
-//! The voice is `RYN_TTS_VOICE`, else the first voice of English in the catalog (Natural
-//! first). `files` prints the files of the pack of that voice, one line each: the name, the
-//! URL, the size, and the SHA-256, separated by tabs.
-//!
-//! `OUT_DIR` gets:
-//!
-//! - `narration.opus`: the Ogg Opus file of the crate, with the AI mark ([`audio::encode`]);
-//! - `narration.wav`: the same samples as 16-bit PCM, for another encoder;
-//! - `timing.json`: each unit with its text and its start and end in seconds.
-
 use std::path::{Path, PathBuf};
 
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
@@ -107,7 +88,6 @@ fn run() -> Result<(), String> {
     Ok(())
 }
 
-/// `RYN_TTS_VOICE`, else the first voice of English: a Natural voice, if the catalog has one.
 fn voice() -> Result<&'static VoiceSpec, String> {
     match std::env::var("RYN_TTS_VOICE") {
         Ok(id) => catalog::voice(&id).ok_or_else(|| format!("{id}: no such voice")),
@@ -118,7 +98,6 @@ fn voice() -> Result<&'static VoiceSpec, String> {
     }
 }
 
-/// A chapter of one paragraph: the reader gives the narrator its sentences this way.
 fn chapter(paragraph: &str) -> RenderChapter {
     RenderChapter {
         blocks: vec![RenderBlock::Text(TextBlock {
@@ -134,7 +113,6 @@ fn chapter(paragraph: &str) -> RenderChapter {
     }
 }
 
-/// A WAV file of mono 16-bit samples at [`audio::RATE`].
 fn wav(pcm: &[f32]) -> Vec<u8> {
     let data = (pcm.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data as usize);

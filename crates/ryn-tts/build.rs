@@ -1,8 +1,6 @@
-//! Links the compiler runtime of clang on macOS: without it, the static ONNX Runtime does not
-//! link with LTO. The CoreML part of the static ONNX Runtime calls `__isPlatformVersionAtLeast`.
-//! The standard library of Rust defines it, but LTO removes that copy, because no Rust code
-//! calls it, and rustc links with `-nodefaultlibs`. The archive gives the symbol only where
-//! nothing else does.
+//! The CoreML part of the static ONNX Runtime calls `__isPlatformVersionAtLeast`. LTO removes the
+//! copy in the Rust standard library, and rustc links with `-nodefaultlibs`, so macOS needs the
+//! compiler runtime of clang.
 
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {

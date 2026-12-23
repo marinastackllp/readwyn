@@ -1,12 +1,3 @@
-//! Where the audio of a sentence is kept: the audio cache of this computer, with a size
-//! limit, and the folder of an audiobook, without one.
-//!
-//! A file is the Ogg Opus file of one sentence ([`crate::audio::encode`]), named by its
-//! key ([`crate::text::audio_key`]): `<first two hex digits>/<key>.opus`.
-//!
-//! The cache keeps the files that were used last: when it passes its limit, it deletes
-//! the files that were read or written longest ago until it is at 90 % of the limit.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,10 +5,8 @@ use std::time::SystemTime;
 
 use parking_lot::Mutex;
 
-/// The size limit of the audio cache: about 35 hours of speech.
 pub const CACHE_LIMIT: u64 = 500 * 1024 * 1024;
 
-/// A place that holds the audio of sentences by key.
 pub trait Store: Send + Sync {
     fn get(&self, key: &str) -> Option<Vec<u8>>;
 }
@@ -27,13 +16,10 @@ fn file_of(dir: &Path, key: &str) -> PathBuf {
     dir.join(fan).join(format!("{key}.opus"))
 }
 
-/// Writes `bytes` to `path` in one step (`ryn_api::fs_temp::replace`), so a reader never
-/// sees half a file. The folder must exist.
 fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     ryn_api::fs_temp::replace(path, bytes)
 }
 
-/// Every `.opus` file under `dir`, with its size and its time of last use.
 fn files(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     let mut out = Vec::new();
     let Ok(fans) = fs::read_dir(dir) else {
@@ -56,16 +42,13 @@ fn files(dir: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     out
 }
 
-/// The size of the `.opus` files under `dir`.
 pub fn folder_size(dir: &Path) -> u64 {
     files(dir).iter().map(|f| f.1).sum()
 }
 
-/// The audio cache.
 pub struct AudioCache {
     dir: PathBuf,
     limit: u64,
-    /// The size of the files, once it is known.
     size: Mutex<Option<u64>>,
 }
 
@@ -82,18 +65,14 @@ impl AudioCache {
         &self.dir
     }
 
-    /// The size of the files of the cache.
     pub fn size(&self) -> u64 {
         let mut size = self.size.lock();
         *size.get_or_insert_with(|| folder_size(&self.dir))
     }
 
-    /// Keeps `bytes` as the audio of `key`, then deletes the oldest files if the cache
-    /// passes its limit.
     pub fn put(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
         let path = file_of(&self.dir, key);
         let old = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        // The voice cache makes its folders: it is a cache.
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -113,7 +92,6 @@ impl AudioCache {
         Ok(())
     }
 
-    /// Deletes the files used longest ago until the cache is at 90 % of its limit.
     pub fn trim(&self) {
         let mut list = files(&self.dir);
         list.sort_by_key(|f| f.2);
@@ -130,7 +108,6 @@ impl AudioCache {
         *self.size.lock() = Some(total);
     }
 
-    /// Deletes every file of the cache.
     pub fn clear(&self) {
         for (path, _, _) in files(&self.dir) {
             let _ = fs::remove_file(path);
@@ -140,7 +117,6 @@ impl AudioCache {
 }
 
 impl Store for AudioCache {
-    /// The audio of `key`. A read counts as a use: the file stays longer.
     fn get(&self, key: &str) -> Option<Vec<u8>> {
         let path = file_of(&self.dir, key);
         let bytes = fs::read(&path).ok()?;
@@ -151,8 +127,6 @@ impl Store for AudioCache {
     }
 }
 
-/// The folder of an audiobook: every sentence of one book in one voice, without a size
-/// limit.
 pub struct Folder {
     dir: PathBuf,
 }
@@ -172,8 +146,7 @@ impl Folder {
 
     pub fn put(&self, key: &str, bytes: &[u8]) -> io::Result<()> {
         let path = file_of(&self.dir, key);
-        // The folder of the audiobook and its fan folder, never a folder above them that
-        // went away (`ryn_api::fs_temp::make_folders`).
+        // Makes only these two folders: if a folder above them is missing, it went away.
         if let Some(fan) = path.parent() {
             ryn_api::fs_temp::make_folders(fan, 2)?;
         }

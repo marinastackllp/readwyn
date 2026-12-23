@@ -1,7 +1,3 @@
-//! The sentences of a paragraph with a long run of text without a space, with a full stop
-//! every few characters ("a.b.c.…", a long dotted code), take linear time: the check of
-//! an abbreviation before a full stop runs only for a stop that a space follows.
-
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
 
 use super::*;
@@ -9,7 +5,6 @@ use super::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The characters of the paragraph: `a.` repeated, without a space.
 const CHARS: usize = 300_000;
 
 #[test]

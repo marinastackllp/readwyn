@@ -1,19 +1,3 @@
-//! Text to sounds.
-//!
-//! - English for Kokoro: `misaki-rs` without its `espeak` feature. A word that its
-//!   lexicons do not have goes to espeak-ng, else to the English rules of
-//!   `piper-plus-g2p` ([`WordFallback`]), and Readwyn maps that IPA to the symbols of
-//!   Kokoro ([`kokoro_symbols`]). Without that fallback, misaki writes "❓" for the word.
-//! - The Piper voices and the Kokoro voices of other languages: espeak-ng as a separate
-//!   program ([`crate::espeak`]), where it is found. These voices learned its IPA.
-//! - Without espeak-ng (a build of `ryn-tts` on a computer without espeak-ng, or the raw
-//!   binary of `tools/readwyn-vm run`): `piper-plus-g2p` (MIT), for the languages that it
-//!   has: English, Spanish, French, Portuguese, and Swedish. It writes
-//!   some sounds as characters of the Private Use Area; [`ipa`] gives them back as IPA.
-//!
-//! Before the phonemizer, [`normalize`] writes what the phonemizers do not read: a time
-//! ("7:30") and a run of dashes or dots.
-
 use ryn_text::text;
 use std::path::{Path, PathBuf};
 
@@ -24,16 +8,10 @@ use piper_plus_g2p::Phonemizer as PlusPhonemizer;
 use crate::TtsError;
 use crate::espeak::Espeak;
 
-/// A phonemizer of one language.
 pub enum Phonemizer {
-    /// Kokoro English: Kokoro's own symbols.
     Misaki(Box<G2P>),
-    /// IPA in the style of espeak-ng, and the tag of its language ("es-ES").
     Plus(Box<dyn PlusPhonemizer>, String),
-    /// The IPA of espeak-ng itself.
     Espeak(Espeak),
-    /// The letters of the text in lower case, for a Piper model of `phoneme_type`
-    /// "text".
     Text,
 }
 
@@ -55,9 +33,6 @@ fn region(tag: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// The folder of the pronunciation data: `pronunciation/` of the folder of the pack. Without a
-/// pack (the tests and the tools), the knob `RYN_TTS_PRONUNCIATION`
-/// ([`ryn_knobs::TTS_PRONUNCIATION`]), else the copy for readwyn.com in the checkout.
 pub fn pronunciation_folder(pack: Option<&Path>) -> PathBuf {
     match pack {
         Some(pack) => pack.join("pronunciation"),
@@ -71,8 +46,6 @@ pub fn pronunciation_folder(pack: Option<&Path>) -> PathBuf {
     }
 }
 
-/// The IPA phonemizer of `piper-plus-g2p` for `tag`, if it has the language. English reads
-/// `cmudict_data.json` of `pronunciation` ([`pronunciation_folder`]).
 pub fn plus(tag: &str, pronunciation: &Path) -> Result<Box<dyn PlusPhonemizer>, TtsError> {
     use piper_plus_g2p::{english, french, portuguese, spanish, swedish};
     Ok(match crate::catalog::primary(tag).as_str() {
@@ -95,14 +68,10 @@ pub fn plus(tag: &str, pronunciation: &Path) -> Result<Box<dyn PlusPhonemizer>, 
     })
 }
 
-/// The phonemizer of Kokoro for `tag`, with the data of espeak-ng that the program knows.
 pub fn for_kokoro(tag: &str) -> Result<Phonemizer, TtsError> {
     for_kokoro_in(tag, None)
 }
 
-/// The phonemizer of Kokoro for `tag`. `pack` is the folder of the pack: espeak-ng reads
-/// its `espeak-ng-data` ([`Espeak::new`]), and misaki its `pronunciation`
-/// ([`pronunciation_folder`]).
 pub fn for_kokoro_in(tag: &str, pack: Option<&Path>) -> Result<Phonemizer, TtsError> {
     if crate::catalog::primary(tag) == "en" {
         let british = region(tag) == "GB";
@@ -130,15 +99,10 @@ pub fn for_kokoro_in(tag: &str, pack: Option<&Path>) -> Result<Phonemizer, TtsEr
     ))
 }
 
-/// The phonemizer of Piper for `tag`: espeak-ng with `espeak_voice`, the voice that the
-/// model file names (`espeak.voice` of `model.onnx.json`), else `piper-plus-g2p`.
 pub fn for_piper(tag: &str, espeak_voice: Option<&str>) -> Result<Phonemizer, TtsError> {
     for_piper_model(tag, espeak_voice, None, None)
 }
 
-/// The phonemizer of a Piper model of `phoneme_type` (of `model.onnx.json`): the letters
-/// for "text", else [`for_piper`]. `pack` is the folder of the pack, with the data of
-/// espeak-ng.
 pub fn for_piper_model(
     tag: &str,
     espeak_voice: Option<&str>,
@@ -163,8 +127,6 @@ pub fn for_piper_model(
 }
 
 impl Phonemizer {
-    /// The phonemes of `text` as one string: Kokoro symbols for [`Phonemizer::Misaki`],
-    /// IPA for the others. espeak-ng reads the numbers itself.
     pub fn phonemes(&self, text: &str) -> Result<String, TtsError> {
         let text = self.input(text);
         match self {
@@ -181,10 +143,7 @@ impl Phonemizer {
         }
     }
 
-    /// The text that the phonemizer reads for `text` ([`normalize`]). The rules of
-    /// `piper-plus-g2p` read no digits: they get the numbers as words
-    /// ([`crate::numbers`]). misaki gets the straight apostrophe in a word
-    /// ([`straight_apostrophes`]).
+    /// `piper-plus-g2p` reads no digits. espeak-ng reads the numbers itself.
     pub fn input(&self, text: &str) -> String {
         let text = normalize(text);
         match self {
@@ -195,11 +154,7 @@ impl Phonemizer {
     }
 }
 
-/// The IPA of tokens of `piper-plus-g2p`: a character of the Private Use Area becomes
-/// the sound that it stands for ("tʃ"). Two tokens have a name and not IPA: the trill
-/// "rr" is `r`, as espeak-ng writes it, and "y_vowel" is `y`. A precomposed nasal vowel
-/// ("ã") becomes its vowel and the combining tilde, because the symbols of Piper and
-/// Kokoro have the tilde apart.
+/// "ã" becomes "a" and the combining tilde: the symbols of Piper and Kokoro have the tilde apart.
 pub fn ipa(tokens: &[String]) -> String {
     let mut out = String::new();
     for token in tokens {
@@ -221,7 +176,6 @@ pub fn ipa(tokens: &[String]) -> String {
     out
 }
 
-/// The vowel of a precomposed vowel with a tilde.
 fn nasal(c: char) -> Option<char> {
     Some(match c {
         'ã' => 'a',
@@ -234,17 +188,9 @@ fn nasal(c: char) -> Option<char> {
     })
 }
 
-/// The text of a book as every voice reads it, before the phonemizer or the model
-/// (`docs/information/listening.md`, "Repair a word that a voice misreads"), in the
-/// language of `tag`: a Roman numeral that stands for a number as the number
-/// ([`crate::numbers::roman_numerals`]), a year as the words of a year
-/// ([`crate::numbers::years`]), a run of words in capitals as words ([`capitals`]), "&" and
-/// "N°" as the words of the language, and the rules of one language ([`english`],
-/// [`spanish`], [`dutch`]).
 pub fn book_text(text: &str, tag: &str) -> String {
     let lang = crate::catalog::primary(tag);
-    // The words of one language first: "D. Alonso" is "don Alonso" before "D" can be a
-    // numeral.
+    // The words of one language first: "D. Alonso" is "don Alonso" before "D" can be a numeral.
     let text = match lang.as_str() {
         "en" => english(text),
         "es" => spanish(text),
@@ -271,9 +217,8 @@ pub fn book_text(text: &str, tag: &str) -> String {
     signs(&capitals(&text), &lang)
 }
 
-/// The marks of bold of a plain text, "=" at the start and at the end of words
-/// ("=Российская Федерация="): espeak-ng reads them as "equals". "=" between two spaces
-/// or inside a word ("2 = 2", "a=b") stays.
+/// Removes the bold marks of a plain text ("=Российская Федерация="): espeak-ng reads them as
+/// "equals". "2 = 2" and "a=b" stay.
 fn bold_marks(text: &str) -> String {
     if !text.contains('=') {
         return text.to_owned();
@@ -287,7 +232,6 @@ fn bold_marks(text: &str) -> String {
         .filter(|&(i, &c)| {
             let before = i.checked_sub(1).and_then(|b| chars.get(b));
             let after = chars.get(i + 1);
-            // A closing mark can follow the stop of its text ("скота.= Как").
             let end = |c: Option<&char>| {
                 c.is_some_and(|c| word(Some(c)) || matches!(c, '.' | '!' | '?' | '…' | '»' | ')'))
             };
@@ -298,24 +242,15 @@ fn bold_marks(text: &str) -> String {
         .collect()
 }
 
-/// The IPA of espeak-ng for a Russian `clause`, with two faults of espeak-ng 1.52
-/// mended:
-///
-/// - The soft "н" and "л" that it drops: "ступенька" is "stupʲˈenʲka" and not
-///   "stupʲˈenka", "день" is "dʲˈenʲ", "только" is "tˈoɭʲkʌ". espeak-ng marks the softness
-///   with a phoneme of its own (`;`) and drops that phoneme before a consonant and at the
-///   end of a word, and Russian has no soft "н" and "л" of their own.
-/// - A hard "л" before a consonant is "l" and not "ɭ": "холмов" is "xʌlmˈov". Because of
-///   the soft "л" that espeak-ng drops, the Piper voices learned "ɭ" before a consonant
-///   for both "л" and "ль", and "холмов" is heard as "хормов", "полке" as "польке".
-///
-/// A hard "л" before a vowel and at the end of a word stays "ɭ": with "l" at the end of a
-/// word, `standard-dmitri` adds a vowel ("прошептал" heard as "прошептала").
-///
-/// A word of the clause goes with a word of `ipa` in order, from the start up to the
-/// first word that espeak-ng reads as more words (digits, Latin letters, capitals:
-/// "1984", "США"), and from the end back to the last one. The k-th "н" of a word is the
-/// k-th "n" of its IPA, and "л" is "ɭ"; a word whose counts differ stays as it is.
+/// Mends two faults of espeak-ng 1.52:
+/// - It drops the soft "н" and "л": "день" is "dʲˈen" and not "dʲˈenʲ". It marks the softness with
+///   the phoneme `;` and drops it before a consonant and at the end of a word.
+/// - Because of that, the Piper voices learned "ɭ" before a consonant for both "л" and "ль", and
+///   "холмов" is heard as "хормов". So a hard "л" before a consonant is "l".
+/// A hard "л" at the end of a word stays "ɭ": with "l", `standard-dmitri` adds a vowel ("прошептал"
+/// heard as "прошептала").
+/// espeak-ng reads digits, Latin letters, and capitals as more words. So the words go in pairs only
+/// before the first of these and after the last.
 pub fn russian_ipa(clause: &str, ipa: &str) -> String {
     let words: Vec<Vec<char>> = clause
         .split_whitespace()
@@ -360,7 +295,6 @@ pub fn russian_ipa(clause: &str, ipa: &str) -> String {
     hard_l(&sounds.join(" "))
 }
 
-/// `ipa` with "l" for each "ɭ" before a consonant ([`russian_ipa`]).
 fn hard_l(ipa: &str) -> String {
     let chars: Vec<char> = ipa.chars().collect();
     let vowel = |c: char| "aɑeɛiɪoɔuʊyɨʌəɐɵʉæ".contains(c);
@@ -376,8 +310,6 @@ fn hard_l(ipa: &str) -> String {
         .collect()
 }
 
-/// The IPA `sound` of the Russian `word` (in lower case) with "ʲ" after each "n" and "ɭ"
-/// whose letter has a "ь" before a consonant or at the end of the word.
 fn soft_word(word: &[char], sound: &str) -> String {
     let soft = |i: usize| {
         word.get(i + 1) == Some(&'ь')
@@ -392,7 +324,7 @@ fn soft_word(word: &[char], sound: &str) -> String {
         if letters.len() != symbols.len() {
             continue;
         }
-        // From the end, so that an inserted "ʲ" moves no place that is still to come.
+        // From the end: an inserted "ʲ" moves the places after it.
         for (&i, &at) in letters.iter().zip(&symbols).rev() {
             if soft(i) && out.get(at + 1) != Some(&'ʲ') {
                 out.insert(at + 1, 'ʲ');
@@ -402,18 +334,15 @@ fn soft_word(word: &[char], sound: &str) -> String {
     out.into_iter().collect()
 }
 
-/// Russian, after the rules of Roman numerals: a numeral of two letters or more that no
-/// rule read ("XVI-XVII", with the Cyrillic "Х" and "І" that some books have in it) is
-/// its number in digits; "руб." and "коп." after a number, also glued to it, are the
-/// word of the number ("1 рубль", "22 копейки", "5 рублей", "по 1 рублю"); "т.е." is "то есть" and "и др." is "и
-/// другие"; and the mark of a note of digits glued to a word in lower case
-/// ("географіи2") is not read. espeak-ng reads the numeral with English letters, "руб."
-/// and "коп." as syllables, and the mark with the word.
+/// The numerals of two letters or more that [`crate::numbers::roman_numerals`] left ("XVI-XVII",
+/// also with a Cyrillic "Х" or "І"): espeak-ng reads them with English letters.
+/// espeak-ng reads "руб." and "коп." as syllables. They take the form of a number directly before
+/// them ("1 рубль", "22 копейки", "по 1 рублю"), else the form after 5 ("рублей").
+/// espeak-ng reads the mark of a note with its word ("географіи2").
 fn russian_words(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
-    // The last number of the text before `i`, and whether "по" is before it.
     let mut last_number: Option<u64> = None;
     let mut after_po = false;
     let starts_word = |i: usize| i == 0 || !chars[i - 1].is_alphanumeric();
@@ -441,7 +370,6 @@ fn russian_words(text: &str) -> String {
                     .nth(2)
                     .is_none_or(|c| !c.is_alphanumeric());
             out.push_str(&digits);
-            // "руб." and "коп." glued to the number ("по 37руб.") get a space.
             if rest(i, "руб.") || rest(i, "коп.") {
                 out.push(' ');
             }
@@ -458,8 +386,7 @@ fn russian_words(text: &str) -> String {
             i += 1;
         }
         let word: String = chars[start..i].iter().collect();
-        // Not UI text: Russian words that the voice speaks for abbreviations, and the
-        // dative after "по" and a number that ends in 1 ("по 1 рублю").
+        // Not UI text: Russian words that the voice speaks for abbreviations.
         let money = match word.as_str() {
             "руб" => Some((["рубль", "рубля", "рублей"], "рублю")),
             "коп" => Some((["копейка", "копейки", "копеек"], "копейке")),
@@ -474,8 +401,6 @@ fn russian_words(text: &str) -> String {
             } else {
                 forms[form]
             });
-            // The stop goes inside a sentence and before another mark ("коп., а"), and
-            // stays at its end.
             if (chars.get(i + 1) == Some(&' ')
                 && chars.get(i + 2).is_some_and(|c| !c.is_uppercase()))
                 || chars
@@ -514,8 +439,6 @@ fn russian_words(text: &str) -> String {
             continue;
         }
         out.push_str(&word);
-        // A note mark: one or two digits glued to a word in lower case, before a space, a
-        // mark, or the end.
         if word.chars().last().is_some_and(char::is_lowercase) {
             let mut end = i;
             while chars.get(end).is_some_and(char::is_ascii_digit) {
@@ -529,8 +452,6 @@ fn russian_words(text: &str) -> String {
     out
 }
 
-/// The form of a Russian noun after the number `n`: 0 after 1 ("1 рубль"), 1 after 2 to
-/// 4 ("3 рубля"), 2 after the others ("5 рублей", "12 рублей"), by the last digits.
 fn russian_form(n: u64) -> usize {
     match (n % 10, n % 100) {
         (_, 11..=14) => 2,
@@ -540,7 +461,6 @@ fn russian_form(n: u64) -> usize {
     }
 }
 
-/// The word of "&" in a language. `None` keeps the sign.
 fn and_word(lang: &str) -> Option<&'static str> {
     // Not UI text: the word that the voice speaks for "&" in the language of the book.
     Some(match lang {
@@ -559,7 +479,6 @@ fn and_word(lang: &str) -> Option<&'static str> {
     })
 }
 
-/// The word of "N°" (and "Nº") before a number in a language.
 fn number_word(lang: &str) -> Option<&'static str> {
     // Not UI text: the word that the voice speaks for "N°" in the language of the book.
     Some(match lang {
@@ -578,10 +497,8 @@ fn number_word(lang: &str) -> Option<&'static str> {
     })
 }
 
-/// Chinese: a wide digit or Latin letter ("９月２２日", "Ｎ市") as its narrow form: the
-/// voice skips the wide digits and misreads the wide letters. A kana and the mark "々"
-/// go: Chinese has no kana, and some books mark their notes with them ("ヾN指南京" in
-/// 吶喊); espeak-ng reads "々" as its number, "3005".
+/// The voice skips wide digits and misreads wide letters ("９月", "Ｎ市"). Some books mark their notes
+/// with a kana or "々" ("ヾN指南京"), and espeak-ng reads "々" as "3005".
 fn chinese(text: &str) -> String {
     text.chars()
         .filter(|&c| !matches!(c as u32, 0x3005 | 0x3041..=0x30FF))
@@ -594,9 +511,8 @@ fn chinese(text: &str) -> String {
         .collect()
 }
 
-/// Czech: the abbreviations of the notes of a translator, "Pozn. př." (poznámka
-/// překladatele) and "Přel." (překladatel), and "stol." (století), as words: espeak-ng
-/// reads "př." as "pš".
+/// Writes the abbreviations of the notes of a translator, and "stol.", as words: espeak-ng reads
+/// "př." as "pš".
 fn czech(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
@@ -638,10 +554,7 @@ fn czech(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// "&" between two words as the word of the language ("R. Bemporad & Figlio"), "&c." in
-/// English as "et cetera", and "N°" or "Nº" before a number as the word of the language
-/// ("N° 37"). espeak-ng reads "&" in English, and "N°" as a degree. A run of asterisks
-/// that stands alone goes.
+/// espeak-ng reads "&" in English, "N°" as a degree, and each "*" as "asterisk".
 fn signs(text: &str, lang: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len() + 8);
@@ -668,8 +581,6 @@ fn signs(text: &str, lang: &str) -> String {
             i += 1;
             continue;
         }
-        // A run of asterisks that stands alone ("***", "* * *", the note mark "*)"):
-        // espeak-ng reads each as "asterisk". One between two words or numbers stays.
         if c == '*' {
             let mut j = i + 1;
             loop {
@@ -684,7 +595,6 @@ fn signs(text: &str, lang: &str) -> String {
             let word_before = i > 0 && chars[i - 1].is_alphanumeric();
             let word_after = chars.get(j).is_some_and(|c| c.is_alphanumeric());
             if !(word_before && word_after) {
-                // The note mark "*)" alone or glued to its word ("volosti*),").
                 if chars.get(j) == Some(&')')
                     && (i == 0 || chars[i - 1].is_whitespace() || word_before)
                 {
@@ -699,7 +609,6 @@ fn signs(text: &str, lang: &str) -> String {
             && matches!(chars.get(i + 1), Some('°' | 'º'))
             && let Some(word) = number_word(lang)
         {
-            // "N°. 37": the stop of the abbreviation goes too.
             let mut j = i + 2 + usize::from(chars.get(i + 2) == Some(&'.'));
             while chars.get(j) == Some(&' ') {
                 j += 1;
@@ -717,7 +626,6 @@ fn signs(text: &str, lang: &str) -> String {
     out
 }
 
-/// The words of `text`: the character range of each run of letters.
 fn word_ranges(chars: &[char]) -> Vec<std::ops::Range<usize>> {
     let mut words = Vec::new();
     let mut i = 0;
@@ -735,9 +643,8 @@ fn word_ranges(chars: &[char]) -> Vec<std::ops::Range<usize>> {
     words
 }
 
-/// `text` with the word `words[k]` replaced by `with`, for each `(k, with)` of
-/// `changes` (in order). A change can take the characters after its word: `(k, with,
-/// extra)` replaces `extra` more characters.
+/// `changes` is in the order of the text. Each one is the index of a word, its new text, and the
+/// number of characters after the word that go too.
 fn replace(
     chars: &[char],
     words: &[std::ops::Range<usize>],
@@ -754,9 +661,8 @@ fn replace(
     out
 }
 
-/// English: "St." before a name is "Saint" ("at St. James's"); after a name it is the
-/// street ("Baker St."), as misaki reads it. The ligatures "œ" and "æ" are two letters
-/// ("Phœnicians", "Cæsar"): misaki drops them.
+/// "St." is "Saint" before a name ("St. James") and the street after one ("Baker St."). misaki
+/// drops the ligatures "œ" and "æ".
 fn english(text: &str) -> String {
     // Not UI text: the letters of a ligature of English, which the voice reads.
     const LIGATURES: [(char, &str); 4] = [('œ', "oe"), ('Œ', "Oe"), ('æ', "ae"), ('Æ', "Ae")];
@@ -781,9 +687,7 @@ fn english(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// French: "M." and "MM." before a word are "monsieur" and "messieurs", and "Mme" and
-/// "Mlle" are "madame" and "mademoiselle": espeak-ng reads "MM." as millimetres and "M."
-/// in capitals as the letter.
+/// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
 fn french(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
@@ -811,10 +715,8 @@ fn french(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// Portuguese: the abbreviations before a name ("S. Vicente", "D. Maria", "snr. Zola",
-/// "snr.a"), the old forms of a verb with a pronoun ("tiral-os", "fazel-o"), and the old
-/// spelling of the pronouns ("elle", "aquella"), as the words: espeak-ng reads the
-/// abbreviations as letters, "tiral-os" as "tiraw os", and "elle" as "ellie".
+/// espeak-ng reads the abbreviations before a name ("S. Vicente", "D. Maria") as letters, the old
+/// "tiral-os" as "tiraw os", and the old "elle" as "ellie".
 fn portuguese(text: &str) -> String {
     // Not UI text: the old spellings of Portuguese pronouns and their spelling of today.
     const PRONOUNS: &[(&str, &str)] = &[
@@ -868,8 +770,7 @@ fn portuguese(text: &str) -> String {
         let lower = letters.to_lowercase();
         // Not UI text: the words that the voice speaks for the abbreviations.
         let abbreviation = match (letters.as_str(), lower.as_str()) {
-            // After a feminine article ("a S. Joanneira", "da S. Joanneira"), "S." is
-            // "Senhora": "São" takes no feminine article.
+            // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira".
             ("S", _) if after(word.end, ". ") && name_at(word.end + 2) && feminine(k) => {
                 Some(("Senhora", 1))
             }
@@ -885,7 +786,6 @@ fn portuguese(text: &str) -> String {
                 Some(("senhora", 2))
             }
             (_, "sra" | "snra") if after(word.end, ". ") => Some(("senhora", 1)),
-            // The stop stays at the end of the text.
             (_, "sr" | "snr") if after(word.end, ". ") => Some(("senhor", 1)),
             (_, "sr" | "snr") if after(word.end, ".") => Some(("senhor", 0)),
             _ => None,
@@ -902,8 +802,6 @@ fn portuguese(text: &str) -> String {
             changed.push((k, new, 0));
             continue;
         }
-        // A verb in "-al", "-el", "-il", or "-ol" before "-o", "-a", "-os", or "-as": the
-        // old spelling of "-á-lo", "-ê-lo", "-i-lo", and "-ô-lo".
         let n = letters.chars().count();
         if n >= 3
             && letters.ends_with('l')
@@ -936,14 +834,11 @@ fn portuguese(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// German: the spelling before 1996 of "ss" as "ß" after a short vowel, at the end of a
-/// word or before a consonant ("daß", "gewiß", "mußte", "Schluß"), as "ss": the German
-/// voices read "daß" as "da es" and "gewiß" as "gewesen". "ß" after a long vowel or a
-/// diphthong stays ("groß", "Fuß", "saß", "weiß"), and so does "ß" before a vowel
-/// ("Muße", "müßig").
+/// The spelling before 1996 has "ß" for "ss" after a short vowel: the voices read "daß" as "da es"
+/// and "gewiß" as "gewesen". "ß" after a long vowel or a diphthong ("groß", "weiß") and before a
+/// vowel ("Muße") stays.
 fn german(text: &str) -> String {
-    // Not UI text: the syllables before "ß" with a short vowel in the old spelling of
-    // German words (the consonants before the vowel, and the vowel).
+    // Not UI text: the syllables with a short vowel before "ß", in old German words.
     const SHORT: &[&str] = &[
         "da", "la", "lä", "fa", "pa", "ba", "bla", "na", "nä", "ha", "hä", "e", "me", "pre", "ze",
         "i", "bi", "ri", "wi", "mi", "gi", "ni", "schi", "go", "no", "ro", "schlo", "spro", "mu",
@@ -966,8 +861,6 @@ fn german(text: &str) -> String {
             continue;
         }
         let next_is_vowel = chars.get(i + 1).is_some_and(|n| VOWELS.contains(*n));
-        // The vowel before "ß": one vowel letter, after a consonant or the start of the
-        // word.
         let vowel = i.checked_sub(1).filter(|&v| VOWELS.contains(chars[v]));
         let single = vowel.is_some_and(|v| v == 0 || !VOWELS.contains(chars[v - 1]));
         let short = single && !next_is_vowel && {
@@ -980,8 +873,8 @@ fn german(text: &str) -> String {
                 start -= 1;
             }
             let syllable: String = chars[start..=v].iter().collect::<String>().to_lowercase();
-            // A prefix that ends in a consonant ("ver-", "an-") joins the consonants of
-            // the syllable: "verläßt" has the syllable "lä", not "rlä".
+            // A prefix joins its consonant to the syllable: "verläßt" has the syllable "lä", not
+            // "rlä".
             let mut word = start;
             while word > 0 && chars[word - 1].is_alphabetic() {
                 word -= 1;
@@ -1000,14 +893,9 @@ fn german(text: &str) -> String {
     out
 }
 
-/// Russian: the spelling before 1918 as the spelling of today. "ѣ" is "е", "і" and "ѵ"
-/// are "и", "ѳ" is "ф", the hard sign at the end of a word goes ("бытъ" as "быт"), and
-/// the ending "-аго" of a word of six letters or more is "-ого", or "-его" after "ж",
-/// "ш", "щ", and "ч" ("занимающаго" as "занимающего", "Бѣлаго" as "Белого"), except in a
-/// name of today ("Чикаго"). espeak-ng reads "ѣ" as a number and the hard sign
-/// as its name ("твердый знак"). A word of Latin letters with Cyrillic letters that look
-/// the same ("іn fоlіо" with the Cyrillic "і" and "о") is Latin ([`latin_letters`]):
-/// else the old spelling reads its "і" as "и".
+/// The spelling before 1918 as the spelling of today: espeak-ng reads "ѣ" as a number and the hard
+/// sign as its name.
+/// [`latin_letters`] comes first: else the "і" of a Latin word ("іn fоlіо") becomes "и".
 fn russian(text: &str) -> String {
     let text = latin_letters(text);
     // Not UI text: the letters of the old Russian spelling and their letters of today.
@@ -1035,7 +923,7 @@ fn russian(text: &str) -> String {
     let mut changed: Vec<(usize, String)> = Vec::new();
     for (k, word) in words.iter().enumerate() {
         let mut letters: Vec<char> = chars[word.clone()].to_vec();
-        // A lone "ъ" is what a drop cap of "Въ" leaves without its letter.
+        // A lone "ъ" at the start is the rest of "Въ" whose "В" is a drop cap.
         if (letters.len() >= 2 || k == 0) && matches!(letters.last(), Some('ъ' | 'Ъ')) {
             letters.pop();
         }
@@ -1057,7 +945,6 @@ fn russian(text: &str) -> String {
     let changes: Vec<(usize, &str, usize)> = changed
         .iter()
         .map(|(k, new)| {
-            // A word that goes takes its space with it.
             let space =
                 new.is_empty() && chars.get(words[*k].end).is_some_and(|c| c.is_whitespace());
             (*k, new.as_str(), usize::from(space))
@@ -1066,10 +953,8 @@ fn russian(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// `text` with each word that mixes Latin and Cyrillic letters in Latin letters only: a
-/// Cyrillic letter that looks like a Latin letter becomes that letter. Unlike the
-/// look-alikes of a font name (`ryn-formats`, `font::latin_lookalike`), "і" stays "i":
-/// the voice reads the letter, and the font check folds "i" and "l" into one.
+/// Not `font::latin_lookalike` of `ryn-formats`: that one folds "i" and "l" into one, and the voice
+/// reads the letter.
 fn latin_letters(text: &str) -> String {
     // Not UI text: the Cyrillic letters that look like Latin letters, and those letters.
     const LOOKS: [(char, char); 22] = [
@@ -1132,9 +1017,8 @@ fn latin_letters(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// Italian: "Pag." (the page of a table of contents) is "pagina": espeak-ng reads it as a
-/// word ("paghi"). The elided "ch'" before a vowel ("ch’è", "ch'io") is "che": espeak-ng
-/// reads "ch" alone as the letters "ci acca".
+/// espeak-ng reads "Pag." as the word "paghi", and the elided "ch'" ("ch'io") as the letters "ci
+/// acca".
 fn italian(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
@@ -1155,9 +1039,8 @@ fn italian(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// Dutch: the old spelling of "ij" as "y" in the frequent words ("hy", "zyn", "tyd")
-/// and in the ending "-lyk" ("natuurlyk"): espeak-ng reads that "y" as "i". A word in
-/// another language with "y" ("baby", "Betsy") stays.
+/// espeak-ng reads the "y" of the old spelling ("zyn", "natuurlyk") as "i". A foreign word with "y"
+/// ("baby", "Betsy") stays.
 fn dutch(text: &str) -> String {
     // Not UI text: the old spellings of Dutch words in books, which the voice reads.
     const OLD: &[&str] = &[
@@ -1202,13 +1085,11 @@ fn dutch(text: &str) -> String {
                 .any(|end| lower.len() > end.len() + 2 && lower.ends_with(end))
             || STEMS.iter().any(|stem| lower.contains(stem));
         if old {
-            // A word in capitals ("HANDELMAATSCHAPPY") has "IJ" for each "Y".
             let capitals = letters.chars().all(char::is_uppercase);
             let mut new = String::new();
             for (i, c) in letters.chars().enumerate() {
                 match c {
                     'y' => new.push_str("ij"),
-                    // "Hy" at the start of a sentence.
                     'Y' if i == 0 || capitals => new.push_str("IJ"),
                     other => new.push(other),
                 }
@@ -1224,14 +1105,9 @@ fn dutch(text: &str) -> String {
     dutch_ordinals(&dutch_sch(&text))
 }
 
-/// Dutch: the old spelling "sch" for "s" after a letter, at the end of a word, before
-/// "e", "en", "er", or "es" at the end of a word, or before a consonant ("mensch",
-/// "tusschen", "wenschte", "Fransche", "Duitschland"), as "s": espeak-ng reads it as
-/// "sx". "sch" at the start of a syllable ("schreef", "bescherming", "landschap") and the
-/// ending "-isch" of today ("Belgische") stay, but not after "e" ("eischen" as "eisen"). A
-/// word in capitals has the same rule ("NEDERLANDSCHE"). A lone French "à" ("5 à 6") is "a": espeak-ng
-/// reads it as "a grave". The old circumflex of a contraction after a vowel ("weêr",
-/// "broêr", "moê", "zoû") goes: espeak-ng reads "weêr" as two syllables.
+/// The old spelling "sch" for "s" ("mensch", "tusschen", "Fransche"): espeak-ng reads it as "sx".
+/// "sch" at the start of a syllable ("schreef") and the ending "-isch" of today ("Belgische") stay.
+/// espeak-ng reads a lone French "à" ("5 à 6") as "a grave", and the old "weêr" as two syllables.
 fn dutch_sch(text: &str) -> String {
     const VOWELS: &str = "aeiouyAEIOUY";
     let chars: Vec<char> = text.chars().collect();
@@ -1245,7 +1121,6 @@ fn dutch_sch(text: &str) -> String {
             i += 1;
             continue;
         }
-        // The "u" of "qu" is no vowel: "enquête" stays.
         if matches!(c, 'ê' | 'û' | 'â' | 'î' | 'ô')
             && i > 0
             && "aeiouAEIOU".contains(chars[i - 1])
@@ -1278,8 +1153,7 @@ fn dutch_sch(text: &str) -> String {
                 .take_while(|c| c.is_alphabetic())
                 .collect::<String>()
                 .to_lowercase();
-            // "ssch" is old in any place, also in a compound ("Intusschentijd"), but for a
-            // "sch" that starts a syllable of today ("mis-schien", "bis-schop").
+            // "ssch" is old in any place, but not in "mis-schien" and "bis-schop".
             let old = (matches!(chars[i - 1], 's' | 'S')
                 && !rest.starts_with("ien")
                 && !rest.starts_with("op"))
@@ -1301,9 +1175,6 @@ fn dutch_sch(text: &str) -> String {
     out
 }
 
-/// True if the "i" at `i` is the vowel of an old stem with "isch" ("frisch", "visch",
-/// "wisch", "disch"), alone or after a prefix ("gevischt", "uitgewischt"), and not the
-/// ending "-isch" of today ("Belgische", "logisch").
 fn old_isch(chars: &[char], i: usize) -> bool {
     const VOWELS: &str = "aeiouyAEIOUY";
     let mut start = i;
@@ -1324,8 +1195,7 @@ fn old_isch(chars: &[char], i: usize) -> bool {
         )
 }
 
-/// Dutch: an ordinal in digits with its old ending ("den 1sten", "de 3de") as the word of
-/// the ordinal ("eerste", "derde"): espeak-ng reads "3e" as "derde" and the letter "e".
+/// The ordinals "1sten" and "3de" as words: espeak-ng reads "3e" as "derde" and the letter "e".
 fn dutch_ordinals(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -1343,7 +1213,6 @@ fn dutch_ordinals(text: &str) -> String {
             }
             let suffix: String = chars[i..end].iter().collect();
             if matches!(suffix.as_str(), "ste" | "sten" | "de" | "den") {
-                // espeak-ng reads "3e" as "derde" and the letter "e": the ordinal is a word.
                 match digits.parse().ok().and_then(crate::numbers::nl_ordinal) {
                     Some(word) => out.push_str(&word),
                     None => {
@@ -1363,8 +1232,6 @@ fn dutch_ordinals(text: &str) -> String {
     out
 }
 
-/// True if `name`, after "D." in Spanish or Portuguese, is the name of a woman: it ends
-/// in "a" ("Francisca"), or it is one of the names of women that do not.
 fn female_name(name: &str) -> bool {
     // Not UI text: names of women of Spanish and Portuguese that do not end in "a".
     const FEMALE: &[&str] = &[
@@ -1393,11 +1260,8 @@ fn female_name(name: &str) -> bool {
     name.ends_with('a') || FEMALE.contains(&name)
 }
 
-/// Spanish: the old spelling of the words "a", "e", "o", and "u" with an accent ("volví
-/// á España") as the word: espeak-ng reads "á" alone as the name of the letter. "D."
-/// before a name is "don" ("D. Alonso"), or "doña" before the name of a woman ("D.
-/// Francisca", [`female_name`]), and "D.ª" or "Dª" is "doña". "vol." is "volumen", or
-/// "volúmenes" after a number above one: espeak-ng reads it as "bol".
+/// The old "á" alone ("volví á España") is "a": espeak-ng reads it as the name of the letter. It
+/// reads "vol." as "bol".
 fn spanish(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
@@ -1416,7 +1280,6 @@ fn spanish(text: &str) -> String {
             continue;
         }
         if letters == ['v', 'o', 'l'] && chars.get(word.end) == Some(&'.') {
-            // The number before it: "16 vol." is "16 volúmenes", "1 vol." is "1 volumen".
             let before: String = chars[..word.start]
                 .iter()
                 .rev()
@@ -1424,7 +1287,6 @@ fn spanish(text: &str) -> String {
                 .take_while(|c| c.is_ascii_digit())
                 .collect();
             let one = before.is_empty() || before == "1";
-            // The stop stays at the end of the text.
             let extra = usize::from(word.end + 1 < chars.len());
             // Not UI text: the words that the voice speaks for an abbreviation of Spanish.
             changes.push((k, if one { "volumen" } else { "volúmenes" }, extra));
@@ -1456,15 +1318,12 @@ fn spanish(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
-/// A run of words in capitals ("MR. BENNET was", "BLUFF KING HAL", "DIE VERWANDLUNG"),
-/// and a word alone in capitals of five letters or more ("GERECHTSDIENAAR."), in title
-/// case. misaki spells a word in capitals that its lexicons lack, as it spells "BBC";
-/// Pocket TTS and espeak-ng read some as letters. A shorter word alone in capitals and a
-/// word without a vowel stay: they are abbreviations ("BBC", "NASA").
+/// misaki spells a word in capitals that its lexicons lack, and Pocket TTS and espeak-ng read some
+/// as letters. A short word alone in capitals and a word without a vowel stay: they are
+/// abbreviations ("BBC", "NASA").
 fn capitals(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
-    // An apostrophe between letters is in the word: "CHILD’S" and "S'ENGAGE" are one
-    // word each, not "CHILD" and a word "S" of one letter that ends the run.
+    // "S'ENGAGE" is one word: else the "S" of one letter ends the run.
     let mut words = word_ranges(&chars);
     let mut k = 1;
     while k < words.len() {
@@ -1478,8 +1337,8 @@ fn capitals(text: &str) -> String {
     }
     let letters =
         |r: &std::ops::Range<usize>| chars[r.clone()].iter().filter(|c| c.is_alphabetic());
-    // A Roman numeral that stays keeps its capitals: "Viii" is no word. "DI", "MI", and
-    // "CI" are words of Italian and Spanish too.
+    // A Roman numeral keeps its capitals. "DI", "MI", and "CI" are words of Italian and Spanish
+    // too.
     let numeral = |r: &std::ops::Range<usize>| {
         let word = &chars[r.clone()];
         crate::numbers::roman(&word.iter().collect::<String>()).is_some()
@@ -1488,8 +1347,6 @@ fn capitals(text: &str) -> String {
     let upper = |r: &std::ops::Range<usize>| {
         letters(r).count() >= 2 && letters(r).all(|c| c.is_uppercase()) && !numeral(r)
     };
-    // Two words in capitals in one sentence: no end of a sentence between them, except
-    // the full stop of a title ("MRS. BENNET").
     let title = |r: &std::ops::Range<usize>| {
         let word: String = chars[r.clone()].iter().collect::<String>().to_lowercase();
         matches!(word.as_str(), "mr" | "mrs" | "ms" | "dr" | "st")
@@ -1520,8 +1377,6 @@ fn capitals(text: &str) -> String {
     out.into_iter().collect()
 }
 
-/// Text that the phonemizers read better: "7:30" as "7 30", and a run of dashes or
-/// dots as one pause.
 pub fn normalize(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
@@ -1538,7 +1393,6 @@ pub fn normalize(text: &str) -> String {
             while out.ends_with(' ') {
                 out.pop();
             }
-            // After a mark, the dash adds no second mark ("America,—a").
             if out.ends_with([',', ';', ':', '.', '!', '?']) {
                 out.push(' ');
             } else {
@@ -1558,9 +1412,8 @@ pub fn normalize(text: &str) -> String {
     out
 }
 
-/// The apostrophe of a word as "'": before a mark, misaki takes the "’" of "child’s." for a
-/// closing quote and reads "child", then the letter "S". A quote at the start or at the end
-/// of a word stays.
+/// Before a mark, misaki takes the "’" of "child’s." for a closing quote and reads "child", then
+/// the letter "S".
 fn straight_apostrophes(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let letter = |i: Option<usize>| {
@@ -1577,7 +1430,6 @@ fn straight_apostrophes(text: &str) -> String {
         .collect()
 }
 
-/// The symbols of Kokoro English for IPA of espeak style: "eɪ" is `A`, "tʃ" is `ʧ`.
 pub fn kokoro_symbols(ipa: &str, british: bool) -> String {
     let mut s = ipa.to_owned();
     let pairs: &[(&str, &str)] = &[
@@ -1605,9 +1457,8 @@ pub fn kokoro_symbols(ipa: &str, british: bool) -> String {
     s
 }
 
-/// The fallback of misaki for a word outside its lexicons, in Kokoro symbols: the IPA of
-/// espeak-ng, else the English rules of `piper-plus-g2p`. The rules spell a word that
-/// they cannot read letter by letter ("Netherfield" as "N E T H …"); espeak-ng reads it.
+/// espeak-ng comes first: the rules of `piper-plus-g2p` spell a word that they cannot read
+/// ("Netherfield" as "N E T H …").
 struct WordFallback {
     espeak: Option<Espeak>,
     rules: Box<dyn PlusPhonemizer>,

@@ -1,19 +1,4 @@
 //! Reads a book aloud with a neural voice that runs on this computer, with no network.
-//!
-//! `docs/information/listening.md` gives the rules. The parts:
-//!
-//! - [`catalog`]: the curated voices and their downloads.
-//! - [`text`]: the sentences of a chapter, with their places in the canonical text.
-//! - [`phonemes`]: text to sounds; [`espeak`]: espeak-ng as a separate program.
-//! - [`engine`]: Kokoro and Piper on ONNX Runtime; [`pocket`]: Pocket TTS.
-//! - [`audio`]: the Ogg Opus files, with the AI mark, and the resampler.
-//! - [`cache`]: the audio cache with its size limit, and the folder of an audiobook.
-//! - [`stretch`]: the speed of listening.
-//! - [`output`]: the sound output.
-//! - [`narrator`]: listening from a place in a book.
-//! - [`audiobook`]: Create audiobook, and the speed of a voice on this computer.
-//!
-//! The crate has no UI dependency.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -36,16 +21,11 @@ pub mod samples;
 pub mod stretch;
 pub mod text;
 
-/// An error of the engines. The text of `Phonemes`, `Engine`, and `Missing` is the text of
-/// a phonemizer, of ONNX Runtime, or of the file system: it is for developers, and only
-/// `Debug` shows it. `Display` gives the message for the user, which the player bar shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TtsError {
     Phonemes(String),
     Engine(String),
     Missing(String),
-    /// A finished message, for example the text of an error that a loader gives: it
-    /// shows as it is.
     Message(String),
 }
 

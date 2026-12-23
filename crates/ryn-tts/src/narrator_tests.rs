@@ -4,7 +4,6 @@ use std::time::Instant;
 use super::*;
 use crate::output::Manual;
 
-/// A book of chapters of short sentences.
 struct FakeBook(Vec<Vec<&'static str>>);
 
 impl Book for FakeBook {
@@ -26,9 +25,6 @@ impl Book for FakeBook {
     }
 }
 
-/// A voice that says each sentence as a constant level, and counts its calls and keeps
-/// their texts. With `per_char` 0 a sentence is 0.1 s, else `per_char` samples for each
-/// character. It fails to speak the texts of `fails`.
 struct FakeSynth {
     calls: Arc<AtomicUsize>,
     texts: Arc<Mutex<Vec<String>>>,
@@ -51,17 +47,12 @@ impl Synth for FakeSynth {
     }
 }
 
-/// The samples of one clip: the sentence and its pause.
 const CLIP: usize = (RATE / 10) as usize + (RATE as f32 * PAUSE_SENTENCE) as usize;
 
-/// The samples of the pause after a sentence.
 const PAUSE: usize = (RATE as f32 * PAUSE_SENTENCE) as usize;
 
-/// A sentence of 46 characters. "epsilon" is at index 23.
 const LONG: &str = "Alpha beta gamma delta epsilon zeta eta theta.";
 
-/// The samples of each character of the voice in the tests of a place in a sentence:
-/// [`LONG`] is 0.92 s.
 const PER_CHAR: usize = 480;
 
 struct Run {
@@ -97,11 +88,8 @@ struct Opts {
     per_char: usize,
     cache: Option<Arc<AudioCache>>,
     audiobook: Option<(Arc<dyn Store>, String)>,
-    /// False: the voice does not load.
     voice: bool,
-    /// The narration of the book: its clips play instead of the voice.
     narration: Option<Arc<dyn Narration>>,
-    /// The texts that the voice fails to speak.
     fails: Vec<&'static str>,
 }
 
@@ -179,7 +167,6 @@ fn start_with(opts: Opts) -> Run {
     }
 }
 
-/// Waits until the clip that plays has `len` samples.
 fn wait_len(run: &Run, len: usize) {
     let started = Instant::now();
     loop {
@@ -219,7 +206,6 @@ fn listening_starts_at_the_sentence_of_the_place() {
     let run = start(0, 6, None, None);
     let state = wait(&run, "playing", |s| s.status == Status::Playing);
     assert_eq!(text(&state), Some("Two."));
-    // The sentence and the one after it are in the output.
     wait(&run, "two clips", |_| run.output.queued().len() == 2);
 }
 
@@ -229,8 +215,6 @@ fn the_cursor_follows_the_output_across_an_empty_chapter_to_the_end() {
     wait(&run, "playing", |s| s.status == Status::Playing);
     let mut heard = Vec::new();
     for _ in 0..5 {
-        // The feeder moves the cursor at its next turn after the clip ends: the test waits
-        // for that move, not for a fixed time.
         let last = heard.last().cloned();
         let s = wait(&run, "the next sentence", |s| {
             !run.output.queued().is_empty() && text(s) != last.as_deref()
@@ -295,7 +279,6 @@ fn the_time_left_counts_the_rest_of_the_chapter() {
     let state = wait(&run, "every sentence ready", |s| {
         s.status == Status::Playing && run.output.queued().len() == 2
     });
-    // Three sentences of 0.1 s with their pauses, before the first played.
     let left = state.chapter_seconds_left.expect("time left");
     assert!(left <= 2, "{left}");
 }
@@ -306,8 +289,7 @@ fn the_cache_and_the_audiobook_spare_the_voice() {
     let cache = Arc::new(AudioCache::new(dir.path().join("cache"), 1 << 20));
     let first = start(0, 0, Some(cache.clone()), None);
     wait(&first, "ready", |_| first.output.queued().len() == 2);
-    // Every sentence of the book is ready ahead, and its file is in the cache: the voice
-    // speaks before the file is written.
+    // The voice speaks before the file is written.
     let cached = || {
         std::fs::read_dir(dir.path().join("cache"))
             .into_iter()
@@ -330,8 +312,6 @@ fn the_cache_and_the_audiobook_spare_the_voice() {
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(again.calls.load(Ordering::SeqCst), 0);
 
-    // An audiobook holds the audio of every sentence, made with an older audio stamp
-    // ("r0"): its manifest names it, and listening finds its files.
     let folder = crate::cache::Folder::new(dir.path().join("book"));
     let mark = Mark {
         voice: "natural-heart".to_owned(),
@@ -365,11 +345,9 @@ fn a_place_after_the_last_sentence_starts_on_the_last_one() {
 #[test]
 fn one_short_sentence_hardly_moves_the_estimate_of_the_time_left() {
     let mut spoken = Spoken::default();
-    // "121." takes 1.65 s: 0.41 s for each of its 4 characters.
     spoken.add(1.65, 4);
     let per_char = spoken.per_char();
     assert!(per_char < SECONDS_PER_CHAR * 1.1, "{per_char}");
-    // A long run of speech wins over the first estimate.
     for _ in 0..200 {
         spoken.add(10.0, 100);
     }
@@ -380,19 +358,13 @@ fn one_short_sentence_hardly_moves_the_estimate_of_the_time_left() {
     );
 }
 
-/// The time left of a long chapter does not jump (for example from "9 h 5 min" to "8 h 20
-/// min") when the speech of the voice replaces the first guess. A long time left waits
-/// until the voice has spoken enough, and then counts on its speech alone. A time left
-/// without a guess, or a short one, needs no wait.
 #[test]
 fn a_long_time_left_waits_for_the_speed_of_the_voice() {
     let mut spoken = Spoken::default();
     assert_eq!(spoken.time_left(32_700.0, true, 1.0), None);
     assert_eq!(spoken.time_left(32_700.0, false, 1.0), Some(32_700));
     assert_eq!(spoken.time_left(600.0, true, 1.0), Some(600));
-    // At speed 2, an hour of speech is half an hour: it waits.
     assert_eq!(spoken.time_left(3_600.0, true, 2.0), None);
-    // Five sentences of 100 characters: not enough yet.
     for _ in 0..5 {
         spoken.add(6.0, 100);
     }
@@ -400,7 +372,6 @@ fn a_long_time_left_waits_for_the_speed_of_the_voice() {
     assert_eq!(spoken.time_left(32_700.0, true, 1.0), None);
     spoken.add(6.0, 100);
     assert!(spoken.measured());
-    // The speech alone: 0.06 s for each character, not a blend with the first guess.
     assert!(
         (spoken.per_char() - 0.06).abs() < 1e-6,
         "{}",
@@ -421,25 +392,20 @@ fn a_new_speed_goes_on_from_the_place_that_played() {
     wait_len(&run, whole);
     run.output.advance(12_000);
     run.narrator.set_speed(2.0);
-    // The clip starts at the place that played, less half a window of 10 ms: the level
-    // of the voice is constant, so the latest window is the quietest.
     let skipped = 12_000 - QUIET_WINDOW / 2;
     wait_len(&run, ((whole - skipped) as f32 / 2.0).round() as usize);
     let state = run.narrator.state();
     assert_eq!(text(&state), Some(LONG));
     assert_eq!(state.speed, 2.0);
-    // The audio of the sentence is kept.
     assert_eq!(run.spoke(LONG), 1);
 }
 
 #[test]
 fn a_restart_steps_back_to_the_quietest_moment() {
     let mut pcm = vec![0.5f32; RATE as usize];
-    // 20 ms of silence at 0.2 s.
     pcm[4800..5280].fill(0.0);
     let at = quiet_before(&pcm, 12_000);
     assert!((4800..5280).contains(&at), "{at}");
-    // The silence is more than 0.4 s back: the latest window wins on a tie.
     assert_eq!(quiet_before(&pcm, 20_000), 20_000 - QUIET_WINDOW / 2);
     assert_eq!(quiet_before(&pcm, 100), 0);
 }
@@ -451,7 +417,6 @@ fn seek_starts_at_the_word_of_the_place() {
         ..opts()
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
-    // Offset 25 is in "epsilon".
     run.narrator.seek(0, 25);
     let partial = "epsilon zeta eta theta.";
     wait(&run, "the partial text", |_| run.spoke(partial) == 1);
@@ -459,7 +424,6 @@ fn seek_starts_at_the_word_of_the_place() {
     let state = run.narrator.state();
     assert_eq!(text(&state), Some(LONG));
     assert_eq!(run.narrator.place(), Some((0, 23)));
-    // A place in the first word starts the whole sentence.
     run.narrator.seek(0, 2);
     wait(&run, "the whole sentence", |_| run.spoke(LONG) == 2);
 }
@@ -473,10 +437,8 @@ fn place_names_the_word_that_plays() {
     });
     wait(&run, "two clips", |_| run.output.queued().len() == 2);
     assert_eq!(run.narrator.place(), Some((0, 0)));
-    // 0.75 s played: 0.45 s after 0.3 s back, of 0.92 s, is character 22.5.
     run.output.advance(18_000);
     assert_eq!(run.narrator.place(), Some((0, 23)));
-    // A narrator that starts at that word speaks from it.
     let again = start_with(Opts {
         book: long_book(),
         offset: 23,
@@ -496,13 +458,10 @@ fn a_jump_away_from_a_partial_sentence_speaks_it_whole_again() {
         ..opts()
     });
     wait(&run, "both sentences", |_| run.spoke(LONG) == 1);
-    // LONG starts at 16: offset 41 is in "epsilon".
     run.narrator.seek(0, 41);
     wait(&run, "the partial text", |s| {
         run.spoke("epsilon zeta eta theta.") == 1 && text(s) == Some(LONG)
     });
-    // Back, with less than 2 s played, goes to the sentence before. The partial audio
-    // goes, and the whole sentence is spoken again.
     run.narrator.back();
     wait(&run, "the whole sentence again", |s| {
         run.spoke(LONG) == 2 && text(s) == Some("First one here.")
@@ -526,7 +485,6 @@ fn an_audiobook_plays_from_a_word_with_the_audio_of_the_whole_sentence() {
             .put(&audio_key(t, "natural-heart", "r0"), &bytes)
             .expect("put");
     }
-    // The voice does not load: the audiobook alone plays.
     let run = start_with(Opts {
         book: long_book(),
         offset: 23,
@@ -538,7 +496,6 @@ fn an_audiobook_plays_from_a_word_with_the_audio_of_the_whole_sentence() {
     wait(&run, "playing", |s| {
         s.status == Status::Playing && !run.output.queued().is_empty()
     });
-    // 23 of 46 characters are skipped: about half of the audio, less up to 0.4 s.
     let len = run.output.playing().map(|p| p.len).unwrap_or(0);
     let half = pcm.len() / 2;
     let reach = RATE as usize * 4 / 10;
@@ -560,8 +517,6 @@ fn a_seek_into_the_last_words_of_a_sentence_speaks_it_whole() {
     let whole = LONG.len() * PER_CHAR + PAUSE;
     wait_len(&run, whole);
     run.output.advance(12_000);
-    // Offset 36 is "eta": "eta theta." has two words, too few for a voice alone. The
-    // whole clip plays again from its start, with the audio that the voice made.
     run.narrator.seek(0, 36);
     wait(&run, "the whole clip again", |_| {
         run.output
@@ -571,7 +526,6 @@ fn a_seek_into_the_last_words_of_a_sentence_speaks_it_whole() {
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(run.spoke("eta theta."), 0);
     assert_eq!(run.spoke(LONG), 1);
-    // A place in "zeta" leaves three words: the whole sentence too.
     let again = start_with(Opts {
         book: long_book(),
         offset: 32,
@@ -596,15 +550,12 @@ fn the_word_that_plays_follows_the_audio() {
     let pcm = LONG.len() * PER_CHAR;
     wait_len(&run, pcm + PAUSE);
     assert_eq!(word(&run), Some(0..5));
-    // Half of the audio: "epsilon". The full stop takes the time of six characters.
     run.output.advance(pcm / 2);
     assert_eq!(word(&run), Some(23..30));
-    // Paused, the word that played last stays.
     run.narrator.pause();
     run.output.advance(pcm / 4);
     assert_eq!(word(&run), Some(23..30));
     run.narrator.resume();
-    // The end of the audio: the last word, with its stop.
     run.output.advance(pcm / 2);
     assert_eq!(word(&run), Some(40..46));
 }
@@ -617,12 +568,10 @@ fn the_word_that_plays_counts_the_head_of_the_sentence() {
         ..opts()
     });
     wait_len(&run, LONG.len() * PER_CHAR + PAUSE);
-    // "epsilon zeta eta theta." is 23 characters.
     run.narrator.seek(0, 25);
     let pcm = 23 * PER_CHAR;
     wait_len(&run, pcm + PAUSE);
     assert_eq!(word(&run), Some(23..30));
-    // Half of the partial audio: "eta", at 13 in the partial text.
     run.output.advance(pcm / 2);
     assert_eq!(word(&run), Some(36..39));
 }
@@ -641,8 +590,6 @@ fn a_chinese_character_is_a_word_that_plays() {
     assert_eq!(word(&run), Some(3..4));
 }
 
-/// The narration of a book: the clip of sentence `index` of a chapter has
-/// `(index + 1) * 1_000` samples at [`RATE`], and counts its calls.
 struct FakeNarration(Arc<AtomicUsize>);
 
 impl Narration for FakeNarration {
@@ -656,7 +603,6 @@ fn narrated() -> (Run, Arc<AtomicUsize>) {
     let clips = Arc::new(AtomicUsize::new(0));
     let run = start_with(Opts {
         narration: Some(Arc::new(FakeNarration(clips.clone()))),
-        // The voice does not load: a narrated book needs none.
         voice: false,
         ..opts()
     });
@@ -667,12 +613,9 @@ fn narrated() -> (Run, Arc<AtomicUsize>) {
 fn a_narration_plays_the_clips_of_the_book_one_after_the_other_with_no_pause() {
     let (run, clips) = narrated();
     wait(&run, "playing", |s| s.status == Status::Playing);
-    // The clip of "One." has no pause after it: the recording has its own.
     wait_len(&run, 1_000);
     let mut heard = Vec::new();
     for len in [1_000, 2_000, 3_000, 1_000, 2_000] {
-        // The output plays the next clip at once; the cursor follows at the next turn of the
-        // feeder.
         let last = heard.last().cloned();
         let s = wait(&run, "the next part", |s| {
             run.output.playing().is_some_and(|p| p.len == len) && text(s) != last.as_deref()
@@ -694,7 +637,6 @@ fn a_narration_plays_the_clips_of_the_book_one_after_the_other_with_no_pause() {
 fn a_narration_marks_the_whole_text_of_the_part_that_plays() {
     let (run, _) = narrated();
     wait(&run, "playing", |s| s.status == Status::Playing);
-    // "One." is 0..4 and "Two." is 5..9 of chapter 0.
     let state = wait(&run, "the mark", |s| s.word.is_some());
     assert_eq!(state.word, Some(0..4));
     run.output.advance(500);
@@ -712,8 +654,6 @@ fn a_narration_marks_the_whole_text_of_the_part_that_plays() {
 #[test]
 fn the_time_left_of_a_narration_counts_its_clips_with_no_pauses() {
     let (run, _) = narrated();
-    // Once every clip is ready: 6,000 samples at 24 kHz, a quarter of a second. With the
-    // pauses of a voice it would be more than one second.
     wait(&run, "every clip ready", |s| {
         s.status == Status::Playing && s.chapter_seconds_left == Some(0)
     });
@@ -721,7 +661,6 @@ fn the_time_left_of_a_narration_counts_its_clips_with_no_pauses() {
 
 #[test]
 fn a_seek_into_a_narrated_part_skips_the_head_of_its_clip() {
-    // "Alpha beta gamma delta epsilon zeta eta theta." is the first part of its chapter.
     let clips = Arc::new(AtomicUsize::new(0));
     let run = start_with(Opts {
         book: long_book(),
@@ -732,8 +671,6 @@ fn a_seek_into_a_narrated_part_skips_the_head_of_its_clip() {
         ..opts()
     });
     wait(&run, "playing", |s| s.status == Status::Playing);
-    // 23 of 46 characters are before "epsilon": about half of the 1,000 samples go,
-    // stepped back to a quiet moment of the constant clip.
     let len = run.output.playing().map(|p| p.len).unwrap_or(0);
     assert!(len > 400 && len < 1_000, "{len}");
     assert_eq!(run.calls.load(Ordering::SeqCst), 0);
@@ -759,8 +696,6 @@ fn a_narration_that_fails_to_give_a_clip_fails_listening() {
     );
 }
 
-/// Plays the output in small steps until the sentence `wanted` plays. Listening must not
-/// fail on the way.
 fn play_until(run: &Run, wanted: &str) {
     let started = Instant::now();
     loop {
@@ -829,7 +764,6 @@ fn one_clip_of_a_narration_that_does_not_read_is_skipped() {
     play_until(&run, "Three.");
 }
 
-/// A chapter of a Dutch book whose second sentence is a passage in French.
 struct PassageBook;
 
 impl Book for PassageBook {
@@ -850,7 +784,6 @@ impl Book for PassageBook {
 
 #[test]
 fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
-    // The French voice loads, or it does not: then the voice of the book reads it.
     for loads in [true, false] {
         let fake = |texts: &Arc<Mutex<Vec<String>>>| FakeSynth {
             calls: Arc::new(AtomicUsize::new(0)),
