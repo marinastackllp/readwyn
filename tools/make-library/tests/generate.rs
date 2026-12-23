@@ -75,6 +75,62 @@ fn the_same_size_gives_the_same_library() {
 }
 
 #[test]
+fn source_books_in_the_work_folder_are_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    for cleared in ["sources", "convert-home"] {
+        let folder = work.join(cleared);
+        std::fs::create_dir_all(&folder).unwrap();
+        let files = sources(&folder);
+        let before: Vec<_> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
+        // The same files under another spelling of the folder.
+        let respelled = work.join("..").join("work").join(cleared);
+        let other: Vec<_> = files
+            .iter()
+            .map(|f| respelled.join(f.file_name().unwrap()))
+            .collect();
+        for given in [&files, &other] {
+            let result = prepare_sources(given, &work);
+            for (file, bytes) in files.iter().zip(&before) {
+                assert_eq!(
+                    std::fs::read(file).ok().as_ref(),
+                    Some(bytes),
+                    "{}",
+                    file.display()
+                );
+            }
+            let error = result.unwrap_err();
+            assert!(error.contains(&given[0].display().to_string()), "{error}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn links_to_source_books_in_the_work_folder_are_not_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let books = dir.path().join("books");
+    let folder = dir.path().join("work/sources");
+    std::fs::create_dir_all(&books).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let book = sources(&books).remove(0);
+    let name = book.file_name().unwrap();
+    std::os::unix::fs::symlink(&book, folder.join(name)).unwrap();
+    std::os::unix::fs::symlink(&books, folder.join("shelf")).unwrap();
+    let respelled = dir.path().join("work/../work");
+    for given in [
+        folder.join(name),
+        folder.join("shelf").join(name),
+        respelled.join("sources").join(name),
+        respelled.join("sources/shelf").join(name),
+    ] {
+        let result = prepare_sources(std::slice::from_ref(&given), &dir.path().join("work"));
+        assert!(given.exists(), "{}", given.display());
+        assert!(result.is_err(), "{}", given.display());
+    }
+}
+
+#[test]
 fn each_book_has_its_own_cover_and_realistic_data() {
     let dir = tempfile::tempdir().unwrap();
     let files = sources(dir.path());

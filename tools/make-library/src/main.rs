@@ -6,8 +6,9 @@
 //!
 //! Makes one test library of each size under the home folder HOME, from the book files
 //! of each SOURCE (a book file, or a folder that is searched for EPUB, MOBI, AZW3, and
-//! PRC files). WORK holds the EPUB 3 of each source. `tools/readwyn-vm perf-libraries`
-//! runs it in the VM. With `--genres`, each book gets a tag from the genres of the 3D
+//! PRC files). WORK holds the EPUB 3 of each source; each run deletes `WORK/sources` and
+//! `WORK/convert-home` first. `tools/readwyn-vm perf-libraries` runs it in the VM.
+//! With `--genres`, each book gets a tag from the genres of the 3D
 //! library and a page count around the median of that genre, so that the books fill its
 //! sections and its shelves (`--retag` gives the tags and the page counts to the
 //! libraries of HOME made without them); `--cover-width` makes the covers at most
