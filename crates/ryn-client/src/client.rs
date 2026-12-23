@@ -681,15 +681,15 @@ impl Client {
         // The kind of the host and the backend come from one read: a switch between two
         // reads would judge the result of a socket as a result of this process.
         let (remote, socket, backend) = match self.remote_wired() {
-            Some(wired) => (true, false, wired as Arc<dyn Backend>),
+            Some(wired) => (Some(wired.clone()), false, wired as Arc<dyn Backend>),
             None => {
                 let host = self.host.read();
-                (false, matches!(&*host, Host::Socket(_)), backend_of(&host))
+                (None, matches!(&*host, Host::Socket(_)), backend_of(&host))
             }
         };
         let result = f(backend.as_ref());
-        if remote {
-            self.note(&result);
+        if let Some(wired) = remote {
+            self.note(&wired, &result);
         } else if matches!(&result, Err(e) if e.kind == ErrorKind::Network)
             && let Some(holder) = self.recovered_host()
             && runs_again(&result, socket)
@@ -819,52 +819,64 @@ impl Client {
         self.on_host_with(true, call)
     }
 
-    /// Updates the connection state after a call to the other Mac.
-    fn note<T>(&self, result: &ApiResult<T>) {
-        {
-            let mut state = self.state.lock();
-            match result {
-                Ok(_) => {
+    /// Changes the connection state after an answer of the server behind `wired`, if the app
+    /// still shows that server. The user can choose another one while a call waits for its
+    /// answer: the answer then says nothing about the libraries that the app shows, and the
+    /// state stays (`None`). The lock of the remote holds until the state changed, so a new
+    /// choice comes before the change, or replaces it.
+    fn change_state_of<T>(
+        &self,
+        wired: &Arc<Wired>,
+        change: impl FnOnce(&mut Connection) -> T,
+    ) -> Option<T> {
+        let remote = self.remote.read();
+        remote
+            .as_ref()
+            .filter(|shown| Arc::ptr_eq(&shown.wired, wired))
+            .map(|_| change(&mut self.state.lock()))
+    }
+
+    /// Updates the connection state after a call to the other Mac behind `wired`.
+    fn note<T>(&self, wired: &Arc<Wired>, result: &ApiResult<T>) {
+        match result {
+            Ok(_) => {
+                self.change_state_of(wired, |state| {
                     if state.state == LinkState::Unreachable {
                         state.state = LinkState::Connected;
                         state.message = None;
                     }
-                    return;
-                }
-                Err(error) if error.kind == ErrorKind::Network => {
-                    state.state = LinkState::Unreachable;
-                    state.message = Some(unreachable_message(&error.message, &state.name));
-                    return;
-                }
-                Err(error) if error.kind == ErrorKind::NotConnected => {}
-                Err(_) => return,
+                });
             }
+            Err(error) if error.kind == ErrorKind::Network => {
+                self.unreachable(wired, &error.message);
+            }
+            Err(error) if error.kind == ErrorKind::NotConnected => self.check_admission(wired),
+            Err(_) => {}
         }
-        self.check_admission();
+    }
+
+    /// The state after a network error with the message `error` of the server behind `wired`.
+    fn unreachable(&self, wired: &Arc<Wired>, error: &str) {
+        self.change_state_of(wired, |state| {
+            state.state = LinkState::Unreachable;
+            state.message = Some(unreachable_message(error, &state.name));
+        });
     }
 
     /// After a call that the other Mac refused: a device or a reading service that is
     /// not connected gives the same error kind as a Mac that the other Mac no longer
     /// lets in. A new handshake tells them apart. If the other Mac does not let this Mac
     /// in, the app shows the libraries of this Mac, and this Mac can pair again.
-    fn check_admission(&self) {
-        let Some(wired) = self.remote_wired() else {
-            return;
-        };
-        let address = match &self.state.lock().target {
-            Target::AnotherMac { address } => address.clone(),
-            Target::ThisMac => return,
-        };
+    fn check_admission(&self, wired: &Arc<Wired>) {
         match wired.pool().open() {
             Ok(_) => {}
-            Err(Failure::Unreachable(message)) => {
-                let mut state = self.state.lock();
-                state.state = LinkState::Unreachable;
-                state.message = Some(unreachable_message(&message, &state.name));
-            }
+            Err(Failure::Unreachable(message)) => self.unreachable(wired, &message),
             Err(failure) => {
-                let endpoint = wired.pool().endpoint().clone();
-                self.failed(&address, endpoint, failure);
+                let shown = self.change_state_of(wired, |state| state.target.clone());
+                if let Some(Target::AnotherMac { address }) = shown {
+                    let endpoint = wired.pool().endpoint().clone();
+                    self.failed(&address, endpoint, failure);
+                }
             }
         }
     }
@@ -968,19 +980,18 @@ impl Client {
             return false;
         };
         let result = wired.standing();
-        self.note(&result);
+        self.note(&wired, &result);
         match result {
             Ok(standing) => {
-                self.apply_standing(standing);
+                self.apply_standing(&wired, standing);
                 true
             }
             Err(_) => false,
         }
     }
 
-    fn apply_standing(&self, standing: Standing) {
-        let changed = {
-            let mut state = self.state.lock();
+    fn apply_standing(&self, wired: &Arc<Wired>, standing: Standing) {
+        let changed = self.change_state_of(wired, |state| {
             let before = state.level;
             state.level = Some(standing.level);
             state.asked_for = standing.asked_for;
@@ -994,10 +1005,10 @@ impl Client {
                 });
             }
             before != state.level
-        };
+        });
         // The level shows again at the next connection: a file that cannot change now
         // loses nothing.
-        if changed {
+        if changed == Some(true) {
             let _ = self.save_connection();
         }
     }
@@ -1084,9 +1095,10 @@ impl Client {
                     Err(error) => (self.offline.take_refused(), Err(error)),
                 };
                 self.keep_refused(&refused);
-                self.note(&result);
-                let mut state = self.state.lock();
-                state.message = flush_message(state.message.take(), &result);
+                self.note(&wired, &result);
+                self.change_state_of(&wired, |state| {
+                    state.message = flush_message(state.message.take(), &result);
+                });
                 result.is_ok()
             }
             None => true,
@@ -3174,7 +3186,14 @@ impl ServerCalls for Client {
                     None => Box::new(pin_check(&pins)),
                 };
                 let check: KeyCheck = &*check;
-                match Link::status(&pending.endpoint, &self.identity, check) {
+                let status = Link::status(&pending.endpoint, &self.identity, check);
+                // The state, if the user ended the wait while the check ran (Cancel, or another
+                // server): an answer that comes after that changes nothing.
+                let ended = || Some(self.state.lock().clone()).filter(|now| *now != state);
+                if let Some(now) = ended() {
+                    return Ok(now);
+                }
+                match status {
                     Ok(greeting) if greeting.status == MacStatus::Paired => {
                         let paired = match (pending.key.clone(), pending.asked.clone()) {
                             (Some(mac), Some(asked)) => Some(PairedKey {
@@ -3184,7 +3203,11 @@ impl ServerCalls for Client {
                             }),
                             _ => None,
                         };
-                        match Link::open(&pending.endpoint, &self.identity, paired.as_ref()) {
+                        let link = Link::open(&pending.endpoint, &self.identity, paired.as_ref());
+                        if let Some(now) = ended() {
+                            return Ok(now);
+                        }
+                        match link {
                             Ok(link) => {
                                 let has_key = paired.is_some();
                                 if let Some(paired) = &paired {
@@ -3242,13 +3265,12 @@ impl ServerCalls for Client {
             return Err(ApiError::invalid(text!("client-no-access-request-here")));
         };
         let result = wired.ask_for_level(level);
-        self.note(&result);
+        self.note(&wired, &result);
         result?;
-        {
-            let mut state = self.state.lock();
+        self.change_state_of(&wired, |state| {
             state.asked_for = Some(level);
             state.message = None;
-        }
+        });
         self.connection()
     }
 

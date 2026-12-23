@@ -2,12 +2,13 @@
 //! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules
 //! through the Backend that the UI calls.
 
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    AudiobookState, BookId, BookQuery, ErrorKind, FileOpening, Filter, HighlightChange,
+    AudiobookState, BookId, BookQuery, Connection, ErrorKind, FileOpening, Filter, HighlightChange,
     HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
     PendingChanges, ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
 };
@@ -164,6 +165,98 @@ fn epub(dir: &Path, title: &str) -> PathBuf {
     spec.chapters = vec![vec!["The first paragraph of the book.".into()]];
     std::fs::write(&path, ryn_fixtures::books::epub(&spec)).unwrap();
     path
+}
+
+/// What a [`Relay`] does with a new connection.
+enum Road {
+    Open,
+    /// The network is away: each connection ends at once.
+    Cut,
+    /// Each connection waits at the relay, which tells the sender that it came.
+    Held(std::sync::mpsc::Sender<()>),
+}
+
+/// The network between two Macs: a TCP relay in front of Mac A, whose road the test opens,
+/// cuts, and holds.
+struct Relay {
+    address: String,
+    to: String,
+    road: Arc<std::sync::Mutex<Road>>,
+    held: Arc<std::sync::Mutex<Vec<TcpStream>>>,
+}
+
+impl Relay {
+    fn before(mac: &Mac) -> Relay {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let relay = Relay {
+            address: listener.local_addr().unwrap().to_string(),
+            to: mac.address(),
+            road: Arc::new(std::sync::Mutex::new(Road::Open)),
+            held: Arc::default(),
+        };
+        let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().map_while(Result::ok) {
+                match &*road.lock().unwrap() {
+                    Road::Open => forward(stream, &to),
+                    Road::Cut => drop(stream),
+                    Road::Held(came) => {
+                        held.lock().unwrap().push(stream);
+                        let _ = came.send(());
+                    }
+                }
+            }
+        });
+        relay
+    }
+
+    /// Holds each new connection. The receiver gets a message for each one.
+    fn hold(&self) -> std::sync::mpsc::Receiver<()> {
+        let (came, comes) = std::sync::mpsc::channel();
+        *self.road.lock().unwrap() = Road::Held(came);
+        comes
+    }
+
+    /// Ends the held connections, and each new one.
+    fn cut(&self) {
+        *self.road.lock().unwrap() = Road::Cut;
+        self.held.lock().unwrap().clear();
+    }
+
+    /// Lets the held connections and each new one through.
+    fn open(&self) {
+        *self.road.lock().unwrap() = Road::Open;
+        self.release();
+    }
+
+    /// Lets the held connections through.
+    fn release(&self) {
+        for stream in self.held.lock().unwrap().drain(..) {
+            forward(stream, &self.to);
+        }
+    }
+}
+
+/// Copies the bytes of `near` to a new connection to `to`, and back.
+fn forward(near: TcpStream, to: &str) {
+    let Ok(far) = TcpStream::connect(to) else {
+        return;
+    };
+    let (near_read, far_read) = (near.try_clone().unwrap(), far.try_clone().unwrap());
+    for (mut from, mut into) in [(near_read, far), (far_read, near)] {
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut from, &mut into);
+            let _ = into.shutdown(Shutdown::Both);
+        });
+    }
+}
+
+/// Mac A allows the request to pair that waits.
+fn allow_the_request(a: &Mac) {
+    let request = a.client.connected_macs().unwrap().requests[0].clone();
+    a.client
+        .answer_request(&request.id, request.at, true, Level::Reading)
+        .unwrap();
 }
 
 #[test]
@@ -926,6 +1019,75 @@ fn a_new_connect_shows_the_number_of_the_request_that_waits() {
     let requests = a.client.connected_macs().unwrap().requests;
     assert_eq!(Some(&requests[0].number), number.as_ref());
     assert_eq!(b.client.check_connection().unwrap(), connection);
+}
+
+/// The user goes back to the libraries of this Mac while a call to the other Mac still
+/// waits for its answer: the network error of the call says nothing about this Mac.
+#[test]
+fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let calls: [fn(&Client); 2] = [
+        |client| drop(client.libraries()),
+        |client| drop(client.check_connection()),
+    ];
+    for call in calls {
+        relay.open();
+        let connection = b.client.connect_to(&relay.address).unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+        // The app opens again: its first call makes a new connection.
+        b.reopen_app();
+        let comes = relay.hold();
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| call(&b.client));
+            comes.recv().unwrap();
+            b.client.use_this_mac().unwrap();
+            relay.cut();
+            running.join().unwrap();
+        });
+        assert_eq!(
+            b.client.connection().unwrap(),
+            Connection::this_mac("Mac B")
+        );
+    }
+}
+
+/// Cancel ends the wait for Allow, also while a check of the request runs: an Allow that
+/// this check finds does not bring the libraries of the other Mac. The check makes two
+/// connections: one reads the answer of the owner, and the next one signs in.
+#[test]
+fn a_check_that_ends_after_cancel_does_not_connect() {
+    for connections_before_cancel in [0, 1] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        let relay = Relay::before(&a);
+        b.client.connect_to(&relay.address).unwrap();
+        b.client.ask_to_pair().unwrap();
+        allow_the_request(&a);
+        let comes = relay.hold();
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| b.client.check_connection());
+            for _ in 0..connections_before_cancel {
+                comes.recv().unwrap();
+                relay.release();
+            }
+            comes.recv().unwrap();
+            b.client.use_this_mac().unwrap();
+            relay.open();
+            assert_eq!(
+                running.join().unwrap().unwrap(),
+                Connection::this_mac("Mac B")
+            );
+        });
+        assert_eq!(
+            b.client.connection().unwrap(),
+            Connection::this_mac("Mac B")
+        );
+    }
 }
 
 #[test]
