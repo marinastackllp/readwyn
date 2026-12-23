@@ -181,7 +181,7 @@ impl Store {
     /// startup the store applies all records that the cache has not applied. If the cache
     /// is missing or its schema changed, the store rebuilds it from the log.
     ///
-    /// A folder that goes away (`docs/storage.md`, "A folder that is gone"):
+    /// A folder that goes away:
     ///
     /// - If the log folder goes away while a library opens, and the cache applied more
     ///   records than the log holds, the open fails with the missing folder. The store does
@@ -207,8 +207,7 @@ impl Store {
     ) -> Result<Store, StoreError> {
         // The open makes the folder of a new store. A store that is open never makes it again:
         // its log and its blobs make only their own folders (`log::make_folder`). The core
-        // opens a library only if its folder is there (`docs/storage.md`, "Faults of the
-        // computer").
+        // opens a library only if its folder is there.
         crate::log::make_folder(data_dir)?;
         // A compaction whose process stopped after its commit point ends first: its new
         // segments are temporary files that the sweep below would remove.
@@ -216,8 +215,7 @@ impl Store {
         // The temporary files of a step that stopped (a power loss, a kill) go: the library
         // file, and a segment (`ryn_api::fs_temp`). A blob that never got its name goes
         // with the sweep of the blobs ([`BlobStore::sweep`]), which the caller runs after the
-        // open: the folder of the blobs of a large library is a long list
-        // (`docs/storage.md`, "The first read of a library").
+        // open: the folder of the blobs of a large library is a long list.
         ryn_api::fs_temp::sweep(data_dir);
         ryn_api::fs_temp::sweep(&data_dir.join("log"));
         let log_root = data_dir.join("log");
@@ -225,7 +223,7 @@ impl Store {
         #[cfg(test)]
         during_open::run();
         // One list of the log folder serves the writer and the catch-up: a synced folder
-        // can hold 100,000 segments (`docs/security.md`, "Local storage").
+        // can hold 100,000 segments.
         let listing = log::list(&log_root)?;
         let writer = SegmentWriter::open_listed(&log_root, person, &listing)?;
         let version = next_version();
@@ -258,7 +256,7 @@ impl Store {
         // higher number, the log was restored under a newer cache, or an older segment
         // holds a record with a higher number. A rebuild gives the highest number that the
         // log holds, and the next record takes a number above it, so the cache never skips
-        // a change (`docs/security.md`).
+        // a change.
         //
         // A fresh cache read the whole log in the catch-up, as a rebuild does, so it holds
         // the highest number already: a second read of a log of many segments would only
@@ -269,14 +267,14 @@ impl Store {
         } else if applied > store.writer.last_seq() {
             // A log that is gone is no log to rebuild from: the folder of the library went away
             // while it opened (a disk that left). The open fails, and the cache keeps what it
-            // knows (`docs/storage.md`, "A folder that is gone").
+            // knows.
             store.rebuild_cache()?;
         }
         // A log folder that is gone reads as an empty log. If the folder of the library went
         // away while it opened (a disk that left, a folder that the user moved), the store
         // would open as a library without books, and a step would say that it worked with
         // nothing done. The open fails, and the next call opens the library when the folder
-        // is back (`docs/storage.md`, "A folder that is gone").
+        // is back.
         if !data_dir.is_dir() {
             return Err(StoreError::io(
                 &log_root,
@@ -359,7 +357,7 @@ impl Store {
     /// A book ID that no book in the library uses, and that no book still to come keeps
     /// ([`Store::reserve_book_ids`]). An error if the library used the largest book ID that
     /// the cache can hold ([`MAX_BOOK_ID`]): the next ID would wrap and take the place of
-    /// another book (`docs/security.md`).
+    /// another book.
     pub fn next_book_id(&mut self) -> Result<BookId, StoreError> {
         self.highest_book_id()?
             .max(self.reserved_book_id)
@@ -442,8 +440,7 @@ impl Store {
         self.catch_up_if_behind()?;
         let ts = self.clock.now();
         // The write lock of the cache comes before the log: a cache that another program
-        // holds or locks fails the step while the log is as before (`docs/storage.md`,
-        // "Write order").
+        // holds or locks fails the step while the log is as before.
         let write = self.cache.begin_write()?;
         let records = match self.writer.append(ts, &events) {
             Ok(records) => records,
@@ -560,7 +557,7 @@ impl Store {
     }
 
     /// The segments of the log ([`plain_segments`]). An error if the log folder is gone: it is
-    /// no log without records (`docs/storage.md`, "A folder that is gone").
+    /// no log without records.
     fn segments(&self) -> Result<Vec<PathBuf>, StoreError> {
         let log_root = self.log_root();
         let paths = plain_segments(&log_root)?;
@@ -693,11 +690,10 @@ impl Store {
     /// of `unread` names. Gives the count of the blobs that it deleted. The cache must hold
     /// the log after the compaction.
     ///
-    /// The check runs at each delete, also at the open that finishes a compaction again
-    /// (`docs/storage.md`, "Compaction"): a book that the user added after the compaction
-    /// can name a blob of the list again, because the name of a blob is the hash of its
-    /// bytes. A record that this app cannot read can be of a book that stays, so a blob whose
-    /// hash its line holds stays too.
+    /// The check runs at each delete, also at the open that finishes a compaction again:
+    /// a book that the user added after the compaction can name a blob of the list again,
+    /// because the name of a blob is the hash of its bytes. A record that this app cannot
+    /// read can be of a book that stays, so a blob whose hash its line holds stays too.
     fn delete_purged_blobs(
         &self,
         blobs: &[BlobRef],
@@ -749,7 +745,7 @@ impl Store {
             return Ok(Some(report));
         }
         // Compaction deletes no blob through a linked blob folder. It refuses here, before
-        // it changes anything: after the commit point it must finish (`docs/storage.md`).
+        // it changes anything: after the commit point it must finish.
         self.blobs.check_not_linked()?;
         self.writer.rotate();
         // Reading the log is the first half of the work, writing the new segments the
@@ -858,9 +854,8 @@ impl Store {
         progress(95);
         // The commit file stays until the caller recorded the time of the compaction
         // ([`Store::end_compaction`]). If the record fails, the next open finds the commit
-        // file, has nothing left to do, and gives the time again (`docs/storage.md`,
-        // "Compaction"). The caller records the same time: the time of the commit
-        // ([`Store::take_finished_compaction`]).
+        // file, has nothing left to do, and gives the time again. The caller records
+        // the same time: the time of the commit ([`Store::take_finished_compaction`]).
         report.blobs_deleted += self.rebuild_after_compaction(commit)?;
         progress(100);
         Ok(Some(report))
@@ -913,7 +908,7 @@ pub(crate) struct Commit {
 /// left. The open then rebuilds the cache and deletes the blobs of the commit that no book
 /// that stays names ([`Store::delete_purged_blobs`]). The commit file stays until the core
 /// recorded the time ([`Store::end_compaction`]). Gives the commit, or `None` if there was
-/// none to finish (`docs/storage.md`, "Compaction").
+/// none to finish.
 pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, StoreError> {
     let file = log_root.join(COMMIT_FILE);
     let bytes = match fs::read(&file) {
@@ -942,7 +937,7 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
 /// link could lead the store into the log of another library, and compaction would
 /// rewrite that log; a pipe or a device file would make the read wait for ever or never
 /// end. The app never writes such an entry. The folder `log` itself must not be a link
-/// either; that is an error for the library (`docs/security.md`).
+/// either; that is an error for the library.
 fn plain_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
     Ok(log::list(log_root)?.paths)
 }
@@ -1006,8 +1001,9 @@ impl Purge {
 /// Writes `segment` without the records that `purge` deletes to a temporary file in its
 /// folder. The record of `last_seq` stays as a `book_removed` record, without the data of its
 /// book. Each other record keeps its bytes ([`log::rewrite`]): also the fields that a newer
-/// build added, and each record that this app cannot read, in its place (`docs/storage.md`,
-/// "Deletion"). The caller renames the file over the segment.
+/// build added, and each record that this app cannot read, in its place
+/// (`docs/information/storage.md`, "Change the log or its records"). The caller renames the
+/// file over the segment.
 fn write_rewritten(
     segment: &Segment,
     purge: &Purge,

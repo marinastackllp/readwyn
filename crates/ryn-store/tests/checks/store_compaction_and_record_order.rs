@@ -97,7 +97,7 @@ fn mut_a_new_segment_of_the_same_length_as_an_applied_one_is_read() {
 }
 
 /// A reopen without new records does not rebuild the cache: the cover colours, which a
-/// rebuild drops (`docs/storage.md`), stay. The last record is older than the record
+/// rebuild drops, stay. The last record is older than the record
 /// before it (the clock of the laptop is ahead).
 #[test]
 fn mut_a_reopen_without_new_records_keeps_the_cover_colours() {
@@ -296,7 +296,7 @@ fn a_conversion_record_of_an_older_converter_does_not_replace_a_newer_one() {
 /// The order of the log is the order of `seq`: the clock of the Mac that holds the
 /// library now is behind the clock of the Mac that held it before. Its change has an older
 /// `ts` and a higher `seq`, and it wins, in the cache and after a rebuild, also after a
-/// reopen (`docs/storage.md`, "Write order").
+/// reopen.
 #[test]
 fn mut_a_record_with_an_older_ts_and_a_higher_seq_wins_in_the_cache_and_after_a_rebuild() {
     let d = dirs();

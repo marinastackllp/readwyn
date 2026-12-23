@@ -1,7 +1,6 @@
 //! The folder of a library goes to another disk, or a restore from a backup replaces it, while
-//! the library is open, before or after its first change (`docs/storage.md`, "A folder that is
-//! gone"). A change then never goes into the deleted segment, and never on top of the cache of
-//! the log that is gone.
+//! the library is open, before or after its first change. A change then never goes into the
+//! deleted segment, and never on top of the cache of the log that is gone.
 
 use ryn_api::fault::Fault;
 

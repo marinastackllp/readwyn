@@ -1,6 +1,5 @@
 //! An append whose last records are missing (a write that stopped in the middle) counts as
-//! not written: the reader drops all its records, so a step is all or nothing
-//! (`docs/storage.md`, "Write order").
+//! not written: the reader drops all its records, so a step is all or nothing.
 
 use super::*;
 use ryn_api::BookId;

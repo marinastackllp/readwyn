@@ -1,11 +1,10 @@
-//! The names of a record in the form that the cache keeps and the app shows
-//! (`docs/security.md`, "Clean text"). A record of the log can come from another device
-//! through a synced folder, so it never passed the clean text rule of "Add books". The
-//! projection applies the rule to each name of a record before it stores the name: a
-//! title, an author, a series, a publisher, a tag, a genre, a language, an identifier, a
-//! shelf, the original name of a file, the title of a chapter or a bookmark, the name of a
-//! smart shelf, a device, a reading service, and a term of My Words. The record in the log
-//! keeps its bytes.
+//! The names of a record in the form that the cache keeps and the app shows. A
+//! record of the log can come from another device through a synced folder, so it never
+//! passed the clean text rule of "Add books". The projection applies the rule to each name
+//! of a record before it stores the name: a title, an author, a series, a publisher, a tag,
+//! a genre, a language, an identifier, a shelf, the original name of a file, the title of a
+//! chapter or a bookmark, the name of a smart shelf, a device, a reading service, and a
+//! term of My Words. The record in the log keeps its bytes.
 //!
 //! The text of a book (a description, the text of a highlight) and a text of the user (a
 //! note, a review) keep their characters: a book in Arabic or Hebrew needs its controls of
@@ -22,9 +21,9 @@ use ryn_parse::clean::{clean_value, is_clean};
 
 use crate::event::Event;
 
-/// The most characters of a name that the cache keeps (`docs/security.md`, "Local
-/// storage"). The longest real titles have some hundred characters. It is not below
-/// `MAX_SHELF_NAME` (4,096 bytes), so a name that the app takes is never cut.
+/// The most characters of a name that the cache keeps. The longest real titles have
+/// some hundred characters. It is not below `MAX_SHELF_NAME` (4,096 bytes), so a name that
+/// the app takes is never cut.
 pub const MAX_NAME_CHARS: usize = 4_096;
 
 /// The character at the end of a name that the cache cut.

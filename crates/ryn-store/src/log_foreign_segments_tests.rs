@@ -1,7 +1,6 @@
 //! A segment that another device or a sync tool wrote: a byte order mark, a line of
 //! many megabytes, one record repeated a million times, two names of one file. The reader
-//! takes each in a safe form and within a small memory (`docs/security.md`, "Local
-//! storage").
+//! takes each in a safe form and within a small memory.
 
 use super::*;
 use ryn_api::BookId;

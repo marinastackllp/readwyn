@@ -373,7 +373,7 @@ fn mut_only_reading_records_change_the_reading_date() {
 
 /// A cache file of another schema version is replaced. A cache that gives an I/O error
 /// (here a folder in the way of its WAL file) is no cache of another schema: the open
-/// fails, and the cache file stays (`docs/storage.md`, "SQLite cache").
+/// fails, and the cache file stays.
 #[test]
 fn mut_an_old_cache_that_cannot_be_removed_is_an_io_error() {
     // Without a WAL file, the old cache gives way to a fresh one.

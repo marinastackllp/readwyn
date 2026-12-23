@@ -1,5 +1,5 @@
-//! A compaction after a chain of merges (`docs/storage.md`, "Deletion"): the log keeps the way
-//! from each removed book to the book that has its data.
+//! A compaction after a chain of merges: the log keeps the way from each removed
+//! book to the book that has its data.
 
 use super::*;
 use crate::StepClock;

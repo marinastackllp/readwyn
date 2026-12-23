@@ -1,5 +1,4 @@
-//! The list of a large library in parts (`Cache::rows_in_parts`, `docs/storage.md`, "The
-//! first read of a library").
+//! The list of a large library in parts (`Cache::rows_in_parts`).
 use std::sync::Arc;
 
 use ryn_api::{BookId, BookQuery, Filter, Format, ReadingStatus, SortKey, StatusFilter, Timestamp};

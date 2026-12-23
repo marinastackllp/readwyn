@@ -1,10 +1,10 @@
-//! The smart shelves of the cache, and the evaluator of their rules
-//! (`docs/library/view.md`, "Smart shelves"). The evaluator is SQL over the cached tables:
-//! the count of the sheet, the count of the Filter menu, and the list of the library all
-//! use [`smart_sql`], so the number and the shelf cannot disagree.
+//! The smart shelves of the cache, and the evaluator of their rules. The
+//! evaluator is SQL over the cached tables: the count of the sheet, the count of the Filter
+//! menu, and the list of the library all use [`smart_sql`], so the number and the shelf
+//! cannot disagree.
 //!
-//! A rule is untrusted input (`docs/security.md`, "Local storage"). Its field and its
-//! condition choose a fixed piece of SQL, and every value of a rule is a bound argument.
+//! A rule is untrusted input. Its field and its condition choose a fixed piece of
+//! SQL, and every value of a rule is a bound argument.
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, Transaction, params, params_from_iter};

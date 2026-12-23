@@ -1,7 +1,6 @@
 //! A complete record with a good checksum that this app cannot read (a record of a newer
 //! build: a type that this app does not know, or a newer record format) is kept and
-//! skipped at any place in a segment. It holds its sequence number (`docs/storage.md`,
-//! "Log").
+//! skipped at any place in a segment. It holds its sequence number.
 
 use super::*;
 use ryn_api::BookId;

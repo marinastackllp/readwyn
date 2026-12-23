@@ -85,8 +85,8 @@ pub struct BlobStore {
 /// pipe, a device, or a folder. The check does not follow a link. A library folder that
 /// another device wrote can hold a link to `/dev/zero`, a named pipe without a writer, or
 /// a link out of the folder under the name of a blob: a read of it would never end, wait
-/// for ever, or read another file (`docs/security.md`, "Local storage"). A missing blob is
-/// not such an entry: the app reports it as missing.
+/// for ever, or read another file. A missing blob is not such an entry: the app reports it
+/// as missing.
 pub fn is_not_regular(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_file())
 }
@@ -248,7 +248,7 @@ impl BlobStore {
 
     /// Fails if the blob folder is a symbolic link. Through a link, a deletion would
     /// delete the files of another folder, for example the book files of another
-    /// library (`docs/security.md`). A folder that does not exist yet is fine.
+    /// library. A folder that does not exist yet is fine.
     pub fn check_not_linked(&self) -> Result<(), StoreError> {
         match fs::symlink_metadata(&self.root) {
             Ok(metadata) if metadata.file_type().is_symlink() => Err(StoreError::Invalid(format!(

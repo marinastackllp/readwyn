@@ -1,5 +1,4 @@
-//! The rules of a smart shelf over the cache, and the records of a smart shelf
-//! (`docs/library/view.md`, "Smart shelves").
+//! The rules of a smart shelf over the cache, and the records of a smart shelf.
 
 use std::path::PathBuf;
 use std::sync::Arc;

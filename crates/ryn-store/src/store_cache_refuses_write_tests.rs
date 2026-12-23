@@ -1,6 +1,6 @@
-//! An append is all or nothing also when the cache does not take it (`docs/storage.md`,
-//! "Write order"): a cache that another connection locks fails the step before the log
-//! changes, and records that the cache did not take leave the log again.
+//! An append is all or nothing also when the cache does not take it: a cache that
+//! another connection locks fails the step before the log changes, and records that the
+//! cache did not take leave the log again.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -166,7 +166,7 @@ fn records_that_the_cache_did_not_take_and_that_stay_in_the_log_reach_the_cache(
 
 /// A compaction gives the time of its commit. If the caller cannot record it, the next open
 /// gives the same time: the time of the compaction does not depend on the moment of its
-/// record (`docs/storage.md`, "Compaction").
+/// record.
 #[test]
 fn a_compaction_gives_the_time_of_its_commit_now_and_at_the_next_open() {
     let d = dirs();

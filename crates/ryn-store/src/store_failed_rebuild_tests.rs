@@ -1,5 +1,5 @@
-//! A rebuild of the cache that fails (`docs/storage.md`, "Write order"): the cache keeps its
-//! books, and no new book takes the ID of another book.
+//! A rebuild of the cache that fails: the cache keeps its books, and no new book takes
+//! the ID of another book.
 
 use ryn_api::{BookQuery, SortKey};
 

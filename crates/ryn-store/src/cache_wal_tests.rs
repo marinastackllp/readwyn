@@ -5,8 +5,8 @@ fn wal_len(path: &Path) -> u64 {
 }
 
 /// A process that stops without closing the cache (a kill, a crash) leaves the changes in
-/// the write-ahead log, and each later process reads through it again
-/// (`docs/storage.md`). The open moves the log into the database.
+/// the write-ahead log, and each later process reads through it again.
+/// The open moves the log into the database.
 #[test]
 fn the_open_moves_a_log_left_by_a_stopped_process_into_the_database() {
     let dir = tempfile::tempdir().unwrap();

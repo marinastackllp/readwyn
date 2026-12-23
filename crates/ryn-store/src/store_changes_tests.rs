@@ -1,6 +1,5 @@
 //! The books that each version changed (`Store::books_changed_since`): the core keeps the
-//! rows of the library list and reads again only the rows of these books
-//! (`docs/storage.md`, "The kept rows of the library list").
+//! rows of the library list and reads again only the rows of these books.
 
 use super::*;
 

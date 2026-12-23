@@ -1,5 +1,5 @@
 //! The list of a log folder of many segments and the read of each segment cost few calls
-//! of the system (`docs/security.md`, "Local storage").
+//! of the system.
 
 use super::*;
 use ryn_api::BookId;
