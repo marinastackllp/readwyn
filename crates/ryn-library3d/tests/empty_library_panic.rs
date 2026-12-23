@@ -1,5 +1,3 @@
-//! A library of 0 books: the moves to a book do not index the empty list of books.
-
 use ryn_library3d::layout::Library3d;
 use ryn_library3d::tier::Tier;
 

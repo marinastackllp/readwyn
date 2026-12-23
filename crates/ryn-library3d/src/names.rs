@@ -1,10 +1,5 @@
-//! The surname of an author: the order of the books and the spine use it.
-
-/// The words after a name that are not the surname: "Martin Luther King Jr.".
 const SUFFIXES: [&str; 9] = ["jr", "sr", "ii", "iii", "iv", "phd", "md", "obe", "esq"];
 
-/// The lower-case words that belong to the surname that follows them: "Ursula K. Le
-/// Guin", "Daphne du Maurier", "Vincent van Gogh".
 const PARTICLES: [&str; 22] = [
     "da", "de", "del", "della", "der", "di", "du", "la", "le", "van", "von", "den", "ten", "ter",
     "dos", "das", "do", "bin", "ibn", "al", "el", "st",
@@ -15,11 +10,6 @@ fn bare(word: &str) -> String {
         .to_lowercase()
 }
 
-/// The surname of the first author of `author`. A name in the form "Surname, Given"
-/// gives the part before the comma. Otherwise the surname is the last word, with the
-/// particles before it ("Le Guin", "du Maurier"), and without a suffix ("Jr."). A name
-/// of one word, for example a name in Japanese script, is its own surname. If the text
-/// names two authors ("A & B", "A and B"), the first counts.
 pub fn surname(author: &str) -> String {
     let first = author
         .split(" & ")
@@ -48,7 +38,6 @@ pub fn surname(author: &str) -> String {
         return String::new();
     };
     let mut start = last;
-    // A particle belongs to the surname; the first word is always the given name.
     while start > 1 && PARTICLES.contains(&bare(words[start - 1]).as_str()) {
         start -= 1;
     }

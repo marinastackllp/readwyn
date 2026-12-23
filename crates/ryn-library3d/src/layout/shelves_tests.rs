@@ -31,7 +31,6 @@ fn a_run_spreads_its_books_and_leaves_the_last_shelf_about_half_full() {
     }
     let last = per[shelves - 1] / SHELF_LENGTH;
     assert!((0.2..0.8).contains(&last), "{per:?}");
-    // The order of the books is the order of the shelves, left to right.
     for w in out.windows(2) {
         let (a, b) = (w[0], w[1]);
         let ka = list.iter().position(|s| *s == a.shelf).unwrap();
@@ -57,7 +56,6 @@ fn whole_shelf_sections_need_enough_shelves() {
     let (placed, parts) = layout_shelf_sections(&books, &sections, &list, SHELF_FILL).unwrap();
     assert_eq!(placed.len(), 30);
     assert_eq!(parts[0].range, 0..10);
-    // The second section starts on a shelf of its own.
     assert!(placed[10].shelf != placed[9].shelf);
     assert!(layout_shelf_sections(&books, &sections, &list[..1], SHELF_FILL).is_none());
 }

@@ -1,7 +1,3 @@
-//! The furnishing of the rooms (the module doc of `crates/ryn-library3d/src/layout/mod.rs`): the
-//! rooms are furnished as people use them, not mirrored about their middle, and every piece of
-//! furniture that stands on a floor is a solid that the player walks around.
-
 use ryn_library3d::layout::{FurnitureKind, Library3d, RoomKind};
 use ryn_library3d::movement::Vec3;
 use ryn_library3d::tier::Tier;
@@ -65,7 +61,6 @@ fn the_rooms_of_the_grand_hall_are_furnished_and_not_mirrored() {
             here.iter().any(|f| f.kind == FurnitureKind::Desk),
             "a reading room without a desk"
         );
-        // Not mirrored about the middle of the room along z: some armchair has no twin.
         let mid = (r.min.z + r.max.z) / 2.0;
         let chairs: Vec<Vec3> = here
             .iter()
@@ -138,12 +133,8 @@ fn kinds_in(lib: &Library3d, r: &ryn_library3d::layout::Room) -> Vec<FurnitureKi
         .collect()
 }
 
-/// A reading room is a room that people use: seats for several (a sofa or a long table), a
-/// coat stand and umbrellas by the door, a notice board, magazines or a trolley of returned
-/// books, besides its desk and its bookcase. Two reading rooms side by side differ.
 #[test]
 fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
-    // A hall has reading rooms where its books need fewer than 10 rooms.
     for n in [6_000, 10_000] {
         let lib = built(n);
         let rooms: Vec<_> = lib
@@ -177,7 +168,6 @@ fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
             assert!(k.len() >= 10, "{n}: only {} pieces: {k:?}", k.len());
             plans.push((r, k));
         }
-        // Neighbours along a side of the hall have different plans.
         for (a, ka) in &plans {
             for (b, kb) in &plans {
                 let next = (a.min.z - b.max.z).abs() < 0.5
@@ -199,8 +189,6 @@ fn the_reading_rooms_are_lived_in_and_differ_from_their_neighbours() {
     }
 }
 
-/// The walls of the hall and of the galleries hold a piece of their own between each pair
-/// of openings: never the same piece twice in a row, and furniture on the galleries too.
 #[test]
 fn the_walls_of_the_hall_and_the_galleries_vary() {
     let lib = built(60_000);

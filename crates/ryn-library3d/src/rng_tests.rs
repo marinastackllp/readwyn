@@ -37,8 +37,7 @@ fn values_stay_in_their_range_and_spread() {
     assert!((sd - 1.0).abs() < 0.03, "{sd}");
 }
 
-/// The place of each book stays the same across versions: the seed of a book is the
-/// 64-bit FNV-1a of its ID (little-endian), "#", and the salt.
+/// The place of each book stays the same across versions.
 #[test]
 fn the_seed_of_a_book_is_the_fnv1a_of_its_id_and_salt() {
     assert_eq!(

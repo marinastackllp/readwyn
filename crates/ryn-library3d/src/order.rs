@@ -1,5 +1,3 @@
-//! The order of the books on the shelves, the same in every tier.
-
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -10,25 +8,19 @@ use crate::fold::{collate, collation_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shelved {
-    /// The index of the book in the list that [`shelf_order`] got.
+    /// The index in the list that [`shelf_order`] got.
     pub book: usize,
-    /// The genre of the section that holds the book. A book of a series stands in the
-    /// genre of the first book of the series, so this can differ from the genre of the
-    /// book.
+    /// The genre of the section. A book of a series stands in the genre of the first book of the
+    /// series.
     pub genre: Genre,
 }
 
-/// A run of books in the shelf order that share a genre (grand hall, gallery library)
-/// or a family (reading nook, home library).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section<K> {
     pub key: K,
-    /// The positions in the shelf order.
     pub range: Range<usize>,
 }
 
-/// The name that sorts a book inside its genre and that the author ranges of the signs
-/// use: the surname of the first author, else the title for a book without an author.
 pub fn sort_name(book: &Library3dBook) -> &str {
     if book.surname.trim().is_empty() {
         &book.title
@@ -52,7 +44,6 @@ struct Key {
     no_author: bool,
     surname: String,
     author: String,
-    /// The year of the block; `None` stands after the years.
     year: Option<i32>,
     block: String,
     index: f64,
@@ -78,28 +69,7 @@ fn compare(a: &Key, b: &Key) -> Ordering {
         .then(a.id.cmp(&b.id))
 }
 
-/// The books in shelf order:
-///
-/// 1. Genre, in the order of [`Genre::ALL`] (so by family first; Other comes last).
-/// 2. The surname of the first author ([`crate::names::surname`], which keeps the
-///    particles: "Le Guin" stands with L), without regard to case and accents ("Ångström"
-///    stands with A). A run of digits compares as a number ([`collate`]). Books without
-///    an author (an empty `Library3dBook::surname`) stand after the authors of their
-///    genre, by title.
-/// 3. The whole name of the first author, so that two authors with one surname do not mix.
-/// 4. Inside one author, blocks by year: each series is one block, and each single book is
-///    a block of its own. A block without a year stands after the blocks with a year.
-///    Blocks of the same year stand by name (the series name or the title).
-/// 5. Inside a series block, by series index.
-/// 6. The last ties go by title, then by book ID, so the order does not depend on the
-///    order in which the books arrive.
-///
-/// A series is the books with the same first author and the same series name. Its first
-/// book is the book with the lowest series index. The series stays in the genre of its
-/// first book. The year of the block is the year of its first book; if that book has no
-/// year, the earliest year of the series.
 pub fn shelf_order(books: &[Library3dBook]) -> Vec<Shelved> {
-    // The first book of each series gives the genre and the year of the block.
     let mut first: HashMap<(String, String), usize> = HashMap::new();
     let mut earliest: HashMap<(String, String), i32> = HashMap::new();
     let keys: Vec<Option<(String, String)>> = books.iter().map(series_key).collect();

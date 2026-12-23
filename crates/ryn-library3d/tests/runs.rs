@@ -1,8 +1,3 @@
-//! The recorded runs of the app: the app plays them in the VM
-//! (`tools/readwyn-vm 3d-runs`). This test checks that each file reads, and
-//! that each run of a tier walks, runs, jumps, turns fast, glides, takes a book out,
-//! crouches, stands on tiptoe, and reads a book at a table.
-
 use ryn_library3d::movement::run::{Action, Run};
 
 #[test]
@@ -19,17 +14,13 @@ fn every_recorded_run_reads_and_walks_glides_takes_books_out_and_reads_one() {
         let has = |f: &dyn Fn(&Action) -> bool| run.actions.iter().any(|(_, a)| f(a));
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         names.push(name.clone());
-        // The runs of the opening and of the noise floor only wait; the run of the signs clicks on
-        // signs and directories; the run of the stair walks up a stair.
         if name == "open.run" || name == "idle.run" {
             continue;
         }
-        // The run of a short visit glides to a book, for the memory after the visit.
         if name == "visit.run" {
             assert!(has(&|a| matches!(a, Action::Glide(_))));
             continue;
         }
-        // The run of "Read" takes pictures of the walk to the table and of the book there.
         if name == "read.run" {
             assert!(
                 has(&|a| matches!(a, Action::Read)) && has(&|a| matches!(a, Action::Snapshot(_)))

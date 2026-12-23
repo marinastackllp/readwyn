@@ -1,25 +1,9 @@
-//! Runs the rules of the spine made from the cover (`ryn_library3d::ground`) on covers, to
-//! check the thresholds and to measure the time.
-//!
-//! ```text
-//! cargo run --release -p ryn-library3d --example ground -- [--out DIR] COVER.ppm...
-//! ```
-//!
-//! Each cover is a binary PPM file (P6, 8 bits), for example the grid thumbnail
-//! (`magick cover.jpg -resize 320x480 -depth 8 -type TrueColor cover.ppm`). The example
-//! prints, for each cover, the detail of the left strip, the kind of the ground, the ink,
-//! the panel, and the time of `ground()` (the median of 20 runs). With `--out DIR`, it
-//! writes each spine image to `DIR/<name>.ppm`, with the ink as a bar at the head. Keep the
-//! images of the owner's covers in `.design-cache/`, never in the repository.
-
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use ryn_api::{SPINE_IMAGE_HEIGHT, SPINE_IMAGE_WIDTH};
 use ryn_library3d::ground::{Ground, OUTLIERS, ground, luminance, strip_detail, title_rows};
 
-/// The range of the relative luminance of the blocks of 8 × 8 pixels of the ground under
-/// the title, without the outliers at each end.
 fn variation(g: &Ground) -> f32 {
     let (top, bottom) = title_rows();
     let w = SPINE_IMAGE_WIDTH;

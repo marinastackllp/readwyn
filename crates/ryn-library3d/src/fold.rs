@@ -1,16 +1,8 @@
-//! Text without case and accents, for the order of the books ([`crate::order`]) and for
-//! search ([`crate::search`]).
-
 use std::cmp::Ordering;
 
-/// The fold of the searches of the library: lower case, without accents, and with the
-/// letters that have no decomposition written out. The library search and the offline
-/// search fold the same way (`ryn_search::loose`).
 pub use ryn_search::loose::fold;
 pub(crate) use ryn_search::loose::fold_char;
 
-/// The key that the order of the books compares: the folded text without apostrophes,
-/// with each run of other characters that are not letters or digits as one space.
 pub fn collation_key(text: &str) -> String {
     let folded = fold(text);
     let mut key = String::with_capacity(folded.len());
@@ -19,7 +11,7 @@ pub fn collation_key(text: &str) -> String {
         if c == '\'' {
             continue;
         }
-        // The voiced-sound marks of kana, which the decomposition splits off, stay.
+        // The decomposition splits off the voiced-sound marks of kana. They stay.
         if c.is_alphanumeric() || matches!(c, '\u{3099}' | '\u{309a}') {
             if space && !key.is_empty() {
                 key.push(' ');
@@ -33,8 +25,6 @@ pub fn collation_key(text: &str) -> String {
     key
 }
 
-/// Compares two collation keys ([`collation_key`]). A run of digits compares as a
-/// number, so "Book 2" comes before "Book 10".
 pub fn collate(a: &str, b: &str) -> Ordering {
     let mut a = a.chars().peekable();
     let mut b = b.chars().peekable();
@@ -62,7 +52,6 @@ pub fn collate(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// The digits of a run, without leading zeros.
 fn digits(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
     let mut run = String::new();
     while let Some(&c) = chars.peek() {

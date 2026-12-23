@@ -1,7 +1,5 @@
 use super::*;
 
-/// A cover of 36 x 54 pixels: `main` with a band of `band` over `rows` rows and a
-/// title block of `title` in the middle.
 fn cover(main: [u8; 3], band: [u8; 3], rows: usize, title: [u8; 3]) -> Vec<[u8; 3]> {
     let mut pixels = Vec::new();
     for y in 0..54 {
@@ -37,7 +35,6 @@ fn the_groups_hold_every_pixel_and_the_largest_is_the_spine_colour() {
     assert_eq!(groups.iter().map(|g| g.pixels).sum::<usize>(), pixels.len());
     let largest = groups.iter().max_by_key(|g| g.pixels).unwrap();
     assert_eq!(Some(largest.color), cover_color(&pixels));
-    // The band (360 pixels) and the title (200 pixels) are groups of their own.
     assert!(
         groups
             .iter()
@@ -103,7 +100,6 @@ fn languages_of_mainland_europe_run_from_the_tail_for_60_percent_of_the_books() 
         }
         assert!((1100..1300).contains(&up), "{language}: {up}");
     }
-    // The choice of a book does not depend on the code of its language.
     assert_eq!(
         spine_direction(&book(7, Some("ger"), None)),
         spine_direction(&book(7, Some("de"), None))
@@ -135,7 +131,6 @@ fn a_book_of_fewer_than_80_pages_has_no_text_on_its_spine() {
                 spine_direction(&book(id, language, Some(80))),
                 SpineDirection::Blank
             );
-            // A book without a page count has 300 pages.
             assert_ne!(
                 spine_direction(&book(id, language, None)),
                 SpineDirection::Blank

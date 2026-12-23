@@ -24,7 +24,6 @@ fn a_wall_splits_around_its_openings() {
         ],
     };
     let pieces = wall.pieces();
-    // Before the door, over the door, between, under and over the window, after it.
     assert_eq!(pieces.len(), 6, "{pieces:?}");
     let area: f64 = pieces.iter().map(|(a, b)| (b.x - a.x) * (b.y - a.y)).sum();
     assert!((area - (30.0 - 2.1 - 3.0)).abs() < 1e-9, "{area}");
