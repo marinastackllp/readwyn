@@ -297,6 +297,24 @@ fn export_of_the_tab_opens_the_menu_of_the_formats() {
     );
 }
 
+#[test]
+fn export_of_the_tab_counts_the_highlights_that_it_writes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_highlighted(
+        &mut cx,
+        annotated_middlemarch(vec![
+            anchored("tea", 200, 260, HighlightColor::Yellow),
+            highlight("kobo", "Chapter 1"),
+            highlight("kindle", "Chapter 1"),
+        ]),
+    );
+    update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+    assert_eq!(read_reader(&view, vcx, |r| r.highlight_rows().len()), 1);
+    assert!(find_node(vcx, Role::Button, "Export 3 highlights").is_some());
+    click_on(vcx, "reader-highlights-export");
+    assert!(find_node(vcx, Role::Menu, "Export 3 highlights").is_some());
+}
+
 /// "Open in Notebook" of the tab closes the book and shows its highlights in the Notebook.
 #[test]
 fn open_in_notebook_of_the_tab_shows_the_book_in_the_notebook() {

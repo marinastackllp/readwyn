@@ -805,7 +805,8 @@ impl ReaderView {
             .flex()
             .flex_col()
             .child(list)
-            .child(self.render_highlights_foot(count, cx))
+            // Export writes also the highlights that have no row.
+            .child(self.render_highlights_foot(self.panels.highlights.tab.annotations().len(), cx))
             .into_any_element()
     }
 
