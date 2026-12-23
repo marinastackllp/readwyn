@@ -303,3 +303,63 @@ fn a_chapter_number_alone_at_the_top_of_a_page_is_a_heading() {
         assert!(!text.contains('7') && !text.contains("10"), "{text}");
     }
 }
+
+/// The labels of the table of contents of the navigation document, each with its depth.
+fn contents(epub: &[u8]) -> Vec<(usize, String)> {
+    let nav = String::from_utf8(read_zip(epub, "nav.xhtml")[0].1.clone()).unwrap();
+    let start = nav.find("epub:type=\"toc\"").expect("a table of contents");
+    let toc = &nav[start..start + nav[start..].find("</nav>").unwrap()];
+    let mut depth = 0;
+    let mut out = Vec::new();
+    for tag in toc.split('<') {
+        if tag.starts_with("ol") {
+            depth += 1;
+        } else if tag.starts_with("/ol") {
+            depth -= 1;
+        } else if tag.starts_with("a ") {
+            out.push((depth, tag.split_once('>').unwrap().1.to_owned()));
+        }
+    }
+    out
+}
+
+#[test]
+fn an_outline_entry_without_a_destination_keeps_its_place_above_its_children() {
+    let pages: Vec<String> = (1..=3)
+        .map(|n| {
+            line("F1", 20.0, 40.0, 520.0, &format!("Chapter {n}"))
+                + &body(&["The text of the chapter."], 480.0)
+        })
+        .collect();
+    let outline = "<< /First 31 0 R /Last 36 0 R >>\nendobj\n\
+        31 0 obj\n<< /Title (Part One) /Next 33 0 R /First 32 0 R /Dest [10 0 R /XYZ 0 540 0] >>\nendobj\n\
+        32 0 obj\n<< /Title (Chapter 1) /Dest [10 0 R /XYZ 0 540 0] >>\nendobj\n\
+        33 0 obj\n<< /Title (Part Two) /Next 36 0 R /First 34 0 R >>\nendobj\n\
+        34 0 obj\n<< /Title (Chapter 2) /Next 35 0 R /Dest [11 0 R /XYZ 0 540 0] >>\nendobj\n\
+        35 0 obj\n<< /Title (Chapter 3) /Dest [12 0 R /XYZ 0 540 0] >>\nendobj\n\
+        36 0 obj\n<< /Title (Nowhere) /First 37 0 R /Dest (missing) >>\nendobj\n\
+        37 0 obj\n<< /Title (Nowhere else) >>";
+    let conversion = convert(&pdf(&pages, &[], Some(outline))).unwrap();
+    let toc = contents(&conversion.epub);
+    let toc: Vec<(usize, &str)> = toc.iter().map(|(d, l)| (*d, l.as_str())).collect();
+    assert_eq!(
+        toc,
+        [
+            (1, "Part One"),
+            (2, "Chapter 1"),
+            (1, "Part Two"),
+            (2, "Chapter 2"),
+            (2, "Chapter 3"),
+        ]
+    );
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let text = &structure.inspection.text;
+    let part_two = structure.inspection.toc[2].1;
+    assert!(
+        text.chars()
+            .skip(part_two)
+            .collect::<String>()
+            .starts_with("Chapter 2"),
+        "{text}"
+    );
+}

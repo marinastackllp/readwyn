@@ -303,14 +303,10 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let outline = document.outline();
     let block_index = BlockIndex::new(&blocks);
-    let mut toc_targets: Vec<(usize, String, usize)> = Vec::new();
-    flatten(
-        &outline,
-        0,
-        &mut toc_targets_builder(&block_index, &mut toc_targets),
-    );
-    for &(depth, ref title, block) in &toc_targets {
-        promote_heading(&mut blocks[block], title, depth);
+    let mut toc_targets: Vec<TocTarget> = Vec::new();
+    collect_toc_targets(&outline, 0, &block_index, &mut toc_targets);
+    for target in toc_targets.iter().filter(|t| !t.borrowed) {
+        promote_heading(&mut blocks[target.block], &target.title, target.depth);
     }
 
     let dictionary = flow::dictionary(&blocks);
@@ -336,8 +332,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     // Chapter starts: the targets of top-level outline entries, else the top headings.
     let mut starts: HashSet<usize> = toc_targets
         .iter()
-        .filter(|t| t.0 == 0)
-        .map(|t| t.2)
+        .filter(|t| t.depth == 0)
+        .map(|t| t.block)
         .collect();
     if starts.is_empty() {
         let top = blocks
@@ -391,7 +387,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             LinkTarget::Uri(_) => None,
         })
         .collect();
-    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.2).collect();
+    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.block).collect();
     anchored.extend(link_blocks.iter().flatten().copied());
     // Without an outline, the table of contents points to the top headings.
     if toc_targets.is_empty() {
@@ -516,22 +512,27 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     let mut toc: Vec<TocEntry> = Vec::new();
     if !toc_targets.is_empty() {
         let mut stack: Vec<(usize, TocEntry)> = Vec::new();
-        for (depth, label, block) in &toc_targets {
+        for target in &toc_targets {
             // The label of the outline gets the clean text rule.
             let entry = TocEntry {
-                label: ryn_parse::clean::clean_value(label).unwrap_or_else(|| "—".to_owned()),
-                href: format!("{}#{}", chapter_path(chapter_of[*block]), anchor(*block)),
+                label: ryn_parse::clean::clean_value(&target.title)
+                    .unwrap_or_else(|| "—".to_owned()),
+                href: format!(
+                    "{}#{}",
+                    chapter_path(chapter_of[target.block]),
+                    anchor(target.block)
+                ),
                 children: Vec::new(),
             };
             while let Some((d, _)) = stack.last() {
-                if *d >= *depth {
+                if *d >= target.depth {
                     let (_, done) = stack.pop().expect("`stack.last()` just gave an entry");
                     attach(&mut stack, &mut toc, done);
                 } else {
                     break;
                 }
             }
-            stack.push((*depth, entry));
+            stack.push((target.depth, entry));
         }
         while let Some((_, done)) = stack.pop() {
             attach(&mut stack, &mut toc, done);
@@ -1079,25 +1080,43 @@ impl BlockIndex {
     }
 }
 
-/// Collects the outline entries with a destination: `(depth, title, block)`.
-fn toc_targets_builder<'a>(
-    blocks: &'a BlockIndex,
-    out: &'a mut Vec<(usize, String, usize)>,
-) -> impl FnMut(usize, &OutlineItem) + 'a {
-    move |depth, item| {
-        if let Some(d) = &item.destination
-            && let Some(block) = blocks.block_at(d)
-        {
-            out.push((depth, item.title.clone(), block));
-        }
-    }
+/// An outline entry and the block that it opens.
+struct TocTarget {
+    depth: usize,
+    title: String,
+    block: usize,
+    /// The entry has no block of its own: `block` is that of its first descendant with one.
+    borrowed: bool,
 }
 
-fn flatten(items: &[OutlineItem], depth: usize, visit: &mut dyn FnMut(usize, &OutlineItem)) {
+/// Collects the outline entries in reading order, and returns the first block that one of
+/// them opens. An entry without a block, whose descendants have none either, is left out.
+fn collect_toc_targets(
+    items: &[OutlineItem],
+    depth: usize,
+    blocks: &BlockIndex,
+    out: &mut Vec<TocTarget>,
+) -> Option<usize> {
+    let mut first = None;
     for item in items {
-        visit(depth, item);
-        flatten(&item.children, depth + 1, visit);
+        let own = item.destination.as_ref().and_then(|d| blocks.block_at(d));
+        let place = out.len();
+        let below = collect_toc_targets(&item.children, depth + 1, blocks, out);
+        let Some(block) = own.or(below) else {
+            continue;
+        };
+        out.insert(
+            place,
+            TocTarget {
+                depth,
+                title: item.title.clone(),
+                block,
+                borrowed: own.is_none(),
+            },
+        );
+        first = first.or(Some(block));
     }
+    first
 }
 
 /// Makes the block at an outline destination a heading if its text equals the outline
