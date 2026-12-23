@@ -102,6 +102,51 @@ fn sec_svg_pattern_with_a_tile_larger_than_the_memory_is_too_complex() {
 }
 
 #[test]
+fn sec_svg_strokes_with_too_many_dashes_are_too_complex() {
+    let check = |body: &str| {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">\
+             <g fill=\"none\" stroke=\"#000\">{body}</g></svg>"
+        );
+        check_svg(svg.as_bytes(), crate::MAX_COVER_PIXELS)
+    };
+    let long = "<path d=\"M0 5H1800000\" stroke-width=\"0.01\" stroke-dasharray=\"1 1\"/>";
+    let curve = "<path d=\"M0 0C1e12 0 0 1e12 1e12 1e12\" stroke-dasharray=\"1e12\"/>";
+    let wide = "<path d=\"M0 0L70 70\" stroke-width=\"100\" stroke-dasharray=\"0.0005 0.0005\"/>";
+    for (case, body) in [
+        ("50,000 long lines", long.repeat(50_000)),
+        ("two long lines", long.repeat(2)),
+        ("curves that are cut into many pieces", curve.repeat(1_000)),
+        ("wide dashes on a slope", wide.repeat(20)),
+        (
+            "long lines in a tile",
+            format!(
+                "<pattern id=\"p\" width=\"1\" height=\"1\">{}</pattern>{}",
+                long.replace("1800000", "20000"),
+                "<path d=\"M0 0H9V9z\" fill=\"url(#p)\"/>".repeat(1_000)
+            ),
+        ),
+    ] {
+        assert_eq!(check(&body), Err(SvgRefusal::TooComplex), "{case}");
+    }
+    for (case, body) in [
+        (
+            "the frame of a page",
+            "<rect x=\"1\" y=\"1\" width=\"98\" height=\"98\" stroke-dasharray=\"0.5\"/>"
+                .to_owned(),
+        ),
+        (
+            "500 dashed lines and curves",
+            "<path d=\"M0 9H99C0 0 9 99 99 99z\" stroke-width=\"3\" stroke-dasharray=\"2 1 1\"/>"
+                .repeat(500),
+        ),
+        ("dashes of no length", long.replace("1 1", "0 0")),
+    ] {
+        assert_eq!(check(&body), Ok((200, 200)), "{case}");
+    }
+}
+
+#[test]
 fn sec_svg_images_that_name_local_files_are_refused_and_not_drawn() {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \
         xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"400\" height=\"300\">\

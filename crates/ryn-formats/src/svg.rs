@@ -11,6 +11,7 @@ use ryn_parse::xml_nesting::xml_nesting;
 use crate::comic::image_size;
 
 mod copies;
+mod dashes;
 mod nodes;
 
 /// `SMOOTH_SVG_SCALE_FACTOR` of GPUI.
@@ -454,9 +455,13 @@ impl Box2 {
         )
     }
 
+    fn rows_in(self, clip: Box2) -> f32 {
+        self.bottom.min(clip.bottom) - self.top.max(clip.top)
+    }
+
     fn pixels_in(self, clip: Box2) -> u64 {
         let width = self.right.min(clip.right) - self.left.max(clip.left);
-        let height = self.bottom.min(clip.bottom) - self.top.max(clip.top);
+        let height = self.rows_in(clip);
         if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
             return 0;
         }
@@ -534,8 +539,8 @@ impl Walk {
                 }
                 usvg::Node::Path(path) => {
                     self.count(1)?;
-                    let area = Box2::of(path.stroke_bounding_box(), canvas.transform)
-                        .pixels_in(canvas.clip);
+                    let drawn = Box2::of(path.stroke_bounding_box(), canvas.transform);
+                    let area = drawn.pixels_in(canvas.clip);
                     let paints = [
                         path.fill().map(usvg::Fill::paint),
                         path.stroke().map(usvg::Stroke::paint),
@@ -545,6 +550,12 @@ impl Walk {
                         if let usvg::Paint::Pattern(pattern) = paint {
                             self.pattern(pattern, canvas)?;
                         }
+                    }
+                    if let Some(stroke) = path.stroke() {
+                        let (scale_x, scale_y) = canvas.transform.get_scale();
+                        let rows = f64::from(drawn.rows_in(canvas.clip).max(0.0));
+                        let scale = scale_x.max(scale_y);
+                        self.add_work(dashes::dash_work(path.data(), stroke, scale, rows))?;
                     }
                     self.add_work(path.data().len() as u64)?;
                 }
