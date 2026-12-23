@@ -2874,25 +2874,9 @@ fn shown_width(
         .sum()
 }
 
-/// The columns of a table in the column of the page, as a browser lays out a table of an
-/// automatic layout: a column of a width of the book takes it; the other columns share
-/// the rest by the widths of their text, each at least as wide as its widest word if the
-/// room allows. A table without a width is as wide as its text, at most the column of
-/// the page; it goes to its place (`TableStyle::place`).
-pub fn table_grid(
-    rows: &[Vec<Vec<TextBlock>>],
-    style: &TableStyle,
-    config: &LayoutConfig,
-    measure: &dyn Measure,
-    pad: f32,
-) -> TableGrid {
-    let em = config.font_size;
-    // The margins of the table: at least 4 em stay for it.
-    let least = (em * 4.0).min(config.width);
-    let [margin_left, margin_right] = style.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
-    let margin_left = margin_left.min(config.width - least);
-    let margin_right = margin_right.min(config.width - least - margin_left);
-    let page = config.width - margin_left - margin_right;
+/// The first column and the count of columns of each cell of `rows`, inside `MAX_COLUMNS`.
+/// A cell skips the columns that a cell of more rows above holds (`rowspan`).
+pub fn cell_columns(rows: &[Vec<Vec<TextBlock>>], style: &TableStyle) -> Vec<Vec<(usize, usize)>> {
     let span_of = |r: usize, c: usize| {
         style
             .spans
@@ -2907,11 +2891,8 @@ pub fn table_grid(
             .and_then(|row| row.get(c))
             .map_or(1, |s| (*s as usize).max(1))
     };
-    // The first column and the count of each cell, inside `MAX_COLUMNS`. A cell skips
-    // the columns that a cell of more rows above holds (`rowspan`).
     let mut held = vec![0usize; MAX_COLUMNS];
-    let cells: Vec<Vec<(usize, usize)>> = rows
-        .iter()
+    rows.iter()
         .enumerate()
         .map(|(r, row)| {
             let mut at = 0;
@@ -2942,7 +2923,29 @@ pub fn table_grid(
             }
             row_cells
         })
-        .collect();
+        .collect()
+}
+
+/// The columns of a table in the column of the page, as a browser lays out a table of an
+/// automatic layout: a column of a width of the book takes it; the other columns share
+/// the rest by the widths of their text, each at least as wide as its widest word if the
+/// room allows. A table without a width is as wide as its text, at most the column of
+/// the page; it goes to its place (`TableStyle::place`).
+pub fn table_grid(
+    rows: &[Vec<Vec<TextBlock>>],
+    style: &TableStyle,
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+    pad: f32,
+) -> TableGrid {
+    let em = config.font_size;
+    // The margins of the table: at least 4 em stay for it.
+    let least = (em * 4.0).min(config.width);
+    let [margin_left, margin_right] = style.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
+    let margin_left = margin_left.min(config.width - least);
+    let margin_right = margin_right.min(config.width - least - margin_left);
+    let page = config.width - margin_left - margin_right;
+    let cells = cell_columns(rows, style);
     let columns = cells
         .iter()
         .filter_map(|row| row.last().map(|(first, count)| first + count))
