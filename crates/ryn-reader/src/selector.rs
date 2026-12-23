@@ -36,7 +36,7 @@ pub struct Element {
     pub id: Option<String>,
     /// Sorted, without duplicates.
     pub classes: Vec<String>,
-    /// The names are in lower case.
+    /// Sorted by name, each name once. The names are in lower case.
     pub attrs: Vec<(String, String)>,
     /// From 1.
     pub index: u32,
@@ -165,6 +165,9 @@ impl Ancestry {
         }
         element.classes.truncate(classes);
         element.attrs.truncate(kept);
+        // A stable sort: the first attribute of a name counts, as in a browser.
+        element.attrs.sort_by(|(a, _), (b, _)| a.cmp(b));
+        element.attrs.dedup_by(|(a, _), (b, _)| a == b);
         element.classes.sort_unstable();
         element.classes.dedup();
         self.keys.extend(element.filter_keys());

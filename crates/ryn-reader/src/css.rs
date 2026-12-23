@@ -1237,7 +1237,8 @@ impl Stylesheet {
         if let Some(declarations) = self.tags.get(&element.tag) {
             out.element.apply(declarations);
         }
-        if self.rules.is_empty() {
+        let mut work = self.work.get();
+        if self.rules.is_empty() || work >= MAX_MATCH_WORK {
             return out;
         }
         let mut candidates = self.candidates.borrow_mut();
@@ -1263,7 +1264,7 @@ impl Stylesheet {
             }
         }
         candidates.extend(&self.any);
-        let mut work = self.work.get();
+        work += candidates.len();
         let mut matched = self.matched.borrow_mut();
         matched.clear();
         for &index in candidates.iter() {

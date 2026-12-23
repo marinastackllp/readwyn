@@ -131,3 +131,16 @@ fn a_selector_of_before_or_after_reads_with_its_pseudo_element() {
 fn the_key_of_the_ancestor_filter_is_the_fnv1a_of_the_kind_and_the_text() {
     assert_eq!(filter_key(b't', "div"), 0x1854_2db6);
 }
+
+#[test]
+fn an_element_keeps_the_first_of_the_attributes_of_one_name() {
+    let mut a = Ancestry::default();
+    a.open(
+        "i",
+        &attrs(&[("b", "1"), ("a", "1"), ("A", "2"), ("a", "3")]),
+    );
+    let element = a.current().expect("open");
+    assert_eq!(element.attribute_names().collect::<Vec<_>>(), ["a", "b"]);
+    assert!(hits("[a='1']", &a));
+    assert!(!hits("[a='3']", &a));
+}
