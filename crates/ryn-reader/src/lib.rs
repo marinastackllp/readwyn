@@ -602,7 +602,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     // For each open `li`: the count of open lists at its start, and the index of its entry in
     // `out`.
     let mut items: Vec<(u32, Option<usize>)> = Vec::new();
-    let mut heading: Option<String> = None;
+    let mut heading: Option<(String, usize)> = None;
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
         if out.len() >= MAX_TOC_ENTRIES {
@@ -624,16 +624,16 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "ol" | "ul" if toc_at.is_some() && !self_closing => lists += 1,
                 "li" if toc_at.is_some() && !self_closing => items.push((lists, None)),
-                "span"
-                    if toc_at.is_some()
-                        && !self_closing
-                        && link.is_none()
-                        && heading.is_none()
+                "span" if toc_at.is_some() && !self_closing => {
+                    if let Some((_, spans)) = &mut heading {
+                        *spans += 1;
+                    } else if link.is_none()
                         && items
                             .last()
-                            .is_some_and(|(at, entry)| *at == lists && entry.is_none()) =>
-                {
-                    heading = Some(String::new());
+                            .is_some_and(|(at, entry)| *at == lists && entry.is_none())
+                    {
+                        heading = Some((String::new(), 0));
+                    }
                 }
                 "a" if toc_at.is_some() => {
                     if let Some(href) = attribute(&attrs, "href") {
@@ -651,6 +651,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "ol" | "ul" if toc_at.is_some() => lists = lists.saturating_sub(1),
                 "li" if toc_at.is_some() => {
+                    heading = None;
                     if let Some((_, Some(entry))) = items.pop()
                         && waiting.last() == Some(&entry)
                     {
@@ -659,7 +660,9 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                     }
                 }
                 "span" => {
-                    if let Some(title) = heading.take() {
+                    if let Some((_, spans @ 1..)) = &mut heading {
+                        *spans -= 1;
+                    } else if let Some((title, _)) = heading.take() {
                         let title = label(&title);
                         if let Some((_, entry)) = items.last_mut()
                             && !title.is_empty()
@@ -692,7 +695,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
             Token::Text(text) => {
                 if let Some((_, title)) = &mut link {
                     title.push_str(&text);
-                } else if let Some(title) = &mut heading {
+                } else if let Some((title, _)) = &mut heading {
                     title.push_str(&text);
                 }
             }

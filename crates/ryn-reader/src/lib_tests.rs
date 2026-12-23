@@ -57,6 +57,26 @@ fn a_heading_without_a_link_in_the_nav_toc_goes_to_its_first_link() {
 }
 
 #[test]
+fn a_heading_with_a_span_in_it_keeps_all_its_text() {
+    let nav = "<nav epub:type=\"toc\"><ol><li><span><span class=\"num\">Part I</span> The Beginning</span>\
+            <ol><li><a href=\"ch1.xhtml\">One</a></li></ol></li>\
+            <li><span>P<span class=\"sc\">ART <span>TW</span></span>O</span><ol><li><a href=\"ch2.xhtml\">Two</a></li></ol></li>\
+            <li><span><span>Open</span><ol><li><a href=\"ch3.xhtml\">Three</a></li></ol></li>\
+            <li><span>Part IV</span><ol><li><a href=\"ch4.xhtml\">Four</a></li></ol></li></ol></nav>";
+    let toc = nav_toc(nav);
+    for entry in [
+        ("ch1.xhtml", "Part I The Beginning", 0),
+        ("ch1.xhtml", "One", 1),
+        ("ch2.xhtml", "PART TWO", 0),
+        ("ch3.xhtml", "Three", 1),
+        ("ch4.xhtml", "Part IV", 0),
+    ] {
+        let entry = (entry.0.to_owned(), entry.1.to_owned(), entry.2);
+        assert!(toc.contains(&entry), "{entry:?} in {toc:?}");
+    }
+}
+
+#[test]
 fn the_ncx_toc_gives_titles_and_depths() {
     let ncx = "<ncx><navMap><navPoint id=\"a\"><navLabel><text>One</text></navLabel><content src=\"one.xhtml\"/>\
             <navPoint id=\"b\"><navLabel><text>Inner</text></navLabel><content src=\"one.xhtml#x\"/></navPoint></navPoint>\
