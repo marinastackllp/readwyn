@@ -837,6 +837,25 @@ fn rarer_old_dutch_words_with_y_are_read_with_ij() {
 }
 
 #[test]
+fn dutch_words_of_today_with_styl_and_by_stay() {
+    for text in [
+        "De stylist stond stand-by, een lifestyle",
+        "de styling, gestyled haar en de stylus van een tablet",
+        "Een drive-by met een fly-by",
+        "Zij laat haar haar stylen of restylen en gaat freestylen",
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), text);
+    }
+    assert_eq!(
+        book_text(
+            "de styl, de schryfstyl, styls, stylvol, bouwstylen, hy stond by haar",
+            "nl-NL"
+        ),
+        "de stijl, de schrijfstijl, stijls, stijlvol, bouwstijlen, hij stond bij haar"
+    );
+}
+
+#[test]
 fn chinese_wide_digits_and_letters_are_read_and_kana_note_marks_are_not() {
     assert_eq!(
         book_text("那一天正是９月的２２日。", "zh-CN"),

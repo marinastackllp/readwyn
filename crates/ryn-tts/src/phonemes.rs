@@ -1232,7 +1232,6 @@ fn dutch(text: &str) -> String {
         "zyt",
         "rytuig",
         "cyfer",
-        "styl",
         "vyf",
         "dikwyls",
         "maatschappy",
@@ -1245,7 +1244,19 @@ fn dutch(text: &str) -> String {
     for (k, word) in words.iter().enumerate() {
         let letters: String = chars[word.clone()].iter().collect();
         let lower = letters.to_lowercase();
-        let old = OLD.contains(&lower.as_str())
+        let foreign_by = lower == "by"
+            && k.checked_sub(1).is_some_and(|j| {
+                let before: String = chars[words[j].clone()].iter().collect();
+                chars[words[j].end..word.start] == ['-']
+                    && matches!(before.to_lowercase().as_str(), "stand" | "drive" | "fly")
+            });
+        let styl = lower.split_once("styl").is_some_and(|(first, rest)| {
+            // Not UI text: "stylen" and "restylen" are verbs of today, "bouwstylen" is an old plural.
+            !rest.starts_with(['a', 'e', 'i', 'o', 'u', 'y'])
+                || (rest == "en" && matches!(first, "bouw" | "deur" | "kunst" | "levens"))
+        });
+        let old = (OLD.contains(&lower.as_str()) && !foreign_by)
+            || styl
             || ["lyk", "lyke", "lyken", "lykheid", "ery", "eryen"]
                 .iter()
                 .any(|end| lower.len() > end.len() + 2 && lower.ends_with(end))
