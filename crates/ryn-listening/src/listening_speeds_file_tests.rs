@@ -1,5 +1,4 @@
-//! `Voices/speeds.json`: the measured real-time factor of each engine on this computer
-//! (`docs/storage.md`, "Voices").
+//! `Voices/speeds.json`: the measured real-time factor of each engine on this computer.
 
 use std::collections::BTreeMap;
 use std::fs;

@@ -1,5 +1,5 @@
 //! Listening on this computer: the downloads of voices, the voice of a book, the reading
-//! aloud of the reader, Create audiobook, and the samples (`docs/reading/listening.md`).
+//! aloud of the reader, Create audiobook, and the samples.
 //!
 //! These belong to this computer, as the dictionaries do: the server of another Mac never
 //! sees them. The text of a book comes through a [`Fetch`] of its chapters, so a book of
@@ -46,7 +46,7 @@ const READY: &str = "ready";
 
 /// The file of the measured speed of each engine, in the folder of the voices. It is
 /// derived, like a cache: the app measures an engine once, after the download of a pack of
-/// that engine, and only a measured engine prepares ahead (`docs/reading/listening.md`).
+/// that engine, and only a measured engine prepares ahead.
 const SPEEDS: &str = "speeds.json";
 
 /// The state of the downloads, the listening, and the audiobooks.
@@ -256,7 +256,7 @@ fn download_pack(
 
 /// The measured real-time factor of each engine on this computer. An entry that this
 /// version does not read (an engine of a newer version) is left out, and the other entries
-/// read (`docs/storage.md`, "Voices"). A file that does not parse reads as empty.
+/// read. A file that does not parse reads as empty.
 fn speeds(folder: &Path) -> BTreeMap<Engine, f32> {
     let held: Option<serde_json::Value> = fs::read(folder.join(SPEEDS))
         .ok()
@@ -310,8 +310,7 @@ impl Listening {
 
     /// Whether every file of `pack` is on this computer and checked, with its stamp. A
     /// marker that does not read, or an app folder that is gone, gives the message of the
-    /// fault (`docs/storage.md`, "Faults of the computer"): the pack does not look as if
-    /// it were never downloaded.
+    /// fault: the pack does not look as if it were never downloaded.
     fn pack_check(&self, host: &dyn Host, pack: &Pack) -> Result<bool, String> {
         let mark = self.pack_folder(host, pack.id).join(READY);
         match fs::read_to_string(&mark) {
@@ -412,8 +411,8 @@ impl Listening {
 
     /// The voice of a book: the voice chosen for the book (the record `voice_chosen`), then
     /// the voice of the language in Settings, then Automatic among the ready voices of the
-    /// language, for the variety of the book (`voice_detected`, `docs/storage.md`, "The voice
-    /// of a book"). Only a ready voice of the book's language counts.
+    /// language, for the variety of the book (`voice_detected`). Only a ready
+    /// voice of the book's language counts.
     pub(crate) fn listening_voice(
         &self,
         host: &dyn Host,
@@ -652,9 +651,9 @@ impl Listening {
             self.stop_listening();
         }
         let _ = pack;
-        // One durable step: a stop leaves the pack whole or gone (`docs/storage.md`, "Faults
-        // of the computer"). A computer that never had a voice has no folder of the voices:
-        // the pack is removed already, unless the app folder above it is gone.
+        // One durable step: a stop leaves the pack whole or gone. A computer that never
+        // had a voice has no folder of the voices: the pack is removed already, unless the
+        // app folder above it is gone.
         let folder = self.pack_folder(host, id);
         let voices = host.paths().voices_folder();
         let _hold =
@@ -677,8 +676,7 @@ impl Listening {
 
     /// The voice of each language other than `language` that has a ready voice: the
     /// voice of that language in Settings, else Automatic ([`Self::listening_voice`]).
-    /// It reads the passages of a book that the book marks as that language
-    /// (`docs/reading/listening.md`, "Which voice speaks").
+    /// It reads the passages of a book that the book marks as that language.
     fn other_voices(
         &self,
         host: &dyn Host,
@@ -732,8 +730,8 @@ impl Listening {
     /// Starts to read a book aloud: `fetch` gives its chapters, `book_voice` its voice, and
     /// `book_file` the EPUB file that the reader reads, if it is on this computer.
     ///
-    /// A book whose file has a narration that plays (`docs/reading/reader.md`, "Read-along
-    /// audio") reads with its narration, unless the user chose a voice for the book.
+    /// A book whose file has a narration that plays reads with its narration, unless
+    /// the user chose a voice for the book.
     pub fn listen_with(
         &self,
         host: &dyn Host,
@@ -1410,8 +1408,7 @@ impl Listening {
 /// folder is gone (a disk that left, an app folder that the user moved at the end of the run)
 /// wrote its manifest into the folder that went away: the book has no audiobook at its
 /// place. The run fails with the message of the missing folder, so that the user knows. The
-/// audiobook is there again when the folder is back (`docs/storage.md`, "A folder that is
-/// gone").
+/// audiobook is there again when the folder is back.
 fn at_its_place(result: Result<Outcome, String>, folder: &Folder) -> Result<Outcome, String> {
     match result {
         Ok(Outcome::Done(_)) if audiobook::manifest(folder).is_none() => {
@@ -1429,8 +1426,8 @@ fn at_its_place(result: Result<Outcome, String>, folder: &Folder) -> Result<Outc
 
 /// Makes the folder of an audiobook, `Audiobooks/<library>/<book>` in the app folder. The
 /// app folder stays: if it went away, the step fails with the message of the missing
-/// folder, and no folder is made under its old name (`docs/storage.md`, "A folder that is
-/// gone").
+/// folder, and no folder is made under its old name (`docs/information/storage.md`,
+/// "Handle a fault").
 fn make_audiobook_folder(dir: &Path) -> ApiResult<()> {
     config::make_folders(dir, 3)
 }

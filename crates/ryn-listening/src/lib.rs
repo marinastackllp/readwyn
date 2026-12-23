@@ -1,5 +1,5 @@
 //! Listening on this computer: the voice packs, the reading aloud, the audiobooks, and the
-//! narrations of a book (`docs/reading/listening.md`).
+//! narrations of a book.
 //!
 //! `ryn-core` holds one [`Listening`] in `Core` and gives it the paths and the HTTP client of
 //! the app through [`ryn_host::Host`] (`crates/ryn-core/src/hosts/listening.rs`). The path
