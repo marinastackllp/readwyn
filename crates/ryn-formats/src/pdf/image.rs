@@ -364,18 +364,27 @@ fn unpack(
     Samples { data: out }
 }
 
-fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: usize) {
-    let Some(decode) = key(doc, dict, b"Decode", b"D").and_then(Object::as_array) else {
-        return;
+fn decode_range(doc: &Document, dict: &Dict, component: usize) -> Option<(f64, f64)> {
+    let decode = key(doc, dict, b"Decode", b"D").and_then(Object::as_array)?;
+    let value = |i: usize| decode.get(i).and_then(|o| doc.resolve(o).as_f64());
+    Some((value(2 * component)?, value(2 * component + 1)?))
+}
+
+fn is_inverted(doc: &Document, dict: &Dict, component: usize) -> bool {
+    decode_range(doc, dict, component).is_some_and(|(lo, hi)| lo > hi)
+}
+
+fn palette_index(range: Option<(f64, f64)>, sample: u8, bits: usize) -> u8 {
+    let Some((lo, hi)) = range else {
+        return sample;
     };
-    let values: Vec<f64> = decode
-        .iter()
-        .filter_map(|o| doc.resolve(o).as_f64())
-        .collect();
+    let max = f64::from((1u16 << bits.min(8)) - 1);
+    (lo + f64::from(sample) * (hi - lo) / max).round() as u8
+}
+
+fn apply_decode(doc: &Document, dict: &Dict, samples: &mut Samples, components: usize) {
     for c in 0..components {
-        if let (Some(&lo), Some(&hi)) = (values.get(2 * c), values.get(2 * c + 1))
-            && lo > hi
-        {
+        if is_inverted(doc, dict, c) {
             for v in samples.data.iter_mut().skip(c).step_by(components) {
                 *v = 255 - *v;
             }
@@ -462,8 +471,9 @@ impl Document {
         };
         // Each limit applies while the filters run: a few bytes can inflate to hundreds of
         // megabytes.
-        if let Some(filter) = self.image_filter(&stream.dict)? {
-            match filter {
+        let fax = match self.image_filter(&stream.dict)? {
+            None => None,
+            Some(filter) => match filter {
                 b"DCTDecode" => {
                     let limit = MIN_JPEG_LIMIT.max(JPEG_BYTES_PER_PIXEL * pixels);
                     let data = self.decode_chain_adding(stream, limit, spent)?.data;
@@ -490,33 +500,7 @@ impl Document {
                         super::ccitt::decode(self, &data, params.as_ref(), width, height)?;
                     // `Columns` and `Rows` can be far larger than the declared size.
                     *spent = spent.saturating_add(decoded.len() as u64);
-                    let mut samples = unpack(&decoded, width, height, 1, 1, false);
-                    if stencil {
-                        let inverted = key(self, dict, b"Decode", b"D")
-                            .and_then(Object::as_array)
-                            .and_then(|d| d.first())
-                            .and_then(|o| self.resolve(o).as_f64())
-                            .is_some_and(|v| v > 0.5);
-                        let mut out = Vec::with_capacity(width * height * 2);
-                        for &v in &samples.data {
-                            let paint = (v == 0) != inverted;
-                            out.push(0);
-                            out.push(if paint { 255 } else { 0 });
-                        }
-                        return Ok(PdfImage::Pixels {
-                            width: width as u32,
-                            height: height as u32,
-                            channels: 2,
-                            data: out,
-                        });
-                    }
-                    apply_decode(self, dict, &mut samples, 1);
-                    return Ok(PdfImage::Pixels {
-                        width: width as u32,
-                        height: height as u32,
-                        channels: 1,
-                        data: samples.data,
-                    });
+                    Some(decoded)
                 }
                 other => {
                     return Err(FormatError::Unsupported(format!(
@@ -525,9 +509,14 @@ impl Document {
                         String::from_utf8_lossy(other)
                     )));
                 }
-            }
-        }
-        let bits = if stencil {
+            },
+        };
+        let space = if fax.is_some() && space.components() != 1 {
+            ColorSpace::Gray
+        } else {
+            space
+        };
+        let bits = if stencil || fax.is_some() {
             1
         } else {
             int(b"BitsPerComponent", b"BPC").unwrap_or(8).clamp(1, 16) as usize
@@ -548,9 +537,13 @@ impl Document {
         let declared = (width as u64 * components as u64 * bits as u64).div_ceil(8) * height as u64;
         // LZW makes data without repeats up to 1.5 times larger, and an ASCII85 filter before it
         // gives that data too.
-        let data = self
-            .decode_chain_adding(stream, 3 * declared + DATA_MARGIN, spent)?
-            .data;
+        let data = match fax {
+            Some(rows) => rows,
+            None => {
+                self.decode_chain_adding(stream, 3 * declared + DATA_MARGIN, spent)?
+                    .data
+            }
+        };
         if declared > MAX_PADDED_IMAGE
             && (data.len() as u64).saturating_mul(MIN_DATA_SHARE) < declared
         {
@@ -561,11 +554,12 @@ impl Document {
             )));
         }
         let raw = matches!(space, ColorSpace::Indexed(..));
+        let range = decode_range(self, dict, 0).filter(|_| raw);
         let soft_mask = allow_mask && matches!(self.get(dict, b"SMask"), Some(Object::Stream(_)));
         if raw && !stencil && !soft_mask && matches!(bits, 1 | 2 | 4 | 8) {
             let mut palette = Vec::with_capacity(3 << bits);
             for v in 0..1usize << bits {
-                space.write(&[v as u8], &mut palette);
+                space.write(&[palette_index(range, v as u8, bits)], &mut palette);
             }
             let mut data = data;
             data.resize((width * bits).div_ceil(8) * height, 0);
@@ -611,7 +605,7 @@ impl Document {
             ColorSpace::Indexed(..) | ColorSpace::Other(1, _) => {
                 let mut table = Vec::with_capacity(256 * 3);
                 for v in 0..=255u8 {
-                    space.write(&[v], &mut table);
+                    space.write(&[palette_index(range, v, bits)], &mut table);
                 }
                 let mut pixels = Vec::with_capacity(width * height * if gray { 1 } else { 3 });
                 if gray {

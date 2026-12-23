@@ -260,3 +260,57 @@ fn paper_of_a_separation_over_lab_is_white() {
     assert!(paper.iter().all(|v| *v >= 250), "the paper: {paper:?}");
     assert!(ink.iter().all(|v| *v <= 5), "the ink: {ink:?}");
 }
+
+#[test]
+fn a_fax_image_shows_the_colours_of_its_space() {
+    let row = |entries: &str| {
+        let source = format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 8 /Height 1 /BitsPerComponent 1 \
+             /ColorSpace {entries} /Filter /CCITTFaxDecode \
+             /DecodeParms << /K -1 /BlackIs1 true /Columns 8 >> /Length 2 >>\n\
+             stream\n\u{2f}\u{40}\nendstream endobj"
+        );
+        match decode(&source).unwrap().into_pixels() {
+            PdfImage::Pixels { channels, data, .. } => (channels, data),
+            other => panic!("pixels: {other:?}"),
+        }
+    };
+    let black_on_white = vec![255, 255, 0, 0, 0, 255, 255, 255];
+    assert_eq!(
+        row("[/Indexed /DeviceGray 1 <FF00>]"),
+        (1, black_on_white.clone())
+    );
+    assert_eq!(
+        row("[/Separation /Black /DeviceGray 0]"),
+        (1, black_on_white)
+    );
+    assert_eq!(
+        row("[/Indexed /DeviceGray 1 <00FF>] /Decode [1 0]"),
+        row("[/Indexed /DeviceGray 1 <FF00>]")
+    );
+    let (channels, colours) = row("[/Indexed /DeviceRGB 1 <FFFFFFC00000>]");
+    assert_eq!(channels, 3);
+    assert_eq!(colours[3..9], [255, 255, 255, 192, 0, 0]);
+}
+
+#[test]
+fn the_decode_array_of_an_indexed_image_picks_its_colours() {
+    for mask in ["", "/SMask 2 0 R"] {
+        let source = format!(
+            "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 1 \
+             /ColorSpace [/Indexed /DeviceGray 1 <00FF>] /Decode [1 0] {mask} /Length 1 >>\n\
+             stream\n\u{40}\nendstream endobj\n\
+             2 0 obj << /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 1 \
+             /ColorSpace /DeviceGray /Length 1 >>\nstream\n\u{40}\nendstream endobj"
+        );
+        let PdfImage::Pixels { data, .. } = decode(&source).unwrap().into_pixels() else {
+            panic!("pixels");
+        };
+        let expected: &[u8] = if mask.is_empty() {
+            &[255, 0]
+        } else {
+            &[255, 0, 0, 255]
+        };
+        assert_eq!(data, expected, "{mask}");
+    }
+}
