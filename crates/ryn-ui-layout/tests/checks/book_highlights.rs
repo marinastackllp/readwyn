@@ -594,3 +594,31 @@ fn the_first_highlight_of_the_tab_says_open_in_notebook() {
         "{row:?}"
     );
 }
+
+/// The next highlight takes the place of a deleted one: the second click of a double click
+/// on "Delete highlight" does not delete it too, so Undo restores the one that the user
+/// chose, with its note.
+#[test]
+fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
+    let mut cx = TestAppContext::single();
+    let mut first = anchored("rain", 100, 140, HighlightColor::Yellow);
+    first.note = Some("Read it again".into());
+    let mut list = vec![first];
+    list.extend(two_highlights());
+    let (view, vcx) = open_tab(&mut cx, list);
+    let shown = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let detail = v.state.book.detail.as_ref().expect("the book");
+            let of = |a: &Annotation| (a.id.clone(), a.note.clone());
+            detail.annotations.iter().map(of).collect::<Vec<_>>()
+        })
+    };
+    let at = bounds(vcx, "delete-annotation 0").center();
+    double_click_at(vcx, at);
+    let others = [("tea".to_owned(), None), ("gulls".to_owned(), None)];
+    assert_eq!(shown(vcx), others);
+    update(&view, vcx, |v, _, cx| v.undo_delete(cx));
+    settle(vcx);
+    let back = ("rain".to_owned(), Some("Read it again".to_owned()));
+    assert!(shown(vcx).contains(&back), "{:?}", shown(vcx));
+}

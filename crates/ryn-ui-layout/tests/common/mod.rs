@@ -256,6 +256,9 @@ pub struct Fake {
     /// The highlights that `delete_highlight` removed: `reader_chapter` has them no more,
     /// until `restore_highlight` brings them back.
     pub deleted_highlights: Shared<String>,
+    /// The folders of the command line in the App Sandbox: `remove_command_line_folder`
+    /// takes one away.
+    pub command_line_folders: Shared<PathBuf>,
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
     /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
@@ -390,6 +393,7 @@ impl Fake {
             stored_highlights: false,
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
+            command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
             saves_fail: Arc::default(),
             stats: None,
@@ -1125,6 +1129,11 @@ impl ryn_api::PartialBackend for Fake {
             .unwrap()
             .retain(|id| *id != annotation.id);
         Ok(())
+    }
+    fn remove_command_line_folder(&self, folder: &std::path::Path) -> ApiResult<Vec<PathBuf>> {
+        let mut folders = self.command_line_folders.lock().unwrap();
+        folders.retain(|f| f != folder);
+        Ok(folders.clone())
     }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
         let removed = self.removed_words.lock().unwrap();

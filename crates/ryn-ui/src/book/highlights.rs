@@ -741,8 +741,11 @@ impl LibraryWindow {
                 } else {
                     ryn_text::text!("book-delete-highlight")
                 }))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.delete_annotation_in(index, window, cx)
+                .debug_selector(move || format!("delete-annotation {index}"))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if !ui::repeats(event) {
+                        this.delete_annotation_in(index, window, cx)
+                    }
                 }))
                 .into_any_element(),
         );

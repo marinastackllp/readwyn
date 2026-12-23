@@ -445,9 +445,11 @@ impl ReaderView {
                         cx.new(|_| ui::Tooltip(text!("reader-text-remove-font").into()))
                             .into()
                     })
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                    .on_click(cx.listener(move |view, event, _, cx| {
                         cx.stop_propagation();
-                        view.remove_font(id, cx)
+                        if !ui::repeats(event) {
+                            view.remove_font(id, cx)
+                        }
                     })),
             ),
             _ => None,

@@ -11,6 +11,34 @@ pub fn click_on(vcx: &mut VisualTestContext, name: &'static str) {
     settle(vcx);
 }
 
+/// A double click at `at` whose first click ends its work, and draws again, before the
+/// second one comes. The pointer moves by one pixel between the two, as the mouse of a
+/// person does: only a move puts the pointer over a row that comes under it.
+pub fn double_click_at(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    let (button, modifiers) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    vcx.simulate_mouse_move(at, None, modifiers);
+    settle(vcx);
+    for click_count in 1..=2 {
+        let position = at + point(px((click_count - 1) as f32), px(0.));
+        vcx.simulate_mouse_move(position, None, modifiers);
+        settle(vcx);
+        vcx.simulate_event(gpui::MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+            first_mouse: false,
+        });
+        vcx.simulate_event(gpui::MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count,
+        });
+        settle(vcx);
+    }
+}
+
 /// Presses `key` in one frame: the key, and the draw at the end of its update. No task
 /// and no timer runs.
 pub fn key_in_one_frame(vcx: &mut VisualTestContext, key: &str) {

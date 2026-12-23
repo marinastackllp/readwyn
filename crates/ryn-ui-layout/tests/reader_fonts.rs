@@ -3,13 +3,19 @@
 
 mod common;
 
+use std::sync::{Mutex, PoisonError};
+
 use common::*;
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::reader::ReaderPanel;
 
+/// The tests of this binary take turns: they share the added fonts of the process.
+static TURN: Mutex<()> = Mutex::new(());
+
 #[test]
 fn an_added_font_shows_as_a_tile_and_a_failed_file_gives_a_message() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
@@ -50,6 +56,39 @@ fn an_added_font_shows_as_a_tile_and_a_failed_file_gives_a_message() {
     assert_eq!(settings.font, ReaderFont::Literata, "the font of the style");
     assert_eq!(settings.selected_style(), Some(ReaderStyle::Classic));
     assert!(!ryn_ui::fonts::added().contains(&font));
+}
+
+/// The next tile takes the place of a removed one: the second click of a double click on
+/// its × does not remove that font too.
+#[test]
+fn a_double_click_on_the_remove_of_a_font_removes_only_that_font() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    let fonts = [(81, "Alder"), (82, "Birch"), (83, "Cedar")].map(|(id, family)| AddedFont {
+        id,
+        family: family.into(),
+        faces: vec![vec![0]],
+    });
+    vcx.update(|_, cx| ryn_ui::fonts::load_added(fonts.into(), cx))
+        .expect("the fonts load");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ReaderPanel::Settings, cx)
+    });
+    click(vcx, "reader-customize".into());
+    let first = format!("reader-font-remove {}", ReaderFont::ALL.len());
+    let at = bounds(vcx, leak(first)).center();
+    double_click_at(vcx, at);
+    let left = ryn_ui::fonts::added();
+    for font in &left {
+        if let ReaderFont::Added(id) = font {
+            ryn_ui::fonts::hide_added(*id);
+        }
+    }
+    assert_eq!(left, [ReaderFont::Added(82), ReaderFont::Added(83)]);
 }
 
 fn click(vcx: &mut VisualTestContext, selector: String) {
