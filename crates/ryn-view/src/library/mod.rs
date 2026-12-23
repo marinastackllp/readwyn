@@ -545,6 +545,9 @@ pub struct BookItem<'a> {
     /// A row of the list: the time by which its dates are worded, as its columns Last read
     /// and Added show them. `None` for a tile of the grid.
     pub list_at: Option<ryn_api::Timestamp>,
+    /// A Guest device gets no last-read time: its rows say nothing about it, also not
+    /// "Not read yet".
+    pub guest: bool,
     /// The book of another computer is kept on this computer: its tile shows the icon of
     /// a kept book (`LibraryOffline.dc.html`).
     pub kept: bool,
@@ -618,13 +621,14 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
         None => {}
     }
     if let Some(now) = item.list_at {
-        parts.push(match row.last_read {
-            Some(_) => text!(
+        match row.last_read {
+            Some(_) => parts.push(text!(
                 "library-book-last-read",
                 date = crate::format::short_date(row.last_read, now)
-            ),
-            None => text!("library-book-not-read").to_owned(),
-        });
+            )),
+            None if item.guest => {}
+            None => parts.push(text!("library-book-not-read").to_owned()),
+        }
         parts.push(text!(
             "library-book-added",
             date = crate::format::short_date(Some(row.date_added), now)

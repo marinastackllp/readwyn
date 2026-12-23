@@ -3532,6 +3532,38 @@ fn a_guest_mac_gets_the_groups_and_the_page_without_reading_values() {
     }));
 }
 
+#[test]
+fn a_guest_mac_gets_the_lists_without_the_last_read_time() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    let (first, second) = make_series(&a, &library);
+    for book in [first, second] {
+        a.client.record_progress(&library, book, 40.0).unwrap();
+    }
+    // The books with a last-read time: the rows of the list, and the books of each series.
+    let dated = |mac: &Mac, query: &BookQuery| -> Vec<BookId> {
+        let rows = mac.client.list_books(&library, query).unwrap();
+        assert_eq!(
+            ryn_api::book_rows(&rows).count(),
+            8,
+            "every book is in the list"
+        );
+        rows.iter()
+            .chain(ryn_api::book_rows(&rows))
+            .filter(|row| row.last_read.is_some())
+            .map(|row| row.id)
+            .collect()
+    };
+    b.pair_with(&a, Level::Guest);
+    for query in [BookQuery::default(), grouped()] {
+        for book in [first, second] {
+            assert!(dated(&a, &query).contains(&book), "the owner sees the time");
+        }
+        assert_eq!(dated(&b, &query), []);
+    }
+}
+
 fn smart_rules() -> ryn_api::SmartRules {
     ryn_api::SmartRules {
         matching: ryn_api::SmartMatch::All,
