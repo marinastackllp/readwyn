@@ -1,9 +1,4 @@
 //! Clean up and the review of "Add books"; `ryn-match` finds the duplicates.
-//!
-//! `ryn-core` keeps the state of this crate in the field `known_health` of `Core`, and gives it
-//! to this crate through [`HealthHost`] (`crates/ryn-core/src/hosts/health.rs`), with the calls
-//! into the other areas: the add of book files, the searches for covers and details, the detail
-//! of a book, and the comic cache.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -36,40 +31,26 @@ use ryn_text::text;
 use checks::{FileFacts, Found};
 use duplicates::Group;
 
-/// The handles of this crate beyond [`Host`]: the state of Library health, which `Core` holds,
-/// and the calls into the other areas. `ryn-core` implements it for `Core`.
 pub trait HealthHost: Host {
-    /// The last count of Library health of each library (`Core::known_health`).
     fn known_health(&self) -> &KnownHealth;
-    /// The index of the cover thumbnails that exist (`Core::known_thumbs`).
     fn known_thumbs(&self) -> &KnownThumbs;
-    /// Adds files in their modes (`Core::add_book_files`). The files that wait for the review
-    /// come back beside the report.
     fn add_book_files(
         &self,
         library: &LibraryId,
         files: &[(PathBuf, AddMode)],
     ) -> ApiResult<(AddReport, Vec<(PathBuf, Review)>)>;
-    /// Starts "Find better covers" on `books` (`ryn_details`, `begin_find_covers`).
     fn begin_find_covers(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job>;
-    /// Starts "Fetch missing details" on `books`, each with the fields to fetch
-    /// (`ryn_details`, `begin_fetch_details`).
     fn begin_fetch_details(
         &self,
         library: &LibraryId,
         books: Vec<(BookId, Vec<DetailField>)>,
     ) -> ApiResult<Job>;
-    /// The detail of a book, as the app shows it (`BookCalls::book`).
     fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail>;
-    /// Drops the cache files of the comic archives with the content hashes `hashes`
-    /// (`forget_comics` of `ryn-reading`).
     fn forget_comics(&self, library: &LibraryId, hashes: &[String]);
-    /// Detects the automatic voice of a book again, for its language (`Core::ensure_voice`).
     fn detect_voice(&self, library: &LibraryId, book: BookId) -> ApiResult<()>;
 }
 
 impl dyn HealthHost + '_ {
-    /// Runs `f` with the store of a library ([`ryn_host::with_store`]).
     fn with_store<T>(
         &self,
         library: &LibraryId,
@@ -79,28 +60,21 @@ impl dyn HealthHost + '_ {
     }
 }
 
-/// The number of files that the scan reads before it keeps their results.
 const SCAN_BATCH: usize = 32;
 
-/// What the panel shows of one library, counted once for each version of the library
-/// and the fields that count.
 pub(crate) struct Counted {
     version: u64,
     fields: Vec<DetailField>,
     rows: Vec<HealthRow>,
     groups: Vec<Group>,
-    /// The findings that show, by check.
     findings: BTreeMap<Check, Vec<Found>>,
     ignored: BTreeMap<Check, u32>,
-    /// The findings that the user ignored, by check, by title.
     ignored_found: BTreeMap<Check, Vec<Found>>,
-    /// The Small cover findings that a search for a taller cover settled.
     settled: u32,
     unchecked: u32,
 }
 
-/// The last count of each library. The scan of the files changes the cache, not the
-/// version of the library: it drops the count of its library.
+/// The scan of the files does not change the version of the library: it drops the count itself.
 #[derive(Default)]
 pub struct KnownHealth(Mutex<HashMap<LibraryId, Arc<Counted>>>);
 
@@ -127,8 +101,6 @@ impl KnownHealth {
     }
 }
 
-/// The fields that count and that the book of `row` has no value in, in the order of
-/// [`DetailField::ALL`].
 fn missing_fields(counted: &Counted, row: &HealthRow) -> Vec<DetailField> {
     DetailField::ALL
         .into_iter()
@@ -159,7 +131,6 @@ fn count(store: &Store, fields: &[DetailField]) -> ApiResult<Counted> {
         }
     }
     let mut findings = checks::run(&rows, fields, &files, &pairs);
-    // The place of each book by its folded title: the findings sort by a number.
     let mut by_title: Vec<(String, u64)> = rows
         .iter()
         .map(|r| (names::fold(&r.title), r.id.0))
@@ -170,7 +141,6 @@ fn count(store: &Store, fields: &[DetailField]) -> ApiResult<Counted> {
         .enumerate()
         .map(|(i, (_, id))| (*id, i))
         .collect();
-    // A search for a taller cover that found none settles the finding of that cover.
     let settled_books: HashSet<u64> = rows
         .iter()
         .filter(|r| r.cover_settled)
@@ -224,7 +194,6 @@ impl dyn HealthHost + '_ {
         })
     }
 
-    /// The rows of `books` with their grid thumbnails, in the order of `books`.
     fn health_book_rows(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Vec<BookRow>> {
         let mut rows = self.with_store(library, |store| {
             store
@@ -327,9 +296,6 @@ impl dyn HealthHost + '_ {
         })
     }
 
-    /// The books of every finding of `check` that shows, also those past
-    /// [`MAX_FINDINGS`], by title, each with the fields that count and that it has no
-    /// value in (empty for another check than Missing details).
     pub(crate) fn finding_books(
         &self,
         library: &LibraryId,
@@ -354,10 +320,6 @@ impl dyn HealthHost + '_ {
             .collect())
     }
 
-    /// "Fetch missing details…" of the selection bar: "Fetch missing details" on `books`,
-    /// each with the fields that count and that it has no value in. An ignored finding
-    /// does not matter: the user chose the books. A book without such a field, and a book
-    /// that the library does not have, are left out.
     pub fn start_fetch_details_of(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<Job> {
         let counted = self.counted(library)?;
         let rows: HashMap<u64, &HealthRow> = counted.rows.iter().map(|r| (r.id.0, r)).collect();
@@ -401,8 +363,6 @@ impl dyn HealthHost + '_ {
         }
     }
 
-    /// Reads the files that the cache has no facts of, in batches, without the library
-    /// lock while it reads.
     pub fn check_files_of(&self, library: &LibraryId) -> ApiResult<u32> {
         let (todo, blobs) = self.with_store(library, |store| {
             let todo = store
@@ -453,8 +413,6 @@ impl dyn HealthHost + '_ {
         })
     }
 
-    /// The Undo of "Not duplicates": the record `not_duplicates_undone`. A set of books
-    /// without a mark changes nothing.
     pub fn undo_not_duplicates_of(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<()> {
         let mut set = books.to_vec();
         set.sort_unstable();
@@ -470,8 +428,6 @@ impl dyn HealthHost + '_ {
         })
     }
 
-    /// The books of each duplicate group that has `book`, from every group of the count and
-    /// not only from the first [`MAX_GROUPS`] that the panel shows.
     pub fn duplicate_groups_of(
         &self,
         library: &LibraryId,
@@ -492,8 +448,6 @@ impl dyn HealthHost + '_ {
     }
 
     pub fn merge_books_of(&self, library: &LibraryId, merge: &BookMerge) -> ApiResult<()> {
-        // The places of the bookmarks in the file of the kept book, from the step before. The
-        // next step asks again if the library changed since.
         let mut carried = None;
         let (hashes, new_language) = loop {
             let step = self.with_store(library, |store| {
@@ -516,7 +470,6 @@ impl dyn HealthHost + '_ {
                 Err(carry) => carried = Some(carry.find()?),
             }
         };
-        // A comic whose archive did not move to the kept book drops its cache files.
         let kept = self.book(library, merge.keep)?;
         let keep_hashes = kept.comic_hashes();
         let gone: Vec<String> = hashes
@@ -524,7 +477,6 @@ impl dyn HealthHost + '_ {
             .filter(|h| !keep_hashes.contains(h))
             .collect();
         self.forget_comics(library, &gone);
-        // The automatic voice follows the language, as after an edit of the details.
         if new_language {
             self.detect_voice(library, merge.keep)?;
         }
@@ -590,19 +542,15 @@ impl dyn HealthHost + '_ {
         })
     }
 
-    /// Adds files in their modes, and gives each file of the review the row of its book.
     pub fn add_in_modes(
         &self,
         library: &LibraryId,
         files: &[(PathBuf, AddMode)],
     ) -> ApiResult<AddReport> {
-        // In the App Sandbox, a file of a command comes from a folder that the user allowed
-        // for the command-line program: this process opens it before it reads the file.
+        // In the App Sandbox, this process must open a file of a command before it reads the file.
         for (path, _) in files {
             self.open_access(path);
         }
-        // The library lock is held only for the records of each file, and a file keeps no
-        // identifier of a sync service.
         let (mut report, reviews) = self.add_book_files(library, files)?;
         if !reviews.is_empty() {
             let ids: Vec<BookId> = reviews.iter().map(|(_, r)| r.book).collect();
