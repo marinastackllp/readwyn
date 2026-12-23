@@ -14,6 +14,10 @@ const MAX_DEPTH: usize = 32;
 /// most.
 const MAX_UNPACKED_PHRASES: usize = 64 << 20;
 
+/// The most packed bytes of the phrases that one dictionary unpacks. Phrases can overlap and unpack
+/// to nothing, so no limit of the output bounds this work. A real dictionary is far smaller.
+const MAX_PACKED_PHRASES: usize = 16 << 20;
+
 /// The most phrases of one dictionary. An entry takes about 30 bytes, and a real dictionary holds a
 /// few ten thousand phrases.
 const MAX_PHRASES: usize = 1 << 20;
@@ -34,6 +38,7 @@ pub struct Huff {
     /// Each phrase is a range of these bytes, so phrases that overlap cost no copy.
     dictionary: Vec<u8>,
     phrases: RefCell<Vec<Phrase>>,
+    packed: Cell<usize>,
     unpacked: Cell<usize>,
 }
 
@@ -148,6 +153,7 @@ impl Huff {
             max_code,
             dictionary,
             phrases: RefCell::new(phrases),
+            packed: Cell::new(0),
             unpacked: Cell::new(0),
         })
     }
@@ -223,6 +229,12 @@ impl Huff {
                 // Not UI text: an error of the reader of the file format, for developers.
                 Phrase::Busy => return Err(bad("a phrase refers to itself")),
                 Phrase::Packed(range) => {
+                    let packed = self.packed.get() + range.len();
+                    if packed > MAX_PACKED_PHRASES {
+                        // Not UI text: an error of the reader of the file format, for developers.
+                        return Err(bad("the packed phrases take too many bytes"));
+                    }
+                    self.packed.set(packed);
                     self.phrases.borrow_mut()[index] = Phrase::Busy;
                     let mut unpacked = Vec::new();
                     self.unpack(
@@ -261,6 +273,10 @@ mod huff_text_record_output_limit_tests;
 #[cfg(test)]
 #[path = "huff_overlapping_phrases_memory_tests.rs"]
 mod huff_overlapping_phrases_memory_tests;
+
+#[cfg(test)]
+#[path = "huff_overlapping_phrases_work_tests.rs"]
+mod huff_overlapping_phrases_work_tests;
 
 #[cfg(test)]
 #[path = "huff_phrase_count_limit_tests.rs"]

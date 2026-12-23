@@ -48,6 +48,20 @@ pub fn cdic_record(phrases: &[(&[u8], bool)]) -> Vec<u8> {
     r
 }
 
+pub fn cdic_record_of_one_phrase(phrase: &[u8], done: bool, offsets: u16) -> Vec<u8> {
+    let mut r = b"CDIC".to_vec();
+    r.extend_from_slice(&16u32.to_be_bytes());
+    r.extend_from_slice(&u32::from(offsets).to_be_bytes());
+    r.extend_from_slice(&16u32.to_be_bytes());
+    for _ in 0..offsets {
+        r.extend_from_slice(&(offsets * 2).to_be_bytes());
+    }
+    let head = phrase.len() as u16 | if done { 0x8000 } else { 0 };
+    r.extend_from_slice(&head.to_be_bytes());
+    r.extend_from_slice(phrase);
+    r
+}
+
 pub fn pack(indexes: &[usize], length: u32) -> Vec<u8> {
     let mut bits: Vec<bool> = Vec::new();
     for &index in indexes {

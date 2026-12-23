@@ -1,24 +1,9 @@
-use ryn_fixtures::huff::huff_record;
+use ryn_fixtures::huff::{cdic_record_of_one_phrase, huff_record};
 
 use super::*;
 
 const PHRASE: usize = 0x7FFF;
-const OFFSETS: usize = 4096;
-
-fn overlapping_cdic() -> Vec<u8> {
-    let header = 16u32;
-    let mut r = b"CDIC".to_vec();
-    r.extend_from_slice(&header.to_be_bytes());
-    r.extend_from_slice(&(OFFSETS as u32).to_be_bytes());
-    r.extend_from_slice(&63u32.to_be_bytes());
-    let phrase_at = (OFFSETS * 2) as u16;
-    for _ in 0..OFFSETS {
-        r.extend_from_slice(&phrase_at.to_be_bytes());
-    }
-    r.extend_from_slice(&(0x8000u16 | PHRASE as u16).to_be_bytes());
-    r.extend_from_slice(&vec![b'p'; PHRASE]);
-    r
-}
+const OFFSETS: u16 = 4096;
 
 fn stored_bytes(huff: &Huff) -> usize {
     huff.dictionary.len()
@@ -35,7 +20,7 @@ fn stored_bytes(huff: &Huff) -> usize {
 
 #[test]
 fn sec_huff_overlapping_cdic_phrases_do_not_multiply_memory() {
-    let cdic = overlapping_cdic();
+    let cdic = cdic_record_of_one_phrase(&[b'p'; PHRASE], true, OFFSETS);
     let input = cdic.len();
     let limit = 4 * input;
     match Huff::new(&[&huff_record(8), &cdic]) {
