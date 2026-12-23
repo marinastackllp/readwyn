@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The USB gadget of an MTP e-reader, for the end-to-end checks of layer 2
-# (docs/platforms/vm-linux.md, "The MTP gadget"). Run it as root in the Linux desktop VM
+# (docs/information/kindle.md, "The MTP gadget"). Run it as root in the Linux desktop VM
 # of the build server only, never on a host: it loads kernel modules.
 #
 #   gadget.sh build KVER OUT                  in a work container (it has the internet): put

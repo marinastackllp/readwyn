@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drives the USB gadget of an MTP e-reader in the Linux desktop VM of the build server, for
-# the end-to-end checks of layer 2 (docs/platforms/vm-linux.md, "The MTP gadget").
+# the end-to-end checks of layer 2 (docs/information/kindle.md, "The MTP gadget").
 #
 #   tools/mtp-gadget/vm prepare                 build umtprd, usbip, and usbipd in a work
 #                                               container, and copy them into the desktop VM
