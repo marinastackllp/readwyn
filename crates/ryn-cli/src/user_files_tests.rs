@@ -30,3 +30,35 @@ fn a_relative_file_opens_the_access_of_its_absolute_folder() {
     assert_eq!(opened, here.join("rules.json"));
     assert_eq!(folder_of(&opened), here);
 }
+
+#[test]
+fn a_path_with_parent_folders_opens_the_access_of_the_folder_that_holds_the_file() {
+    let here = std::env::current_dir().unwrap();
+    let name = here.file_name().unwrap().to_str().unwrap();
+    for (file, folder) in [
+        (format!("../{name}/novel.epub"), here.clone()),
+        (format!("missing/../../{name}/novel.epub"), here.clone()),
+        ("src/../tests/./novel.epub".to_owned(), here.join("tests")),
+    ] {
+        let mut opened = PathBuf::new();
+        let _ = text_after(&file, |path| opened = path.to_owned());
+        assert_eq!(opened, folder.join("novel.epub"), "{file}");
+    }
+}
+
+/// `link/..` is the folder that holds the target of the link, not the folder of the link.
+#[cfg(unix)]
+#[test]
+fn the_parent_folder_of_a_link_is_the_parent_of_its_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::create_dir_all(root.join("disk/Comics")).unwrap();
+    std::fs::create_dir_all(root.join("disk/Books")).unwrap();
+    std::os::unix::fs::symlink(root.join("disk/Comics"), root.join("link")).unwrap();
+    std::fs::write(root.join("disk/Books/rules.json"), "text").unwrap();
+    let file = root.join("link/../Books/rules.json");
+    let mut opened = PathBuf::new();
+    let text = text_after(file.to_str().unwrap(), |path| opened = path.to_owned());
+    assert_eq!(opened, root.join("disk/Books/rules.json"));
+    assert_eq!(text.unwrap(), "text");
+}

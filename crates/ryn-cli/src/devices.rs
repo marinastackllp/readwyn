@@ -40,7 +40,7 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
             CliError::not_found(format!("the e-reader {} has no record yet", connected.name))
         });
     };
-    let folder = std::path::absolute(wanted).ok();
+    let folder = crate::books::absolute(wanted);
     let name = wanted.trim().to_lowercase();
     let named: Vec<&KnownDevice> = devices
         .iter()
@@ -60,7 +60,7 @@ fn known(ctx: &Ctx<'_>) -> CliResult<KnownDevice> {
         .or_else(|| {
             devices
                 .iter()
-                .find(|d| d.connected.is_some() && d.connected == folder)
+                .find(|d| d.connected.as_ref() == Some(&folder))
         })
         .cloned()
         .ok_or_else(|| {

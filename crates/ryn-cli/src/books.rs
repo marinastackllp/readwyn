@@ -1,7 +1,7 @@
 //! The commands of the libraries, the books, their details, and the shelves.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
@@ -196,9 +196,32 @@ pub(crate) fn show(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// A file of the command line as an absolute path: the server may run in another folder.
+/// A file of the command line as an absolute path: the server may run in another folder. It
+/// has no `..`: the match with an allowed folder compares the parts of the paths.
 pub(crate) fn absolute(file: &str) -> PathBuf {
-    std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file))
+    let path = std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file));
+    let parts: Vec<Component> = path.components().collect();
+    let Some(last) = parts.iter().rposition(|p| *p == Component::ParentDir) else {
+        return path;
+    };
+    let (folders, rest) = parts.split_at(last + 1);
+    // `link/..` is the parent of the target of the link, so the system resolves it first.
+    let mut path = folders
+        .iter()
+        .collect::<PathBuf>()
+        .canonicalize()
+        .unwrap_or_else(|_| {
+            folders.iter().fold(PathBuf::new(), |mut path, part| {
+                if *part == Component::ParentDir {
+                    path.pop();
+                } else {
+                    path.push(part);
+                }
+                path
+            })
+        });
+    path.extend(rest);
+    path
 }
 
 pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {

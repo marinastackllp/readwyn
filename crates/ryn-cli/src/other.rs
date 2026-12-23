@@ -142,10 +142,7 @@ pub(crate) fn job_stop(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 /// the libraries reads it through the folders that the user allowed: a folder that the
 /// sandbox refuses fails here with a message that names it.
 fn calibre_source(ctx: &Ctx<'_>) -> CliResult<Option<PathBuf>> {
-    let Some(folder) = ctx
-        .opt_arg(0)
-        .map(|folder| std::path::absolute(folder).unwrap_or_else(|_| PathBuf::from(folder)))
-    else {
+    let Some(folder) = ctx.opt_arg(0).map(books::absolute) else {
         return Ok(None);
     };
     crate::user_files::open(&folder);
@@ -250,12 +247,9 @@ pub(crate) fn devices(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn device(ctx: &Ctx<'_>) -> CliResult<DeviceInfo> {
     let devices = ctx.api()?.detect_devices()?;
     let wanted = ctx.value("--device");
-    let found = devices.into_iter().find(|d| {
-        wanted.is_none_or(|w| {
-            let w = std::path::absolute(w).unwrap_or_else(|_| PathBuf::from(w));
-            d.mount_point == w
-        })
-    });
+    let found = devices
+        .into_iter()
+        .find(|d| wanted.is_none_or(|w| d.mount_point == books::absolute(w)));
     found.ok_or_else(|| match wanted {
         Some(folder) => CliError::not_found(format!("no e-reader is mounted at {folder}")),
         None => CliError::not_found("no e-reader is connected"),
