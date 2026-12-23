@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ryn_api::calls::*;
 use ryn_api::fault::Fault;
 use ryn_api::health::{Check, DetailField, FieldPick};
-use ryn_api::{ApiError, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
+use ryn_api::{ApiError, BookEdit, BookId, ErrorKind, Job, JobId, JobKind, JobState, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_http::{HttpError, Method, NetFault, Response};
 use support::{DUNE_ISBN, Env, OpenLibraryBook};
@@ -275,6 +275,12 @@ fn a_source_that_fails_without_a_fault_of_the_network_is_still_skipped() {
     let lib = env.imported();
     dune_on_open_library(&env);
     env.http.on(Method::Get, GOOGLE, Response::new(500, "down"));
+    // A fetch writes a description only if the book has none.
+    let none = BookEdit {
+        description: Some(None),
+        ..BookEdit::default()
+    };
+    env.core.edit_details(&lib, DUNE, &none).unwrap();
 
     let report = env.core.fetch_metadata(&lib, DUNE).unwrap();
 

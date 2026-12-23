@@ -104,6 +104,7 @@ mod merge_reading_place;
 mod merge_time_read;
 mod merge_twice_then_compact;
 mod metadata;
+mod metadata_keeps_the_values_of_the_book;
 mod mtp;
 mod narration_with_a_voice_not_here;
 mod network_faults;
