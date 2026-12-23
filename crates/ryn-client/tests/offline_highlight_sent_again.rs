@@ -1,6 +1,3 @@
-//! A highlight made offline whose answer was lost goes again at the next flush. It keeps
-//! the note and the colour that the user gave it meanwhile on the other Mac.
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,11 +37,9 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    /// The server does call k, then the answer is lost (a network error).
     AfterNet(usize),
 }
 
-/// The server, with a lost answer at one call.
 struct Stopper {
     core: Arc<Core>,
     calls: AtomicUsize,
@@ -102,7 +97,6 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
     let offline_dir: PathBuf = dir.path().join("Offline");
     let offline = offline_at(&offline_dir);
 
-    // This MacBook keeps the book, reads it offline, and makes a highlight (no note).
     let detail = core.book(&library, book).unwrap();
     let file = core.book_file(&library, book).unwrap();
     offline.keep_book(&library, &detail, &file, false).unwrap();
@@ -121,8 +115,6 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
         .expect("a chapter with text");
     offline.close_reader(&library, book);
 
-    // The other Mac comes back. The flush sends the highlight, the server stores it, and
-    // the answer is lost (the Wi-Fi drops again): the highlight stays in the queue.
     let call = offline
         .queued()
         .iter()
@@ -139,7 +131,6 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
         "the server stored the highlight before the answer was lost"
     );
 
-    // On the iMac (the server), the user sees the new highlight and writes a note on it.
     core.update_highlight(
         &library,
         book,
@@ -151,7 +142,6 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
     )
     .unwrap();
 
-    // The MacBook reaches the iMac again, and the queue goes.
     offline
         .flush(&Stopper::new(core.clone(), Mode::None))
         .unwrap();

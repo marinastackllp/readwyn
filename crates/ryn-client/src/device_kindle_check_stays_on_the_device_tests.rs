@@ -14,7 +14,6 @@ fn sec_kindle_check_ignores_paths_outside_the_device() {
     fs::create_dir_all(&app).unwrap();
     fs::create_dir_all(&root).unwrap();
 
-    // A local file outside the device, and a file of the app folder of the same name.
     let outside = base.join("secret.txt");
     fs::write(&outside, b"another local file").unwrap();
     let app_file = app.join("secret.txt");

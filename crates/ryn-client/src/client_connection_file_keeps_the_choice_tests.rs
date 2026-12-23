@@ -1,11 +1,3 @@
-//! A new choice of the server goes to `connection.json` first. If the file cannot keep it
-//! (another program holds it, a read-only folder), the call gives the message of the fault
-//! and changes nothing: the app goes on with the server that the file names.
-//!
-//! The tests make the app folder read-only, so the new file cannot replace
-//! `connection.json`. The superuser writes into a read-only folder: the tests then do
-//! nothing. The module runs on Unix only (`client.rs`).
-
 use super::*;
 
 use ryn_core::config::Paths;
@@ -41,14 +33,12 @@ fn test_core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// True if the tests run as the superuser, who writes into a read-only folder.
 fn superuser() -> bool {
     // SAFETY: geteuid has no preconditions.
     let uid = unsafe { libc::geteuid() };
     uid == 0
 }
 
-/// A folder that is read-only while the value lives.
 struct ReadOnly(PathBuf);
 
 impl ReadOnly {
@@ -66,8 +56,6 @@ impl Drop for ReadOnly {
     }
 }
 
-/// The other Mac: Readwyn server on, on a free port of `127.0.0.1`, with the library
-/// "There".
 struct OtherMac {
     _dir: tempfile::TempDir,
     core: Arc<Core>,
@@ -107,7 +95,6 @@ impl OtherMac {
     }
 }
 
-/// This Mac, with the library "Here", and its app.
 struct ThisMac {
     _dir: tempfile::TempDir,
     paths: Paths,
@@ -142,19 +129,16 @@ impl ThisMac {
         }
     }
 
-    /// The app folder, which holds `connection.json`.
     fn app_folder(&self) -> &Path {
         &self.paths.app_support
     }
 
-    /// The target that `connection.json` names.
     fn file_target(&self) -> Target {
         let bytes = fs::read(self.paths.app_support.join("connection.json")).unwrap();
         let file: ConnectionFile = serde_json::from_slice(&bytes).unwrap();
         file.target
     }
 
-    /// The names of the libraries that the app shows.
     fn shown_names(&self) -> Vec<String> {
         names(self.client.libraries().unwrap())
     }
@@ -163,7 +147,6 @@ impl ThisMac {
         names(self.core.libraries().unwrap())
     }
 
-    /// Pairs with `other` at the Admin level with a code, and shows its libraries.
     fn pair_with(&self, other: &OtherMac) {
         let code = other.server.new_pairing_code(Level::Admin).unwrap().code;
         let found = self.client.connect_to(&other.address()).unwrap();
@@ -205,13 +188,11 @@ fn a_choice_of_this_mac_that_the_file_cannot_keep_changes_nothing() {
         mac.client.use_this_mac().unwrap_err()
     };
     assert_eq!(error.kind, ErrorKind::Io, "{error:?}");
-    // The app goes on with the other Mac, as the file says.
     assert_eq!(mac.client.connection().unwrap(), before);
     assert!(mac.client.remote_wired().is_some());
     assert_eq!(mac.shown_names(), other.library_names());
     assert_eq!(mac.file_target(), the_other_mac(&other));
 
-    // The file can change again: the choice works.
     let now = mac.client.use_this_mac().unwrap();
     assert_eq!(now.target, Target::ThisMac);
     assert!(mac.client.remote_wired().is_none());
@@ -236,13 +217,11 @@ fn a_connection_that_the_file_cannot_keep_changes_nothing() {
         mac.client.connect_to(&other.address()).unwrap_err()
     };
     assert_eq!(error.kind, ErrorKind::Io, "{error:?}");
-    // The app goes on with this Mac, as the file says: no call goes to the other Mac.
     assert_eq!(mac.client.connection().unwrap(), before);
     assert!(mac.client.remote_wired().is_none());
     assert_eq!(mac.shown_names(), mac.library_names());
     assert_eq!(mac.file_target(), Target::ThisMac);
 
-    // The file can change again: the connection works.
     let now = mac.client.connect_to(&other.address()).unwrap();
     assert_eq!(now.state, LinkState::Connected, "{now:?}");
     assert_eq!(now.target, the_other_mac(&other));
@@ -274,7 +253,6 @@ fn a_pairing_that_the_file_cannot_keep_connects_at_the_next_try_without_a_code()
     assert_ne!(mac.client.connection().unwrap().state, LinkState::Connected);
     assert_eq!(mac.shown_names(), mac.library_names());
 
-    // The key of the pairing stayed: the next connection needs no code.
     let now = mac.client.connect_to(&other.address()).unwrap();
     assert_eq!(now.state, LinkState::Connected, "{now:?}");
     assert_eq!(mac.shown_names(), other.library_names());

@@ -1,8 +1,4 @@
-// A `Backend` that forwards each call to `self.core`, through `self.hook` for the calls
-// that a flush of the offline queue makes (`send_queued`, and the open of a reader after
-// the flush) and for the reading calls. Included by `tests/offline_flush.rs`,
-// `tests/offline_highlight_sent_again.rs`, `tests/offline_change_sent_again.rs`, and
-// `tests/offline_refused.rs`.
+// Each call that a flush of the offline queue makes goes through `self.hook`.
 
 impl ryn_api::PartialBackend for Stopper {
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {

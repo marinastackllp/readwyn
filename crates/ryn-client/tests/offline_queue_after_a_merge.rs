@@ -1,6 +1,3 @@
-//! A highlight with a note that this Mac made offline on a book reaches the kept book when
-//! the owner merged that book into its duplicate on the other Mac before the queue went.
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -51,15 +48,11 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
         .map(|r| r.id)
         .collect();
     assert!(readable.len() >= 2, "the fixture has two readable books");
-    // `copy` is the copy that this MacBook reads; `kept` is the copy that the owner keeps
-    // in "Combine copies…" of Library health on the iMac.
     let (copy, kept) = (readable[0], readable[1]);
 
     let offline = Offline::new(dir.path().join("Offline"));
     offline.set_server(Some("server"));
 
-    // The MacBook keeps `copy`, reads it on the train while the iMac is away, and makes
-    // a highlight with a note.
     let detail = core.book(&library, copy).unwrap();
     let file = core.book_file(&library, copy).unwrap();
     offline.keep_book(&library, &detail, &file, false).unwrap();
@@ -79,8 +72,6 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
     offline.close_reader(&library, copy);
     assert_eq!(offline.pending().highlights, 1);
 
-    // Meanwhile on the iMac, the owner merges the two copies in Library health and keeps
-    // `kept`. The merge moves every highlight of `copy` to `kept`.
     core.merge_duplicates(
         &library,
         &BookMerge {
@@ -91,7 +82,6 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
     )
     .unwrap();
 
-    // The MacBook reaches the iMac again, and the queue goes.
     let server: &dyn Backend = &*core;
     offline.flush(server).unwrap();
     assert!(

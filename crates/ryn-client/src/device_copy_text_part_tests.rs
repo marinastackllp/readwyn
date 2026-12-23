@@ -1,13 +1,8 @@
-//! The copy of a Kindle book with highlights holds the parts of the book that its text
-//! needs, not the whole file. A sparse MOBI book of 1 GiB with a highlight took 1 GiB of
-//! memory and of disk in the copy for the server of another Mac.
-
 use super::*;
 
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::kindle_mobi;
 
-/// A Kindle copy with the mount and the copy folder under `base`.
 fn kindle_copy(base: &Path) -> DeviceCopy {
     let mount = base.join("mount").join("Kindle");
     let root = base.join("copies").join("x").join("Kindle");
@@ -44,7 +39,6 @@ fn sec_the_copy_of_a_sparse_book_with_highlights_holds_only_its_text() {
     let path = copy.mount.join(relative);
     fs::write(&path, kindle_mobi(&spec(), 7)).unwrap();
     let whole = ryn_kindle::capture::KindleText::open(&path).unwrap();
-    // The same book, with a hole of a gigabyte after its last record.
     let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
     file.set_len(1 << 30).unwrap();
     drop(file);
@@ -74,10 +68,6 @@ fn sec_a_book_without_a_text_part_is_an_empty_file_in_the_copy() {
     assert_eq!(fs::read(copy.root.join(relative)).unwrap(), b"");
 }
 
-/// The book of a format that is no Palm database has no file in the copy on this Mac: the
-/// copy names it as an empty file of the upload. A Kindle of 100,000 text books made
-/// 100,000 files on this Mac, and their inodes took hundreds of MiB of the memory of the
-/// step.
 #[test]
 fn sec_a_book_that_is_no_palm_database_is_an_empty_file_of_the_upload_only() {
     let base = tempfile::tempdir().unwrap();
@@ -91,14 +81,9 @@ fn sec_a_book_that_is_no_palm_database_is_an_empty_file_of_the_upload_only() {
     assert!(!copy.root.join(relative).exists());
     assert_eq!(copy.empty_files(), [relative.to_owned()]);
     assert_eq!(copy.hashes.get(relative), Some(&sha256_hex(b"")));
-    // A removal of the book is a removal of a file that the copy holds.
     assert!(copy.accepts(relative, false));
 }
 
-/// The copy holds the `.sdr` folder of each book of the device, and no `.sdr` folder of a
-/// book that is not there: the sync reads a `.sdr` folder only through its book
-/// (`ryn_kindle::krds::sdr_folder`). A Kindle of 199,990 empty `.sdr` folders took more
-/// than 10 s to copy.
 #[test]
 fn sec_the_copy_holds_only_the_sdr_folders_of_the_books() {
     let base = tempfile::tempdir().unwrap();

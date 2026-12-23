@@ -1,8 +1,3 @@
-//! The queue of changes and the offline files under a fault of the computer: a queue that
-//! does not read gives the message of its fault, never "nothing waits"; a part of a line
-//! that a stop left hides no change; and the start removes the temporary files that a
-//! stopped process left in the folders of every server.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
@@ -15,7 +10,6 @@ fn word(term: &str) -> Queued {
     }
 }
 
-/// The offline files of the server "server" in the app folder `app`.
 fn offline_in(app: &Path) -> Offline {
     fs::create_dir_all(app).unwrap();
     let offline = Offline::new(app.join("Offline"));
@@ -72,7 +66,6 @@ fn a_queue_that_does_not_read_gives_the_fault() {
     fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
     // SAFETY: geteuid has no preconditions.
     if unsafe { libc::geteuid() } == 0 {
-        // The superuser reads a file without permission: no fault.
         ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
         return;
     }
@@ -86,7 +79,6 @@ fn a_part_of_a_line_that_a_stop_left_hides_no_change() {
     let app = base.path().join("app");
     let offline = offline_in(&app);
     offline.push(&word("harbour")).unwrap();
-    // A stop in the middle of an append: half a line, cut in the middle of a character.
     let mut file = fs::OpenOptions::new()
         .append(true)
         .open(queue_file(&app))
@@ -102,10 +94,6 @@ fn a_part_of_a_line_that_a_stop_left_hides_no_change() {
     assert_eq!(offline.queued(), [word("harbour"), word("lighthouse")]);
 }
 
-/// A change of a newer version of the app (a line of JSON that this version does not know)
-/// stays in the queue, and the flush stops at it: the changes after it wait behind it, in
-/// their order. The flush gives the message of the newer change. A later flush stops at
-/// the same change again.
 #[test]
 fn a_change_of_a_newer_version_stays_and_the_flush_stops_at_it() {
     let base = tempfile::tempdir().unwrap();
@@ -147,8 +135,6 @@ fn a_change_of_a_newer_version_stays_and_the_flush_stops_at_it() {
     assert_eq!(fs::read_to_string(queue_file(&app)).unwrap(), queue);
 }
 
-/// A part of a line that a stop of the process left is not JSON: no version of the app
-/// wrote it as a change. It does not stop the flush, and the changes after it go.
 #[test]
 fn a_part_of_a_line_that_a_stop_left_does_not_stop_the_flush() {
     let base = tempfile::tempdir().unwrap();
@@ -187,7 +173,6 @@ fn the_start_sweeps_the_folders_of_every_server() {
     let details = root.join("shown/library/details");
     fs::create_dir_all(&book).unwrap();
     fs::create_dir_all(&details).unwrap();
-    // A process ID above the limit of Linux and macOS: the process no longer runs.
     let stopped_copy = book.join(".book.epub.99999999-1a.tmp");
     let stopped_list = root.join("other/.libraries.json.99999999-1b.tmp");
     let stopped_detail = details.join(".1.json.99999999-1c.tmp");
@@ -208,10 +193,7 @@ fn the_start_sweeps_the_folders_of_every_server() {
     assert!(own.exists(), "the file of a process that runs went");
 }
 
-/// A queue that does not read (a disk error) may hold a page turn of this Mac that is
-/// newer than the place on the server: the copy keeps its place, and the older place of
-/// the server does not take its room. The memory file of this process opens, and its read
-/// fails with a disk error.
+/// The memory file of this process opens, and its read fails with a disk error.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_queue_that_does_not_read_keeps_the_place_of_the_copy() {

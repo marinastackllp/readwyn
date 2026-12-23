@@ -1,9 +1,3 @@
-//! An edit that clears a field (`Some(None)`) keeps the clear on the wire. With Readwyn
-//! server on, the app talks to the background server through the Unix socket; a paired
-//! Mac talks over TCP. Both send `Call::EditDetails` and `Call::EditBooks` as JSON, where
-//! `null` must read back as `Some(None)` ("remove the value"), not as `None` ("keep the
-//! stored value").
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -43,9 +37,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The server of this Mac with its Unix socket (Readwyn server holds the libraries in a
-/// process; the app reaches it through the socket), a library with one book whose
-/// series, publisher, and description are set, and the app's side of the socket.
 fn setup() -> (
     tempfile::TempDir,
     Arc<Core>,
@@ -101,9 +92,6 @@ fn setup() -> (
 #[test]
 fn clearing_fields_in_edit_details_survives_the_socket() {
     let (_dir, core, _server, wired, library, book) = setup();
-    // The edit sheet sends `Some(None)` for a field that the user emptied
-    // (`ryn_api::edit_form`): "take the book out of its series", no publisher, no
-    // description.
     let clear = BookEdit {
         series: Some(None),
         publisher: Some(None),

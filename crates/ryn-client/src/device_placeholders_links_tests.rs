@@ -1,8 +1,5 @@
 use super::*;
 
-/// A folder of the device that is a link to its parent folder: the walk of the books for
-/// the placeholders of the copy does not follow it, so it neither loops nor writes a
-/// placeholder under the name of the link.
 #[cfg(unix)]
 #[test]
 fn a_folder_link_of_the_device_is_not_walked() {

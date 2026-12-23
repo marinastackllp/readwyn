@@ -1,10 +1,3 @@
-//! A book stays open in the reader while the libraries move to another process, and its
-//! reading time goes on there: the switch "Readwyn server" on and off, and the server of
-//! a paired Mac that starts again.
-//!
-//! Each process has a core of its own on the same folders, as in the app. All cores read one
-//! clock, which moves only when a test moves it.
-
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -43,7 +36,6 @@ fn core(paths: &Paths, clock: &Arc<StepClock>, secrets: &Arc<MemorySecrets>) -> 
     )
 }
 
-/// One computer: its folders, and its secrets, which every process of it reads.
 struct Mac {
     _dir: tempfile::TempDir,
     paths: Paths,
@@ -70,8 +62,8 @@ impl Mac {
         core(&self.paths, &self.clock, &self.secrets)
     }
 
-    /// A process of this Mac that takes the libraries. Another test that starts a process at
-    /// the same time can hold a copy of the lock for a moment.
+    /// Another test that starts a process at the same time can hold a copy of the lock for a
+    /// moment.
     fn server(&self) -> Arc<Server> {
         let deadline = Instant::now() + Duration::from_secs(5);
         let lock = loop {
@@ -102,7 +94,6 @@ impl Mac {
     }
 }
 
-/// The background server, in this process: a core of its own that takes the libraries.
 struct FakeAgent {
     mac: Arc<Mac>,
     server: Mutex<Option<Arc<Server>>>,
@@ -145,9 +136,6 @@ fn time_read(client: &Client, library: &LibraryId, book: BookId) -> u64 {
     detail.time_spent_seconds.unwrap_or(0)
 }
 
-/// The user reads on in the same reader after the switch on, and after the switch off: each
-/// minute counts once. Before the fix, the time stopped at the first switch, until the book
-/// closed and opened again.
 #[test]
 fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
     let clock = StepClock::at(T0, 1);
@@ -205,9 +193,6 @@ fn a_book_that_stays_open_through_the_switch_counts_each_minute_once() {
     );
 }
 
-/// A paired Mac reads a book of this Mac, and the server of this Mac starts again between two
-/// pages, for example after an update. The reader of the paired Mac never sees the drop, and
-/// its next page goes to the new process.
 #[test]
 fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
     let clock = StepClock::at(T0, 1);
@@ -251,8 +236,6 @@ fn a_book_that_a_paired_mac_reads_counts_after_the_server_starts_again() {
     assert_eq!(time_read(&paired, &library, book) - before, 4 * 60);
 }
 
-/// The user opens a book at its stored place and turns the switch before the first page turn:
-/// the reader sent no position yet. Each minute counts, from the open of the book.
 #[test]
 fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
     let clock = StepClock::at(T0, 1);
@@ -300,9 +283,6 @@ fn a_book_without_a_page_turn_before_the_switch_counts_each_minute() {
     }
 }
 
-/// The server of this Mac starts again before the first page turn of a paired Mac. Its
-/// normal reading goes on. A private reading, and each reading of a Guest Mac, leaves no trace
-/// on the disk of the server.
 #[test]
 fn a_paired_mac_reads_on_without_a_page_turn_and_a_private_reading_leaves_no_trace() {
     let clock = StepClock::at(T0, 1);

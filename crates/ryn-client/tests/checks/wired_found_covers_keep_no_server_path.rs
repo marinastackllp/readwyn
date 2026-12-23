@@ -1,7 +1,3 @@
-// A found cover of "Find better covers" and of "Fetch missing details" from the server of
-// another Mac is a path in the file cache of this Mac, never a path that the server gave,
-// also when its download fails or is over the image limit.
-
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -16,9 +12,7 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files::MAX_IMAGE_BYTES;
 use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// A found cover whose `GetFile` fails.
 const FAILS: &str = "/srv/cache/covers/fails.jpg";
-/// A found cover whose `GetFile` answer is over [`MAX_IMAGE_BYTES`].
 const HUGE: &str = "/srv/cache/covers/huge.jpg";
 
 fn size() -> CoverSize {
@@ -73,7 +67,6 @@ fn found_details() -> FoundDetails {
     }
 }
 
-/// Writes the header of a frame that announces a body of `body_len` bytes, and no body.
 fn announce(write: &mut impl Write, header: &Reply, body_len: u64) -> std::io::Result<()> {
     let json = serde_json::to_vec(header).map_err(std::io::Error::other)?;
     write.write_all(&(json.len() as u32).to_be_bytes())?;
@@ -108,8 +101,6 @@ fn serve(stream: TcpStream) -> std::io::Result<()> {
                 &[],
             )?,
             Call::GetFile { path } if path == Path::new(HUGE) => {
-                // The client refuses the answer from its announced length and closes the
-                // connection.
                 announce(
                     &mut write,
                     &Reply::Ok(serde_json::Value::Null),
@@ -127,7 +118,6 @@ fn serve(stream: TcpStream) -> std::io::Result<()> {
     }
 }
 
-/// A [`Wired`] of the malicious server, with its file cache in `cache`.
 fn wired(cache: PathBuf) -> Wired {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();

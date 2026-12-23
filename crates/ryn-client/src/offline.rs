@@ -1,25 +1,5 @@
-//! Books available offline, and the changes that wait for the server of another Mac.
-//!
-//! While the app shows the libraries of another Mac, this Mac keeps:
-//!
-//! - the last lists of libraries and books and the details of the books it showed, so
-//!   the library still shows while the other Mac cannot be reached;
-//! - a copy of each book that the user marks "Available offline", and of the book that
-//!   is open in the reader, so it still opens and reads;
-//! - the changes made while the other Mac cannot be reached (reading position,
-//!   progress, status, highlights, notes, My Words), in order. They go to the other
-//!   Mac when it can be reached again.
-//!
-//! Everything lives under `Offline/<server id>/` in the app folder. A kept book is in
-//! `Offline/<server_id>/<library>/books/<book>/`: its EPUB, its details, and its last
-//! position, and it opens from there. The changes go to `Offline/<server_id>/queue.jsonl`:
-//! the reading position, progress, status, highlights, notes, bookmarks, and saved words.
-//! A queued change of a highlight names only the fields that the user changed
-//! (`HighlightChange`), as the call `update_highlight` does.
-//!
-//! The app and `readwyn-cli` use the same files at the same time, each with an [`Offline`]
-//! of its own. Two lock files beside the queue keep its changes: `queue.lock` for each read,
-//! append, and rewrite of `queue.jsonl`, and `flush.lock` for a whole flush.
+//! The app and `readwyn-cli` use these files at the same time: `queue.lock` guards each use of
+//! `queue.jsonl`, and `flush.lock` a whole flush.
 
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
@@ -41,34 +21,27 @@ use ryn_reader::ReaderDoc;
 use ryn_store::cache::search_fold;
 use serde::{Deserialize, Serialize};
 
-/// How many sent changes may wait in the queue file before the flush removes them.
+/// Below `KEPT_MARKS` (`crates/ryn-core/src/queued.rs`): the server must still have the mark of
+/// each change that can go again.
 const BATCH: usize = 64;
 
-/// The mark of a line of the queue: a unique ID, next to the fields of the change.
 #[derive(Deserialize)]
 struct Mark {
     n: String,
 }
 
-/// Sends one queued change with the mark of its line (empty for a line without a mark),
-/// with the highlight IDs mapped by its third argument, and gives the server's ID of a
-/// new highlight.
 type Sender<'a> = dyn Fn(&Queued, &str, &dyn Fn(&str) -> String) -> ApiResult<Option<String>> + 'a;
 
-/// The reader of a book that this Mac opened from its own copy.
 struct OpenCopy {
     library: LibraryId,
     book: BookId,
     doc: ReaderDoc,
-    /// The kept copy of the book file, for the message of a read that fails.
     file: PathBuf,
-    /// The content hash of the EPUB, for the anchors of new highlights.
     hash: String,
     group: Vec<String>,
     annotations: Vec<Annotation>,
 }
 
-/// How a book opened on the server: it opens there again in the same way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenReading {
     pub comic: bool,
@@ -79,47 +52,27 @@ pub struct Offline {
     root: PathBuf,
     server: Mutex<Option<PathBuf>>,
     open: Mutex<Option<OpenCopy>>,
-    /// Held while the queue file is read or changes, with `queue.lock` for the other
-    /// processes ([`Offline::hold_queue`]).
     queue: Mutex<()>,
-    /// Held for a whole flush, with `flush.lock` for the other processes
-    /// ([`Offline::hold_flush`]).
     flushing: Mutex<()>,
-    /// Held while a change goes into the kept details of a book.
     details: Mutex<()>,
-    /// Counts of file writes, for the tests of the cost of the queue.
     writes: Writes,
-    /// The books whose reading on the server a queued [`Queued::Close`] ends, until
-    /// they open on the server again.
     closed: Mutex<HashSet<(LibraryId, BookId)>>,
-    /// The books whose reader shows them from the server now.
     reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
-    /// The books whose reading a flush ended on the server while their reader stayed
-    /// open: the reading starts there again when nothing waits.
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
-    /// A change that the client sent online with a mark and whose answer was lost: it
-    /// joins the queue with that mark ([`Offline::queue_lost`]).
     lost: Mutex<Option<(Queued, String)>>,
-    /// The changes that the server refused for good, in the order of the flushes, until
-    /// [`Offline::flush`] or [`Offline::take_refused`] takes them. They wait here, not in
-    /// the result of one flush: a flush that stops with an error loses none of them.
+    /// Kept here and not in the result of a flush: a flush that stops with an error loses none.
     refused: Mutex<Vec<Queued>>,
 }
 
-/// A lock of the queue for the threads of this process and for the other processes. Both
-/// go when the value drops.
 struct QueueLock<'a> {
-    // `None` if there is no lock (`ryn_api::fs_temp::hold_lock`): the step goes on with the
-    // lock of this process only.
+    // `None` if the file system gives no lock: the step goes on with the lock of this process only.
     _file: Option<fs::File>,
     _threads: MutexGuard<'a, ()>,
 }
 
 #[derive(Default)]
 struct Writes {
-    /// Rewrites of `queue.jsonl`.
     queue: std::sync::atomic::AtomicUsize,
-    /// Writes of `rows.json`.
     rows: std::sync::atomic::AtomicUsize,
 }
 
@@ -129,15 +82,10 @@ impl Writes {
     }
 }
 
-/// The error of an offline file: the message of a fault of the computer, else the path and
-/// the error (`ryn_api::fault::io_error`).
 fn io(path: &Path, error: std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, &error)
 }
 
-/// The folders of the server folder `dir` that can hold temporary files: the folder, each
-/// library folder, its `details`, and each book folder. The images of a kept book are not
-/// temporary files.
 fn temp_folders(dir: &Path) -> Vec<PathBuf> {
     let mut folders = vec![dir.to_owned()];
     for library in subfolders(dir) {
@@ -148,10 +96,6 @@ fn temp_folders(dir: &Path) -> Vec<PathBuf> {
     folders
 }
 
-/// The number of folders of `dir` below the app folder `app_folder`: the folders that a
-/// write of the offline files can make. A `dir` outside the app folder gets none. Without an
-/// app folder (a root of the offline files without a folder above it), every folder of
-/// `dir` counts.
 fn folders_below(app_folder: Option<&Path>, dir: &Path) -> usize {
     match app_folder {
         Some(app) => dir
@@ -171,12 +115,7 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Appends `lines` (whole lines, each with its `\n`) to the queue file `file`, with one
-/// write. A write that was cut off earlier (a full disk, a power loss) can leave a line
-/// without its `\n`: a `\n` then goes first, so the cut line never takes the new lines
-/// with it. A failed write removes the bytes that it wrote, so the file ends as before. The
-/// flush drops the cut line. A read of the queue takes a part of a line, also one cut in the
-/// middle of a character, as a line that does not parse: it hides no other change.
+/// A write that was cut off (a full disk, a power loss) can leave a last line without its `\n`.
 fn append_lines(file: &Path, mut lines: Vec<u8>) -> std::io::Result<()> {
     use std::io::{Read, Seek, SeekFrom};
     // Not `append`: on Windows, `set_len` fails on a file opened to append.
@@ -237,10 +176,6 @@ impl Offline {
         }
     }
 
-    /// The server whose copies this Mac uses: `None` for the server of this Mac. The
-    /// temporary files that a stopped process left in the folders of the server go
-    /// (`ryn_api::fs_temp::sweep`): the folder of the server, each library folder, its
-    /// `details`, and each book folder (`temp_folders`).
     pub fn set_server(&self, server: Option<&str>) {
         let dir = server.map(|s| self.root.join(safe(s)));
         if let Some(dir) = &dir {
@@ -252,9 +187,6 @@ impl Offline {
         *self.open.lock() = None;
     }
 
-    /// Removes the temporary files that a stopped process left in the folders of every
-    /// server (`ryn_api::fs_temp::sweep`), also of a server that the app does not show now.
-    /// The start of the client calls it.
     pub fn sweep_all(&self) {
         for dir in subfolders(&self.root) {
             for folder in temp_folders(&dir) {
@@ -263,20 +195,12 @@ impl Offline {
         }
     }
 
-    /// True if the app folder that holds the root of the offline files is gone: a disk
-    /// that left, or a folder that the user moved.
     fn app_folder_gone(&self) -> bool {
         self.root
             .parent()
             .is_some_and(|app_folder| !app_folder.as_os_str().is_empty() && !app_folder.is_dir())
     }
 
-    /// Makes the folder `dir` under the root of the offline files: only the folders below
-    /// the app folder (`Offline/`, the folder of the server, and the folders under it,
-    /// `ryn_api::fs_temp::make_folders`). The app folder that holds the root is never made
-    /// again: if it is gone (a disk that left, a folder that the user moved), also while
-    /// this call makes the folders, the write fails with `fault-folder-gone` and the data
-    /// does not split.
     fn make_folder(&self, dir: &Path) -> ApiResult<()> {
         if self.app_folder_gone() {
             return Err(Fault::FolderGone.error());
@@ -284,8 +208,6 @@ impl Offline {
         let app_folder = self.root.parent().filter(|app| !app.as_os_str().is_empty());
         let levels = folders_below(app_folder, dir);
         ryn_api::fs_temp::make_folders(dir, levels).map_err(|error| {
-            // A folder above the folders of the offline files is missing: the app folder
-            // went away.
             if error.kind() == std::io::ErrorKind::NotFound {
                 Fault::FolderGone.error()
             } else {
@@ -294,9 +216,6 @@ impl Offline {
         })
     }
 
-    /// Writes `value` as JSON to `path` in one step. A file that holds the same JSON
-    /// already is not written again: the copy for the reader writes the same details at
-    /// each open, and a write that the end of the process cuts leaves a temporary file.
     fn write_json(&self, path: &Path, value: &impl Serialize) -> ApiResult<()> {
         let parent = path.parent().unwrap_or(self.root.as_path());
         let json = serde_json::to_vec(value).map_err(|e| ApiError::other(e.to_string()))?;
@@ -304,8 +223,6 @@ impl Offline {
             return Ok(());
         }
         self.make_folder(parent)?;
-        // A temporary file of its own (the copy for the reader and "Available offline" can
-        // write the same book at once), made durable, then one rename (`ryn_api::fs_temp`).
         ryn_api::fs_temp::replace(path, &json).map_err(|e| io(path, e))
     }
 
@@ -335,7 +252,6 @@ impl Offline {
         read_json(&self.dir()?.join("libraries.json"))
     }
 
-    /// Keeps the rows of the unfiltered list of a library.
     pub fn remember_rows(&self, library: &LibraryId, query: &BookQuery, rows: &[BookRow]) {
         if *query != BookQuery::default() {
             return;
@@ -345,14 +261,9 @@ impl Offline {
         }
     }
 
-    /// The last rows of a library. A filter or a search applies to the title, the
-    /// authors, and the series only, folded as the library search folds them
-    /// ([`ryn_store::cache::search_fold`]). Each word of the search must match, in any
-    /// order ([`ryn_search::loose::has_words`]).
     pub fn rows(&self, library: &LibraryId, query: &BookQuery) -> Option<Vec<BookRow>> {
         let dir = self.library_dir(library)?;
         let mut rows: Vec<BookRow> = read_json(&dir.join("rows.json")).or_else(|| {
-            // Without a list, the kept books.
             let rows: Vec<BookRow> = self
                 .books(library)
                 .into_iter()
@@ -372,12 +283,7 @@ impl Offline {
         Some(rows)
     }
 
-    /// Keeps the details of a book that the server gave: for the book screen, and for the
-    /// copy of the book, if this Mac keeps one with the same EPUB. A copy with an older
-    /// EPUB keeps its details: the next keep replaces the EPUB and the details together.
-    /// So a highlight, a note, or a bookmark that another Mac made after the keep shows in
-    /// the copy, and an edit of a note offline starts from the note of the server, not from
-    /// the note of the day of the keep.
+    /// A copy with an older EPUB keeps its details: the next keep replaces both together.
     pub fn remember_detail(&self, library: &LibraryId, detail: &BookDetail) {
         self.remember_screen_detail(library, detail);
         if let Some(dir) = self.book_dir(library, detail.row.id) {
@@ -391,7 +297,6 @@ impl Offline {
         }
     }
 
-    /// Keeps the details of a book for the book screen.
     fn remember_screen_detail(&self, library: &LibraryId, detail: &BookDetail) {
         if let Some(dir) = self.library_dir(library) {
             let _ = self.write_json(
@@ -402,7 +307,6 @@ impl Offline {
         }
     }
 
-    /// The details of the copy of `book` that this Mac keeps, if it keeps one.
     pub fn copy_detail(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let dir = self.book_dir(library, book)?;
         if !dir.join("book.epub").is_file() {
@@ -420,11 +324,6 @@ impl Offline {
         )
     }
 
-    /// The last details of a book as the book screen shows them while the server cannot
-    /// be reached (`Backend::book`): with the queued changes of its highlights, notes, and
-    /// bookmarks. So the book screen and the Notebook show a note at once after its save,
-    /// and an edit of the note starts from the note that waits in the queue, not from the
-    /// old one.
     pub fn detail_with_queue(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let mut detail = self.detail(library, book)?;
         detail.annotations =
@@ -434,16 +333,6 @@ impl Offline {
         Some(detail)
     }
 
-    /// Keeps a copy of a book: its reading EPUB `file` and its details. A copy for the
-    /// open book only (`for_reader`) goes when the reader closes; a kept book stays.
-    ///
-    /// When the client opens a book of another server in the reader, it keeps a copy of the
-    /// EPUB with the marker file `for-reader`: the user can go on reading the open book if
-    /// the server stops. The next open replaces it, and it is not "Available offline". A
-    /// kept copy follows the server: if the content hashes of the EPUB files of the book
-    /// differ from those of the kept details, the next keep (an online open, or "Available
-    /// offline") replaces the EPUB. The images of each EPUB have their own folder, and the
-    /// next offline open removes the folders of older EPUBs.
     pub fn keep_book(
         &self,
         library: &LibraryId,
@@ -457,21 +346,16 @@ impl Offline {
         self.make_folder(&dir)?;
         let kept = dir.join("book.epub").is_file() && !dir.join("for-reader").exists();
         let target = dir.join("book.epub");
-        // A copy for the reader gets its marker before its EPUB: until then, a count of the
-        // kept books would take it for a kept book.
+        // The marker goes before the EPUB: a copy without the marker counts as a kept book.
         if for_reader && !kept {
             fs::write(dir.join("for-reader"), b"").map_err(|e| io(&dir, e))?;
         }
-        // A server file never changes at its path, but the book can get another EPUB (a
-        // new conversion): the copy follows the content hashes of the details.
         let same = read_json::<BookDetail>(&dir.join("detail.json"))
             .is_some_and(|old| epub_hashes(&old) == epub_hashes(detail));
         let had_copy = target.is_file();
         if !had_copy || !same {
             // Not UI text: the name of a temporary file.
             let temp = dir.join(ryn_api::fs_temp::temporary_name("book.epub"));
-            // The copy is durable before its rename, and the rename with its folder. On an
-            // error the temporary file goes.
             let copied = fs::copy(file, &temp)
                 // A sync needs a handle that can write (Windows: `FlushFileBuffers`).
                 .and_then(|_| {
@@ -485,17 +369,14 @@ impl Offline {
                 let _ = fs::remove_file(&temp);
                 return Err(io(&target, error));
             }
-            // The rename reaches the disk with the folder. If that sync fails (a disk
-            // error), the rename can be lost: the step fails, and a new copy goes, so the
-            // book does not show as kept without its details.
             if let Err(error) = ryn_api::fs_temp::sync_folder_checked(&dir) {
                 if !had_copy {
                     let _ = fs::remove_file(&target);
                 }
                 return Err(io(&dir, error));
             }
-            // The images of the old EPUB stay while a document of it may be open: the
-            // next open of the copy removes them.
+            // The images of the old EPUB stay: a document of it may be open. The next open of the
+            // copy removes them.
         }
         let _guard = self.details.lock();
         self.write_json(&dir.join("detail.json"), detail)?;
@@ -538,8 +419,6 @@ impl Offline {
         books
     }
 
-    /// The folders of the kept books of every library of the server: not the copies for
-    /// the reader only.
     fn kept_dirs(&self) -> Vec<PathBuf> {
         let Some(dir) = self.dir() else {
             return Vec::new();
@@ -567,7 +446,6 @@ impl Offline {
         }
     }
 
-    /// Removes every kept book of the server. The queue stays.
     pub fn forget_all_kept(&self) -> ApiResult<()> {
         for dir in self.kept_dirs() {
             fs::remove_dir_all(&dir).map_err(|e| io(&dir, e))?;
@@ -580,18 +458,12 @@ impl Offline {
         file.is_file().then_some(file)
     }
 
-    /// Opens the kept copy of `book` in the reader. A book that opens from its copy while the
-    /// server cannot be reached reads from the copy until it closes: only a book that opened
-    /// on the server (`Offline::opened_on_server`) opens there again after a flush.
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         let reader = self.open_copy(library, book)?;
-        // The reading goes on without the server: its reading there ends first.
         let _ = self.close_on_server(library, book);
         Ok(reader)
     }
 
-    /// Opens the kept copy of `book` for its text. The reading of the book on the server
-    /// goes on.
     pub fn open_copy(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
@@ -600,9 +472,6 @@ impl Offline {
             return Err(unavailable());
         }
         let detail: BookDetail = read_json(&dir.join("detail.json")).ok_or_else(unavailable)?;
-        // The images of each EPUB have a folder of their own: a document of the old EPUB
-        // that is still open writes its images into its own folder, not under names that
-        // the new EPUB uses.
         let images = images_dir(&dir, &detail);
         let doc =
             ReaderDoc::open(&file, &images).map_err(|e| ryn_core::book_file_error(&file, e))?;
@@ -615,8 +484,7 @@ impl Offline {
             .into_iter()
             .map(str::to_owned)
             .collect();
-        // A copy that was made while a page turn waits has no `position.json`
-        // ([`Offline::remember_server_position`]).
+        // A copy that was made while a page turn waits has no `position.json`.
         let position = self
             .queued_position(library, book)
             .or_else(|| read_json(&dir.join("position.json")));
@@ -642,7 +510,7 @@ impl Offline {
             group,
             annotations,
         });
-        // The document of an older EPUB closed with the line above: its images go.
+        // Only after the line above closed the document of the older EPUB.
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name();
@@ -653,7 +521,6 @@ impl Offline {
         Ok(reader)
     }
 
-    /// True if the reader reads `book` from this Mac's copy.
     pub fn is_open(&self, library: &LibraryId, book: BookId) -> bool {
         self.open
             .lock()
@@ -683,7 +550,6 @@ impl Offline {
         Ok(chapter)
     }
 
-    /// Closes the copy if it is open; true if it was.
     pub fn close_reader(&self, library: &LibraryId, book: BookId) -> bool {
         let mut open = self.open.lock();
         if open
@@ -696,8 +562,7 @@ impl Offline {
         false
     }
 
-    /// Find in the book needs the text that the server holds: while the server cannot be
-    /// reached, a search finds nothing.
+    /// The text for the search is on the server only.
     pub fn search_book(
         &self,
         _library: &LibraryId,
@@ -723,7 +588,6 @@ impl Offline {
         Some(self.dir()?.join("queue.jsonl"))
     }
 
-    /// The lock of the queue file `file`, for one read, append, or rewrite of it.
     fn hold_queue(&self, file: &Path) -> QueueLock<'_> {
         let threads = self.queue.lock();
         QueueLock {
@@ -732,8 +596,7 @@ impl Offline {
         }
     }
 
-    /// The lock of a whole flush of the queue file `file`. A flush takes it before
-    /// [`Offline::hold_queue`], never after it.
+    /// Take it before [`Offline::hold_queue`], never after it.
     fn hold_flush(&self, file: &Path) -> QueueLock<'_> {
         let threads = self.flushing.lock();
         QueueLock {
@@ -746,15 +609,12 @@ impl Offline {
         self.push_all(std::slice::from_ref(change))
     }
 
-    /// A new mark: the unique ID of a line of the queue.
     pub fn new_mark() -> String {
         uuid::Uuid::new_v4().simple().to_string()
     }
 
-    /// Runs `queue`, which queues `change`, for a change that the client sent online with
-    /// `mark` and that failed with a network error: the server may have applied it, so
-    /// the change joins the queue with the same mark, and the flush does not apply it
-    /// again ([`ryn_api::calls::OfflineCalls::send_queued`]).
+    /// The server may have applied `change` before the network error: with the same `mark`, the
+    /// flush does not apply it again.
     pub fn queue_lost<T>(
         &self,
         change: &Queued,
@@ -767,7 +627,6 @@ impl Offline {
         queued
     }
 
-    /// Appends `changes` to the queue, with one write to the disk.
     fn push_all(&self, changes: &[Queued]) -> ApiResult<()> {
         let file = self.queue_file().ok_or_else(|| {
             ApiError::new(ErrorKind::Network, text!("client-other-mac-unreachable"))
@@ -798,9 +657,6 @@ impl Offline {
             }
             return Err(io(&file, error));
         }
-        // A new queue file reaches the disk with its folder: a power loss must not take
-        // it back. If that sync fails (a full disk, a disk error), the file can be lost:
-        // the change fails with the message of the fault, and the new file goes.
         if new && let Err(error) = ryn_api::fs_temp::sync_folder_checked(parent) {
             let _ = fs::remove_file(&file);
             return Err(io(parent, error));
@@ -814,16 +670,10 @@ impl Offline {
             .is_some_and(|meta| meta.len() > 0)
     }
 
-    /// The changes that wait, as [`Offline::read_queued`] gives them; a queue file that
-    /// does not read gives none.
     pub fn queued(&self) -> Vec<Queued> {
         self.read_queued().unwrap_or_default()
     }
 
-    /// The changes that wait. No queue file is no change. A queue file that does not read
-    /// (a disk error, no permission), or that is gone with the app folder, gives the
-    /// message of its fault: the user never reads "nothing waits" for changes that the
-    /// disk holds (the module doc of `lib.rs`, "Faults of the computer").
     pub fn read_queued(&self) -> ApiResult<Vec<Queued>> {
         let Some(file) = self.queue_file() else {
             return Ok(Vec::new());
@@ -835,18 +685,10 @@ impl Offline {
             .collect())
     }
 
-    /// A count of the changes that wait, as [`Offline::read_pending`] gives it; a queue
-    /// file that does not read counts nothing.
     pub fn pending(&self) -> PendingChanges {
         self.read_pending().unwrap_or_default()
     }
 
-    /// A count of the changes that wait, for the sidebar (`Backend::pending_changes`): the
-    /// books with new progress or a new status, the highlights and notes that are new,
-    /// changed, or deleted, the bookmarks that are new or removed, and the saved words. A
-    /// highlight or a bookmark that was made and deleted while the server could not be
-    /// reached does not count. A queue
-    /// file that does not read gives the message of its fault ([`Offline::read_queued`]).
     pub fn read_pending(&self) -> ApiResult<PendingChanges> {
         let mut books = HashSet::new();
         let mut highlights = HashSet::new();
@@ -918,8 +760,6 @@ impl Offline {
         })
     }
 
-    /// Queues the close of the reading of `book` on the server, once until the book opens
-    /// on the server again: the reading goes on without the server.
     fn close_on_server(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         let key = (library.clone(), book);
         if self.closed.lock().contains(&key) {
@@ -933,7 +773,6 @@ impl Offline {
         Ok(())
     }
 
-    /// Queues the close of a book whose reading went on without the server.
     pub fn queue_close(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.closed.lock().insert((library.clone(), book));
         self.push(&Queued::Close {
@@ -942,8 +781,6 @@ impl Offline {
         })
     }
 
-    /// The book opened on the server: a later reading without the server ends this reading
-    /// first.
     pub fn opened_on_server(&self, library: &LibraryId, book: BookId, reading: OpenReading) {
         let key = (library.clone(), book);
         self.closed.lock().remove(&key);
@@ -951,7 +788,6 @@ impl Offline {
         self.reading.lock().insert(key, reading);
     }
 
-    /// True if a reading waits to open on the server again after a flush.
     pub fn wants_reopen(&self) -> bool {
         !self.reopen.lock().is_empty()
     }
@@ -962,8 +798,6 @@ impl Offline {
         self.reopen.lock().remove(&key);
     }
 
-    /// The place of the last page turn of `book` that waits in the queue: newer than the
-    /// place that the server stored.
     pub fn queued_position(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
         self.queued()
             .into_iter()
@@ -979,8 +813,6 @@ impl Offline {
             })
     }
 
-    /// True if a change that the reader of `book` shows waits in the queue: a page turn, a
-    /// highlight, or a bookmark. A queue that does not read can hold one.
     pub fn reading_waits(&self, library: &LibraryId, book: BookId) -> bool {
         let Ok(queued) = self.read_queued() else {
             return true;
@@ -992,8 +824,6 @@ impl Offline {
         })
     }
 
-    /// Keeps the reading position of a kept book while the other Mac can be reached, so
-    /// the copy opens at the same place.
     pub fn remember_position(&self, library: &LibraryId, book: BookId, position: &ReadingPosition) {
         if let Some(dir) = self
             .book_dir(library, book)
@@ -1003,11 +833,8 @@ impl Offline {
         }
     }
 
-    /// Keeps the reading position that the server stored for a kept book (at "Available
-    /// offline", and at an open of the book on the server), so the copy opens where the
-    /// reading stopped on any Mac. A page turn of this Mac that waits in the queue is
-    /// newer: the copy keeps its place then. A queue that does not read can hold such a page
-    /// turn, so the copy keeps its place then too.
+    /// A page turn that waits in the queue is newer than `position`. A queue that does not read can
+    /// hold one too.
     pub fn remember_server_position(
         &self,
         library: &LibraryId,
@@ -1026,7 +853,6 @@ impl Offline {
         }
     }
 
-    /// True if the reader of this Mac shows `book` from the server now.
     pub fn is_reading(&self, library: &LibraryId, book: BookId) -> bool {
         self.reading.lock().contains_key(&(library.clone(), book))
     }
@@ -1040,8 +866,6 @@ impl Offline {
         })
     }
 
-    /// Keeps a status change in the queue, and shows it in the last details and the last
-    /// list of the book, so the book screen shows it at once.
     pub fn queue_status(
         &self,
         library: &LibraryId,
@@ -1051,8 +875,6 @@ impl Offline {
         self.queue_statuses(library, &[book], status)
     }
 
-    /// [`Offline::queue_status`] for each of `books`, with one write of the queue and of
-    /// the last list.
     pub fn queue_statuses(
         &self,
         library: &LibraryId,
@@ -1104,7 +926,6 @@ impl Offline {
         })
     }
 
-    /// Makes a highlight in the copy of the book and keeps it in the queue.
     pub fn queue_highlight(
         &self,
         library: &LibraryId,
@@ -1172,15 +993,6 @@ impl Offline {
         Ok(())
     }
 
-    /// Marks `position` in the copy of the book and keeps the bookmark in the queue. A comic
-    /// has no copy and no text: a page of the comic that reads from the server is its place.
-    ///
-    /// A bookmark of a book that reads from its copy is made on this Mac, with its ID and
-    /// its time, from the text of the copy. A copy opens with the bookmarks of its kept
-    /// details and the changes of the queue. The flush stores the bookmark with
-    /// `Backend::put_bookmark`, so a bookmark whose answer was lost replaces itself. As with
-    /// a highlight, a bookmark made on the server shows in a copy after the next keep of the
-    /// details.
     pub fn queue_bookmark(
         &self,
         library: &LibraryId,
@@ -1254,7 +1066,6 @@ impl Offline {
         bookmarks
     }
 
-    /// The highlights of `book` with the queued changes applied.
     fn with_queued(
         &self,
         library: &LibraryId,
@@ -1269,13 +1080,6 @@ impl Offline {
         annotations
     }
 
-    /// Writes a change of the highlights or the bookmarks of a book that reached the
-    /// server into the details that this Mac keeps of the book: the details of a kept
-    /// copy (`books/<book>/detail.json`) and the last details of the book screen. So the
-    /// copy and the book screen show the change also after it left the queue, and the
-    /// next edit of a note in the copy starts from the note that the server has. The
-    /// flush calls it for each change that it sent, and [`crate::Client`] for each online
-    /// change.
     pub fn keep_sent(&self, change: &Queued) {
         if !change.changes_highlights_or_bookmarks() {
             return;
@@ -1287,16 +1091,12 @@ impl Offline {
         });
     }
 
-    /// [`Offline::keep_sent`] for a highlight that the server stored: a new one, or one
-    /// that came back with Undo.
     pub fn keep_sent_highlight(&self, library: &LibraryId, book: BookId, annotation: &Annotation) {
         self.change_details(library, book, |detail| {
             add_highlight(&mut detail.annotations, annotation)
         });
     }
 
-    /// Applies `change` to the kept details of `book`: of its kept copy, and of the book
-    /// screen.
     fn change_details(&self, library: &LibraryId, book: BookId, change: impl Fn(&mut BookDetail)) {
         let files = [
             self.book_dir(library, book)
@@ -1304,8 +1104,8 @@ impl Offline {
             self.library_dir(library)
                 .map(|dir| dir.join("details").join(format!("{}.json", book.0))),
         ];
-        // A detail that cannot be written stays as it was: the queue no longer holds the
-        // change, and the next keep of the details takes it from the server.
+        // A failed write changes nothing for the user: the next keep takes the details from the
+        // server.
         let _guard = self.details.lock();
         for file in files.into_iter().flatten() {
             if let Some(mut detail) = read_json::<BookDetail>(&file) {
@@ -1315,45 +1115,12 @@ impl Offline {
         }
     }
 
-    /// Sends the queued changes to `backend` in order, and gives the changes that the
-    /// server refused for good, in order. A refused change leaves the queue, and the kept
-    /// details of the book do not take it: the caller loads its book again from the server.
-    /// Any other error (a network error, or an error of the disk of the server) stops, and
-    /// the change and the rest wait. The changes that the server refused before the stop
-    /// stay in this `Offline`: the next flush gives them, or [`Offline::take_refused`]. A
-    /// change of a newer version of the app stops the flush too, with `client-queue-newer`:
-    /// it stays in the queue, and the changes after it wait.
-    ///
-    /// A change that the server refuses for good is one with `ErrorKind::NotFound` (the book
-    /// or the highlight is gone), `ErrorKind::Forbidden`, or `ErrorKind::Invalid`. Any other
-    /// error, for example `ErrorKind::Io` when the disk of the server is full or the volume
-    /// of the library is away, stops the flush as a network error does, and the flush
-    /// returns it.
-    ///
-    /// After each change that it sends, the flush writes its mark to
-    /// `Offline/<server_id>/sent`. It removes the sent changes from the head of the queue
-    /// after every 64 changes, at the end, and when it stops. The 64 stays below `KEPT_MARKS`
-    /// (`crates/ryn-core/src/queued.rs`), the marks that the server keeps for each Mac, so the
-    /// mark of each change that can go again is still on the server. If the app stops during a
-    /// flush, the next flush skips the changes up to the last one in `sent`: no change that
-    /// reached the server goes again, except the one that was on the way, and the server
-    /// does not apply that one twice (its mark).
-    ///
-    /// One flush runs at a time, over all processes: a second one waits, then finds only what
-    /// the first left. Each change leaves the queue file only after it was sent, and a change
-    /// that is queued during the flush is appended behind it, so it is sent or still waits. The
-    /// server IDs of the new highlights are kept in `ids.json` next to the queue: an update or
-    /// a delete of a highlight made offline finds its server ID also after a flush that
-    /// stopped, and after the app opened again.
     pub fn flush(&self, backend: &dyn Backend) -> ApiResult<Vec<Queued>> {
         self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
-        // A reader that stayed open through a drop of the connection reads on from the
-        // server: its reading starts there again, so the time after the reconnect
-        // counts and the gap does not. A reader that went on from the copy goes back to
-        // the server: its next chapter comes from the server, and its pages go online.
-        // What the reader shows does not change. A book stays here until it opened, so a
-        // second drop right after the flush does not lose it: if the open meets a network
-        // error, the next flush tries it again.
+        // The reading starts again on the server, so the time after the reconnect counts and the
+        // gap does not.
+        // A book stays in `reopen` until it opened: a second drop right after the flush must not
+        // lose it.
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
@@ -1374,7 +1141,6 @@ impl Offline {
                     self.closed.lock().remove(&key);
                     self.reopen.lock().remove(&key);
                 }
-                // The server refused it (the book is gone): nothing to try again.
                 Err(error) if error.kind != ErrorKind::Network => {
                     self.reopen.lock().remove(&key);
                 }
@@ -1384,9 +1150,6 @@ impl Offline {
         Ok(self.take_refused())
     }
 
-    /// Takes the changes that the server refused for good since the last take, in order:
-    /// also those of a flush that stopped with an error. A second call gives only what
-    /// the server refused after the first.
     pub fn take_refused(&self) -> Vec<Queued> {
         std::mem::take(&mut *self.refused.lock())
     }
@@ -1400,7 +1163,6 @@ impl Offline {
         let _flushing = self.hold_flush(&file);
         let mut ids: HashMap<String, String> = read_json(&ids_file).unwrap_or_default();
         loop {
-            // The queue as it is now; what is pushed meanwhile comes in the next round.
             let lines = {
                 let _guard = self.hold_queue(&file);
                 Self::lines(&file, !self.app_folder_gone())?
@@ -1412,21 +1174,16 @@ impl Offline {
                 .iter()
                 .map(|line| serde_json::from_str::<Mark>(line).ok().map(|m| m.n))
                 .collect();
-            // The changes before the last one that was sent, and that one, were sent
-            // before the app stopped: they go without being sent again.
             let last_sent = fs::read_to_string(&sent_file).ok();
             let start = last_sent
                 .and_then(|n| marks.iter().position(|m| m.as_deref() == Some(n.trim())))
                 .map_or(0, |at| at + 1);
-            // The lines before `at` were sent, and those before `dropped` left the file.
             let mut dropped = 0;
             for (at, (line, mark)) in lines.iter().zip(&marks).enumerate().skip(start) {
                 let change: Option<Queued> = serde_json::from_str(line).ok();
-                // A change of a newer version of the app (an object of JSON that this
-                // version does not read) stays in the queue, and the flush stops at it: the
-                // changes after it wait behind it, in their order. A line that is no JSON
-                // is a part of a line that a stop of the process left: no version wrote it
-                // as a change, and it goes.
+                // An object that does not read is a change of a newer version of the app: it stays,
+                // and the changes after it wait in order. A line that is no JSON is a part that a
+                // stop left, and it goes.
                 if change.is_none()
                     && serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(line)
                         .is_ok()
@@ -1440,10 +1197,8 @@ impl Offline {
                 {
                     let id_of = |id: &str| ids.get(id).cloned().unwrap_or_else(|| id.to_owned());
                     let sent = send(&change, mark.as_deref().unwrap_or_default(), &id_of);
-                    // The kept details take the change before it leaves the queue: a copy
-                    // that opens after the flush shows it. If the app stops first, the
-                    // change goes again, and applies to the details again with the same
-                    // result.
+                    // Before the change leaves the queue: if the app stops first, the change goes
+                    // again with the same result.
                     if sent.is_ok() {
                         self.keep_sent(&change);
                     }
@@ -1455,19 +1210,14 @@ impl Offline {
                                 text!("client-other-mac-unreachable"),
                             ));
                         }
-                        // The server did not store the change, but did not refuse it
-                        // either (its disk is full, the volume of the library is away):
-                        // the change and the changes after it wait for the next flush.
                         (Err(error), _) if !refuses(&error) => {
                             self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(error);
                         }
-                        // Refused for good: the change leaves the queue below, and waits
-                        // for the caller in the refused changes.
                         (Err(_), _) => self.refused.lock().push(change.clone()),
                         (Ok(Some(server_id)), Queued::Highlight { local_id, .. }) => {
-                            // Kept before the change leaves the queue: if the app stops
-                            // first, the next flush skips the highlight.
+                            // Before the change leaves the queue: if the app stops first, the next
+                            // flush skips the highlight.
                             ids.insert(local_id.clone(), server_id);
                             self.write_json(&ids_file, &ids)?;
                         }
@@ -1480,10 +1230,8 @@ impl Offline {
                         _ => {}
                     }
                 }
-                // The mark of the last change that was sent: a status or a progress is
-                // not the same when it goes again after later changes. A small write
-                // after each change keeps the flush linear; a write without a sync
-                // survives a stop of the app.
+                // A status that goes again after later changes is wrong, so each sent mark is
+                // written. Without a sync, the write survives a stop of the app and stays fast.
                 if let Some(mark) = mark {
                     let _ = fs::write(&sent_file, mark);
                 }
@@ -1495,7 +1243,7 @@ impl Offline {
             self.drop_sent(&file, &lines[dropped..])?;
         }
         let _ = fs::remove_file(&sent_file);
-        // Nothing waits: the open copy alone can still name a highlight by its local ID.
+        // An open copy can still name a highlight by its local ID.
         if !ids.is_empty() && self.open.lock().is_none() {
             let _ = fs::remove_file(&ids_file);
         }
@@ -1506,15 +1254,12 @@ impl Offline {
         Some(self.dir()?.join("ids.json"))
     }
 
-    /// The mark of the last queued change that a flush sent.
     fn sent_file(&self) -> Option<PathBuf> {
         Some(self.dir()?.join("sent"))
     }
 
-    /// The lines of the queue file. The caller holds the queue lock. A missing file has no
-    /// line if `missing_is_empty`, else it gives the message of its fault: the app folder
-    /// that holds it is gone. A line that a stop of the process cut in the middle of a
-    /// character does not hide the other lines: it reads as a line that does not parse.
+    /// The caller holds the queue lock. A stop can cut a line in the middle of a character: it must
+    /// not hide the other lines.
     fn lines(file: &Path, missing_is_empty: bool) -> ApiResult<Vec<String>> {
         match fs::read(file) {
             Ok(bytes) => Ok(String::from_utf8_lossy(&bytes)
@@ -1529,8 +1274,7 @@ impl Offline {
         }
     }
 
-    /// Replaces the queue file with `lines`, or removes it if there are none. The caller
-    /// holds the queue lock.
+    /// The caller holds the queue lock.
     fn write_lines(&self, file: &Path, lines: &[String]) -> ApiResult<()> {
         Writes::count(&self.writes.queue);
         if lines.is_empty() {
@@ -1543,9 +1287,8 @@ impl Offline {
         ryn_api::fs_temp::replace(file, text.as_bytes()).map_err(|e| io(file, e))
     }
 
-    /// Removes the lines `sent` from the queue: changes that a flush sent. It compares the
-    /// lines (each has its own mark) and does not count them: on a file system without
-    /// locks, another process can have removed some of them and appended new ones.
+    /// Compares the lines and does not count them: on a file system without locks, another process
+    /// can have changed the file.
     fn drop_sent(&self, file: &Path, sent: &[String]) -> ApiResult<()> {
         if sent.is_empty() {
             return Ok(());
@@ -1558,8 +1301,7 @@ impl Offline {
     }
 }
 
-/// The folder of the images of the kept EPUB of `detail` in the book folder `dir`: named
-/// by the content hashes of the EPUB files.
+/// One folder for each EPUB: a document of the old EPUB can still be open and write its images.
 fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
     let key = ryn_hash::sha256_hex(epub_hashes(detail).join(" ").as_bytes());
     dir.join(format!("images-{}", &key[..16]))
@@ -1576,9 +1318,7 @@ fn epub_hashes(detail: &BookDetail) -> Vec<&str> {
     hashes
 }
 
-/// True if the server refused a queued change for good: the book or the highlight is
-/// gone, the level of this Mac does not allow the change, or the change is not valid.
-/// Such a change leaves the queue. Any other error keeps it for the next flush.
+/// Any other error, for example a full disk of the server, keeps the change for the next flush.
 fn refuses(error: &ApiError) -> bool {
     matches!(
         error.kind,
@@ -1586,10 +1326,6 @@ fn refuses(error: &ApiError) -> bool {
     )
 }
 
-/// Sends `change` with its `mark`, with the IDs of the highlights that this Mac made
-/// offline mapped to the IDs of the server (`id_of`). The server applies each mark once:
-/// a change whose answer was lost and that goes again changes nothing
-/// ([`ryn_api::calls::OfflineCalls::send_queued`]).
 fn send(
     backend: &dyn Backend,
     change: &Queued,
@@ -1598,7 +1334,6 @@ fn send(
 ) -> ApiResult<Option<String>> {
     let mut change = change.clone();
     let made = match &mut change {
-        // The same ID each time: a highlight that goes again is the same highlight.
         Queued::Highlight { annotation, .. } => Some(annotation.id.clone()),
         Queued::Update { id, .. } | Queued::Delete { id, .. } => {
             *id = id_of(id);
@@ -1631,7 +1366,7 @@ fn made_now(mut annotation: Annotation) -> Annotation {
     annotation
 }
 
-/// A highlight of the copy of a book, as the server would make it.
+/// As `make_highlight` of `ryn-reading` makes it on the server.
 fn build_highlight(
     doc: &ReaderDoc,
     hash: &str,
@@ -1663,7 +1398,6 @@ fn build_highlight(
     }
     start += leading;
     end -= trailing;
-    // The shown text, as the server stores it (`make_highlight` of `ryn-reading`).
     let text = chapter.shown_slice(start..end);
     if text.is_empty() {
         // Not UI text: the same error.

@@ -1,6 +1,3 @@
-//! The state "Unreachable" of the other Mac says the fault of the network that stopped
-//! the call.
-
 use super::*;
 use ryn_api::fault::Fault;
 

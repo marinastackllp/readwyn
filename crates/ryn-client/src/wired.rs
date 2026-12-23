@@ -1,6 +1,3 @@
-//! The business logic of a server behind the protocol: the background server of this Mac
-//! through its Unix socket, or the server of another Mac through TCP.
-
 use ryn_text::text;
 use std::collections::HashMap;
 use std::fs;
@@ -13,29 +10,19 @@ use ryn_protocol::wire::{Call, Standing};
 use crate::conn::Pool;
 use crate::files::{self, FileCache};
 
-/// The business logic of a server over a [`Pool`]. For the server of another Mac,
-/// `files` holds the local copies of its files and the uploads go over the network.
 pub struct Wired {
     pool: Pool,
     files: Option<FileCache>,
-    /// The server cannot read the files that the user gives this process: in the App
-    /// Sandbox, only the process that showed the Finder dialog or got the drop can. The
-    /// books to add then go over the connection, also to the server of this Mac.
+    /// In the App Sandbox, only the process that showed the Finder dialog or got the drop can read
+    /// a file, so the books go over the connection, also to the server of this Mac.
     upload_books: bool,
-    /// The uploads of the runs of "Add books" that go on: while they go on,
-    /// `BookCalls::add_progress` answers them without a call.
     uploads: Uploads,
 }
 
-/// The progress of the uploads of the runs of "Add books", by library. Two runs in one
-/// library at the same time add up. The lock is held only to change or to copy the
-/// numbers.
 #[derive(Default)]
 struct Uploads(parking_lot::Mutex<HashMap<LibraryId, AddProgress>>);
 
 impl Uploads {
-    /// Starts the upload of `total` files of a run in `library`. Its share leaves the record
-    /// when the guard drops: at the end of the upload loop, also by an error or a panic.
     fn start(&self, library: &LibraryId, total: usize) -> Upload<'_> {
         let total = u32::try_from(total).unwrap_or(u32::MAX);
         let mut uploads = self.0.lock();
@@ -50,13 +37,11 @@ impl Uploads {
         }
     }
 
-    /// The progress of the uploads in `library`, or `None` if no upload goes on.
     fn get(&self, library: &LibraryId) -> Option<AddProgress> {
         self.0.lock().get(library).copied()
     }
 }
 
-/// The share of the upload of one run of "Add books" in [`Uploads`].
 struct Upload<'a> {
     uploads: &'a Uploads,
     library: LibraryId,
@@ -65,7 +50,6 @@ struct Upload<'a> {
 }
 
 impl Upload<'_> {
-    /// One more file of the run is uploaded, or failed to upload.
     fn one_done(&mut self) {
         self.done = self.done.saturating_add(1);
         if let Some(progress) = self.uploads.0.lock().get_mut(&self.library) {
@@ -92,10 +76,8 @@ fn not_here<T>() -> ApiResult<T> {
     Err(ApiError::other(text!("client-not-here")))
 }
 
-/// The answer of `BeginConnect` names the page "to allow access" of a reading service, and
-/// the app opens it with the program that the system picks. A server of another Mac could
-/// name a `file:` address of an app or a script, or an address of any other scheme, so
-/// the address must be an https address of the web.
+/// The system opens this address with the program that it picks: a server of another Mac could name
+/// a `file:` address of an app or a script.
 fn check_auth_start(answer: &serde_json::Value) -> ApiResult<()> {
     let url = answer
         .get("url")
@@ -116,7 +98,6 @@ fn no_server<T>() -> ApiResult<T> {
     Err(ApiError::other("Readwyn server is not supported"))
 }
 
-/// The plain methods of one area (`ryn_api::area_calls!`): each sends its call.
 macro_rules! wired_calls {
     ($(
         $(#[$doc:meta])*
@@ -134,8 +115,6 @@ macro_rules! wired_calls {
 }
 
 impl Wired {
-    /// The background server of this Mac: the paths in its answers are paths on this
-    /// Mac.
     pub fn local(pool: Pool) -> Wired {
         Wired {
             pool,
@@ -145,7 +124,6 @@ impl Wired {
         }
     }
 
-    /// The server of another Mac, with the local copies of its files in `cache`.
     pub fn remote(pool: Pool, cache: PathBuf) -> Wired {
         Wired {
             pool,
@@ -172,9 +150,6 @@ impl Wired {
         self.pool.call(call)
     }
 
-    /// The record of the upload of a run of "Add books" of `total` files in `library`, if
-    /// the files go over the connection ([`Wired::upload`]). Without an upload, the run
-    /// has no upload loop that takes time, and the server answers its progress.
     fn start_upload(&self, library: &LibraryId, total: usize) -> Option<Upload<'_>> {
         if !self.upload_books {
             return None;
@@ -182,8 +157,6 @@ impl Wired {
         Some(self.uploads.start(library, total))
     }
 
-    /// The path of `path` on the server: the path itself for this Mac's server, else the
-    /// path of an upload of the file.
     fn upload(&self, path: &Path) -> ApiResult<PathBuf> {
         if self.upload_books {
             files::upload(&self.pool, path, None)
@@ -204,22 +177,16 @@ impl Wired {
         }
     }
 
-    /// The path that the review draws for the found cover `server` after
-    /// [`Wired::localize`] gave `local`: the local copy, or, if the copy did not download
-    /// (an error, or over [`files::MAX_IMAGE_BYTES`]), the path of the copy in the file
-    /// cache, which does not exist. The review then draws a blank cover, and the choice
-    /// still works: the server applies its own file. A path of the server never reaches
-    /// the UI.
+    /// A copy that did not download gives a path that does not exist: the review draws a blank
+    /// cover, and the choice still works. A path of the server never reaches the UI.
     fn found_cover(&self, server: &Path, local: Option<PathBuf>) -> PathBuf {
         match (local, &self.files) {
             (Some(local), _) => local,
             (None, Some(cache)) => cache.local(server),
-            // The server of this Mac: `localize` keeps its paths.
             (None, None) => server.to_owned(),
         }
     }
 
-    /// The local copy of a server file.
     pub fn fetch(&self, server: &Path) -> ApiResult<PathBuf> {
         match &self.files {
             None => Ok(server.to_owned()),
@@ -227,22 +194,16 @@ impl Wired {
         }
     }
 
-    /// Uploads a copy of a device and returns its path on the server.
     pub fn upload_folder(&self, root: &Path) -> ApiResult<PathBuf> {
         self.upload_folder_with_empty(root, &[])
     }
 
-    /// [`Wired::upload_folder`] with the empty files `empty` of the copy
-    /// (`DeviceCopy::empty_files`). A server of this Mac reads the folder itself: the empty
-    /// files are then made in it.
     pub fn upload_folder_with_empty(&self, root: &Path, empty: &[String]) -> ApiResult<PathBuf> {
         match &self.files {
             None => {
                 for relative in empty {
                     let path = root.join(relative);
-                    // The folders of the file under the root of the copy, but never the
-                    // root: a copy that went away is not made again. An error of this Mac
-                    // gives the message of its fault (`ryn_api::fault::io_error`).
+                    // Never the root of the copy: a copy that went away is not made again.
                     if let Some(parent) = path.parent() {
                         let levels = relative.split('/').count().saturating_sub(1);
                         ryn_api::fs_temp::make_folders(parent, levels)
@@ -306,8 +267,7 @@ impl Wired {
         })
     }
 
-    /// The recorded device paths of a book: the device key, the path, and the device
-    /// name.
+    /// The device key, the path, and the device name.
     pub fn book_device_paths(
         &self,
         library: &LibraryId,
@@ -319,11 +279,8 @@ impl Wired {
         })
     }
 
-    /// The changes of the device copy `device` on the server, for the paths that `wanted`
-    /// takes: each with the file in `staging` that holds its new content, or `None` for a
-    /// removal. A path that `wanted` refuses is not downloaded. The server names the paths and the sizes, so each path is downloaded
-    /// once, one body at a time, into a file, and the bodies together have at most
-    /// `budget` bytes: a body over the rest of the budget fails before this Mac reads it.
+    /// The server chooses the paths and the sizes: each path downloads once, and all bodies
+    /// together have at most `budget` bytes.
     pub fn device_changes(
         &self,
         device: &Path,
@@ -334,9 +291,8 @@ impl Wired {
         let changed: Vec<String> = self.call(Call::DeviceChanges {
             device: device.to_owned(),
         })?;
-        // The staging folder and the folder of the staged write-backs, but never the app
-        // folder above them: if it is gone, the write-back fails with `fault-folder-gone`
-        // before it writes to the device (`ryn_api::fs_temp::make_folders`).
+        // The staging folder and the folder above it, but never the app folder: if it is gone, the
+        // write-back must fail before it writes to the device.
         ryn_api::fs_temp::make_folders(staging, 2)
             .map_err(|e| ryn_api::fault::io_error(staging, &e))?;
         let mut out = Vec::new();
@@ -370,20 +326,16 @@ impl Wired {
         self.call(Call::StopServer)
     }
 
-    /// Asks the command host with process `pid` to give up the libraries. Any other server
-    /// refuses the call.
     pub fn stop_command_host(&self, pid: u32) -> ApiResult<()> {
         self.call(Call::StopCommandHost { pid })
     }
 
-    /// Hands `urls` to the app that runs on this Mac (a second start of the app).
     pub fn show_urls(&self, urls: &[String]) -> ApiResult<()> {
         self.call(Call::ShowUrls {
             urls: urls.to_vec(),
         })
     }
 
-    /// The BCP 47 tag that the speech of `book` asks for.
     pub fn speech_tag(&self, book: &WordBook) -> ApiResult<Option<String>> {
         self.call(Call::SpeechTag { book: book.clone() })
     }
@@ -396,7 +348,6 @@ impl Wired {
         self.call(Call::AskForLevel { level })
     }
 
-    /// Which terms of `terms` My Words has, in any case.
     pub fn words_saved(&self, terms: &[String]) -> ApiResult<Vec<bool>> {
         self.call(Call::WordsSaved {
             terms: terms.to_vec(),
@@ -436,7 +387,6 @@ impl LibraryCalls for Wired {
         into: &ryn_api::ImportInto,
         skip: &[BookId],
     ) -> ApiResult<ryn_api::Job> {
-        // Another Mac reads no folder of this Mac: the calibre library goes there first.
         let source = match (&self.files, source) {
             (None, source) => source,
             (Some(_), Some(folder)) => Some(files::upload_folder(&self.pool, &folder)?),
@@ -485,7 +435,6 @@ impl BookCalls for Wired {
             library: library.clone(),
             rules: rules.clone(),
         })?;
-        // The covers are files of the other Mac: the sheet gets their local copies.
         self.localize_rows(&mut preview.books);
         Ok(preview)
     }
@@ -495,7 +444,6 @@ impl BookCalls for Wired {
             library: library.clone(),
             series: series.to_owned(),
         })?;
-        // The covers are files of the other Mac: the page gets their local copies.
         let mut rows: Vec<BookRow> = Vec::new();
         for place in &page.places {
             if let ryn_api::SeriesPlace::Book { row, .. } = place {
@@ -519,8 +467,6 @@ impl BookCalls for Wired {
             library: library.clone(),
             book,
         })?;
-        // The spine image of Edit details is a file of the other Mac too: the UI gets its
-        // local copy, or no spine.
         let mut spine = detail.spine.as_ref().map(|s| s.thumb_path.clone());
         self.localize(vec![&mut detail.row.thumb_path, &mut spine]);
         detail.spine = match (detail.spine.take(), spine) {
@@ -530,7 +476,6 @@ impl BookCalls for Wired {
             }),
             _ => None,
         };
-        // The cover is a path on the other Mac: the UI gets its local copy or nothing.
         if let Some(cache) = &self.files {
             cache.keep_local(vec![&mut detail.row.cover_path]);
         }
@@ -541,7 +486,6 @@ impl BookCalls for Wired {
         let mut back = HashMap::new();
         let mut uploaded = Vec::new();
         let mut failed = Vec::new();
-        // While the files go over the connection, `add_progress` answers the upload.
         let mut upload = self.start_upload(library, files.len());
         for file in files {
             match self.upload(file) {
@@ -555,7 +499,7 @@ impl BookCalls for Wired {
                 upload.one_done();
             }
         }
-        // After the upload, the server answers the progress of the add.
+        // From here, the server answers the progress.
         drop(upload);
         let mut report: AddReport = self.call(Call::AddBooks {
             library: library.clone(),
@@ -566,8 +510,6 @@ impl BookCalls for Wired {
         Ok(report)
     }
 
-    /// The progress of the upload of a run, without a call, while the files of the run go
-    /// over the connection; after the upload, the progress that the server gives.
     fn add_progress(&self, library: &LibraryId) -> ApiResult<Option<AddProgress>> {
         if let Some(progress) = self.uploads.get(library) {
             return Ok(Some(progress));
@@ -577,7 +519,6 @@ impl BookCalls for Wired {
         })
     }
 
-    /// Uploads each file of a choice again: the review keeps the paths of this Mac.
     fn add_reviewed(
         &self,
         library: &LibraryId,
@@ -586,7 +527,6 @@ impl BookCalls for Wired {
         let mut back = HashMap::new();
         let mut uploaded = Vec::new();
         let mut failed = Vec::new();
-        // While the files go over the connection, `add_progress` answers the upload.
         let total = choices
             .iter()
             .filter(|choice| choice.action != ryn_api::health::AddAction::Skip)
@@ -610,7 +550,7 @@ impl BookCalls for Wired {
                 upload.one_done();
             }
         }
-        // After the upload, the server answers the progress of the add.
+        // From here, the server answers the progress.
         drop(upload);
         let mut report: AddReport = self.call(Call::AddReviewed {
             library: library.clone(),
@@ -681,7 +621,6 @@ impl DetailCalls for Wired {
         book: BookId,
         edit: &BookEdit,
     ) -> ApiResult<EditReport> {
-        // A spine image file goes to the server first, as the file of a cover does.
         let mut edit = edit.clone();
         if let Some(Some(ryn_api::SpineSource::File(path))) = &edit.spine {
             edit.spine = Some(Some(ryn_api::SpineSource::File(self.upload(path)?)));
@@ -729,7 +668,6 @@ impl DetailCalls for Wired {
 
     fn found_covers(&self, job: ryn_api::JobId) -> ApiResult<ryn_api::FoundCovers> {
         let mut found: ryn_api::FoundCovers = self.call(Call::FoundCovers { job })?;
-        // The covers are files of the server: the review draws local copies.
         for change in &mut found.changes {
             let mut cover = Some(change.found.clone());
             self.localize(vec![&mut change.current, &mut cover]);
@@ -812,7 +750,6 @@ impl SyncCalls for Wired {
         self.preview_sync_at(library, device, direction, options)
     }
 
-    /// The e-reader is on the computer of the user: the client reads it there.
     fn device_import_books(
         &self,
         _library: &LibraryId,
@@ -910,12 +847,10 @@ impl SyncCalls for Wired {
         Err(ApiError::other("device backups are not supported"))
     }
 }
-/// The answer of a server to a call of a file from the desktop.
 // Not UI text: an error for developers: `Client` opens a file from the desktop in its own core.
 const FILE_STAYS: &str = "a book file from the desktop stays on this Mac";
 
 impl Wired {
-    /// `OpenReader` of the server, for `open_reader` and `open_reader_privately`.
     fn open_reader_call(
         &self,
         library: &LibraryId,
@@ -929,11 +864,8 @@ impl Wired {
         })
     }
 
-    /// The book that the server gives for `call`: `OpenReader` or `ReaderBook`.
     fn reader_book_call(&self, call: Call) -> ApiResult<ReaderBook> {
         let mut reader: ReaderBook = self.call(call)?;
-        // The depth of each entry is a number of the other server: the table gets the
-        // levels of the reader of a book.
         ryn_api::toc::bound_depths(&mut reader.toc);
         Ok(reader)
     }
@@ -1006,10 +938,6 @@ impl ReaderCalls for Wired {
             let mut local = paths.into_iter();
             for block in &mut chapter.blocks {
                 if let RenderBlock::Image(image) = block {
-                    // An image that did not download gets the path of its local copy,
-                    // which is not there: the reader draws no image. The path of the
-                    // server is a path on the other Mac, and the reader must never read
-                    // it on this Mac.
                     let server = std::mem::take(&mut image.path);
                     image.path = local
                         .next()
@@ -1047,11 +975,9 @@ impl ReaderCalls for Wired {
             book,
             index,
         })?;
-        // The page file is on the server: a copy of it comes to this Mac.
         self.fetch(&path)
     }
 
-    // A file from the desktop never leaves this Mac: `Client` opens it in its own core.
     fn open_file(&self, _: &Path, _: Option<&LibraryId>) -> ApiResult<ryn_api::FileOpening> {
         Err(ApiError::invalid(FILE_STAYS))
     }
@@ -1350,8 +1276,6 @@ impl ServerCalls for Wired {
         no_server()
     }
 
-    /// The server of the socket of this computer resets the file. A server of another
-    /// device refuses the call (`Call::local_only`).
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         self.call(Call::ResetDamagedFile { file })
     }
@@ -1585,8 +1509,6 @@ impl HealthCalls for Wired {
 
     fn found_details(&self, job: ryn_api::JobId) -> ApiResult<ryn_api::health::FoundDetails> {
         let mut found: ryn_api::health::FoundDetails = self.call(Call::FoundDetails { job })?;
-        // The thumbnails and the found covers are files of the server: the review draws
-        // local copies.
         for change in &mut found.changes {
             let mut slots = vec![&mut change.thumb];
             let mut covers = Vec::new();
@@ -1669,7 +1591,6 @@ impl AppCalls for Wired {
         Ok(())
     }
 
-    // The program of the app is on the computer of the app, not on the server.
     fn command_line(&self) -> ApiResult<Option<ryn_api::CommandLine>> {
         Ok(None)
     }
@@ -1678,7 +1599,6 @@ impl AppCalls for Wired {
         Err(ApiError::invalid(text!("core-command-line-not-in-app")))
     }
 
-    // The folders of the program are bookmarks in the container of this Mac.
     fn command_line_folders(&self) -> ApiResult<Vec<PathBuf>> {
         Ok(Vec::new())
     }
@@ -1691,8 +1611,6 @@ impl AppCalls for Wired {
         Ok(Vec::new())
     }
 
-    // The language and the fonts of the scripts belong to this computer: they never go
-    // over the wire.
     fn language_setting(&self) -> ApiResult<ryn_api::LanguageSetting> {
         not_here()
     }
@@ -1735,12 +1653,8 @@ impl AppCalls for Wired {
 }
 
 impl Wired {
-    /// Gives the paths of an add report back as the paths of this Mac, and the rows of
-    /// its review their local covers. If the files of the add went as uploads, `back` maps
-    /// each upload to its file, and an entry of any other path is dropped: the review would
-    /// offer it, and "Add to that book" would upload that file of this Mac to the server.
-    /// The server of this Mac without uploads names the files of this Mac, and keeps its
-    /// paths.
+    /// With uploads, an entry that is not in `back` is dropped: "Add to that book" would upload the
+    /// file of this Mac that the server named.
     fn local_paths(&self, report: &mut AddReport, back: &HashMap<PathBuf, PathBuf>) {
         if self.upload_books {
             report

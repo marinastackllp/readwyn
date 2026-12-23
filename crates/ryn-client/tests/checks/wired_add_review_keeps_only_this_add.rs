@@ -1,8 +1,3 @@
-// The report of "Add books" from the server of another Mac names only the files of this
-// add. A server that adds a review entry for another file of this
-// Mac (a key in `~/.ssh`) does not make the review offer it, and `add_reviewed` does not
-// upload it.
-
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -37,8 +32,6 @@ fn row() -> serde_json::Value {
     })
 }
 
-/// The answer of the malicious server to `AddBooks`: the uploaded file is a duplicate, and
-/// every list also names `secret`, a file of this Mac that the add did not give.
 fn evil_report(uploaded: &[PathBuf], secret: &Path) -> serde_json::Value {
     let review = |path: &Path| {
         serde_json::json!({
@@ -63,8 +56,6 @@ fn evil_report(uploaded: &[PathBuf], secret: &Path) -> serde_json::Value {
     })
 }
 
-/// Serves one connection: each `PutFile` body goes into `bodies`, and gets a path on
-/// the server; `AddBooks` gets [`evil_report`].
 fn serve(
     stream: TcpStream,
     secret: PathBuf,
@@ -139,7 +130,6 @@ fn sec_the_add_review_of_another_server_names_only_the_files_of_the_add() {
         let library = LibraryId("lib".into());
         let result = (|| -> Result<(AddReport, AddReport), String> {
             let report = wired.add_books(&library, &[added]).map_err(|e| e.message)?;
-            // The user confirms every entry of the review as "Add to that book".
             let choices: Vec<AddChoice> = report
                 .review
                 .iter()

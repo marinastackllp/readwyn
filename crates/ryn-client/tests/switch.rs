@@ -1,7 +1,3 @@
-//! The switch "Readwyn server" with a background server in this process: a fake agent
-//! that holds the libraries and listens on the Unix socket, as `readwyn --server` does.
-//! These tests check which process holds the libraries.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -43,8 +39,7 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The background server, in this process. Like `readwyn --server`, it gives up the
-/// libraries when the app asks it to stop. macOS takes some time to unregister it.
+/// macOS takes some time to unregister the server, so `unregister` sleeps.
 struct FakeAgent {
     paths: Paths,
     server: Mutex<Option<Arc<Server>>>,
@@ -52,8 +47,8 @@ struct FakeAgent {
 
 impl Agent for FakeAgent {
     fn register(&self) -> ApiResult<()> {
-        // The real agent waits for the lock. Another test that starts a process at the
-        // same time can hold a copy of the lock for a moment, until the process starts.
+        // Another test that starts a process at the same time can hold a copy of the lock for a
+        // moment.
         let deadline = Instant::now() + Duration::from_secs(5);
         let server = loop {
             match Server::new(core(&self.paths), clock()) {
@@ -112,7 +107,6 @@ fn turning_readwyn_server_off_while_the_window_reads_leaves_it_off() {
     client.set_server_enabled(true).unwrap();
     assert!(client.server_status().unwrap().enabled);
 
-    // The window asks for the libraries all the time, as it does every 2 s.
     let done = Arc::new(AtomicBool::new(false));
     let window = std::thread::spawn({
         let client = client.clone();
@@ -169,7 +163,6 @@ fn the_reader_apps_follow_the_libraries_to_the_background_server() {
             server: Mutex::new(None),
         }),
     ));
-    // In the app: the setting is on, but Readwyn server is off, so nothing listens.
     let added = client
         .add_reader_app("Kindle Scribe KOReader", false)
         .unwrap();
@@ -180,7 +173,6 @@ fn the_reader_apps_follow_the_libraries_to_the_background_server() {
     assert!(apps.addresses.is_empty());
     assert!(!apps.listening());
 
-    // In the background server, over the socket.
     client.set_server_enabled(true).unwrap();
     let apps = client.reader_apps().unwrap();
     assert!(apps.listening(), "{apps:?}");
@@ -196,10 +188,6 @@ fn the_reader_apps_follow_the_libraries_to_the_background_server() {
     client.set_server_enabled(false).unwrap();
 }
 
-/// The process that holds the libraries stops while the app talks to it through the socket
-/// (a second copy of the app quit): a call of the reader apps takes the libraries back and
-/// runs in this process, as a call of the libraries does. The user never reads the path of
-/// the socket and the words of the system.
 #[test]
 fn a_call_of_the_reader_apps_takes_the_libraries_back_after_the_server_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -231,7 +219,6 @@ fn a_call_of_the_reader_apps_takes_the_libraries_back_after_the_server_stopped()
     ));
     let added = client.add_reader_app("Phone", false).unwrap();
     client.set_server_enabled(true).unwrap();
-    // The other process stops without a word to this app.
     agent.server.lock().unwrap().take().unwrap().release();
     client
         .set_reader_app_currently_reading(&added.app.id, true)
@@ -239,7 +226,6 @@ fn a_call_of_the_reader_apps_takes_the_libraries_back_after_the_server_stopped()
     assert!(client.reader_apps().unwrap().apps[0].currently_reading);
 }
 
-/// The job `id` as the window lists it, once `ready` holds.
 fn listed_job(
     client: &Client,
     id: ryn_api::JobId,
@@ -292,7 +278,6 @@ fn an_import_goes_on_in_the_background_server_after_the_switch() {
     let books = ryn_fixtures::calibre::write_standard_library(&calibre);
     let library = client.libraries().unwrap()[0].clone();
 
-    // The import in the app brings one book, then the user turns on Readwyn server.
     core.hold_jobs(true);
     core.let_jobs_take(1);
     let job = client
@@ -305,7 +290,6 @@ fn an_import_goes_on_in_the_background_server_after_the_switch() {
     listed_job(&client, job.id, |j| j.done == 1);
     client.set_server_enabled(true).unwrap();
 
-    // The window lists the same job through the socket, and it goes on to the end.
     let ended = listed_job(&client, job.id, |j| j.state != ryn_api::JobState::Running);
     assert_eq!(ended.state, ryn_api::JobState::Done, "{ended:?}");
     assert_eq!(ended.done, books.len() as u32);
@@ -355,8 +339,6 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
     let library = client.libraries().unwrap()[0].clone();
     client.set_server_enabled(true).unwrap();
 
-    // The import in the background server brings one book, then the user turns Readwyn
-    // server off.
     let background = agent
         .server
         .lock()
@@ -377,7 +359,6 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
     listed_job(&client, job.id, |j| j.done == 1);
     client.set_server_enabled(false).unwrap();
 
-    // The window lists the same job in the app, and it goes on to the end.
     let ended = listed_job(&client, job.id, |j| j.state != ryn_api::JobState::Running);
     assert_eq!(ended.state, ryn_api::JobState::Done, "{ended:?}");
     assert_eq!(ended.done, books.len() as u32);
@@ -393,9 +374,6 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
     assert_eq!(ids, expected, "each book of the calibre library is in once");
 }
 
-/// After an update of the app, the background server of the build before still runs. The
-/// app starts it again: the agent runs the binary of the new build, and Readwyn server
-/// stays on.
 #[test]
 fn the_app_starts_a_background_server_of_another_build_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -434,7 +412,6 @@ fn the_app_starts_a_background_server_of_another_build_again() {
     assert!(client.in_process().is_none());
     assert!(client.server_status().unwrap().enabled);
     assert!(!client.libraries().unwrap().is_empty());
-    // The new background server has the build of the app: it stays.
     assert!(!client.restart_server_of_another_build().unwrap());
     assert!(Arc::ptr_eq(
         &new,

@@ -1,6 +1,3 @@
-//! The checks of this crate: fuzz regressions, security proofs,
-//! and mutation gaps. One binary for the crate, so that it links once.
-
 mod client_connect_gives_no_relayable_login;
 mod client_pairing_keeps_the_key_of_another_server;
 mod conn_bad_answer_names_the_server;

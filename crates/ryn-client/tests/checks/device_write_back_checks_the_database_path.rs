@@ -10,13 +10,10 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::device::DeviceCopy;
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// The path that the malicious server names: the device database with a "." part.
 const S40_PATH: &str = "./.kobo/KoboReader.sqlite";
 
 const S40_GARBAGE: &[u8] = b"garbage bytes of the attacker";
 
-/// Serves one connection as a malicious server: the handshake, then the answers to
-/// `DeviceChanges` and `GetFile`.
 fn s40_serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -73,7 +70,6 @@ fn sec_write_back_checks_the_database_for_a_path_with_a_dot_part() {
         }
     });
 
-    // The reading of the user during the sync: the device database changes after the copy.
     const NEWER: &[u8] = b"the device database with newer reading data";
 
     let copies = base.join("copies");
@@ -99,7 +95,6 @@ fn sec_write_back_checks_the_database_for_a_path_with_a_dot_part() {
         })();
         let _ = tx.send(result.map(|_| ()).map_err(|e| e.message));
     });
-    // The write-back should refuse with "The device changed during the sync".
     let result = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("the write-back finished within 10 s");

@@ -111,18 +111,14 @@ fn the_offline_search_folds_and_searches_as_the_library_search_does() {
             .map(|r| r.id.0)
             .collect()
     };
-    // A final sigma in the query finds the medial sigma of the title, and the
-    // other way round.
+    // A final sigma finds a medial sigma, and the other way round.
     assert_eq!(found("ὀδυσσεύσ"), [1]);
     assert_eq!(found("ὈΔΥΣΣΕΎΣ"), [1]);
     assert_eq!(found("Ὅμηρος"), [1]);
-    // The series is part of the search text.
     assert_eq!(found("chronicles"), [2]);
     assert_eq!(found("  emma "), [3]);
-    // Accents do not count, as in the library search.
     assert_eq!(found("bronte"), [4]);
     assert_eq!(found("BRONTË"), [4]);
-    // Each word must match, in any order, and each can match in another field.
     assert_eq!(found("herbert dune"), [2]);
     assert_eq!(found("chronicles FRANK"), [2]);
     assert!(found("herbert emma").is_empty());
@@ -133,7 +129,6 @@ fn the_offline_search_folds_and_searches_as_the_library_search_does() {
 fn a_flush_of_2000_changes_rewrites_the_queue_a_few_times() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
-    // An evening of offline reading: a position for each page turn.
     let changes: Vec<Queued> = (0..2000)
         .map(|i| Queued::Position {
             library: library(),
@@ -189,7 +184,6 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
     for change in [&progress, &status, &position] {
         offline.push(change).unwrap();
     }
-    // The app stops while the third change is on the way.
     let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         offline.flush_with(&|change, _, _| {
             if matches!(change, Queued::Position { .. }) {
@@ -201,7 +195,6 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
     assert!(stopped.is_err());
     drop(offline);
 
-    // The app opens again.
     let offline = super::tests::offline(dir.path());
     let sent = Mutex::new(Vec::new());
     offline
@@ -226,8 +219,6 @@ fn a_highlight_that_reached_the_server_is_not_made_again() {
             id: "local-1".into(),
         })
         .unwrap();
-    // The app stopped after the server made the highlight and its ID was kept, but
-    // before the change left the queue.
     offline
         .write_json(
             &offline.ids_file().unwrap(),
@@ -277,7 +268,6 @@ fn a_change_queued_while_a_flush_runs_is_not_lost() {
         .flush_with(&|change, _, _| {
             if let Queued::Word { term, .. } = change {
                 if term == "first" {
-                    // The user saves a word while the first change is on the way.
                     offline.push(&word("second")).unwrap();
                 }
                 sent.lock().unwrap().push(term.clone());
@@ -313,7 +303,6 @@ fn two_flushes_at_once_send_each_change_once() {
     thread::scope(|s| {
         let first = s.spawn(|| offline.flush_with(&send));
         first_entered.recv().unwrap();
-        // The library window and Settings both check the connection.
         let second = s.spawn(|| offline.flush_with(&send));
         thread::sleep(Duration::from_millis(200));
         go.send(()).unwrap();
@@ -352,7 +341,6 @@ fn a_highlight_keeps_its_server_id_after_a_flush_that_stops() {
             id: "local-1".into(),
         })
         .unwrap();
-    // The highlight reaches the server, then the network goes.
     let error = offline
         .flush_with(&|change, _, _| match change {
             Queued::Highlight { .. } => Ok(Some("server-1".into())),
@@ -361,7 +349,6 @@ fn a_highlight_keeps_its_server_id_after_a_flush_that_stops() {
         .unwrap_err();
     assert_eq!(error.kind, ErrorKind::Network);
 
-    // The app quits and opens again; then the server can be reached.
     let offline = super::tests::offline(dir.path());
     let sent = Mutex::new(Vec::new());
     offline
@@ -385,7 +372,6 @@ fn a_highlight_keeps_its_server_id_after_a_flush_that_stops() {
     assert!(offline.queued().is_empty());
 }
 
-/// The name of a temporary file of `name` that a process left that no longer runs.
 fn left_by_a_stopped_process(name: &str) -> String {
     format!(".{name}.999999999-1a.tmp")
 }
@@ -409,7 +395,6 @@ fn the_temporary_files_of_a_stopped_process_go_when_the_folder_of_the_server_ope
     for file in &left {
         fs::write(file, b"part").unwrap();
     }
-    // A file of this process stays: it may write it now.
     let own = details.join(ryn_api::fs_temp::temporary_name("2.json"));
     fs::write(&own, b"part").unwrap();
 
@@ -425,7 +410,6 @@ fn the_temporary_files_of_a_stopped_process_go_when_the_folder_of_the_server_ope
 #[test]
 fn a_change_does_not_make_the_app_folder_again() {
     let dir = tempfile::tempdir().unwrap();
-    // The app folder is gone: a disk that left, or a folder that the user moved.
     let app_folder = dir.path().join("readwyn");
     let offline = Offline::new(app_folder.join("Offline"));
     offline.set_server(Some("server"));
@@ -444,7 +428,6 @@ fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
     let offline = offline(dir.path());
     let file = offline.queue_file().unwrap();
     fs::create_dir_all(file.parent().unwrap()).unwrap();
-    // A line of a change of the note and the colour.
     fs::write(
         &file,
         concat!(
@@ -481,9 +464,6 @@ fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
     );
 }
 
-/// A queued page turn, a queued progress, and a queued status hold the time of the change,
-/// so the server keeps a newer place. A line of a newer version with a field that this
-/// version does not know still reads.
 #[test]
 fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
     let dir = tempfile::tempdir().unwrap();
@@ -530,9 +510,6 @@ fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
     );
 }
 
-/// A page turn or a status that the client sent online without a time and whose answer was
-/// lost joins the queue with the mark of the send, also with the time that the queue gives
-/// it: the server does not apply it twice.
 #[test]
 fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,11 +1,3 @@
-//! A Kobo or a Kindle on Mac B, which shows the libraries of Mac A: the sync, "Send to
-//! device", and "Remove from device" work on the copy of the device that Mac B uploads
-//! (`DeviceCopy`, `crates/ryn-client/src/device.rs`), and give the result of the same
-//! call on the Mac of the library.
-//!
-//! Two Macs in one process, as in `tests/two_macs.rs`: each Mac has its own library, and
-//! Mac B pairs with Mac A over TCP on 127.0.0.1.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -39,9 +31,8 @@ impl Mac {
         Mac::in_dir(name, tempfile::tempdir().unwrap())
     }
 
-    /// A Mac whose folders are on a file system that compares names byte for byte, as
-    /// ext4, NTFS, and FAT on Linux do: `/dev/shm` on Linux. APFS and the ZFS of some
-    /// containers find a name also in another Unicode form.
+    /// `/dev/shm` compares names byte for byte, as ext4, NTFS, and FAT on Linux do. APFS and the
+    /// ZFS of some containers find a name also in another Unicode form.
     fn on_byte_names(name: &str) -> Mac {
         let shm = Path::new("/dev/shm");
         let dir = if cfg!(target_os = "linux") && shm.is_dir() {
@@ -160,7 +151,6 @@ impl Mac {
             .unwrap()
     }
 
-    /// A sync of the device at `device` with `library`, with every change.
     fn sync(&self, library: &LibraryId, device: &Path, direction: SyncDirection) -> SyncPreview {
         let preview = self.preview(library, device, direction);
         self.client
@@ -185,8 +175,6 @@ fn spec_of(id: i64) -> ryn_fixtures::books::BookSpec {
         .spec
 }
 
-// The KRDS form of `docs/clean-room/kindle-krds.md`: the signature, a long, the count of
-// the entries, and each entry as a named object.
 fn krds_string(text: &str) -> Vec<u8> {
     let mut out = vec![0x03, 0x00];
     out.extend((text.len() as u16).to_be_bytes());
@@ -217,11 +205,8 @@ fn krds_file(entries: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
-/// 2026-01-01T00:00:00Z: the last time that the user read Emma on the Kindle.
 const READ_ON_THE_KINDLE: i64 = 1_767_225_600_000;
 
-/// A Kindle of firmware 5 with Emma, read to the middle on 1 January. The first KRDS
-/// file holds `lpr` in its old form, without a time.
 fn kindle_with_emma(mount: &Path) {
     let emma = KindleBook::new("documents/Emma - Jane Austen.mobi", spec_of(3), 0xE33A);
     let middle = emma.html().len() / 2;
@@ -264,7 +249,6 @@ fn a_kindle_book_keeps_the_time_of_its_last_reading() {
             .last_read
     };
 
-    // Mac B syncs its Kindle with its own library: Emma was last read on 1 January.
     let preview = b.sync(&library_b, &b.kindle(), SyncDirection::FromDevice);
     assert!(!preview.rows.is_empty(), "{preview:?}");
     assert_eq!(
@@ -273,7 +257,6 @@ fn a_kindle_book_keeps_the_time_of_its_last_reading() {
         "control: the local sync takes the time of the Kindle's file"
     );
 
-    // The same Kindle on Mac B, which now shows the libraries of Mac A.
     b.pair_with(&a, Level::Reading);
     b.sync(&library_a, &b.kindle(), SyncDirection::FromDevice);
     assert_eq!(
@@ -284,13 +267,10 @@ fn a_kindle_book_keeps_the_time_of_its_last_reading() {
     );
 }
 
-/// Piranesi on a Kobo at `mount`, as the KEPUB of the standard book, opened, with no Kobo
-/// highlight.
 fn piranesi_on_kobo(mount: &Path) {
     piranesi_with_highlights(mount, Vec::new());
 }
 
-/// [`piranesi_on_kobo`] with the Kobo highlights `highlights`.
 fn piranesi_with_highlights(mount: &Path, highlights: Vec<KoboHighlight>) {
     let mut book = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
@@ -325,7 +305,6 @@ fn a_library_highlight_goes_to_a_kobo_book_without_kobo_highlights() {
     let library = a.library_with_books();
     b.pair_with(&a, Level::Reading);
 
-    // A highlight of the library, made on Mac A.
     let epub = a.server.core().book_file(&library, PIRANESI).unwrap();
     let text = ryn_formats::BookText::open(&epub)
         .unwrap()
@@ -349,7 +328,6 @@ fn a_library_highlight_goes_to_a_kobo_book_without_kobo_highlights() {
         )
         .unwrap();
 
-    // The same Kobo state on Mac A: Readwyn → Device places the highlight.
     piranesi_on_kobo(&a.kobo());
     let direct = a.preview(&library, &a.kobo(), SyncDirection::ToDevice);
     assert!(
@@ -359,7 +337,6 @@ fn a_library_highlight_goes_to_a_kobo_book_without_kobo_highlights() {
         direct.left_out_rows
     );
 
-    // The Kobo on Mac B, which shows the library of Mac A.
     piranesi_on_kobo(&b.kobo());
     let through = b.preview(&library, &b.kobo(), SyncDirection::ToDevice);
     assert!(
@@ -372,8 +349,6 @@ fn a_library_highlight_goes_to_a_kobo_book_without_kobo_highlights() {
     );
 }
 
-/// A Kobo under `mount_root` whose SD card holds Piranesi as a KEPUB, with one Kobo
-/// highlight (`kobo-1`) of the second sentence of the first chapter. Returns its text.
 fn piranesi_on_the_card(mount_root: &Path) -> String {
     const BOOK_PATH: &str = "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub";
     let spec = spec_of(7);
@@ -396,8 +371,6 @@ fn piranesi_on_the_card(mount_root: &Path) -> String {
     highlight.end = Some((span, text.chars().count() as u32));
     book.highlights = vec![highlight];
     write_device(&mount_root.join("KOBOeReader"), std::slice::from_ref(&book));
-    // The card: calibre marks it with the location code `A`, and the book file is
-    // on it.
     let card = mount_root.join("KOBO SD");
     write_calibre_device_files(&card, "A", &[]);
     let file = card.join(BOOK_PATH);
@@ -414,8 +387,6 @@ fn a_highlight_of_a_book_on_the_kobo_card_keeps_its_place() {
     b.pair_with(&a, Level::Reading);
     let text = piranesi_on_the_card(&b.paths.mount_roots[0]);
 
-    // Control: on Mac B itself, the Kobo has its card, and the highlight is at its place
-    // in the KEPUB on the card, with an anchor in the library's EPUB.
     let kobo = ryn_kobo::detect(&b.paths.mount_roots[0]).remove(0);
     assert!(kobo.card.is_some(), "the card belongs to the Kobo");
     let found = kobo.read_annotations().unwrap();
@@ -428,7 +399,6 @@ fn a_highlight_of_a_book_on_the_kobo_card_keeps_its_place() {
         "control: the highlight has its place in the book on the card: {captures:?}"
     );
 
-    // Device → Readwyn on Mac B, through the server of Mac A.
     b.sync(&library, &b.kobo(), SyncDirection::FromDevice);
     let highlight = a
         .client
@@ -446,8 +416,6 @@ fn a_highlight_of_a_book_on_the_kobo_card_keeps_its_place() {
     );
 }
 
-/// The library's own Dune as a KEPUB on the Kobo, under a file name in decomposed form
-/// (`E` + U+0301 for `É`), with one highlight in paragraph 3 of chapter 2.
 fn dune_with_a_decomposed_name() -> KoboBook {
     let mut book = KoboBook::new(
         "Frank Herbert/Dune - E\u{301}dition de poche.kepub.epub",
@@ -486,7 +454,6 @@ fn a_kobo_book_with_a_decomposed_file_name_keeps_the_place_of_its_highlight() {
         );
     };
 
-    // Mac B syncs its Kobo with its own library: the highlight gets its place.
     adds_sand(&b.sync(&library_b, &b.kobo(), SyncDirection::FromDevice));
     let dune_b = b.book_titled(&library_b, "Dune");
     let here = b.client.book(&library_b, dune_b).unwrap();
@@ -496,7 +463,6 @@ fn a_kobo_book_with_a_decomposed_file_name_keeps_the_place_of_its_highlight() {
         "control: the local sync places the highlight: {here:?}"
     );
 
-    // The same Kobo on Mac B, which now shows the libraries of Mac A.
     b.pair_with(&a, Level::Reading);
     adds_sand(&b.sync(&library_a, &b.kobo(), SyncDirection::FromDevice));
     let dune_a = a.book_titled(&library_a, "Dune");
@@ -512,14 +478,12 @@ fn a_kobo_book_with_a_decomposed_file_name_keeps_the_place_of_its_highlight() {
 
 #[test]
 fn remove_from_device_takes_a_kobo_rtf_off_also_through_another_mac() {
-    /// The RTF of Emma that the reader copied to the Kobo (a Kobo reads RTF).
     const RTF: &[u8] = b"{\\rtf1\\ansi Emma Woodhouse, handsome, clever, and rich.}";
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let library_a = a.library_with_books();
     let library_b = b.library_with_books();
 
-    // A Kobo on Mac B that holds Emma as an RTF file, with its row in the database.
     let mount = b.kobo();
     let mut on_kobo = KoboBook::new("Books/Emma.rtf", "Emma", "Jane Austen");
     on_kobo.file = Some(RTF.to_vec());
@@ -527,8 +491,6 @@ fn remove_from_device_takes_a_kobo_rtf_off_also_through_another_mac() {
     let rtf = mount.join("Books/Emma.rtf");
     assert!(rtf.is_file());
 
-    // Control: Mac B syncs the Kobo with its own library, and "Remove from device"
-    // deletes the RTF.
     b.sync(&library_b, &mount, SyncDirection::FromDevice);
     let emma_b = b.book_titled(&library_b, "Emma");
     let files = b.client.device_files(&library_b, emma_b).unwrap();
@@ -542,8 +504,6 @@ fn remove_from_device_takes_a_kobo_rtf_off_also_through_another_mac() {
         .unwrap();
     assert!(!rtf.exists(), "control: the local removal deletes the RTF");
 
-    // The reader copies the RTF to the Kobo again. The same Kobo on Mac B, which now
-    // shows the libraries of Mac A.
     std::fs::write(&rtf, RTF).unwrap();
     b.pair_with(&a, Level::Reading);
     b.sync(&library_a, &mount, SyncDirection::FromDevice);
@@ -569,13 +529,10 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
     let dune_a = a.book_titled(&library_a, "Dune");
     let dune_b = b.book_titled(&library_b, "Dune");
 
-    // A classic Kindle on Mac B with no book in `documents/`.
     let mount = b.kindle();
     write_kindle(&mount, &[]);
     let sent = mount.join("documents/Dune - Frank Herbert.mobi");
 
-    // Control: Mac B sends Dune from its own library, then removes it again with
-    // "Remove from device". The Kindle has an empty `documents/` again.
     let report = b.client.send_to_device(&library_b, &[dune_b]).unwrap();
     assert_eq!(report.copied, [dune_b], "{report:?}");
     assert!(sent.is_file(), "control: the local send writes the book");
@@ -588,7 +545,6 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
         "control: the removal keeps `documents/`"
     );
 
-    // The same Kindle on Mac B, which now shows the libraries of Mac A.
     b.pair_with(&a, Level::Reading);
     let report = b.client.send_to_device(&library_a, &[dune_a]);
     assert!(
@@ -598,9 +554,6 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
     );
 }
 
-/// A send that names its e-reader goes to that e-reader, not to the first one, with the
-/// library of this Mac and through another Mac. If that e-reader left, nothing goes to the
-/// other one.
 #[test]
 fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
     let a = Mac::new("Mac A");
@@ -629,9 +582,6 @@ fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
     send(&library_a);
 }
 
-/// The backups of the e-readers are on the computer that the e-reader is connected to.
-/// While Mac B shows the libraries of Mac A, Settings › E-readers on Mac B lists and
-/// restores the backups of Mac B, never the backups of Mac A.
 #[test]
 fn settings_restores_a_backup_of_this_mac_also_while_it_shows_another_mac() {
     let a = Mac::new("Mac A");
@@ -688,8 +638,6 @@ fn remove_from_device_takes_a_book_off_the_kobo_card_through_another_mac() {
         .join("KOBO SD")
         .join("Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub");
 
-    // The sync records the book on the card; "Remove from device" through the server of
-    // Mac A then takes the file off the card, and leaves the device and the card whole.
     b.sync(&library, &b.kobo(), SyncDirection::FromDevice);
     let removed = b.client.remove_from_device(&library, PIRANESI, &b.kobo());
     assert!(
@@ -715,7 +663,6 @@ fn a_second_send_through_another_mac_updates_the_row_and_keeps_the_reading_state
     let mount = b.kobo();
     write_device(&mount, &[]);
 
-    // The first send through Mac B writes Piranesi to the Kobo on Mac B.
     let first = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI], "precondition: {first:?}");
     let files = b.client.device_files(&library, PIRANESI).unwrap();
@@ -723,8 +670,6 @@ fn a_second_send_through_another_mac_updates_the_row_and_keeps_the_reading_state
     let path = files[0].path.clone();
     let bytes = std::fs::read(mount.join(&path)).unwrap();
 
-    // The Kobo adds the book when it leaves USB mode, and the reader reads 40 % of it.
-    // The book has no highlight on the Kobo.
     std::fs::remove_dir_all(mount.join(".kobo")).unwrap();
     let mut on_kobo = KoboBook::new(&path, "Piranesi", "Susanna Clarke");
     on_kobo.read_status = 1;
@@ -733,8 +678,6 @@ fn a_second_send_through_another_mac_updates_the_row_and_keeps_the_reading_state
     on_kobo.file = Some(bytes.clone());
     write_device(&mount, &[on_kobo]);
 
-    // The reader corrects the title on Mac A and sends the book again through Mac B, as
-    // the sheet of "Edit details" tells.
     let edit = BookEdit {
         title: Some("Piranesi: A Novel".into()),
         ..BookEdit::default()
@@ -743,16 +686,11 @@ fn a_second_send_through_another_mac_updates_the_row_and_keeps_the_reading_state
     let again = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
     assert_eq!(again.copied, [PIRANESI], "{again:?}");
 
-    // Control: the new file with the new details (and a new size) is on the Kobo.
     let file = ryn_formats::read_metadata(&mount.join(&path), Format::Epub).unwrap();
     assert_eq!(file.title.as_deref(), Some("Piranesi: A Novel"), "control");
     let size = std::fs::metadata(mount.join(&path)).unwrap().len();
     assert_ne!(size, bytes.len() as u64, "control: the file changed size");
 
-    // The row of the book must have the new details (and the size of the new file), as
-    // after the same send on the Mac of the library. Else the Kobo sees a file whose size
-    // differs from `___FileSize` and adds the book again as a new book, without its
-    // reading state and its collections.
     let device = ryn_kobo::detect(&b.paths.mount_roots[0]).remove(0);
     let rows: Vec<(String, String, i64)> = device
         .list_books()
@@ -771,7 +709,6 @@ fn a_second_send_through_another_mac_updates_the_row_and_keeps_the_reading_state
     );
 }
 
-/// Every file under `dir`.
 fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -783,8 +720,6 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The books of the Kobo under `mount_root` that have a row: path, title, reading state,
-/// and the card.
 fn kobo_rows(mount_root: &Path) -> Vec<(String, String, i64, bool)> {
     ryn_kobo::detect(mount_root)
         .remove(0)
@@ -798,18 +733,13 @@ fn kobo_rows(mount_root: &Path) -> Vec<(String, String, i64, bool)> {
         .collect()
 }
 
-/// The fault is on a computer that compares names byte for byte (Linux, Windows). APFS
-/// finds a name also in another Unicode form, so a test folder on a Mac cannot hold the
-/// decomposed name apart from the composed path.
 #[test]
 #[cfg_attr(
     target_os = "macos",
     ignore = "APFS finds a name in any Unicode form by design"
 )]
 fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decomposed_name() {
-    // The title as the library has it, in composed form (NFC).
     const TITLE: &str = "Piranesi (\u{c9}dition fran\u{e7}aise)";
-    // Both computers compare names byte for byte, as Linux and Windows do.
     let a = Mac::on_byte_names("Mac A");
     let b = Mac::on_byte_names("Mac B");
     let library = a.library_with_books();
@@ -822,7 +752,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
     let mount = b.kobo();
     write_device(&mount, &[]);
 
-    // The first send writes the book; the library records its path in composed form.
     let first = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI], "precondition: {first:?}");
     let files = b.client.device_files(&library, PIRANESI).unwrap();
@@ -837,9 +766,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
     );
     let bytes = std::fs::read(mount.join(&path)).unwrap();
 
-    // The Kobo adds the book (its database names the file in NFC), and the reader reads
-    // 40 % of it. The file name on the FAT volume is in decomposed form, as macOS writes a
-    // name to a FAT volume: the book went to the Kobo from a Mac.
     std::fs::remove_dir_all(mount.join(".kobo")).unwrap();
     let mut on_kobo = KoboBook::new(&path, TITLE, "Susanna Clarke");
     on_kobo.read_status = 1;
@@ -853,8 +779,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
         "precondition: a file system that compares names byte for byte"
     );
 
-    // The reader corrects the details on Mac A and sends the book again through Mac B,
-    // as the sheet of "Edit details" tells.
     let edit = BookEdit {
         title: Some(format!("{TITLE}: A Novel")),
         description: Some(Some("A house of endless halls.".into())),
@@ -865,7 +789,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
     assert!(again.skipped.is_empty(), "{again:?}");
     assert_eq!(again.copied, [PIRANESI], "{again:?}");
 
-    // The copy of the Kobo that Mac B uploaded for the send is in the uploads of Mac A.
     let mut uploaded = Vec::new();
     files_under(
         &a.paths.cache_root.join("Server").join("uploads"),
@@ -891,8 +814,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
         );
     }
 
-    // The new file took the place of the file of the book, and the row has the new
-    // details: the Kobo keeps the book with its reading state.
     let size = std::fs::metadata(mount.join(&decomposed)).unwrap().len();
     assert_ne!(size, bytes.len() as u64, "the file of the book changed");
     assert!(
@@ -917,7 +838,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_card_book_in_anothe
     let card = b.paths.mount_roots[0].join("KOBO SD");
     write_device(&mount, &[]);
 
-    // The first send writes the file of the book.
     let first = b.client.send_to_device(&library, &[PIRANESI]).unwrap();
     assert_eq!(first.copied, [PIRANESI], "precondition: {first:?}");
     let path = b.client.device_files(&library, PIRANESI).unwrap()[0]
@@ -927,8 +847,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_card_book_in_anothe
     let bytes = std::fs::read(mount.join(&path)).unwrap();
     std::fs::remove_file(mount.join(&path)).unwrap();
 
-    // The book is on the card of the Kobo, which has added it; a sync records its path
-    // on the card.
     let on_card = |path: &str| {
         let mut book = KoboBook::new(path, "Piranesi", "Susanna Clarke");
         book.on_card = true;
@@ -950,8 +868,6 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_card_book_in_anothe
         "precondition"
     );
 
-    // The card stores the folder in lowercase, and the Kobo names the file as the card
-    // stores it. The FAT volume finds the recorded path in any letter case.
     std::fs::rename(card.join("Books"), card.join("books")).unwrap();
     std::fs::remove_dir_all(mount.join(".kobo")).unwrap();
     write_device(&mount, &[on_card(STORED)]);
@@ -995,20 +911,14 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_card_book_in_anothe
     );
 }
 
-/// The largest name, in bytes of UTF-8, that the device copy of Mac B holds in the tests
-/// below. A test folder (APFS, ext4) cannot hold a name over 255 bytes, so it cannot hold
-/// the long name of a FAT volume (255 UTF-16 units: 100 CJK characters are 300 bytes).
-/// The copy gets a lower limit, and a name over it stands for such a name.
+/// A test folder holds no name over 255 bytes, so a name over this lower limit stands for a long
+/// name of a FAT volume (255 UTF-16 units).
 const COPY_NAME_LIMIT: usize = 64;
 
-/// Emma on the Kobo under a CJK file name that is longer than [`COPY_NAME_LIMIT`]: 28
-/// characters, 84 bytes of UTF-8.
 fn emma_with_a_long_name() -> String {
     format!("Books/{}.kepub.epub", "吾輩は猫である".repeat(4))
 }
 
-/// A Kobo at `mount` with Emma under a long file name (read to 30 %) and, if `with_piranesi`,
-/// Piranesi (read to 40 %), all added by the Kobo. Returns the bytes of the file of Emma.
 fn kobo_with_a_long_name(mount: &Path, with_piranesi: bool) -> Vec<u8> {
     let mut piranesi = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
@@ -1045,7 +955,6 @@ fn a_kobo_book_whose_file_name_the_copy_cannot_hold_keeps_its_file_and_the_sync_
     let emma_bytes = kobo_with_a_long_name(&mount, true);
     let emma_file = mount.join(emma_with_a_long_name());
 
-    // Device → Readwyn through the server of Mac A.
     let preview = b
         .client
         .preview_device_sync(&library, &mount, SyncDirection::FromDevice);
@@ -1067,8 +976,6 @@ fn a_kobo_book_whose_file_name_the_copy_cannot_hold_keeps_its_file_and_the_sync_
         )
         .unwrap();
 
-    // The other book syncs, and so does the row of the long-named book: the sync reads
-    // the reading state from the database of the Kobo.
     let percent = |id: BookId| a.client.book(&library, id).unwrap().row.percent_read;
     assert_eq!(percent(PIRANESI), Some(40.0), "the other book syncs");
     let emma = a.book_titled(&library, "Emma");
@@ -1078,8 +985,6 @@ fn a_kobo_book_whose_file_name_the_copy_cannot_hold_keeps_its_file_and_the_sync_
         "the reading state of the long-named book comes from its row"
     );
 
-    // The file of the long-named book stays as it is, and the review says why the sync
-    // leaves it out.
     assert_eq!(std::fs::read(&emma_file).unwrap(), emma_bytes);
     assert!(
         preview
@@ -1104,12 +1009,10 @@ fn send_through_another_computer_leaves_out_only_a_book_whose_file_name_the_copy
     let emma_file = mount.join(emma_with_a_long_name());
     let emma = a.book_titled(&library, "Emma");
 
-    // A sync records the path of Emma on the Kobo.
     b.sync(&library, &mount, SyncDirection::FromDevice);
     let files = b.client.device_files(&library, emma).unwrap();
     assert_eq!(files.len(), 1, "precondition: {files:?}");
 
-    // "Send to device" of Emma and Piranesi through the server of Mac A.
     let report = b.client.send_to_device(&library, &[emma, PIRANESI]);
     let report = match report {
         Ok(report) => report,
@@ -1128,7 +1031,6 @@ fn send_through_another_computer_leaves_out_only_a_book_whose_file_name_the_copy
         "{report:?}"
     );
 
-    // Emma keeps its one file, as it was: the send wrote no second file of it.
     assert_eq!(std::fs::read(&emma_file).unwrap(), emma_bytes);
     let mut books = Vec::new();
     files_under(&mount.join("Books"), &mut books);
@@ -1154,13 +1056,10 @@ fn send_through_another_computer_skips_a_book_whose_recorded_path_the_copy_canno
     kobo_with_a_long_name(&mount, false);
     let emma = a.book_titled(&library, "Emma");
 
-    // A sync records the long path of Emma on the Kobo.
     b.sync(&library, &mount, SyncDirection::FromDevice);
     let files = b.client.device_files(&library, emma).unwrap();
     assert_eq!(files.len(), 1, "precondition: {files:?}");
 
-    // The reader deletes Emma on the Kobo, and the Kobo forgets its row. The library still
-    // records the long path: a send writes the book there.
     std::fs::remove_file(mount.join(emma_with_a_long_name())).unwrap();
     std::fs::remove_dir_all(mount.join(".kobo")).unwrap();
     write_device(&mount, &[]);
@@ -1193,9 +1092,6 @@ fn send_through_another_computer_skips_a_book_whose_recorded_path_the_copy_canno
     );
 }
 
-/// A Kobo at `mount` with one book under a long file name, added by the Kobo: its row has
-/// the title Emma and the attribution `author`, its file the text of Emma. Returns the path
-/// and the bytes of the file.
 fn kobo_with_a_long_name_by(mount: &Path, author: &str) -> (PathBuf, Vec<u8>) {
     let mut emma = KoboBook::new(&emma_with_a_long_name(), "Emma", author);
     emma.read_status = 1;
@@ -1208,9 +1104,6 @@ fn kobo_with_a_long_name_by(mount: &Path, author: &str) -> (PathBuf, Vec<u8>) {
 
 #[test]
 fn send_through_another_computer_sends_a_book_without_a_recorded_path_beside_a_left_out_file() {
-    // A file that the copy leaves out has the title of the book, with its author, another
-    // author, or no author. No library records its path: the send writes the book to its
-    // own path, as the send on the Mac of the Kobo does, and the file stays.
     for author in ["Jane Austen", "Another Writer", ""] {
         let a = Mac::new("Mac A");
         let b = Mac::new("Mac B");
@@ -1232,7 +1125,6 @@ fn send_through_another_computer_sends_a_book_without_a_recorded_path_beside_a_l
     }
 }
 
-/// A highlight in the library of the first 20 characters of the first chapter of `book`.
 fn highlight_the_start(mac: &Mac, library: &LibraryId, book: BookId) {
     let epub = mac.server.core().book_file(library, book).unwrap();
     let text = ryn_formats::BookText::open(&epub)
@@ -1256,7 +1148,6 @@ fn highlight_the_start(mac: &Mac, library: &LibraryId, book: BookId) {
         .unwrap();
 }
 
-/// The rows of "Left out" of `preview` that name `book`, the library book titled Emma.
 fn rows_of_emma(preview: &SyncPreview, book: BookId) -> Vec<&LeftOutRow> {
     preview
         .left_out_rows
@@ -1265,7 +1156,6 @@ fn rows_of_emma(preview: &SyncPreview, book: BookId) -> Vec<&LeftOutRow> {
         .collect()
 }
 
-/// The review names a left-out book once, with the reason of the client.
 fn named_once_as_too_long(rows: &[&LeftOutRow], book: BookId) {
     assert_eq!(
         rows.len(),
@@ -1294,14 +1184,11 @@ fn the_review_names_a_kobo_book_whose_file_name_the_copy_cannot_hold_once() {
     let emma = a.book_titled(&library, "Emma");
     b.sync(&library, &mount, SyncDirection::FromDevice);
 
-    // A highlight of the library, which Readwyn → Device puts into the book on the Kobo.
     highlight_the_start(&a, &library, emma);
     let preview = b.preview(&library, &mount, SyncDirection::ToDevice);
     named_once_as_too_long(&rows_of_emma(&preview, emma), emma);
 }
 
-/// Counts the lookups of books that the server of `mac` answers: the recorded paths of
-/// one book (`BookDevicePaths`) and the list of the books (`ListBooks`).
 fn count_book_lookups(mac: &Mac) -> Arc<AtomicUsize> {
     let count = Arc::new(AtomicUsize::new(0));
     let seen = count.clone();
@@ -1346,7 +1233,6 @@ fn the_review_names_a_left_out_file_only_for_its_own_book_when_two_books_share_i
     let b = Mac::new("Mac B");
     let library = a.library_with_books();
     let emma = a.book_titled(&library, "Emma");
-    // Dune takes the title of Emma: two books of the library share it.
     a.client
         .edit_details(
             &library,
@@ -1360,9 +1246,6 @@ fn the_review_names_a_left_out_file_only_for_its_own_book_when_two_books_share_i
     b.pair_with(&a, Level::Reading);
     b.client.set_copy_name_limit(COPY_NAME_LIMIT);
 
-    // The Kobo holds Emma of Jane Austen under a long name, and the book "Emma" of Frank
-    // Herbert under a short name, in a file without the text of its library highlight. No
-    // sync has recorded a path: the server matches each by its title and its author.
     let mount = b.kobo();
     let mut austen = KoboBook::new(&emma_with_a_long_name(), "Emma", "Jane Austen");
     austen.file = Some(ryn_fixtures::books::kepub(&spec_of(3), "OEBPS"));
@@ -1397,7 +1280,6 @@ fn the_review_names_a_left_out_file_only_for_its_own_book_when_two_books_share_i
     named_once_as_too_long(&rows_of(emma), emma);
 }
 
-/// Copies the files and folders under `from` to `to`.
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -1411,7 +1293,6 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// Emma on a Kindle under a CJK file name that is longer than [`COPY_NAME_LIMIT`].
 fn kindle_emma_with_a_long_name() -> String {
     format!("documents/{}.mobi", "吾輩は猫である".repeat(4))
 }
@@ -1423,7 +1304,6 @@ fn the_review_names_a_kindle_book_whose_file_name_the_copy_cannot_hold_once() {
     let library = a.library_with_books();
     let emma = a.book_titled(&library, "Emma");
 
-    // A Kindle on Mac A with Emma under a long name: a sync on Mac A records its path.
     let path = kindle_emma_with_a_long_name();
     write_kindle(&a.kindle(), &[KindleBook::new(&path, spec_of(3), 0xE33A)]);
     std::fs::write(
@@ -1435,7 +1315,6 @@ fn the_review_names_a_kindle_book_whose_file_name_the_copy_cannot_hold_once() {
     let files = a.client.device_files(&library, emma).unwrap();
     assert_eq!(files.len(), 1, "precondition: {files:?}");
 
-    // The same Kindle on Mac B, which shows the library of Mac A.
     copy_tree(&a.kindle(), &b.kindle());
     b.pair_with(&a, Level::Reading);
     b.client.set_copy_name_limit(COPY_NAME_LIMIT);
@@ -1454,7 +1333,6 @@ fn your_devices_through_another_computer_lists_a_kindle_book_whose_file_name_the
     b.client.set_copy_name_limit(COPY_NAME_LIMIT);
     let emma = a.book_titled(&library, "Emma");
 
-    // A Kindle with Emma and a book that is not in the library, both under long names.
     let emma_path = kindle_emma_with_a_long_name();
     let other_path = format!("documents/{}.mobi", OTHER_TITLE.repeat(5));
     let mut other = spec_of(3);
@@ -1510,7 +1388,6 @@ fn your_devices_through_another_computer_lists_a_new_kobo_book_under_its_name_on
     let mount = b.kobo();
     write_device(&mount, &[]);
 
-    // Two book files that the Kobo has not added yet: one under a long name.
     let long = emma_with_a_long_name();
     let short = "Books/Notes of the reader.epub";
     std::fs::create_dir_all(mount.join("Books")).unwrap();
@@ -1553,10 +1430,6 @@ fn your_devices_through_another_computer_lists_a_new_kobo_book_under_its_name_on
     );
 }
 
-/// A send through another Mac to the Kobo looks up only the recorded paths of the Kobo: a
-/// folder of a Kindle on the same Mac that does not read does not stop it.
-/// The folder fault comes from `ryn_device::files::test_faults`: root reads a folder
-/// without permission.
 #[test]
 fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac() {
     let a = Mac::new("Mac A");
@@ -1565,12 +1438,10 @@ fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac()
     let dune = a.book_titled(&library, "Dune");
     b.pair_with(&a, Level::Reading);
 
-    // Dune goes to a Kindle, the only e-reader of Mac B: the library records its path.
     let kindle = b.kindle();
     write_kindle(&kindle, &[]);
     let report = b.client.send_to_device(&library, &[dune]).unwrap();
     assert_eq!(report.copied, [dune], "{report:?}");
-    // The name in another letter case on the Kindle: its lookup reads the folder.
     let documents = kindle.join("documents");
     std::fs::rename(
         documents.join("Dune - Frank Herbert.mobi"),
@@ -1578,7 +1449,6 @@ fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac()
     )
     .unwrap();
 
-    // A Kobo comes: it is the first e-reader of the list now.
     write_device(&b.kobo(), &[]);
     let _fault = ryn_device::files::test_faults::fail_reads_of(&documents);
     let report = b.client.send_to_device(&library, &[dune]);
@@ -1588,9 +1458,6 @@ fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac()
     );
 }
 
-/// "Remove from device" through another Mac refuses a book only for a file that the copy
-/// noted as left out. A recorded path that the copy cannot hold, with no file there (the
-/// user removed the file on the e-reader), is no such file: the removal removes the record.
 #[test]
 fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file() {
     let a = Mac::new("Mac A");
@@ -1600,10 +1467,8 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     b.client.set_copy_name_limit(COPY_NAME_LIMIT);
     let mount = b.kobo();
     kobo_with_a_long_name(&mount, false);
-    // The sync records the long path of Emma on the Kobo.
     b.sync(&library, &mount, SyncDirection::FromDevice);
     let emma = a.book_titled(&library, "Emma");
-    // The records of the library on Mac A, which holds it.
     let recorded = || {
         a.server
             .core()
@@ -1615,7 +1480,6 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     };
     assert_eq!(recorded(), [emma_with_a_long_name()]);
 
-    // With the file there, the copy leaves it out, and the removal refuses.
     let refused = b.client.remove_from_device(&library, emma, &mount);
     assert_eq!(
         refused.unwrap_err().message,
@@ -1623,23 +1487,17 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     );
     assert!(mount.join(emma_with_a_long_name()).is_file());
 
-    // The user removed the file on the Kobo: the removal removes the record.
     std::fs::remove_file(mount.join(emma_with_a_long_name())).unwrap();
     b.client.remove_from_device(&library, emma, &mount).unwrap();
     assert!(recorded().is_empty());
 }
 
-/// A write to the database of a Kobo stopped during its commit: `KoboReader.sqlite` holds
-/// pages that were not committed, and its `-journal` file holds the pages before them. The
-/// sync through another Mac reads the committed rows, and its rows stay on the Kobo: no old
-/// `-journal` file goes over the new database at the next open.
 #[test]
 fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let library = a.library_with_books();
     b.pair_with(&a, Level::Reading);
-    // The count of the highlights, and the reading states: 1 is "Reading", 0 is "Unread".
     let state = |mac: &Mac| -> (usize, Vec<i64>) {
         let device = ryn_kobo::detect(&mac.paths.mount_roots[0]).remove(0);
         let books = device.list_books().unwrap();
@@ -1663,7 +1521,6 @@ fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() 
         assert_eq!(state(mac), (1, vec![1]), "the committed rows");
     }
 
-    // Control: the sync on the Mac of the library, where Piranesi is unread.
     let direct = a.sync(&library, &a.kobo(), SyncDirection::ToDevice);
     assert_eq!(state(&a), (1, vec![0]), "control: {direct:?}");
 
@@ -1676,8 +1533,6 @@ fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() 
     );
 }
 
-/// "Import from <e-reader>" with the library on Mac A and the Kobo on Mac B: Mac A says which
-/// books it has, and gets the others. The job runs on Mac B, whose list of jobs shows it.
 #[test]
 fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
     let a = Mac::new("Mac A");

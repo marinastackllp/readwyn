@@ -7,10 +7,6 @@ fn a_link_at_the_temporary_name_does_not_lead_the_write_out() {
     let mount = base.path().join("Kindle");
     fs::create_dir_all(mount.join("system")).unwrap();
     let outside = base.path().join("outside-collections");
-    // The temporary name of each write is new (`ryn_device::files::temp_file_of`, with the
-    // ID of the process and a unique part), and the write makes it with `create_new`, so no
-    // link can wait at it. The link here is at a fixed name: the write neither follows it
-    // nor needs it.
     let temp = mount.join("system/.collections.json.readwyn-part");
     std::os::unix::fs::symlink(&outside, &temp).unwrap();
     let staged = base.path().join("staged.json");

@@ -1,16 +1,11 @@
 use super::*;
 
-/// The folders of a test: `<base>/Volumes/<volume>` as the mount, and the folders of the
-/// copies and of the backups.
 fn mount_in(base: &Path, volume: &str) -> (PathBuf, PathBuf, PathBuf) {
     let mount = base.join("Volumes").join(volume);
     fs::create_dir_all(&mount).unwrap();
     (mount, base.join("copies"), base.join("backups"))
 }
 
-/// A `-wal` file of the device database that is a link out of the device: the copy
-/// refuses the device with the message of the local sync (`checked_database`), and
-/// nothing appears at the target of the link.
 #[cfg(unix)]
 #[test]
 fn sec_a_wal_link_refuses_the_copy_as_the_local_sync_does() {
@@ -31,8 +26,6 @@ fn sec_a_wal_link_refuses_the_copy_as_the_local_sync_does() {
     assert!(fs::symlink_metadata(&target).is_err());
 }
 
-/// A `-shm` file that is a second name of a book: the copy refuses the device before
-/// SQLite opens the database, so the book keeps its bytes.
 #[cfg(unix)]
 #[test]
 fn sec_a_hard_linked_shm_refuses_the_copy_before_the_database_opens() {
@@ -55,7 +48,6 @@ fn sec_a_hard_linked_shm_refuses_the_copy_before_the_database_opens() {
     assert_eq!(fs::read(&book).unwrap(), b"the bytes of a book");
 }
 
-/// The folder `.kobo` as a link: the copy refuses the device as the local sync does.
 #[cfg(unix)]
 #[test]
 fn sec_a_kobo_folder_link_refuses_the_copy() {
@@ -77,8 +69,6 @@ fn sec_a_kobo_folder_link_refuses_the_copy() {
     );
 }
 
-/// The small files of a Kobo as links out of the device: the copy holds none of them, so
-/// the server reads no file behind a link.
 #[cfg(unix)]
 #[test]
 fn sec_the_copy_takes_no_small_file_through_a_link() {
@@ -109,7 +99,6 @@ fn sec_the_copy_takes_no_small_file_through_a_link() {
     }
 }
 
-/// The folder `.readwyn` as a link out of the device: the copy lists no file behind it.
 #[cfg(unix)]
 #[test]
 fn sec_the_copy_takes_no_file_of_a_linked_own_folder() {
@@ -124,8 +113,6 @@ fn sec_the_copy_takes_no_file_of_a_linked_own_folder() {
     assert!(copy.hashes.is_empty());
 }
 
-/// A book whose path goes through a folder link of the device (a `ContentID` through a
-/// link): the copy does not read it.
 #[cfg(unix)]
 #[test]
 fn sec_the_copy_takes_no_book_through_a_folder_link() {
@@ -142,7 +129,6 @@ fn sec_the_copy_takes_no_book_through_a_folder_link() {
     assert!(!copy.hashes.contains_key("Books/elsewhere/Linked.epub"));
 }
 
-/// A book file that is itself a link: the copy does not read it.
 #[cfg(unix)]
 #[test]
 fn sec_the_copy_takes_no_book_file_that_is_a_link() {
@@ -158,15 +144,12 @@ fn sec_the_copy_takes_no_book_file_that_is_a_link() {
     assert!(copy.hashes.is_empty());
 }
 
-/// A path of the device database that climbs out of the device: the copy leaves it out
-/// without an error, so no path of this Mac reaches the user, and it neither reads the
-/// file nor writes beside the copy.
 #[test]
 fn sec_the_copy_leaves_out_a_path_out_of_the_device() {
     let base = tempfile::tempdir().unwrap();
     let (mount, copies, backups) = mount_in(base.path(), "KOBOeReader");
     fs::write(base.path().join("secret.txt"), b"a file of the Mac").unwrap();
-    // The folder is there, so the path reaches the file of the Mac.
+    // The folder must be there, so that the path reaches the file of the Mac.
     fs::create_dir_all(mount.join("Books")).unwrap();
     let mut copy = DeviceCopy::make(&mount, &copies, &backups).unwrap();
     let relative = "Books/../../../secret.txt";
@@ -181,9 +164,6 @@ fn sec_the_copy_leaves_out_a_path_out_of_the_device() {
     );
 }
 
-/// A Kindle whose files lead out of the device through links: a system file, a sidecar,
-/// a folder of `documents/`, a book, a `.sdr` folder, and a journal file of `vocab.db`.
-/// The copy holds none of them.
 #[cfg(unix)]
 #[test]
 fn sec_the_kindle_copy_takes_no_file_through_a_link() {
@@ -235,8 +215,6 @@ fn sec_the_kindle_copy_takes_no_file_through_a_link() {
     assert!(copy.hashes.is_empty(), "{:?}", copy.hashes);
 }
 
-/// A Kindle copy still takes the regular files of the device: a sidecar, the files of a
-/// `.sdr` folder, and the head of a book.
 #[test]
 fn the_kindle_copy_takes_the_regular_files() {
     let base = tempfile::tempdir().unwrap();
@@ -260,10 +238,6 @@ fn the_kindle_copy_takes_the_regular_files() {
     }
 }
 
-/// The folder `Books` of the device is a link out of the device, and the server sends a
-/// book into it. The write-back refuses the change before it writes anything, and tells
-/// the user why: no safe form of the write exists (`docs/information/security.md`,
-/// "What a file or a message from outside can never do").
 #[cfg(unix)]
 #[test]
 fn sec_the_write_back_refuses_a_path_through_a_link_of_the_device() {
@@ -282,9 +256,6 @@ fn sec_the_write_back_refuses_a_path_through_a_link_of_the_device() {
     assert!(fs::read_dir(&outside).unwrap().next().is_none());
 }
 
-/// A file of the device that is itself a link, for example the device ID: the write-back
-/// does not refuse the sync for it. It leaves the file out, and the file behind the link
-/// keeps its bytes.
 #[cfg(unix)]
 #[test]
 fn sec_the_write_back_leaves_out_a_file_that_is_a_link() {

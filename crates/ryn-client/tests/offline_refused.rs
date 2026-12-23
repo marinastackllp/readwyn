@@ -1,8 +1,3 @@
-//! A queued change that the server refuses for good leaves the queue, and the flush gives
-//! it back: the app loads its book again from the server and names the book in one toast.
-//! A refused change of a flush that stops with a network error is not lost: the next flush
-//! gives it.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,12 +36,9 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The server, whose answer to one call is lost (a network error after the server did
-/// the call).
 struct Stopper {
     core: Arc<Core>,
     calls: AtomicUsize,
-    /// The call whose answer is lost; `None` loses no answer.
     lose: Option<usize>,
 }
 
@@ -75,7 +67,6 @@ fn logged<T>(_name: &str, f: impl FnOnce() -> T) -> T {
 
 include!("common/forward.rs");
 
-/// A server with the standard library, and two of its books.
 struct Setup {
     _dir: tempfile::TempDir,
     dir: PathBuf,
@@ -116,7 +107,6 @@ fn status(library: &LibraryId, book: BookId) -> Queued {
     }
 }
 
-/// `changes` without the time that the queue gave each status.
 fn undated(mut changes: Vec<Queued>) -> Vec<Queued> {
     for change in &mut changes {
         if let Queued::Status { at, .. } = change {
@@ -137,7 +127,6 @@ fn the_flush_gives_the_change_that_the_server_refused() {
     offline
         .queue_status(&s.library, kept, Some(ReadingStatus::Read))
         .unwrap();
-    // Meanwhile the owner deletes one of the books on the server.
     s.core.remove_book(&s.library, gone).unwrap();
 
     let server: &dyn Backend = &*s.core;
@@ -173,7 +162,6 @@ fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
         .unwrap();
     s.core.remove_book(&s.library, gone).unwrap();
 
-    // The server refuses the first change, then the answer of the second is lost.
     let first = Stopper::new(s.core.clone(), Some(1));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert_eq!(undated(offline.queued()), vec![status(&s.library, kept)]);
@@ -247,7 +235,6 @@ impl Mac {
     }
 }
 
-/// Mac A runs again on the port of `address`, after `a.server.release()`.
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
@@ -286,19 +273,16 @@ fn the_client_names_each_refused_book_once_with_its_title() {
         .expect("the standard library has a readable book")
         .id;
     b.pair_with(&a, Level::Reading);
-    // Mac B shows the book screen: it keeps the details of the book.
     let title = b.client.book(&library, book).unwrap().row.title;
     let address = a.address();
     a.server.release();
 
-    // While Mac A is away: "Read" and 80 %, two changes of one book.
     b.client
         .set_status(&library, book, Some(ReadingStatus::Read))
         .unwrap();
     b.client.record_progress(&library, book, 80.0).unwrap();
     assert!(!b.client.pending_changes().unwrap().is_empty());
 
-    // Mac A runs again, and its owner deletes the book before Mac B reaches it.
     let again = restart(&a, &address);
     again.core().remove_book(&library, book).unwrap();
     assert_eq!(

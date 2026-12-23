@@ -1,7 +1,3 @@
-//! A folder of the e-reader that does not read stops the step of another Mac with the
-//! fault: a book is never left out of a copy because its folder did not read. A folder
-//! fault comes from `ryn_device::files::test_faults`: root reads a folder without permission.
-
 use super::*;
 
 #[test]
@@ -10,8 +6,6 @@ fn a_copy_stops_when_a_folder_of_the_device_does_not_read() {
     let mount = base.path().join("Volumes").join("KOBOeReader");
     let books = mount.join("Books");
     fs::create_dir_all(&books).unwrap();
-    // The name in another letter case on the device: the copy finds it in the names of
-    // the folder.
     fs::write(books.join("dune.kepub.epub"), b"book").unwrap();
     let mut copy = DeviceCopy::empty(
         &mount,

@@ -1,7 +1,3 @@
-//! Two Macs in one process: Mac A with its libraries, and Mac B that pairs with it over
-//! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules
-//! through the Backend that the UI calls.
-
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -63,8 +59,6 @@ impl Mac {
         let mut paths = Paths::for_home(&dir.path().join("home"));
         paths.mount_roots = vec![mount_root.unwrap_or_else(|| dir.path().join("Volumes"))];
         std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        // Port 0: the system picks a free port for each test server. Readwyn server is
-        // on, so other Macs can connect.
         ServerConfig {
             enabled: true,
             port: 0,
@@ -105,7 +99,6 @@ impl Mac {
         }
     }
 
-    /// The app quits and opens again: a new client with the same Keychain.
     fn reopen_app(&mut self) {
         let core = self.server.core().clone();
         self.client = Client::new(
@@ -167,17 +160,12 @@ fn epub(dir: &Path, title: &str) -> PathBuf {
     path
 }
 
-/// What a [`Relay`] does with a new connection.
 enum Road {
     Open,
-    /// The network is away: each connection ends at once.
     Cut,
-    /// Each connection waits at the relay, which tells the sender that it came.
     Held(std::sync::mpsc::Sender<()>),
 }
 
-/// The network between two Macs: a TCP relay in front of Mac A, whose road the test opens,
-/// cuts, and holds.
 struct Relay {
     address: String,
     to: String,
@@ -210,26 +198,22 @@ impl Relay {
         relay
     }
 
-    /// Holds each new connection. The receiver gets a message for each one.
     fn hold(&self) -> std::sync::mpsc::Receiver<()> {
         let (came, comes) = std::sync::mpsc::channel();
         *self.road.lock().unwrap() = Road::Held(came);
         comes
     }
 
-    /// Ends the held connections, and each new one.
     fn cut(&self) {
         *self.road.lock().unwrap() = Road::Cut;
         self.held.lock().unwrap().clear();
     }
 
-    /// Lets the held connections and each new one through.
     fn open(&self) {
         *self.road.lock().unwrap() = Road::Open;
         self.release();
     }
 
-    /// Lets the held connections through.
     fn release(&self) {
         for stream in self.held.lock().unwrap().drain(..) {
             forward(stream, &self.to);
@@ -237,7 +221,6 @@ impl Relay {
     }
 }
 
-/// Copies the bytes of `near` to a new connection to `to`, and back.
 fn forward(near: TcpStream, to: &str) {
     let Ok(far) = TcpStream::connect(to) else {
         return;
@@ -251,7 +234,6 @@ fn forward(near: TcpStream, to: &str) {
     }
 }
 
-/// Mac A allows the request to pair that waits.
 fn allow_the_request(a: &Mac) {
     let request = a.client.connected_macs().unwrap().requests[0].clone();
     a.client
@@ -268,7 +250,6 @@ fn a_mac_pairs_with_a_code_and_reads_the_other_macs_libraries() {
     let connection = b.client.connection().unwrap();
     assert_eq!(connection.name, "Mac A");
     assert!(matches!(connection.target, Target::AnotherMac { .. }));
-    // Mac A has its first library, "My library", and the import.
     let libraries = b.client.libraries().unwrap();
     assert_eq!(libraries.len(), 2);
     assert!(libraries.iter().any(|l| l.id == library));
@@ -277,7 +258,6 @@ fn a_mac_pairs_with_a_code_and_reads_the_other_macs_libraries() {
         .list_books(&library, &BookQuery::default())
         .unwrap();
     assert!(!rows.is_empty());
-    // The covers come to this Mac.
     for row in rows.iter().filter(|r| r.thumb_path.is_some()) {
         assert!(
             row.thumb_path
@@ -304,7 +284,6 @@ fn the_app_says_when_a_new_version_of_a_linux_server_is_out() {
                 "server": {"version": "999.0.0", "download": "https://readwyn.com/download/server"}}"#,
         ),
     );
-    // The server of this Mac is the app itself: no server notice.
     let kinds = |mac: &Mac| -> Vec<UpdateKind> {
         mac.client
             .update_notices()
@@ -319,7 +298,6 @@ fn the_app_says_when_a_new_version_of_a_linux_server_is_out() {
     b.pair_with(&a, Level::Reading);
     let notices = b.client.update_notices().unwrap();
     if linux {
-        // The test server runs on Linux: the app card first, then the server card.
         assert_eq!(
             notices.iter().map(|n| n.kind).collect::<Vec<_>>(),
             [UpdateKind::App, UpdateKind::Server]
@@ -332,11 +310,9 @@ fn the_app_says_when_a_new_version_of_a_linux_server_is_out() {
             .unwrap();
         assert_eq!(kinds(&b), [UpdateKind::App]);
     } else {
-        // The Mac app makes no check.
         assert!(notices.is_empty());
         assert!(b.http.requests().is_empty());
     }
-    // The check is a call of this Mac: Mac A gets no request.
     assert!(a.http.requests().is_empty());
 }
 
@@ -361,11 +337,9 @@ fn a_wrong_code_does_not_pair() {
 fn a_headless_server_tells_the_app_where_its_code_is() {
     let a = Mac::new("home-nas");
     let b = Mac::new("Mac B");
-    // An app server: the code is in Settings.
     let connection = b.client.connect_to(&a.address()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing);
     assert!(!connection.headless);
-    // `ryn-server`: the owner runs `ryn-server code`.
     a.server.set_headless();
     let connection = b.client.connect_to(&a.address()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing);
@@ -461,7 +435,6 @@ fn a_reading_mac_sets_the_status_of_many_books_but_does_not_edit_them() {
         b.client.remove_books(&library, &books).unwrap_err().kind,
         ErrorKind::Forbidden
     );
-    // The Admin level edits them.
     let report = a.client.edit_books(&library, &books, &edit).unwrap();
     assert_eq!(report.books_changed, 2);
 }
@@ -474,7 +447,6 @@ fn the_spoiler_flag_the_notebook_search_and_the_time_left_reach_another_mac() {
     b.pair_with(&a, Level::Reading);
     b.client.set_review_spoilers(&library, book, true).unwrap();
     assert!(a.client.book(&library, book).unwrap().review_spoilers);
-    // The search finds the same highlights on both Macs.
     let highlight = a
         .client
         .create_highlight(
@@ -499,7 +471,6 @@ fn the_spoiler_flag_the_notebook_search_and_the_time_left_reach_another_mac() {
     let there = b.client.search_highlights(&library, &word).unwrap();
     assert!(!there.is_empty());
     assert_eq!(here, there);
-    // The time left comes from the server of the library.
     let reader = b.client.open_reader(&library, book).unwrap();
     let start = ReadingPosition {
         chapter: reader.chapters[0].clone(),
@@ -585,8 +556,6 @@ fn a_guest_mac_makes_no_bookmark() {
     assert!(a.client.book(&library, book).unwrap().bookmarks.is_empty());
 }
 
-/// A library of `a` with a comic of the corpus, a private file (`ryn_test_rules::private`).
-/// `None` after a skip if the private files are absent: the caller returns.
 fn lantern_comic(a: &Mac) -> Option<(LibraryId, BookId)> {
     let file = ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")?;
     let library = a.client.create_library("Comics").unwrap().id;
@@ -646,8 +615,6 @@ fn a_guest_mac_sees_the_bookmarks_of_a_comic_and_makes_none() {
     assert_eq!(a.client.book(&library, book).unwrap().bookmarks, [made]);
 }
 
-/// A comic has no copy on this Mac, but a page that it shows stays. A bookmark made while
-/// the other Mac is away waits in the queue, with its ID, and reaches the server once.
 #[test]
 fn a_page_of_a_comic_marked_while_the_other_mac_is_away_waits_in_the_queue() {
     let a = Mac::new("Mac A");
@@ -686,7 +653,6 @@ fn an_admin_mac_adds_a_book_that_the_other_mac_shows() {
         .list_books(&library, &BookQuery::default())
         .unwrap()
         .len();
-    // The window of Mac A reloads when the version of the library changes.
     let version = a.client.version(Some(&library)).unwrap();
     assert_eq!(a.client.version(Some(&library)).unwrap(), version);
     let file = epub(b.paths.home.parent().unwrap(), "Uploaded Book");
@@ -698,7 +664,6 @@ fn an_admin_mac_adds_a_book_that_the_other_mac_shows() {
         a.client.version(Some(&library)).unwrap(),
         "both Macs see the version of the server"
     );
-    // A new library changes the version of the list of libraries.
     let libraries = a.client.version(None).unwrap();
     b.client.create_library("Second").unwrap();
     assert_ne!(a.client.version(None).unwrap(), libraries);
@@ -744,7 +709,6 @@ fn a_guest_mac_reads_and_changes_nothing() {
             .kind,
         ErrorKind::Forbidden
     );
-    // "Available offline" needs the Reading level.
     assert_eq!(
         b.client
             .set_available_offline(&library, book, true)
@@ -759,9 +723,6 @@ fn a_guest_mac_reads_and_changes_nothing() {
     assert_eq!(after.reads, before.reads);
 }
 
-/// The 3D library of another Mac: at the Guest level, the books have no status and no
-/// progress, as the book screen of a Guest Mac shows none
-/// (`docs/information/server.md`, "What a level can see and do").
 #[test]
 fn a_guest_mac_gets_the_3d_library_without_reading_values() {
     let a = Mac::new("Mac A");
@@ -787,7 +748,6 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
             .iter()
             .all(|book| book.status.is_none() && book.percent_read.is_none())
     );
-    // The rest is the same: the genres, the covers, the order.
     let same = |books: &[ryn_api::Library3dBook]| -> Vec<_> {
         books
             .iter()
@@ -795,7 +755,6 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
             .collect()
     };
     assert_eq!(same(&guest), same(&own));
-    // At the Read level, the reading values come.
     a.client
         .set_mac_level(
             &a.client.connected_macs().unwrap().macs[0].id,
@@ -810,8 +769,6 @@ fn a_guest_mac_gets_the_3d_library_without_reading_values() {
     );
 }
 
-/// A book of the corpus with a spine scan, a private file (`ryn_test_rules::private`).
-/// `None` after a skip if the private files are absent: the caller returns.
 fn tom_sawyer() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/epub2.0/the-adventures-of-tom-sawyer-pg74wb20090325.epub")
 }
@@ -829,9 +786,6 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-/// The real covers and spines of the 3D library over the wire: a Guest Mac gets the cover
-/// of a book that it takes out and the spine images, as Mac A does, and cannot choose a
-/// spine.
 #[test]
 fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     let a = Mac::new("Mac A");
@@ -852,7 +806,6 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     assert_eq!(own[1].as_ref().unwrap().kind, ryn_api::SpineKind::Ground);
     assert_eq!(own[2], None);
     assert_eq!(b.client.library_3d_spines(&library, &books).unwrap(), own);
-    // 32 spines, the batch of the renderer, fit in one answer.
     let batch: Vec<BookId> = std::iter::repeat_n(dune, 31)
         .chain(std::iter::once(tom))
         .collect();
@@ -860,7 +813,6 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
         b.client.library_3d_spines(&library, &batch).unwrap().len(),
         32
     );
-    // The ratio of the printed spine comes with the books.
     let shelf = b.client.library_3d_books(&library).unwrap();
     assert_eq!(
         shelf
@@ -870,7 +822,6 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
             .spine_ratio,
         Some(95.0 / 480.0)
     );
-    // A Guest chooses no spine and reads no spine source.
     let pasted = ryn_api::BookEdit {
         spine: Some(Some(ryn_api::SpineSource::Pasted(png(20, 200)))),
         ..ryn_api::BookEdit::default()
@@ -906,8 +857,6 @@ fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     );
 }
 
-/// An Admin Mac chooses a spine image file of its own disk: the file goes over the wire,
-/// for the preview and for the edit, and the spine of the book shows on this Mac.
 #[test]
 fn an_admin_mac_chooses_a_spine_file_over_the_wire() {
     let a = Mac::new("Mac A");
@@ -944,13 +893,11 @@ fn an_admin_mac_chooses_a_spine_file_over_the_wire() {
         (on_a.origin, on_a.width, on_a.height),
         (ryn_api::SpineOrigin::Chosen, 30, 300)
     );
-    // Mac B shows the spine from its own copy of the file.
     let detail = b.client.book(&library, tom).unwrap();
     let on_b = detail.spine.unwrap();
     assert!(on_b.thumb_path.starts_with(&b.paths.cache_root), "{on_b:?}");
     assert_eq!(std::fs::read(&on_b.thumb_path).unwrap(), bytes);
     assert!(detail.file_spine);
-    // "Remove spine" over the wire.
     let removed = ryn_api::BookEdit {
         spine: Some(None),
         ..ryn_api::BookEdit::default()
@@ -981,7 +928,6 @@ fn a_mac_pairs_with_approval_on_the_other_mac() {
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
     assert_eq!(connection.level, Some(Level::Reading));
-    // "My library" and the import of Mac A.
     assert_eq!(b.client.libraries().unwrap().len(), 2);
 }
 
@@ -1000,12 +946,9 @@ fn a_request_still_waits_after_the_app_opens_again() {
         .unwrap();
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-    // "My library" and the import of Mac A.
     assert_eq!(b.client.libraries().unwrap().len(), 2);
 }
 
-/// The network goes away for one check while a request waits: the request goes on, and the
-/// Allow that comes later lets this Mac in.
 #[test]
 fn a_request_still_waits_after_a_check_without_an_answer() {
     let a = Mac::new("Mac A");
@@ -1022,8 +965,6 @@ fn a_request_still_waits_after_a_check_without_an_answer() {
     assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
 }
 
-/// The owner allows the request while this Mac does not check it: a new Connect uses the
-/// key of the request. A Mac that was paired and removed still has its old key.
 #[test]
 fn a_new_connect_uses_the_request_that_the_owner_allowed() {
     for removed_before in [false, true] {
@@ -1047,7 +988,6 @@ fn a_new_connect_uses_the_request_that_the_owner_allowed() {
     }
 }
 
-/// Both users compare the pairing number: it shows again after Cancel and a new Connect.
 #[test]
 fn a_new_connect_shows_the_number_of_the_request_that_waits() {
     let a = Mac::new("Mac A");
@@ -1064,8 +1004,6 @@ fn a_new_connect_shows_the_number_of_the_request_that_waits() {
     assert_eq!(b.client.check_connection().unwrap(), connection);
 }
 
-/// The user goes back to the libraries of this Mac while a call to the other Mac still
-/// waits for its answer: the network error of the call says nothing about this Mac.
 #[test]
 fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
     let a = Mac::new("Mac A");
@@ -1082,7 +1020,7 @@ fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
         relay.open();
         let connection = b.client.connect_to(&relay.address).unwrap();
         assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
-        // The app opens again: its first call makes a new connection.
+        // The first call after a reopen makes a new connection.
         b.reopen_app();
         let comes = relay.hold();
         std::thread::scope(|scope| {
@@ -1099,9 +1037,6 @@ fn a_call_that_fails_after_the_user_left_the_other_mac_changes_no_state() {
     }
 }
 
-/// Cancel ends the wait for Allow, also while a check of the request runs: an Allow that
-/// this check finds does not bring the libraries of the other Mac. The check makes two
-/// connections: one reads the answer of the owner, and the next one signs in.
 #[test]
 fn a_check_that_ends_after_cancel_does_not_connect() {
     for connections_before_cancel in [0, 1] {
@@ -1139,7 +1074,6 @@ fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
     let b = Mac::new("Mac B");
     a.library_with_books();
     let address = a.address();
-    // A Mac that is connected when Readwyn server turns off loses its connection.
     let c = Mac::new("Mac C");
     c.pair_with(&a, Level::Reading);
     assert_eq!(
@@ -1152,7 +1086,6 @@ fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
         LinkState::Unreachable
     );
     assert!(a.server.tcp_address().is_none());
-    // Nothing answers: Mac B did not connect, and shows its own libraries.
     let connection = b.client.connect_to(&address).unwrap();
     assert_eq!(connection.state, LinkState::NoAnswer, "{connection:?}");
     assert!(!connection.shows_another_mac());
@@ -1162,7 +1095,6 @@ fn a_mac_whose_readwyn_server_is_off_accepts_no_other_mac() {
         a.client.new_pairing_code(Level::Reading).unwrap_err().kind,
         ErrorKind::Invalid
     );
-    // The app of Mac A still works: "My library" and the import.
     assert_eq!(a.client.libraries().unwrap().len(), 2);
 }
 
@@ -1187,8 +1119,6 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
     b.pair_with(&a, Level::Reading);
-    // The pinned key of Mac A is no longer the key of the server at its address: as
-    // after a new key of Mac A, or another machine at that address.
     let name = format!("server-key:{}", a.server.core().device_id());
     let mut item: serde_json::Value =
         serde_json::from_str(&b.secrets.get(&name).unwrap().unwrap()).unwrap();
@@ -1205,7 +1135,6 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
             ryn_api::system::words("this Mac")
         ))
     );
-    // Settings says that nothing went to it (`PairWrongServer.dc.html`).
     assert!(connection.sent_nothing);
     assert_eq!(
         connection.message_note(),
@@ -1214,8 +1143,6 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
     assert!(!connection.shows_another_mac());
 }
 
-/// Gives the pin of `server` on `mac` another key, as after a new key of that server
-/// (a reinstall), and opens the app of `mac` again. Returns the pinned key before.
 fn pin_another_key(mac: &mut Mac, server: &Mac) -> serde_json::Value {
     let name = format!("server-key:{}", server.server.id());
     let mut item: serde_json::Value =
@@ -1233,7 +1160,6 @@ fn forget_deletes_the_pin_of_a_server_with_another_key_and_a_new_pairing_pins_it
     let a = Mac::new("Mac A");
     let mut b = Mac::new("Mac B");
     let c = Mac::new("Mac C");
-    // Mac B also paired with Mac C: forget leaves that pin alone.
     b.pair_with(&c, Level::Reading);
     b.pair_with(&a, Level::Reading);
     let name_a = format!("server-key:{}", a.server.id());
@@ -1242,13 +1168,11 @@ fn forget_deletes_the_pin_of_a_server_with_another_key_and_a_new_pairing_pins_it
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
     assert!(connection.sent_nothing);
-    // Settings offers "Forget Mac A…" for the pin that refused the device.
     assert_eq!(connection.refused_pin.as_deref(), Some(a.server.id()));
 
     let connection = b.client.forget_server(a.server.id()).unwrap();
     assert!(b.secrets.get(&name_a).unwrap().is_none());
     assert!(b.secrets.get(&name_c).unwrap().is_some());
-    // This Mac has no key for Mac A: the code entry, as for a Mac that lost its key.
     assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
     assert_eq!(connection.name, "Mac A");
     assert_eq!(connection.message, None);
@@ -1257,7 +1181,6 @@ fn forget_deletes_the_pin_of_a_server_with_another_key_and_a_new_pairing_pins_it
     assert!(!connection.shows_another_mac());
     assert_eq!(b.client.connection().unwrap(), connection);
 
-    // A new pairing pins the key that Mac A shows now.
     let code = a.client.new_pairing_code(Level::Admin).unwrap();
     let connection = b.client.pair_with_code(&code.code).unwrap();
     assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
@@ -1279,7 +1202,6 @@ fn forget_refuses_another_server_and_a_connection_that_no_pin_refused() {
     b.pair_with(&a, Level::Reading);
     let name_a = format!("server-key:{}", a.server.id());
     let name_c = format!("server-key:{}", c.server.id());
-    // A good connection: a click cannot forget a good pin.
     let error = b.client.forget_server(a.server.id()).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
     assert!(b.secrets.get(&name_a).unwrap().is_some());
@@ -1287,14 +1209,12 @@ fn forget_refuses_another_server_and_a_connection_that_no_pin_refused() {
     pin_another_key(&mut b, &a);
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
-    // Another server than the server of the refused connection.
     let error = b.client.forget_server(c.server.id()).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
     assert!(b.secrets.get(&name_c).unwrap().is_some());
     assert!(b.secrets.get(&name_a).unwrap().is_some());
     assert_eq!(b.client.connection().unwrap(), connection);
 
-    // A refusal of the other Mac is not a refusal of the pin.
     let d = Mac::new("Mac D");
     let e = Mac::new("Mac E");
     d.client.connect_to(&e.address()).unwrap();
@@ -1338,7 +1258,6 @@ fn a_removed_mac_cannot_connect_until_it_pairs_again() {
     assert_eq!(error.kind, ErrorKind::NotConnected, "{error:?}");
     let connection = b.client.connection().unwrap();
     assert_eq!(connection.state, LinkState::Removed);
-    // Mac B shows its own libraries again, at the Admin level, and no window waits.
     assert!(!connection.shows_another_mac());
     assert_eq!(connection.effective_level(), Level::Admin);
     assert_eq!(b.client.libraries().unwrap().len(), 1);
@@ -1355,9 +1274,7 @@ fn a_mac_that_needs_pairing_shows_its_own_libraries_and_no_error() {
     let connection = b.client.connect_to(&a.address()).unwrap();
     assert_eq!(connection.state, LinkState::NeedsPairing);
     assert_eq!(connection.name, "Mac A");
-    // The state says that Mac A needs this Mac first: that is not an error.
     assert_eq!(connection.message, None);
-    // Until the pairing succeeds, Mac B shows its own libraries, not Mac A as a Guest.
     assert!(!connection.shows_another_mac());
     assert_eq!(connection.effective_level(), Level::Admin);
     assert_eq!(b.client.libraries().unwrap().len(), 1);
@@ -1369,7 +1286,6 @@ fn an_app_without_the_key_of_the_other_mac_must_pair_again() {
     let mut b = Mac::new("Mac B");
     a.library_with_books();
     b.pair_with(&a, Level::Admin);
-    // A reinstall or a new signature removed the key from the Keychain.
     b.secrets
         .delete(&format!("server-key:{}", a.server.id()))
         .unwrap();
@@ -1379,7 +1295,6 @@ fn an_app_without_the_key_of_the_other_mac_must_pair_again() {
     assert_eq!(connection.name, "Mac A");
     assert!(matches!(connection.target, Target::AnotherMac { .. }));
     assert!(!connection.shows_another_mac());
-    // No level that this Mac does not have: it shows its own libraries.
     assert_eq!(connection.level, None);
     assert_eq!(connection.effective_level(), Level::Admin);
     assert_eq!(b.client.libraries().unwrap().len(), 1);
@@ -1399,7 +1314,6 @@ fn an_app_that_mac_a_forgot_while_it_was_closed_must_pair_again() {
     let id = a.client.connected_macs().unwrap().macs[0].id.clone();
     a.client.remove_mac(&id).unwrap();
     b.reopen_app();
-    // The first call finds out; the next one shows the libraries of this Mac.
     let _ = b.client.libraries();
     let connection = b.client.connection().unwrap();
     assert_eq!(connection.state, LinkState::Removed, "{connection:?}");
@@ -1418,7 +1332,6 @@ fn switching_back_shows_this_macs_libraries_unchanged() {
     assert!(b.client.libraries().unwrap().iter().all(|l| l.id != own.id));
     let connection = b.client.use_this_mac().unwrap();
     assert_eq!(connection.target, Target::ThisMac);
-    // Mac B has its first library, "My library", and its own.
     let libraries = b.client.libraries().unwrap();
     assert_eq!(libraries.len(), 2);
     assert!(libraries.iter().any(|l| l.id == own.id));
@@ -1440,7 +1353,6 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     let address = a.address();
     a.server.release();
 
-    // The other Mac is away: the library shows the last list, and the kept book opens.
     let rows = b
         .client
         .list_books(&library, &BookQuery::default())
@@ -1458,7 +1370,6 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
         .unwrap();
     b.client.close_reader(&library, book).unwrap();
 
-    // Mac A runs again on the same port: the change goes there.
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
         .unwrap();
@@ -1496,8 +1407,6 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
         .set_available_offline(&library, book, true)
         .unwrap();
 
-    // While Mac A can be reached, Mac B makes a highlight, rewrites its note, and marks
-    // a page: each change goes to Mac A at once.
     let (made, chapter) = (0..64)
         .find_map(|chapter| {
             b.client
@@ -1524,8 +1433,7 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
             &HighlightChange::note(Some("Second thoughts.".into())),
         )
         .unwrap();
-    // The chapter path of the place, from Mac A: an online open on Mac B would keep the
-    // details of the book again.
+    // From Mac A: an online open on Mac B would keep the details of the book again.
     let chapters = a
         .server
         .core()
@@ -1546,7 +1454,6 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
         .unwrap();
     assert!(b.client.pending_changes().unwrap().is_empty());
 
-    // Mac A is away: the kept copy opens with the note and the bookmark of Mac B.
     a.server.release();
     let reader = b.client.open_reader(&library, book).unwrap();
     assert!(
@@ -1572,7 +1479,6 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
     b.client.close_reader(&library, book).unwrap();
 }
 
-/// Waits until the job is no longer running, as the other Mac sees it.
 fn finished(client: &Client, id: JobId) -> Job {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
@@ -1640,7 +1546,6 @@ fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
     assert_eq!(finished(&b.client, job.id).state, JobState::Done);
     assert_eq!(a.client.library_stats(&library).unwrap().removed_books, 0);
 
-    // The calibre library is on Mac B: the scan reads it there, and the import sends it.
     let root = b.paths.home.join("Calibre Library");
     ryn_fixtures::calibre::write_standard_library(&root);
     let scan = b.client.scan_calibre(None).unwrap();
@@ -1694,9 +1599,6 @@ fn a_guest_mac_sees_the_figures_but_changes_no_library() {
     forbidden(b.client.stop_job(JobId(1)));
 }
 
-/// A Kobo on Mac B, which shows the libraries of Mac A: the counts, the collections,
-/// the recent syncs, the known devices, the book file on the device, and its removal go
-/// through the server of Mac A; the device stays on Mac B.
 #[test]
 fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
     use ryn_api::{SyncChoices, SyncDirection, SyncItem};
@@ -1752,7 +1654,6 @@ fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
     assert_eq!(collections[0].collection, "Favourites");
     let recent = b.client.recent_syncs(&library, 5).unwrap();
     assert_eq!(recent[0].direction, Some(SyncDirection::ToDevice));
-    // The device is known in the library of Mac A, and connected to Mac B.
     let known = b.client.known_devices().unwrap();
     assert_eq!(known.len(), 1);
     assert_eq!(known[0].connected.as_deref(), Some(mount.as_path()));
@@ -1760,7 +1661,6 @@ fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
         .rename_device(&known[0].key, Some("Travel Kobo"))
         .unwrap();
     assert_eq!(a.client.known_devices().unwrap()[0].name, "Travel Kobo");
-    // A Reading Mac cannot forget a device.
     assert_eq!(
         b.client.forget_device(&known[0].key).unwrap_err().kind,
         ErrorKind::Forbidden
@@ -1807,7 +1707,6 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
         &mount,
         &[book, KindleBook::new("documents/Not Here.mobi", other, 9)],
     );
-    // A KFX book, which Readwyn cannot read, with a highlight in `My Clippings.txt`.
     std::fs::write(
         mount.join("documents/Emma_B0EMMA0001.kfx"),
         b"\xe0\x01\x00\xea not a MOBI book",
@@ -1819,7 +1718,6 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     )
     .unwrap();
 
-    // Device → Readwyn on the copy: the highlights and the progress reach Mac A.
     let preview = b
         .client
         .preview_device_sync(&library, &mount, SyncDirection::FromDevice)
@@ -1861,19 +1759,15 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     assert_eq!(clipped.len(), 1, "{clipped:?}");
     assert_eq!(clipped[0].text, "the text of Emma.");
     assert!(clipped[0].anchor.is_some());
-    // The identity file came back to the Kindle.
     assert!(mount.join(".readwyn/device-id").is_file());
     let known = b.client.known_devices().unwrap();
     assert_eq!(known.len(), 1);
     assert!(known[0].key.starts_with("kindle:"));
     assert_eq!(known[0].connected.as_deref(), Some(mount.as_path()));
-    // The book that only the Kindle has is listed with its title.
     let contents = b.client.device_books(&library).unwrap();
     assert_eq!(contents.not_in_library.len(), 1);
     assert_eq!(contents.not_in_library[0].title, "Not Here");
 
-    // Readwyn → Device: progress goes to the `.mbp` file on the Kindle of Mac B, and the
-    // shelf of Dune to a new `system/collections.json`.
     a.client.record_progress(&library, dune, 75.0).unwrap();
     for old in a.client.book(&library, dune).unwrap().row.shelves {
         a.client.set_shelf(&library, dune, &old, false).unwrap();
@@ -1931,7 +1825,6 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
         .find(|b| b.title == "Dune")
         .unwrap();
     assert_eq!(on_kindle.percent_read.map(|p| p.round()), Some(75.0));
-    // The book files on the Kindle are whole: only the `.mbp` file changed.
     let mobi = std::fs::read(mount.join("documents/Dune - Frank Herbert.mobi")).unwrap();
     assert!(ryn_convert::mobi_text(&mobi).is_ok());
 
@@ -1941,10 +1834,8 @@ fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     assert!(!b.client.detect_devices().unwrap()[0].writing);
 }
 
-/// The owner's Kindle image (`~/kindle/kindle.img`) on a Reading Mac that shows the
-/// libraries of another Mac. Ignored: run it in the test VM on a clone of the image
-/// (`tools/readwyn-vm kindle ~/kindle/kindle.img`) with `RYN_IMAGE_MOUNT_ROOT=/Volumes`.
-/// It writes to the clone.
+/// It writes to the Kindle. Run it in the test VM on a clone (`tools/readwyn-vm kindle
+/// ~/kindle/kindle.img`), with `RYN_IMAGE_MOUNT_ROOT=/Volumes`.
 #[test]
 #[ignore = "on request, the images of the owner: needs a clone of the Kindle image of the owner"]
 fn the_kindle_image_syncs_through_the_other_mac() {
@@ -1991,7 +1882,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
     a.client.add_books(&library, &guide).unwrap();
     b.pair_with(&a, Level::Reading);
 
-    // Device → Readwyn on the copy: progress of the four books and the guide's note.
     let preview = b
         .client
         .preview_device_sync(&library, &mount, SyncDirection::FromDevice)
@@ -2025,7 +1915,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
             },
         )
         .unwrap();
-    // The identity file came back to the Kindle; the note is in the library of Mac A.
     let id = std::fs::read_to_string(mount.join(".readwyn/device-id")).unwrap();
     let known = a.client.known_devices().unwrap();
     assert_eq!(known[0].key, format!("kindle:{}", id.trim()));
@@ -2050,7 +1939,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
     assert_eq!(note.source, "kindle");
     assert!(note.anchor.is_some());
 
-    // Readwyn → Device: progress of one book to its `.mbp` file on the Kindle of Mac B.
     let book = rows.iter().find(|r| r.title == "நகரம்").unwrap().id;
     a.client.record_progress(&library, book, 60.0).unwrap();
     let preview = b
@@ -2085,7 +1973,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
         .unwrap();
     println!("நகரம் on the Kindle: {:?}%", on_kindle.percent_read);
     assert_eq!(on_kindle.percent_read.map(|p| p.round()), Some(60.0));
-    // Mac B kept a backup of the `.mbp` file before the write-back.
     let backups = b.paths.app_support.join("kobo-backups");
     let backup = std::fs::read_dir(&backups)
         .unwrap()
@@ -2093,7 +1980,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
         .find(|e| e.file_name().to_string_lossy().ends_with("-kindle"))
         .expect("a backup of the Kindle files on Mac B");
     println!("backup on Mac B: {}", backup.path().display());
-    // Every book file on the Kindle is whole.
     for entry in [
         "documents/cujaataa/nkrm - cujaataa.mobi",
         "documents/Kindle_Users_Guide.azw",
@@ -2101,7 +1987,6 @@ fn the_kindle_image_syncs_through_the_other_mac() {
         let bytes = std::fs::read(mount.join(entry)).unwrap();
         assert!(ryn_convert::mobi_text(&bytes).is_ok(), "{entry}");
     }
-    // The device paths of the books on the Kindle are recorded in Mac A's library.
     let aram = rows.iter().find(|r| r.title == "அறம்").unwrap().id;
     assert_eq!(b.client.device_files(&library, aram).unwrap().len(), 1);
     let mut spec = ryn_fixtures::books::BookSpec::new("A Sent Book", "Readwyn Test");
@@ -2144,7 +2029,6 @@ fn a_guest_mac_asks_for_read_access_and_the_owner_allows_it() {
     assert_eq!(status.access_requests, 1);
     assert_eq!(status.waiting_requests(), 1);
 
-    // The request still waits at the next check.
     let connection = b.client.check_connection().unwrap();
     assert_eq!(connection.asked_for, Some(Level::Reading));
     assert_eq!(connection.level, Some(Level::Guest));
@@ -2181,7 +2065,6 @@ fn a_denied_access_request_is_told_so() {
         connection.message.as_deref(),
         Some("Mac A did not allow Read access.")
     );
-    // Asking again clears the answer.
     let connection = b.client.ask_for_level(Level::Reading).unwrap();
     assert_eq!(connection.asked_for, Some(Level::Reading));
     assert_eq!(connection.message, None);
@@ -2215,7 +2098,6 @@ fn a_new_level_reaches_the_other_mac_at_its_next_check() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Reading);
-    // The connection of Mac B stays open: the level comes with the check.
     b.client.libraries().unwrap();
     let id = a.client.connected_macs().unwrap().macs[0].id.clone();
     a.client.set_mac_level(&id, Level::Admin).unwrap();
@@ -2273,7 +2155,6 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
     b.client
         .create_highlight(&library, book, &highlight(10))
         .unwrap();
-    // A highlight made and deleted while the other Mac is away never goes there.
     let gone = b
         .client
         .create_highlight(&library, book, &highlight(20))
@@ -2283,7 +2164,6 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
         chapter: reader.chapters[0].clone(),
         offset: 7,
     };
-    // A bookmark made and removed while the other Mac is away never goes there either.
     let mark = b.client.add_bookmark(&library, book, &place).unwrap();
     b.client.remove_bookmark(&library, book, &mark.id).unwrap();
     b.client.close_reader(&library, book).unwrap();
@@ -2304,7 +2184,6 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
     );
 }
 
-/// Mac A runs again on the port of `address`, after `a.server.release()`.
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
@@ -2358,7 +2237,6 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     let address = a.address();
     a.server.release();
 
-    // "Did not finish" while Mac A is away: the book screen shows it at once.
     b.client
         .set_status(&library, book, Some(ReadingStatus::DidNotFinish))
         .unwrap();
@@ -2368,7 +2246,6 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     );
     assert_eq!(b.client.pending_changes().unwrap().books, 1);
 
-    // Mac A runs again: the status goes there.
     let again = restart(&a, &address);
     assert_eq!(
         b.client.check_connection().unwrap().state,
@@ -2384,9 +2261,6 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     );
 }
 
-/// The disk of one library is away when Mac A comes back, so a change of that library stops
-/// the queue. A page turn of another library waits behind it: the book opens there, from
-/// its copy, or from the server if this Mac has no copy.
 #[test]
 fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     let a = Mac::new("Mac A");
@@ -2438,7 +2312,6 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(reader.position.as_ref(), Some(&turned));
     b.client.close_reader(&library, book).unwrap();
 
-    // A copy that this Mac makes now also opens there.
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
@@ -2446,8 +2319,6 @@ fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(reader.position.as_ref(), Some(&turned));
 }
 
-/// As for a book: a comic opens at its page turn that waits, not at the older page of the
-/// server.
 #[test]
 fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     let a = Mac::new("Mac A");
@@ -2479,15 +2350,12 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(comic.position.as_ref(), Some(&turned));
 }
 
-/// The folder of `library` on the disk of `mac`.
 fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
     let libraries = mac.server.core().libraries().unwrap();
     let found = libraries.into_iter().find(|l| l.id == *library);
     found.unwrap().data_folder
 }
 
-/// "Continue" of a stopped audiobook while the other Mac is away: without the language and
-/// the voice of the book, the app knows no voice for it. The audio so far stays.
 #[test]
 fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     let a = Mac::new("Mac A");
@@ -2500,7 +2368,6 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
     let book = a.client.add_books(&library, &[file]).unwrap().added[0];
     b.pair_with(&a, Level::Reading);
-    // A German and an English voice are on Mac B.
     for pack in ["natural-de", "natural"] {
         let folder = b.paths.voices_folder().join(pack);
         std::fs::create_dir_all(&folder).unwrap();
@@ -2514,7 +2381,6 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     else {
         panic!("no voice for the book: {:?}", state());
     };
-    // The run in the voice of the book stopped at 60 %.
     let audio = b
         .paths
         .audiobooks_folder()
@@ -2546,13 +2412,11 @@ fn a_change_made_online_does_not_overtake_the_changes_that_wait() {
     let address = a.address();
     a.server.release();
 
-    // While Mac A is away: "Did not finish", and 30 %.
     b.client
         .set_status(&library, book, Some(ReadingStatus::DidNotFinish))
         .unwrap();
     b.client.record_progress(&library, book, 30.0).unwrap();
 
-    // Mac A is back; before the next check, the user sets "Read" and 60 %.
     let again = restart(&a, &address);
     b.client
         .set_status(&library, book, Some(ReadingStatus::Read))
@@ -2569,8 +2433,6 @@ fn a_change_made_online_does_not_overtake_the_changes_that_wait() {
     );
 }
 
-/// Each call that writes reading data (a sync with a reading service, a device sync)
-/// first sends the changes that wait, whatever its own result.
 #[test]
 fn a_sync_goes_after_the_changes_that_wait() {
     type Call = fn(&Client, &LibraryId, &Path);
@@ -2641,10 +2503,6 @@ fn queued_kinds(b: &Mac) -> Vec<String> {
         .collect()
 }
 
-/// A book that was open while Mac A went away reads on without Mac A. Its reading
-/// session on Mac A ends before the first page that waits, and the close of the book
-/// waits too: on the flush, Mac A writes the time up to the drop only, and the pages
-/// that waited add no time (`docs/information/reader.md`, "Reading time").
 #[test]
 fn a_reading_that_goes_on_offline_ends_its_session_on_the_other_mac_first() {
     for from_copy in [false, true] {
@@ -2667,10 +2525,8 @@ fn a_reading_that_goes_on_offline_ends_its_session_on_the_other_mac_first() {
         a.server.release();
 
         if from_copy {
-            // The next chapter comes from the copy on this Mac.
             b.client.reader_chapter(&library, book, 0).unwrap();
         }
-        // A comic reads on the same way: its pages wait as positions.
         b.client
             .set_reading_position(&library, book, &at(2))
             .unwrap();
@@ -2723,7 +2579,6 @@ fn the_status_of_many_books_set_while_the_other_mac_is_away_waits_and_reaches_it
     let address = a.address();
     a.server.release();
 
-    // "Next up" for two books while Mac A is away: the last list shows it at once.
     b.client
         .set_books_status(&library, &books, Some(ReadingStatus::NextUp))
         .unwrap();
@@ -2737,7 +2592,6 @@ fn the_status_of_many_books_set_while_the_other_mac_is_away_waits_and_reaches_it
     }
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
 
-    // Mac A runs again: the statuses go there.
     let again = restart(&a, &address);
     assert_eq!(
         b.client.check_connection().unwrap().state,
@@ -2764,8 +2618,6 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    // The copy is from before Mac A converted the book again: another EPUB, with the
-    // hashes of its time.
     let kept = kept_dir(&b, &library, book);
     std::fs::write(kept.join("book.epub"), b"an older EPUB").unwrap();
     let mut detail: serde_json::Value =
@@ -2779,7 +2631,6 @@ fn a_kept_book_gets_the_new_epub_of_the_other_mac() {
     )
     .unwrap();
 
-    // An open while Mac A can be reached replaces the copy.
     b.client.open_reader(&library, book).unwrap();
     let server = std::fs::read(a.client.book_file(&library, book).unwrap()).unwrap();
     let start = std::time::Instant::now();
@@ -2822,7 +2673,6 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    // The copy is from before Mac A changed the image of the book.
     let kept = kept_dir(&b, &library, book);
     let mut old = ryn_fixtures::books::showcase("Showcase", "Ann Author");
     old.images[0].1 = ryn_fixtures::books::cover_jpeg([10, 200, 10], [10, 10, 200]);
@@ -2840,10 +2690,8 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     let address = a.address();
     a.server.release();
 
-    // The old copy is open while Mac A is away.
     b.client.open_reader(&library, book).unwrap();
     b.client.reader_chapter(&library, book, 0).unwrap();
-    // Mac A is back, and the copy gets the new EPUB while the old one is still open.
     let _again = restart(&a, &address);
     b.client
         .set_available_offline(&library, book, true)
@@ -2852,7 +2700,6 @@ fn a_new_epub_of_a_kept_book_shows_its_own_images() {
     assert!(image_in(&chapter, "hall.jpg").is_file());
     b.client.close_reader(&library, book).unwrap();
 
-    // Mac A is away again: the new copy opens with the image of the new EPUB.
     _again.release();
     b.client.open_reader(&library, book).unwrap();
     let chapter = b.client.reader_chapter(&library, book, 0).unwrap();
@@ -2873,7 +2720,6 @@ fn the_books_kept_offline_are_counted_and_removed_together() {
     b.client
         .set_available_offline(&library, book, true)
         .unwrap();
-    // The copy of the open book for the reader does not count.
     let other = b
         .client
         .list_books(&library, &BookQuery::default())
@@ -2906,7 +2752,6 @@ fn this_mac_shows_its_own_libraries_also_while_another_mac_shows() {
         let libraries = mac.client.this_mac_libraries().unwrap();
         libraries.into_iter().map(|l| l.name).collect()
     };
-    // A new server has one empty library.
     assert_eq!(names(&b), ["My library"]);
     b.pair_with(&a, Level::Reading);
     assert_eq!(names(&b), ["My library"]);
@@ -2927,14 +2772,11 @@ fn readwyn_server_cannot_turn_on_while_another_mac_shows() {
     );
 }
 
-/// The dictionaries belong to the Mac that shows the window, also while it shows the
-/// libraries of another Mac: the calls go to the core of this Mac, not to the server.
 #[test]
 fn the_dictionaries_belong_to_the_mac_that_shows_the_window() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     b.pair_with(&a, Level::Guest);
-    // The core of Mac B answers: the server would answer "This Mac answers this".
     assert_eq!(b.client.dictionaries().unwrap(), []);
     b.client.set_dictionary_order(&[]).unwrap();
     let error = b
@@ -2949,9 +2791,6 @@ fn the_dictionaries_belong_to_the_mac_that_shows_the_window() {
     );
 }
 
-/// Reading stats are reading data: a Reading Mac gets the
-/// figures and a year in review of the other Mac's library, with the finished books and
-/// their covers; a Guest Mac gets none.
 #[test]
 fn reading_stats_reach_a_reading_mac_but_not_a_guest() {
     use ryn_api::{StatsQuery, StatsRange, StatsScope};
@@ -3052,8 +2891,6 @@ fn an_admin_mac_merges_and_splits_books_and_a_reading_mac_cannot() {
     assert!(a.client.book(&library, merged).is_err());
 }
 
-// Library health.
-
 #[test]
 fn ignore_for_this_book_on_one_mac_hides_the_finding_on_the_other_mac() {
     use ryn_api::health::Check;
@@ -3085,9 +2922,6 @@ fn ignore_for_this_book_on_one_mac_hides_the_finding_on_the_other_mac() {
     assert_eq!(health.count(Check::MissingDetails), findings.total - 1);
 }
 
-/// "Fetch a cover" of a Small cover finding asks the sources of the Mac of the library.
-/// The Macs of these tests have no metadata source: the core of Mac A says so, and the
-/// finding stays.
 #[test]
 fn an_admin_mac_asks_the_mac_of_the_library_for_a_taller_cover() {
     use ryn_api::health::Check;
@@ -3142,8 +2976,6 @@ fn a_reading_mac_sees_library_health_and_changes_nothing() {
     assert_eq!(error.kind, ErrorKind::Forbidden);
 }
 
-/// "Fetch missing details" of an Admin Mac runs on the Mac of the library. The Macs of
-/// these tests have no metadata source: every book stays, as unknown to the sources.
 #[test]
 fn an_admin_mac_fetches_the_missing_details_on_the_mac_of_the_library() {
     use ryn_api::health::{Check, DetailsKept};
@@ -3189,7 +3021,6 @@ fn an_admin_mac_reviews_a_file_that_matches_a_book_of_the_other_mac() {
     let b = Mac::new("Mac B");
     let (library, _) = a.library_with_books();
     b.pair_with(&a, Level::Admin);
-    // Dune of the standard library has this ISBN.
     let path = b.paths.home.parent().unwrap().join("dune-again.epub");
     let mut spec = ryn_fixtures::books::BookSpec::new("Dune: Deluxe Edition", "Herbert, Frank");
     spec.isbn = Some("978-0-441-01359-3".into());
@@ -3331,7 +3162,6 @@ fn a_reading_mac_makes_a_smart_shelf_and_a_guest_mac_only_reads_it() {
     let rules = smart_rules();
     let preview = b.client.preview_smart_shelf(&library, &rules).unwrap();
     assert!(preview.count > 0);
-    // The covers are copies on this Mac.
     let cover = preview.books.iter().find_map(|r| r.cover_path.as_ref());
     assert!(cover.is_none_or(|path| !path.starts_with(&a.paths.home)));
     let shelf = b
@@ -3413,8 +3243,6 @@ fn a_mac_whose_other_mac_is_away_groups_the_books_that_it_keeps() {
     assert_eq!(page.read, Some(1));
 }
 
-/// A file from the desktop while the app shows Mac A: Mac A answers which library has it,
-/// and a file that no library of Mac A has stays on Mac B.
 #[test]
 fn a_file_from_the_desktop_asks_the_libraries_that_the_app_shows() {
     let a = Mac::new("Mac A");
@@ -3441,7 +3269,6 @@ fn a_file_from_the_desktop_asks_the_libraries_that_the_app_shows() {
             book: added
         }
     );
-    // Mac B has this file, but the window shows the libraries of Mac A.
     let FileOpening::Outside(file) = b.client.open_file(&on_b_only, Some(&library)).unwrap() else {
         panic!("the file is in no library that the app shows");
     };
@@ -3451,8 +3278,6 @@ fn a_file_from_the_desktop_asks_the_libraries_that_the_app_shows() {
     b.client.close_file(file.id).unwrap();
 }
 
-/// A file whose Mac cannot be reached still opens at once: the libraries of that Mac
-/// count as libraries without the file.
 #[test]
 fn a_file_opens_while_the_other_mac_cannot_be_reached() {
     let a = Mac::new("Mac A");
@@ -3472,13 +3297,10 @@ fn a_file_opens_while_the_other_mac_cannot_be_reached() {
     b.client.close_file(file.id).unwrap();
 }
 
-/// A title that starts with dots does not make a hidden file on the Kindle: the write-back
-/// of the other Mac takes the sent book, and the Kindle lists it.
 #[test]
 fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() {
     use ryn_fixtures::books::BookSpec;
     use ryn_fixtures::kindle::{KindleBook, write_kindle};
-    // A real title that starts with dots (Helen Hooven Santmyer, 1982).
     const TITLE: &str = "...And Ladies of the Club";
     let add_ladies = |mac: &Mac, library: &LibraryId| -> BookId {
         let mut spec = BookSpec::new(TITLE, "Helen Hooven Santmyer");
@@ -3500,7 +3322,6 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
     let ladies_a = add_ladies(&a, &library_a);
     let ladies_b = add_ladies(&b, &library_b);
 
-    // A classic Kindle on Mac B with one book of its own.
     let mount = b.paths.mount_roots[0].join("Kindle");
     let mut other = BookSpec::new("Not Here", "Nobody");
     other.chapters = vec![vec!["Only on the Kindle.".into()]];
@@ -3509,8 +3330,6 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
         &[KindleBook::new("documents/Not Here.mobi", other, 9)],
     );
 
-    // Mac B sends the book from its own library. The file is on the Kindle, and its name
-    // does not start with a dot.
     let report = b.client.send_to_device(&library_b, &[ladies_b]).unwrap();
     assert_eq!(report.copied, [ladies_b], "{report:?}");
     let files = b.client.device_files(&library_b, ladies_b).unwrap();
@@ -3526,7 +3345,6 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
         "{names:?}"
     );
     assert!(!names.iter().any(|n| n.starts_with('.')), "{names:?}");
-    // The reader takes it off the Kindle again, so the Kindle is as it was.
     b.client
         .remove_from_device(&library_b, ladies_b, &mount)
         .unwrap();
@@ -3537,7 +3355,6 @@ fn a_book_whose_title_starts_with_dots_reaches_a_kindle_through_the_other_mac() 
             .is_empty()
     );
 
-    // The same Kindle on Mac B, which now shows the libraries of Mac A.
     b.pair_with(&a, Level::Reading);
     let report = b.client.send_to_device(&library_a, &[ladies_a]).unwrap();
     assert_eq!(report.copied, [ladies_a], "{report:?}");

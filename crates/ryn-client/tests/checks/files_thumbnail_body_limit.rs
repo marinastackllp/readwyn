@@ -9,14 +9,10 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files::FileCache;
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// The body length that the server announces: `MAX_BODY` of the wire, 4 GiB.
+/// `MAX_BODY` of the wire.
 const S38_5_ANNOUNCED: u64 = 4 << 30;
-/// The bytes of the body that the server really sends before it stops.
 const S38_5_SENT: usize = 64 << 20;
 
-/// Serves one connection as a malicious server: the handshake, then a `GetFile` answer
-/// with a body of 4 GiB that never ends. A check of a stalled connection (a greeting
-/// only) also comes here; it closes after the greeting.
 fn s38_5_serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -37,8 +33,6 @@ fn s38_5_serve(stream: TcpStream) -> std::io::Result<()> {
         let (call, _) = read_frame::<Call>(&mut read)?;
         match call {
             Call::GetFile { .. } => {
-                // The frame by hand: the header, then a body length of 4 GiB, then only
-                // part of the body.
                 let json = serde_json::to_vec(&Reply::Ok(serde_json::Value::Null))
                     .map_err(std::io::Error::other)?;
                 write.write_all(&(json.len() as u32).to_be_bytes())?;

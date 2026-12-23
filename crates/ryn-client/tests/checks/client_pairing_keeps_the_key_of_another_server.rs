@@ -1,7 +1,3 @@
-// A malicious server M that claims the server ID of a paired server Y cannot replace the
-// key of Y: a pairing with a server ID that has a
-// pinned key must prove that key.
-
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -19,15 +15,10 @@ use ryn_protocol::wire::{
 use ryn_server::{LibraryLock, Server};
 use ryn_store::StepClock;
 
-/// The server ID of the paired server Y, as its greeting gives it.
 const Y_SERVER_ID: &str = "server-y-device-id";
 
-/// One connection to the malicious server M. M greets with the server ID of Y and the
-/// status Unknown. If the Mac pairs with a code, M accepts any proof. True if M let the
-/// Mac pair.
 fn serve_one(stream: TcpStream) -> std::io::Result<bool> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    // M proves its own key for the server ID of Y.
     let (mut read, mut write) = crate::fake::tls(stream, Y_SERVER_ID)?;
     let (_hello, _) = read_frame::<Hello>(&mut read)?;
     let greeting = Greeting {
@@ -44,7 +35,6 @@ fn serve_one(stream: TcpStream) -> std::io::Result<bool> {
     write_frame(&mut write, &greeting, &[])?;
     let (opening, _) = match read_frame::<Opening>(&mut read) {
         Ok(frame) => frame,
-        // A status check or an open without a key: the Mac closes after the greeting.
         Err(_) => return Ok(false),
     };
     if matches!(opening, Opening::PairWithCode { .. }) {
@@ -70,7 +60,6 @@ fn sec_pairing_with_a_server_that_claims_another_id_keeps_the_key_of_that_server
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let m_address = listener.local_addr().unwrap().to_string();
     std::thread::spawn(move || {
-        // At most a few connections: a status check, an open, and the pairing.
         for _ in 0..10 {
             let Ok((stream, _)) = listener.accept() else {
                 return;
@@ -81,9 +70,7 @@ fn sec_pairing_with_a_server_that_claims_another_id_keeps_the_key_of_that_server
         }
     });
 
-    // This Mac already paired with Y: its key for Y is in the Keychain.
     let secrets = Arc::new(MemorySecrets::default());
-    // The item holds the key of this Mac for Y and the pinned key of Y.
     let y_key = serde_json::json!({
         "mac": serde_json::from_str::<serde_json::Value>(&HybridKey::generate().secret()).unwrap(),
         "server": { "key": HybridKey::generate().public(), "name": "Mac Y" },

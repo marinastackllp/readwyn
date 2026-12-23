@@ -1,15 +1,9 @@
-//! The write-back of a Kobo database through another Mac when a `-journal` file of a stopped
-//! write is beside the database of the Kobo: SQLite would put the old pages of that file over
-//! the new database at the next open.
-
 use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 
 const JOURNAL: &str = ".kobo/KoboReader.sqlite-journal";
 
-/// A Kobo with one committed highlight, whose database a stopped write left without it, and
-/// the copy of its database file.
 fn kobo_with_a_stopped_write(base: &Path) -> DeviceCopy {
     let mut copy = kobo_copy(base);
     let mut book = KoboBook::new("Books/A - B.kepub.epub", "B", "A");
@@ -24,8 +18,6 @@ fn kobo_with_a_stopped_write(base: &Path) -> DeviceCopy {
     copy
 }
 
-/// The `-journal` file can come after the copy, so the server does not name it: the
-/// write-back looks at the files of the Kobo.
 #[test]
 fn no_old_journal_stays_beside_the_new_database() {
     let base = tempfile::tempdir().unwrap();
@@ -36,8 +28,6 @@ fn no_old_journal_stays_beside_the_new_database() {
     assert!(!copy.mount.join(JOURNAL).exists());
 }
 
-/// The backup of the write-back holds the `-journal` file, and its restore gives the
-/// committed highlight.
 #[test]
 fn a_restore_of_the_backup_gives_the_committed_state() {
     let base = tempfile::tempdir().unwrap();

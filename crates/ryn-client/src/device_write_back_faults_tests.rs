@@ -1,7 +1,3 @@
-//! A write-back to an e-reader under a fault of the computer: it never makes a folder that
-//! is gone again, it leaves no temporary file, and it names the fault that a probe of the
-//! e-reader finds.
-
 use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
 use super::*;
 
@@ -9,7 +5,6 @@ use super::*;
 fn a_write_back_without_its_app_folder_fails_before_it_writes_to_the_device() {
     let base = tempfile::tempdir().unwrap();
     let mut copy = kobo_copy(base.path());
-    // The app folder is gone: a disk that left, or a folder that the user moved.
     let app = base.path().join("app");
     copy.backups = app.join("kobo-backups");
     let database = copy.mount.join(DATABASE);
@@ -51,8 +46,6 @@ fn a_write_back_removes_what_a_stopped_write_back_left_beside_its_file() {
     let mut copy = kobo_copy(base.path());
     let books = copy.mount.join("Books");
     fs::create_dir_all(&books).unwrap();
-    // The temporary file of a write-back whose process no longer runs: a process ID above
-    // the limit of Linux and macOS.
     let left = books.join(".New.epub.99999999-1a.tmp");
     fs::write(&left, b"part").unwrap();
     let (wired, _asked) = wired_naming(vec!["Books/New.epub".to_owned()]);
@@ -67,8 +60,6 @@ fn a_write_back_removes_what_a_stopped_write_back_left_beside_its_file() {
     assert_eq!(names, vec!["New.epub".to_owned()]);
 }
 
-/// The system gives the same error for a read that failed on an e-reader that is still
-/// there and on an e-reader that left. A probe of the e-reader tells them apart.
 #[cfg(unix)]
 #[test]
 fn a_read_error_of_an_e_reader_that_is_still_there_is_a_disk_error() {
@@ -83,7 +74,6 @@ fn a_read_error_of_an_e_reader_that_is_still_there_is_a_disk_error() {
 
     assert_eq!(there.message, Fault::DiskError.message());
     assert_eq!(left.message, Fault::DeviceGone.message());
-    // The probe leaves no file on the e-reader.
     assert_eq!(fs::read_dir(&mount).unwrap().count(), 0);
 }
 

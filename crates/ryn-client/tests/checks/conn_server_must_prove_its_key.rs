@@ -1,7 +1,3 @@
-// A machine that answers at the stored address and only says `Paired` and `Welcome` does
-// not get an open link: the server proves its key
-// in `ServerProof`, and the client compares it with the pinned key before Hello.
-
 use std::net::TcpListener;
 use std::sync::mpsc;
 use std::thread;
@@ -17,9 +13,6 @@ use ryn_protocol::wire::{
 
 const S38_REAL_SERVER_ID: &str = "s38-real-server-id";
 
-/// One connection of the impostor: it greets with the real server ID and the status
-/// `Paired`, takes whatever opening the client sends, and lets the client in as an
-/// Admin. It holds no key of the real server: it runs TLS and proves its own key.
 fn s38_impostor(listener: TcpListener) -> std::io::Result<Option<Opening>> {
     let (stream, _) = listener.accept()?;
     stream.set_read_timeout(Some(Duration::from_secs(8)))?;
@@ -40,7 +33,6 @@ fn s38_impostor(listener: TcpListener) -> std::io::Result<Option<Opening>> {
     write_frame(&mut write, &greeting, &[])?;
     let opening = match read_frame::<Opening>(&mut read) {
         Ok((opening, _)) => opening,
-        // The client closed the connection after the greeting: it refused the peer.
         Err(_) => return Ok(None),
     };
     let _ = write_frame(
@@ -50,7 +42,6 @@ fn s38_impostor(listener: TcpListener) -> std::io::Result<Option<Opening>> {
         },
         &[],
     );
-    // Keep the connection open for a moment, as a real impostor would.
     thread::sleep(Duration::from_millis(200));
     Ok(Some(opening))
 }

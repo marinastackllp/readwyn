@@ -1,16 +1,9 @@
-//! The upload of a folder (`upload_folder`) sends its small files on several connections
-//! at once, and each file once with its bytes. The copy of a Kindle with 100,000 books
-//! holds 100,000 placeholders, and one call after another for each of them took most of the
-//! 30 s of the step.
-
 use super::*;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// What the fake server received: the bytes of each file by its name, the connections,
-/// and the most calls that ran at one time.
 #[derive(Default)]
 struct Received {
     files: Mutex<BTreeMap<String, Vec<u8>>>,
@@ -19,8 +12,6 @@ struct Received {
     most: AtomicUsize,
 }
 
-/// Serves one connection as the server of another Mac: the handshake, then each
-/// `PutFile`, whose name and body go to `received`.
 fn serve(stream: std::net::TcpStream, received: Arc<Received>) -> std::io::Result<()> {
     use ryn_protocol::wire::{Admission, Hello, Opening, Reply, read_frame, write_frame};
     stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
@@ -46,7 +37,6 @@ fn serve(stream: std::net::TcpStream, received: Arc<Received>) -> std::io::Resul
         };
         let now = received.running.fetch_add(1, Ordering::SeqCst) + 1;
         received.most.fetch_max(now, Ordering::SeqCst);
-        // A call that takes a moment, as a write of the server does.
         thread::sleep(std::time::Duration::from_millis(2));
         let stored = format!("/server/uploads/{}/{name}", dir.unwrap_or_default());
         received.files.lock().insert(name, body);
@@ -91,7 +81,6 @@ fn sec_the_small_files_of_a_folder_go_on_several_connections() {
         fs::write(root.join(&name), b"").unwrap();
         expected.insert(name, Vec::new());
     }
-    // A large file goes too, whole.
     let large: Vec<u8> = (0..(3 << 20)).map(|i| (i % 251) as u8).collect();
     fs::write(root.join("documents/My Clippings.txt"), &large).unwrap();
     expected.insert("documents/My Clippings.txt".to_owned(), large);
@@ -106,8 +95,6 @@ fn sec_the_small_files_of_a_folder_go_on_several_connections() {
         "the files went one call after another"
     );
     assert!(received.connections.load(Ordering::SeqCst) <= PARALLEL + 1);
-    // The answer is the upload folder: the folder of each stored file, without its
-    // relative path.
     assert!(stored.starts_with("/server/uploads"));
     assert_eq!(stored.components().count(), 4);
 }

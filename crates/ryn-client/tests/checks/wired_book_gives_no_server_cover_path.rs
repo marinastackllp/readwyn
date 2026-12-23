@@ -10,8 +10,6 @@ use ryn_client::Wired;
 use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// The answer of the malicious server to `Book`: no thumbnail, and a cover at a path of
-/// this Mac that never ends.
 fn evil_detail() -> serde_json::Value {
     serde_json::json!({
         "row": {
@@ -48,9 +46,6 @@ fn evil_detail() -> serde_json::Value {
     })
 }
 
-/// Serves one connection as a malicious server: the handshake, then the answer to `Book`.
-/// A `GetFile` gets a few bytes, so that a client that downloads the cover gets a local
-/// copy.
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -123,7 +118,6 @@ fn sec_book_of_another_server_gives_no_server_cover_path() {
         .expect("book finished within 10 s");
     let detail = result.expect("the server answered Book");
 
-    // The path that the book screen draws: the thumbnail, else the cover.
     let drawn: Option<PathBuf> = detail
         .row
         .thumb_path

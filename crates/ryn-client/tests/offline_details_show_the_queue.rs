@@ -1,9 +1,3 @@
-//! A note that the user changes in the book screen while the other Mac is away shows at
-//! once: the details that this Mac keeps for the book show the changes of the queue.
-//!
-//! Two Macs in one process, as in `tests/two_macs.rs`: Mac A holds the library, and Mac B
-//! pairs with it over TCP on 127.0.0.1.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -118,8 +112,6 @@ fn the_kept_details_show_a_queued_note() {
         .id;
     b.pair_with(&a, Level::Reading);
 
-    // On the MacBook, while the iMac can be reached: a highlight with a note, and the
-    // book screen shows it.
     let made = (0..64)
         .find_map(|chapter| {
             b.client
@@ -140,8 +132,6 @@ fn the_kept_details_show_a_queued_note() {
     let shown = b.client.book(&library, book).unwrap();
     assert!(shown.annotations.iter().any(|h| h.id == made.id));
 
-    // The iMac goes away. In the Highlights tab of the book screen, the user rewrites the
-    // note and saves: the change waits in the queue.
     a.server.release();
     b.client
         .update_highlight(
@@ -153,8 +143,6 @@ fn the_kept_details_show_a_queued_note() {
         .expect("the change waits in the queue");
     assert_eq!(b.client.pending_changes().unwrap().highlights, 1);
 
-    // The book screen reloads the highlights after the save (`reload_annotations`
-    // calls `Backend::book`).
     let reloaded = b.client.book(&library, book).unwrap();
     let note = reloaded
         .annotations

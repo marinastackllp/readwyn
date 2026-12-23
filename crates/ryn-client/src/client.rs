@@ -1,33 +1,3 @@
-//! The app's backend: the libraries of one server, and the settings of this Mac.
-//!
-//! [`Client`] implements [`Backend`] for the UI. It sends each library call to the server
-//! that the app shows: the server of this Mac (in the app, or the background server
-//! through its Unix socket), or the server of another Mac: the libraries, the books and
-//! their files, the reading data, the highlights and notes, the bookmarks, My Words, the
-//! reading services, and the language and voice of each book.
-//!
-//! These calls go to the local `Core` of this Mac, so they belong to each Mac:
-//!
-//! - The theme, the reader settings, and the fonts that the reader added.
-//! - A book file from the desktop outside the libraries.
-//! - Dictionary lookup (with `words_saved` from the server for the saved state), and the
-//!   dictionaries with their order and their downloads: each Mac downloads Open English
-//!   WordNet for itself.
-//! - Speech (with the speech tag of the book from the server) and the list of voices:
-//!   speech plays on the Mac where the user reads, with its voices, and a Mac without the
-//!   voice of the book uses its closest voice.
-//! - The detection of devices, the device options (the defaults and the options of each
-//!   device), the setting "When an e-reader connects", eject, and the folder of the device
-//!   backups.
-//! - The settings of the 3D library (the look speed, the card of the controls, and the
-//!   tier of each library).
-//! - The check for a new version on Linux. The version and the system of the server come
-//!   from its greeting.
-//!
-//! The devices of the libraries (`KnownDevices`) and the files of a book on a device
-//! (`BookDevicePaths`) come from the server without the device. The client marks the
-//! devices that are connected to this Mac, and finds the book files on them.
-
 use ryn_text::text;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,21 +21,14 @@ use crate::device::{BookFiles, DeviceCopy};
 use crate::offline::{Offline, OpenReading, Queued};
 use crate::wired::Wired;
 
-/// Starts and stops the background server: a login item of the app.
 pub trait Agent: Send + Sync {
-    /// Registers the background server with macOS and starts it.
     fn register(&self) -> ApiResult<()>;
-    /// Unregisters the background server. macOS stops it.
     fn unregister(&self) -> ApiResult<()>;
-    /// True if macOS has the background server and starts it, for example at login. The
-    /// app then waits for it, so the two do not race for the libraries.
     fn is_loaded(&self) -> bool {
         false
     }
 }
 
-/// An agent that cannot start a background server, for tests and for a build outside
-/// an app bundle.
 pub struct NoAgent;
 
 impl Agent for NoAgent {
@@ -78,18 +41,11 @@ impl Agent for NoAgent {
     }
 }
 
-/// The server of this Mac, as the app reaches it.
 pub enum Host {
-    /// The app holds the libraries: Readwyn server is off, so the app took the lock and runs
-    /// the server in the app, with the Unix socket only. Library calls go to `Core`
-    /// directly, so the default setup is as fast as without a server.
     InProcess(Arc<Server>),
-    /// The background server holds them (Readwyn server is on); the app talks to it through
-    /// the Unix socket.
     Socket(Arc<Wired>),
 }
 
-/// A check of the proof of a server, boxed: a pairing checks one of two ways.
 type ProofCheck<'a> =
     Box<dyn Fn(&ryn_protocol::wire::ServerProof, bool) -> Result<(), Failure> + 'a>;
 
@@ -99,8 +55,6 @@ struct Remote {
     server_name: String,
 }
 
-/// The copy of the device that a sync preview through another Mac read, until a sync
-/// applies.
 struct PreviewCopy {
     preview: u64,
     direction: SyncDirection,
@@ -108,31 +62,24 @@ struct PreviewCopy {
     copy: DeviceCopy,
 }
 
-/// A pairing in progress with another Mac.
 #[derive(Clone)]
 struct Pending {
     address: String,
     endpoint: Endpoint,
-    /// The key of a request that waits for Allow.
     key: Option<HybridKey>,
     asked: Option<Asked>,
 }
 
-/// `connection.json`: the server that the app shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct ConnectionFile {
     target: Target,
     server_id: Option<String>,
     server_name: Option<String>,
     level: Option<Level>,
-    /// The address of the Mac that this Mac asked to pair, while the request waits. The
-    /// key of the request is in the Keychain (`pending-key:<address>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waiting: Option<String>,
 }
 
-/// The bit of the ID of a job of the local `Core` among the jobs of another server
-/// (`Client::jobs`). A core counts its jobs from 1.
 const LOCAL_JOB: u64 = 1 << 62;
 
 pub struct Client {
@@ -141,46 +88,21 @@ pub struct Client {
     secrets: Arc<dyn SecretStore>,
     agent: Arc<dyn Agent>,
     host: RwLock<Host>,
-    /// Held while the libraries move: while the app gives them to the background server,
-    /// and while it takes them back, so that only one thread does it. Another thread that
-    /// needs the libraries back waits, then finds `Host::InProcess` and continues. Without
-    /// the mutex, the switch waits 20 s for a lock that its own process holds. A call of the
-    /// window for the server itself also holds it (`Client::server_call`). The window keeps
-    /// its calls during a switch: a call that meets the network error of the release goes to
-    /// the host that the switch gives (`Client::recovered_host`). A call of a device or of
-    /// the speech that reads the core of the app directly fails with that error during the
-    /// switch, and the user tries again.
+    /// Held while the libraries move. Without it, a second thread waits 20 s for a lock that its
+    /// own process holds.
     taking_back: Mutex<()>,
     remote: RwLock<Option<Remote>>,
     pending: Mutex<Option<Pending>>,
     state: Mutex<Connection>,
     offline: Arc<Offline>,
-    /// The copy of the device of the last sync preview of each direction of one device,
-    /// until a sync applies: the review shows the other direction again without a new
-    /// read of the device (`crates/ryn-device-sync/src/device_sync.rs`).
     device_copies: Mutex<Vec<PreviewCopy>>,
-    /// The device of the last sync preview: the apply writes to it.
     preview_mount: Mutex<Option<PathBuf>>,
-    /// The error of the read of `connection.json` (or of the key that it names) at the
-    /// start, while the file does not read: for example, another program holds it. Each
-    /// call that needs the libraries that the app shows reads the file again first
-    /// ([`Client::restored`]).
     unrestored: Mutex<Option<ApiError>>,
-    /// The largest name, in bytes of UTF-8, that a device copy holds
-    /// (`ryn_device::files::MAX_NAME_BYTES`; [`Client::set_copy_name_limit`]).
     copy_name_limit: std::sync::atomic::AtomicUsize,
-    /// The books whose queued changes the other Mac refused for good, until
-    /// [`ServerCalls::take_refused_books`] takes them: one entry for each book, in the
-    /// order of its first refused change.
     refused: Mutex<Vec<RefusedBook>>,
-    /// How the client finds the process that holds the libraries after the holder went
-    /// away ([`Client::set_host_finder`]). `None` for the app: it connects again, or holds
-    /// the libraries itself.
     host_finder: Mutex<Option<HostFinder>>,
 }
 
-/// Finds the process that holds the libraries, through its socket: `readwyn-cli` connects
-/// to the app, or starts the command host.
 pub type HostFinder = Box<dyn Fn() -> ApiResult<Arc<Wired>> + Send + Sync>;
 
 fn secret_name(server_id: &str) -> String {
@@ -188,24 +110,12 @@ fn secret_name(server_id: &str) -> String {
     format!("server-key:{server_id}")
 }
 
-/// The Keychain item `server-key:<server_id>`: the key of this Mac for the server (`mac`:
-/// its type and the seed of each part, in the form of `server-identity`) and the pinned key
-/// of the server (`server`: `key`, the type and both public parts, and `name`, the name of
-/// the server), in one item. The pin lives and goes with the key of this Mac: a Mac without
-/// its key pairs again, and the new pairing writes a new item. The client deletes the
-/// item only when the user forgets that server: "Forget <name>…" on a connection that the
-/// pin of that server refused. Disconnect keeps the item.
 #[derive(Serialize, Deserialize)]
 struct KeyItem {
     mac: serde_json::Value,
     server: Pinned,
 }
 
-/// The Keychain item `pending-key:<address>`: the key of a request to pair that waits
-/// (`mac`), and, once the server took the request, the ID of the server (`server_id`), the
-/// key and the name of the server as in [`KeyItem`] (`server`), and the pairing number
-/// (`number`). After Allow, the client moves the key and the pin to `server-key:<server_id>`
-/// and deletes this item.
 #[derive(Serialize, Deserialize)]
 struct PendingItem {
     mac: serde_json::Value,
@@ -251,8 +161,6 @@ impl PendingItem {
     }
 }
 
-/// The key of this Mac for the server that took the request to pair `asked` with the key
-/// `mac`, once its owner allowed it.
 fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<PairedKey> {
     let asked = asked?;
     Some(PairedKey {
@@ -262,10 +170,7 @@ fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<Paire
     })
 }
 
-/// The name of the folder of a server in `<cache_root>/Remote`: one path component, with
-/// the same filter as the folders of `Offline/` (ASCII letters, digits, and '-'; every
-/// other character becomes '_'). A server ID is the device ID of the server's Mac (32 hex
-/// digits), so the folder of a real server keeps its name.
+/// The ID comes from the other Mac: an absolute ID or an ID with `..` must not leave `Remote`.
 fn cache_folder(server_id: &str) -> String {
     let name: String = server_id
         .chars()
@@ -289,10 +194,6 @@ fn pending_secret_name(address: &str) -> String {
     format!("pending-key:{address}")
 }
 
-/// The message of the state "Unreachable" of the other Mac `name` after a network error
-/// with the message `error`: the message of a fault of the network if the error has one (a
-/// portal of a hotel network, a network without a name service, a connection that was
-/// lost), else "Can't reach <name>."
 fn unreachable_message(error: &str, name: &str) -> String {
     let faults = [
         ryn_api::fault::Fault::NetworkLost,
@@ -307,15 +208,7 @@ fn unreachable_message(error: &str, name: &str) -> String {
     }
 }
 
-/// The message of the connection after a flush of the queue of changes with `result`, from
-/// the message `message` before it. A fault of this computer that stopped the flush (the
-/// error kind `Io`: the server refuses no change with an error of the flush) is the
-/// message, so the user reads why the changes still wait. A flush that works removes the
-/// message of such a fault. A network error and every other message stay as
-/// [`Client::note`] gives them.
 fn flush_message(message: Option<String>, result: &ApiResult<()>) -> Option<String> {
-    // A change of a newer version of the app stops the flush too: it waits in the queue
-    // (`Offline::flush`), and its message shows until a flush works.
     let newer = text!("client-queue-newer");
     match result {
         Err(error) if error.kind == ErrorKind::Io || error.message == newer => {
@@ -332,16 +225,12 @@ fn flush_message(message: Option<String>, result: &ApiResult<()>) -> Option<Stri
     }
 }
 
-/// `connection.json` as it reads: a byte order mark of UTF-8 in front of it is not part of
-/// it, as in the other files of the app (`ryn_parse::bytes::without_utf8_bom`).
 fn parse_connection(bytes: &[u8]) -> serde_json::Result<ConnectionFile> {
     serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(bytes))
 }
 
-/// The error of a write of `connection.json` at `path` that failed with `error`. On
-/// Windows, a rename over a file that another program holds without sharing gives "access
-/// denied". An open of the file then gives the sharing violation: the error is
-/// `fault-file-in-use`, not `fault-no-access`, so the user knows what to do.
+/// On Windows, a rename over a file that another program holds gives "access denied". Only an open
+/// gives the sharing violation.
 fn save_error(path: &Path, error: &std::io::Error) -> ApiError {
     use ryn_api::fault::Fault;
     if Fault::of_io(path, error) == Some(Fault::NoAccess)
@@ -353,16 +242,12 @@ fn save_error(path: &Path, error: &std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, error)
 }
 
-/// True if a row of the list shows another reading than the row of the kept copy: the
-/// progress, the last reading, or the status.
 fn row_reading_changed(kept: &BookRow, row: &BookRow) -> bool {
     kept.percent_read != row.percent_read
         || kept.last_read != row.last_read
         || kept.status != row.status
 }
 
-/// True if the details show another reading than the details of the kept copy: also the
-/// time read, which changes with a reading that stays in one percent.
 fn reading_changed(kept: &BookDetail, detail: &BookDetail) -> bool {
     row_reading_changed(&kept.row, &detail.row)
         || kept.time_spent_seconds != detail.time_spent_seconds
@@ -378,8 +263,6 @@ impl Client {
     ) -> Client {
         // Not UI text: the name of a folder.
         let offline = Arc::new(Offline::new(local.paths().app_support.join("Offline")));
-        // The temporary files that a stopped process left in the offline files and in the
-        // file caches of every server go, also of a server that the app does not show.
         offline.sweep_all();
         // Not UI text: the name of a folder.
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
@@ -407,18 +290,11 @@ impl Client {
         client
     }
 
-    /// Gives the device copies a lower limit of a name than the file system of this
-    /// computer has, for tests: a test folder cannot hold a name over
-    /// `ryn_device::files::MAX_NAME_BYTES`, so a name over the lower limit stands for a
-    /// long name of a FAT volume (`DeviceCopy::make_limited`).
     pub fn set_copy_name_limit(&self, bytes: usize) {
         self.copy_name_limit
             .store(bytes, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// Sets how the client finds the process that holds the libraries after the holder
-    /// went away. With a finder, the client never takes the libraries itself: a command of
-    /// `readwyn-cli` is always a client of the app or of the command host.
     pub fn set_host_finder(&self, finder: HostFinder) {
         *self.host_finder.lock() = Some(finder);
     }
@@ -427,13 +303,7 @@ impl Client {
         self.local.paths().app_support.join("connection.json")
     }
 
-    /// Shows the server of the last session again. The connection opens at the first
-    /// call: the app does not wait for another Mac at its start. A file that is not there
-    /// shows this Mac. A file or a key that does not read (another program holds it, a disk
-    /// error, no permission), and a file that does not parse (a newer version wrote it, or
-    /// it is damaged), are the error of the call, and nothing changes: the caller keeps the
-    /// error ([`Client::restored`]), so the app does not show this Mac as if the user made
-    /// no choice, and the file stays as it is.
+    /// The connection opens at the first call: the app does not wait for another Mac at its start.
     fn restore(&self) -> ApiResult<()> {
         let path = self.connection_file();
         let bytes = match fs::read(&path) {
@@ -455,11 +325,7 @@ impl Client {
             return Ok(());
         };
         let name = file.server_name.clone().unwrap_or_else(|| address.clone());
-        // A store of secrets that does not read is no Mac without a key.
         self.secret_fault(&secret_name(server_id))?;
-        // Without its key (after a reinstall, or a new signature that the Keychain
-        // refused), this Mac cannot prove that it paired: it pairs again, and shows its
-        // own libraries until then.
         let Some(key) = self.key_of(server_id) else {
             *self.pending.lock() = Some(Pending {
                 address: address.clone(),
@@ -522,10 +388,6 @@ impl Client {
         Ok(())
     }
 
-    /// Reads `connection.json` again if its read at the start failed ([`Client::restore`]).
-    /// Each call that needs the libraries that the app shows calls this first. While the
-    /// file does not read, the call fails with the error of the read and changes nothing.
-    /// Once the file reads, the app shows the choice of the file.
     fn restored(&self) -> ApiResult<()> {
         let mut unrestored = self.unrestored.lock();
         if unrestored.is_none() {
@@ -536,10 +398,6 @@ impl Client {
         result
     }
 
-    /// The error of a read of the item `name` of the store of secrets, if the error is a
-    /// fault of a file of this computer ([`ryn_api::fault::FILE_FAULTS`]): for example,
-    /// another program holds `secrets.json`. Every other error of the store reads as no
-    /// item, as before.
     fn secret_fault(&self, name: &str) -> ApiResult<()> {
         match self.secrets.get(name) {
             Err(message) if is_file_fault(&message) => Err(ApiError::new(ErrorKind::Io, message)),
@@ -547,7 +405,6 @@ impl Client {
         }
     }
 
-    /// Writes the state of the connection to `connection.json` ([`Client::write_connection`]).
     fn save_connection(&self) -> ApiResult<()> {
         let state = self.state.lock().clone();
         let file = {
@@ -569,24 +426,14 @@ impl Client {
         self.write_connection(&file)
     }
 
-    /// Writes `file` to `connection.json` in one step (`ryn_api::fs_temp::replace`): a
-    /// fault leaves the file of the last choice, never a part of a file. The app folder is
-    /// not made again: the core made it at its start, and a folder that is gone gives its
-    /// fault. A new choice of the server goes through this before the app changes what it
-    /// shows ([`Client::connected`], [`Client::use_this_mac`]): a choice that the file
-    /// cannot keep changes nothing. A pairing that the file cannot keep keeps its key in the
-    /// Keychain: the next connection to the address needs no code. The key of a request to
-    /// pair goes only after the file kept the connection.
     fn write_connection(&self, file: &ConnectionFile) -> ApiResult<()> {
         self.write_connection_set(file, &[])
     }
 
-    /// [`Client::write_connection`] with the values that the user set (`set`, JSON
-    /// pointers): they go into the file, also when this version read the same value in
-    /// place of a value of a newer version (`ryn_core::kept_json`).
+    /// `set` has the JSON pointers of the values that the user set: they replace also a value of a
+    /// newer version.
     fn write_connection_set(&self, file: &ConnectionFile, set: &[String]) -> ApiResult<()> {
         let path = self.connection_file();
-        // The keys of a newer version stay (`ryn_core::kept_json`).
         let json = ryn_core::kept_json::bytes_over(
             &path,
             file,
@@ -597,10 +444,6 @@ impl Client {
         ryn_api::fs_temp::replace(&path, &json).map_err(|e| save_error(&path, &e))
     }
 
-    /// The file cache of the server `server_id`: always one folder inside
-    /// `<cache_root>/Remote`. The server ID comes from the other Mac (and from
-    /// `connection.json`), so it goes through [`cache_folder`] first: an absolute ID or
-    /// an ID with `..` must not move the cache out of `Remote`.
     fn remote_cache(&self, server_id: &str) -> PathBuf {
         self.local
             .paths()
@@ -611,8 +454,6 @@ impl Client {
             .join("files")
     }
 
-    /// The key of this Mac for the server `server_id`, with the pinned key of that
-    /// server: the Keychain item `server-key:<server_id>`.
     fn key_of(&self, server_id: &str) -> Option<PairedKey> {
         let text = self.secrets.get(&secret_name(server_id)).ok().flatten()?;
         let item: KeyItem = serde_json::from_str(&text).ok()?;
@@ -639,8 +480,6 @@ impl Client {
             .map_err(ApiError::other)
     }
 
-    /// The key of the request to pair that waits at `address`, with its pairing number
-    /// and the key of the server once the server took it: `pending-key:<address>`.
     fn pending_of(&self, address: &str) -> Option<(HybridKey, Option<Asked>)> {
         let text = self
             .secrets
@@ -665,8 +504,6 @@ impl Client {
         backend_of(&self.host.read())
     }
 
-    /// True if the libraries that the app shows are not the libraries of the local `Core`:
-    /// they are on another computer, or the background server holds them.
     fn libraries_are_elsewhere(&self) -> bool {
         self.remote_wired().is_some() || self.in_process().is_none()
     }
@@ -675,7 +512,6 @@ impl Client {
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
-    /// The business logic of the server that the app shows.
     fn libraries_backend(&self) -> Arc<dyn Backend> {
         match self.remote_wired() {
             Some(wired) => wired,
@@ -683,14 +519,10 @@ impl Client {
         }
     }
 
-    /// Runs a call on the server that the app shows, and follows the state of the
-    /// connection: a network error makes the other Mac unreachable, and a removal ends
-    /// the connection. A `connection.json` that did not read is read again first
-    /// ([`Client::restored`]).
     fn lib<T>(&self, f: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
         self.restored()?;
-        // The kind of the host and the backend come from one read: a switch between two
-        // reads would judge the result of a socket as a result of this process.
+        // Read the kind of the host and the backend in one lock: a switch can come between two
+        // reads.
         let (remote, socket, backend) = match self.remote_wired() {
             Some(wired) => (Some(wired.clone()), false, wired as Arc<dyn Backend>),
             None => {
@@ -705,26 +537,15 @@ impl Client {
             && let Some(holder) = self.recovered_host()
             && runs_again(&result, socket)
         {
-            // The libraries moved: the call goes to the process that holds them now.
             return f(holder.as_ref());
         }
         result
     }
 
-    /// Runs a call of an e-reader of this Mac on the server of this Mac. If another process
-    /// holds the libraries and the connection to it is lost, that process stopped (it
-    /// quit, or the background server stopped): the app holds the libraries again
-    /// ([`Client::recover_host`]) and runs the call once more, if the call did not reach
-    /// that process ([`runs_again`]). The stopped process kept the preview of a sync: an
-    /// apply after it gives `core-sync-out-of-date`, so no change of the stopped process is
-    /// applied twice.
     fn on_host<T>(&self, f: impl Fn(&Host) -> ApiResult<T>) -> ApiResult<T> {
         self.on_host_with(false, f)
     }
 
-    /// [`Client::on_host`] for a call of the server of this Mac itself; `no_switch` holds
-    /// off a switch "Readwyn server" while each run of `f` lasts ([`Client::server_call`]).
-    /// The lock is free while the app takes the libraries back.
     fn on_host_with<T>(&self, no_switch: bool, f: impl Fn(&Host) -> ApiResult<T>) -> ApiResult<T> {
         let run = || {
             let _no_switch = no_switch.then(|| self.taking_back.lock());
@@ -742,25 +563,10 @@ impl Client {
         result
     }
 
-    /// After the background server stopped (for example from its menu bar icon): the
-    /// app connects to it again if it runs, else it holds the libraries itself. True if
-    /// the server of this Mac can be reached again. A call of the window that failed with a
-    /// network error comes here; it runs again on the libraries that the client took back
-    /// only if it did not reach the background server (`runs_again`). A call whose answer
-    /// was lost fails with `fault-network-lost`: the server may have done it.
     pub fn recover_host(&self) -> bool {
         self.recovered_host().is_some()
     }
 
-    /// The process that holds the libraries of this Mac after a call met a network
-    /// error, if the libraries moved:
-    /// - While the switch "Readwyn server" gives them to the background server, the core
-    ///   of the app refuses each call (`Core::release_libraries`): the call goes to the
-    ///   background server as soon as its socket opens, or to the host that the switch
-    ///   leaves when it ends. It never writes a library from the app. If no switch runs and
-    ///   the app still does not hold the libraries, the call fails with the error.
-    /// - After the background server stopped, the app connects to it again if it runs,
-    ///   else it holds the libraries itself.
     fn recovered_host(&self) -> Option<Arc<dyn Backend>> {
         let socket = ryn_server::socket_path(&self.local.paths().app_support);
         let released = match &*self.host.read() {
@@ -773,7 +579,6 @@ impl Client {
         }
         let _taking_back = self.taking_back.lock();
         if !matches!(&*self.host.read(), Host::Socket(_)) {
-            // The switch "Readwyn server" took the libraries back meanwhile.
             return Some(self.host_backend());
         }
         if let Some(find) = self.host_finder.lock().as_ref() {
@@ -784,7 +589,6 @@ impl Client {
         if let Ok(link) = Link::open(&Endpoint::Socket(socket.clone()), &self.identity, None) {
             let pool = Pool::with_link(Endpoint::Socket(socket), self.identity.clone(), None, link);
             let wired = Arc::new(Wired::local(pool));
-            // A command host of `readwyn-cli` gives the app the libraries.
             if !crate::start::stop_command_host_of(&wired) {
                 *self.host.write() = Host::Socket(wired.clone());
                 return Some(wired as Arc<dyn Backend>);
@@ -794,10 +598,6 @@ impl Client {
         Some(self.host_backend())
     }
 
-    /// The process that holds the libraries while the server in the app gave them up: the
-    /// background server, through its socket, once it listens; or the host that the
-    /// switch leaves when it ends. `None` if no switch runs and the server in the app
-    /// still does not hold them.
     fn through_the_switch(&self, socket: &Path) -> Option<Arc<dyn Backend>> {
         loop {
             if let Some(_ended) = self.taking_back.try_lock() {
@@ -816,25 +616,14 @@ impl Client {
         }
     }
 
-    /// Runs a call of the server of this Mac itself on the process that holds the libraries:
-    /// Settings › Other devices and Settings › Reader apps, that is the calls with the path
-    /// `host`, and `connected_macs`, `answer_request`, `answer_access_request`, and
-    /// `reader_apps`. A switch "Readwyn server" that runs ends first, and none starts until
-    /// the call ends: the server that gives up the libraries changes nothing
-    /// ([`Server::release`]), and the process that takes them read the files of the server
-    /// (`server.json`, `macs.json`, `reader-apps.json`) once when it took them
-    /// ([`Server::with_lock`]).
-    /// If that process stopped, the app takes the libraries back and the call runs once
-    /// more, as [`Client::on_host`] gives.
+    /// No switch may run during the call: the server that gives up the libraries changes nothing,
+    /// and the next one reads its files only once.
     fn server_call<T>(&self, call: impl Fn(&Host) -> ApiResult<T>) -> ApiResult<T> {
         self.on_host_with(true, call)
     }
 
-    /// Changes the connection state after an answer of the server behind `wired`, if the app
-    /// still shows that server. The user can choose another one while a call waits for its
-    /// answer: the answer then says nothing about the libraries that the app shows, and the
-    /// state stays (`None`). The lock of the remote holds until the state changed, so a new
-    /// choice comes before the change, or replaces it.
+    /// Holds the lock of `remote` until the state changed, so that the user cannot choose another
+    /// server in between.
     fn change_state_of<T>(
         &self,
         wired: &Arc<Wired>,
@@ -847,7 +636,6 @@ impl Client {
             .map(|_| change(&mut self.state.lock()))
     }
 
-    /// Updates the connection state after a call to the other Mac behind `wired`.
     fn note<T>(&self, wired: &Arc<Wired>, result: &ApiResult<T>) {
         match result {
             Ok(_) => {
@@ -866,7 +654,6 @@ impl Client {
         }
     }
 
-    /// The state after a network error with the message `error` of the server behind `wired`.
     fn unreachable(&self, wired: &Arc<Wired>, error: &str) {
         self.change_state_of(wired, |state| {
             state.state = LinkState::Unreachable;
@@ -874,10 +661,8 @@ impl Client {
         });
     }
 
-    /// After a call that the other Mac refused: a device or a reading service that is
-    /// not connected gives the same error kind as a Mac that the other Mac no longer
-    /// lets in. A new handshake tells them apart. If the other Mac does not let this Mac
-    /// in, the app shows the libraries of this Mac, and this Mac can pair again.
+    /// A device or a reading service that is not connected gives the same error kind as a Mac that
+    /// is no longer let in. A new handshake tells them apart.
     fn check_admission(&self, wired: &Arc<Wired>) {
         match wired.pool().open() {
             Ok(_) => {}
@@ -943,11 +728,8 @@ impl Client {
         asked
     }
 
-    /// Shows the libraries of the other Mac through `link`. The link proved the pinned
-    /// key of `key`; only then does the queue of changes that waited go.
-    /// `connection.json` keeps the choice first. If the file cannot keep it, the call gives
-    /// the message of the fault and changes nothing: the app shows the server that the file
-    /// names, and no change that waits goes.
+    /// Write the file first: if it cannot keep the choice, nothing changes and no queued change
+    /// goes.
     fn connected(
         &self,
         address: &str,
@@ -984,9 +766,8 @@ impl Client {
         Ok(self.connection().unwrap_or(connection))
     }
 
-    /// [`Client::connected`] for a link that `paired`, the key of an allowed request, opened.
-    /// The key of the request goes only after `connection.json` kept the choice: until then,
-    /// the file names the request.
+    /// The key of the request goes last: until `connection.json` keeps the choice, the file names
+    /// the request.
     fn connected_as_asked(
         &self,
         address: &str,
@@ -1000,8 +781,6 @@ impl Client {
         Ok(connection)
     }
 
-    /// Reads the level of this Mac on the other Mac and the state of its access request.
-    /// True if the other Mac answered.
     fn refresh_standing(&self) -> bool {
         let Some(wired) = self.remote_wired() else {
             return false;
@@ -1033,15 +812,11 @@ impl Client {
             }
             before != state.level
         });
-        // The level shows again at the next connection: a file that cannot change now
-        // loses nothing.
         if changed == Some(true) {
             let _ = self.save_connection();
         }
     }
 
-    /// A connection or a pairing that did not open: the app shows the libraries of this
-    /// Mac, and the state says why.
     fn failed(&self, address: &str, endpoint: Endpoint, failure: Failure) -> Connection {
         self.leave_remote();
         match failure {
@@ -1055,7 +830,6 @@ impl Client {
                     Some(message),
                 ))
             }
-            // The state says it; it is not an error (`PairEnter.dc.html`).
             Failure::NeedsPairing {
                 server_name,
                 headless,
@@ -1094,10 +868,8 @@ impl Client {
                     MacStatus::Denied => LinkState::Denied,
                     MacStatus::Removed => LinkState::Removed,
                     MacStatus::Paired | MacStatus::Unknown => LinkState::NeedsPairing,
-                    // A newer server: this Mac cannot use it until both run the same version.
                     MacStatus::Other => LinkState::Unreachable,
                 };
-                // The request waits since an earlier connection: its number shows again.
                 let waits = asked.filter(|_| state == LinkState::Waiting);
                 self.set_state(Connection {
                     pairing_number: waits.map(|a| a.number),
@@ -1109,16 +881,11 @@ impl Client {
         }
     }
 
-    /// Sends the changes that waited while the other Mac could not be reached. True if
-    /// nothing waits now. The books of the changes that the other Mac refused for good
-    /// go to the refused books ([`ServerCalls::take_refused_books`]).
     fn flush_offline(&self) -> bool {
         match self.remote_wired() {
             Some(wired) => {
                 let (refused, result) = match self.offline.flush(wired.as_ref()) {
                     Ok(refused) => (refused, Ok(())),
-                    // A flush that stopped keeps the changes that the other Mac refused
-                    // before the stop.
                     Err(error) => (self.offline.take_refused(), Err(error)),
                 };
                 self.keep_refused(&refused);
@@ -1132,8 +899,6 @@ impl Client {
         }
     }
 
-    /// Adds the book of each change of `changes` to the refused books, once for each
-    /// book, with the title of the details that this Mac keeps of the book.
     fn keep_refused(&self, changes: &[Queued]) {
         for change in changes {
             let (library, book) = change.book();
@@ -1156,15 +921,10 @@ impl Client {
         }
     }
 
-    /// True unless changes wait for the other Mac and still cannot go: a change to the
-    /// reading data goes after the changes that wait, never before them.
     fn queue_sent(&self) -> bool {
         !(self.offline.has_queued() || self.offline.wants_reopen()) || self.flush_offline()
     }
 
-    /// A change to the reading data of the server that the app shows, in its order with
-    /// the changes that wait: `online` runs after the queue went, and `queue` adds the
-    /// change behind the queue if the queue cannot go or `online` meets a network error.
     fn change<T>(
         &self,
         online: impl Fn(&dyn Backend) -> ApiResult<T>,
@@ -1182,16 +942,8 @@ impl Client {
         result
     }
 
-    /// A change that has the form of a queued change, in its order with the changes that
-    /// wait ([`Client::change`]): a page turn, a progress, the status of one book, a change
-    /// or a delete of a highlight, the removal of a bookmark, a saved word, and the close of
-    /// a reading. A new highlight, a new bookmark, and the status of several books go with
-    /// their own calls. To another Mac, it goes as the flush sends a queued
-    /// change: with a mark ([`OfflineCalls::send_queued`]). If its answer is lost, the
-    /// server may have applied it: it waits in the queue with the same mark, so the server
-    /// does not apply it a second time over a change that another Mac made since. A change
-    /// of the highlights or the bookmarks that the server stored also goes into the
-    /// details that this Mac keeps of the book ([`Client::sent`]).
+    /// If the answer is lost, the change waits with the same mark: the server must not apply it
+    /// again over a newer change of another Mac.
     fn change_once(
         &self,
         change: Queued,
@@ -1208,24 +960,6 @@ impl Client {
         )
     }
 
-    /// Brings the copy of a book that this Mac keeps to the reading on the server: the
-    /// copy opens where the reader of the server opens the book now
-    /// ([`ReaderCalls::open_position`]), so a page turn offline goes on from the place
-    /// where the reading stopped on any Mac. A book that the reader of this Mac shows from
-    /// the server keeps the place of its page turns. A page turn of this Mac that waits in
-    /// the queue is newer ([`Offline::remember_server_position`]).
-    ///
-    /// The last position of a copy is the place where the reader of the server opens the
-    /// book now (the place of `open_reader`, without a reading session), or the last page
-    /// turn of this Mac. The copy takes that place at "Available offline", at each open of
-    /// the book on the server, and, while the server can be reached, each time the client
-    /// sees that the book was read since the copy took its details: the book screen gets
-    /// details with another progress, last reading, status, or time read than the details
-    /// of the copy, or the list gets a row of a kept book with another progress, last
-    /// reading, or status. The client then also takes the new details into the copy. So a
-    /// page turn offline goes on from the place where the reading stopped on any Mac, also
-    /// on a Mac that read the book after the keep, and its progress does not replace the
-    /// progress of the server with the progress of an older place.
     fn follow_reading(&self, wired: &Wired, library: &LibraryId, detail: &BookDetail) {
         let book = detail.row.id;
         if detail.is_comic() || self.offline.is_reading(library, book) {
@@ -1237,20 +971,12 @@ impl Client {
         }
     }
 
-    /// The result of a change of the highlights or the bookmarks that the server stored
-    /// (also from the book screen, and the Undo of a delete): the change also goes into the
-    /// details that this Mac keeps of the book (`Offline::keep_sent`), so a kept copy shows
-    /// it while the server cannot be reached.
     fn sent<T>(&self, result: ApiResult<T>, change: impl FnOnce(&T) -> Queued) -> ApiResult<T> {
         let value = result?;
         self.offline.keep_sent(&change(&value));
         Ok(value)
     }
 
-    /// Sends the changes that wait before a call that reads and writes the reading data
-    /// as a whole: a sync with a reading service, the preview and the apply of a device
-    /// sync, "Send to device", "Remove from device", and an import. Fails with the network
-    /// error while they cannot go.
     fn after_queue(&self) -> ApiResult<()> {
         self.restored()?;
         if self.queue_sent() {
@@ -1263,27 +989,12 @@ impl Client {
         }
     }
 
-    /// A change to the reading data that has no place in the queue (rating, review,
-    /// shelves, smart shelves, the Undo of a delete, removing saved words): it goes after
-    /// the queue, or fails with the network error while the queue cannot go.
     fn change_after_queue<T>(&self, online: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
-        // The changes that wait go first. The call keeps its own error: a fault of the
-        // network of a reading service gives its message, not the message of the other Mac.
         self.after_queue()?;
         self.lib(online)
     }
 
-    /// Turns the setting "Readwyn server" on: the app gives the libraries to the
-    /// background server and talks to it through its Unix socket.
-    ///
-    /// The app saves `enabled: true`, releases the lock ([`Server::release`]: the running
-    /// jobs stop first), and registers the agent. The background server takes the lock, and
-    /// the app connects to its socket. If the socket does not open within 20 s, the app
-    /// unregisters the agent, saves `enabled: false`, takes the libraries back, and the
-    /// switch fails with `client-server-did-not-start`.
     fn hand_over_to_agent(&self) -> ApiResult<()> {
-        // A call of the window during the switch waits for its end, or goes to the
-        // background server once its socket opens (`Client::recovered_host`).
         let _switching = self.taking_back.lock();
         let server = match &*self.host.read() {
             Host::InProcess(server) => server.clone(),
@@ -1292,7 +1003,7 @@ impl Client {
         server.save_enabled(true)?;
         server.release();
         self.local.close_all();
-        // On a failure the setting goes back first: the server in the app reads it.
+        // Save the setting first: the server in the app reads it at its start.
         if let Err(error) = self.agent.register() {
             server.save_enabled(false)?;
             self.take_back_in_process()?;
@@ -1317,14 +1028,9 @@ impl Client {
         }
     }
 
-    /// Takes the libraries back into the app: the core first closes every store that it kept
-    /// (`Core::close_all`), then the app takes the lock and runs the server in the app. If
-    /// the lock does not come within 20 s, the call fails with `client-server-did-not-stop`.
     fn take_back_in_process(&self) -> ApiResult<()> {
-        // The background server wrote the libraries meanwhile: a store that the app's core
-        // kept from before would give its next record a number that the log has already,
-        // and the cache would skip the record. Each library opens again from the log as it is
-        // now.
+        // The background server wrote the log meanwhile. A store from before would reuse a record
+        // number, and the cache would skip the record.
         self.local.close_all();
         let app_support = self.local.paths().app_support.clone();
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -1348,22 +1054,12 @@ impl Client {
         Ok(())
     }
 
-    /// Turns the setting "Readwyn server" off: the background server stops, and the app
-    /// holds the libraries again.
-    ///
-    /// The app sends `StopServer` through the socket, unregisters the agent, takes the lock,
-    /// and runs the server in the app again ([`Client::take_back_in_process`]). On
-    /// `StopServer`, the background server saves `enabled: false` before it releases the
-    /// lock, so the server in the app does not open the TCP port. If the app holds the
-    /// libraries already, it also unregisters the agent: a background server that waits for
-    /// the lock then stops.
     fn take_back_from_agent(&self) -> ApiResult<()> {
         let _taking_back = self.taking_back.lock();
         let wired = match &*self.host.read() {
             Host::Socket(wired) => wired.clone(),
             Host::InProcess(server) => {
-                // The background server may wait for the libraries, for example after
-                // login: it stops too.
+                // The background server may still wait for the libraries, for example after login.
                 let _ = self.agent.unregister();
                 return server.save_enabled(false);
             }
@@ -1378,11 +1074,6 @@ impl Client {
         Ok(())
     }
 
-    /// Starts the background server of this Mac again if it runs another build than this
-    /// app, for example the build before an update of the app: it stops, and the agent
-    /// starts the binary of this build. The command host and the headless server
-    /// stay. True if the server started again. If the new server does not start, the app
-    /// holds the libraries, and the error tells why.
     pub fn restart_server_of_another_build(&self) -> ApiResult<bool> {
         let wired = match &*self.host.read() {
             Host::Socket(wired) => wired.clone(),
@@ -1410,11 +1101,6 @@ impl Client {
             .ok_or_else(|| ApiError::invalid(text!("client-connect-first")))
     }
 
-    /// Runs a device call on the server of another Mac: it uploads a copy of the device,
-    /// the server works on the copy, and the changed files come back to the device.
-    /// `books` tells what the copy of a Kobo holds of a book without highlights. `f` gets
-    /// the path of the copy on the server and the copy, which names the files that it
-    /// leaves out (`DeviceCopy::leaves_out_key`).
     fn on_device_copy<T>(
         &self,
         wired: &Wired,
@@ -1422,10 +1108,6 @@ impl Client {
         books: BookFiles,
         f: impl FnOnce(&Path, &DeviceCopy) -> ApiResult<T>,
     ) -> ApiResult<(T, DeviceCopy)> {
-        // The mirror of an MTP device gets the state of the device first: the copy reads the
-        // mirror (`ryn_core::Core::mtp_refresh`). After the write-back to the mirror, the
-        // mirror goes to the device (`Core::mtp_write_back`): the server never sees the MTP
-        // session.
         self.local.mtp_refresh(mount)?;
         let paths = self.local.paths();
         let copy = DeviceCopy::make_limited(
@@ -1440,8 +1122,7 @@ impl Client {
         let server = wired.upload_folder_with_empty(copy.folder(), &copy.folder_empty_files())?;
         let copy = copy.uploaded_to(&server);
         let device = copy.server_path().map(Path::to_owned).unwrap_or(server);
-        // The write-back after `f` needs the app folder: without it, the server must not
-        // change its library.
+        // The write-back needs the app folder: without it, the server must not change its library.
         copy.check_app_folder()?;
         let result = f(&device, &copy).map_err(|error| {
             copy_gone_error(error, mount, || {
@@ -1451,10 +1132,6 @@ impl Client {
         Ok((result, copy))
     }
 
-    /// A device call that the background server of this Mac runs on the device at `mount`.
-    /// For the mirror of an MTP device, this process holds the session: it refreshes the
-    /// mirror before the call if `refresh`, and writes the mirror back to the device after
-    /// it if `writes`. Nothing for a volume.
     fn through_mirror<T>(
         &self,
         mount: &Path,
@@ -1483,8 +1160,6 @@ impl Client {
             .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))
     }
 
-    /// Sends books to `device`, a device of this Mac, after the changes that wait
-    /// ([`Client::after_queue`]).
     fn send_books_to(
         &self,
         library: &LibraryId,
@@ -1494,7 +1169,6 @@ impl Client {
         let _write = ryn_device::facts::begin_write(&device.mount_point);
         let options = self.local.options_of_mount(&device.mount_point)?;
         let Some(wired) = self.remote_wired() else {
-            // The server of this Mac reads the e-reader at its mount: the same mount.
             return self.on_host(|host| match host {
                 Host::InProcess(server) => {
                     let core = server.core();
@@ -1505,11 +1179,8 @@ impl Client {
                 }),
             });
         };
-        // The copy holds the file of each book of the send that is on the device in full:
-        // the send updates the row of a book that the Kobo has added only if it reads the file.
-        // One lookup for the paths of all the books: it reads each folder of the device once
-        // (`Core::device_files_of`). The recorded paths of each book on this device stay apart: a
-        // book with a path that the copy cannot hold is left out of the send.
+        // The send updates the row of a book on a Kobo only if it can read the file, so the copy
+        // holds these files.
         let mut paths = Vec::new();
         let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -1524,16 +1195,15 @@ impl Client {
                 .map(|(_, path, _)| path.clone())
                 .collect();
             recorded.push((book, on_this_device));
-            // Only the paths of this device: a folder fault of another e-reader of this Mac
-            // does not stop a send to this one.
+            // Filter before the lookup: a folder fault of another e-reader must not stop this send.
             paths.extend(
                 of_book
                     .into_iter()
                     .filter(|(key, _, _)| device.key.as_ref() == Some(key)),
             );
         }
-        // A folder of the device that does not read stops the send: a file that the lookup
-        // cannot see is never a book that is not on the device, or the send would write it again.
+        // A folder that does not read must stop the send: else a book on the device looks absent,
+        // and the send writes it again.
         let sent = self
             .local
             .device_files_of_checked(&paths)?
@@ -1546,12 +1216,8 @@ impl Client {
             &device.mount_point,
             BookFiles::Named(sent),
             |server, copy| {
-                // A book whose recorded path the copy cannot hold, or whose file on the
-                // device the copy leaves out, stays as it is: the send on the copy would not
-                // find the file and would write a second file of the book, or it would write
-                // to a path that the write-back does not take (`crate::device`). A path that
-                // the send makes for a book without a recorded path fits a copy
-                // (`ryn_device::files::sanitize_component`).
+                // The send on the copy would not find the file of such a book, and would write a
+                // second one.
                 let (left_out, go) = copy.split_left_out(&recorded);
                 let mut report = if go.is_empty() {
                     SendReport::default()
@@ -1589,7 +1255,7 @@ impl Client {
                 }),
             });
         };
-        // Readwyn → Device reads the book on the device to place a library highlight.
+        // To the device, the sync reads the book on the device to place a highlight.
         let books = match direction {
             SyncDirection::ToDevice => BookFiles::Epubs,
             SyncDirection::FromDevice => BookFiles::Placeholders,
@@ -1597,7 +1263,6 @@ impl Client {
         let (mut preview, copy) = self.on_device_copy(&wired, device, books, |server, _| {
             wired.preview_sync_at(library, server, direction, options)
         })?;
-        // The rows give the device key of each book: no call for each book.
         copy.name_left_out(&mut preview.left_out_rows);
         let mut kept = self.device_copies.lock();
         kept.retain(|c| c.direction != direction && c.mount.as_path() == device);
@@ -1611,12 +1276,8 @@ impl Client {
     }
 }
 
-/// The error `error` of a call of the server of another Mac on the copy of the e-reader at
-/// `mount` that this Mac uploaded. The server gives `fault-device-gone` if its copy is
-/// gone: for example, a sync of a second copy of the app on this Mac replaced it (the server
-/// keeps one copy for each Mac). If the e-reader is still on this Mac
-/// (`ryn_device::files::device_fault`), the error is the one of `copy_gone`, never "The
-/// e-reader was disconnected" (the module doc of `lib.rs`, "Faults of the computer").
+/// The server keeps one device copy for each Mac: a second copy of the app can replace it, and the
+/// server then gives `DeviceGone` for a connected e-reader.
 fn copy_gone_error(
     error: ApiError,
     mount: &Path,
@@ -1636,12 +1297,8 @@ fn copy_gone_error(
     }
 }
 
-/// The error `error` of the apply of a sync on the server of another Mac, for the e-reader
-/// at `mount`. A second copy of the app on this Mac can preview the same sync after this
-/// one: the server then keeps only the newer preview and its copy of the e-reader. The
-/// apply of the older preview gives `core-sync-out-of-date`, and the user opens the sync
-/// again: never "The e-reader was disconnected" for an e-reader that is still there, and
-/// never "This Mac did not preview this sync" ([`copy_gone_error`]).
+/// A second copy of the app can preview the same sync later: the server then keeps only the newer
+/// preview.
 fn applied_copy_error(error: ApiError, mount: Option<&Path>) -> ApiError {
     let out_of_date = || ApiError::invalid(text!("core-sync-out-of-date"));
     let not_previewed = text!("server-sync-not-previewed").to_owned();
@@ -1654,7 +1311,6 @@ fn applied_copy_error(error: ApiError, mount: Option<&Path>) -> ApiError {
     }
 }
 
-/// The way of one plain call through [`Client`]: the path of its entry.
 macro_rules! client_path {
     (lib $client:ident $method:ident ($($arg:expr),*)) => {
         $client.lib(|b| b.$method($($arg),*))
@@ -1668,9 +1324,6 @@ macro_rules! client_path {
             other => other,
         }
     };
-    // A call of the server of this Mac takes the libraries back if the process that held
-    // them stopped (`Client::server_call`): the call can run twice, so each run gets its own
-    // copy of the arguments.
     (host $client:ident $method:ident ($($arg:expr),*)) => {
         $client.server_call(|host| match host {
             Host::InProcess(server) => server.$method($(again(&$arg)),*),
@@ -1679,12 +1332,10 @@ macro_rules! client_path {
     };
 }
 
-/// A copy of an argument of a call that can run twice ([`Client::on_host`]).
 fn again<T: Clone>(value: &T) -> T {
     value.clone()
 }
 
-/// The plain methods of one area (`ryn_api::area_calls!`).
 macro_rules! client_calls {
     ($(
         $(#[$doc:meta])*
@@ -1732,12 +1383,6 @@ impl LibraryCalls for Client {
     }
 
     fn scan_calibre(&self, source: Option<PathBuf>) -> ApiResult<ryn_api::CalibreScan> {
-        // The calibre library is a folder of the Mac where the user works: the local `Core`
-        // scans it. The scan lists the books (`CalibreScan::list`), and `calibre_matches`
-        // sends that list, not the folder, to the server of the library, which compares it
-        // with the books of the library. `start_import` sends the whole folder first
-        // (`Wired::start_import`), then starts the import on the server. The call returns when
-        // the job starts, and the window asks for `jobs` to show the progress.
         self.local.scan_calibre(source)
     }
 
@@ -1759,9 +1404,6 @@ impl LibraryCalls for Client {
         self.host_backend().libraries()
     }
 
-    /// The jobs of the server that the app shows. An import from an e-reader of this computer
-    /// is a job of the local `Core`, also if the libraries are in another process or on
-    /// another computer: its ID then gets [`LOCAL_JOB`].
     fn jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
         let mut jobs = match self.lib(|b| b.jobs()) {
             Err(error) if error.kind == ErrorKind::Network => Vec::new(),
@@ -1800,8 +1442,6 @@ impl BookCalls for Client {
             Ok(rows) => {
                 if let Some(wired) = self.remote_wired() {
                     self.offline.remember_rows(library, query, &rows);
-                    // A kept book that was read on another Mac since its copy took the
-                    // details follows that reading.
                     let kept = self.offline.books(library);
                     for row in rows.iter().filter(|r| kept.binary_search(&r.id).is_ok()) {
                         let changed = self
@@ -1837,7 +1477,6 @@ impl BookCalls for Client {
 
     fn series_page(&self, library: &LibraryId, series: &str) -> ApiResult<ryn_api::SeriesPage> {
         match self.lib(|b| b.series_page(library, series)) {
-            // Without the other Mac, the page comes from the rows that this Mac keeps.
             Err(error) if error.kind == ErrorKind::Network => {
                 let mut rows = self
                     .offline
@@ -1876,8 +1515,6 @@ impl BookCalls for Client {
         self.lib(|b| b.add_books(library, files))
     }
 
-    /// A poll of the toast of "Add books": a network error gives no progress, never an
-    /// error.
     fn add_progress(&self, library: &LibraryId) -> ApiResult<Option<AddProgress>> {
         match self.lib(|b| b.add_progress(library)) {
             Err(error) if error.kind == ErrorKind::Network => Ok(None),
@@ -1917,7 +1554,6 @@ impl ReadingCalls for Client {
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
         self.change_once(
-            // Without a time, as in `record_progress`.
             Queued::Status {
                 library: library.clone(),
                 book,
@@ -1931,8 +1567,6 @@ impl ReadingCalls for Client {
 
     fn record_progress(&self, library: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
         self.change_once(
-            // An online change has no time: the server dates it. The queue gives the
-            // change its time (`Offline::queue_progress`).
             Queued::Progress {
                 library: library.clone(),
                 book,
@@ -1950,7 +1584,6 @@ impl ReadingCalls for Client {
         books: &[BookId],
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
-        // One queued status change for each book, as from the book screen.
         self.change(
             |b| b.set_books_status(library, books, status),
             || self.offline.queue_statuses(library, books, status),
@@ -2031,8 +1664,6 @@ impl SyncCalls for Client {
         device: &Path,
         direction: SyncDirection,
     ) -> ApiResult<SyncPreview> {
-        // The preview compares the device with the library as it is after the changes
-        // that wait.
         self.after_queue()?;
         let options = self.local.options_of_mount(device)?;
         self.preview_with(library, device, direction, &options)
@@ -2060,8 +1691,6 @@ impl SyncCalls for Client {
                 },
             });
         };
-        // The copy of this preview. The copies of the other previews stay if the server
-        // refuses the apply: the server may still apply them.
         let mut copy = {
             let mut kept = self.device_copies.lock();
             let at = kept
@@ -2070,13 +1699,10 @@ impl SyncCalls for Client {
                 .ok_or_else(|| ApiError::invalid(text!("client-preview-out-of-date")))?;
             kept.swap_remove(at).copy
         };
-        // The write-back needs the app folder: without it, the server must not apply the
-        // sync to its library (`DeviceCopy::check_app_folder`).
         copy.check_app_folder()?;
         let mut report = wired
             .apply_device_sync(library, preview, choices)
             .map_err(|error| applied_copy_error(error, mount.as_deref()))?;
-        // An apply changes the device: the copy of the other direction is out of date.
         self.device_copies.lock().clear();
         copy.write_back(&wired)?;
         if let Some(mount) = mount.as_deref() {
@@ -2112,9 +1738,6 @@ impl SyncCalls for Client {
             .into_iter()
             .next()
             .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("client-no-device")))?;
-        // The server lists the books on the copy: a book whose file name the copy cannot hold
-        // is there under a stand-in, and each book file has the size of its file in the copy
-        // (`crate::device`).
         let (mut contents, copy) = self.on_device_copy(
             &wired,
             &device.mount_point,
@@ -2125,8 +1748,6 @@ impl SyncCalls for Client {
         Ok(contents)
     }
 
-    /// The local `Core` reads the e-reader, and the server of the library matches the books:
-    /// no copy of the e-reader goes to it.
     fn device_import_books(
         &self,
         library: &LibraryId,
@@ -2147,8 +1768,6 @@ impl SyncCalls for Client {
         self.local.device_import_looks(device, keys)
     }
 
-    /// The local `Core` copies and checks each file, and "Add books" of the server of the
-    /// library takes the copy (`Wired::add_books` uploads it).
     fn import_device_books(
         &self,
         library: &LibraryId,
@@ -2261,7 +1880,6 @@ impl SyncCalls for Client {
                 }),
             });
         };
-        // The key of the e-reader at `device`: the recorded paths of the book name it.
         let key = self
             .local
             .detect_devices()?
@@ -2270,13 +1888,8 @@ impl SyncCalls for Client {
             .and_then(|found| found.key);
         let ((), mut copy) =
             self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, copy| {
-                // A file whose name the copy cannot hold is not in the copy: the removal
-                // on the copy would not find it (`crate::device`). The left-out files that the
-                // copy noted at a recorded path of the book on this device decide: the check
-                // reads no folder of the device, so a folder that does not read never hides a
-                // left-out file, and the server never drops the record of a file that stays.
-                // A recorded path with no file there is no left-out file: the removal on the
-                // copy removes its record.
+                // The removal on the copy would not find a left-out file, and the server would drop
+                // the record of a file that stays.
                 let paths = wired.book_device_paths(library, book)?;
                 let left_out = key.as_ref().is_some_and(|key| {
                     paths
@@ -2297,7 +1910,6 @@ impl SyncCalls for Client {
         self.local.device_backups_folder()
     }
 
-    /// The backups are on this Mac: the local core lists them and restores them.
     fn device_backups(&self) -> ApiResult<Vec<ryn_api::DeviceBackup>> {
         self.local.device_backups()
     }
@@ -2312,8 +1924,6 @@ impl SyncCalls for Client {
 }
 
 impl Client {
-    /// Opens a book on the server that the app shows, else from its copy, for `open_reader`
-    /// and `open_reader_privately`.
     fn open_reader_as(
         &self,
         library: &LibraryId,
@@ -2322,10 +1932,6 @@ impl Client {
     ) -> ApiResult<ReaderBook> {
         // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
         const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
-        // The page turns of an earlier offline reading go before a new reading session
-        // starts. If they cannot go, the book opens from its copy: the server does not know
-        // its place, its highlights, and its bookmarks yet. Without a copy, it opens on the
-        // server, at the place of the last page turn that waits.
         let sent = self.queue_sent();
         let remote = self.remote_wired().is_some();
         if remote
@@ -2342,8 +1948,6 @@ impl Client {
                 b.open_reader(library, book)
             }
         });
-        // The copy of the book serves only a book of another Mac ([`goes_to_queue`]): on this
-        // Mac the user reads the fault of the call.
         let from_copy = goes_to_queue(remote, &result);
         match result {
             Ok(mut reader) => {
@@ -2356,14 +1960,10 @@ impl Client {
                     private,
                 };
                 self.offline.opened_on_server(library, book, reading);
-                // A copy of the open book, so the reading goes on if the other Mac
-                // cannot be reached.
                 if let Some(wired) = self.remote_wired() {
                     let offline = self.offline.clone();
                     let library = library.clone();
                     let position = reader.position.clone();
-                    // The copy is optional: if its thread does not start, the book is
-                    // open without a copy.
                     let _ = std::thread::Builder::new()
                         .name(OFFLINE_COPY_THREAD.into())
                         .spawn(move || {
@@ -2372,7 +1972,6 @@ impl Client {
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
                                 && let Some(position) = position
                             {
-                                // The copy opens where the reading stopped on the server.
                                 offline.remember_server_position(&library, book, &position);
                             }
                         });
@@ -2384,17 +1983,12 @@ impl Client {
         }
     }
 
-    /// Opens a comic on the server that the app shows, for `open_comic` and
-    /// `open_comic_privately`.
     fn open_comic_as(
         &self,
         library: &LibraryId,
         book: BookId,
         private: bool,
     ) -> ApiResult<ryn_api::ComicBook> {
-        // A comic reads from the server only: the offline copy of a book is an EPUB.
-        // The page turns that wait go before a new reading session starts. If they cannot
-        // go, the comic opens at the last one.
         let sent = self.queue_sent();
         let mut comic = self.lib(|b| {
             if private {
@@ -2468,7 +2062,8 @@ impl ReaderCalls for Client {
         let remote = self.remote_wired().is_some();
         let result = self.lib(|b| b.reader_book(library, book));
         if goes_to_queue(remote, &result) {
-            // No reading goes on without the server: no close of a reading joins the queue.
+            // Not `open_reader`: no reading goes on here, so no close of a reading may join the
+            // queue.
             return self.offline.open_copy(library, book);
         }
         result
@@ -2485,7 +2080,6 @@ impl ReaderCalls for Client {
         }
         match self.lib(|b| b.reader_chapter(library, book, index)) {
             Err(error) if error.kind == ErrorKind::Network => {
-                // The other Mac went away while the book is open: read on from the copy.
                 self.offline.open_reader(library, book).map_err(|_| error)?;
                 self.offline.reader_chapter(library, book, index)
             }
@@ -2509,8 +2103,6 @@ impl ReaderCalls for Client {
         self.lib(|b| b.comic_page(library, book, index))
     }
 
-    // A file from the desktop belongs to this Mac, also while the app shows another Mac.
-    // Only the question which library has the file goes to the Mac in the window.
     fn open_file(
         &self,
         path: &Path,
@@ -2548,7 +2140,6 @@ impl ReaderCalls for Client {
         self.offline.forget_reader_copy(library, book);
         self.offline.reader_closed(library, book);
         if was_offline {
-            // The server ends the reading when the queue goes; it tries to go now.
             let _ = self.offline.queue_close(library, book);
             let _ = self.queue_sent();
             return Ok(());
@@ -2561,7 +2152,6 @@ impl ReaderCalls for Client {
             |b| b.close_reader(library, book),
             || self.offline.queue_close(library, book),
         ) {
-            // The server of this Mac has no queue.
             Err(error) if error.kind == ErrorKind::Network => Ok(()),
             other => other,
         }
@@ -2578,8 +2168,6 @@ impl ReaderCalls for Client {
         }
         let mut queued = false;
         let result = self.change_once(
-            // An online change has no time: the server dates it. The queue gives the
-            // change its time (`Offline::queue_position`).
             Queued::Position {
                 library: library.clone(),
                 book,
@@ -2604,7 +2192,6 @@ impl ReaderCalls for Client {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<ryn_api::TimeLeft> {
-        // A book read from its copy on this Mac has no reading speed here.
         if self.offline.is_open(library, book) {
             return Ok(ryn_api::TimeLeft::default());
         }
@@ -2693,8 +2280,6 @@ impl NotebookCalls for Client {
         )
     }
 
-    /// A delete made while the book reads offline waits in the queue: its Undo is not
-    /// offered then.
     fn restore_highlight(
         &self,
         library: &LibraryId,
@@ -2765,7 +2350,6 @@ impl DictionaryCalls for Client {
         self.look_up_in_source(paragraph, position, Some(source))
     }
 
-    // The dictionaries belong to this Mac (the module doc).
     fn dictionaries(&self) -> ApiResult<Vec<ryn_api::DictionaryInfo>> {
         self.local.dictionaries()
     }
@@ -2867,8 +2451,7 @@ impl DictionaryCalls for Client {
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
         self.restored()?;
         let (language, voice) = self.book_language_and_voice(library, book);
-        // The state of an audiobook of this computer shows also while the other Mac cannot
-        // be reached.
+        // An audiobook of this computer shows also while the other Mac cannot be reached.
         let (language, voice) = (language.ok().flatten(), voice.ok());
         Ok(self
             .local
@@ -2877,8 +2460,8 @@ impl DictionaryCalls for Client {
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.restored()?;
-        // An error of the read stops here: the voice of another language would remove the
-        // audio of a stopped audiobook (`Core::create_audiobook_with`).
+        // An error stops here: the voice of another language would remove the audio of a stopped
+        // audiobook.
         let (language, voice) = self.book_language_and_voice(library, book);
         let (language, voice) = (language?, voice?);
         let fetch = self.book_fetch(library, book);
@@ -2896,10 +2479,6 @@ impl DictionaryCalls for Client {
 }
 
 impl Client {
-    /// The EPUB file of a book that the reader reads, if it is on this computer: the narration of
-    /// the book plays from it. The server of this Mac gives its path. For a book of another
-    /// Mac, only a copy that reads offline is on this computer: the app does not download a book
-    /// to listen.
     fn narration_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
         if self.remote_wired().is_some() {
             return self.offline.book_file(library, book);
@@ -2908,9 +2487,6 @@ impl Client {
         detail.reading_epub().map(|file| file.path.clone())
     }
 
-    /// The chapters of a book of the libraries that the app shows, for listening on this
-    /// computer: from the server of the library, or from the copy of a book that reads
-    /// offline. `None` after the last chapter.
     fn book_fetch(&self, library: &LibraryId, book: BookId) -> ryn_core::listening::Fetch {
         let backend = self.libraries_backend();
         let offline = self.offline.clone();
@@ -2929,8 +2505,6 @@ impl Client {
         })
     }
 
-    /// The first language (`None` for a book without a language) and the voice of a book of
-    /// the libraries that the app shows.
     fn book_language_and_voice(
         &self,
         library: &LibraryId,
@@ -2963,15 +2537,12 @@ impl ServerCalls for Client {
     }
 
     fn set_server_enabled(&self, on: bool) -> ApiResult<()> {
-        // A client with a host finder is a command of `readwyn-cli`: it never holds the
-        // libraries itself, so it never takes them back from the background server.
         if self.host_finder.lock().is_some() {
             return Err(ApiError::invalid(text!("client-server-switch-in-the-app")));
         }
         if !on {
             return self.take_back_from_agent();
         }
-        // Readwyn server is off while the app shows the libraries of another Mac.
         self.restored()?;
         if self.remote_wired().is_some() {
             return Err(ApiError::invalid(text!(
@@ -2981,9 +2552,6 @@ impl ServerCalls for Client {
         self.hand_over_to_agent()
     }
 
-    /// The process that holds the server of this Mac resets its settings and its key, also
-    /// while the app shows another device: the reset never goes to another device. The app
-    /// resets `access.json` itself: the background server shares its container.
     fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
         match file {
             ryn_api::DamagedFile::FolderAccess => self.local.reset_damaged_file(file),
@@ -3028,9 +2596,6 @@ impl ServerCalls for Client {
         let endpoint = Endpoint::tcp(&address)?;
         let waiting = self.pending_of(&address);
         *self.pending.lock() = None;
-        // The server proves its key before this Mac sends a frame. A server ID with a
-        // pinned key must show that key: the pin of a pairing, or the key of the server
-        // that took the request that waits at this address.
         let pins = |id: &str| {
             self.pinned_of(id).or_else(|| {
                 waiting
@@ -3047,14 +2612,12 @@ impl ServerCalls for Client {
             Ok(greeting) => greeting,
             Err(failure) => return Ok(self.failed(&address, endpoint, failure)),
         };
-        // A store of secrets that does not read (another program holds it) is no Mac
-        // without a key: the step stops with the message of the fault.
+        // `key_of` gives no key also if the store does not read. That must stop here, not start a
+        // new pairing.
         self.secrets
             .get(&secret_name(&greeting.server_id))
             .map_err(ApiError::other)?;
         let key = self.key_of(&greeting.server_id);
-        // The owner can have allowed the request while no check of this Mac ran: the key of
-        // the request is then the key for the server.
         let allowed = waiting
             .clone()
             .filter(|_| greeting.status == MacStatus::Paired)
@@ -3074,7 +2637,6 @@ impl ServerCalls for Client {
             Ok(link) => return self.connected(&address, endpoint, link, key),
             Err(failure) => failure,
         };
-        // No key yet, or the key of a pairing that the owner removed before the request.
         if !matches!(failure, Failure::Unreachable(_))
             && let Some(paired) = allowed
             && let Ok(link) = Link::open(&endpoint, &self.identity, Some(&paired))
@@ -3088,7 +2650,6 @@ impl ServerCalls for Client {
         self.restored()?;
         let pending = self.pending()?;
         let key = HybridKey::generate();
-        // A server ID that has a pinned key pairs again only if it proves that key.
         let pins = |id: &str| self.pinned_of(id);
         match Link::pair_with_code(&pending.endpoint, &self.identity, &key, code, &pins) {
             Ok((link, pinned)) => {
@@ -3108,8 +2669,8 @@ impl ServerCalls for Client {
         self.restored()?;
         let pending = self.pending()?;
         let key = HybridKey::generate();
-        // The key goes to the Keychain before the request: if the app quits on the way,
-        // the request that the server keeps still has its key here.
+        // Store the key before the request: if the app quits on the way, the server keeps the
+        // request.
         let name = pending_secret_name(&pending.address);
         self.secrets
             .set(&name, &PendingItem::text(&key, None))
@@ -3126,20 +2687,12 @@ impl ServerCalls for Client {
             pending.asked = asked;
         }
         let connection = self.failed(&pending.address, pending.endpoint, failure);
-        // The request still waits if the app quits.
         self.save_connection()?;
         Ok(connection)
     }
 
     fn use_this_mac(&self) -> ApiResult<Connection> {
-        // The choice of this Mac replaces the choice of `connection.json`: it does not need
-        // the file to read. `connection.json` keeps the choice first. If the file cannot keep
-        // it, the call gives the message of the fault and changes nothing: the app goes on
-        // with the server that the file names. Once the file keeps this Mac, an error of its
-        // read at the start is over. A file that does not parse (a newer version wrote it,
-        // or it is damaged) stays beside the new one as `connection.json.unread-<time>`
-        // (`ryn_core::config::set_aside`): the choice of the user replaces it, but its
-        // bytes are not lost, and no later copy writes over them.
+        // No `restored` here: this choice replaces a file that does not read.
         let mut unrestored = self.unrestored.lock();
         let connection = Connection::this_mac(self.identity.mac_name.clone());
         let path = self.connection_file();
@@ -3148,8 +2701,6 @@ impl ServerCalls for Client {
         {
             ryn_core::config::set_aside(&path, &bytes, "unread", ryn_api::Timestamp::now())?;
         }
-        // The choice of the user goes into the file, also over a target of a newer
-        // version that this version read as this Mac.
         let set = ["/target".to_owned()];
         self.write_connection_set(
             &ConnectionFile {
@@ -3171,8 +2722,6 @@ impl ServerCalls for Client {
     fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
         self.restored()?;
         let state = self.state.lock().clone();
-        // Only the pin that refused the device at the address of the connection: a
-        // click cannot forget a good pin, or the pin of another server.
         let refused =
             state.state == LinkState::Denied && state.refused_pin.as_deref() == Some(server_id);
         let address = match (&state.target, refused) {
@@ -3185,7 +2734,6 @@ impl ServerCalls for Client {
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
-        // As for a Mac without its key: the code entry, or a request to pair.
         *self.pending.lock() = Some(Pending {
             address: address.clone(),
             endpoint,
@@ -3217,7 +2765,6 @@ impl ServerCalls for Client {
         match state.state {
             LinkState::Waiting => {
                 let pending = self.pending()?;
-                // The server that took the request must show the key that it showed then.
                 let pins = |id: &str| self.pinned_of(id);
                 let check: ProofCheck<'_> = match &pending.asked {
                     Some(asked) => Box::new(only(
@@ -3229,8 +2776,6 @@ impl ServerCalls for Client {
                 };
                 let check: KeyCheck = &*check;
                 let status = Link::status(&pending.endpoint, &self.identity, check);
-                // The state, if the user ended the wait while the check ran (Cancel, or another
-                // server): an answer that comes after that changes nothing.
                 let ended = || Some(self.state.lock().clone()).filter(|now| *now != state);
                 if let Some(now) = ended() {
                     return Ok(now);
@@ -3270,15 +2815,11 @@ impl ServerCalls for Client {
                             )),
                         )))
                     }
-                    // The server keeps the request while the network is away: the wait goes
-                    // on, and the next check sees the answer of the owner.
                     Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
                     Err(failure) => Ok(self.failed(&pending.address, pending.endpoint, failure)),
                 }
             }
             _ => {
-                // The level may have changed on the other Mac, or the owner answered the
-                // access request.
                 if self.refresh_standing() {
                     let _ = self.flush_offline();
                 }
@@ -3336,7 +2877,6 @@ impl OfflineCalls for Client {
         if !on {
             return self.offline.forget_book(library, book);
         }
-        // A Guest Mac keeps nothing.
         let connection = self.connection()?;
         if !connection.effective_level().can_save() {
             return Err(ApiError::new(
@@ -3347,9 +2887,6 @@ impl OfflineCalls for Client {
         let detail = self.book(library, book)?;
         let file = wired.book_file(library, book)?;
         self.offline.keep_book(library, &detail, &file, false)?;
-        // The copy opens where the reader of the server opens the book now, so a page turn
-        // offline goes on from there (`Client::follow_reading`). Without the position, it
-        // opens at the start.
         self.follow_reading(&wired, library, &detail);
         Ok(())
     }
@@ -3377,9 +2914,6 @@ impl OfflineCalls for Client {
 impl StatsCalls for Client {
     ryn_api::area_calls!(StatsCalls, client_calls);
 
-    // The days start at midnight in the time zone of this Mac, also for the libraries of
-    // another Mac.
-
     fn reading_stats(&self, query: &ryn_api::StatsQuery) -> ApiResult<ryn_api::ReadingStats> {
         let query = self.stats_query(query);
         self.lib(|b| b.reading_stats(&query))
@@ -3403,9 +2937,6 @@ impl StatsCalls for Client {
         if self.remote_wired().is_none() && in_process {
             return self.local.year_review_card(library);
         }
-        // The season and the closed cards belong to this Mac; the figures to the server
-        // that holds the libraries: another Mac, or the background server of this Mac. The
-        // app's own core opens no library that another process holds.
         let Some((year, closed)) = self.local.review_season(library)? else {
             return Ok(None);
         };
@@ -3416,8 +2947,6 @@ impl StatsCalls for Client {
             zone: None,
             years_of: None,
         });
-        // The card takes the figures of the summary card of the story of the year, so the
-        // two never disagree (`ryn_api::stats::teaser_of`).
         match self.lib(|b| b.year_review(&query, year)) {
             Ok(story) => Ok(ryn_api::stats::teaser_of(&story, closed)),
             Err(error) if matches!(error.kind, ErrorKind::Network | ErrorKind::Forbidden) => {
@@ -3492,7 +3021,6 @@ impl AppCalls for Client {
     }
 
     fn remember_folder(&self, folder: &Path, with: ryn_api::FolderUse) -> ApiResult<()> {
-        // The bookmark is in the container that the background server shares.
         self.local.remember_folder(folder, with)
     }
 
@@ -3524,7 +3052,6 @@ impl AppCalls for Client {
         self.local.set_appearance(appearance)
     }
 
-    // The icon of the app belongs to this computer.
     fn accent_icon(&self, accent: Accent, program: &Path) -> ApiResult<Option<PathBuf>> {
         self.local.accent_icon(accent, program)
     }
@@ -3534,9 +3061,6 @@ impl AppCalls for Client {
     }
 
     fn update_notices(&self) -> ApiResult<Vec<ryn_api::UpdateNotice>> {
-        // The check belongs to this computer; the server of another device tells its
-        // version and its system in the handshake. The server of this computer is the
-        // app itself.
         let server = self.remote.read().as_ref().and_then(|remote| {
             let welcome = remote.wired.pool().welcome()?;
             Some(ryn_core::updates::ServerVersion {
@@ -3552,9 +3076,6 @@ impl AppCalls for Client {
         self.local.dismiss_update(kind, version)
     }
 
-    // The reports belong to the app and the background server of this computer. The calls
-    // `crash_report` and `dismiss_crash_report` never go over the wire: a Mac that shows the
-    // libraries of another Mac shows its own reports.
     fn crash_report(&self) -> ApiResult<Option<ryn_api::CrashReport>> {
         self.local.crash_report()
     }
@@ -3571,8 +3092,6 @@ impl AppCalls for Client {
         self.local.install_command_line()
     }
 
-    // The bookmarks are in the container that the background server and the command-line
-    // program share.
     fn command_line_folders(&self) -> ApiResult<Vec<PathBuf>> {
         self.local.command_line_folders()
     }
@@ -3585,7 +3104,6 @@ impl AppCalls for Client {
         self.local.remove_command_line_folder(folder)
     }
 
-    // The language and the fonts of the scripts belong to this computer.
     fn language_setting(&self) -> ApiResult<ryn_api::LanguageSetting> {
         self.local.language_setting()
     }
@@ -3664,7 +3182,6 @@ impl Client {
     }
 }
 
-/// The backend of `host`: the core of the server in this process, or the socket.
 fn backend_of(host: &Host) -> Arc<dyn Backend> {
     match host {
         Host::InProcess(server) => server.core().clone(),
@@ -3672,32 +3189,14 @@ fn backend_of(host: &Host) -> Arc<dyn Backend> {
     }
 }
 
-/// Whether a change of the reading data whose call failed goes to the offline queue
-/// ([`Client::change`]), and whether a book that did not open opens from its offline copy
-/// (`open_reader`): only after a network error of the other Mac that the app shows
-/// (`remote`).
-/// On this Mac the queue has no server. A network error there is the answer of the process
-/// that held the libraries and stopped: the user reads its message (`fault-network-lost`),
-/// not that another computer cannot be reached.
+/// On this Mac the queue has no server.
 fn goes_to_queue<T>(remote: bool, result: &ApiResult<T>) -> bool {
     remote && matches!(result, Err(e) if e.kind == ErrorKind::Network)
 }
 
-/// Whether a call on the server of this Mac that failed runs once more after the app took
-/// the libraries back ([`Client::recover_host`]). Only a call that did not run in the
-/// stopped process runs again:
-/// - A call whose answer was lost (`fault-network-lost`, which the pool gives for a call
-///   that went out) may have run there, and a second run would save its change twice: the
-///   user gets the message of the fault instead.
-/// - A call that went through a socket (`socket`) and got the mark
-///   [`ErrorMark::LibrariesClosed`] ran in the other process until it found the libraries
-///   closed: it may have done a part of its work. A call that the other process refused
-///   before it ran has the mark [`ErrorMark::NotRun`], and runs again.
-/// - In this process, `ryn_core::libraries_closed` refuses a call at its access to the
-///   libraries that the switch "Readwyn server" gave up: it runs again.
-///
-/// The marks do not depend on the language: the other process can answer in another one.
-/// The message of `fault-network-lost` comes from the pool of this process.
+/// Run again only a call that did not run in the stopped process: a second run would save its
+/// change twice.
+/// `LibrariesClosed` through a socket comes from a call that ran in part.
 fn runs_again<T>(result: &ApiResult<T>, socket: bool) -> bool {
     matches!(result, Err(e) if e.kind == ErrorKind::Network
         && e.message != ryn_api::fault::Fault::NetworkLost.message()

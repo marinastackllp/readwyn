@@ -1,9 +1,3 @@
-//! The write-back of a resent book through another Mac. The Kobo adds a book again, as a new
-//! book without its reading state, its highlights, and its collections, if the size of the
-//! file differs from `___FileSize` of its row, and it compares no size of 0
-//! (`ryn_kobo::send`). So a write-back that stops at any file leaves each row with the size
-//! of the file on the Kobo, or with no size.
-
 use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_holding};
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
@@ -26,12 +20,9 @@ fn file_size(database: &Path, content_id: &str) -> i64 {
     )
 }
 
-/// A Kobo with a card, and the server that sent its books again: each book has a new file,
-/// and the database of the server has its new size.
 struct Resend {
     base: tempfile::TempDir,
     copy: DeviceCopy,
-    /// The book files on the Kobo and on its card, each with its `ContentID`.
     books: Vec<(PathBuf, String)>,
     new_database: Vec<u8>,
     files: Vec<(PathBuf, String, Vec<u8>)>,
@@ -95,8 +86,6 @@ impl Resend {
         }
     }
 
-    /// The write-back stops at a new file in the folder `folder` of the volume at `server`:
-    /// a file has the name of the folder.
     fn stops_at(&mut self, on_card: bool, folder: &str) {
         let volume = if on_card {
             self.copy.card.as_deref().unwrap()
@@ -111,7 +100,6 @@ impl Resend {
         ));
     }
 
-    /// The write-back fails. It gives the count of the books with their new file.
     fn fails(&mut self) -> usize {
         let wired = wired_holding(self.files.clone());
         self.copy.write_back(&wired).unwrap_err();
@@ -154,8 +142,6 @@ fn a_write_back_that_stops_at_the_card_keeps_the_rows_of_its_books() {
     resend.fails();
 }
 
-/// The whole write-back puts the database of the server on the Kobo, byte for byte, with
-/// each new file, and leaves nothing in the app folder.
 #[test]
 fn a_whole_write_back_gives_each_row_the_size_of_its_new_file() {
     let mut resend = Resend::new();
