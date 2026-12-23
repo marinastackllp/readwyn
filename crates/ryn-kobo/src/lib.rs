@@ -248,7 +248,7 @@ pub fn is_tolino(product_id: u32) -> bool {
 }
 
 /// A Tolino of firmware 5.x has the hardware of the Kobo of its ID minus 300. 395 is the second
-/// hardware revision of the Clara BW (391). 377 and 380 are both the Forma.
+/// hardware revision of the Clara BW (391).
 pub fn drawing_product(product_id: u32) -> u32 {
     let kobo = if is_tolino(product_id) {
         product_id - 300

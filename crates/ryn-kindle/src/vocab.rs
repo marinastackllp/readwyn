@@ -200,8 +200,8 @@ impl KindleDevice {
             if let Some(asin) = &found.asin {
                 by_asin.insert(asin.clone(), path.clone());
             }
-            // `by_title` gives nothing to two books that it cannot tell apart, but two copies of
-            // one book are no such case.
+            // `by_title` gives nothing to two books that fit, but two copies of one book are one
+            // book.
             if let Some(title) = &found.title
                 && (found.authors.is_empty()
                     || seen.insert((title_key(title), found.authors.clone())))
