@@ -104,6 +104,10 @@ impl Default for RangeTarget {
 }
 
 fn utf16be(bytes: &[u8]) -> Vec<u16> {
+    // ISO 32000 asks for UTF-16BE, but some PDF writers give a character below U+0100 as one byte.
+    if let [byte] = bytes {
+        return vec![u16::from(*byte)];
+    }
     bytes
         .chunks(2)
         .map(|p| u16::from_be_bytes([p[0], p.get(1).copied().unwrap_or(0)]))
