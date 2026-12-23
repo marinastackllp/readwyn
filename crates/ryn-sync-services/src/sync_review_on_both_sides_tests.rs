@@ -69,37 +69,72 @@ fn the_base_keeps_the_whole_review_so_the_next_sync_has_no_change() {
     }
 }
 
+fn plan_one(candidate: Candidate, remote: &RemoteBook) -> Planned<'_> {
+    plan_books(
+        &FakeService::default(),
+        &credentials(),
+        vec![candidate],
+        std::slice::from_ref(remote),
+        &HashMap::new(),
+        &mut Vec::new(),
+    )
+    .remove(0)
+}
+
+/// The user changed the long review to `edited`, and ticks only the rating.
+fn base_with_the_review_left_out(edited: &str) -> ServiceBase {
+    let (mut candidate, remote) = same_review_on_both_sides(Some(&long()));
+    candidate.local.review = Some(edited.to_owned());
+    candidate.local.rating = Some(8);
+    candidate.changed_at = Some(Timestamp(400));
+    let planned = plan_one(candidate, &remote);
+    assert!(planned.plan.to_service.contains(&ServiceField::Review));
+    let change = planned.change.clone().expect("a change");
+    let chosen = change.only(&[ServiceField::Rating], &[]).unwrap();
+    let service: Arc<dyn SyncService> = Arc::new(FakeService::default());
+    let mut report = ServiceSyncReport::default();
+    let mut outcomes = exchange(
+        &service,
+        &credentials(),
+        vec![planned],
+        &[chosen],
+        &mut report,
+    );
+    ServiceBase::new("", outcomes.remove(0).base.expect("a base"))
+}
+
+fn next_change(review: &str, base: ServiceBase) -> Option<ServiceChange> {
+    let (mut candidate, mut remote) = same_review_on_both_sides(None);
+    candidate.local.review = Some(review.to_owned());
+    candidate.local.rating = Some(8);
+    candidate.changed_at = Some(Timestamp(500));
+    candidate.base = Some(base);
+    remote.state.rating = Some(8);
+    plan_one(candidate, &remote).change
+}
+
+fn edits() -> [String; 2] {
+    [
+        format!("{} And a new end.", long()),
+        format!("New. {}", long()),
+    ]
+}
+
 #[test]
 fn a_review_that_stays_out_of_the_push_shows_again() {
-    // The library changed the review after its start, and the user ticks only the rating.
-    let fake = Arc::new(FakeService::default());
-    let service: Arc<dyn SyncService> = fake.clone();
-    let (mut candidate, remote) = same_review_on_both_sides(Some(&long()));
-    let changed = format!("{} And a new end.", long());
-    candidate.local.review = Some(changed.clone());
-    candidate.local.rating = Some(8);
-    let remote = [remote];
-    let plan = |candidate: Candidate| {
-        plan_books(
-            service.as_ref(),
-            &credentials(),
-            vec![candidate],
-            &remote,
-            &HashMap::new(),
-            &mut Vec::new(),
-        )
-    };
-    let planned = plan(candidate);
-    let change = planned[0].change.clone().expect("a change");
-    let chosen = change.only(&[ServiceField::Rating], &[]).unwrap();
-    let mut report = ServiceSyncReport::default();
-    let mut outcomes = exchange(&service, &credentials(), planned, &[chosen], &mut report);
-    let kept = outcomes.remove(0).base.expect("a base");
+    for edited in edits() {
+        let change = next_change(&edited, base_with_the_review_left_out(&edited));
+        let fields = change
+            .expect("a change")
+            .fields(ServiceDirection::ToService);
+        assert_eq!(fields, [ServiceField::Review], "{edited}");
+    }
+}
 
-    let (mut candidate, _) = same_review_on_both_sides(None);
-    candidate.local.review = Some(changed);
-    candidate.local.rating = Some(8);
-    candidate.base = Some(ServiceBase::new("", kept));
-    let planned = plan(candidate);
-    assert!(planned[0].plan.to_service.contains(&ServiceField::Review));
+#[test]
+fn an_edit_that_stayed_out_and_is_taken_back_is_no_change() {
+    for edited in edits() {
+        let change = next_change(&long(), base_with_the_review_left_out(&edited));
+        assert_eq!(change, None, "{edited}");
+    }
 }
