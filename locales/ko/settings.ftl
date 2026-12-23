@@ -298,7 +298,7 @@ settings-speak-the-natural-voices = 자연스러운 음성
 settings-ereaders-no-e-reader-has-synced = 아직 동기화한 전자책 리더기가 없습니다. 동기화하려면 Kobo 또는 Kindle을 USB 케이블로 연결하십시오.
 # The line of "Your e-readers" while a device is connected that has not synced yet.
 settings-ereaders-connected-not-synced = { $name }이(가) 연결되었습니다. 처음 동기화하거나 책을 보내면 여기에 표시됩니다.
-settings-ereaders-connected = ● 연결됨
+settings-ereaders-connected = 연결됨
 settings-ereaders-rename = 이름 변경…
 settings-ereaders-forget = 지우기…
 settings-ereaders-your-e-readers = 전자책 리더기

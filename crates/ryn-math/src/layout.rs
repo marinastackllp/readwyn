@@ -48,9 +48,11 @@ pub const ITALIC_ROOM: f32 = 0.04;
 pub const LARGE_OPERATOR_SCALE: f32 = 2.0;
 /// The size of an integral in a display formula, relative to the text.
 pub const INTEGRAL_SCALE: f32 = 2.3;
-/// The gap between a large operator and its limits, or a base and its script below or
-/// above, in em.
+/// The gap between a base and its script below or above, in em.
 pub const LIMIT_GAP: f32 = 0.1;
+/// The gap between the ink of a sum sign and the ink of each of its limits, in em: the same
+/// above and below (`.ma-lo` of `ReaderMaths.dc.html`).
+pub const SUM_LIMIT_GAP: f32 = 0.2;
 /// The gap between the content of a root and its bar, in em.
 pub const RADICAL_GAP: f32 = 0.1;
 /// The width of the radical sign, in em.
@@ -67,9 +69,11 @@ pub const TABLE_END: f32 = 0.12;
 /// The height of a line of a token, in em: a token box is no higher, as a line of
 /// `line-height: 1.05` of the board.
 pub const TOKEN_HEIGHT: f32 = 1.05;
-/// The height of the ink of a large operator, in em of its size, when the measure does
-/// not know the ink.
-pub const LARGE_OPERATOR_INK: f32 = 0.9;
+/// The ink of an integral above and below its baseline, in em of its size, when the measure
+/// does not know the ink.
+pub const INTEGRAL_INK: (f32, f32) = (0.675, 0.225);
+/// The same for a sum sign and the other large operators: the ink in Literata.
+pub const SUM_INK: (f32, f32) = (0.71, 0.15);
 
 /// The font of a glyph run, apart from the family and the size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -517,6 +521,25 @@ fn fence_shape(c: char) -> Option<(FenceShape, bool)> {
     })
 }
 
+/// The ink of a character above and below its baseline in em, when the measure does not know
+/// it: the ink in Literata, and about the ink in each reading font.
+fn usual_ink(c: char) -> (f32, f32) {
+    match c {
+        'g' | 'p' | 'q' | 'y' | '\u{3B3}' | '\u{3B7}' | '\u{3BC}' | '\u{3C1}' | '\u{3C7}' => {
+            (0.52, 0.22)
+        }
+        'j' | '\u{3B2}' | '\u{3B6}' | '\u{3BE}' | '\u{3C6}' | '\u{3C8}' => (0.75, 0.22),
+        'b' | 'd' | 'f' | 'h' | 'i' | 'k' | 'l' | 't' | '\u{3B4}' | '\u{3B8}' | '\u{3BB}' => {
+            (0.75, 0.0)
+        }
+        '(' | ')' | '[' | ']' | '{' | '}' | '|' | '/' => (0.75, 0.2),
+        '=' | '\u{2212}' | '\u{221E}' | '\u{2192}' => (0.42, -0.11),
+        ',' | ';' => (0.52, 0.15),
+        c if c.is_lowercase() => (0.52, 0.0),
+        _ => (0.72, 0.0),
+    }
+}
+
 struct Layout<'a> {
     measure: &'a dyn MathMeasure,
 }
@@ -639,16 +662,16 @@ impl Layout<'_> {
             return self.text(text, style, ctx.size);
         };
         // A large operator in a display formula: bigger, and centred on the axis.
-        let scale = match large {
-            Large::Sum => LARGE_OPERATOR_SCALE,
-            Large::Integral => INTEGRAL_SCALE,
+        let (scale, usual_ink) = match large {
+            Large::Sum => (LARGE_OPERATOR_SCALE, SUM_INK),
+            Large::Integral => (INTEGRAL_SCALE, INTEGRAL_INK),
         };
         let size = ctx.size * scale;
         let width = self.measure.width(&text, style, size);
-        let (above, below) = self.measure.ink(&text, style, size).unwrap_or((
-            LARGE_OPERATOR_INK * ctx.size * scale * 0.75,
-            LARGE_OPERATOR_INK * ctx.size * scale * 0.25,
-        ));
+        let (above, below) = self
+            .measure
+            .ink(&text, style, size)
+            .unwrap_or((usual_ink.0 * size, usual_ink.1 * size));
         let axis = self.axis(ctx.size);
         // The middle of the ink goes on the axis.
         let y = (above - below) / 2.0 - axis;
@@ -945,7 +968,44 @@ impl Layout<'_> {
         out
     }
 
-    /// Limits below and above a large operator, centred on it.
+    /// How far the ink of `b` goes above its baseline and below it. The box of a token has
+    /// the height of its font, so it has room over an "n" and under an "i = 1".
+    fn ink_of(&self, b: &MathBox) -> (f32, f32) {
+        let mut ink: Option<(f32, f32)> = None;
+        let mut add = |above: f32, below: f32| {
+            let (a, d) = ink.unwrap_or((above, below));
+            ink = Some((a.max(above), d.max(below)));
+        };
+        for item in &b.items {
+            match item {
+                Item::Glyphs(g) => {
+                    for c in g.text.chars() {
+                        let (above, below) = self
+                            .measure
+                            .ink(c.encode_utf8(&mut [0; 4]), g.style, g.size)
+                            .unwrap_or_else(|| {
+                                let (above, below) = usual_ink(c);
+                                (above * g.size, below * g.size)
+                            });
+                        add(above - g.y, below + g.y);
+                    }
+                }
+                Item::Rule(r) => add(-r.y, r.y + r.height),
+                Item::Path(shape) => {
+                    for step in &shape.steps {
+                        let (PathStep::MoveTo(_, y)
+                        | PathStep::LineTo(_, y)
+                        | PathStep::CurveTo(_, _, _, _, _, y)) = *step;
+                        add(-y, y);
+                    }
+                }
+            }
+        }
+        ink.unwrap_or((b.ascent, b.descent))
+    }
+
+    /// Limits below and above a base, centred on it. The limits of a large operator stand
+    /// at the same distance from its sign, from ink to ink.
     fn limits(
         &self,
         base: Option<&Node>,
@@ -954,6 +1014,7 @@ impl Layout<'_> {
         ctx: Ctx,
     ) -> MathBox {
         let em = ctx.size;
+        let sign = base.is_some_and(|b| large(&core(b).text).is_some());
         let base = base.map_or_else(MathBox::default, |b| self.node(b, ctx));
         let under = under.map(|u| self.node(u, ctx.script()));
         let over = over.map(|o| self.node(o, ctx.script()));
@@ -962,7 +1023,7 @@ impl Layout<'_> {
             .flatten()
             .map(|b| b.width)
             .fold(0.0, f32::max);
-        let gap = LIMIT_GAP * em;
+        let gap = if sign { SUM_LIMIT_GAP } else { LIMIT_GAP } * em;
         let base_ascent = base.ascent;
         let base_descent = base.descent;
         let mut out = MathBox {
@@ -971,11 +1032,21 @@ impl Layout<'_> {
         };
         out.put(base.clone(), (width - base.width) / 2.0, 0.0);
         if let Some(over) = over {
-            let y = -base_ascent - gap - over.descent;
+            let descent = if sign {
+                self.ink_of(&over).1
+            } else {
+                over.descent
+            };
+            let y = -base_ascent - gap - descent;
             out.put(over.clone(), (width - over.width) / 2.0, y);
         }
         if let Some(under) = under {
-            let y = base_descent + gap + under.ascent;
+            let ascent = if sign {
+                self.ink_of(&under).0
+            } else {
+                under.ascent
+            };
+            let y = base_descent + gap + ascent;
             out.put(under.clone(), (width - under.width) / 2.0, y);
         }
         out
