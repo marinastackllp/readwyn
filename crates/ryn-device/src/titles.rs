@@ -110,6 +110,7 @@ const MAX_NAME_KEY: usize = 512;
 /// A crafted device can have thousands of books of one name, and of authors of one book.
 const MAX_COMPARED: usize = 8;
 
+/// In bytes. A crafted entry can name an author of any length, and each word of it is compared.
 const MAX_AUTHOR_TEXT: usize = 512;
 
 #[derive(Debug, Clone, PartialEq)]
