@@ -106,6 +106,12 @@ pub(crate) fn nodes_text(nodes: &[Node]) -> String {
     out.render()
 }
 
+pub(crate) fn marks_text(marks: &[Word]) -> String {
+    let mut out = Out::default();
+    marks.iter().for_each(|mark| out.word(*mark));
+    out.render()
+}
+
 pub(crate) fn item_text(item: &Item<'_>) -> String {
     let mut out = Out::default();
     item_words(item, Ctx::default(), &mut out);
@@ -678,10 +684,47 @@ fn quantity_words(node: &Node, ctx: Ctx, out: &mut Out) {
     out.end(Word::EndQuantity);
 }
 
+pub(crate) fn script_marks(script: &Node) -> Option<Vec<Word>> {
+    let inner = unwrap(script);
+    let mark = |node: &Node| {
+        (node.kind.is_token() && node.attr(names::INTENT).is_none())
+            .then(|| symbols::script_mark(&node.text))
+            .flatten()
+    };
+    if inner.kind != Kind::Row || inner.attr(names::INTENT).is_some() {
+        return mark(inner).map(|word| vec![word]);
+    }
+    let tokens = inner.children.iter().filter(|child| !ignorable(child));
+    let marks: Vec<Word> = tokens.map(mark).collect::<Option<_>>()?;
+    (!marks.is_empty()).then_some(marks)
+}
+
+pub(crate) fn superscript_marks(script: &Node) -> Option<Vec<Word>> {
+    let inner = unwrap(script);
+    inner
+        .kind
+        .is_token()
+        .then(|| symbols::superscript_mark(&inner.text))
+        .flatten()
+        .map(|word| vec![word])
+        .or_else(|| script_marks(script))
+}
+
+fn mark_or_node_words(script: &Node, ctx: Ctx, out: &mut Out) {
+    match script_marks(script) {
+        Some(marks) => marks.into_iter().for_each(|mark| out.word(mark)),
+        None => node_words(script, ctx, out),
+    }
+}
+
+fn is_simple_script(script: &Node) -> bool {
+    is_simple(script) || script_marks(script).is_some()
+}
+
 fn subscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
-    if is_simple(script) {
+    if is_simple_script(script) {
         out.word(Word::Sub);
-        node_words(script, ctx, out);
+        mark_or_node_words(script, ctx, out);
     } else {
         out.word(Word::WithSubscript);
         node_words(script, ctx, out);
@@ -690,14 +733,11 @@ fn subscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
 }
 
 fn superscript_words(script: &Node, ctx: Ctx, out: &mut Out) {
-    let inner = unwrap(script);
-    if inner.kind.is_token()
-        && let Some(word) = symbols::superscript_mark(&inner.text)
-    {
-        out.word(word);
+    if let Some(marks) = superscript_marks(script) {
+        marks.into_iter().for_each(|mark| out.word(mark));
         return;
     }
-    match digits(inner) {
+    match digits(unwrap(script)) {
         Some(2) => return out.word(Word::Squared),
         Some(3) => return out.word(Word::Cubed),
         Some(n) => {
@@ -733,7 +773,7 @@ fn script_words(node: &Node, ctx: Ctx, out: &mut Out) {
     if let (Some(function), Some(sub)) = (function, sub) {
         identifier_words(function, out);
         out.word(Word::Base);
-        node_words(sub, ctx, out);
+        mark_or_node_words(sub, ctx, out);
     } else {
         base_words(base, ctx, out);
         sub.inspect(|sub| subscript_words(sub, ctx, out));
@@ -781,9 +821,9 @@ fn large_words(large: &Large<'_>, ctx: Ctx, out: &mut Out) {
     match (large.lower, large.upper) {
         (Some(lower), Some(upper)) if !large.range => {
             out.word(Word::From);
-            node_words(lower, ctx, out);
+            mark_or_node_words(lower, ctx, out);
             out.word(Word::To);
-            node_words(upper, ctx, out);
+            mark_or_node_words(upper, ctx, out);
         }
         (Some(lower), _) => {
             out.word(if large.word == Word::Limit {
@@ -791,11 +831,11 @@ fn large_words(large: &Large<'_>, ctx: Ctx, out: &mut Out) {
             } else {
                 Word::OverSet
             });
-            node_words(lower, ctx, out);
+            mark_or_node_words(lower, ctx, out);
         }
         (None, Some(upper)) => {
             out.word(Word::To);
-            node_words(upper, ctx, out);
+            mark_or_node_words(upper, ctx, out);
         }
         (None, None) => {}
     }
@@ -822,7 +862,7 @@ fn under_over_words(node: &Node, ctx: Ctx, out: &mut Out) {
         (Some(_), Some(word)) => out.word(word),
         (Some(under), None) => {
             out.word(Word::With);
-            node_words(under, ctx, out);
+            mark_or_node_words(under, ctx, out);
             out.word(Word::Below);
         }
         _ => {}
@@ -835,7 +875,7 @@ fn under_over_words(node: &Node, ctx: Ctx, out: &mut Out) {
             } else {
                 out.word(Word::With);
             }
-            node_words(over, ctx, out);
+            mark_or_node_words(over, ctx, out);
             out.word(Word::Above);
         }
         _ => {}
@@ -867,8 +907,8 @@ fn multiscript_words(node: &Node, ctx: Ctx, out: &mut Out) {
             (Word::LeftSuper, Word::EndSuperscript)
         };
         out.word(start);
-        node_words(script, ctx, out);
-        if !is_simple(script) {
+        mark_or_node_words(script, ctx, out);
+        if !is_simple_script(script) {
             out.end(end);
         }
     }

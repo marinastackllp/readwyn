@@ -96,6 +96,21 @@ fn scripts_and_roots_have_a_base_and_their_scripts() {
 }
 
 #[test]
+fn a_mark_in_a_script_has_its_name_as_a_part() {
+    let part = parts("<msubsup><mi>z</mi><mo>&#x22A5;</mo><mo>*</mo></msubsup>");
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: z sub perp star",
+            "  Scripted: z sub perp star",
+            "    Base: z",
+            "    Subscript: perp",
+            "    Superscript: star",
+        ]
+    );
+}
+
+#[test]
 fn a_matrix_has_rows_and_cells() {
     let part = parts(
         "<mo>(</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable><mo>)</mo>",

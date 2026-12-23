@@ -67,6 +67,10 @@ math-prime = prime
 math-double-prime = double prime
 math-triple-prime = triple prime
 math-degrees = degrees
+# A mark in a script, not an operation: "z star" is z*, "V perp" is V⊥, "A dagger" is A†.
+math-star = star
+math-perp = perp
+math-dagger = dagger
 math-quantity = the quantity
 math-end-quantity = end quantity
 # The base of a logarithm: "log base 2 of x".

@@ -194,8 +194,20 @@ fn slot(role: Role, nodes: &[Node], depth: usize) -> Option<Part> {
 }
 
 fn child_slot(role: Role, node: Option<&Node>, depth: usize) -> Option<Part> {
-    node.filter(|node| node.kind != Kind::NoScript)
-        .and_then(|node| slot(role, slice::from_ref(node), depth))
+    let node = node.filter(|node| node.kind != Kind::NoScript)?;
+    let marks = match role {
+        Role::Superscript => speech::superscript_marks(node),
+        Role::Subscript
+        | Role::Underscript
+        | Role::Overscript
+        | Role::PreSubscript
+        | Role::PreSuperscript => speech::script_marks(node),
+        _ => None,
+    };
+    match marks {
+        Some(marks) => Some(leaf(role, speech::marks_text(&marks))),
+        None => slot(role, slice::from_ref(node), depth),
+    }
 }
 
 fn node_part(node: &Node, words: String, depth: usize) -> Part {

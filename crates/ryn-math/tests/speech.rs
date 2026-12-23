@@ -169,6 +169,44 @@ fn primes_and_degrees_in_a_superscript_say_their_names() {
 }
 
 #[test]
+fn a_star_a_perp_and_a_dagger_in_a_script_say_their_names() {
+    check("<msup><mi>z</mi><mo>*</mo></msup>", "z star");
+    check("<msup><mi>z</mi><mo>&#x2217;</mo></msup>", "z star");
+    check("<msup><mi>z</mi><mo>&#x22C6;</mo></msup>", "z star");
+    check("<msup><mi>V</mi><mo>&#x22A5;</mo></msup>", "capital V perp");
+    check(
+        "<msup><mi>A</mi><mo>&#x2020;</mo></msup>",
+        "capital A dagger",
+    );
+    check(
+        "<msup><mi>V</mi><mrow><mo>*</mo><mo>*</mo></mrow></msup>",
+        "capital V star star",
+    );
+    check("<msub><mi>x</mi><mo>*</mo></msub>", "x sub star");
+    check(
+        "<msubsup><mi>x</mi><mi>i</mi><mo>*</mo></msubsup>",
+        "x sub i star",
+    );
+    check(
+        "<mover><mi>x</mi><mo>&#x2217;</mo></mover>",
+        "x with star above",
+    );
+    check(
+        "<mmultiscripts><mi>x</mi><mprescripts/><none/><mo>*</mo></mmultiscripts>",
+        "x left super star",
+    );
+    check(
+        "<msup><mi>z</mi><mo intent=\"conjugate\">*</mo></msup>",
+        "z to the power conjugate, end power",
+    );
+    check("<mi>a</mi><mo>*</mo><mi>b</mi>", "a times b");
+    check(
+        "<mi>a</mi><mo>&#x22A5;</mo><mi>b</mi>",
+        "a is perpendicular to b",
+    );
+}
+
+#[test]
 fn scripts_on_a_fenced_group_keep_the_fences() {
     check(
         "<msup><mrow><mo>(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mn>2</mn></msup>",
