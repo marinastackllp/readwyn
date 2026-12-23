@@ -1,5 +1,4 @@
-//! The journey file: one JSON file for each journey in `tools/journeys/journeys/<id>.json`
-//! (`docs/journeys.md`, "The format of a journey").
+//! The journey file: one JSON file for each journey in `tools/journeys/journeys/<id>.json`.
 //!
 //! A journey has books, steps, and fault runs. A step has a name, one verb, the errors that
 //! it expects, and the checks of the saved data that hold after it. A fault run names its
@@ -120,7 +119,7 @@ pub struct Step {
     /// step with checks is a `quit` or comes after one.
     pub checks: Vec<Check>,
     /// The errors that the app may show from this step to the end of the journey. Each
-    /// other error fails the journey (`docs/journeys.md`, "Errors of the app").
+    /// other error fails the journey.
     pub errors: Vec<Expected>,
     /// The deadline of the wait of the step, in seconds, if it is not the default.
     pub limit: Option<u64>,
@@ -492,7 +491,7 @@ pub struct Fault {
     #[serde(default)]
     pub checks: Vec<Check>,
     /// The messages of `locales/` that show the fault: one ID or a list. Without it, the
-    /// messages of the kind (`docs/journeys.md`, "Faults").
+    /// messages of the kind.
     #[serde(default)]
     pub message: Option<Messages>,
 }
@@ -536,7 +535,7 @@ pub enum Trigger {
     },
 }
 
-/// The kinds of fault (`docs/journeys.md`, "Faults").
+/// The kinds of fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum FaultKind {
     /// The app is killed (`SIGKILL`).
@@ -610,8 +609,7 @@ impl Journey {
         Ok(journey)
     }
 
-    /// The rules that serde does not hold (`docs/journeys.md`, "The rules of a journey
-    /// file").
+    /// Checks the rules of a journey file that serde does not check.
     pub fn validate(&self) -> Result<()> {
         if self.steps.is_empty() {
             return Err("a journey has steps".into());

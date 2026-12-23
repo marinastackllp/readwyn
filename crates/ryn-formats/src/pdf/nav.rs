@@ -16,24 +16,24 @@ const MAX_OUTLINE_ITEMS: usize = 100_000;
 
 /// The maximum number of annotations that the link reader of one document examines,
 /// over all its pages. Pages can share one `Annots` array, so without a limit the links
-/// grow as pages times annotations (docs/security.md). The PDF of the corpus with the
-/// most annotations has about 1,700.
+/// grow as pages times annotations. The PDF of the corpus with the most annotations has
+/// about 1,700.
 const MAX_ANNOTATIONS: usize = 500_000;
 
 /// The maximum number of bytes of web addresses that the targets of one document hold
-/// in total. Many links can name one long `URI` string (docs/security.md). The web
-/// addresses of a real book take a few hundred KB at most.
+/// in total. Many links can name one long `URI` string. The web addresses of a real
+/// book take a few hundred KB at most.
 const MAX_URI_BYTES: usize = 64 << 20;
 
 /// The maximum number of kids and name pairs of the name tree of the destinations that
 /// the reader examines. The walk reads each object at most once, and the limit is a
-/// backstop: a tree of a million names is far above a real book (docs/security.md).
+/// backstop: a tree of a million names is far above a real book.
 const MAX_NAME_TREE_STEPS: usize = 1_000_000;
 
 /// The maximum length in bytes of the name of a destination. A longer name in the name
 /// tree is skipped, and a link to a longer name has no target, so that many links that
-/// share one long string do not each hash it (docs/security.md). The longest name of a
-/// destination in the PDFs of the corpus has 174 bytes.
+/// share one long string do not each hash it. The longest name of a destination in the
+/// PDFs of the corpus has 174 bytes.
 const MAX_NAME_BYTES: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -225,7 +225,7 @@ impl<'d> Navigator<'d> {
                 continue;
             }
             // A rectangle has four numbers. The length is checked first: annotations can
-            // share one long array by reference (docs/security.md).
+            // share one long array by reference.
             let Some(rect) = self
                 .doc
                 .get(dict, b"Rect")

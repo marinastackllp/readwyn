@@ -1,6 +1,5 @@
-//! The bookmarks of the reader (`docs/reading/reader.md`, "Bookmarks"): the button and ⌘D, the
-//! ribbon on the page or at the place of the column, the tabs of the contents panel, and a
-//! place that survives a new layout.
+//! The bookmarks of the reader: the button and ⌘D, the ribbon on the page or at the place
+//! of the column, the tabs of the contents panel, and a place that survives a new layout.
 //!
 //! The keyboard and a screen reader on the bookmark button and the tab Bookmarks.
 

@@ -1,4 +1,4 @@
-//! Group series and the page of a series through the Backend API (`docs/library/view.md`).
+//! Group series and the page of a series through the Backend API.
 
 #[path = "../support/mod.rs"]
 mod support;

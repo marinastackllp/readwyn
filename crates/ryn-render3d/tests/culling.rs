@@ -1,4 +1,4 @@
-//! The occlusion culling (docs/engine/render3d.md, "Occlusion culling"): the books and the models
+//! The occlusion culling: the books and the models
 //! behind a wall are not drawn, those that a doorway shows are, and the picture does not
 //! change. Offscreen renders open no window, so these tests run on the host.
 //!

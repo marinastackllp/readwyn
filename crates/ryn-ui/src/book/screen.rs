@@ -275,7 +275,7 @@ pub(crate) struct BookScreen {
     pub(crate) said_count: usize,
     /// The words that the page said of its book as it opened: they stay while the page
     /// shows. Otherwise a new status or progress changes them, and a screen reader says the
-    /// book again after each change (`docs/ui/accessibility.md`, "The robots").
+    /// book again after each change.
     pub(crate) spoken: Option<(BookId, String)>,
     /// The focus of the slider "Your rating" of the Review tab: the rating of the well
     /// gives the focus to it.
@@ -286,19 +286,16 @@ pub(crate) struct BookScreen {
     /// The rating of the well shows the Review tab, and the slider of the tab takes the
     /// focus a moment later ([`RATING_FOCUS_AFTER`]). Orca handles a focus before a new tab
     /// that came with it or just before it: it takes the new tab after the focus on the
-    /// slider, and the arrow keys then change the slider in silence
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// slider, and the arrow keys then change the slider in silence.
     pub(crate) rating_timer: Task<()>,
     /// The shown tab takes the focus at the next frame of the Details tab: "Remove from
-    /// device" takes its button away, and otherwise the focus falls to the window
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// device" takes its button away, and otherwise the focus falls to the window.
     pub(crate) focus_tabs: bool,
     /// The end of the status "Kept on this computer" of "Available offline".
     pub(crate) offline_said: Task<()>,
     /// The focus of the body of the page, under the toolbar: "Read", the tabs, and "More
     /// actions". It is no tab stop. The menu key opens "More actions" only while the focus
-    /// is in the body, not from a button of the sidebar (`docs/ui/accessibility.md`, "The
-    /// robots").
+    /// is in the body, not from a button of the sidebar.
     pub(crate) page_focus: FocusHandle,
     /// The focus of "Change…" of the section in the 3D library, on the Details tab: Escape
     /// on the section menu that it opened gives the focus back to it.
@@ -422,7 +419,7 @@ impl LibraryWindow {
                 .shortcut(crate::keys::label("⌘[")),
             )
             // The library shows again with the focus on the book of the page, not on the
-            // search at the top (`docs/ui/accessibility.md`, "The robots").
+            // search at the top.
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.leave_book_page(cx);
                 cx.notify();
@@ -453,8 +450,8 @@ impl LibraryWindow {
         let review_focused = self.inputs.review.focus_handle(cx).is_focused(window);
         // A page that only holds a menu or a sheet for a book of the library says nothing:
         // otherwise the menu is heard with the words of the page, and the reader cannot
-        // tell the page from the menu (`docs/ui/accessibility.md`, "The robots"). Read before
-        // `watch_held`, so that the frame in which the page lets go says nothing either.
+        // tell the page from the menu. Read before `watch_held`, so that the frame in which
+        // the page lets go says nothing either.
         let held = self.book.held != Held::No;
         let body = match self.state.book.detail.clone() {
             Some(detail) if Some(detail.row.id) == self.state.book.selected => {
@@ -508,10 +505,10 @@ impl LibraryWindow {
             _ => self.render_book_loading(t, width, cx),
         };
         // The page says that it opened, and which book it shows: the focus goes to its
-        // first action, whose name alone does not say the book (`docs/ui/accessibility.md`,
-        // "The robots"). Each book is a node of its own, so the next book is spoken too.
-        // The words stay those of the opening: a new status or progress is said once, by
-        // its button or by the status of the page, and not again in the words of the book.
+        // first action, whose name alone does not say the book. Each book is a node of its
+        // own, so the next book is spoken too. The words stay those of the opening: a new
+        // status or progress is said once, by its button or by the status of the page, and
+        // not again in the words of the book.
         let shown = self
             .state
             .book
@@ -760,7 +757,7 @@ impl LibraryWindow {
                             .description(text!("book-author-description")),
                     )
                 })
-                // A target of 24 px without a change of the line (`docs/ui/accessibility.md`).
+                // A target of 24 px without a change of the line.
                 .py(px(1.))
                 .my(px(-1.))
                 .child(name.clone())
@@ -777,7 +774,7 @@ impl LibraryWindow {
 
     /// An author or a shelf of the page: the library shows its books. The books take the
     /// focus, and the line of the filter says how many show: the button that had the focus
-    /// goes with the page (`docs/ui/accessibility.md`, "The robots").
+    /// goes with the page.
     fn show_in_library(&mut self, kind: FacetKind, value: &str, cx: &mut Context<Self>) {
         self.state.show_in_library(kind, value);
         self.go(Screen::Library, cx);
@@ -825,8 +822,8 @@ impl LibraryWindow {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_book(cx))),
         };
         // The action names its book: "Read" alone sounds like the status Read of the button
-        // after it (`docs/ui/accessibility.md`, "The robots"). It says the title without its
-        // subtitle: the page has just said the whole title.
+        // after it. It says the title without its subtitle: the page has just said the
+        // whole title.
         let title = view::short_title(&row.title);
         let spoken = match action {
             PrimaryAction::Read => text!("book-action-read-spoken", title = title),
@@ -857,8 +854,7 @@ impl LibraryWindow {
             .caret()
             .pressed(menu == Some(Menu::Status))
             .build(t)
-            // "Set status" alone does not say that the book has no status
-            // (`docs/ui/accessibility.md`, "The robots").
+            // "Set status" alone does not say that the book has no status.
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Button, view::status_button_spoken(row.status))
                     .expanded(menu == Some(Menu::Status)),
@@ -892,7 +888,7 @@ impl LibraryWindow {
                         .label(text!("book-edit-details"))
                         .build(t)
                         // The voice of the book is chosen in Edit details: the button says
-                        // so (`docs/ui/accessibility.md`, "The robots").
+                        // so.
                         .a11y(
                             gpui::A11y::labeled(gpui::Role::Button, text!("book-edit-details"))
                                 .description(text!("book-edit-details-spoken-tip")),
@@ -1001,7 +997,7 @@ impl LibraryWindow {
     ) -> AnyElement {
         let title = view::short_title(&detail.row.title);
         // The menu has no heading to take its name from: it says its book. The Menu key on
-        // a book of the library opens it too (`docs/ui/accessibility.md`, "The robots").
+        // a book of the library opens it too.
         let mut m = ui::menu(t, "more-menu")
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Menu,
@@ -1019,7 +1015,7 @@ impl LibraryWindow {
             // Escape in the menu of a page that only holds it ([`Held`]): the library shows
             // again in the frame in which the menu closes. Otherwise the menu gives the
             // focus back to the first action of the page for a frame first, and Orca says
-            // "Read X" in place of the book (`docs/ui/accessibility.md`, "The robots").
+            // "Read X" in place of the book.
             .on_action(cx.listener(|this, _: &crate::ui::CloseMenu, _, cx| {
                 this.book.more_sub.close();
                 if !this.leave_held_page(cx) {
@@ -1140,9 +1136,9 @@ impl LibraryWindow {
     /// "Remove from library", "Send progress", "Split into books"): the book of the menu
     /// takes the focus back, as after Escape on the menu: its tile or its row on the
     /// library, its tile of Books finished on Stats. Otherwise the focus goes to the
-    /// window, and Tab starts again at the top of the sidebar (`docs/ui/accessibility.md`,
-    /// "The robots"). `kept` is false if the book is gone: the books of the library take
-    /// the focus, and on Stats the tile at its place.
+    /// window, and Tab starts again at the top of the sidebar. `kept` is false if the book
+    /// is gone: the books of the library take the focus, and on Stats the tile at its
+    /// place.
     pub(crate) fn focus_book_of_menu(&mut self, kept: bool, cx: &mut Context<Self>) {
         let Some((book, place)) = self.book.in_place.take() else {
             return;
@@ -1258,8 +1254,8 @@ impl LibraryWindow {
             .when(!larger, |d| d.gap(px(WELL_GAP)));
         for (index, stat) in view::stats(detail).into_iter().enumerate() {
             // A figure is one text for a screen reader, its value and its label: otherwise
-            // flat review reads the labels on one line and the values on another
-            // (`docs/ui/accessibility.md`, "The robots"). The drawn texts are hidden.
+            // flat review reads the labels on one line and the values on another. The drawn
+            // texts are hidden.
             let spoken = stat.spoken();
             let tip = stat.tip;
             // The share read is a button ([`BookTab::Details`]); the other figures are not.
@@ -1301,7 +1297,7 @@ impl LibraryWindow {
                 );
             // The share read opens the Details tab on its progress field, as the rating
             // opens the Review tab: it is a stop of Tab, and it says where the progress is
-            // set (`docs/ui/accessibility.md`, "The robots").
+            // set.
             figures = if index == 0 {
                 figures.child(
                     figure
@@ -1320,7 +1316,7 @@ impl LibraryWindow {
             };
         }
         // The rating of the well opens the Review tab on its slider, and its name puts the
-        // label before the value (`docs/ui/accessibility.md`, "The robots").
+        // label before the value.
         let rating = div()
             .id("well-rating")
             .debug_selector(|| "book-rating".into())
@@ -1356,8 +1352,7 @@ impl LibraryWindow {
             .flex_col()
             .gap(px(16.))
             // The figures say the share read: the bar is hidden from a screen reader.
-            // Otherwise a new status Read makes Orca say a bare "100 percent"
-            // (`docs/ui/accessibility.md`, "The robots").
+            // Otherwise a new status Read makes Orca say a bare "100 percent".
             .child(ui::meter_hidden(t, row.percent_read.unwrap_or(0.), 6.));
         // Where the figures and the rating do not fit in one row (Larger text, or a long book
         // in the narrowest window), the rating goes under the figures, at the right, so that
@@ -1422,7 +1417,7 @@ impl LibraryWindow {
         let tabs = view::tabs(detail, self.state.can_save());
         let order: Vec<BookTab> = tabs.iter().map(|(tab, _, _)| *tab).collect();
         // The tabs are one tab stop, on the shown tab: the arrow keys show the tab after or
-        // before, and the focus goes with them (`docs/ui/accessibility.md`, "The robots"). The
+        // before, and the focus goes with them. The
         // hairline of the bar is its first child, not its border (`ui::tab_bar`).
         let mut bar = ui::tab_bar(t)
             .debug_selector(|| "book-tabs".into())
@@ -1432,8 +1427,7 @@ impl LibraryWindow {
             ))
             .on_key_down(
                 cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
-                    // Home and End show the first and the last tab
-                    // (`docs/ui/accessibility.md`, "The robots").
+                    // Home and End show the first and the last tab.
                     let now = order.iter().position(|tab| *tab == shown).unwrap_or(0);
                     let Some(next) = ui::choice_move(event, now, order.len()) else {
                         return;
@@ -1509,8 +1503,7 @@ impl LibraryWindow {
         }
         if can_save || !row.shelves.is_empty() {
             // The chips are a group that says whose shelves they are: a screen reader hears
-            // a shelf button with the shelves around it (`docs/ui/accessibility.md`, "The
-            // robots").
+            // a shelf button with the shelves around it.
             let mut chips = div()
                 .a11y(gpui::A11y::labeled(
                     gpui::Role::Group,
@@ -1658,8 +1651,8 @@ impl LibraryWindow {
             // A book can be on many shelves: each shelf is a check box, not a choice of one.
             let mut a11y = gpui::A11y::new(gpui::Role::MenuItemCheckBox).toggled(on);
             // The menu opens on its first shelf, which says that the field of a new shelf
-            // and Add come after the shelves (`docs/ui/accessibility.md`, "The robots"). Orca
-            // says the name of a menu as the focus goes into it, not its description.
+            // and Add come after the shelves. Orca says the name of a menu as the focus
+            // goes into it, not its description.
             if index == 0 {
                 a11y = a11y.description(text!("book-shelves-menu-after"));
             }
@@ -1670,7 +1663,7 @@ impl LibraryWindow {
                     this.set_shelf(shelf.clone(), !on, cx)
                 }));
             // The menu opens on its first shelf, not in the field of a new shelf: the arrow
-            // keys go through the shelves (`docs/ui/accessibility.md`, "The robots").
+            // keys go through the shelves.
             menu = menu.child(if index == 0 {
                 item.track_focus(&self.book.shelves_focus)
             } else {
@@ -1722,8 +1715,7 @@ impl LibraryWindow {
                 ReviewField::Set(text) => input.set_text(&text, cx),
             });
         }
-        // The field says what it holds: its placeholder "0" is not its name
-        // (`docs/ui/accessibility.md`, "The robots").
+        // The field says what it holds: its placeholder "0" is not its name.
         self.inputs.progress.update(cx, |input, cx| {
             input.set_a11y_label(text!("book-progress-spoken"));
             input.sync_text(&fields.progress, cx)
@@ -1784,8 +1776,7 @@ impl LibraryWindow {
                         this.focus_book_of_menu(false, cx);
                     }
                     // The books take the focus: otherwise it falls to the window, and Tab
-                    // starts again at the top of the sidebar (`docs/ui/accessibility.md`, "The
-                    // robots").
+                    // starts again at the top of the sidebar.
                     if this.state.screen == Screen::Library {
                         this.desk.book_cursor = None;
                         this.book.focus_books = true;

@@ -1,5 +1,5 @@
 //! The bookmarks of the reader (`ReaderBookmarks`): the marks of the pages that show, the
-//! ribbon, ⌘D, and the list in the contents panel (`docs/reading/reader.md`, "Bookmarks").
+//! ribbon, ⌘D, and the list in the contents panel.
 
 use gpui::{AnyElement, Stateful};
 use ryn_api::Timestamp;

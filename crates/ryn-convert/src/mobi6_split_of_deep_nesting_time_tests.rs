@@ -1,6 +1,5 @@
 //! The split of a MOBI 6 document at its page breaks visits each element once, so a
-//! document whose text sits deep in unclosed tags splits in linear time
-//! (`docs/security.md`).
+//! document whose text sits deep in unclosed tags splits in linear time.
 
 use super::*;
 

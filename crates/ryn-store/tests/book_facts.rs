@@ -1,7 +1,7 @@
 //! What the Details tab, the review, and the history of reads show about a book: the
 //! dates of its files, its word count, and its last metadata fetch, the spoiler flag and
 //! the review on a reading service, the rating of each finished read, and the time read
-//! in the reader (`docs/storage.md`, "Book details and reading time").
+//! in the reader.
 
 use std::sync::Arc;
 

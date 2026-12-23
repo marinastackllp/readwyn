@@ -283,7 +283,7 @@ fn focus_field(
     input
 }
 
-/// The sheet is a tab trap that takes the focus as it opens (`docs/ui/accessibility.md`):
+/// The sheet is a tab trap that takes the focus as it opens:
 /// the first field of the form, Title, gets it (`EditDetails.dc.html`). Before "More
 /// details", the first text field in the order of the paint was the ISBN of the left
 /// column.

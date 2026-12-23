@@ -1,6 +1,6 @@
 ## The shared widgets of crates/ryn-ui/src: the folder ui/, and the widget files directly in
-## the folder (chrome.rs, input.rs, keys.rs, sheet.rs, job_notice.rs). docs/ui/components.md
-## gives the widgets, and design/quire/Components.dc.html draws them.
+## the folder (chrome.rs, input.rs, keys.rs, sheet.rs, job_notice.rs).
+## design/quire/Components.dc.html draws them.
 
 # The window controls of Linux (crates/ryn-ui/src/chrome.rs): the names for a screen reader
 # and the tooltips.

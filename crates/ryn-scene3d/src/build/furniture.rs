@@ -1,6 +1,6 @@
-//! The furniture of a scene (`docs/library/3d.md`, "Materials and models"): the reading
-//! tables, the benches, the armchairs, the side tables, the floor lamps, the rugs, the
-//! ladders, the lamps of the layout, and the models of the assets that they use.
+//! The furniture of a scene: the reading tables, the benches, the armchairs, the side
+//! tables, the floor lamps, the rugs, the ladders, the lamps of the layout, and the models
+//! of the assets that they use.
 
 use super::*;
 
@@ -149,8 +149,7 @@ impl Builder<'_> {
         }
         // No contact shadow under the top: the light map holds its shade (16 texels a
         // metre on the floor under a table of 1 m), and a dark patch on top of it took the
-        // floor under the table to black (docs/library/3d.md, "Reading at a table"). The
-        // legs have their own.
+        // floor under the table to black. The legs have their own.
         match seats {
             Seats::Benches => {
                 let mixed = hash(seed_of(p), 21) < 0.7;

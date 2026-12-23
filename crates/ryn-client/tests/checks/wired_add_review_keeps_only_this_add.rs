@@ -1,5 +1,5 @@
 // The report of "Add books" from the server of another Mac names only the files of this
-// add (`docs/security.md`). A server that adds a review entry for another file of this
+// add. A server that adds a review entry for another file of this
 // Mac (a key in `~/.ssh`) does not make the review offer it, and `add_reviewed` does not
 // upload it.
 

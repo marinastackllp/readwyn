@@ -2,11 +2,8 @@
 //! its pack removed) does not stop the narration of a book with read-along audio, and the
 //! reader offers no voice download.
 //!
-//! `docs/features.md` row 37: "The narration is the default and needs no voice."
-//! `docs/reading/reader.md`, "Listening to the narration": "A book with a narration needs no
-//! voice: listening starts with no voice downloaded, and the reader offers no download."
-//! `docs/reading/listening.md` section 6: the voice chosen for the book counts only "if it is a
-//! ready voice of the book's language".
+//! The narration is the default and needs no voice. The voice chosen for the book counts only
+//! if it is a ready voice of the book's language.
 
 #[path = "../support/mod.rs"]
 mod support;

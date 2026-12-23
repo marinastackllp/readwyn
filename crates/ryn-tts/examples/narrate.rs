@@ -1,7 +1,6 @@
 //! Speaks one paragraph as the narrator of the reader does, for a clip of the website: the
 //! sentences of [`text::chapter_sentences`], one call of the voice for each unit, and the
-//! pause of the narrator after each unit but the last (`docs/reading/listening.md`,
-//! "Listening in the reader").
+//! pause of the narrator after each unit but the last.
 //!
 //! ```text
 //! RYN_TTS_PACKS=.tools/tts/packs cargo run --release -p ryn-tts --example narrate -- TEXT_FILE OUT_DIR

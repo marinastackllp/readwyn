@@ -1,4 +1,4 @@
-//! The pages of the reader on the open book (`docs/library/3d.md`, "Reading at a table").
+//! The pages of the reader on the open book.
 //!
 //! "Read" prepares the reader at once: the window opens the book, lays out the spread
 //! that the reader shows first, and paints its pages as print (`crate::reader::print`)

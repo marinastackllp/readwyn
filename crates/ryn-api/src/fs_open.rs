@@ -1,6 +1,7 @@
 //! The opens of a file from outside: a book file that the user chose, or a file of a
-//! device (`docs/security.md`, "Files from outside"). The caller checks the type of the
-//! file on the open handle.
+//! device. The caller checks the type of the file on the open handle
+//! (`docs/information/security.md`,
+//! "Files and folders of an e-reader or another program").
 //!
 //! - On Unix, `O_NONBLOCK` keeps the open of a pipe from waiting for a writer, and
 //!   `O_NOFOLLOW` refuses a symbolic link at the end of the path.
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// What the app does in a folder or a file that the user selected, in the App Sandbox: the
 /// access of its security-scoped bookmark (`Backend::remember_folder`). The app asks for the
-/// least access that a feature needs (`docs/security.md`, "Secrets and the sandbox").
+/// least access that a feature needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FolderUse {

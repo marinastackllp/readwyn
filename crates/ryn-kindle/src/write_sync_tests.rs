@@ -1,4 +1,4 @@
-//! A sync writes its files to a Kindle as one step (`docs/devices/kindle.md`, "A sync that stops").
+//! A sync writes its files to a Kindle as one step.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,8 +1,7 @@
 //! A long script in the build VM as a job: a scheduled task of `SYSTEM` runs it, writes its
 //! output to `C:\work\jobs\<id>.log` and then its status to `<id>.done`, and the driver
-//! waits for that file (docs/platforms/vm-windows.md, "A long exec"). An `incus exec` of hours breaks
-//! when the connection to the server drops for a moment; the job goes on, and the driver
-//! reads its files after the drop.
+//! waits for that file. An `incus exec` of hours breaks when the connection to the server
+//! drops for a moment; the job goes on, and the driver reads its files after the drop.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -63,7 +62,7 @@ pub fn parse_status(text: &str) -> Option<i32> {
 
 /// How long the agent of the VM can stay silent during a job before [`run_resumable`]
 /// restarts the VM: the agent of a Windows VM hung during long test runs and did not come
-/// back by itself (docs/platforms/vm-windows.md, "A silent agent").
+/// back by itself.
 pub const SILENCE: Duration = Duration::from_secs(10 * 60);
 
 /// The restarts of the VM that [`run_resumable`] makes for one job.

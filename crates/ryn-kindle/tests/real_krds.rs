@@ -1,6 +1,6 @@
-//! The KRDS reader on real files of a Kindle of firmware 5 or later (`tests/real/`,
-//! `docs/devices/kindle.md`): a KFX book's first file (`.yjf`) and second file (`.yjr`), and
-//! two first files (`.azw3f`) of an AZW3 book.
+//! The KRDS reader on real files of a Kindle of firmware 5 or later (`tests/real/`):
+//! a KFX book's first file (`.yjf`) and second file (`.yjr`), and two first files (`.azw3f`)
+//! of an AZW3 book.
 
 use std::path::Path;
 
@@ -48,7 +48,7 @@ fn the_second_file_gives_every_highlight_and_note() {
 
 #[test]
 fn a_kfx_book_gives_no_annotations_and_no_progress() {
-    // Readwyn cannot read a KFX book, so its positions have no text (`docs/devices/kindle.md`).
+    // Readwyn cannot read a KFX book, so its positions have no text.
     let root = tempfile::tempdir().unwrap();
     let book = root.path().join("The Tempest.kfx");
     std::fs::write(&book, b"not a MOBI book").unwrap();

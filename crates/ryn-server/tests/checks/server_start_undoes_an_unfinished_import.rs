@@ -1,7 +1,6 @@
 //! The process that takes the libraries undoes each import from calibre that did not end
 //! (`Core::hold_libraries`, called by `Server::with_lock`). A core of a process that does
-//! not hold them (a command of `readwyn-cli`) keeps the library and its mark
-//! (`docs/storage.md`, "An import that did not end").
+//! not hold them (a command of `readwyn-cli`) keeps the library and its mark.
 
 use std::sync::Arc;
 

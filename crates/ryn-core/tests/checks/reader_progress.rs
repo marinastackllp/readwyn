@@ -52,7 +52,7 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
     );
 
     // The reader opens the book. "Moves your place without opening the book. The reader
-    // opens at the start of that page." (book-progress-note, docs/features.md row 2).
+    // opens at the start of that page." (book-progress-note).
     let reopened = env.core.open_reader(&lib, PIRANESI).unwrap();
     let opened_at = reopened
         .position
@@ -170,8 +170,8 @@ fn after_set_a_return_to_the_stored_place_sticks() {
     );
 }
 
-/// "Read again" (`docs/features.md`, row 11): a book read to its end opens at its start,
-/// also with a stored place near its end.
+/// "Read again": a book read to its end opens at its start, also with a stored place near
+/// its end.
 #[test]
 fn a_book_read_to_its_end_opens_at_its_start() {
     let env = Env::new();
@@ -202,9 +202,8 @@ fn a_book_read_to_its_end_opens_at_its_start() {
     );
 }
 
-/// "Reading" in the status menu of a book read to its end starts the new read at 0 %
-/// (`docs/features.md`, row 2): the progress goes to 0 %, and the reader opens at the
-/// start of the book.
+/// "Reading" in the status menu of a book read to its end starts the new read at 0 %:
+/// the progress goes to 0 %, and the reader opens at the start of the book.
 #[test]
 fn reading_again_from_the_status_menu_starts_at_zero() {
     let env = Env::new();

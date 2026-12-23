@@ -37,7 +37,7 @@ fn the_commands_are_the_commands_of_the_checks() {
 
 /// The VM of the checks is the one slot of the pool `readwyn-speech` of `dc-lease`. A build
 /// and a run of cargo compile in a work container of `readwyn-linux` first; a build then
-/// copies into the VM (`docs/platforms/vm-linux.md`, "The speech checks").
+/// copies into the VM.
 #[test]
 fn each_command_takes_the_lease_of_the_pools_that_it_uses() {
     assert_eq!(SPEECH_POOL, "readwyn-speech");

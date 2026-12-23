@@ -235,7 +235,7 @@ pub fn tok(t: &Theme, name: &str) -> Div {
 /// A name in a field with a remove button (`.tok`, `.tok i`). The caller adds the button,
 /// which says the name ("Remove Thoreau, Henry David"), so the text of the name is hidden
 /// from a screen reader: as a loose text of the dialog, Orca reads it in place of the
-/// description of the dialog (`docs/ui/accessibility.md`, "The robots").
+/// description of the dialog.
 pub fn removable_tok(t: &Theme, name: &str) -> Div {
     tok_shell(t).child(tok_text(name).a11y_hidden())
 }

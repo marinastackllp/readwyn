@@ -4,7 +4,7 @@
 //! background server if it runs (Readwyn server is on), else the app holds the
 //! libraries itself. `readwyn --server` runs the background server (see `agent`).
 //! `readwyn-cli` (a link to `readwyn`) and `readwyn --cli` run the command-line program
-//! (`ryn_cli`, `docs/engine/cli.md`), and `readwyn --cli-host` runs its command host.
+//! (`ryn_cli`), and `readwyn --cli-host` runs its command host.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 // A release build of Windows opens no console window: the app and the background server
@@ -29,9 +29,9 @@ fn main() {
     // The command-line program prints to the terminal and opens no window. It comes first:
     // it writes no log of the app and no crash report for the card of the app.
     let args: Vec<String> = std::env::args().collect();
-    // The command host of `readwyn-cli` (`docs/engine/cli.md`, "The command host"): it holds
-    // the libraries for the commands, without a window. It comes before the check of the
-    // name: on macOS a command started through the link `readwyn-cli` starts it.
+    // The command host of `readwyn-cli`: it holds the libraries for the commands, without a
+    // window. It comes before the check of the name: on macOS a command started through the
+    // link `readwyn-cli` starts it.
     if ryn_cli::host::wanted(&args) {
         logger::install();
         let Some(home) = std::env::home_dir() else {
@@ -76,8 +76,7 @@ fn main() {
     ryn_ui::OPEN_URLS.lock().extend(urls);
     // The copies of the book files of an earlier run: a crash or a quit left them.
     core.clear_opened_files();
-    // The app holds the sessions with the e-readers that connect over MTP
-    // (`docs/devices/kindle.md`, "Kindles that connect over MTP").
+    // The app holds the sessions with the e-readers that connect over MTP.
     core.use_usb_for_mtp();
     let host = match ryn_client::host_of_this_mac(&core, &identity, &login_item::LoginItem) {
         Ok(host) => host,
@@ -91,20 +90,19 @@ fn main() {
         Arc::new(login_item::LoginItem),
     );
     // A background server of another build, for example of the build before an update,
-    // starts again with the binary of this build (`docs/engine/server.md`, "Versions"). If
-    // it does not start, the app holds the libraries, and Settings › Other devices says so.
+    // starts again with the binary of this build. If it does not start, the app holds the
+    // libraries, and Settings › Other devices says so.
     if let Err(error) = client.restart_server_of_another_build() {
         eprintln!("readwyn: {error}");
     }
     ryn_ui::run(Arc::new(client), start_failure::fail);
 }
 
-/// Chooses the language of the app and of the background server before their first text
-/// (`docs/ui/text.md`, "The language of the app"). A language whose script has neither a
-/// Readwyn font nor a font of the system gives English. The background server takes the
-/// language at its own start: after "Restart now", the app starts in the new language at
-/// once, and the background server at its next start (a login, or Readwyn server off and
-/// on).
+/// Chooses the language of the app and of the background server before their first text.
+/// A language whose script has neither a Readwyn font nor a font of the system gives
+/// English. The background server takes the language at its own start: after "Restart now",
+/// the app starts in the new language at once, and the background server at its next start
+/// (a login, or Readwyn server off and on).
 fn choose_language(paths: &ryn_core::config::Paths) {
     let decision = ryn_core::languages::decide(paths, |language| {
         ryn_text::Script::of_language(language).is_none_or(|script| {
@@ -132,16 +130,14 @@ fn install_panic_hook(paths: &ryn_core::config::Paths, server: bool) {
 }
 
 /// A second start of the app on Linux hands its files and links to the app that runs, and
-/// ends. The server of this computer carries them: the window reads them with its status
-/// (`docs/platforms/linux.md`, "A book file from the file manager"). macOS has one app: it gives the
-/// files to the app that runs.
+/// ends. The server of this computer carries them: the window reads them with its
+/// status. macOS has one app: it gives the files to the app that runs.
 ///
-/// The start finds the app in `/proc`, as the background server does (`docs/engine/server.md`,
-/// "The background server on Linux"), and connects to the socket of the server of this
-/// computer: the server in the app, or the background server. `Call::ShowUrls` sets
-/// `ServerStatus::show`. The window reads it at its check every 2 s, so the file opens
-/// within 2 s. If no app runs, or if the socket does not answer, the start opens its own
-/// window.
+/// The start finds the app in `/proc`, as the background server does, and connects to the
+/// socket of the server of this computer: the server in the app, or the background server.
+/// `Call::ShowUrls` sets `ServerStatus::show`. The window reads it at its check every 2 s,
+/// so the file opens within 2 s. If no app runs, or if the socket does not answer, the start
+/// opens its own window.
 #[cfg(target_os = "linux")]
 fn hand_over(urls: &[String], core: &Arc<Core>, identity: &Identity) -> bool {
     if urls.is_empty() || !agent::app_runs() {

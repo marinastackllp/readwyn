@@ -19,7 +19,7 @@ use crate::journey::Result;
 use crate::wait::{POLL, START_LIMIT, STEP_LIMIT, until};
 
 /// The deadline of a call of `hdiutil` or `diskutil`: an unmount first writes the
-/// buffered data (`docs/devices/kobo.md`, "Writes in progress and eject").
+/// buffered data.
 const CALL_LIMIT: Duration = Duration::from_secs(120);
 
 /// The pause before the user ejects again a volume that the app holds busy.

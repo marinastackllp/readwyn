@@ -21,7 +21,7 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
-/// `%LOCALAPPDATA%` of the user: the app folders of Readwyn (`docs/storage.md`).
+/// `%LOCALAPPDATA%` of the user: the app folders of Readwyn.
 pub fn local_app_data() -> Option<PathBuf> {
     known_folder(&FOLDERID_LocalAppData)
 }

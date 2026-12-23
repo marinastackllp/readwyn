@@ -10,8 +10,7 @@ fn mount_in(base: &Path, volume: &str) -> (PathBuf, PathBuf, PathBuf) {
 
 /// A `-wal` file of the device database that is a link out of the device: the copy
 /// refuses the device with the message of the local sync (`checked_database`), and
-/// nothing appears at the target of the link (`docs/security.md`, "Outbound
-/// connections").
+/// nothing appears at the target of the link.
 #[cfg(unix)]
 #[test]
 fn sec_a_wal_link_refuses_the_copy_as_the_local_sync_does() {
@@ -263,8 +262,8 @@ fn the_kindle_copy_takes_the_regular_files() {
 
 /// The folder `Books` of the device is a link out of the device, and the server sends a
 /// book into it. The write-back refuses the change before it writes anything, and tells
-/// the user why: no safe form of the write exists (`docs/security.md`, "Outbound
-/// connections").
+/// the user why: no safe form of the write exists (`docs/information/security.md`,
+/// "What a file or a message from outside can never do").
 #[cfg(unix)]
 #[test]
 fn sec_the_write_back_refuses_a_path_through_a_link_of_the_device() {

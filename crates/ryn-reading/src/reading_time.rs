@@ -137,8 +137,7 @@ pub struct Sessions {
     live: Mutex<HashMap<SessionKey, Arc<Mutex<Session>>>>,
     away: Mutex<HashMap<SessionKey, Away>>,
     /// The records of time of ended sessions whose write failed, by library and book. The
-    /// next write of the time of the book takes them (`docs/storage.md`, "Faults of the
-    /// computer").
+    /// next write of the time of the book takes them.
     unsaved: Mutex<HashMap<(LibraryId, BookId), Vec<Event>>>,
     /// Held for reading by each end of a session from the moment that it takes the session
     /// out of `live` until its time is written. The release takes it for writing before it
@@ -553,7 +552,7 @@ impl dyn ReadingHost + '_ {
         changed: Option<Timestamp>,
     ) -> ApiResult<()> {
         // An invalid position does nothing: it is refused before a page turn ends an
-        // interval of the session (`docs/security.md`).
+        // interval of the session.
         crate::reader::check_position(position)?;
         // The progress, and whether the place starts a read: any place of an ebook but its
         // start (which has no progress), and any page of a comic but its cover. The first
@@ -614,8 +613,7 @@ impl dyn ReadingHost + '_ {
             }
             append(store, events)
         });
-        // The next write of the time of the book takes the times that the failed write took
-        // (`docs/storage.md`, "Faults of the computer").
+        // The next write of the time of the book takes the times that the failed write took.
         if written.is_err() {
             let sessions = &self.reading_fields().sessions;
             sessions.keep_unsaved(library, book, unsaved);
@@ -850,7 +848,7 @@ impl dyn ReadingHost + '_ {
         }
         let written = self.with_store(library, |store| append(store, records.clone()));
         // The session ended: a time that its write did not save waits for the next write
-        // of the time of the book (`docs/storage.md`, "Faults of the computer").
+        // of the time of the book.
         if written.is_err() {
             self.reading_fields()
                 .sessions

@@ -1,6 +1,5 @@
 //! The KEPUB of a hostile EPUB holds no script, no event attribute, no form or frame, and
-//! no URL that leaves the book (`docs/security.md`, "Files that the app writes from a
-//! book").
+//! no URL that leaves the book.
 
 use super::*;
 use ryn_formats::BookText;

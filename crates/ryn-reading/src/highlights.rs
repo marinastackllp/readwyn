@@ -56,7 +56,7 @@ impl dyn ReadingHost + '_ {
         start += leading;
         end -= trailing;
         // The text that the reader shows: not the text that the markup hides, such as a
-        // footnote or the readings of ruby (`docs/storage.md`, "Highlight anchors").
+        // footnote or the readings of ruby.
         let text = chapter.shown_slice(start..end);
         if text.is_empty() {
             // Not UI text: the same error.
@@ -175,7 +175,7 @@ impl dyn ReadingHost + '_ {
     /// with its new anchor and its new location, and the other fields as they are. The
     /// move is not a change of the user, so `modified` stays. A highlight whose stored
     /// anchor is no longer the anchor that the reader placed (a change since the read, or
-    /// a removal) is left as it is (`docs/storage.md`, "Highlight anchors").
+    /// a removal) is left as it is.
     pub(crate) fn store_moved_highlights(
         &self,
         library: &LibraryId,
@@ -243,7 +243,7 @@ impl dyn ReadingHost + '_ {
             let book = live_book(store, book)?;
             detail_without_notes(store, book)?;
             // The one row of the highlight: the cost of a call does not grow with the
-            // highlights of the book (`docs/security.md`).
+            // highlights of the book.
             if store
                 .cache()
                 .annotation(book, &annotation.id)
@@ -286,7 +286,7 @@ fn find(store: &Store, book: BookId, id: &str) -> ApiResult<Annotation> {
 
 /// The annotation `id` of a book whose page count is `page_count`, with its page. It reads
 /// the one row of the annotation, so a call on one highlight costs the same however many
-/// highlights the book has (`docs/security.md`).
+/// highlights the book has.
 fn found(store: &Store, book: BookId, id: &str, page_count: Option<u32>) -> ApiResult<Annotation> {
     let mut annotation = store
         .cache()

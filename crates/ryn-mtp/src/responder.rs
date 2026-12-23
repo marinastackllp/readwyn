@@ -28,8 +28,7 @@ pub struct Entry {
     /// The size in bytes; 0 for a folder.
     pub size: u64,
     /// The modification time that the device gives, in seconds since 1970, if it gives one.
-    /// The device gives no time zone: the time counts as UTC (`docs/devices/kindle.md`,
-    /// "What only a device can confirm").
+    /// The device gives no time zone: the time counts as UTC.
     pub modified: Option<i64>,
 }
 
@@ -142,7 +141,7 @@ pub(crate) struct Collected {
 /// A read of a range (`whole` false) stops at the first chunk that reaches the end of the
 /// range. A read of a whole file (`whole`) reads to the end of the chunks, and stops at the
 /// first chunk that reaches past the range. So the read holds at most `len` bytes and one
-/// chunk, whatever the device sends (`docs/security.md`).
+/// chunk, whatever the device sends.
 pub(crate) async fn collect<E>(
     mut chunks: impl Stream<Item = Result<Bytes, E>> + Unpin,
     from: u64,
@@ -223,11 +222,10 @@ fn described(item: Result<ListingItem, mtp_rs::Error>) -> Result<ObjectInfo, mtp
 /// The objects of the folder `parent`. An object that the device lists and does not
 /// describe gives its fault ([`described`]): the folder did not read. A list without the
 /// object says that its file is gone from the device: the mirror then drops its copy, and a
-/// sync removes the highlights of the book from the library (`docs/process.md`, "The data
-/// of the user"). The start of the listing and each later description each have the call
-/// limit ([`Bound::ask`]). On a device with `GetObjectPropList`, the start is the whole
-/// listing of a folder other than the root ([`Limits`]). The outer error is a drop at the
-/// limit.
+/// sync removes the highlights of the book from the library. The start of the listing and
+/// each later description each have the call limit ([`Bound::ask`]). On a device with
+/// `GetObjectPropList`, the start is the whole listing of a folder other than the root
+/// ([`Limits`]). The outer error is a drop at the limit.
 fn list_bounded(
     storage: &Storage,
     parent: Option<ObjectHandle>,

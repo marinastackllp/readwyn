@@ -139,8 +139,7 @@
 // and the two corners of the near edge of the submenu), a rest on another item does not
 // switch the submenu; a stop of 300 ms inside the triangle counts as a rest on the item
 // under the pointer. A scroll is no move. A press on the item of the open submenu keeps it
-// open. Escape, Left, a press outside the menus, and a rest on another item close it
-// (docs/ui/components.md, "ui::menu").
+// open. Escape, Left, a press outside the menus, and a rest on another item close it.
 (() => {
   const REST = 150, AIM = 300, GAP = 4;
   const menu = document.querySelector('.mi[data-sub]').closest('.menu');

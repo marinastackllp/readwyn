@@ -113,7 +113,7 @@ fn the_guarded_write_adds_and_removes_books_of_collections() {
             },
         )
         .unwrap();
-    // The values of the collections that the device makes itself (`docs/devices/kobo.md`).
+    // The values of the collections that the device makes itself.
     assert_eq!(id, "Classics");
     assert_eq!(internal, "Classics");
     assert_eq!(kind, "");

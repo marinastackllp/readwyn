@@ -131,10 +131,9 @@ impl ReaderModel {
 
     /// The pages left in the chapter of the place ([`PagesLeft`]). The chapter ends at the
     /// next entry of the table of contents after the place, as the time left of the backend
-    /// ends (`docs/reading/time.md`, "Time left"). A book without a table of contents ends
-    /// the chapter at the end of the chapter file. `None` until the pages up to the end of
-    /// the chapter are known: exact, or estimated from the page counts
-    /// ([`ReaderModel::page_of`]).
+    /// ends. A book without a table of contents ends the chapter at the end of the chapter
+    /// file. `None` until the pages up to the end of the chapter are known: exact, or
+    /// estimated from the page counts ([`ReaderModel::page_of`]).
     pub fn pages_left(&self) -> Option<PagesLeft> {
         let shown = self.pages()?;
         let here = (self.place.spread.chapter, self.current_offset()?);

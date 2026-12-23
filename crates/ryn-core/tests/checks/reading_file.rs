@@ -1,6 +1,6 @@
 //! A book that I read in its EPUB 3 keeps its reading file after "Add to that book" of
-//! another format: the reader opens the file that the book read first
-//! (`docs/storage.md`, "File groups"), so my place and my highlights stay.
+//! another format: the reader opens the file that the book read first, so my place and my
+//! highlights stay.
 
 #[path = "../support/mod.rs"]
 mod support;

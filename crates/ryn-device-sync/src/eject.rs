@@ -1,6 +1,5 @@
-//! Eject of the volume of a device: Disk Arbitration on macOS, udisks on Linux
-//! (`docs/platforms/linux.md`, "The platform services"), and the Configuration Manager of Windows
-//! (`docs/platforms/windows.md`, "Removable devices").
+//! Eject of the volume of a device: Disk Arbitration on macOS, udisks on Linux,
+//! and the Configuration Manager of Windows.
 
 use std::path::Path;
 use std::process::Command;

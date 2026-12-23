@@ -126,7 +126,7 @@ client-preview-out-of-date = This preview is out of date. Open the sync again.
 client-copy-not-uploaded = The copy of the device was not uploaded.
 client-device-changed = The device changed during the sync. Open the sync again.
 # A sync of an e-reader through the other Mac: a file or a folder on the e-reader is a
-# symbolic link, and the sync does not read or write through it (`docs/security.md`).
+# symbolic link, and the sync does not read or write through it.
 client-device-link = A file or a folder on the device is a link to another place. { -brand-name } does not write through a link. Remove the link, then try again.
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).

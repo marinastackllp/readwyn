@@ -49,7 +49,7 @@ fn item_label(service: &str, key: &str) -> String {
 
 /// The message of the UI for an error of the Secret Service (no Secret Service, a locked
 /// keyring, a dismissed prompt): the text of D-Bus and of the library never reaches the
-/// user (`docs/storage.md`, "Faults of the computer").
+/// user.
 pub(super) fn keychain_error(_: oo7::dbus::Error) -> String {
     store_failed()
 }

@@ -1,6 +1,6 @@
 //! A connected e-reader: a Kobo, a Kindle, or an Android Tolino. The sync, the send, the
 //! Sync screen, and the book details call the device through this type, so that each maker
-//! keeps its own files (`docs/devices/kobo.md`, `docs/devices/kindle.md`).
+//! keeps its own files.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ use ryn_kobo::KoboDevice;
 pub enum Ereader {
     Kobo(KoboDevice),
     Kindle(KindleDevice),
-    /// A Tolino of the Android line (`docs/devices/kobo.md`, "The Android Tolinos").
+    /// A Tolino of the Android line.
     Tolino(AndroidTolino),
 }
 
@@ -49,8 +49,7 @@ impl DeviceFault for String {}
 impl DeviceFault for &str {}
 
 /// The error of a call that an e-reader stopped: the message of the fault of the computer
-/// (the e-reader left, its disk is read-only or full), else the words of the error
-/// (`docs/storage.md`, "Faults of the computer").
+/// (the e-reader left, its disk is read-only or full), else the words of the error.
 pub(crate) fn device_error(error: impl DeviceFault) -> ApiError {
     match error.device_fault() {
         Some(fault) => fault.error(),
@@ -70,7 +69,7 @@ pub(crate) fn has_form(path: &str, ending: &str) -> bool {
 /// True if `relative` is a path inside a device: relative, with no empty, `.`, or `..`
 /// part, not hidden, and with no NUL or backslash. A device database or the log gives the
 /// path of a book on the device; a path that climbs out of the device or is absolute
-/// must never reach a write or a delete (`docs/security.md`).
+/// must never reach a write or a delete.
 pub(crate) fn is_device_key(relative: &str) -> bool {
     !relative.starts_with('.')
         && !ryn_device::files::has_windows_syntax(relative)
@@ -83,7 +82,7 @@ pub(crate) fn is_device_key(relative: &str) -> bool {
 /// True if `relative` is a path inside the folder `root` ([`is_device_key`]) whose parts
 /// are no symbolic links. A part that does not exist yet is fine: a write makes it. A
 /// symbolic link on a device can point anywhere on the Mac, so a write or a delete
-/// through it would change a file outside the device (`docs/security.md`).
+/// through it would change a file outside the device.
 pub(crate) fn is_inside(root: &Path, relative: &str) -> bool {
     if !is_device_key(relative) {
         return false;
@@ -310,10 +309,9 @@ impl Ereader {
     }
 
     /// The file of the device key `key`, found through `finder`: a step that looks up the
-    /// files of many books reads each folder of the device once (`docs/security.md`). `None`
-    /// for a key that leaves the device ([`Ereader::checked_path`]). A folder of the path
-    /// that does not read is the error: a send and a removal never take such a book as one
-    /// that is not on the device (`docs/storage.md`, "Faults of the computer").
+    /// files of many books reads each folder of the device once. `None` for a key that leaves
+    /// the device ([`Ereader::checked_path`]). A folder of the path that does not read is the
+    /// error: a send and a removal never take such a book as one that is not on the device.
     pub fn file_of_checked_with(
         &self,
         key: &str,
@@ -330,7 +328,7 @@ impl Ereader {
     }
 
     /// `Ereader::book_file` through `finder`: a step that looks up the files of many
-    /// books reads each folder of the device once (`docs/security.md`).
+    /// books reads each folder of the device once.
     pub fn find_book_file(
         &self,
         book: &DeviceBook,

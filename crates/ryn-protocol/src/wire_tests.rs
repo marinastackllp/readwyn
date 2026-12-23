@@ -76,7 +76,7 @@ fn a_call_without_a_body_refuses_an_announced_body_before_it_comes() {
 }
 
 /// A header that is no call of this version is read with the length of its body, so the
-/// server can answer it and read the next call (`docs/engine/server.md`, "Versions").
+/// server can answer it and read the next call.
 #[test]
 fn a_call_of_a_newer_version_is_unknown_and_leaves_its_body_in_the_stream() {
     for json in [

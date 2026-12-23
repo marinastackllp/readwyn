@@ -248,8 +248,8 @@ impl SettingsWindow {
             // for both, the note wraps under the name: the note never cuts the name.
             // Only a name that is wider than the whole line ends with "…". The
             // separator dot stays on the line of the name, so that no line starts with
-            // it (`docs/ui/text.md`, "Line breaks"): "Home library ·" / "jetzt
-            // geöffnet". Its no-break space keeps the gap before the note.
+            // it: "Home library ·" / "jetzt geöffnet". Its no-break space keeps the gap
+            // before the note.
             let name = div()
                 .min_w_0()
                 .flex()
@@ -295,11 +295,10 @@ impl SettingsWindow {
         text = match &job {
             // "Freeing space · 40%" wraps beside the bar in the text column
             // (`SettingsLibraries.dc.html`). Text alone in a flex row keeps the width of
-            // one line and runs under "Rename…" (docs/ui/gpui.md, "Text that sizes its
-            // parent"): the label gets `flex_1` and `min_w_0`. The bar and the label
-            // shrink in proportion to their widths, as the browser draws the board, and
-            // the label is never narrower than its widest word: "Compacting" never
-            // breaks inside the word. The Rename button says the line.
+            // one line and runs under "Rename…": the label gets `flex_1` and `min_w_0`.
+            // The bar and the label shrink in proportion to their widths, as the browser
+            // draws the board, and the label is never narrower than its widest word:
+            // "Compacting" never breaks inside the word. The Rename button says the line.
             Some(job) => {
                 let line = state::compacting_line(job.percent);
                 let widths = job_notice::LabelWidths::of(t, window, &line);
@@ -317,8 +316,7 @@ impl SettingsWindow {
                         widths,
                     )
                     // The line keeps its widest word itself (`LabelWidths`); a text of
-                    // GPUI gives no smallest width to the column (`docs/ui/gpui.md`,
-                    // "Text that sizes its parent").
+                    // GPUI gives no smallest width to the column.
                     .min_w_0()
                     .a11y_hidden(),
                 )

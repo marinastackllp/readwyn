@@ -1,6 +1,5 @@
 //! The download of a list of pinned files into a folder: the voices
-//! (`docs/reading/listening.md`, "Downloads") and the materials of the 3D library
-//! (`docs/library/3d.md`, "Assets").
+//! and the materials of the 3D library.
 //!
 //! Each file goes to `<file>.part`; the core checks its size and its SHA-256 and renames it.
 //! A new download keeps each file with the pinned SHA-256 and goes on with a `.part` file from where
@@ -8,7 +7,7 @@
 //! on from them: another answer to the range request (a 416, a 206 of other bytes) starts the
 //! file again from the first byte ([`resume`]). A server that sends more than the pinned size of a file
 //! stops the download. A server that answers 429 gets the request again after a wait, a few
-//! times (`docs/security.md`, "Outbound connections").
+//! times.
 //!
 //! # Faults of the computer
 //!
@@ -90,11 +89,11 @@ use ryn_text::text;
 use sha2::{Digest, Sha256};
 
 /// The wait after an answer 429. The rate limiting rule of `downloads.readwyn.com` blocks an
-/// address for 10 s (`docs/website/site.md`, "Hosting").
+/// address for 10 s.
 const BUSY_WAIT: Duration = Duration::from_secs(10);
 
-/// The requests of one file that a busy server can refuse before the download stops
-/// (`docs/security.md`). The waits between them take 20 s, so a server that stays busy, also
+/// The requests of one file that a busy server can refuse before the download stops.
+/// The waits between them take 20 s, so a server that stays busy, also
 /// with a `Retry-After` of a day, stops the download in time, with `core-download-busy`. The
 /// rate limiting rule of `downloads.readwyn.com` lets the second request through.
 const BUSY_TRIES: u32 = 3;
@@ -111,9 +110,8 @@ fn busy_wait() -> Duration {
 /// The hosts besides its own that a redirect of a download may go to: the storage hosts of
 /// Hugging Face for its files, the storage hosts of the release files of GitHub (the
 /// dictionary, `ryn_dict::wordnet::URLS`), and none for `downloads.readwyn.com`: the site of
-/// the project answers without a redirect (`docs/security.md`, "Outbound connections"). A
-/// redirect to another host would tell it
-/// the address of the user, although the hash check or the build refuses its file.
+/// the project answers without a redirect. A redirect to another host would tell it the address
+/// of the user, although the hash check or the build refuses its file.
 pub fn storage_hosts(url: &str) -> &'static [&'static str] {
     if url.starts_with("https://huggingface.co/") {
         &[".hf.co", ".huggingface.co"]
@@ -216,14 +214,13 @@ pub struct Words {
     pub what: &'static str,
     /// The folders of the download under the app folder, for example 2 for
     /// `Voices/<pack>`: the download makes at most these, never the app folder above them
-    /// (`ryn_api::fs_temp::make_folders`, `docs/storage.md`, "A folder that is gone").
+    /// (`ryn_api::fs_temp::make_folders`).
     pub levels: usize,
 }
 
 /// The message of an error of a file or a folder of a download: the message of the fault
-/// of the computer if the error is one (`docs/storage.md`, "Faults of the computer"), else
-/// `words` as the reason of a download that stopped. The words of the system go to the log
-/// (`docs/ui/text.md`, "Messages of failure").
+/// of the computer if the error is one, else `words` as the reason of a download that
+/// stopped. The words of the system go to the log.
 pub fn disk(path: &Path, error: &io::Error, words: impl FnOnce() -> String) -> String {
     match Fault::of_io(path, error) {
         Some(fault) => fault.message(),
@@ -240,8 +237,8 @@ pub fn not_written(path: &Path) -> impl Fn(io::Error) -> String + '_ {
 }
 
 /// The end of the name of the file that a download of pinned files holds locked while it
-/// runs (`docs/storage.md`, "Faults of the computer"): `<folder>.download.lock` beside the
-/// folder of the download ([`beside`]), or `download.lock` in the folder of the accent icons.
+/// runs: `<folder>.download.lock` beside the folder of the download ([`beside`]), or
+/// `download.lock` in the folder of the accent icons.
 pub const LOCK: &str = "download.lock";
 
 /// The lock file of a download into `folder`: beside the folder, not in it. On Windows a
@@ -377,8 +374,7 @@ pub fn holds(path: &Path, size: u64, sha256: &str, stop: &AtomicBool) -> io::Res
 
 /// What the answer to a request for the bytes after the `kept` bytes of a partial file
 /// means for those bytes: the one rule of the downloads of the voices, the fonts, the
-/// materials of the 3D library, and the dictionaries (`docs/security.md`, "Outbound
-/// connections").
+/// materials of the 3D library, and the dictionaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resume {
     /// A 206 that starts at the end of the kept bytes: its body goes on from them.
@@ -515,7 +511,7 @@ pub fn transfer(
     for file in files {
         let path = folder.join(&file.name);
         // A file stays only if it has the pinned bytes: a new release can pin other bytes of
-        // the same size under the same name (`docs/security.md`).
+        // the same size under the same name.
         if path.is_file() {
             match holds(&path, file.size, &file.sha256, &job.stop) {
                 Ok(true) => continue,
@@ -666,7 +662,7 @@ pub fn transfer(
             }
         }
         // The new name reaches the disk with its folder: a power loss after the download
-        // does not lose the file (`docs/storage.md`, "Faults of the computer").
+        // does not lose the file.
         fs::rename(&part, &path)
             .and_then(|()| match path.parent() {
                 Some(parent) => ryn_api::fs_temp::sync_folder_checked(parent),

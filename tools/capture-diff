@@ -1,9 +1,8 @@
 #!/bin/bash
 # Compares the captures of the screens with the last approved captures, and approves
 # captures: tools/capture-diff compare|approve. tools/capture-diff --help gives the
-# commands. The program is tools/capture-diff-tool; docs/platforms/vm-linux.md, "The comparison with
-# the approved captures", gives the folders and the output. Paths are relative to the root
-# of the repository.
+# commands, the folders, and the output. The program is tools/capture-diff-tool. Paths are
+# relative to the root of the repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec cargo run -q --release -p ryn-capture-diff -- "$@"

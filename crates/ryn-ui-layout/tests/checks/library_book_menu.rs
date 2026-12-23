@@ -1741,7 +1741,7 @@ fn move_and_wait(vcx: &mut VisualTestContext, at: Point<Pixels>, ms: u64) {
     settle(vcx);
 }
 
-/// `BookMenu.dc.html`, "ui::menu" of `docs/ui/components.md`: a rest of the pointer on
+/// `BookMenu.dc.html`: a rest of the pointer on
 /// "Status" opens its submenu, without the focus. A slow move to the last status over "Add
 /// to shelf" and "Your rating" keeps it open. A rest on "Your rating" opens the rating
 /// submenu, and the submenu stays while the pointer is in the library.

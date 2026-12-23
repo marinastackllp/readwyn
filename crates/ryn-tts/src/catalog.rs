@@ -2,13 +2,14 @@
 //!
 //! The list ships with the app and changes only with a release. Each file is pinned to
 //! one revision of its repository, with its size and its SHA-256. A voice is in the list
-//! only if its licence permits commercial use (`docs/reading/listening.md`, "Voices and engines").
+//! only if its licence permits commercial use (`docs/information/listening.md`,
+//! "Downloads, licences, and the clean room").
 //!
 //! - Natural voices come from Kokoro-82M (one download for English, Spanish, French,
 //!   Portuguese, and Italian) and from Pocket TTS (one download for German). The export
 //!   of Pocket TTS has no 6-layer bundle for Dutch.
 //! - Standard voices come from Piper: one download for each voice. Only the voices of
-//!   `docs/COMMERCIAL_USE.md` of `OHF-Voice/piper1-gpl`, in their retrained versions.
+//!   `OHF-Voice/piper1-gpl/docs/COMMERCIAL_USE.md`, in their retrained versions.
 
 use ryn_text::text;
 use serde::{Deserialize, Serialize};
@@ -132,7 +133,7 @@ impl Pack {
 
     /// Every file of the download: the files of the voices, then, for an engine that
     /// reads the IPA of espeak-ng (Kokoro, Piper), the `espeak-ng-data` of its languages
-    /// from readwyn.com (`docs/reading/listening.md`, "Downloads"). Pocket TTS reads text.
+    /// from readwyn.com. Pocket TTS reads text.
     pub fn all_files(&self) -> Vec<PackFile> {
         let mut out = self.files.to_vec();
         if self.engine != Engine::Pocket {
@@ -188,7 +189,7 @@ impl Pack {
 /// The scales of a Piper voice that Readwyn sets in place of the `inference` scales of
 /// its `model.onnx.json`: `[noise_scale, length_scale, noise_w]`, by the identity of the
 /// pack. The pronunciation check gave these voices more than 7 % WER with the scales of
-/// the model (`docs/reading/listening-checks.md`, "Scales of their own"):
+/// the model (`docs/information/listening.md`, "The limit that a voice must pass"):
 /// less noise, and for Dutch a slower speech, make the words clearer. The audio stamp of the pack
 /// holds the scales, so a change gives new audio.
 pub fn piper_scales(pack: &str) -> Option<[f32; 3]> {
@@ -941,7 +942,8 @@ const VOICES: &[VoiceSpec] = &[
     // Pocket TTS (German): each language has the same 26 voice files. These are the voice
     // that was recorded in the language (Jürgen) and the voices whose speech rate was the
     // steadiest over eight test sentences, with no run past the end and no clipping. A
-    // voice ships only if it passed the pronunciation check (docs/reading/listening-checks.md).
+    // voice ships only if it passed the pronunciation check
+    // (docs/information/listening.md, "The limit that a voice must pass").
     voice!(
         "natural-anna-de",
         "Anna",
@@ -1254,7 +1256,7 @@ pub fn espeak_files(languages: &[&str]) -> Vec<PackFile> {
         .collect()
 }
 
-/// The pronunciation data of a pack that phonemizes English (`docs/reading/listening.md`, "Downloads"):
+/// The pronunciation data of a pack that phonemizes English:
 /// for Kokoro, the lexicons and the tagger of misaki-rs, and the English dictionary of
 /// piper-plus-g2p for a word outside them; for Piper, the English dictionary, which it reads
 /// where espeak-ng is not found.

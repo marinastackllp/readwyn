@@ -35,7 +35,7 @@ fn path_is_empty(path: &std::path::Path) -> bool {
 
 impl LibraryInfo {
     /// The library without its data folder: a path of the owner's Mac goes to no paired Mac
-    /// below the level Admin (`docs/engine/server.md`, "Levels").
+    /// below the level Admin.
     pub fn without_path(self) -> LibraryInfo {
         LibraryInfo {
             data_folder: PathBuf::new(),
@@ -74,8 +74,7 @@ impl LibraryStats {
 }
 
 /// True if a new library, or the library `renamed`, can take `name`: the trimmed name has
-/// a character, and no other library has it, without regard to case (`docs/features.md`
-/// row 9).
+/// a character, and no other library has it, without regard to case.
 pub fn library_name_free(
     name: &str,
     libraries: &[LibraryInfo],
@@ -117,8 +116,7 @@ pub struct CalibreScan {
 }
 
 /// A book of a calibre library, as the scan reads it: what the sheet "Import from
-/// calibre" lists, and what a match with the books of a library reads
-/// (`docs/library/health.md`, "Match strengths").
+/// calibre" lists, and what a match with the books of a library reads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CalibreBook {
     /// The ID of the book in calibre: [`crate::calls::LibraryCalls::start_import`] leaves

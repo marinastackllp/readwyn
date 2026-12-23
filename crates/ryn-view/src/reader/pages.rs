@@ -371,8 +371,7 @@ impl ReaderModel {
     /// A new count of the pages of a spread that keeps the layout (the contents panel
     /// beside a page that keeps its column) is a new layout of the place: the place is no
     /// news of the footer until a turn or a jump (`ReaderPlace::relaid`), and a caret of
-    /// the screen reader that is not on the pages that show goes to the start of the spread
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// the screen reader that is not on the pages that show goes to the start of the spread.
     fn follow_spread_pages(&mut self, per: usize) {
         let before = self.pages.spread_pages.replace(per);
         if before.is_none_or(|before| before == per)
@@ -535,10 +534,9 @@ impl ReaderModel {
     /// book ended: the book of `target`, and the starts of the last layout of the reader
     /// (`book::highlights::session_page_starts`), for `book::actions::keep_page_starts`.
     /// The Highlights tab of a later session gives the page of a highlight from them, also
-    /// when the session quits from the reader (`docs/ui/accessibility.md`, "The decisions of
-    /// the owner"). `None` while a chapter has no count, for a private reading and a book
-    /// file, and for the starts that the reader gave last: the call goes once for each
-    /// layout.
+    /// when the session quits from the reader. `None` while a chapter has no count, for a
+    /// private reading and a book file, and for the starts that the reader gave last: the
+    /// call goes once for each layout.
     pub fn page_starts_to_keep(&mut self) -> Option<(BookTarget, ryn_api::PageStarts)> {
         let Source::Library(library) = &self.doc.source else {
             return None;

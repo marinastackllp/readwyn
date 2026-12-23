@@ -1,6 +1,6 @@
-//! The layout of the styles of a book (`docs/reading/reader.md`, "The styles of a book"): the
-//! text of a `::before` and an `::after`, `text-transform`, the width, the right margin, and
-//! the place of a block, the sizes of a picture, and the width of a rule.
+//! The layout of the styles of a book: the text of a `::before` and an `::after`,
+//! `text-transform`, the width, the right margin, and the place of a block, the sizes of a
+//! picture, and the width of a rule.
 
 use super::tests::{FakeMeasure, paragraph};
 use super::*;

@@ -1,7 +1,6 @@
-//! The speech of a looked-up term and of a voice sample in a downloaded voice
-//! (`docs/reading/listening.md`, "Which voice speaks"): one speech at a time. A new term or
-//! sample replaces the one that plays, and a stop stops the speech also while its voice
-//! loads.
+//! The speech of a looked-up term and of a voice sample in a downloaded voice:
+//! one speech at a time. A new term or sample replaces the one that plays, and a stop stops
+//! the speech also while its voice loads.
 //!
 //! The output is a `Manual` output that never plays: a clip stays in its queue until a
 //! new speech or a stop takes it out. The core lives for the rest of the test process,

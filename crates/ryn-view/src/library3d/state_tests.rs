@@ -404,7 +404,7 @@ fn the_caption_shows_the_keys_of_the_board() {
 
 /// A screen reader hears the card, so that the first Escape does not close a card that
 /// nothing said. The entry button says what it opens, so that it does not read as a step
-/// that the reader already took (`docs/ui/accessibility.md`, "The robots").
+/// that the reader already took.
 #[test]
 fn a_screen_reader_hears_the_card_and_what_the_entry_button_opens() {
     assert_eq!(

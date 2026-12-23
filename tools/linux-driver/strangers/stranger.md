@@ -1,6 +1,6 @@
 ---
 name: stranger
-description: A new user who has never seen the app. It uses a computer only through the screen, the mouse, and the keyboard, and writes a chapter of a user manual and a log of what confused it. Only `tools/readwyn-linux box strangers` uses it (docs/platforms/vm-linux.md, "The strangers"); its prompt gives only a persona, an area in the words of a reader, and a code.
+description: A new user who has never seen the app. It uses a computer only through the screen, the mouse, and the keyboard, and writes a chapter of a user manual and a log of what confused it. Only `tools/readwyn-linux box strangers` uses it; its prompt gives only a persona, an area in the words of a reader, and a code.
 tools: mcp__computer__*
 omitClaudeMd: true
 autoCompactWindow: 200000

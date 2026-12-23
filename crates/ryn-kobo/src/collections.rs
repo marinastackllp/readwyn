@@ -1,5 +1,5 @@
-//! The Kobo's collections: the tables `Shelf` and `ShelfContent` of the device database
-//! (see `docs/devices/kobo.md`). A library shelf is a Kobo collection of the same name.
+//! The Kobo's collections: the tables `Shelf` and `ShelfContent` of the device database.
+//! A library shelf is a Kobo collection of the same name.
 //!
 //! - `Shelf` holds one row for each collection: `Id`, `Name` (the name on the screen),
 //!   `InternalName`, `Type`, `CreationDate`, `LastModified`, `LastAccessed`, and the flags
@@ -72,7 +72,7 @@ pub fn system_collection_reason(name: &str) -> String {
 /// The memberships of the collections that the user made, without deleted rows. A
 /// membership names the collection by its name on the screen. A row whose collection name
 /// or book is not UTF-8, or a row with a value longer than [`crate::MAX_TEXT_BYTES`], is
-/// left out: the name and the book are the keys of a write (`docs/security.md`).
+/// left out: the name and the book are the keys of a write.
 pub(crate) fn read_memberships(conn: &Connection) -> Result<Vec<Membership>, KoboError> {
     let mut stmt = conn.prepare(
         "SELECT s.Name, c.ContentId, c._IsDeleted, s._IsDeleted, s.Type, s.InternalName
@@ -153,9 +153,9 @@ impl CollectionState {
 /// The state on the device of each collection of `names` (names on the screen). A name
 /// without a row is not in the map. One scan of `Shelf` reads them all: the table has no
 /// index of `Name`, so a query for each collection would read the whole table again for
-/// each one, and a write of 15,000 collections ran past the time of a write
-/// (`docs/security.md`). An `InternalName` that is not UTF-8 or is longer than
-/// [`crate::MAX_TEXT_BYTES`] is no `InternalName`.
+/// each one, and a write of 15,000 collections ran past the time of a write. An
+/// `InternalName` that is not UTF-8 or is longer than [`crate::MAX_TEXT_BYTES`] is no
+/// `InternalName`.
 pub(crate) fn collection_states(
     conn: &Connection,
     names: &HashSet<&str>,

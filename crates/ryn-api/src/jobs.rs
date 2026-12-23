@@ -20,8 +20,8 @@ pub enum JobKind {
     /// "Fetch missing details" on the findings of Missing details
     /// ([`crate::health::FoundDetails`]).
     FetchDetails,
-    /// A kind of a newer server (`docs/engine/server.md`, "Versions"). The list of the jobs
-    /// shows it as a task with its progress, and offers no action of a known kind for it.
+    /// A kind of a newer server. The list of the jobs shows it as a task with its progress,
+    /// and offers no action of a known kind for it.
     #[serde(other)]
     Other,
 }
@@ -36,8 +36,8 @@ pub enum JobState {
     Stopped,
     /// The job stopped on an error: [`Job::message`].
     Failed,
-    /// A state of a newer server (`docs/engine/server.md`, "Versions"). The job is not
-    /// running for this app: it waits for no end of it, and shows it as ended.
+    /// A state of a newer server. The job is not running for this app: it waits for no end
+    /// of it, and shows it as ended.
     #[serde(other)]
     Other,
 }

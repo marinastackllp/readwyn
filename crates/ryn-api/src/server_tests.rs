@@ -249,7 +249,7 @@ fn status() -> ServerStatus {
 
 /// The file that a reset can move aside goes over the wire with the status. A status of an
 /// earlier server has none, and a file of a newer version that this version does not know
-/// reads as none: the rest of the status still reads (`docs/engine/server.md`, "Versions").
+/// reads as none: the rest of the status still reads.
 #[test]
 fn the_damaged_file_of_the_status_reads_from_earlier_and_newer_servers() {
     let mut damaged = status();
@@ -517,7 +517,7 @@ fn the_app_shows_another_mac_only_after_the_pairing() {
 
 /// A level of a newer version reads as the lowest level, Guest: `macs.json`,
 /// `connection.json`, and the protocol never stop on it, and it gives no access that the
-/// owner did not give (`docs/storage.md`, "The client and the server").
+/// owner did not give.
 #[test]
 fn an_unknown_level_reads_as_guest() {
     let read = |json: &str| serde_json::from_str::<Level>(json).unwrap();

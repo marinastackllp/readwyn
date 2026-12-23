@@ -92,7 +92,7 @@ fn a_list_that_does_not_save_keeps_the_folder_for_the_next_start() {
 
 /// A core that gave the libraries to another process writes nothing: the removal leaves the
 /// list and the folder with its mark. The first process that takes the libraries after the
-/// process of the import ends removes the library (`docs/engine/server.md`, "Which process holds the libraries").
+/// process of the import ends removes the library.
 #[test]
 fn a_core_that_gave_the_libraries_away_removes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -148,8 +148,7 @@ fn a_core_that_does_not_hold_the_libraries_keeps_the_mark_of_an_import() {
 /// A start that keeps a library with the mark of an import, because the process that the
 /// mark names runs, clears the mark: that process can be another program that got the
 /// same process ID. A later start, when that process no longer runs, never removes the
-/// library and the books that the user added since (`docs/storage.md`, "An import that
-/// did not end").
+/// library and the books that the user added since.
 #[cfg(unix)]
 #[test]
 fn a_start_that_keeps_a_marked_library_clears_the_mark() {

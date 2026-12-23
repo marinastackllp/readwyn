@@ -1,5 +1,5 @@
-//! The books of the 3D library (`docs/library/3d.md`): one cache query for the whole
-//! library, the primary genre of each book, and the spine colours of the covers.
+//! The books of the 3D library: one cache query for the whole library, the primary
+//! genre of each book, and the spine colours of the covers.
 
 use std::collections::{HashMap, HashSet};
 

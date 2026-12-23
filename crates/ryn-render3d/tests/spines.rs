@@ -1,5 +1,5 @@
 //! Offscreen renders of the spine shader, the markers, the spine-title atlas, and the cover
-//! of a moved book (docs/engine/render3d.md, "Books"). Offscreen Metal rendering opens no window,
+//! of a moved book. Offscreen Metal rendering opens no window,
 //! so these tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
@@ -416,7 +416,7 @@ fn read(buffer: &core_video::pixel_buffer::CVPixelBuffer) -> Image {
 }
 
 /// Metal only: the frame waits on the GPU for a shared event. On Linux the atlas writes go
-/// through the queue before the next submission (docs/engine/render3d.md, "Linux").
+/// through the queue before the next submission.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_new_slot_does_not_change_a_frame_that_the_gpu_has_not_drawn() {

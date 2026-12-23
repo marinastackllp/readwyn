@@ -1,7 +1,6 @@
-//! The places to read (`docs/library/3d.md`, "Reading at a table"): every tier has a
-//! table, a desk, or a side table within reach of every bay; the way there goes through
-//! no solid; the seat looks down at the book on the top; and nothing else stands where the
-//! open book lies.
+//! The places to read: every tier has a table, a desk, or a side table within reach of
+//! every bay; the way there goes through no solid; the seat looks down at the book on the
+//! top; and nothing else stands where the open book lies.
 
 use ryn_library3d::layout::{
     FurnitureKind, Library3d, READ_REACH, ReadRoute, Spot, Surface,

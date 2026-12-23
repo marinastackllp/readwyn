@@ -792,7 +792,7 @@ pub fn edit(step: Step, reference: &[String], heard: &[String]) -> Option<Edit> 
 /// into one word, if the run together is a word of the reference and the reference does
 /// not have the run apart: "sinaas appels" is "sinaasappels", "val di mora" is
 /// "valdimora". A compound that Whisper splits is an error of the check, not of the
-/// voice (`docs/reading/listening-checks.md`, "Reading of the results").
+/// voice.
 pub fn join_split(reference: &[String], heard: Vec<String>) -> Vec<String> {
     let apart = |run: &[String]| reference.windows(run.len()).any(|w| w == run);
     let mut out = Vec::with_capacity(heard.len());

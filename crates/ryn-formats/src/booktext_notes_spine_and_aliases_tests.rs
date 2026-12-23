@@ -1,4 +1,4 @@
-// Tests of `crates/ryn-formats/src/booktext.rs` (`docs/security.md`):
+// Tests of `crates/ryn-formats/src/booktext.rs`:
 // the bounded render of a footnote, the count of open element names, the spine index, and
 // the aliases of documents that one archive entry holds.
 

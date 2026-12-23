@@ -1,13 +1,12 @@
 //! The places where a line may break without a space: in Japanese, Chinese, or Korean
 //! text, and after a hyphen. GPUI breaks the lines of most UI text. Readwyn breaks the lines
-//! itself in these places, and each uses this rule: the reader layout of `ryn-view`
-//! (`docs/reading/reader.md`, "Japanese, Chinese, and Korean"), the fitted text of `ryn-ui`
-//! (`fit::fit_text` and the lines of the lookup panel), the title size of a drawn cover, the
-//! spine titles and the plain covers of the 3D library (`ryn-render3d`), and the cut of the
-//! first lines of `ryn-quicklook`. The vendored GPUI cannot depend on Readwyn: its wrapper
-//! has its own copy of the same rule (`vendor/gpui/READWYN.md`, "The line breaks of
-//! Japanese, Chinese, and Korean"). If you change the rule, change both copies and their
-//! tests.
+//! itself in these places, and each uses this rule: the reader layout of `ryn-view`,
+//! the fitted text of `ryn-ui` (`fit::fit_text` and the lines of the lookup panel), the title
+//! size of a drawn cover, the spine titles and the plain covers of the 3D library
+//! (`ryn-render3d`), and the cut of the first lines of `ryn-quicklook`. The
+//! vendored GPUI cannot depend on Readwyn: its wrapper has its own copy of the same rule
+//! (`vendor/gpui/READWYN.md`, "The line breaks of Japanese, Chinese, and Korean"). If you
+//! change the rule, change both copies and their tests.
 //!
 //! - Japanese and Chinese write no spaces between words. A line may break between two of
 //!   their characters ([`breaks_between_characters`]), and between such a character and a

@@ -109,8 +109,8 @@ fn the_shaders_lease_the_container_and_the_vm() {
 
 #[test]
 fn the_usage_names_no_package_of_not_for_windows() {
-    // The list has one home, `crate::xwin::NOT_FOR_WINDOWS`, and one checked copy in
-    // `docs/platforms/windows.md`: the usage names only the constant.
+    // The list has one home, `crate::xwin::NOT_FOR_WINDOWS`: the usage names only the
+    // constant.
     assert!(USAGE.contains("NOT_FOR_WINDOWS"));
     for name in crate::xwin::NOT_FOR_WINDOWS {
         assert!(!USAGE.contains(name), "{name}");

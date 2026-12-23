@@ -1,7 +1,7 @@
 //! The speech of Windows (`Windows.Media.SpeechSynthesis`). The voice tests are silent and
 //! run in the job of `tools/readwyn-windows test`. The speech tests play through the audio
 //! device of the desktop session, so they are ignored: run them in a Windows VM with
-//! `--ignored` (`docs/platforms/vm-windows.md`, "Known traps", "Sound in a VM").
+//! `--ignored` (`docs/information/windows.md`, "The Windows VMs").
 
 #![cfg(windows)]
 

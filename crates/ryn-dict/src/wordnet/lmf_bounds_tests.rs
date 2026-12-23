@@ -1,6 +1,6 @@
-//! The bounds of the reader of the WN-LMF file (`docs/security.md`, "The offline
-//! dictionary"): a file over a bound fails the read with its message, a list keeps at
-//! most its bound of items, and the reader reads no DTD and expands no other entity.
+//! The bounds of the reader of the WN-LMF file: a file over a bound fails the read with its
+//! message, a list keeps at most its bound of items, and the reader reads no DTD and
+//! expands no other entity.
 
 use super::*;
 

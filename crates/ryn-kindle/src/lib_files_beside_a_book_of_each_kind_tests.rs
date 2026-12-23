@@ -1,8 +1,7 @@
-//! The owner of each file beside a book for each kind of book (`docs/devices/kindle.md`, "The files
-//! beside a book"): every book extension against every extension of a file beside a book,
-//! for a lone book and beside a second book of the base name of every other extension. A
-//! Kindle keeps some of these files for one kind of book only (`kinds_of`): a book of
-//! another kind neither reads nor removes
+//! The owner of each file beside a book for each kind of book: every book extension
+//! against every extension of a file beside a book, for a lone book and beside a second
+//! book of the base name of every other extension. A Kindle keeps some of these files for
+//! one kind of book only (`kinds_of`): a book of another kind neither reads nor removes
 //! such a file.
 
 use std::fs;

@@ -32,8 +32,7 @@ kobo-damaged-write = die Gerätedatenbank ist beschädigt; { -brand-name } schre
 # The restore of a Kobo backup (`readwyn-cli device restore`) whose database is damaged or
 # is not the database of a Kobo.
 kobo-damaged-backup = die Datenbank dieser Sicherung ist beschädigt; { -brand-name } überträgt sie nicht auf den Kobo
-# The check of the layout of the device database before a write (docs/devices/kobo.md, "Supported
-# database versions"). The error of the write and the list "Not available on this Kobo" of
+# The check of the layout of the device database before a write. The error of the write and the list "Not available on this Kobo" of
 # the Sync screen show them. $version is the number of DbVersion; $table a table name.
 kobo-layout-no-version = Die Datenbank dieses Kobo hat keine Datenbankversion, daher schreibt { -brand-name } nichts hinein.
 kobo-layout-too-old = Die Firmware dieses Kobo ist älter als 3.19 (Datenbankversion { $version }), daher schreibt { -brand-name } nichts in seine Datenbank. Aktualisiere den Kobo.

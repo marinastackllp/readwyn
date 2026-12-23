@@ -1,6 +1,5 @@
 //! `capture [--language L] [OUT]`: the captures of the screens of the app in the Windows VM, as
-//! `tools/readwyn-linux capture` makes them on Linux (docs/platforms/windows.md, "Captures of the
-//! screens").
+//! `tools/readwyn-linux capture` makes them on Linux.
 //!
 //! The build container builds the test binary `capture` of `ryn-ui` and the session
 //! helper, and the VM gets both with the tree. The helper starts the binary for each screen

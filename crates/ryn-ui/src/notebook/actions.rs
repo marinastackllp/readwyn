@@ -254,8 +254,7 @@ impl LibraryWindow {
     /// The Notebook shows `book` and loads its highlights. The open menu stays: a load in
     /// the background calls this too, for example the books of the Notebook after a switch
     /// of the library, and it must not close the "More actions" menu that the Menu key on a
-    /// finished book of another library just opened over Stats (`docs/ui/accessibility.md`,
-    /// "The robots").
+    /// finished book of another library just opened over Stats.
     pub(crate) fn show_notebook_book(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(request) = self.state.notebook.begin_select_book(book, self.library()) else {
             return;

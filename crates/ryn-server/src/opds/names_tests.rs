@@ -5,7 +5,7 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 /// A web page that points a name of its own at this Mac (DNS rebinding) sends that name
-/// as `Host`. The catalogue does not answer it (`docs/security.md`).
+/// as `Host`. The catalogue does not answer it.
 #[test]
 fn sec_a_host_of_another_name_is_not_this_mac() {
     for host in [

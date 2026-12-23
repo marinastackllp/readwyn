@@ -276,8 +276,8 @@ impl Render for RowUnderEdge {
 /// The sheet covers each point of "Row", and the resize edge at the lower edge of the
 /// window covers its middle. A click of the mouse there resizes the window: the edge is a
 /// control of a custom element, not a layer without an action as the scrim of a sheet is.
-/// The press does nothing, and never resizes the window (`docs/ui/accessibility.md`: a
-/// press does not do the action of another control).
+/// The press does nothing, and never resizes the window: a press does not do the
+/// action of another control.
 #[test]
 fn a_press_never_resizes_the_window_at_an_edge_over_the_control() {
     let downs = Rc::new(RefCell::new(Vec::new()));

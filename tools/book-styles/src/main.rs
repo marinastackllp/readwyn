@@ -1,5 +1,5 @@
 //! `book-styles`: a page of Readwyn and a page of the browser, side by side, for each
-//! chapter of the books of `corpus/book-styles.json` (`docs/reading/book-styles.md`).
+//! chapter of the books of `corpus/book-styles.json`.
 //!
 //! The list and the books of `corpus/` are in the private files (`ryn_test_rules::private`).
 

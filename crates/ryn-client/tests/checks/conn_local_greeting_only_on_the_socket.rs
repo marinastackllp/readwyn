@@ -1,5 +1,5 @@
 // A greeting with `local: true` lets the Mac in without a key: the server of this Mac
-// sends it only on its Unix socket, to the same user (`docs/engine/server.md`). A device at an
+// sends it only on its Unix socket, to the same user. A device at an
 // address that the user typed that greets with `local: true` over TCP does not get
 // `Opening::Local`, and no call goes to it: it must pair first.
 

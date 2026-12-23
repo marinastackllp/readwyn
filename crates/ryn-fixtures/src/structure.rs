@@ -1,6 +1,5 @@
 //! The sample book of the structure of a page: an EPUB 3 that we make, for the checks of
-//! screen readers, links and footnotes, continuous reading, read-along audio, and maths
-//! (`docs/build-and-test.md`, "The sample books").
+//! screen readers, links and footnotes, continuous reading, read-along audio, and maths.
 //!
 //! The book is in English. It has three chapters of several pages each, with headings of
 //! levels 1 to 3, an image with a description, a decorative image with an empty `alt`, a
@@ -160,7 +159,7 @@ fn math(body: &str, block: bool) -> String {
 /// The section "Sums and Roots": the formulas of the board of maths in the reader
 /// (`design/quire/ReaderMaths.dc.html`): fractions, scripts, a square root and a cube
 /// root, a sum with limits, a 2 by 2 matrix, and an integral. None has a description: a
-/// screen reader speaks the words of its structure (`docs/engine/maths.md`).
+/// screen reader speaks the words of its structure.
 fn sums_and_roots() -> String {
     // U+2061 FUNCTION APPLICATION, U+2212 MINUS SIGN, U+00B1 PLUS-MINUS SIGN, U+2248
     // ALMOST EQUAL TO, U+2026 ELLIPSIS, U+2211 SUMMATION, U+00B7 MIDDLE DOT, U+03B8 THETA,

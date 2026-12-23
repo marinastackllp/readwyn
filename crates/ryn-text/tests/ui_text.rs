@@ -1,4 +1,4 @@
-//! The text of the UI is in `locales/`, not in the code (`docs/ui/text.md`).
+//! The text of the UI is in `locales/`, not in the code.
 //!
 //! - Each string literal of the scanned crates that is UI text is in a file of the list
 //!   `tests/text_in_code.txt`, and the count of the file is the count of the list. The list
@@ -8,7 +8,7 @@
 //! - Each translation has only messages that `locales/en/` has.
 //!
 //! The tests read the source tree of the run (`ryn_test_rules::tree`). A test machine
-//! without the source tree (a Linux VM, `docs/platforms/linux.md`) skips them.
+//! without the source tree (a Linux VM) skips them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,12 +34,12 @@ use fluent_syntax::ast;
 ///   its assets. Their literals are names of fonts, labels of the GPU, and names of parts.
 /// - `ryn-pdf-eval` and `ryn-headless` are command-line programs: a tool for developers,
 ///   and the `ryn-server` command of a Linux server for its administrator.
-/// - `ryn-cli` and `ryn-cli-launcher` are the command-line program `readwyn-cli`
-///   (`docs/engine/cli.md`). Its help and its JSON keys stay in English, so that an agent
-///   and a script read the same words in every language. The error messages that it passes
-///   on from `Backend` come from the scanned crates.
+/// - `ryn-cli` and `ryn-cli-launcher` are the command-line program `readwyn-cli`. Its
+///   help and its JSON keys stay in English, so that an agent and a script read the same
+///   words in every language. The error messages that it passes on from `Backend` come from
+///   the scanned crates.
 /// - `ryn-parse` reads bytes. Its errors are parse errors for developers, and it depends on
-///   no crate (`docs/architecture.md`, "One home for each helper").
+///   no crate.
 ///
 /// If the UI shows a text of another crate, add the folder of that crate here.
 const SCANNED: [&str; 46] = [
@@ -115,8 +115,7 @@ const DEVELOPER_TEXT: [&str; 34] = [
     "debug_assert_ne!",
     "eprintln!",
     "eprint!",
-    // The log of the app (`docs/build-and-test.md`, "The log of the app"): the words of the
-    // system for a report, never for the user (`docs/ui/text.md`, "Messages of failure").
+    // The log of the app: the words of the system for a report, never for the user.
     "error!",
     "warn!",
     "info!",
@@ -497,8 +496,7 @@ const ERROR_NAMES: [&str; 6] = ["e", "err", "error", "io_error", "source", "caus
 
 /// The arguments of the call `tokens` (from its opening bracket) whose value is the text of
 /// an error: `to_string()` of a variable of `ERROR_NAMES`, or a `format!` that writes one.
-/// The words of the system go to the log, not to a message (`docs/ui/text.md`, "Messages of
-/// failure").
+/// The words of the system go to the log, not to a message.
 fn error_texts(tokens: &[(Token, usize)]) -> Vec<String> {
     let mut found = Vec::new();
     let mut name = String::new();
@@ -737,7 +735,7 @@ fn the_ui_text_of_the_code_is_only_in_the_files_of_the_list() {
         if ui.len() > allowed {
             let mut message = format!(
                 "{relative} has {} literals of UI text; the list allows {allowed}. Put the text in \
-                 locales/en/ and use text! (docs/ui/text.md):",
+                 locales/en/ and use text! (docs/information/text.md):",
                 ui.len()
             );
             for literal in &ui {
@@ -905,7 +903,7 @@ fn each_message_of_the_code_is_in_english_with_its_arguments_and_each_english_me
 }
 
 /// The names of the arguments that carry the words of the system: the text of an error of
-/// Rust, of the system, of SQLite, or of a server (`docs/ui/text.md`, "Messages of failure").
+/// Rust, of the system, of SQLite, or of a server.
 const SYSTEM_WORDS: [&str; 2] = ["error", "detail"];
 
 #[test]
@@ -920,7 +918,7 @@ fn no_message_takes_the_words_of_the_system() {
                     format!(
                         "locales/en/{file}: the message {id} takes ${v}, the words of the \
                          system. Give the message of the fault as $reason, and write the words \
-                         of the system to the log (docs/ui/text.md, \"Messages of failure\")"
+                         of the system to the log (docs/information/text.md, \"Messages of failure\")"
                     )
                 })
         })
@@ -939,7 +937,7 @@ fn no_message_of_the_code_takes_the_text_of_an_error() {
                     "{relative}:{}: the argument {argument} of the message {} is the text of an \
                      error. Give the message of its fault (Fault::message, or the message of \
                      the ApiError), and write the text of the error to the log \
-                     (docs/ui/text.md, \"Messages of failure\")",
+                     (docs/information/text.md, \"Messages of failure\")",
                     u.line, u.id
                 ));
             }

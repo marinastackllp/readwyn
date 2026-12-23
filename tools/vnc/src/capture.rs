@@ -26,8 +26,8 @@
 //! screens: the caller starts a new session of GNOME for the next ones.
 //!
 //! With RYN_CAPTURE_SYSTEM=linux the binary starts as a unit of the systemd user
-//! manager, in the X11 session of the guest user (`docs/platforms/vm-linux.md`, "Wayland and the
-//! captures").
+//! manager, in the X11 session of the guest user
+//! (`docs/information/linux.md`, "The Linux VMs of tart").
 //!
 //! Each start sets RYN_CAPTURE=1. Without it the binary exits at once with status 0, and
 //! no screen shows.
@@ -391,8 +391,7 @@ fn session_is_sound(stdout: &str) -> bool {
 }
 
 /// True if the frame without windows is black but for the pointer: the session shows
-/// nothing, and no window that the binary opens shows (`docs/platforms/vm-linux.md`, "Black captures
-/// of the desktop VM"). The caller starts a new session.
+/// nothing, and no window that the binary opens shows. The caller starts a new session.
 fn session_is_black(frame: &RgbImage) -> bool {
     crate::framebuffer::shows_no_window(frame)
 }
@@ -556,7 +555,7 @@ fn setenv() -> Vec<String> {
 
 /// The variables of `RYN_CAPTURE_SETENV` (`NAME=VALUE` words, split at white space) for
 /// the binary on Linux, for example the system language of `tools/readwyn-linux box
-/// capture --language` (docs/platforms/vm-linux.md, "The VM on the build server").
+/// capture --language`.
 fn extra_env(text: Option<&str>) -> Vec<String> {
     text.unwrap_or_default()
         .split_whitespace()

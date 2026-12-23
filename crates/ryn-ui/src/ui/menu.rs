@@ -32,8 +32,7 @@ pub const MENU_ARROWS: &str = "MenuArrows";
 
 /// Escape closes the menu. Home and End go to its first and last item: the bindings of the
 /// menu come before the bindings of the screen behind it (the ends of a book in the
-/// reader), and a text field in the menu keeps its own Home and End
-/// (`docs/ui/accessibility.md`, "The robots").
+/// reader), and a text field in the menu keeps its own Home and End.
 pub fn menu_bindings() -> Vec<gpui::KeyBinding> {
     [
         crate::keys::binding("escape", CloseMenu, Some(MENU_CONTEXT)),
@@ -187,8 +186,8 @@ fn item_check(t: &Theme, group: &SharedString, hovered: bool) -> impl IntoElemen
 
 /// The chosen item of a menu that also holds actions (`menu_row`): a screen reader hears
 /// that it is chosen, and the menu opens with the focus on it (`first_focus`), so that the
-/// reader starts at the choice that is on (`docs/ui/accessibility.md`, "The robots"). A site
-/// that gives the item a name of its own keeps the first focus.
+/// reader starts at the choice that is on. A site that gives the item a name of its own
+/// keeps the first focus.
 fn chosen_item(item: Stateful<Div>, chosen: bool) -> Stateful<Div> {
     if chosen {
         item.a11y(A11y::new(Role::MenuItemRadio).toggled(true))
@@ -200,9 +199,9 @@ fn chosen_item(item: Stateful<Div>, chosen: bool) -> Stateful<Div> {
 
 /// An item of a menu of choices: a radio menu item, on if `chosen`. Each choice says its
 /// role and its state, not only the chosen one: otherwise Orca says "1.25×" with no role
-/// and no state after "1× selected radio menu item" (`docs/ui/accessibility.md`, "The
-/// robots"). The menu opens with the focus on the chosen item (`first_focus`). A site that
-/// gives the item a name of its own keeps the first focus.
+/// and no state after "1× selected radio menu item". The menu opens with the
+/// focus on the chosen item (`first_focus`). A site that gives the item a name of its own
+/// keeps the first focus.
 fn choice_item(item: Stateful<Div>, chosen: bool) -> Stateful<Div> {
     let item = item.a11y(A11y::new(Role::MenuItemRadio).toggled(chosen));
     if chosen { item.first_focus() } else { item }
@@ -225,7 +224,7 @@ pub fn menu_command(t: &Theme, id: impl Into<ElementId>, text: &str) -> Stateful
 /// The name of a menu item with a second line, for a screen reader: its text and its second
 /// line, joined with a comma. Orca makes the name from the drawn texts and joins them with
 /// no pause, "Group series One tile for each series", and a description of a menu item
-/// comes only after a pause (`docs/ui/accessibility.md`, "The robots").
+/// comes only after a pause.
 fn lines_spoken(text: &str, line: &str) -> String {
     ryn_text::text!("ui-menu-item-lines-spoken", text = text, line = line)
 }
@@ -827,7 +826,7 @@ pub fn menu_row_offline(
 }
 
 /// The rest of the pointer on an item before its submenu opens, or before a rest on another
-/// item closes the open submenu (`docs/ui/components.md`, "ui::menu").
+/// item closes the open submenu.
 pub const SUBMENU_REST: Duration = Duration::from_millis(150);
 
 /// The wait of a pointer that stops inside the safe triangle ([`SafeTriangle`]) before it

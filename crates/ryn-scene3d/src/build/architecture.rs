@@ -1,6 +1,6 @@
-//! The architecture of a scene (`docs/library/3d.md`, "Scene assembly"): the walls, the
-//! cornices, the skirtings, the slabs, the windows with their glass and casings, the
-//! radiators, the doors, the flights of the stairs, and the railings.
+//! The architecture of a scene: the walls, the cornices, the skirtings, the slabs, the
+//! windows with their glass and casings, the radiators, the doors, the flights of the
+//! stairs, and the railings.
 
 use super::*;
 

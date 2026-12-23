@@ -151,7 +151,7 @@ fn text_fields_take_the_macos_editing_keys() {
     }
 }
 
-/// The text fields on Linux (`docs/platforms/linux.md`, "Shortcuts"): Ctrl+← and Ctrl+→ move by
+/// The text fields on Linux: Ctrl+← and Ctrl+→ move by
 /// a word, Ctrl+Backspace deletes a word, Home and End go to the line start and end,
 /// Ctrl+Home and Ctrl+End to the text start and end, and Ctrl+A selects all. Ctrl+E
 /// and Ctrl+K are not keys of the text fields.

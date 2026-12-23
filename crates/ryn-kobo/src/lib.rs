@@ -56,15 +56,15 @@ pub enum KoboError {
     #[error("{0} (after the commit)")]
     AfterCommit(Box<KoboError>),
     /// Readwyn does not know the layout of the device database, so it writes nothing to
-    /// it (`docs/devices/kobo.md`, "Supported database versions").
+    /// it.
     #[error("{}", .0.reason())]
     UnknownLayout(layout::LayoutProblem),
 }
 
 impl KoboError {
     /// The fault of the computer that gave this error, if one did: the e-reader left, its
-    /// disk became read-only or full (`docs/storage.md`, "Faults of the computer"). An error
-    /// of SQLite of the database of the Kobo is a fault of the e-reader.
+    /// disk became read-only or full. An error of SQLite of the database of the
+    /// Kobo is a fault of the e-reader.
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
             KoboError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
@@ -119,8 +119,7 @@ pub fn device_flag(value: &rusqlite::types::Value) -> bool {
 
 /// [`device_flag`] for a value as a row gives it ([`rusqlite::Row::get_ref`]). A text that
 /// is not UTF-8 reads with replacement characters ([`schema::lossy`]): its bytes of ASCII
-/// stay, so `0` and a start `false` read as before, and the read does not fail
-/// (`docs/security.md`).
+/// stay, so `0` and a start `false` read as before, and the read does not fail.
 pub(crate) fn device_flag_of(value: rusqlite::types::ValueRef<'_>) -> bool {
     let text = schema::lossy(value);
     device_flag(&text.map_or(rusqlite::types::Value::Null, rusqlite::types::Value::Text))
@@ -196,15 +195,15 @@ pub struct KoboDevice {
 /// word, or collection row of a device with thousands of books) takes well under a
 /// second, also over USB: the database of a real Kobo is a few MB (6 MB on a Kobo with
 /// highlights in colour). A view or a table of a prepared device database can make a
-/// read run without end; the deadline interrupts it, and the read ends with an error
-/// (`docs/security.md`). The callers open a connection, read, and drop it at once.
+/// read run without end; the deadline interrupts it, and the read ends with an error.
+/// The callers open a connection, read, and drop it at once.
 pub const READ_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// The longest text value of a row of the device database that the app reads: 1 MiB. A
 /// highlight holds some sentences and a note some lines, a title or a path some hundred
 /// bytes. A row whose key or highlight is longer is left out, and a longer title, author,
 /// or date is no value. SQLite gets the length from the record without loading the value,
-/// so a crafted value of hundreds of MB costs no memory (`docs/security.md`).
+/// so a crafted value of hundreds of MB costs no memory.
 pub const MAX_TEXT_BYTES: i64 = 1 << 20;
 
 /// A connection for reading the device database ([`KoboDevice::open_for_reading`]). It
@@ -322,8 +321,7 @@ pub fn product_id(model: &str) -> Option<u32> {
 
 /// The largest `.kobo/version` and `driveinfo.calibre` that the app reads: 64 KiB. A real
 /// `.kobo/version` is one line of about 100 bytes, and a real `driveinfo.calibre` is
-/// under 1 KB. The limit keeps a huge or endless file of a device from taking all memory
-/// (`docs/security.md`).
+/// under 1 KB. The limit keeps a huge or endless file of a device from taking all memory.
 pub const MAX_SMALL_DEVICE_FILE: u64 = 64 << 10;
 
 /// Reads `.kobo/version`: `<serial>,<kernel>,<firmware>,<...>,<...>,<product GUID>`. The
@@ -336,7 +334,7 @@ fn read_version(mount: &Path) -> Option<DeviceVersion> {
 }
 
 /// As [`read_version`], but a fault of the disk is an error: the registration of the Kobo
-/// would keep no model (`docs/devices/kobo.md`, "A sync that stops").
+/// would keep no model.
 fn read_version_checked(mount: &Path) -> Result<Option<DeviceVersion>, KoboError> {
     let file = mount.join(files::VERSION);
     let Some(bytes) = ryn_device::files::read_device_file_checked(&file, MAX_SMALL_DEVICE_FILE)
@@ -444,9 +442,9 @@ impl KoboDevice {
     /// regular files or missing. SQLite follows a symbolic link, writes the `-wal` and
     /// `-shm` files, and removes them when it closes, and a guarded write copies the
     /// backup back over the database: a link on a prepared volume would let the device
-    /// pick a file of the Mac to change (`docs/security.md`). The FAT volume of a real
-    /// Kobo has no links. The copy of a device for the server of another Mac makes the
-    /// same check before it reads a file of the device (`ryn_client::device`).
+    /// pick a file of the Mac to change. The FAT volume of a real Kobo has no links.
+    /// The copy of a device for the server of another Mac makes the same check before it
+    /// reads a file of the device (`ryn_client::device`).
     pub fn checked_database(&self) -> Result<PathBuf, KoboError> {
         let folder = self.mount.join(files::FOLDER);
         let meta = fs::symlink_metadata(&folder).map_err(io_error(&folder))?;
@@ -488,7 +486,7 @@ impl KoboDevice {
 
     /// A connection for reading the device database. It writes nothing to the device: no
     /// checkpoint of the WAL, no rollback of a journal, no removal of a file, and no new
-    /// file (`docs/devices/kobo.md`, "Reading the database"; `ryn_device::database`):
+    /// file (`ryn_device::database`):
     ///
     /// - A database without changes in a `-wal` or `-journal` file (the state after an
     ///   eject, and after each guarded write) opens read-only and immutable: SQLite makes
@@ -517,7 +515,7 @@ impl KoboDevice {
     /// error if the `content` table does not read: a view, a virtual table, a table with a
     /// generated column, or a table without the columns of the book rows. Such a table
     /// works out its values at each read, so a database of some KB could give rows
-    /// without end or values of a gigabyte (`docs/security.md`).
+    /// without end or values of a gigabyte.
     pub(crate) fn open_checked(&self) -> Result<(DeviceConnection, schema::Schema), KoboError> {
         let conn = self.open_for_reading()?;
         let schema = schema::Schema::read(&conn)?;
@@ -548,10 +546,9 @@ impl KoboDevice {
 
     /// Reads every sideloaded book row of the device database. A column that the layout
     /// of the database lacks gives no value: `TimeSpentReading` is missing on a Kobo that
-    /// ran firmware 3.19 (`docs/devices/kobo.md`, "Compatibility with each firmware"). A value of
-    /// another type is no value, a text that is not UTF-8 gets replacement characters,
-    /// and a text longer than [`MAX_TEXT_BYTES`] is no value. A row whose `ContentID` is
-    /// not UTF-8 or is longer than the limit is left out (`docs/security.md`).
+    /// ran firmware 3.19. A value of another type is no value, a text that is not
+    /// UTF-8 gets replacement characters, and a text longer than [`MAX_TEXT_BYTES`] is no
+    /// value. A row whose `ContentID` is not UTF-8 or is longer than the limit is left out.
     pub fn read_books(&self) -> Result<Vec<DeviceBook>, KoboError> {
         let (conn, schema) = self.open_checked()?;
         let layout = layout::Layout::read(&conn)?;
@@ -620,7 +617,7 @@ impl KoboDevice {
             };
             // A `ContentID` such as `file:///mnt/onboard/../x` or `file:///mnt/onboard//x`
             // names no place on the device. The Kobo never writes one; skip it, so that it
-            // never becomes a recorded device path (`docs/security.md`).
+            // never becomes a recorded device path.
             if !stays_inside(&path) {
                 continue;
             }
@@ -756,7 +753,7 @@ impl KoboDevice {
     }
 
     /// [`KoboDevice::write_book`] through `finder`, which learns the file that it writes: a
-    /// send of many books reads each folder of the device once (`docs/security.md`).
+    /// send of many books reads each folder of the device once.
     pub(crate) fn write_book_with(
         &self,
         bytes: &[u8],
@@ -990,7 +987,7 @@ fn twin_paths<'a>(ids: impl Iterator<Item = &'a str>) -> HashSet<(bool, String)>
 /// The book path and storage of a `file:///mnt/...` ID: its path in NFC, as calibre and
 /// the file system of a Mac give it. A path that is not in NFC and whose NFC form is a
 /// twin ([`twin_paths`]) keeps its own form, so each of the two rows stays its own book,
-/// with only its own highlights (`docs/security.md`).
+/// with only its own highlights.
 fn book_place(id: &str, twins: &HashSet<(bool, String)>) -> Option<(String, bool)> {
     let (raw, on_card) = raw_place(id)?;
     let key = (on_card, nfc(raw));
@@ -1009,7 +1006,7 @@ impl KoboDevice {
         let (conn, schema) = self.open_checked()?;
         // A `Bookmark` table that does not read (a view, a table that computes its values
         // or lacks columns) gives no highlights: the sync leaves them out with a note
-        // (`KoboDevice::left_out`), and syncs the rest (`docs/security.md`).
+        // (`KoboDevice::left_out`), and syncs the rest.
         if !schema.bookmark.readable {
             return Ok(Vec::new());
         }
@@ -1064,7 +1061,7 @@ impl KoboDevice {
         };
 
         // The chapter index and the headings keep the 64 bits of `VolumeIndex`, so a value
-        // past `u32::MAX` keeps its order (`docs/security.md`).
+        // past `u32::MAX` keeps its order.
         let mut chapter_index: HashMap<String, i64> = HashMap::new();
         let mut headings: HashMap<(String, bool), Vec<(i64, String)>> = HashMap::new();
         {
@@ -1117,7 +1114,7 @@ impl KoboDevice {
         while let Some(r) = rows.next()? {
             // The ID and the book are the keys of the row in a write: one that is not
             // UTF-8 leaves out the row. A value of another type is no value, and a text
-            // that is not UTF-8 gets replacement characters (`docs/security.md`).
+            // that is not UTF-8 gets replacement characters.
             let Some(id) = schema::exact(r.get_ref(0)?) else {
                 continue;
             };
@@ -1169,7 +1166,7 @@ impl KoboDevice {
             let index = chapter_index.get(&chapter).copied();
             // The last heading at or before the chapter, by a binary search of the sorted
             // headings: a book of many headings and many highlights costs no walk of the
-            // headings for each highlight (`docs/security.md`).
+            // headings for each highlight.
             let chapter_title = index.and_then(|index| {
                 let list = headings.get(&(book_path.clone(), on_card))?;
                 let after = list.partition_point(|(heading, _)| *heading <= index);
@@ -1235,7 +1232,7 @@ impl KoboDevice {
     }
 
     /// [`KoboDevice::book_file`] through `finder`: a step that looks up the files of many
-    /// books reads each folder of the device once (`docs/security.md`).
+    /// books reads each folder of the device once.
     pub fn find_book_file(&self, book: &DeviceBook, finder: &mut FileFinder) -> Option<PathBuf> {
         let root = if book.on_card {
             self.card.as_deref()?
@@ -1252,15 +1249,14 @@ impl KoboDevice {
     }
 
     /// [`KoboDevice::book_version`] with the file of the book found through `finder`: a
-    /// sync of many books reads each folder of the device once (`docs/security.md`).
+    /// sync of many books reads each folder of the device once.
     pub fn book_version_with(&self, book: &DeviceBook, finder: &mut FileFinder) -> Option<String> {
         ryn_formats::epub_version(&self.find_book_file(book, finder)?)
     }
 
     /// As [`KoboDevice::book_version`], but a fault of the disk at the read of the book file
     /// is an error of the Kobo: a sync never takes another file of the library because one
-    /// read failed (`docs/devices/kobo.md`, "A sync that stops"). A book that is missing or that is
-    /// no EPUB has no version.
+    /// read failed. A book that is missing or that is no EPUB has no version.
     pub fn book_version_checked(&self, book: &DeviceBook) -> Result<Option<String>, KoboError> {
         self.book_version_checked_with(book, &mut FileFinder::new())
     }
@@ -1310,8 +1306,8 @@ impl KoboDevice {
     }
 
     /// [`KoboDevice::capture`] with the files of the books found through `finder`: a sync
-    /// that captures the highlights of many books reads each folder of the device once
-    /// (`docs/security.md`). A file that the disk cannot read gives no captures:
+    /// that captures the highlights of many books reads each folder of the device once.
+    /// A file that the disk cannot read gives no captures:
     /// [`KoboDevice::capture_checked_with`] tells it apart.
     pub fn capture_with(
         &self,
@@ -1325,9 +1321,9 @@ impl KoboDevice {
 
     /// As [`KoboDevice::capture`], but a fault of the disk at a read of a book file is an
     /// error: a sync would keep a highlight without its anchor or with the anchor of
-    /// another file (`docs/devices/kobo.md`, "A sync that stops"). A fault of the book on the
-    /// Kobo is a fault of the Kobo; a fault of `library_epub` is a fault of the Mac. A
-    /// book that is missing or that does not parse gives no captures.
+    /// another file. A fault of the book on the Kobo is a fault of the Kobo; a fault of
+    /// `library_epub` is a fault of the Mac. A book that is missing or that does not parse
+    /// gives no captures.
     pub fn capture_checked(
         &self,
         annotations: &[&DeviceAnnotation],
@@ -1398,9 +1394,8 @@ impl KoboDevice {
 /// or whose chapter file does not read. Each chapter file is read and walked once for all
 /// its highlights ([`ryn_formats::positions_for_points`]): a book of many highlights in a
 /// large chapter costs one read of the chapter, not one read and two walks for each
-/// highlight (`docs/security.md`). A fault of the disk at a read of the book is an error
-/// ([`opened`]): a sync would keep a highlight without its anchor (`docs/devices/kobo.md`, "A sync
-/// that stops").
+/// highlight. A fault of the disk at a read of the book is an error ([`opened`]): a sync
+/// would keep a highlight without its anchor.
 fn epub_points(
     file: &Path,
     list: &[&DeviceAnnotation],
@@ -1453,7 +1448,7 @@ pub fn device_path(title: &str, authors: &[String], kepub: bool) -> String {
 }
 
 /// The path of a comic on the device: `Books/<first author> - <title>.cbz`. A Kobo reads
-/// a CBZ as it is (`docs/reading/comics.md`).
+/// a CBZ as it is.
 pub fn comic_device_path(title: &str, authors: &[String]) -> String {
     books_path(title, authors, "cbz")
 }

@@ -17,7 +17,7 @@ use crate::wait::{POLL, STEP_LIMIT, until};
 /// The program of the installed app.
 const APP: &str = "/Applications/Readwyn.app/Contents/MacOS/readwyn";
 /// The command-line program of the app: a link to the program of the app, so it runs in
-/// the sandbox of the app (`docs/engine/cli.md`, "In the App Sandbox").
+/// the sandbox of the app.
 const CLI: &str = "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli";
 /// The container of the sandbox of the app.
 const CONTAINER: &str = "Library/Containers/com.readwyn.Readwyn/Data";

@@ -1,5 +1,5 @@
 //! The text of a book, the search in it, the highlights, the bookmarks, and My Words through
-//! `readwyn-cli` (`docs/engine/cli.md`).
+//! `readwyn-cli`.
 
 mod common;
 

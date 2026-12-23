@@ -133,26 +133,26 @@ impl Paths {
         self.app_support.join("secrets")
     }
 
-    /// The fonts that the reader added: one file for each face (`docs/reading/reader.md`).
+    /// The fonts that the reader added: one file for each face.
     pub fn fonts_dir(&self) -> PathBuf {
         self.app_support.join("fonts")
     }
 
     /// The marks of the queued changes that the server applied last for each Mac: one file
-    /// for each Mac (`docs/storage.md`, "Readwyn server").
+    /// for each Mac.
     pub fn queue_marks_folder(&self) -> PathBuf {
-        // not ui text: the name of a folder of the app (`docs/storage.md`).
+        // not ui text: the name of a folder of the app.
         self.app_support.join("Queue marks")
     }
 
     /// The jobs that a process stopped when it gave up the libraries, for the process
-    /// that takes them next (`docs/storage.md`, "Readwyn server").
+    /// that takes them next.
     pub fn jobs_to_continue_file(&self) -> PathBuf {
         self.app_support.join("jobs-to-continue.json")
     }
 
     /// The reading sessions that were open when a process gave up the libraries, for the
-    /// process that takes them next (`docs/storage.md`, "Readwyn server").
+    /// process that takes them next.
     pub fn sessions_to_continue_file(&self) -> PathBuf {
         self.app_support.join("sessions-to-continue.json")
     }
@@ -172,8 +172,7 @@ impl Paths {
         self.app_support.join("Upgrade Backups")
     }
 
-    /// The reports of the panics that closed the app or the background server
-    /// (`docs/storage.md`, "Crash reports").
+    /// The reports of the panics that closed the app or the background server.
     pub fn crash_reports_folder(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.app_support.join("Crash Reports")
@@ -198,8 +197,7 @@ impl Paths {
     }
 
     /// The kept spine images of the 3D library: `<cache root>/spines/64x512`. Not backed
-    /// up; the app makes a missing image again (`docs/storage.md`, "The spine image of a
-    /// book").
+    /// up; the app makes a missing image again.
     pub fn spine_images(&self) -> PathBuf {
         self.cache_root.join("spines").join(format!(
             "{}x{}",
@@ -222,32 +220,30 @@ impl Paths {
     }
 
     /// The materials of the 3D library that this computer downloaded: `<app support>/3D Library`,
-    /// a folder for each version and set. Not backed up: the app downloads them again
-    /// (`docs/storage.md`, "The materials of the 3D library").
+    /// a folder for each version and set. Not backed up: the app downloads them again.
     pub fn library3d_folder(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.app_support.join("3D Library")
     }
 
     /// The accent icon helpers that this computer made: `<app support>/Accent Icons`, one app
-    /// for each accent but Cobalt. Not backed up: the app downloads them again
-    /// (`docs/storage.md`, "Accent icons").
+    /// for each accent but Cobalt. Not backed up: the app downloads them again.
     pub fn accent_icons_folder(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.app_support.join("Accent Icons")
     }
 
     /// The Readwyn fonts of the scripts that this computer downloaded: `<app support>/Script
-    /// Fonts`, one folder for each script. Not backed up: the app downloads them again
-    /// (`docs/storage.md`, "Script fonts"). Not `Fonts`: on the case-insensitive disk of a Mac
-    /// that is the folder `fonts` of the fonts of the reader, which the user backs up.
+    /// Fonts`, one folder for each script. Not backed up: the app downloads them again.
+    /// Not `Fonts`: on the case-insensitive disk of a Mac that is the folder `fonts` of the
+    /// fonts of the reader, which the user backs up.
     pub fn script_fonts_folder(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.app_support.join("Script Fonts")
     }
 
     /// The voices that this computer downloaded: `<app support>/Voices`, one folder for each
-    /// pack. Not backed up: the app downloads them again (`docs/storage.md`, "Voices").
+    /// pack. Not backed up: the app downloads them again.
     pub fn voices_folder(&self) -> PathBuf {
         // Not UI text: the name of a folder.
         self.app_support.join("Voices")
@@ -298,8 +294,7 @@ pub fn io_error(path: &Path, error: io::Error) -> ApiError {
 /// the app and the background server can save the same file at the same time, and a shared
 /// temporary file would let one writer truncate the file that the other renames. The data
 /// reaches the disk (`sync_all`) before the rename, so that a power loss cannot leave an
-/// empty file under the real name (`docs/security.md`). The folder must exist
-/// ([`replace_file`]).
+/// empty file under the real name. The folder must exist ([`replace_file`]).
 pub fn write_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
     check_folder_of(path)?;
     try_write_if_changed(path, contents).map_err(|e| io_error(path, e))
@@ -331,8 +326,8 @@ pub fn write_cache_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
 /// The folder must exist: a missing folder gives `fault-folder-gone`. The write never makes
 /// a folder of the app again. If a folder went away (a renamed or moved folder, a disk that
 /// left), a new folder under the old name would get the new file, and the folder that comes
-/// back would keep the old file (`docs/storage.md`, "A folder that is gone"). Only the
-/// first start makes the app folder (`ryn_core::config::device_id`).
+/// back would keep the old file (`docs/information/storage.md`, "Handle a fault").
+/// Only the first start makes the app folder (`ryn_core::config::device_id`).
 pub fn replace_file(path: &Path, contents: &[u8]) -> ApiResult<()> {
     check_folder_of(path)?;
     // The temporary file holds the ID of this process: the next start removes it if this
@@ -379,9 +374,10 @@ pub fn unread_fault(file: &Path, error: &io::Error) -> Option<Fault> {
 
 /// The error of a file of the app at `path` that reads but does not parse: a newer version
 /// of the app wrote it, or it is damaged. The app keeps such a file as it is, and never
-/// writes the defaults or new values over it (`docs/process.md`, "The data of the user").
-/// The error has the mark `ErrorMark::FileDoesNotParse`: Settings offers "Reset…" for the
-/// files that it can reset ([`reset_unparsed_file`]).
+/// writes the defaults or new values over it
+/// (`docs/information/storage.md`, "Never lose data of the user"). The error has the mark
+/// `ErrorMark::FileDoesNotParse`: Settings offers "Reset…" for the files that it can reset
+/// ([`reset_unparsed_file`]).
 pub fn unreadable_file_error(path: &Path) -> ApiError {
     // Not UI text: the path for the log. The message names the file by what it holds.
     log::warn!("{} does not parse", path.display());
@@ -394,7 +390,7 @@ pub fn unreadable_file_error(path: &Path) -> ApiError {
 
 /// What the file of the app `path` holds, as the key of `$what` of `core-file-unreadable`
 /// and `core-reset-file-reads`. A message names a file of the app folder by what it holds,
-/// not by its path (`docs/ui/text.md`, "The words that a message does not use").
+/// not by its path (`docs/information/text.md`, "Messages of failure").
 fn app_file(path: &Path) -> &'static str {
     match path.file_name().and_then(|name| name.to_str()) {
         Some("server.json") => "server",
@@ -445,8 +441,7 @@ pub fn reset_refused(path: &Path) -> ApiError {
 /// the bytes of the file go to a new file beside it ([`damaged_name`], never over another
 /// file), made durable; then `fresh` replaces the file in one step
 /// (`ryn_api::fs_temp::replace`). So the file is the damaged file or the fresh file at any
-/// time, and its bytes are never lost (`docs/storage.md`, "A reset of a file that does not
-/// parse"). Gives the path of the damaged file.
+/// time, and its bytes are never lost. Gives the path of the damaged file.
 ///
 /// A file that is not there or that parses gives [`reset_refused`], and a file that does not
 /// read gives the error of its fault: nothing changes. If the replace fails, the file stays
@@ -487,8 +482,7 @@ fn reset_unparsed_file_with(
 /// `<name>.<mark>-<time>` ([`aside_name`]): the first name of the 60 seconds from `at` that
 /// no file has. So no later copy writes over it. The copy keeps the permissions of `path`
 /// (`ryn_api::fs_temp::write_new_with_permissions`): a file that only its owner reads stays
-/// so. The one home of a copy aside of a file of the app (`docs/storage.md`, "A reset of a
-/// file that does not parse").
+/// so. The one home of a copy aside of a file of the app.
 pub fn set_aside(
     path: &Path,
     bytes: &[u8],
@@ -598,7 +592,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dictionary_order: Vec<String>,
     /// The voice of each language that the user chose in Settings › Reading › Listen, by
-    /// BCP 47 primary tag (`docs/reading/listening.md`).
+    /// BCP 47 primary tag.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub speak_voices: std::collections::BTreeMap<String, String>,
     /// The languages that the user added to the Speak section ("Another language…").
@@ -612,11 +606,11 @@ pub struct Settings {
     #[serde(default)]
     pub library_3d: ryn_api::Library3dSettings,
     /// The years whose card of year in review the user opened or dismissed, for each
-    /// library (`docs/reading/stats.md`, "The years").
+    /// library.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub year_review_closed_by_library: std::collections::BTreeMap<ryn_api::LibraryId, Vec<i32>>,
-    /// "Later" on the notice of a new version on Linux (`docs/platforms/linux.md`, "Updates"): the
-    /// version of each kind whose notice the user hid.
+    /// "Later" on the notice of a new version on Linux: the version of each kind whose
+    /// notice the user hid.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub update_later: std::collections::BTreeMap<ryn_api::UpdateKind, String>,
     /// The fields that the check "Missing details" of Library health counts: a setting of
@@ -631,8 +625,7 @@ pub struct Settings {
     #[serde(skip)]
     unread: Option<Fault>,
     /// The language of the app that the user chose in Settings › Language: a folder of
-    /// `locales/`. `None`: the same as the system (`docs/ui/text.md`, "The language of the
-    /// app").
+    /// `locales/`. `None`: the same as the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// The languages whose offer at the top of the library the user closed with "Not now".
@@ -646,7 +639,7 @@ pub struct Settings {
     pub script_fonts: std::collections::BTreeMap<String, ryn_api::ScriptFontUse>,
     /// The file as this version read it, for [`Settings::save`]: each key that this version
     /// does not know and each value that it does not read go back to the file until the
-    /// user changes that setting here (`docs/storage.md`, "Files of the app folder").
+    /// user changes that setting here.
     #[serde(skip)]
     pub file: Option<SettingsFile>,
 }
@@ -680,8 +673,8 @@ impl Settings {
     /// The settings of `settings.json` for a value that the app shows and later sends back
     /// whole (the reader settings, the appearance). A file that does not read gives the
     /// error of its fault, not the defaults: the app would save the defaults with the
-    /// change of the user as new settings, through a read that works (`docs/storage.md`,
-    /// "Faults of the computer"). A missing file gives the defaults.
+    /// change of the user as new settings, through a read that works. A missing
+    /// file gives the defaults.
     pub fn read(paths: &Paths) -> ApiResult<Settings> {
         let settings = Settings::load(paths);
         settings.readable()?;
@@ -689,9 +682,9 @@ impl Settings {
     }
 
     /// The settings of the text of `settings.json`. A value that does not read loses only
-    /// its own key, also inside a group of settings: the other keys load (`docs/storage.md`,
-    /// "Files of the app folder"). A byte order mark of UTF-8 in front of the text, as
-    /// editors of Windows save it, is not part of the settings.
+    /// its own key, also inside a group of settings: the other keys load. A byte
+    /// order mark of UTF-8 in front of the text, as editors of Windows save it, is not part
+    /// of the settings.
     pub fn from_text(bytes: &[u8]) -> Settings {
         let bytes = ryn_parse::bytes::without_utf8_bom(bytes);
         let Ok(held) = serde_json::from_slice::<serde_json::Value>(bytes) else {
@@ -780,11 +773,11 @@ impl Settings {
     }
 
     /// Saves the settings. Settings whose file did not read are not saved: the step fails
-    /// with the fault of the read, and the file stays as it was (`docs/storage.md`, "Faults
-    /// of the computer"). A change of the settings goes through [`Settings::update`], which
-    /// holds the lock of the settings: a save without the lock can lose the change of
-    /// another thread or process. Each value of the groups of settings that the user set
-    /// (`set`, JSON pointers) goes into the file ([`Settings::update_set`]).
+    /// with the fault of the read, and the file stays as it was. A change of the
+    /// settings goes through [`Settings::update`], which holds the lock of the settings: a
+    /// save without the lock can lose the change of another thread or process. Each value of
+    /// the groups of settings that the user set (`set`, JSON pointers) goes into the file
+    /// ([`Settings::update_set`]).
     ///
     /// Only this crate saves the settings in the production code. A test of another crate
     /// that writes a file of the settings as it is takes the feature `test-support`.

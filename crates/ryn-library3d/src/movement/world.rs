@@ -1,5 +1,4 @@
-//! The collision world: the solids that stop the player (`docs/library/3d.md`,
-//! "Camera and movement").
+//! The collision world: the solids that stop the player.
 //!
 //! The player is an upright cylinder: a circle of [`RADIUS`] on the floor, [`HEIGHT`]
 //! tall. A solid is an axis-aligned box, or a ramp: a box whose top rises along one axis.

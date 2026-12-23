@@ -1,6 +1,6 @@
 //! The reading file of a book with two originals: the reader stays in the file of the
 //! original that joined the book first, so a later format never moves the reading place
-//! and the highlights to other chapters (`docs/storage.md`, "File groups").
+//! and the highlights to other chapters.
 
 use std::path::Path;
 
@@ -133,9 +133,9 @@ fn an_epub_3_added_after_the_mobi_does_not_change_the_reading_file() {
     );
 }
 
-/// The time of a record never decides the order of the records (`docs/storage.md`, "Log"):
-/// a MOBI that joins the book after a jump of the clock back by a day still
-/// joins it after the EPUB 3, and the reader stays in the EPUB 3.
+/// The time of a record never decides the order of the records: a MOBI that
+/// joins the book after a jump of the clock back by a day still joins it after the EPUB 3,
+/// and the reader stays in the EPUB 3.
 #[test]
 fn a_mobi_added_after_the_clock_went_back_does_not_change_the_reading_file() {
     let dir = tempfile::tempdir().unwrap();

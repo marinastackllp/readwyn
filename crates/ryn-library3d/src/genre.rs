@@ -1,5 +1,5 @@
 //! The primary genre of a book: Readwyn's table from metadata genres and calibre tags to
-//! the genres of the 3D library, and the rules of `docs/library/3d.md`, "Genres".
+//! the genres of the 3D library, and the rules that use the table.
 //!
 //! The table is data: `genre-terms.txt` next to this file. Its header tells how to add a
 //! term.
@@ -377,8 +377,7 @@ fn split_and(segment: &str) -> Vec<String> {
         .collect()
 }
 
-/// The primary genre of a book (`docs/library/3d.md`, "Genres"): the owner's choice,
-/// else the genre of the rules.
+/// The primary genre of a book: the owner's choice, else the genre of the rules.
 pub fn primary_genre(chosen: Option<Genre>, genres: &[String], tags: &[String]) -> Genre {
     chosen.unwrap_or_else(|| automatic_genre(genres, tags))
 }
@@ -427,8 +426,7 @@ impl Classifier {
         }
     }
 
-    /// The genre of the rules (`docs/library/3d.md`, "Genres"). The first rule that gives a
-    /// genre wins:
+    /// The genre of the rules. The first rule that gives a genre wins:
     ///
     /// 1. If the book is for young adults or for children, Young adult or Children's. The
     ///    audience comes before the subject. The audience comes from the first three

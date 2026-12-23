@@ -31,8 +31,7 @@ fn open_ereaders(cx: &mut TestAppContext) -> &mut VisualTestContext {
 }
 
 /// The check boxes of the page, each with its description: a check box says its title and
-/// its note, and the drawn texts of its row are hidden from a screen reader
-/// (`docs/ui/accessibility.md`, "The robots").
+/// its note, and the drawn texts of its row are hidden from a screen reader.
 fn check_boxes(vcx: &mut VisualTestContext) -> Vec<(String, String)> {
     let nodes: HashMap<NodeId, Node> = vcx
         .update(|window, _| window.a11y_nodes())

@@ -1,4 +1,4 @@
-//! The sheets of the voices (`docs/reading/listening.md`): the voice picker of a language over
+//! The sheets of the voices: the voice picker of a language over
 //! Settings and over the reader (`SettingsSpeakPicker.dc.html`,
 //! `ReaderVoicePicker.dc.html`), and the sheet "Create audiobook" of the book screen
 //! (`BookAudiobookVoice.dc.html`).

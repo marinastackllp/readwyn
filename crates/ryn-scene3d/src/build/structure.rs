@@ -1,9 +1,7 @@
-//! The built details of the grand hall (`docs/library/3d.md`, "Materials and models"): the
-//! strings, the balustrades, and the handrails of the stair, the wall under it; the joists,
-//! and the downlights under the galleries; the treatments of
-//! the doorways of the rooms; the oak wainscot and the picture rail of the hall walls; and
-//! the sockets and vents
-//! of the walls.
+//! The built details of the grand hall: the strings, the balustrades, and the handrails of
+//! the stair, the wall under it; the joists, and the downlights under the galleries; the
+//! treatments of the doorways of the rooms; the oak wainscot and the picture rail of the
+//! hall walls; and the sockets and vents of the walls.
 
 use super::*;
 

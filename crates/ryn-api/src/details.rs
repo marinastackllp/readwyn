@@ -394,7 +394,7 @@ const CODE_ELEMENTS: [&str; 2] = ["script", "style"];
 /// HTML: the content of such an element is code, not words of the text. An element without
 /// its end tag runs to the end of `html`, and an element that closes itself (`<script/>`)
 /// has no content. The names compare without regard to case. A description and a review of
-/// calibre are HTML from outside (`docs/security.md`).
+/// calibre are HTML from outside.
 pub fn without_code_elements(html: &str) -> std::borrow::Cow<'_, str> {
     // ASCII lowercase keeps each byte offset, so an offset of `lower` is one of `html`.
     let lower = html.to_ascii_lowercase();
@@ -448,8 +448,8 @@ pub fn pubdate_text(stored: &str) -> String {
 
 /// A stored date in a sentence ("62% · read 9 Oct 2026"): [`pubdate_text`] with no-break
 /// spaces between its parts, and its month whole ([`crate::text_units::joined`]). A line
-/// never breaks inside a date (`docs/ui/text.md`, "Line breaks"). The field of the sheet
-/// keeps [`pubdate_text`], which a user types.
+/// never breaks inside a date. The field of the sheet keeps [`pubdate_text`], which a user
+/// types.
 pub fn pubdate_shown(stored: &str) -> String {
     pubdate_with(stored, "\u{a0}", crate::text_units::joined)
 }

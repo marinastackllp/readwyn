@@ -70,10 +70,9 @@ fn tabular_figures() -> gpui::FontFeatures {
 }
 
 /// The fill of a row of a list that scrolls in a round box, as the first child of the row.
-/// The parent is `relative()`. The box clips to a rectangle (docs/ui/gpui.md, "Rounded
-/// clips"), so the fill takes the round corners of the box where the row shows at its top
-/// or its bottom, at each scroll offset. `radius` is the radius of the box less its line
-/// of 1 px.
+/// The parent is `relative()`. The box clips to a rectangle, so the fill takes the
+/// round corners of the box where the row shows at its top or its bottom, at each scroll
+/// offset. `radius` is the radius of the box less its line of 1 px.
 pub fn row_wash(color: crate::theme::Rgba, radius: f32) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| (),

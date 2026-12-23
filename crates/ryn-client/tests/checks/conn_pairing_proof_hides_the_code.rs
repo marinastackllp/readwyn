@@ -1,4 +1,4 @@
-// Protocol version 3 pairs with CPace (`docs/engine/server.md`, "Pairing"). The fake server
+// Protocol version 3 pairs with CPace. The fake server
 // below answers at the address that the user typed. It never knew the code. It runs
 // CPace as the responder with one guessed code, takes the key confirmation of the Mac,
 // and checks it. The key of its run does not depend on any code other than its guess,

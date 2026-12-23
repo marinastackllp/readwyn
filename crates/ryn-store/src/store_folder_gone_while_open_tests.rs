@@ -1,5 +1,5 @@
-//! The folder of a library goes away while the library opens (`docs/storage.md`, "A folder
-//! that is gone"): a log that is gone is no empty log.
+//! The folder of a library goes away while the library opens: a log that is gone
+//! is no empty log.
 
 use super::*;
 use crate::StepClock;

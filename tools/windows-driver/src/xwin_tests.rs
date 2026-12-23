@@ -140,36 +140,6 @@ fn the_windows_builds_leave_out_each_package_of_not_for_windows() {
     );
 }
 
-/// The packages of `NOT_FOR_WINDOWS` in the rule of the Windows build of
-/// `docs/platforms/windows.md`: each word in backticks that starts with `ryn-` on the line
-/// that names `NOT_FOR_WINDOWS`.
-fn packages_of_the_rule(text: &str) -> Vec<String> {
-    let line = text
-        .lines()
-        .find(|l| l.contains("`NOT_FOR_WINDOWS`"))
-        .unwrap_or_default();
-    line.split('`')
-        .skip(1)
-        .step_by(2)
-        .filter(|w| w.starts_with("ryn-"))
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn the_rule_of_the_windows_build_names_each_package_of_not_for_windows() {
-    let Some(root) = ryn_test_rules::tree::source_tree() else {
-        return;
-    };
-    let text = std::fs::read_to_string(root.join("docs/platforms/windows.md")).unwrap();
-    assert_eq!(packages_of_the_rule(&text), NOT_FOR_WINDOWS);
-    // The test reads the line: a list in another order or with another package fails.
-    assert_eq!(
-        packages_of_the_rule("x `NOT_FOR_WINDOWS` (`ryn-site`, `ryn-x`), y `cargo`"),
-        ["ryn-site", "ryn-x"]
-    );
-}
-
 /// The entries of `entries` that are not the `[package] name` of a member of the workspace
 /// at `root`: cargo only warns for an `--exclude` of no package.
 fn not_packages(root: &std::path::Path, entries: &[&str]) -> Vec<String> {

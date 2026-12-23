@@ -19,7 +19,7 @@ fn the_rules_read_the_checkout_of_the_run() {
 }
 
 /// A rule without the source tree skips with a skip line, and fails if `RYN_REQUIRE_ALL`
-/// is set (`docs/build-and-test.md`, "Checks that ran nothing"). It never passes.
+/// is set. It never passes.
 #[test]
 fn a_rule_without_the_source_tree_never_passes() {
     // The binary of the child is a copy outside each tree, and its package does not exist.

@@ -54,7 +54,7 @@ use std::process::Command;
 use ryn_api::{ApiError, ApiResult};
 
 /// The error of a start of the server that the system refused. The words of the system go to
-/// the log (`docs/ui/text.md`, "Messages of failure").
+/// the log (`docs/information/text.md`, "Messages of failure").
 fn not_running(error: impl std::fmt::Display) -> ApiError {
     log::warn!("Readwyn server did not start: {error}");
     ApiError::other(ryn_text::text!("login-item-not-running"))
@@ -333,7 +333,7 @@ mod mac {
                     return Ok(());
                 }
                 // The words of macOS are in the line above: the user reads a message of
-                // `locales/` (`docs/ui/text.md`, "Messages of failure").
+                // `locales/`.
                 return Err(ApiError::other(if on {
                     ryn_text::text!("login-item-not-started")
                 } else {

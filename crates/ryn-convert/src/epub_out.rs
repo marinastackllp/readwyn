@@ -231,10 +231,9 @@ fn tag(out: &mut String, name: &str, attrs: &[(&str, &str)], text: Option<&str>)
 }
 
 /// Cleans a content document, an SVG file, another XML file, or a style sheet of the
-/// package in the folder `dir` with the rules of `ryn_formats::safe_markup`
-/// (`docs/security.md`, "Files that the app writes from a book"). An item that the rules
-/// do not change keeps its bytes; a changed item becomes UTF-8. A cleaned item holds no
-/// script and no remote resource, so it loses the properties `scripted` and
+/// package in the folder `dir` with the rules of `ryn_formats::safe_markup`. An item that
+/// the rules do not change keeps its bytes; a changed item becomes UTF-8. A cleaned item
+/// holds no script and no remote resource, so it loses the properties `scripted` and
 /// `remote-resources`.
 fn clean_item(dir: &str, item: &mut Item) {
     let href = item.href.to_ascii_lowercase();
@@ -399,7 +398,7 @@ impl Package {
         // Each entry to compress is compressed on its own, on several threads, into a
         // one-entry zip; the entries are then copied in order without compressing them
         // again. An entry that is stored goes into the book directly: a copy in a one-entry
-        // zip would hold a large image twice (`docs/security.md`).
+        // zip would hold a large image twice.
         let compressed = crate::parallel::parallel_map(
             &entries,
             |(name, data, compress)| -> Result<Option<Vec<u8>>, ConvertError> {
@@ -438,7 +437,7 @@ impl Package {
                 continue;
             };
             // `merge_archive` keeps the entry as it is. `raw_copy_file` writes it again from
-            // its options, and these drop the system (`docs/platforms/windows.md`, "Builds").
+            // its options, and these drop the system.
             let archive = zip::ZipArchive::new(std::io::Cursor::new(one)).map_err(zip_error)?;
             zip.merge_archive(archive).map_err(zip_error)?;
         }

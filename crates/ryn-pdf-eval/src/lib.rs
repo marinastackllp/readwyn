@@ -1,5 +1,5 @@
 //! Measures the conversion of a PDF to EPUB 3 against a reference edition of the same
-//! book, as section 5 of `docs/conversion/pdf.md` defines the measures:
+//! book. The measures:
 //!
 //! - Word error rate: the word-level edit distance of the converted text to the
 //!   reference text, divided by the number of reference words.

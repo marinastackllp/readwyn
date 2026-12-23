@@ -14,7 +14,8 @@
 //! - `render -- pack OUT`: the textures that the scenes of every tier use, in both lights,
 //!   compressed (ASTC 4 × 4 with mipmaps) into `OUT/packed/`, for the app bundle
 //!   (`tools/make-app`). A file that exists stays; a file that no scene uses goes.
-//! - `render -- publish OUT`: the materials as a download (`docs/library/3d.md`, "Assets").
+//! - `render -- publish OUT`: the materials as a download
+//!   (`docs/information/3d-library.md`, "Assets and their upload").
 //!   It packs the textures as `pack` does into `target/library3d-packed/`, records the
 //!   textures and the models that the scenes of each tier ask for (three sample libraries of
 //!   the tier: the smallest, a middle, and the largest, in both lights; `assets::record`,
@@ -44,8 +45,8 @@
 //!
 //! - `render -- read COUNT OUT [SLOT] [dusk] [reduce]`: the frames of "Read" from the view of
 //!   the book at SLOT (default: the middle of the shelf order), every 0.1 s, into
-//!   `OUT/read-<ms>.png` at 1280 × 800 (`docs/library/3d.md`, "Reading at a table"). `reduce`
-//!   shows the read of Reduce Motion. The fade and the wash of the view are not in the 3D frame.
+//!   `OUT/read-<ms>.png` at 1280 × 800. `reduce` shows the read of Reduce Motion. The fade
+//!   and the wash of the view are not in the 3D frame.
 //!
 //! - `render -- seats COUNT OUT [dusk] [every=N] [only=I] [slot=SLOT] [stand] [closed]
 //!   [color=R,G,B] [noao] [shadows=off|hard|soft] [pages=PRINT.png] [share=S] [left]
@@ -55,7 +56,7 @@
 //!   1.6 m behind the seat; `closed` lays the book closed; `color=` sets the colour of its
 //!   cover (linear RGB); `noao` and `shadows=` change the settings. `pages=` gives the
 //!   print of the pages of the reader (`READWYN_3D_PAGES_OUT` of the app), `share=` the
-//!   share read, and `left` a left page in the print (docs/engine/render3d.md, "The open book").
+//!   share read, and `left` a left page in the print.
 //!
 //! - `render -- art OUT.png`: every artwork of the prints (`ryn_scene3d::art::catalogue`) in
 //!   one sheet.
@@ -880,8 +881,8 @@ fn sample_library(total: usize) -> Vec<Library3dBook> {
     books
 }
 
-/// The time from the submission of a frame to its completion on Linux (docs/engine/render3d.md,
-/// "Linux"): wgpu gives no GPU times of a command buffer.
+/// The time from the submission of a frame to its completion on Linux: wgpu gives no GPU
+/// times of a command buffer.
 #[cfg(not(target_os = "macos"))]
 fn gpu_time_ms(command_buffer: &ryn_render3d::CommandBufferRef) -> f64 {
     command_buffer.gpu_ms()
@@ -1471,8 +1472,8 @@ fn publish(out: &Path) {
         }
     }
     let mut table = String::from(
-        "//! The files of the materials of the 3D library on readwyn.com (`docs/library/3d.md`,\n\
-         //! \"Assets\"). `cargo run --release -p ryn-scene3d --example render -- publish OUT` writes this\n\
+        "//! The files of the materials of the 3D library on readwyn.com.\n\
+         //! `cargo run --release -p ryn-scene3d --example render -- publish OUT` writes this\n\
          //! file: do not edit it.\n\n\
          use crate::materials::MaterialFile;\n\n\
          macro_rules! file {\n    \

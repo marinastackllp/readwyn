@@ -1,5 +1,5 @@
-//! The client of the app sends https only (`docs/security.md`). The servers here are
-//! sockets on this computer, so no test makes a call to the network.
+//! The client of the app sends https only. The servers here are sockets on this
+//! computer, so no test makes a call to the network.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

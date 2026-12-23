@@ -274,8 +274,7 @@ impl LibraryWindow {
 
     /// "Create library…" of the library switcher: Settings › Libraries with the row of a
     /// new library open, so the user types the name at once. The name field has the focus:
-    /// a screen reader is then in the field, not on the window (`docs/ui/accessibility.md`,
-    /// "The robots").
+    /// a screen reader is then in the field, not on the window.
     pub fn open_create_library(&mut self, cx: &mut Context<Self>) {
         self.desk.menu = None;
         shared::set_backend(self.backend.clone(), cx);

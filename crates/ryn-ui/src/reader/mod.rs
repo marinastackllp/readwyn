@@ -340,9 +340,9 @@ pub enum ReaderEvent {
 const COUNT_PAUSE: Duration = Duration::from_millis(4);
 /// The time without a move after which the column of the view Scroll is at rest. The first
 /// frame at rest on a new page stores the position and asks for the time left, as a new
-/// spread does (`ReaderModel::settle`, `docs/reading/time.md`). A move inside a page stores
-/// nothing. A jump stores its place at once, and the close stores the exact place. Private
-/// reading stores nothing (`ReaderModel::save_position_request`).
+/// spread does (`ReaderModel::settle`). A move inside a page stores nothing. A jump
+/// stores its place at once, and the close stores the exact place. Private reading stores
+/// nothing (`ReaderModel::save_position_request`).
 const COLUMN_REST: Duration = Duration::from_millis(400);
 /// The pictures that the view Scroll keeps decoded: a view and the views next to it, not
 /// every image of the book. The view Pages keeps every image until the book closes.
@@ -1308,8 +1308,7 @@ impl ReaderView {
             .on_action(cx.listener(|view, _: &crate::input::Copy, _, cx| view.copy_selection(cx)))
             // Up and Down move the column of the view Scroll, and the caret of a screen
             // reader in the view Pages (`ReaderView::caret_key`). Without a screen reader the
-            // view Pages has no handler, so Go › Line Down and Line Up are off there
-            // (`docs/reading/reader.md`, "Moving the column").
+            // view Pages has no handler, so Go › Line Down and Line Up are off there.
             .when(self.model.scrolls() || reads, |d| {
                 d.on_action(
                     cx.listener(|view, _: &LineUp, _, cx| {

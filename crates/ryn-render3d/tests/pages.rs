@@ -1,6 +1,6 @@
-//! The pages of an open book (docs/engine/render3d.md, "The open book"): the pictures of the
-//! pages that the reader shows, printed on the paper of the book, and the page block split
-//! at the share that the user has read. Offscreen renders, checked at known pixels.
+//! The pages of an open book: the pictures of the pages that the reader shows, printed on
+//! the paper of the book, and the page block split at the share that the user has read.
+//! Offscreen renders, checked at known pixels.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

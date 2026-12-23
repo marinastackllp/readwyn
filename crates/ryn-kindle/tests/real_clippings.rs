@@ -1,7 +1,6 @@
-//! `My Clippings.txt` on real files of Kindles (`docs/devices/kindle.md`, "Highlights from
-//! My Clippings.txt"). The files are private files (`ryn_test_rules::private`), in
-//! `crates/ryn-kindle/tests/real/`: they hold the text of books in copyright and the data of
-//! a real person.
+//! `My Clippings.txt` on real files of Kindles. The files are private files
+//! (`ryn_test_rules::private`), in `crates/ryn-kindle/tests/real/`: they hold the text of
+//! books in copyright and the data of a real person.
 
 use std::collections::HashMap;
 

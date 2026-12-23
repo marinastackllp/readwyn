@@ -1,6 +1,6 @@
 //! A book left open in the reader overnight: the reading of the next morning counts
 //! on its own day. An idle gap ends a record of time read, so a record holds no gap and
-//! Stats lays it as one stretch from its start (`docs/reading/stats.md`, "Days").
+//! Stats lays it as one stretch from its start.
 
 #[path = "../support/mod.rs"]
 mod support;

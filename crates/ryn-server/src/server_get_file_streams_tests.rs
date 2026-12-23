@@ -1,4 +1,4 @@
-//! `GetFile` streams the file into the reply (`docs/security.md`): the server writes the
+//! `GetFile` streams the file into the reply: the server writes the
 //! frame while it reads the file, and never holds the whole file in memory. A reply that
 //! the server built in memory would hold the bytes of the file as they were before the
 //! first byte of the frame went out.

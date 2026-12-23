@@ -4,7 +4,7 @@
 //! carries the format version `v`. Version 1 is the format of the first release. If a
 //! later version changes an event, keep the shape of version 1 in a module for that
 //! version and convert it in [`decode`]: the log of a user stays readable
-//! (`docs/storage.md`).
+//! (`docs/information/storage.md`, "Change the log or its records").
 
 use std::borrow::Cow;
 
@@ -102,7 +102,7 @@ pub enum Event {
         rules: u32,
     },
     /// The voice that the user chose in Edit details or with the voice chip of the reader:
-    /// the id of a downloaded voice (`natural-heart`, `docs/reading/listening.md`), or a
+    /// the id of a downloaded voice (`natural-heart`), or a
     /// BCP 47 tag for the system voice (`en`). The system voice speaks only looked-up words.
     /// `None` returns the book to the automatic voice.
     VoiceChosen {
@@ -131,12 +131,12 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         origin: Option<ryn_api::CoverOrigin>,
     },
-    /// The spine image of the book for the 3D library, or `None` for no spine
-    /// (`docs/storage.md`, "The spine image of a book"). `origin` tells where the image
-    /// comes from: `chosen` (an image file or a pasted image that the user chose in Edit
-    /// details) or `book-file` (the spine image of the book file). `width` and `height` are
-    /// the size of the image in pixels: the record keeps the size, so a rebuild of the cache
-    /// reads no image. A record without a spine has no origin and no size.
+    /// The spine image of the book for the 3D library, or `None` for no spine.
+    /// `origin` tells where the image comes from: `chosen` (an image file or a pasted
+    /// image that the user chose in Edit details) or `book-file` (the spine image of the
+    /// book file). `width` and `height` are the size of the image in pixels: the record
+    /// keeps the size, so a rebuild of the cache reads no image. A record without a spine
+    /// has no origin and no size.
     ///
     /// The cache applies the record with `apply_spine` and keeps the current spine in the
     /// `books` columns `spine` (the file name of the blob), `spine_origin` (`chosen` or
@@ -182,7 +182,7 @@ pub enum Event {
         /// example the text of a document after a limit: codes with their values
         /// (`ryn_api::conversion`), for example `{"code": "links-left-out", "page": 12}`. A
         /// record without notes leaves the key out. Not empty: the book converted in part,
-        /// and Library health shows it ("Converted in part", `docs/library/health.md`).
+        /// and Library health shows it ("Converted in part").
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         notes: Vec<ryn_api::conversion::ConversionNote>,
     },
@@ -244,15 +244,14 @@ pub enum Event {
         /// The device key of the sync of a Kobo or a Kindle that brought the progress
         /// (`kobo:<uuid>`, `kindle:<uuid>`). `None` for the progress of the reader, of "Set",
         /// of an import, and of a record before this field: the reader names the device
-        /// ("Opened at your place from Kindle.") only for a progress with a source
-        /// (`docs/reading/reader.md`, "The pages and the turn buttons"). The cache keeps the
-        /// source of the last progress of each book (`progress_source`), only for a key of a
-        /// Kobo or a Kindle of at most 128 bytes.
+        /// ("Opened at your place from Kindle.") only for a progress with a source.
+        /// The cache keeps the source of the last progress of each book (`progress_source`),
+        /// only for a key of a Kobo or a Kindle of at most 128 bytes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
     /// The total time spent reading, as of `at`. A Kobo sync from the device writes it with
-    /// the value of the device (`docs/features.md` row 7). The samples of the
+    /// the value of the device. The samples of the
     /// [`Event::ReadingTimeRecorded`] records stay.
     TimeSpentRecorded {
         book: BookId,
@@ -305,7 +304,7 @@ pub enum Event {
         sources: Vec<String>,
         at: Timestamp,
     },
-    /// Time read in the reader of this app, from `started` on (`docs/reading/time.md`).
+    /// Time read in the reader of this app, from `started` on.
     /// `seconds` adds to the time read of the book; a [`Event::TimeSpentRecorded`] sets the
     /// time read again. `sample_words` and `sample_seconds` are the part of it that measures
     /// the reading speed: the words read forward and the time they took. The cache keeps each
@@ -318,8 +317,8 @@ pub enum Event {
         sample_words: u64,
         sample_seconds: u64,
         /// The pages read forward in the page reader of a comic, in `sample_seconds`.
-        /// A comic has no words; a record of an ebook has no pages (`docs/reading/comics.md`,
-        /// "Reading time"). The cache keeps it in `reading_time.sample_pages`. The reading
+        /// A comic has no words; a record of an ebook has no pages.
+        /// The cache keeps it in `reading_time.sample_pages`. The reading
         /// speed of words counts only the records without pages.
         #[serde(default, skip_serializing_if = "is_zero")]
         sample_pages: u64,
@@ -331,7 +330,7 @@ pub enum Event {
         value: Option<String>,
     },
     /// Where a device stores the book. `device` is the device key, for example
-    /// `kobo:<uuid>` (see `docs/storage.md`).
+    /// `kobo:<uuid>`.
     DevicePathSet {
         book: BookId,
         device: String,
@@ -381,8 +380,8 @@ pub enum Event {
         book: BookId,
         id: String,
     },
-    /// Creates or replaces bookmark `id` of a book: a place that the reader marked
-    /// (`docs/reading/reader.md`, "Bookmarks"). The place is a chapter path (`chapter`, the
+    /// Creates or replaces bookmark `id` of a book: a place that the reader marked.
+    /// The place is a chapter path (`chapter`, the
     /// path in the EPUB) and an offset in the chapter's canonical text (`offset`), as in
     /// [`Event::ReadingPositionSet`]. `title` and `text` are what the list of bookmarks
     /// shows: the chapter path (a record can be without it, before the first entry of the
@@ -412,7 +411,7 @@ pub enum Event {
     /// Creates or replaces smart shelf `id` (a UUID): its `name` and its `rules`: `matching`
     /// ("all" or "any") and a list of rules, each with a `field`, a `condition`, and a
     /// `value` as text. The record holds no books: the books of the shelf are what its rules
-    /// match when a query runs (`docs/library/view.md`, "Smart shelves"). The records of a
+    /// match when a query runs. The records of a
     /// smart shelf name no book, so compaction keeps them, as it keeps the records of a
     /// device; a book that leaves a smart shelf writes no record. The cache keeps the shelves
     /// in the table `smart_shelves` (the ID, the name, and the rules as JSON), and a rebuild
@@ -427,10 +426,10 @@ pub enum Event {
         id: String,
     },
     /// A device that synced with the library. `key` is the device key that other records
-    /// use, for example `kobo:<uuid>` (see `docs/storage.md`). The cache keeps the first
+    /// use, for example `kobo:<uuid>`. The cache keeps the first
     /// registration of a key in the table `devices`, and the device panel names the device
-    /// from it. After a factory reset of a device (`docs/devices/kobo.md`, "Device identity:
-    /// `.readwyn/device-id`"), the records of the old key stay in the log and are not used.
+    /// from it. After a factory reset of a device, the records of the old key stay in the
+    /// log and are not used.
     DeviceRegistered {
         key: String,
         /// The model name, for example `Kobo Libra Colour`, if the device tells.
@@ -486,10 +485,10 @@ pub enum Event {
         at: Timestamp,
     },
     /// The value of each field of the book that the last sync with a reading service sent or
-    /// took: the base of the next sync (`docs/library/sync-services.md`, "The base"): the
-    /// status, the shelves, the rating, the review, the spoiler flag, and the date read as a
-    /// day. A field without a value is not in the record. The shelves are sorted, and
-    /// `read_at` is a date at midnight UTC. The cache keeps it in the table `service_base`.
+    /// took. It is the base of the next sync: the status, the shelves, the rating, the
+    /// review, the spoiler flag, and the date read as a day. A field without a value is not
+    /// in the record. The shelves are sorted, and `read_at` is a date at midnight UTC. The
+    /// cache keeps it in the table `service_base`.
     ///
     /// `remote_id` is the id of the book on the service that the values are of. The base
     /// counts only while the book has that identifier (`Cache::service_base`). A record
@@ -520,10 +519,9 @@ pub enum Event {
         read_at: Option<Timestamp>,
     },
     /// The progress in whole percent that the app sent to a reading service for the book, at
-    /// `at`, the time of the send (`docs/library/sync-services.md`, "Progress"). The cache
-    /// keeps the last one of each book and service in the table `service_progress`.
-    /// `account` and `remote_id` are the account and the id of the book on the service that
-    /// got it, as in [`Event::ServiceBaseSet`].
+    /// `at`, the time of the send. The cache keeps the last one of each book and service
+    /// in the table `service_progress`. `account` and `remote_id` are the account and the
+    /// id of the book on the service that got it, as in [`Event::ServiceBaseSet`].
     ServiceProgressSent {
         book: BookId,
         service: String,
@@ -555,7 +553,7 @@ pub enum Event {
     WordRemoved {
         term: String,
     },
-    // Library health (`docs/library/health.md`).
+    // Library health.
     /// "Not duplicates": no two of `books` match again. A removed book matches nothing. The
     /// record changes no book, so compaction keeps it. The cache keeps each mark as a number
     /// and one row for each of its books, in the table `not_duplicates` (`mark`, `book`):
@@ -582,7 +580,7 @@ pub enum Event {
     /// `reads` (optional) is the format of the original whose reading file holds the reading
     /// place that the merge gave `kept`. The cache gives that original a time 1 ms before
     /// the earliest other original of `kept` (`formats.added_at`), if it is not already the
-    /// earliest, so the kept book reads that file (`docs/storage.md`, "File groups"). A
+    /// earliest, so the kept book reads that file. A
     /// version without the field reads the record and keeps the order of the times of the
     /// records.
     BooksMerged {
@@ -604,8 +602,8 @@ pub enum Event {
     /// `google`) and found none for the cover `cover` (its file name) of the book: the search
     /// asked every source, every source answered, and none had a taller cover.
     ///
-    /// - The Small cover check skips the book while it has that cover
-    ///   (`docs/library/health.md`, "Small cover"). A new cover makes the check apply again.
+    /// - The Small cover check skips the book while it has that cover.
+    ///   A new cover makes the check apply again.
     /// - The record changes its book, so compaction deletes it with a removed book.
     /// - The record names the cover blob but keeps no blob ([`Event::blobs`] leaves it out):
     ///   compaction can delete an old cover that no book uses.
@@ -703,8 +701,8 @@ impl Event {
     }
 }
 
-/// The deepest nesting of lists and maps that an event keeps (`docs/security.md`, "Local
-/// storage"). The deepest real event (a smart shelf, a highlight with its place) nests
+/// The deepest nesting of lists and maps that an event keeps.
+/// The deepest real event (a smart shelf, a highlight with its place) nests
 /// 5 levels. A value nested deeper reads as `null`: the decoder of a tagged event reads
 /// each level with recursion, and it refuses more than 128 levels, so one deep value would
 /// make the whole record unreadable and stop the library.
@@ -827,7 +825,7 @@ fn is_zero_u32(value: &u32) -> bool {
 
 /// The nearest value that JSON can hold. JSON has no infinity and no NaN: the encoder
 /// writes them as `null`, which does not read as a number, so one such record would make
-/// its segment unreadable after a rewrite (`docs/security.md`). NaN becomes 0.
+/// its segment unreadable after a rewrite. NaN becomes 0.
 fn finite(value: f32) -> f32 {
     if value.is_nan() {
         0.0
@@ -883,7 +881,7 @@ mod finite_location {
 
 /// A series with a finite number. JSON has no infinity and no NaN: the encoder writes them
 /// as `null`, which does not read as a number, so the next open of the library would find
-/// a broken record in the middle of its segment (`docs/security.md`). An infinite number
+/// a broken record in the middle of its segment. An infinite number
 /// is written as the nearest finite one, and NaN as 1, the number of a book that has no
 /// number. The decoder reads every finite number unchanged.
 mod finite_series {

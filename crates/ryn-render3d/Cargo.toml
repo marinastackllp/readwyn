@@ -28,7 +28,7 @@ objc.workspace = true
 block.workspace = true
 
 # The renderer of the other systems (Linux): wgpu over Vulkan, with the shaders in WGSL
-# (shaders/wgsl, docs/engine/render3d.md, "Linux"). wgpu 25 shares naga 25 with GPUI's renderer of
+# (shaders/wgsl). wgpu 25 shares naga 25 with GPUI's renderer of
 # Linux. cosmic-text (with swash) and tiny-skia draw the spine titles, as the page pictures
 # of crates/ryn-ui/src/reader/snapshot/linux.rs.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -38,7 +38,7 @@ pollster = "0.2.5"
 cosmic-text.workspace = true
 tiny-skia.workspace = true
 
-# DirectX 12 first on Windows, then Vulkan (docs/engine/render3d.md, "Windows"): Snapdragon PCs
+# DirectX 12 first on Windows, then Vulkan: Snapdragon PCs
 # have no Vulkan driver.
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "25.0.2", default-features = false, features = ["wgsl", "vulkan", "dx12"] }
@@ -55,7 +55,7 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Thre
 
 [dev-dependencies]
 # The skip of the tests that the paravirtual GPU of a VM cannot run (tests/frame_commands.rs,
-# tests/grade.rs; docs/build-and-test.md, "Checks that ran nothing").
+# tests/grade.rs).
 ryn-test-rules.workspace = true
 # Parses and validates the WGSL shaders of the renderer of Linux on every system
 # (tests/wgsl.rs). naga 25 is the version of wgpu 25.

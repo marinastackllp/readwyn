@@ -107,8 +107,7 @@ pub fn opening() -> &'static str {
     text!("library3d-opening")
 }
 
-/// Why the 3D library could not open: the state "failed" (`docs/library/3d.md`, "When the
-/// 3D library cannot open").
+/// Why the 3D library could not open: the state "failed".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
     /// The renderer gave an error: this computer cannot draw the scene.
@@ -136,9 +135,8 @@ pub fn failed_back() -> &'static str {
 }
 
 /// The longest time that "Opening your library…" waits for the baked light after the
-/// first frame (`docs/library/3d.md`, "The light"): 1.5 s. The limit of an opening with
-/// 10,000 books is 2 s ("Smoothness"), and a long wait on a spinner is worse than a room
-/// that the user can walk in at once.
+/// first frame: 1.5 s. The limit of an opening with 10,000 books is 2 s, and a long wait on
+/// a spinner is worse than a room that the user can walk in at once.
 pub const OPENING_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// True when "Opening your library…" goes away: two frames are on the screen, and the
@@ -474,7 +472,7 @@ pub fn entered(tier: Tier, books: usize) -> String {
 
 /// What a screen reader says when the 3D library opens with a card over it (the controls,
 /// or a change of tier). Escape first closes the card: without these words, the first
-/// Escape seems to do nothing (`docs/ui/accessibility.md`, "The robots").
+/// Escape seems to do nothing.
 pub fn entered_with_card(tier: Tier, books: usize) -> String {
     text!(
         "library3d-entered-card",

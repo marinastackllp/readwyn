@@ -383,7 +383,7 @@ fn sdr_does_not_read(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
 
 /// A folder of the mirror that does not read is no folder without files: the write-back
 /// stops before any change, and the files of the folder stay on the device. A refresh stops
-/// too (`docs/process.md`, "The data of the user").
+/// too.
 #[test]
 fn a_folder_of_the_mirror_that_does_not_read_deletes_nothing_on_the_device() {
     let mut s = setup(Band::Kindle5_16_3, true);
@@ -469,8 +469,7 @@ fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 /// A read of the words in the mirror changes no file of `vocab.db` there, so the
-/// write-back writes no file of `vocab.db` to the device and removes none
-/// (`docs/devices/kindle.md`, "My Words").
+/// write-back writes no file of `vocab.db` to the device and removes none.
 #[test]
 fn a_read_of_the_words_in_the_mirror_writes_nothing_back_to_the_device() {
     use ryn_fixtures::kindle::{VOCAB_WORDS, VocabFiles, write_vocab};
@@ -616,7 +615,7 @@ impl Responder for Resized<'_> {
 }
 
 /// A whole read takes at most the size that the listing gave: a device that sends more
-/// bytes gives a fault, and the mirror holds none of the file (`docs/security.md`).
+/// bytes gives a fault, and the mirror holds none of the file.
 #[test]
 fn a_file_that_sends_more_bytes_than_its_size_is_a_fault_and_the_mirror_holds_none_of_it() {
     let mut s = setup(Band::Kindle5_17_1, true);

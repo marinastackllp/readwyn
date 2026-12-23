@@ -2,7 +2,7 @@
 //! them, and the quick checks (the format and `ryn-repo-rules`) still run.
 //!
 //! A changed path is a document if it is a Markdown file in `docs/` or in the root of the
-//! repository, and no Rust source names it in a string: `"docs/engine/cli.md"` or
+//! repository, and no Rust source names it in a string: `"docs/engine/performance.md"` or
 //! `"/../../docs/engine/performance.md"`. The tests of `ryn-repo-rules` read every
 //! document (the references, the map, the plans), and the quick checks run them. Every
 //! other path is code: `locales/`, `design/`, and `site/` are read by builds and tests, and

@@ -995,8 +995,7 @@ fn android_tolino(mount: &str) -> DeviceInfo {
     }
 }
 
-/// An Android Tolino is the device of the Sync screen, the send, and "Remove from device"
-/// (`docs/devices/kobo.md`, "The Android Tolinos").
+/// An Android Tolino is the device of the Sync screen, the send, and "Remove from device".
 #[test]
 fn an_android_tolino_is_the_device_of_the_sync() {
     let mut sync = SyncState::default();

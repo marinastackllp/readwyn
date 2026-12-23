@@ -9,8 +9,7 @@ fn info_plist() -> String {
 /// meshes of the 3D library as the scene builds, hundreds of megabytes) in a cache, and
 /// they count in the memory of the app until the app quits. `MallocLargeCache=0` turns the
 /// cache off: the 3D library of 10,000 books took 1,427 MB instead of 791 MB, and 860 MB
-/// instead of 153 MB 30 s after the user left it
-/// (`docs/engine/render3d.md`, "The cache of large blocks in a measurement of memory").
+/// instead of 153 MB 30 s after the user left it.
 #[test]
 fn the_app_starts_without_the_cache_of_large_blocks() {
     let plist = info_plist();
@@ -36,7 +35,7 @@ fn repo_file(path: &str) -> String {
 /// The SIL Open Font License asks for the copyright notice and the licence with each copy
 /// of a font. The app binary embeds the fonts of `crates/ryn-ui/src/fonts.rs`, so
 /// `Readwyn.app` (`tools/make-app`) and the deb and rpm packages (`Cargo.toml` of this
-/// crate) carry the licence of each of them (`docs/platforms/linux.md`, "Packages").
+/// crate) carry the licence of each of them.
 /// A person who gets the program under GPL-3.0 gets the text of the licence with it.
 #[test]
 fn every_package_carries_the_licence_of_readwyn() {
@@ -128,7 +127,8 @@ fn every_embedded_font_ships_with_its_licence() {
     }
 }
 
-/// Listening runs espeak-ng as a separate program (`docs/reading/listening.md`, "Text to sounds").
+/// Listening runs espeak-ng as a separate program (`docs/information/listening.md`,
+/// "Downloads, licences, and the clean room").
 /// The app carries the program, its licence (GPL-3.0), and where its source is, but no
 /// data: each download of voices brings the data of its languages. The Linux packages
 /// carry their own program in `/usr/lib/readwyn/`: the `espeak-ng-data` of Ubuntu and
@@ -179,8 +179,8 @@ fn espeak_ng_ships_as_a_separate_program_with_its_licence() {
     );
 }
 
-/// The app ships with no voice and no model (`docs/reading/listening.md`, "Downloads"): no file of
-/// a model, a voice, or the data of espeak-ng goes into the app or the Linux packages.
+/// The app ships with no voice and no model: no file of a model, a voice, or the data of
+/// espeak-ng goes into the app or the Linux packages.
 #[test]
 fn the_packages_carry_no_voice_and_no_model() {
     let make_app = repo_file("tools/make-app");
@@ -200,8 +200,8 @@ fn the_packages_carry_no_voice_and_no_model() {
 }
 
 /// The app has its own encryption: standard algorithms that are not the encryption of the
-/// system, TLS 1.3 (rustls with aws-lc-rs) and CPace for the pairing code
-/// (`docs/engine/server.md`). The app is not in the store of France, so this encryption needs
+/// system, TLS 1.3 (rustls with aws-lc-rs) and CPace for the pairing code.
+/// The app is not in the store of France, so this encryption needs
 /// no export compliance documentation, and Apple says `false` for such an app.
 /// With `true` and no `ITSEncryptionExportComplianceCode`,
 /// App Store Connect refuses the upload (90592). If the app goes into the store of France,
@@ -217,8 +217,7 @@ fn the_app_declares_its_encryption() {
 }
 
 /// The background server is a job that macOS may throttle: `ProcessType` `Standard`, not
-/// `Interactive`, in the agent of the bundle and in the agent outside a bundle
-/// (`docs/engine/server.md`, "The background server").
+/// `Interactive`, in the agent of the bundle and in the agent outside a bundle.
 #[test]
 fn the_agent_of_the_background_server_lets_macos_throttle_it() {
     for path in [
@@ -235,7 +234,7 @@ fn the_agent_of_the_background_server_lets_macos_throttle_it() {
 }
 
 /// In the App Sandbox, the command-line program reads a book file of the Downloads folder
-/// without a folder that the user allowed (`docs/engine/cli.md`, "In the App Sandbox").
+/// without a folder that the user allowed.
 #[test]
 fn the_app_reads_the_downloads_folder_in_the_sandbox() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../macos/Readwyn.entitlements");
@@ -251,7 +250,7 @@ fn the_app_reads_the_downloads_folder_in_the_sandbox() {
 
 /// In the App Sandbox, a file that the app makes in a folder that the user selected gets no
 /// quarantine, so the app leaves no `._<name>` file beside it on a FAT e-reader
-/// (`docs/security.md`, "Secrets and the sandbox").
+/// (`docs/information/mac-app.md`, "The App Sandbox").
 #[test]
 fn the_app_leaves_no_quarantine_file_on_an_e_reader() {
     let compact: String = repo_file("macos/Readwyn.entitlements")
@@ -264,7 +263,8 @@ fn the_app_leaves_no_quarantine_file_on_an_e_reader() {
 }
 
 /// The app and the Linux packages carry no asset of the 3D library: the app downloads the
-/// files that the library of the user needs (`docs/library/3d.md`, "Assets").
+/// files that the library of the user needs (`docs/information/3d-library.md`,
+/// "Assets and their upload").
 #[test]
 fn the_packages_carry_no_asset_of_the_3d_library() {
     let make_app = repo_file("tools/make-app");
@@ -286,7 +286,7 @@ fn the_packages_carry_no_asset_of_the_3d_library() {
 
 /// The app carries no accent icon helper (the owner, 2026-11-16): on macOS 26 and later it
 /// downloads the icon of an accent and makes the helper in its data folder
-/// (`crates/ryn-ui/src/app_icon.rs`, `docs/storage.md`, "Accent icons"). The app carries the
+/// (`crates/ryn-ui/src/app_icon.rs`). The app carries the
 /// one program `Contents/Helpers/readwyn-icon`, to which each helper links, and the Cobalt
 /// icon of the bundle.
 #[test]
@@ -314,9 +314,9 @@ fn the_app_carries_no_accent_icon_helper() {
     }
 }
 
-/// The app binary embeds no pronunciation data (`docs/reading/listening.md`, "Downloads"):
-/// vendor/misaki-rs reads its lexicons and its tagger from the folder of a download, and
-/// piper-plus-g2p builds without its embedded dictionaries.
+/// The app binary embeds no pronunciation data: vendor/misaki-rs reads its lexicons and its
+/// tagger from the folder of a download, and piper-plus-g2p builds without its embedded
+/// dictionaries.
 #[test]
 fn the_app_binary_embeds_no_pronunciation_data() {
     let root = repo_file("Cargo.toml");
@@ -340,7 +340,7 @@ fn the_app_binary_embeds_no_pronunciation_data() {
 
 /// The Quick Look extension reads the size of a cover from its header
 /// (`ryn_formats::comic::image_size`) and decodes it with ImageIO: it links no image
-/// decoder of Rust (`docs/build-and-test.md`, "The Quick Look extension").
+/// decoder of Rust.
 #[test]
 fn the_quick_look_extension_links_no_image_decoder() {
     let cargo = repo_file("crates/ryn-quicklook/Cargo.toml");
@@ -389,10 +389,9 @@ fn the_shaders_carry_no_debug_line_tables() {
 }
 
 /// The crash reports of App Store Connect name the functions and the lines only with the dSYMs
-/// of the build (`docs/build-and-test.md`, "Crash reports"). The cache wrapper kache makes an
-/// empty dSYM for a program that it caches, so `tools/make-app` builds the programs without
-/// its cache, stops if a dSYM has no function, and keeps the dSYMs of a store build in an
-/// archive of Xcode.
+/// of the build. The cache wrapper kache makes an empty dSYM for a program that it caches, so
+/// `tools/make-app` builds the programs without its cache, stops if a dSYM has no function,
+/// and keeps the dSYMs of a store build in an archive of Xcode.
 #[test]
 fn the_build_that_ships_keeps_the_symbols_of_its_crash_reports() {
     let make_app = repo_file("tools/make-app");
@@ -406,9 +405,9 @@ fn the_build_that_ships_keeps_the_symbols_of_its_crash_reports() {
     assert!(make_app.contains(".xcarchive\"") && make_app.contains("\"$archive/dSYMs\""));
 }
 
-/// Each package carries the command-line program `readwyn-cli` (`docs/engine/cli.md`, "The
-/// program"): a link to the app in `Readwyn.app`, and the launcher in the deb and rpm
-/// packages, which `tools/make-linux-packages` builds.
+/// Each package carries the command-line program `readwyn-cli`: a link to the app in
+/// `Readwyn.app` (`docs/information/server.md`, "Decisions about the program"), and the
+/// launcher in the deb and rpm packages, which `tools/make-linux-packages` builds.
 #[test]
 fn every_package_carries_the_command_line_program() {
     let make_app = repo_file("tools/make-app");
@@ -481,7 +480,7 @@ fn store_build_on(arch: &str) -> (std::process::Output, bool) {
 }
 
 /// The Mac app runs on a Mac with Apple silicon, and `tools/make-app --store` builds for the
-/// architecture of the Mac that builds it (`docs/features.md`, "macOS"). On another Mac, it
+/// architecture of the Mac that builds it. On another Mac, it
 /// stops before the build and names the rule.
 #[cfg(unix)]
 #[test]
@@ -490,10 +489,7 @@ fn the_store_build_refuses_a_mac_without_apple_silicon() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(2), "{stderr}");
     assert!(!started, "the store build started on x86_64: {stderr}");
-    assert!(
-        stderr.contains("Apple silicon") && stderr.contains("docs/features.md"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("Apple silicon"), "{stderr}");
 
     let (output, started) = store_build_on("arm64");
     let stderr = String::from_utf8_lossy(&output.stderr);

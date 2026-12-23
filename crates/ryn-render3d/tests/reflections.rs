@@ -1,5 +1,5 @@
-//! The reflection probes of the rooms (docs/engine/render3d.md, "Reflection probes"). Offscreen
-//! renders open no window, so these tests run on the host.
+//! The reflection probes of the rooms. Offscreen renders open no window, so these
+//! tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

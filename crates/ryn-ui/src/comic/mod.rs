@@ -1,4 +1,4 @@
-//! The page reader of a comic (`docs/reading/comics.md`). It shows one page, or two pages side by
+//! The page reader of a comic. It shows one page, or two pages side by
 //! side, of the images that the backend extracts, in the reading direction of the comic.
 //! It holds no business logic: the pages, the direction, the position, and the time left
 //! come from the backend.
@@ -277,7 +277,7 @@ impl ComicView {
     }
 
     /// A turn of a key: a turn past the last or the first spread says "End of the book" or
-    /// "Start of the book" (`docs/ui/accessibility.md`, "The robots").
+    /// "Start of the book".
     fn turn_by_key(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.state.turn_target(delta).is_some() {
             self.turn(delta, cx);
@@ -330,8 +330,7 @@ impl ComicView {
 
     /// Escape closes what is open. Else, on a control of a bar, the page takes the focus:
     /// otherwise Escape there closes the comic, and no key brings the focus back to the
-    /// page (`docs/ui/accessibility.md`, "The robots"). Only Escape on the page closes the
-    /// comic.
+    /// page. Only Escape on the page closes the comic.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.state.escape_target() {
             ComicEscape::FileMenu => {
@@ -1183,13 +1182,12 @@ impl Render for ComicView {
         let top = self.render_top_bar(window, cx);
         // While the page area has the focus, its description says the place, and Orca says
         // each change of it: the footer is then no news. Otherwise each turn says the place
-        // twice, from the footer and from the page (`docs/ui/accessibility.md`, "The robots").
+        // twice, from the footer and from the page.
         // VoiceOver says no change of a description: on macOS the footer stays live.
         let page_says_place = FOCUS_SAYS_ITS_DESCRIPTION && self.page_focus.is_focused(window);
         let bottom = self.render_footer(spread, !page_says_place, cx);
         // The page area says the title and the place: otherwise Where Am I and Say All say
-        // only the title, then the loose texts of the bars, and never the page that shows
-        // (`docs/ui/accessibility.md`, "The robots").
+        // only the title, then the loose texts of the bars, and never the page that shows.
         let page_spoken = ryn_text::text!(
             "comic-page-area-spoken",
             place = self.spoken_place(spread, None).as_str()

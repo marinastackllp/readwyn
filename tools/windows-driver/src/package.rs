@@ -1,4 +1,4 @@
-//! `package` and `package-test`: the MSIX package (docs/platforms/windows.md, "The package").
+//! `package` and `package-test`: the MSIX package.
 //!
 //! The build container builds the release program, `espeak-ng.exe`, and the packager
 //! `ryn-make-windows-packages` (with the C runtime inside: a check of the package runs in
@@ -74,7 +74,7 @@ fi"#,
 }
 
 /// The release programs in the container: the app and the console program of the command
-/// line (`docs/engine/cli.md`).
+/// line.
 fn programs() -> [String; 2] {
     ["readwyn.exe", "readwyn-cli.exe"].map(|name| format!("{TARGET_DIR}/{TARGET}/release/{name}"))
 }

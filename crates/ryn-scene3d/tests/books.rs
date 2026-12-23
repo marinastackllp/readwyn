@@ -1,5 +1,5 @@
-//! The books of the scene as physical objects (docs/library/3d.md, "The books" and
-//! "Markers"): no two books intersect, and no marker passes through the shelf above.
+//! The books of the scene as physical objects: no two books intersect, and no marker passes
+//! through the shelf above.
 
 use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb, SeriesRef};
 use ryn_library3d::Tier;

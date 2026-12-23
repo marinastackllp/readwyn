@@ -1,7 +1,7 @@
 use super::*;
 
 /// The command starts its own program file with `--cli-host` and nothing else: it never
-/// looks a name up on the `PATH` (`docs/engine/cli.md`, "The defences of the command host").
+/// looks a name up on the `PATH`.
 #[test]
 fn the_command_host_is_this_program_with_one_fixed_argument() {
     let program = program().unwrap();

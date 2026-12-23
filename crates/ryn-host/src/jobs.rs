@@ -104,7 +104,7 @@ impl<W: 'static> Drop for OnCaller<W> {
 /// A job of `jobs-to-continue.json` as it is: a kind, a state, or a step of a newer version
 /// fails the read of the list. A [`Job`] of an answer reads such values as `Other` or as no
 /// step ([`ryn_api::newer`]), but a list of a newer version stays as it is for the newer
-/// process that continues it (`docs/storage.md`, "Readwyn server").
+/// process that continues it.
 pub fn strict_job<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Job, D::Error> {
     use serde::de::Error;
     let value = serde_json::Value::deserialize(deserializer)?;

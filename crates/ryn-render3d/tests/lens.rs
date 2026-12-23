@@ -1,6 +1,5 @@
-//! The lens of the picture (docs/engine/render3d.md, "Lens"): the bloom, the chromatic aberration,
-//! and the barrel distortion. Offscreen renders open no window, so these tests run on the
-//! host.
+//! The lens of the picture: the bloom, the chromatic aberration, and the barrel distortion.
+//! Offscreen renders open no window, so these tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

@@ -36,8 +36,8 @@ impl SyncPlan {
 /// - `remote`: the book on the service. `None` if the book is on no shelf.
 /// - `last_synced`: the time of the last sync of this book with nothing left out. `None`
 ///   before the first sync.
-/// - `base`: the value of each field that the last sync sent or took
-///   (`docs/library/sync-services.md`, "The base"). `None` before the first sync that kept one.
+/// - `base`: the value of each field that the last sync sent or took. `None` before
+///   the first sync that kept one.
 ///
 /// Rules:
 ///
@@ -147,7 +147,7 @@ pub fn plan(
         }
     }
     // A status goes to the service only if the library has one: the sync never takes a book
-    // off its exclusive shelf there (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+    // off its exclusive shelf there.
     if l.status.is_none() {
         out.to_service.retain(|f| *f != ServiceField::Status);
     }
@@ -164,9 +164,8 @@ impl SyncPlan {
     }
 }
 
-/// The changes of `plan` that tick together, by the facts of Goodreads
-/// (`docs/library/sync-services.md`, "Changes that tick together"). `on_service` is true if the book is on a
-/// shelf of the service.
+/// The changes of `plan` that tick together, by the facts of Goodreads. `on_service` is
+/// true if the book is on a shelf of the service.
 ///
 /// - The status and the date read, in each direction: when a book goes onto "read",
 ///   Goodreads sets the date read if the book has none; a status that comes into the library

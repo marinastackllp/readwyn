@@ -150,8 +150,7 @@ impl<'a> Placer<'a> {
     }
 
     /// [`Placer::open`], with the file of the book found through `finder`: a sync that
-    /// places the highlights of many books reads each folder of the device once
-    /// (`docs/security.md`).
+    /// places the highlights of many books reads each folder of the device once.
     pub fn open_with(
         device: &'a KoboDevice,
         book: &'a DeviceBook,
@@ -167,8 +166,7 @@ impl<'a> Placer<'a> {
             device.mount.as_path()
         };
         // The path comes from the device database, which the device controls. A path
-        // with an empty part (also an absolute path) or a `..` part leaves the device
-        // (`docs/security.md`).
+        // with an empty part (also an absolute path) or a `..` part leaves the device.
         if !stays_on_storage(&book.path) {
             // Not UI text: an error for developers: the app writes only safe paths on the device.
             return Err(format!("the device path `{}` leaves the device", book.path));
@@ -217,8 +215,7 @@ impl<'a> Placer<'a> {
     /// chapter file is read once, and the points of all its highlights come from one walk
     /// of it ([`ryn_formats::points_for`]). [`Placer::bookmark`] then takes the points of
     /// each of these highlights. A book names one chapter in many highlights, so the work
-    /// stays linear in the size of the chapter (`docs/security.md`). A KEPUB needs no
-    /// points.
+    /// stays linear in the size of the chapter. A KEPUB needs no points.
     pub fn prepare(&mut self, annotations: &[&Annotation]) {
         if self.kepub {
             return;

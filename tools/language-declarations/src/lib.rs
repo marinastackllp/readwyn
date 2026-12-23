@@ -6,9 +6,9 @@
 //!
 //! | System | What the package declares | Where |
 //! |---|---|---|
-//! | macOS | `CFBundleLocalizations`, and `<folder>.lproj/InfoPlist.strings` with the translated keys | [`macos`], `tools/make-app`, `docs/build-and-test.md`, "The languages of the bundle" |
-//! | Linux | The keys `Name[<locale>]`, `GenericName[<locale>]`, `Comment[<locale>]`, and `Keywords[<locale>]` of the menu entry, and the elements `xml:lang="<locale>"` of the AppStream metadata | [`linux`], `tools/make-linux-packages`, `docs/platforms/linux.md`, "Packages" |
-//! | Windows | `<Resource Language="<folder>"/>` in `<Resources>` of the manifest | `tools/make-windows-packages`, `docs/platforms/windows.md`, "The package" |
+//! | macOS | `CFBundleLocalizations`, and `<folder>.lproj/InfoPlist.strings` with the translated keys | [`macos`], `tools/make-app` |
+//! | Linux | The keys `Name[<locale>]`, `GenericName[<locale>]`, `Comment[<locale>]`, and `Keywords[<locale>]` of the menu entry, and the elements `xml:lang="<locale>"` of the AppStream metadata | [`linux`], `tools/make-linux-packages` |
+//! | Windows | `<Resource Language="<folder>"/>` in `<Resources>` of the manifest | `tools/make-windows-packages` |
 
 pub mod linux;
 pub mod macos;

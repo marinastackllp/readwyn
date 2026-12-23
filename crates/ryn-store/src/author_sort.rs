@@ -1,5 +1,5 @@
 //! The sort key of an author: the last name first, without accents and case, so that
-//! SQLite sorts the books by a plain text index (`docs/library/view.md`, "Sort by author").
+//! SQLite sorts the books by a plain text index.
 //! [`author_sort_key`] gives the rules that find the last name.
 
 use unicode_normalization::UnicodeNormalization;

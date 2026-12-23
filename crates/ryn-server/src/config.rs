@@ -37,8 +37,7 @@ pub struct ServerConfig {
     pub opds_names: Vec<String>,
     /// The marks of the networks that the user shares on (`crate::network_marks`): the
     /// networks of `listen` when the user chose it, turned the server on, or chose "Share on
-    /// this network". On a network with another mark, sharing pauses
-    /// (`docs/engine/server.md`, "Sharing pauses on another network").
+    /// this network". On a network with another mark, sharing pauses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_networks: Vec<String>,
 }
@@ -90,8 +89,7 @@ impl ServerConfig {
     /// the server never writes over such a file. The server then runs with the defaults.
     /// Its status gives the message of the file (`core-file-unreadable`, or the message of
     /// the fault), and Settings shows it under the switch of Readwyn server, with "Reset…"
-    /// if the file does not parse (`docs/storage.md`, "A reset of a file that does not
-    /// parse").
+    /// if the file does not parse.
     pub fn read(app_support: &Path) -> ApiResult<ServerConfig> {
         let path = ServerConfig::file(app_support);
         match fs::read(&path) {
@@ -116,8 +114,7 @@ impl ServerConfig {
     /// (`ryn_api::fs_temp::replace`). The keys of a newer version stay
     /// (`ryn_host::kept_json`). The app folder is not made again: if it is gone (a
     /// disk that left, a folder that the user moved), the write gives `fault-folder-gone`,
-    /// and the settings do not go into a new folder under the old name (`docs/storage.md`,
-    /// "A folder that is gone").
+    /// and the settings do not go into a new folder under the old name.
     pub fn write(&self, app_support: &Path) -> ApiResult<()> {
         self.write_set(app_support, &[])
     }
@@ -168,8 +165,8 @@ fn hostname() -> Option<String> {
 /// has the name that System Settings › Network shows, for example "Wi-Fi". The list has
 /// only interfaces that are up, without the loopback and the link-local addresses. An
 /// interface without a localized name, for example a VPN (`utun3`), keeps its interface
-/// name. On Linux, the name comes from `/sys/class/net` (`docs/platforms/linux.md`, "The
-/// platform services"). `ServerStatus::networks` gives this list.
+/// name. On Linux, the name comes from `/sys/class/net`.
+/// `ServerStatus::networks` gives this list.
 pub fn networks() -> Vec<Network> {
     #[cfg(unix)]
     {

@@ -1,7 +1,6 @@
-//! The file check of Library health reads each table of contents once
-//! (`docs/security.md`), also when the manifest names one file in many ASCII case
-//! spellings: the check finds a file in any ASCII case, so each spelling names the same
-//! archive entry.
+//! The file check of Library health reads each table of contents once,
+//! also when the manifest names one file in many ASCII case spellings: the check finds a
+//! file in any ASCII case, so each spelling names the same archive entry.
 //!
 //! The book: one NCX of about 1.8 MB with 20,000 entries, and a manifest with 3,000 NCX
 //! items whose hrefs are 3,000 case spellings of the name of that one file. A check that

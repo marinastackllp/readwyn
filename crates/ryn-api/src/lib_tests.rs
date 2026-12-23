@@ -131,9 +131,8 @@ fn a_mark_finds_the_query_without_regard_to_accents() {
     assert_eq!(matching_values(&authors, "bronte", 3).len(), 1);
 }
 
-/// Each word of the query marks its first place in the text, in the original text
-/// (`docs/library/view.md`, "The search"). The words of "herbert dune" mark "Dune" in the
-/// title and "Herbert" in the author.
+/// Each word of the query marks its first place in the text, in the original text. The
+/// words of "herbert dune" mark "Dune" in the title and "Herbert" in the author.
 #[test]
 fn each_word_of_the_query_marks_its_place() {
     assert_eq!(search_marks("Dune", "herbert dune"), [0..4]);
@@ -213,9 +212,9 @@ fn the_main_button_of_a_book_reads_continues_reads_privately_or_opens() {
     assert_eq!(ContinueReading.label(), "Continue reading");
 }
 
-/// A book read to its end (100 %) has "Read again", and the reader opens it at its start
-/// (`docs/features.md`, row 11). A Guest device reads privately, and a book without an
-/// EPUB opens in another app, also at 100 %.
+/// A book read to its end (100 %) has "Read again", and the reader opens it at its
+/// start. A Guest device reads privately, and a book without an EPUB opens in another app,
+/// also at 100 %.
 #[test]
 fn the_main_button_of_a_finished_book_reads_again() {
     use PrimaryAction::*;
@@ -525,8 +524,7 @@ fn a_choice_follows_the_system_until_the_user_sets_it() {
     assert!(!unset.introduced);
 }
 
-/// Larger text has five choices (`docs/ui/accessibility.md`, "Larger text"): Off and four
-/// sizes, each with its zoom.
+/// Larger text has five choices: Off and four sizes, each with its zoom.
 #[test]
 fn larger_text_has_four_sizes_with_their_zoom() {
     let zooms: Vec<f32> = LargerText::ALL.iter().map(|s| s.zoom()).collect();

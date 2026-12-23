@@ -1,6 +1,5 @@
 //! A put of a file whose blob is damaged stores the good bytes. A disk fault, or a synced
-//! folder that brought a part of the file, leaves other bytes at the name of a blob
-//! (`docs/security.md`, "Local storage").
+//! folder that brought a part of the file, leaves other bytes at the name of a blob.
 
 use super::*;
 

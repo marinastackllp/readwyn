@@ -70,8 +70,7 @@ pub fn add_message(report: &AddReport, library: Option<&str>, skipped: usize) ->
 
 /// What comes over from calibre, for a screen reader, as one line with its items apart:
 /// "What comes over: Book files and covers, Book IDs and identifiers". Otherwise Orca reads
-/// the items as one run without a pause when the sheet opens (`docs/ui/accessibility.md`, "The
-/// robots").
+/// the items as one run without a pause when the sheet opens.
 pub fn keeps_spoken(items: &[&str]) -> String {
     let Some((first, rest)) = items.split_first() else {
         return text!("import-field-keeps").to_owned();

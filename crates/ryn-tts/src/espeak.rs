@@ -1,4 +1,5 @@
-//! espeak-ng as a separate program (`docs/reading/listening.md`, "Text to sounds").
+//! espeak-ng as a separate program (the decision: `docs/information/listening.md`,
+//! "Downloads, licences, and the clean room").
 //!
 //! espeak-ng is a project of its own, with its own licence (GPL-3.0). Readwyn does not link
 //! it, so espeak-ng stays a separate program (`README.md`, "Licence"): Readwyn runs the

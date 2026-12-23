@@ -1,4 +1,4 @@
-//! The command buffers of a frame (docs/engine/render3d.md, "The command buffers of a frame").
+//! The command buffers of a frame.
 //!
 //! The tests of the frame run on every Mac. The tests of the driver run only on the
 //! paravirtual Metal driver of a VM (`tools/readwyn-vm test`). Elsewhere they skip with

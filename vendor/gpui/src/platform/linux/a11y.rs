@@ -182,8 +182,7 @@ mod tests {
 
     /// The first window of the app has the focus before Orca asks for its tree. Orca's
     /// AT-SPI device sets its key grabs on the window only at `window:activate`: without
-    /// it, `KP_Enter` (where am I) also pressed the focused button (the robot users,
-    /// `docs/ui/accessibility.md`, "The robots").
+    /// it, `KP_Enter` (where am I) also pressed the focused button.
     #[test]
     fn a_window_with_the_focus_says_that_it_is_active_with_its_first_tree() {
         let mut fake = Fake::default();

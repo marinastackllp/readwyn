@@ -1,6 +1,6 @@
 //! A write-back to an e-reader under a fault of the computer: it never makes a folder that
 //! is gone again, it leaves no temporary file, and it names the fault that a probe of the
-//! e-reader finds (`docs/storage.md`, "Faults of the computer").
+//! e-reader finds.
 
 use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
 use super::*;

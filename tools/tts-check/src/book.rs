@@ -1,7 +1,6 @@
-//! The check of a book (`docs/reading/listening-checks.md`, "The check of a book"): a
-//! voice reads chapters of real books through the path of the app, Whisper writes the
-//! audio back as text, and the words are compared with the words that a person reads
-//! aloud.
+//! The check of a book: a voice reads chapters of real books through the path of the
+//! app, Whisper writes the audio back as text, and the words are compared with the
+//! words that a person reads aloud.
 //!
 //! - The path of the app: the render tree of each chapter (`ryn_reader::ReaderDoc`),
 //!   [`text::chapter_sentences`], [`text::join_short`] with the fewest words of the

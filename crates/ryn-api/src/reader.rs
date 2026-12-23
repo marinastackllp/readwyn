@@ -31,15 +31,14 @@ pub struct Bookmark {
 }
 
 /// The most page starts of one [`PageStarts`], over all its chapters, and the most
-/// chapters. A larger value is refused (`docs/security.md`).
+/// chapters. A larger value is refused.
 pub const MAX_PAGE_STARTS: usize = 200_000;
 
 /// The pages of the last layout of the reader for a book: the length of each chapter (in
 /// characters of its canonical text), and for each chapter that the reader counted, the
 /// offset where each of its pages starts. The Highlights tab of a book gives the page of a
 /// highlight from them while the reader has not shown the book in this session: the
-/// estimate from the place in the book can give another page than the reader
-/// (`docs/ui/accessibility.md`, "The robots").
+/// estimate from the place in the book can give another page than the reader.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PageStarts {
     pub lengths: Vec<u32>,
@@ -59,7 +58,7 @@ impl PageStarts {
     }
 }
 
-/// One match of a text search in a book. `docs/reading/search.md` gives the rules of a match.
+/// One match of a text search in a book. The module doc of `ryn_search` gives the rules.
 ///
 /// The answer of a search ([`BookSearch`]) holds the place of each match only: these 12
 /// bytes. The count, the position "12 of 37", ⌘G and ⇧⌘G, and the marks on the page use

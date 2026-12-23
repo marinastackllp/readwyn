@@ -1,10 +1,10 @@
-# The commands of one seat of the speech checks in their VM (docs/platforms/vm-linux.md, "The speech
-# checks"). The names in the VM (the users robotN, the units robot-*, /var/lib/robots, and
-# /opt/robots) keep the names of the robot users, for which the VM was made.
-# The driver runs this script as root with bash: `bash -s SEAT COMMAND [ARGS]`. Seat N is
-# the user robotN with the display :(10+N). The speech of the seat is the lines
-# "SPEECH OUTPUT:" and the pieces of Say All ("DEFAULT: SAY ALL:") of the debug file of its Orca. The script never deletes a file: a reset
-# of a home copies the saved home over it with rsync --delete.
+# The commands of one seat of the speech checks in their VM. The names in the VM
+# (the users robotN, the units robot-*, /var/lib/robots, and /opt/robots) keep the names of
+# the robot users, for which the VM was made. The driver runs this script as root with bash:
+# `bash -s SEAT COMMAND [ARGS]`. Seat N is the user robotN with the display :(10+N). The
+# speech of the seat is the lines "SPEECH OUTPUT:" and the pieces of Say All ("DEFAULT: SAY
+# ALL:") of the debug file of its Orca. The script never deletes a file: a reset of a home
+# copies the saved home over it with rsync --delete.
 set -euo pipefail
 seat=$1
 command=$2
@@ -42,8 +42,8 @@ speech_count() {
 
 # Gives the input focus back to the window of the app if no window has it. Without an
 # active window, Orca keeps no key grabs, and a key of Orca (KP_Enter) also reaches the app
-# (found by the robot users; docs/platforms/vm-linux.md, "The speech checks"). A desktop gives
-# the focus to a window; openbox in Xvfb does not always do it, for example after a dialog of the system closed.
+# (found by the robot users). A desktop gives the focus to a window; openbox in Xvfb does
+# not always do it, for example after a dialog of the system closed.
 focus_app() {
     local focused
     focused=$(as_user xdotool getwindowfocus 2>/dev/null) || focused=

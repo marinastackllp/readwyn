@@ -1,7 +1,6 @@
-//! A hostile answer of a source (`docs/security.md`, "Outbound connections"): a key or an
-//! ID of the answer that would climb a path builds no request, an identifier is stored only
-//! in its checked form, a description keeps only plain formatting, and the cover is the
-//! tallest cover that decodes.
+//! A hostile answer of a source: a key or an ID of the answer that would climb a path
+//! builds no request, an identifier is stored only in its checked form, a description keeps
+//! only plain formatting, and the cover is the tallest cover that decodes.
 
 use std::sync::Arc;
 

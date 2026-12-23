@@ -61,7 +61,7 @@ impl LibraryWindow {
         let edge = if open { colors.ink_2 } else { colors.ctrl_line };
         let hover_edge = colors.ink_2;
         // A screen reader hears the library, its line, and that the button opens a menu of
-        // the libraries (`docs/ui/accessibility.md`, "The robots").
+        // the libraries.
         let spoken = if remote {
             // The line "readwyn-robots · Read" alone does not say what its name and its
             // word are.
@@ -250,8 +250,7 @@ impl LibraryWindow {
     ) -> AnyElement {
         let remote = self.state.server.connection.shows_another_mac();
         let colors = &t.colors;
-        // The menu has the name of its heading. Otherwise Orca says only "menu"
-        // (`docs/ui/accessibility.md`, "The robots").
+        // The menu has the name of its heading. Otherwise Orca says only "menu".
         let name = if remote {
             ryn_view::library::libraries_on(&self.state.server.connection.name)
         } else {
@@ -277,8 +276,7 @@ impl LibraryWindow {
         };
         // The heading is the name of the menu, and the level of this device on the other
         // one its description. As an item, the heading counts in the place that Orca says,
-        // whatever place the items give: "2 of 5" for the first library of a menu of 4
-        // (`docs/ui/accessibility.md`, "The robots").
+        // whatever place the items give: "2 of 5" for the first library of a menu of 4.
         let heading = heading.a11y_hidden();
         let menu_a11y = gpui::A11y::labeled(gpui::Role::Menu, name);
         let menu_a11y = if remote {
@@ -297,7 +295,7 @@ impl LibraryWindow {
             .child(heading);
         // Each item says its place among the items, which the heading and the rules are
         // not. Otherwise Orca counts the children of the menu and says "2 of 5" for the
-        // first item of a menu of 4 (`docs/ui/accessibility.md`, "The robots").
+        // first item of a menu of 4.
         let libraries = self.state.library.libraries.len();
         let actions = if remote {
             2
@@ -401,8 +399,7 @@ impl LibraryWindow {
                 )
                 // Settings › Libraries: Rename, Open, and Create of the libraries
                 // (`LibrarySwitcher.dc.html`). The menu names the way there, so that a
-                // reader who looks for the rename of a library in the menu finds it
-                // (`docs/ui/accessibility.md`, "The robots").
+                // reader who looks for the rename of a library in the menu finds it.
                 .child(
                     ui::menu_action(
                         "libraries-manage",

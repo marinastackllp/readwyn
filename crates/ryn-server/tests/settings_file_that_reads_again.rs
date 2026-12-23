@@ -1,7 +1,7 @@
 //! A `server.json` that did not read or parse at the start of the server, and that reads
 //! again later (the other program closed it, or the user corrected it by hand): the first
 //! change of a setting keeps the other values of the file, and the server then runs with
-//! them (`docs/process.md`, "The data of the user").
+//! them.
 
 use std::sync::Arc;
 

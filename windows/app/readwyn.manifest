@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- The manifest of readwyn.exe (docs/platforms/windows.md): Windows 10 and 11, per-monitor DPI
-     awareness, paths longer than 260 characters, and the common controls of version 6
-     (the dialogs of files). -->
+<!-- The manifest of readwyn.exe: Windows 10 and 11, per-monitor DPI awareness, paths longer
+     than 260 characters, and the common controls of version 6 (the dialogs of files). -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
     <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
         <application>

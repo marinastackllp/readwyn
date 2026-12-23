@@ -18,7 +18,7 @@ fn sec_read_words_limits_the_length_of_a_device_word() {
     {
         let conn = rusqlite::Connection::open(&database).unwrap();
         // A database without a `content` table that reads is no database of a Kobo: the
-        // app refuses it (`docs/security.md`, "A connected Kobo or Kindle").
+        // app refuses it.
         conn.execute_batch(
             "CREATE TABLE content (
                  ContentID TEXT NOT NULL,

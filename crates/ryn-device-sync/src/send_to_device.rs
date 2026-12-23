@@ -73,7 +73,7 @@ impl DeviceSync<'_> {
             Ok((key, steps))
         })?;
         // The files that this send writes for new books do not stop the update of a book
-        // that the Kobo has added (`docs/devices/kobo.md`, "The details of a sent book").
+        // that the Kobo has added.
         let mut sent = ryn_kobo::send::SentFiles::default();
         let mut report = SendReport::default();
         let mut written = Vec::new();
@@ -116,10 +116,9 @@ impl DeviceSync<'_> {
                 }
                 // The file carries the details of the library. A book that the Kobo has
                 // added gets them in its row too, with the size of the new file, so that it
-                // keeps its reading state (`docs/devices/kobo.md`, "The details of a sent book"). A
-                // file that no library records, with the bytes that the send writes, is the
-                // file of the book that an earlier send wrote: the send writes nothing there
-                // and records the path (`send_paths::Chosen::for_bytes`).
+                // keeps its reading state. A file that no library records, with the bytes that
+                // the send writes, is the file of the book that an earlier send wrote: the send
+                // writes nothing there and records the path (`send_paths::Chosen::for_bytes`).
                 What::Book { epub, details } => {
                     ryn_kobo::kepubify::device_book(&epub, convert, &details)
                         .map_err(|e| ereader::device_error(ryn_kobo::KoboError::Invalid(e)))
@@ -244,7 +243,7 @@ impl DeviceSync<'_> {
             waiting.sort();
             waiting.dedup();
             // One finder for the list: each folder of the device is read once, also for
-            // many book rows whose file is missing (`docs/security.md`).
+            // many book rows whose file is missing.
             let mut finder = ryn_device::files::FileFinder::new();
             let not_in_library = device_books
                 .iter()
@@ -276,10 +275,9 @@ impl DeviceSync<'_> {
 }
 
 /// The details of the library that "Send to device" gives a Kobo: in the package
-/// document of the file, and in the row of a book that the Kobo has added (`docs/devices/kobo.md`,
-/// "The details of a sent book"). The language is the BCP 47 tag of the first language
-/// of the book ("eng" gives "en"); a book without a language keeps the languages of
-/// its file.
+/// document of the file, and in the row of a book that the Kobo has added. The
+/// language is the BCP 47 tag of the first language of the book ("eng" gives "en"); a book
+/// without a language keeps the languages of its file.
 pub(crate) fn package_details(detail: &ryn_api::BookDetail) -> ryn_formats::PackageDetails {
     let row = &detail.row;
     ryn_formats::PackageDetails {
@@ -413,11 +411,10 @@ fn plan_kobo(
             let recorded = store.cache().device_path(book, key).map_err(store_error)?;
             // A recorded path comes from the device database: one that is not a path
             // inside the device, or that goes through a symbolic link on the device, gives
-            // way to the default path (`docs/security.md`). A path on the card
-            // (`card:<path>`) stays on the card; it gives way too while the card is not
-            // mounted (`Ereader::checked_path`). The copy refuses a default path through a
-            // link itself. A recorded path that is no CBZ gives way too: the copy would
-            // replace that file.
+            // way to the default path. A path on the card (`card:<path>`) stays on the card;
+            // it gives way too while the card is not mounted (`Ereader::checked_path`). The
+            // copy refuses a default path through a link itself. A recorded path that is no
+            // CBZ gives way too: the copy would replace that file.
             let usable = recorded.clone().filter(|p| {
                 ereader::has_form(p, ".cbz")
                     && ryn_device::files::is_device_path(p)

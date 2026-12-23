@@ -1,5 +1,4 @@
-//! Many points of one chapter convert in one walk, with the result of each point alone
-//! (`docs/security.md`).
+//! Many points of one chapter convert in one walk, with the result of each point alone.
 
 use std::time::Duration;
 

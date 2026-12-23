@@ -13,8 +13,8 @@
 //! ("Geist Oblique"), with the advances of the upright face, for the grammar labels of
 //! the lookup popover (`.lk-gl`).
 //!
-//! A reader face (`docs/reading/reader.md`, "Fonts") can have no italic (`SLANTED`). `SLANTED`
-//! slants the upright face, as a browser does, and keeps the result in the same family.
+//! A reader face can have no italic (`SLANTED`). `SLANTED` slants the upright face, as a
+//! browser does, and keeps the result in the same family.
 //!
 //! Usage:
 //!     ryn-make-fonts [--out DIR] SOURCE_DIR [FAMILY...]
@@ -87,7 +87,7 @@ const SOURCES: &[Source] = &[
         &[400],
         true,
     ),
-    // A reader font (`docs/reading/reader.md`, "Fonts"). `SLANTED` makes its italic.
+    // A reader font. `SLANTED` makes its italic.
     ("Lexend", "Lexend-VF.ttf", &[], &[400, 700], false),
     // A reader font: Atkinson Hyperlegible Next (`ofl/atkinsonhyperlegiblenext/`), in the
     // family "Atkinson Hyperlegible" of the app, from its two variable fonts, upright and
@@ -121,7 +121,7 @@ const SOURCES: &[Source] = &[
     ),
     // The emphasis lines of the framing cards of year in review: the italic of the same
     // optical size, weight, and letter spacing. Without it, Windows slanted the upright
-    // face and Linux drew it upright (`docs/reading/stats.md`, "The cards").
+    // face and Linux drew it upright.
     (
         "Literata Display",
         "Literata-Italic-VF.ttf",

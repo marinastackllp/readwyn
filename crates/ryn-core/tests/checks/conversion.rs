@@ -1,7 +1,6 @@
-//! `docs/conversion/ebook.md` section 6: Readwyn converts at import and stores both
-//! files of the file group, the original file and the converted EPUB 3. The books that
-//! were in the library before get a converted EPUB 3 too. A file that does not convert
-//! keeps its original only (the defined fallback of section 4.2).
+//! Readwyn converts at import and stores both files of the file group, the original file
+//! and the converted EPUB 3. The books that were in the library before get a converted
+//! EPUB 3 too. A file that does not convert keeps its original only.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -109,7 +108,7 @@ fn each_book_in_an_older_format_gets_a_file_group_of_two_files_at_import() {
             (Format::Mobi, 2, true),
             // An EPUB 3 needs no conversion.
             (Format::Epub, 1, true),
-            // A PDF gets a converted EPUB 3 too (`docs/conversion/pdf.md`).
+            // A PDF gets a converted EPUB 3 too.
             (Format::Pdf, 2, true),
         ]
     );
@@ -256,7 +255,7 @@ fn a_file_that_does_not_convert_keeps_its_original_only() {
     // A MOBI whose text has a compression that the converter does not know: the metadata
     // reads, the text does not. The file is not damaged, so it is added. (A count of text
     // records past the records keeps the text that the file holds, and a damaged text is
-    // refused: `docs/security.md`.)
+    // refused.)
     let mut mobi = ryn_fixtures::books::mobi(&spec("Broken"), MobiCompression::None);
     let record0 = u32::from_be_bytes(mobi[78..82].try_into().unwrap()) as usize;
     mobi[record0..record0 + 2].copy_from_slice(&3u16.to_be_bytes());

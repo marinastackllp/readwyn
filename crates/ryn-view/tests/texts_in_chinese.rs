@@ -1,8 +1,7 @@
 //! A list in UI text joins its items with the separator of the language
-//! (`ryn_text::join_list`, `docs/ui/text.md`, "Known traps"): Chinese writes "、", not the
-//! ", " of English. The title of a month is one message: Chinese writes the year first. The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own.
+//! (`ryn_text::join_list`): Chinese writes "、", not the ", " of English. The title of a
+//! month is one message: Chinese writes the year first. The language of a process is set
+//! once, before its first text, so these tests have a binary of their own.
 
 use ryn_api::{
     BookId, BookRow, Day, Format, LibraryId, ReadingStats, ReviewAuthors, ReviewBook, ShelfMonth,

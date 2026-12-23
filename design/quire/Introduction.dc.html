@@ -7,22 +7,21 @@
 <link rel="stylesheet" href="quire.css">
 </head>
 <body>
-<!-- The introduction after the first-run sheet (docs/features.md, "The first run"). One template for each
-     slide: a picture of the real app (a crop of a screen, with the soft highlight of .pic-mark on the control that
-     the sentence names, also on a field: not the focus ring, so that the picture does not look like a live control),
-     one sentence, the place ("1 of 6", with dots that the screen reader skips),
-     "Skip", "Back", and "Next". Slide 1 has "Back" dimmed. The last slide has its last button in place of "Next":
-     "Go to my library" if the library has no books (right, over the welcome page), else "Start reading"
-     (IntroductionStartReading.dc.html). It closes the introduction and shows the library. "Skip" is a quiet button (.btn-plain) on each slide but the last, at the
-     right of the foot before "Back", 6 px further from "Back" than "Back" is from "Next", so that it stands apart
-     from the two buttons that move through the slides. "Skip" does what the last button does: it closes the
-     introduction and shows the library, and the first run does not show again. Its tooltip and its name for a
-     screen reader are "Skip the introduction". Tab order: "Skip", "Back", "Next"; the focus starts on "Next" and
-     stays there. On a slide, Escape does what "Skip" does
-     (at the first run, and when Help › Readwyn Introduction, or on Linux and Windows the button "Readwyn
-     introduction" of Settings › Appearance, shows the slides again). The slides have no close button. The sheet of
-     the choices before them (FirstRunAccessibility.dc.html) has "Skip introduction" left of "Next", which ends the
-     first run without the slides. Return goes to the next slide; Return on the focused "Back" presses "Back". The arrow keys go
+<!-- The introduction after the first-run sheet. One template for each slide: a picture of the real app (a crop of a
+     screen, with the soft highlight of .pic-mark on the control that the sentence names, also on a field: not the focus
+     ring, so that the picture does not look like a live control), one sentence, the place ("1 of 6", with dots that the
+     screen reader skips), "Skip", "Back", and "Next". Slide 1 has "Back" dimmed. The last slide has its last button in
+     place of "Next": "Go to my library" if the library has no books (right, over the welcome page), else "Start
+     reading" (IntroductionStartReading.dc.html). It closes the introduction and shows the library. "Skip" is a quiet
+     button (.btn-plain) on each slide but the last, at the right of the foot before "Back", 6 px further from "Back"
+     than "Back" is from "Next", so that it stands apart from the two buttons that move through the slides. "Skip" does
+     what the last button does: it closes the introduction and shows the library, and the first run does not show again.
+     Its tooltip and its name for a screen reader are "Skip the introduction". Tab order: "Skip", "Back", "Next"; the
+     focus starts on "Next" and stays there. On a slide, Escape does what "Skip" does (at the first run, and when Help ›
+     Readwyn Introduction, or on Linux and Windows the button "Readwyn introduction" of Settings › Appearance, shows the
+     slides again). The slides have no close button. The sheet of the choices before them
+     (FirstRunAccessibility.dc.html) has "Skip introduction" left of "Next", which ends the first run without the
+     slides. Return goes to the next slide; Return on the focused "Back" presses "Back". The arrow keys go
      back and forward, and the tooltips of "Back" and "Next" name them: "Back · ←", "Next · →", "Go to my library · →" (or "Start reading · →"). With "Less motion" on, the slides
      change without a slide. Left: slide 1. Right: slide 6. IntroductionSlides.dc.html draws slides 2 to 5. The six slides (crates/ryn-view/src/intro/mod.rs):
      1 Find a book: the search field with a title typed in and the first covers, drawn (LibrarySearch), the highlights on the field and on a cover.

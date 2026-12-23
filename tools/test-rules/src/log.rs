@@ -1,5 +1,4 @@
-//! The rule that reads the log of a test binary (`docs/build-and-test.md`, "Checks that ran
-//! nothing").
+//! The rule that reads the log of a test binary.
 //!
 //! A log is the output of one test binary, followed by the line `EXIT:<status>` that the
 //! runner adds. The rule reads three things:

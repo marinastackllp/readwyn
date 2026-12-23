@@ -1,6 +1,5 @@
 //! The plan of a book compares the highlights of both sides in linear time: a device book
-//! with very many highlights does not stall the sync (`docs/security.md`, "A lookup in a
-//! list of the data uses a map or an index").
+//! with very many highlights does not stall the sync.
 
 use std::time::Duration;
 

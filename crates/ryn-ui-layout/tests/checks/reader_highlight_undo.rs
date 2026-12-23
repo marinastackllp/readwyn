@@ -254,7 +254,7 @@ fn window_toast(
 const OFFLINE: &str = "The other computer is offline.";
 
 /// The user presses Undo and closes the book before the reply. The Undo then fails: the window
-/// says why and keeps Undo until the user takes it (`docs/process.md`, "The data of the user").
+/// says why and keeps Undo until the user takes it.
 #[test]
 fn an_undo_that_fails_after_the_book_closed_shows_in_the_window() {
     let mut cx = TestAppContext::single();

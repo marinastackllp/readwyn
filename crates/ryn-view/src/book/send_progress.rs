@@ -1,8 +1,7 @@
 //! "Send progress to Goodreads" in the "More actions" menu of a book
 //! (`BookMenuSendProgress.dc.html`, `BookMenuSendProgressOff.dc.html`), and the alert that
 //! asks first (`BookSendProgress.dc.html`). The sync with a reading service never sends
-//! progress: this action sends the progress of one book (`docs/library/sync-services.md`,
-//! "Progress").
+//! progress: this action sends the progress of one book.
 
 use ryn_api::{BookDetail, ServiceProgressSent, Timestamp, progress_percent};
 

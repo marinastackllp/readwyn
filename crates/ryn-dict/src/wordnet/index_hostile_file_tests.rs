@@ -1,5 +1,5 @@
-//! A hostile file (`docs/security.md`, "The offline dictionary"): a file of more entries,
-//! synsets, or senses than its bounds fails the build and leaves no index.
+//! A hostile file: a file of more entries, synsets, or senses than its bounds fails the
+//! build and leaves no index.
 
 use super::*;
 

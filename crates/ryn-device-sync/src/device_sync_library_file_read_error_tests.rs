@@ -1,6 +1,5 @@
 //! The library file of a sync (`library_file`): a file of the library that the disk cannot
-//! read is an error of the Mac, never a reason to take another file (`docs/devices/kobo.md`, "A
-//! sync that stops").
+//! read is an error of the Mac, never a reason to take another file.
 
 use std::collections::BTreeMap;
 

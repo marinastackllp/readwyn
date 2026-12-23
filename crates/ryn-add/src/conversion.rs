@@ -1,6 +1,6 @@
 //! File groups: each book in an older format (PalmDOC, MOBI, AZW3, combo files, OEB 1.x,
 //! EPUB 2) or in PDF gets a converted EPUB 3 next to its original file. The reader opens
-//! the converted EPUB 3, and "Send to device" sends it. See `docs/storage.md`.
+//! the converted EPUB 3, and "Send to device" sends it.
 
 use std::path::Path;
 
@@ -84,7 +84,7 @@ impl Stored {
     /// Stores the converted EPUB 3 of `outcome` as a blob. A caller runs this without the
     /// library lock: the EPUB 3 can be tens of megabytes. If the caller then finds that
     /// the file needs no record any more (another caller converted it), the blob stays and
-    /// no record names it (`docs/storage.md`, "Write order").
+    /// no record names it.
     pub(crate) fn of(blobs: &BlobStore, outcome: Outcome) -> ApiResult<Stored> {
         Ok(match outcome {
             Outcome::NotNeeded => Stored::NotNeeded,

@@ -1,6 +1,6 @@
 //! A record that a newer Readwyn wrote, in a record format above `CURRENT_VERSION`, does
 //! not read in this app. It is still a complete record of the library: it keeps its
-//! sequence number, and compaction keeps it (`docs/storage.md`, "Log" and "Deletion").
+//! sequence number, and compaction keeps it.
 
 use std::fs;
 use std::path::Path;

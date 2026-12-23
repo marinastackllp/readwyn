@@ -98,7 +98,7 @@ const NOTE_LABEL_ROOM: f32 = 1.4;
 /// ("see the note") gives the number of the note in the chapter.
 const MAX_NOTE_LABEL_CHARS: usize = 4;
 
-/// The most open elements that the builder keeps a frame for (`docs/security.md`). The
+/// The most open elements that the builder keeps a frame for. The
 /// deepest chapter of the real books of `corpus/` nests 17 elements. An element deeper
 /// than this takes the style of the element at this depth; its images, rules, and line
 /// breaks still show.
@@ -345,8 +345,7 @@ fn rule_space(style: &Declarations) -> Option<[Option<f32>; 2]> {
 /// The most empty lines that `br` elements before a text give it.
 const MAX_EMPTY_LINES: u32 = 16;
 
-/// The most columns that a `colspan` or a `span` takes (`docs/security.md`): the most of
-/// a browser.
+/// The most columns that a `colspan` or a `span` takes: the most of a browser.
 const MAX_SPAN: u32 = 1000;
 
 impl TableBuild {
@@ -842,8 +841,7 @@ impl<'a> Builder<'a> {
             declarations.apply(&parse_declarations(style));
         }
         if matches!(name, "html" | "body") {
-            // The reader keeps its own text size and its own margins
-            // (`docs/reading/reader.md`, "The styles of a book").
+            // The reader keeps its own text size and its own margins.
             declarations.font_scale = None;
             declarations.width = None;
             declarations.max_width = None;
@@ -854,7 +852,7 @@ impl<'a> Builder<'a> {
         }
         // A footnote `aside` prints as a small note, where the chapter has it: the caret,
         // Say All, flat review, and Find of a screen reader reach it
-        // (`ReaderFootnoteEnd.dc.html`, `docs/reading/reader.md`, "Links and footnotes"). A style
+        // (`ReaderFootnoteEnd.dc.html`). A style
         // sheet that hides it for a popup does not hide it.
         let note = !parent.hidden && !parent.note && ryn_formats::footnote_aside(name, attrs);
         // The markup rule is the one of the shown text of a highlight
@@ -1310,7 +1308,7 @@ impl<'a> Builder<'a> {
                     let role = attribute(attrs, "role").unwrap_or_default();
                     // The first link to each fragment labels the printed note of the
                     // fragment (`open_note`): a map, so that many notes do not search the
-                    // links (`docs/security.md`).
+                    // links.
                     if let Some((_, fragment)) = href.rsplit_once('#') {
                         self.first_links
                             .entry(ryn_parse::percent::decode(fragment))

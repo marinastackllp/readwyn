@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{#- The index of the manual (docs/website/site.md, "The manual"): the tasks of a reader, grouped by
-    the areas of extra.areas of site/content/help/_index.md, each page in the order of its
-    weight. extra.areas gives the areas in their order, each with a slug and a name; the index
-    lists the pages of each area under a heading with the name of the area. -#}
+{#- The index of the manual: the tasks of a reader, grouped by the areas of extra.areas of
+    site/content/help/_index.md, each page in the order of its weight. extra.areas gives the
+    areas in their order, each with a slug and a name; the index lists the pages of each area
+    under a heading with the name of the area. -#}
 {%- block head -%}
 {{<head title={section.title} description={section.description} url={current_url} />}}
 {%- endblock head -%}

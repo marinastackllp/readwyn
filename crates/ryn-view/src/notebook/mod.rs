@@ -169,7 +169,7 @@ pub fn highlight_description(annotation: &Annotation) -> String {
 /// What a screen reader says of the row of the highlight in `place` (from 1) of a list of
 /// `count`: [`highlight_description`], and on the first row of a list of more than one, the
 /// keys that move in the list. Readers who tab through the actions of each highlight do not
-/// find ↓ (`docs/ui/accessibility.md`, "The robots").
+/// find ↓.
 pub fn highlight_row_description(annotation: &Annotation, place: usize, count: usize) -> String {
     let said = highlight_description(annotation);
     if place == 1 && count > 1 {

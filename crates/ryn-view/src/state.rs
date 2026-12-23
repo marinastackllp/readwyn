@@ -29,11 +29,11 @@ pub enum Screen {
     Book,
     Notebook,
     Sync,
-    /// The 3D library: it fills the window, without the sidebar (`docs/library/3d.md`).
+    /// The 3D library: it fills the window, without the sidebar.
     Library3d,
-    /// Reading stats and the years of year in review (`docs/reading/stats.md`).
+    /// Reading stats and the years of year in review.
     Stats,
-    /// Library health: the duplicates and the checks (`docs/library/health.md`).
+    /// Library health: the duplicates and the checks.
     Health,
     /// The page of a series (`LibrarySeries.dc.html`).
     Series,
@@ -99,7 +99,7 @@ pub struct ViewState {
     /// Stats: Back and Escape go back to Stats.
     pub from_stats: bool,
     pub appearance: Appearance,
-    /// The notices of a new version on Linux, the app first (`docs/platforms/linux.md`, "Updates").
+    /// The notices of a new version on Linux, the app first.
     pub updates: Vec<ryn_api::UpdateNotice>,
     /// The card of the last time that Readwyn closed unexpectedly.
     pub crash: crate::crash::CrashNotice,
@@ -130,7 +130,7 @@ pub struct Notices {
     /// are.
     pub given: u64,
     /// The held toasts: each holds a change that has not gone to the backend yet, and
-    /// shows over the message toast (`docs/ui/components.md`, "The toast stack").
+    /// shows over the message toast.
     pub held: crate::toasts::HeldToasts,
 }
 
@@ -354,7 +354,7 @@ impl ViewState {
     }
 
     /// True if the sidebar shows Stats: stats are reading data, and a Guest device does not
-    /// see them (`docs/reading/stats.md`).
+    /// see them.
     pub fn shows_stats(&self) -> bool {
         self.level().sees_stats()
     }

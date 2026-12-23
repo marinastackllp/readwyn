@@ -84,10 +84,9 @@ pub fn tree_files(root: &Path, ls_files: &[u8]) -> Vec<String> {
 pub const CACHE: &str = "target/ryn-convert-cache";
 
 /// The files of the cache that a VM needs: the outputs of the writers of MOBI files, their
-/// versions, and the results of epubcheck. The conversion tests take them from the Mac
-/// (`docs/platforms/linux.md`, "Tests of the business logic on Linux"), because the VMs do not have
-/// these tools. The other files of the cache (about 600 MB of converted books) are
-/// outputs that the tests write again.
+/// versions, and the results of epubcheck. The conversion tests take them from the Mac,
+/// because the VMs do not have these tools. The other files of the cache (about 600 MB of
+/// converted books) are outputs that the tests write again.
 const CACHE_PREFIXES: [&str; 2] = ["writer-", "epubcheck-"];
 
 /// The files of [`CACHE`] that a VM needs, as paths relative to `root`.

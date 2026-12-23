@@ -1,7 +1,6 @@
-// Tests of `DeviceCopy::copy_books` in `crates/ryn-client/src/device.rs`
-// (`docs/security.md`, "A lookup in a list of the data uses a map or an index"): the copy
-// finds the files of many books under the names that the device stores through one read
-// of each folder.
+// Tests of `DeviceCopy::copy_books` in `crates/ryn-client/src/device.rs`: the copy finds
+// the files of many books under the names that the device stores through one read of each
+// folder.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;

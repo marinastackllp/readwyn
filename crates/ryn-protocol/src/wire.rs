@@ -20,7 +20,7 @@
 //! the Mac sends an [`Opening`], and the server answers with an [`Admission`]. A pairing
 //! sends more frames ([`PairStep`] from the Mac, [`Admission`] from the server). After
 //! an [`Admission::Welcome`], the Mac sends [`Call`]s and the server answers each with a
-//! [`Reply`], in order. `docs/engine/server.md` ("Handshake") gives the order.
+//! [`Reply`], in order.
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -39,8 +39,10 @@ use crate::tls::Exporter;
 ///
 /// Version 3 runs every TCP connection inside TLS 1.3, with hybrid keys (Ed25519 and
 /// ML-DSA-65), the pinned key of the server, CPace for the pairing code, and the pairing
-/// number of a request to pair (`docs/engine/server.md`, "Protocol version 3"). It replaces
-/// version 2.
+/// number of a request to pair. It replaces version 2.
+///
+/// `docs/information/server.md`, "A change of the protocol", tells which change needs a
+/// new version.
 pub const PROTOCOL: u32 = 3;
 
 /// The largest header: a chapter's render tree can take a few megabytes.
@@ -53,7 +55,7 @@ const MAX_BODY: u64 = 4 << 30;
 /// times its length in memory: 128 million zeros in [`MAX_HEADER`] would take 4 GiB. A
 /// header with more values is refused before the decode. The largest real frames stay far
 /// under it: the spines of one `library_3d_spines` answer are about 9 million numbers,
-/// and a pasted cover has one value for each byte (`docs/security.md`).
+/// and a pasted cover has one value for each byte.
 pub const MAX_VALUES: usize = 16 << 20;
 /// The longest ID of a Mac or of a server, in bytes. A real ID is the device ID of a Mac:
 /// 32 lower-case hexadecimal digits.
@@ -63,7 +65,7 @@ pub const MAX_ID: usize = 128;
 /// letters, digits, `-`, or `_`. The ID goes into names of the Keychain, keys of
 /// `macs.json`, and paths, so an ID with `/`, `.`, a line break, or another character is
 /// refused before it is used. An upper-case letter is refused too: on a volume that
-/// ignores letter case, `A` and `a` would name the same folder (`docs/security.md`).
+/// ignores letter case, `A` and `a` would name the same folder.
 pub fn plain_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID
@@ -166,7 +168,7 @@ pub fn read_frame<T: DeserializeOwned>(r: &mut impl Read) -> io::Result<(T, Vec<
 /// Reads one frame, as [`read_frame`], whose body has at most `max_body` bytes (and never
 /// more than [`MAX_BODY`]). A longer announced body is an error before a byte of the body
 /// is read, so a client can refuse a large answer that it does not expect, for example a
-/// huge image (`docs/security.md`).
+/// huge image.
 pub fn read_frame_with_body_limit<T: DeserializeOwned>(
     r: &mut impl Read,
     max_body: u64,
@@ -183,7 +185,7 @@ pub fn read_handshake_frame<T: DeserializeOwned>(r: &mut impl Read) -> io::Resul
 /// the matches of a find: a few KiB. The largest that a test sends, `WordsSaved` with
 /// 200,000 terms (`crates/ryn-server/tests/protocol.rs`), has about 2.6 MiB. An Admin
 /// and the app of this Mac keep [`MAX_HEADER`]: a pasted cover goes in the header
-/// (`CoverSource::Pasted`). `docs/security.md` gives the limits of the protocol.
+/// (`CoverSource::Pasted`).
 pub const MAX_CALL_HEADER: u32 = 4 << 20;
 
 /// The start of one call that the server reads: the header, and the length of the body.
@@ -206,8 +208,7 @@ pub enum CallHead {
     /// known call with a value of a newer app. A header that is no JSON is an error. The
     /// header was read, but its body
     /// (`body` bytes) is still in the stream. The server answers it with
-    /// `ErrorMark::UnknownCall`, and the connection goes on (`docs/engine/server.md`,
-    /// "Versions").
+    /// `ErrorMark::UnknownCall`, and the connection goes on.
     Unknown { body: u64 },
 }
 
@@ -396,7 +397,7 @@ fn read_frame_within<T: DeserializeOwned>(
 /// [`crate::keys::server_message`] by both parts of that key. The Ed25519 part is the
 /// raw public key of the TLS handshake. Before it pairs, the Mac checks the signatures
 /// with the key of the TLS handshake and of this frame; after it paired, with the pinned
-/// key. The Mac sends no frame before a correct proof (`docs/engine/server.md`, "Handshake").
+/// key. The Mac sends no frame before a correct proof.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerProof {
     pub server_id: String,
@@ -473,7 +474,7 @@ pub struct Greeting {
     /// Mac, through the Unix socket. That app is always an Admin.
     pub local: bool,
     /// The version of the server, for example `0.1.0`: the app says when a new package
-    /// of a Linux server is out (`docs/platforms/linux.md`, "Updates").
+    /// of a Linux server is out.
     pub version: String,
     /// The system of the server: `macos`, `linux`, or `windows` (`std::env::consts::OS`).
     pub platform: String,
@@ -482,8 +483,8 @@ pub struct Greeting {
     /// with `ryn-server code`, not in Settings.
     pub headless: bool,
     /// The build of the server (`ryn_core::updates::build`): the app of this Mac starts a
-    /// background server of another build again (`docs/engine/server.md`, "Versions"). Empty
-    /// from a server before the field, and for another user of the computer.
+    /// background server of another build again. Empty from a server before the field, and for
+    /// another user of the computer.
     #[serde(default)]
     pub build: String,
 }
@@ -504,8 +505,7 @@ pub enum Opening {
     Local,
 }
 
-/// The frames of a Mac after [`Opening::PairWithCode`] and [`Opening::AskToPair`]
-/// (`docs/engine/server.md`, "Pairing").
+/// The frames of a Mac after [`Opening::PairWithCode`] and [`Opening::AskToPair`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", tag = "kind")]
 pub enum PairStep {
@@ -568,7 +568,7 @@ pub enum Reply {
 /// A [`Reply`] whose value stays the text of its JSON: the same bytes on the wire. The server
 /// answers and the client reads a result with it, so a large result never becomes a tree
 /// of `serde_json::Value`, which takes many times the memory of its JSON: the books of a
-/// Kindle of 100,000 books took more than 1 GiB (`docs/security.md`).
+/// Kindle of 100,000 books took more than 1 GiB.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RawReply {
@@ -802,7 +802,7 @@ macro_rules! define_call {
                 library: LibraryId,
                 book: BookId,
             },
-            // Comics (`docs/reading/comics.md`).
+            // Comics.
             OpenComic {
                 library: LibraryId,
                 book: BookId,
@@ -878,8 +878,7 @@ macro_rules! define_call {
             },
 
             /// One change of the offline queue of the Mac, with the unique ID of its line. The
-            /// server applies each `mark` once (`docs/engine/server.md`, "When the server cannot be
-            /// reached"). It needs the level of the call of the change.
+            /// server applies each `mark` once. It needs the level of the call of the change.
             SendQueued {
                 mark: String,
                 change: Queued,
@@ -939,9 +938,9 @@ macro_rules! define_call {
             /// Only the local app can send it.
             StopServer,
             /// `readwyn-cli` asks the command host with process `pid` to give up the
-            /// libraries (`docs/engine/cli.md`, "The command host"). Every other server
-            /// refuses it: a command host that stopped before the call came cannot make the
-            /// call turn off Readwyn server in the background server that took its place.
+            /// libraries. Every other server refuses it: a command host that stopped before
+            /// the call came cannot make the call turn off Readwyn server in the background
+            /// server that took its place.
             /// Only the local app can send it.
             StopCommandHost {
                 pid: u32,
@@ -958,13 +957,13 @@ macro_rules! define_call {
                 file: ryn_api::DamagedFile,
             },
 
-            // The OPDS catalogue of the server (`docs/engine/server.md`, "Reader apps").
+            // The OPDS catalogue of the server.
             ReaderApps,
             FoundCovers {
                 job: JobId,
             },
 
-            // Library health (`docs/library/health.md`). Seeing needs Read; a change needs Admin.
+            // Library health. Seeing needs Read; a change needs Admin.
             LibraryHealth {
                 library: LibraryId,
             },

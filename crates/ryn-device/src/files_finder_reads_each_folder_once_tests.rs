@@ -1,7 +1,6 @@
-// Tests of `FileFinder` in `crates/ryn-device/src/files.rs` (`docs/security.md`, "A
-// connected Kobo or Kindle"): a lookup of many files that are not at their joined path
-// (`FileFinder::find`) or under their stored names (`FileFinder::stored`) reads each
-// folder of the device once.
+// Tests of `FileFinder` in `crates/ryn-device/src/files.rs`: a lookup of many files that
+// are not at their joined path (`FileFinder::find`) or under their stored names
+// (`FileFinder::stored`) reads each folder of the device once.
 
 use super::*;
 

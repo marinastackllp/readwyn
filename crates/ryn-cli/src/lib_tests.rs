@@ -60,8 +60,7 @@ fn a_wrong_command_line_needs_no_libraries() {
 }
 
 /// The command host starts the app only with files and links of Readwyn: a word of a call
-/// never starts the program in another role (`docs/engine/cli.md`, "The defences of the
-/// command host").
+/// never starts the program in another role.
 #[test]
 fn the_app_starts_only_with_files_and_links_of_readwyn() {
     assert!(app_url("file:///home/a/Moby-Dick.epub"));

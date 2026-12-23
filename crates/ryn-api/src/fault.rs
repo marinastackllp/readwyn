@@ -1,9 +1,9 @@
-//! The faults of the computer and their messages (`docs/storage.md`, "Faults of the
-//! computer"): a full disk, a disk error, a missing permission, a folder that is gone, low
-//! memory, a network that drops, and an e-reader that is unplugged. Each crate of the
-//! backend gives the user the message of the fault, from `locales/en/fault.ftl`, instead
-//! of the words of the system ("No space left on device (os error 28)"). A toast, a sheet,
-//! a report, or the state of a sync or a download shows the message ([`Fault::message`]).
+//! The faults of the computer and their messages: a full disk, a disk error, a missing
+//! permission, a folder that is gone, low memory, a network that drops, and an e-reader that
+//! is unplugged. Each crate of the backend gives the user the message of the fault, from
+//! `locales/en/fault.ftl`, instead of the words of the system ("No space left on device (os
+//! error 28)"). A toast, a sheet, a report, or the state of a sync or a download shows the
+//! message ([`Fault::message`]).
 
 use std::io;
 use std::path::Path;
@@ -23,7 +23,7 @@ pub enum Fault {
     FileGone,
     /// Another program holds a file open without sharing (Windows): a backup, an antivirus.
     /// `ERROR_SHARING_VIOLATION` and `ERROR_LOCK_VIOLATION` give it. A rename and a removal
-    /// try again first (`docs/platforms/windows.md`, "The platform services").
+    /// try again first.
     FileInUse,
     LowMemory,
     NetworkLost,

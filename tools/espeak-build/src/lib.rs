@@ -2,7 +2,7 @@
 //!
 //! Readwyn runs espeak-ng as a separate program and does not link it: espeak-ng is a project
 //! of its own, with its own licence, GPL-3.0 (`README.md`, "Licence";
-//! `docs/reading/listening.md`, "Text to sounds").
+//! `docs/information/listening.md`, "Downloads, licences, and the clean room").
 //! The app carries only the program: `tools/make-app` puts it into
 //! `Contents/Helpers/espeak-ng`, and `tools/make-linux-packages` into
 //! `/usr/lib/readwyn/espeak-ng`. The data comes with each download of voices, from
@@ -205,7 +205,7 @@ pub enum Target {
     /// runtime and the SDK of `cargo-xwin`.
     Windows,
     /// The tests in a Linux work container: built in the container with its `cc`, for the
-    /// container only (`docs/platforms/vm-linux.md`, "The tools of the work container").
+    /// container only.
     Container,
 }
 
@@ -541,8 +541,7 @@ pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
 pub fn catalog_source(entries: &[Entry]) -> String {
     let base = format!("https://readwyn.com/{}/", site_folder());
     let mut s = format!(
-        "//! The data of espeak-ng {VERSION} that a download of voices takes \
-         (`docs/reading/listening.md`, \"Downloads\").\n\
+        "//! The data of espeak-ng {VERSION} that a download of voices takes.\n\
          //! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
          use crate::catalog::PackFile;\n\n\
          /// A file of the data: its name in the folder of a pack, and its address.\n\

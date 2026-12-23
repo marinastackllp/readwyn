@@ -159,7 +159,7 @@ fn parse_volume(item: &Value) -> FetchedMetadata {
     // Google sends the description as HTML: only the tags of plain formatting stay, so no
     // script, event attribute, form, link, or address of the answer reaches the library.
     // The read of the answer cut a long description (`json.rs`), and the HTML has at most
-    // `MAX_DESCRIPTION_BYTES` (`docs/security.md`).
+    // `MAX_DESCRIPTION_BYTES`.
     let description = non_empty_str(&info["description"])
         .map(|html| {
             use ryn_parse::markup::{MAX_DESCRIPTION_BYTES, cut_markup, plain_formatting};
@@ -238,7 +238,7 @@ const CONTENT_HOST: &str = "books.googleusercontent.com";
 /// link comes from the response, so a hostile answer could point the app at a computer of
 /// the local network, at this computer, at a file of another user, or at another path of
 /// the host. Only the image paths of Google's cover hosts are fetched, without a dot
-/// segment (`docs/security.md`).
+/// segment.
 fn is_cover_link(host: &str, path: &str) -> bool {
     let dotted = path.split('/').any(|segment| {
         let segment = segment.to_ascii_lowercase().replace("%2e", ".");

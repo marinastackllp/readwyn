@@ -1,6 +1,6 @@
 // Tests of `crates/ryn-reading/src/search.rs`: the context of a match of Find in the book
 // speaks each formula with the words that the reader speaks for it, not with the text of
-// its MathML (`docs/engine/maths.md`).
+// its MathML.
 
 use ryn_reader::ReaderDoc;
 

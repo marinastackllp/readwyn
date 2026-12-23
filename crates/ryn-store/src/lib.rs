@@ -1,6 +1,7 @@
 //! Library storage.
 //!
-//! The log is the source of truth. SQLite is a derived cache. See `docs/storage.md`.
+//! The log is the source of truth. SQLite is a derived cache. See
+//! `docs/information/storage.md`, "Never lose data of the user".
 //!
 //! A [`Store`] holds one library, or My Words: My Words has a log and a cache of the same
 //! design, in its own folder.
@@ -59,9 +60,9 @@ impl StoreError {
         }
     }
 
-    /// The fault of the computer that gave this error, if one did
-    /// (`docs/storage.md`, "Faults of the computer"): an error of a file, or an error of
-    /// SQLite that a full disk, a disk error, a missing permission, or low memory gave.
+    /// The fault of the computer that gave this error, if one did: an error of a
+    /// file, or an error of SQLite that a full disk, a disk error, a missing permission, or
+    /// low memory gave.
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         use ryn_api::fault::Fault;
         match self {

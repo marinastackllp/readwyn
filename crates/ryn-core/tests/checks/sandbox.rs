@@ -1,5 +1,5 @@
-//! The App Sandbox (`docs/engine/server.md`, "The App Sandbox"): the app reads a calibre
-//! library or a Kobo only after the user selects it, and remembers each selection.
+//! The App Sandbox: the app reads a calibre library or a Kobo only after the user selects it,
+//! and remembers each selection.
 
 #[path = "../support/mod.rs"]
 mod support;

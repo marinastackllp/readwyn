@@ -1,6 +1,6 @@
 //! A blob of a library folder that another device wrote can be a link, a named pipe, or a
 //! device: the spine of a book file, a printed spine, and
-//! a ground do not read it (`docs/security.md`, "Local storage").
+//! a ground do not read it.
 
 use super::*;
 

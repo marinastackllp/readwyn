@@ -1,5 +1,4 @@
-//! `ryn-windows`: the driver of the Windows builds and the Windows VMs of the build server
-//! (docs/platforms/vm-windows.md).
+//! `ryn-windows`: the driver of the Windows builds and the Windows VMs of the build server.
 //!
 //! The checkout holds the source tree and runs this driver. A Linux work container of the
 //! server builds every program for Windows with `cargo-xwin` ([`xwin`]), and a Windows VM
@@ -44,7 +43,7 @@ const USAGE: &str = "usage: readwyn-windows COMMAND [ARGS]
 
 Builds (in a Linux work container, for x86_64-pc-windows-msvc):
   build [CARGO-ARGS]    cargo build of --workspace without the packages of
-                        NOT_FOR_WINDOWS (docs/platforms/windows.md, \"Builds\"), then
+                        NOT_FOR_WINDOWS (tools/windows-driver/src/xwin.rs), then
                         ARGS; ARGS with -p, --package, --workspace, --exclude, or
                         --manifest-path before -- replace the default
   clippy [CARGO-ARGS]   cargo clippy, as build, with --all-targets in the default:
@@ -90,8 +89,8 @@ The Windows VM (READWYN_WIN_VM):
   exec SCRIPT           run a PowerShell script text in the VM, as SYSTEM
   ip                    print the address of the VM
   strangers seat|act|free
-                        a stranger of the user manual in the VM (docs/platforms/vm-linux.md, \"A
-                        Windows seat\"); `strangers` alone prints its commands";
+                        a stranger of the user manual in the VM; `strangers`
+                        alone prints its commands";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -185,9 +184,9 @@ pub fn missing_pools(
     out
 }
 
-/// Runs this driver again under the leases that the command needs (`docs/platforms/vm-linux.md`, "The build server: the
-/// connection and the leases"): the lease of the container around the lease of the VM. `None` if the driver
-/// holds them, or if `dc-lease` is not on the `PATH`.
+/// Runs this driver again under the leases that the command needs: the lease of the
+/// container around the lease of the VM. `None` if the driver holds them, or if
+/// `dc-lease` is not on the `PATH`.
 fn under_leases(args: &[String]) -> Result<Option<i32>> {
     let Some((command, rest)) = args.split_first() else {
         return Ok(None);
@@ -448,7 +447,7 @@ pub(crate) fn prepare_sync(
 const TEST_THREADS: &str = "4";
 
 /// The test threads of a test binary in the VM or the container: `RUST_TEST_THREADS` of
-/// this machine, else [`TEST_THREADS`] (docs/platforms/vm-windows.md, "The timing tests").
+/// this machine, else [`TEST_THREADS`].
 pub(crate) fn test_threads() -> String {
     std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| TEST_THREADS.into())
 }
@@ -540,7 +539,7 @@ pub(crate) fn send_to_vm_with_private(
 }
 
 /// Starts the VM if it does not run, and waits for its agent. An agent that stays silent
-/// comes back only with a new start of the VM (docs/platforms/vm-windows.md, "A silent agent").
+/// comes back only with a new start of the VM.
 pub(crate) fn up(incus: &Incus, vm: &str) -> Result<()> {
     if incus.state(vm).as_deref() != Some("Running") {
         incus.run(&["start", &incus.name(vm)])?;
@@ -673,8 +672,7 @@ fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
         &wintest::runner_script(&wintest::test_args(&test_args), &test_threads(), &private),
     )?;
     // The job records the exit code of each binary. The driver judges the run with the
-    // rule of `ryn_test_rules::log` on the blocks of the job (docs/build-and-test.md,
-    // "Checks that ran nothing").
+    // rule of `ryn_test_rules::log` on the blocks of the job.
     let local = scratch()?.join(&vm).join(wintest::VERDICT);
     let _ = std::fs::remove_file(&local);
     let guest = format!("{}/{}", wintest::DIR.replace('\\', "/"), wintest::VERDICT);

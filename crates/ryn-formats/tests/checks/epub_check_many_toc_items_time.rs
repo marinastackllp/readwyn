@@ -1,6 +1,6 @@
 //! The file checks of Library health find each file of an EPUB by a lookup in a map, and
 //! read each table of contents once, so an EPUB whose manifest lists very many tables of
-//! contents in a large archive checks in linear time (`docs/security.md`).
+//! contents in a large archive checks in linear time.
 
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
@@ -66,7 +66,7 @@ fn sec_many_toc_items_in_a_large_archive_check_in_time() {
     );
     // Each other entry is not in the manifest, and the items name a missing file: more
     // than 100 problems, so the check keeps the first 100 and one line with the count of
-    // the rest (`MAX_PROBLEMS`, `docs/security.md`).
+    // the rest (`MAX_PROBLEMS`).
     assert_eq!(broken, Some(101), "the check gives its reasons: {broken:?}");
     drop(file);
 }

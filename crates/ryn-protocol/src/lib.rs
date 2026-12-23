@@ -3,7 +3,8 @@
 //!
 //! [`wire`] holds the frames and the calls, [`keys`] the hybrid keys and the messages that
 //! they sign, [`tls`] TLS 1.3 of the protocol port, and [`cpace`] the exchange of the
-//! pairing code. `docs/engine/server.md` gives the rules.
+//! pairing code. `docs/information/server.md`, "A change of the protocol", gives the rules
+//! for a change of a frame or a call.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 

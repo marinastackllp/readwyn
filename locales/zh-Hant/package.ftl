@@ -1,8 +1,7 @@
 ## The texts that the packages of the app give the system, in each language of the app: the
 ## bundle of macOS (macos/Info.plist, macos/preview/Info.plist), and the menu entry and the
 ## AppStream metadata of Linux (linux/app/). No board shows them: the system draws them.
-## tools/language-declarations writes them into the packages (docs/ui/text.md, "The
-## declarations to the systems").
+## tools/language-declarations writes them into the packages.
 
 # The name of the app in the launcher, the Dock, the menu bar, and the software centre.
 package-name = { -brand-name }

@@ -195,7 +195,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
 
     // The files that keep their bytes: the source book, the index of the item of the merged
     // book, and the full path in the source. The merge moves each one, so it holds one
-    // copy of a large image or font, not two (`docs/security.md`).
+    // copy of a large image or font, not two.
     let mut moves: Vec<(usize, usize, String)> = Vec::new();
     for (n, (book, source)) in books.iter().zip(&sources).enumerate() {
         let number = n + 1;

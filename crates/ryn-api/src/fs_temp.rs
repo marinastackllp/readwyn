@@ -1,5 +1,5 @@
 //! Files that the app replaces in one step, and the temporary files that a stopped step
-//! leaves (`docs/storage.md`, "Faults of the computer").
+//! leaves.
 //!
 //! A replace writes a temporary file beside the file, makes it durable, and renames it over
 //! the file: a reader sees the old file or the new file, never a part of one. The name of a
@@ -88,8 +88,7 @@ pub fn process_runs(pid: u32) -> bool {
 /// runs. Gives the number of files that it removed. A folder that does not read removes
 /// nothing. It never removes a file of a process that runs, because the app and its
 /// background server write at the same time. The rule of a stopped import
-/// (`docs/storage.md`, "An import that did not end") and the crash reports of Windows use
-/// the same test of a process ([`process_runs`]).
+/// and the crash reports of Windows use the same test of a process ([`process_runs`]).
 pub fn sweep(dir: &Path) -> usize {
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
@@ -315,7 +314,7 @@ fn create_temporary(temp: &Path, permissions: Option<&fs::Permissions>) -> io::R
 
 /// Removes the file `path` and syncs its folder, so that a power loss after the call does
 /// not bring the file back. A step that records the removal (a log event) calls this
-/// first (`docs/storage.md`, "Faults of the computer").
+/// first.
 pub fn remove(path: &Path) -> io::Result<()> {
     fs::remove_file(path)?;
     match path.parent() {
@@ -329,8 +328,8 @@ pub fn remove(path: &Path) -> io::Result<()> {
 /// deleted. A stop leaves the folder whole or gone, never a part of it; [`sweep_folders`]
 /// deletes a renamed folder that a stop left. A folder that is not there is removed
 /// already, but only if the folder above is there: if the folder above is gone, it went
-/// away and comes back with it, and the error is "not found" (`docs/storage.md`, "Faults of
-/// the computer"). If the sync fails, the call fails: the removal can be lost.
+/// away and comes back with it, and the error is "not found". If the sync fails, the call
+/// fails: the removal can be lost.
 pub fn remove_folder(folder: &Path) -> io::Result<()> {
     let parent = folder.parent().filter(|p| !p.as_os_str().is_empty());
     let (Some(parent), Some(name)) = (parent, folder.file_name()) else {
@@ -380,7 +379,7 @@ pub fn sweep_folders(dir: &Path) -> usize {
 /// from the top down. If more folders are missing, a folder above them went away (a disk
 /// that left, a folder that the user moved): nothing is made, and the error is "not found".
 /// So a folder that is gone never gets a new, empty folder under its old name
-/// (`docs/storage.md`, "Faults of the computer").
+/// (`docs/information/storage.md`, "Handle a fault").
 ///
 /// It syncs the folder above each folder that it makes, so a power loss does not take a new
 /// folder away under the files that a step writes in it. If that sync fails, the step fails

@@ -156,7 +156,7 @@ fn a_failed_check_keeps_the_last_document_and_tries_again_in_an_hour() {
 }
 
 /// A check without network leaves the file of the last check as it was: the next start of
-/// the app tries again at once (`docs/storage.md`, "Faults of the computer").
+/// the app tries again at once.
 #[test]
 fn a_check_without_network_leaves_the_file_as_it_was() {
     let env = env(&document("0.2.0", "0.2.0"));
@@ -293,8 +293,7 @@ fn the_document_of_the_override_can_name_another_https_download_page() {
 }
 
 /// The web page of a portal is a fault of the network, not an answer: the file of the last
-/// check stays as it was, and the next start tries again (`docs/storage.md`, "Faults of
-/// the network").
+/// check stays as it was, and the next start tries again.
 #[test]
 fn the_page_of_a_portal_leaves_the_file_as_it_was() {
     let env = env(&document("0.2.0", "0.2.0"));

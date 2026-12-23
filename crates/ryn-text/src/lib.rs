@@ -1,6 +1,6 @@
-//! The text of the UI (`docs/ui/text.md`). Each text that the app shows or speaks is a message
-//! of the Fluent files in `locales/<language>/`. The build embeds every language folder in
-//! the binary, so the app reads no file at run time.
+//! The text of the UI. Each text that the app shows or speaks is a message of the Fluent
+//! files in `locales/<language>/`. The build embeds every language folder in the binary, so
+//! the app reads no file at run time.
 //!
 //! Use the macro [`text!`]: `text!("about-title")` gives a `&'static str`, and
 //! `text!("library-books", count = 3)` gives a `String`. A missing message shows its id and
@@ -194,7 +194,7 @@ fn message_ids(source: &str) -> Vec<String> {
 /// computer ([`languages::draws_before_font`]): the name of the language of the script in
 /// `locales/en/`, and the names and the offers of each folder of `locales/` whose language
 /// is written in the script. `ryn-make-fonts scripts` (`tools/make-fonts`) makes the small
-/// font of each script from them (`docs/ui/design-assets.md`, "The fonts of the scripts").
+/// font of each script from them.
 pub fn chars_before_font(script: Script) -> std::collections::BTreeSet<char> {
     chars_before_font_in(LOCALES, script)
 }
@@ -347,8 +347,7 @@ pub fn texts() -> &'static Texts {
 }
 
 /// The messages of `language`, then English, for a text in another language than the
-/// language of the app: the offer of a language (`docs/ui/text.md`, "The language of the
-/// app"). Each language is made once.
+/// language of the app: the offer of a language. Each language is made once.
 pub fn texts_of(language: &str) -> &'static Texts {
     use std::sync::Mutex;
     static MADE: Mutex<Vec<(String, &'static Texts)>> = Mutex::new(Vec::new());
@@ -465,7 +464,7 @@ pub fn message_with(id: &str, args: &[(&str, Arg<'_>)]) -> String {
 
 /// The text of a message of `locales/`: `text!("about-title")` gives a `&'static str`, and
 /// `text!("library-books", count = n)` gives a `String`. The id is a literal, so that the
-/// tests can find it (`docs/ui/text.md`).
+/// tests can find it.
 ///
 /// `text!` without arguments gives the id for a message that needs an argument: give the
 /// arguments, or the test of the messages fails. Give a number with a fraction as a string
@@ -487,8 +486,8 @@ macro_rules! text {
 }
 
 /// The text of a message of `locales/` in `language` (a folder of `locales/`), then in
-/// English: the offer of a language shows in that language (`docs/ui/text.md`, "The language of
-/// the app"). `text_in!(language, "languages-offer-download")` gives a `&'static str`, and
+/// English: the offer of a language shows in that language.
+/// `text_in!(language, "languages-offer-download")` gives a `&'static str`, and
 /// `text_in!(language, "languages-offer", size = s)` gives a `String`. The id is a literal,
 /// as in [`text!`].
 #[macro_export]

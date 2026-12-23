@@ -1,5 +1,5 @@
 //! The e-readers that connect over MTP: the Kindles of 2024 and later and the Android
-//! Tolinos of line A4 (`ryn_mtp`; `docs/devices/kindle.md`, "Kindles that connect over MTP").
+//! Tolinos of line A4 (`ryn_mtp`).
 //!
 //! `ryn_mtp` keeps a mirror of each connected device in the app folder
 //! (`<app folder>/MTP devices/<place>/Kindle`). The core finds the mirror as it finds a
@@ -19,7 +19,9 @@ use ryn_mtp::{Connected, Maker, MtpError, State};
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
 
-/// The name of the folder of the mirrors in the app folder (`docs/storage.md`).
+/// The name of the folder of the mirrors in the app folder.
+/// `docs/information/storage.md`, "Never lose data of the user", gives when a delete of it
+/// is safe.
 // Not UI text: the name of a folder.
 pub const MIRRORS_FOLDER: &str = "MTP devices";
 

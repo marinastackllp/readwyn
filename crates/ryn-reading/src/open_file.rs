@@ -47,7 +47,7 @@ use crate::ReadingHost;
 use crate::comics::ComicTable;
 
 /// The largest file that opens from the desktop, in bytes: `MAX_BODY` of the server, the
-/// largest file that a Mac can add (`docs/security.md`, "Files from outside").
+/// largest file that a Mac can add.
 pub const MAX_OPENED_FILE: u64 = 4 << 30;
 
 /// The folder of the cache root that holds the open files, one folder each.
@@ -194,10 +194,9 @@ pub(crate) struct OpenFiles {
     next: AtomicU64,
 }
 
-/// The name of the file at `path`, under the clean text rule (`docs/security.md`, "Clean
-/// text"): the reader shows it, a message names it, and the copy keeps it. A name that
-/// the rule leaves empty, `.`, or `..` keeps its characters: the copy needs a name of its
-/// own folder.
+/// The name of the file at `path`, under the clean text rule (`ryn_parse::clean`): the
+/// reader shows it, a message names it, and the copy keeps it. A name that the rule leaves
+/// empty, `.`, or `..` keeps its characters: the copy needs a name of its own folder.
 pub fn name_of(path: &Path) -> String {
     match path.file_name() {
         Some(name) => {
@@ -219,7 +218,7 @@ fn unreadable(name: &str) -> ApiError {
 /// Opens the file at `path`, and refuses every path that is no regular file of a size
 /// that the app reads. The system gave the path, so it is untrusted: a symbolic link is
 /// the choice of the user and is followed, a named pipe must not stop the read, and the
-/// check runs on the open file (`docs/security.md`, "Files from outside").
+/// check runs on the open file.
 fn open_regular(path: &Path) -> ApiResult<File> {
     let name = name_of(path);
     let file = ryn_formats::open_no_wait(path).map_err(|error| match error.kind() {

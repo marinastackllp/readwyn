@@ -775,8 +775,8 @@ impl A11yFrame {
     /// Readwyn: the place in the tree of a deferred element that the paint reaches now: the
     /// innermost dialog that holds it, if any. A menu that a control of a dialog opens is a
     /// deferred element: in the dialog, Orca stays in the dialog when the menu closes, and
-    /// does not read the name and the text of the dialog again (the robot users,
-    /// `docs/ui/accessibility.md`, "The robots"). A dialog in a moved node gives no place.
+    /// does not read the name and the text of the dialog again. A dialog in a moved node
+    /// gives no place.
     pub(crate) fn deferred_place(&self) -> Option<DeferredPlace> {
         if !self.collecting {
             return None;
@@ -1425,9 +1425,9 @@ pub(crate) const A11Y_LINGER: std::time::Duration = std::time::Duration::from_mi
 /// Readwyn: the nodes of a closed menu of a dialog that stay in the tree of the adapter
 /// after the focus left them. Orca 46 takes a focus that is gone as no focus: it then says
 /// every ancestor of the new focus, the dialog with its name and its text too, as if the
-/// focus came from outside the dialog (dialog-menu-outside-dialog of the robot users,
-/// `docs/ui/accessibility.md`, "The robots"). While the item of the menu is still in the
-/// dialog, Orca finds the dialog as the common ancestor and says only the control.
+/// focus came from outside the dialog (the speech check `dialog-menu-outside-dialog`).
+/// While the item of the menu is still in the dialog, Orca finds the dialog as the common
+/// ancestor and says only the control.
 struct Linger {
     /// The node of the frame that holds `top` in the tree of the adapter: the dialog.
     parent: NodeId,

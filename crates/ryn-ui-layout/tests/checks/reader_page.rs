@@ -52,7 +52,7 @@ fn document_caret(vcx: &mut VisualTestContext) -> Option<gpui::accesskit::TextSe
 /// A turn with → that moves the caret of the document to the start of the spread makes Orca
 /// say one character for that caret move: a stray letter after each turn. On Linux the
 /// caret stays where it was; on macOS it goes to the start of the new spread, as VoiceOver
-/// needs (`docs/ui/accessibility.md`, "Continuous reading").
+/// needs.
 #[test]
 fn a_turn_with_an_arrow_keeps_the_caret_on_linux_and_moves_it_on_macos() {
     let mut cx = TestAppContext::single();
@@ -162,15 +162,14 @@ fn the_footer_has_no_pages_left_while_the_player_bar_shows() {
         !footer_says(vcx),
         "the footer has no pages left while the player bar shows"
     );
-    // `debug_bounds` keeps the bounds of the pages left from the frames before
-    // (`docs/ui/gpui.md`, "Stale debug bounds"): the view state proves that it is gone.
+    // `debug_bounds` keeps the bounds of the pages left from the frames before:
+    // the view state proves that it is gone.
     assert_eq!(
         read_reader(&view, vcx, |r| r.model.footer_end_text(false)),
         None,
         "the end of the footer line is empty while the player bar shows"
     );
-    // `bar::footer_line` keeps the percent in the middle of the line while the end is empty
-    // (`docs/reading/reader.md`).
+    // `bar::footer_line` keeps the percent in the middle of the line while the end is empty.
     let bar = tree(vcx)
         .values()
         .find(|n| {

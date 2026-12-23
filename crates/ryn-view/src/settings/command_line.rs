@@ -1,8 +1,7 @@
 //! The group "Command line" of Settings › Libraries on a Mac: the command-line program
 //! `readwyn-cli` and its link on the `PATH` (`SettingsLibrariesCommandLine.dc.html`,
-//! `SettingsLibrariesCommandLineStore.dc.html`, `docs/engine/cli.md`, "On the PATH of a Mac"),
-//! and in the App Sandbox the folders that the program can use
-//! (`SettingsLibrariesCommandLineFolders.dc.html`, `docs/engine/cli.md`, "In the App Sandbox").
+//! `SettingsLibrariesCommandLineStore.dc.html`), and in the App Sandbox the folders that the
+//! program can use (`SettingsLibrariesCommandLineFolders.dc.html`).
 
 use std::path::{Path, PathBuf};
 

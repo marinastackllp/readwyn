@@ -1,7 +1,6 @@
-//! The metadata of a book file gets the clean text rule (`docs/security.md`, "Clean
-//! text"): a title, an author, a series, a publisher, and a tag hold no control
-//! character, no character that sets the direction of the text, and no invisible
-//! character.
+//! The metadata of a book file gets the clean text rule: a title, an author, a
+//! series, a publisher, and a tag hold no control character, no character that sets the
+//! direction of the text, and no invisible character.
 
 mod common;
 

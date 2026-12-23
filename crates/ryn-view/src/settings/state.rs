@@ -1328,11 +1328,11 @@ impl SettingsState {
     }
 
     /// Shows the name of `request` in its row at once, before the list loads again: the
-    /// Rename button that takes the focus says the new name, and not the old name first
-    /// (`docs/ui/accessibility.md`, "The robots"). A new library shows a row of its own at
-    /// once, with the id [`pending_library_id`], until the list loads again: otherwise the
-    /// focus goes to "Create library…" first and to the row of the new library only after
-    /// the load, and Orca says "Create library…" before the result.
+    /// Rename button that takes the focus says the new name, and not the old name first.
+    /// A new library shows a row of its own at once, with the id [`pending_library_id`],
+    /// until the list loads again: otherwise the focus goes to "Create library…" first and
+    /// to the row of the new library only after the load, and Orca says "Create library…"
+    /// before the result.
     pub fn show_saved_name(&mut self, request: &NameRequest) {
         match &request.editing {
             Editing::Library(id) => {
@@ -1445,7 +1445,7 @@ impl SettingsState {
 
     /// Why "Delete…" of `library` is dimmed, or `None` if the user can delete it. The
     /// server keeps at least one library, and a library that runs a job stays until the
-    /// job ends (`docs/features.md` row 9).
+    /// job ends.
     pub fn delete_blocked(&self, library: &LibraryId) -> Option<DeleteBlocked> {
         if self.libraries.len() <= 1 {
             Some(DeleteBlocked::OnlyLibrary)

@@ -200,8 +200,7 @@ fn windows_builds_with_clang_cl_and_a_static_runtime() {
 }
 
 /// The tests in a Linux work container run a program and data of the pinned version: the
-/// espeak-ng of Ubuntu is older (`docs/build-and-test.md`, "Checks that ran nothing").
-/// The container builds both with its own `cc`, for itself.
+/// espeak-ng of Ubuntu is older. The container builds both with its own `cc`, for itself.
 #[test]
 fn a_work_container_builds_with_its_own_compiler() {
     assert_eq!(compiler(Target::Container), "cc");

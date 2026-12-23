@@ -181,8 +181,7 @@ fn tabs_through_the_window(container: &NodeRef, predicate: &SearchPredicate) -> 
 /// Without a start element (or with the page as the start), the search starts at the page:
 /// the first element under it, or for "previous" the last element under it. Full Keyboard
 /// Access asks the web content that it entered also from the elements after it, and an
-/// empty answer kept its focus on a page without a link (`docs/ui/accessibility.md`, "Full
-/// Keyboard Access").
+/// empty answer kept its focus on a page without a link.
 fn focusable_in_the_window<'a>(
     container: &NodeRef<'a>,
     predicate: &SearchPredicate,

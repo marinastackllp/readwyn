@@ -164,8 +164,7 @@ pub struct SyncApplied {
     /// The other direction counts its changes again.
     pub load_device_contents: bool,
     /// My Words shows: a sync can bring words, so the words and the counts of their books
-    /// load again (otherwise "All books" says 0 words after a sync,
-    /// `docs/ui/accessibility.md`, "The robots").
+    /// load again (otherwise "All books" says 0 words after a sync).
     pub load_words: bool,
 }
 
@@ -508,7 +507,7 @@ impl SyncState {
     /// its lines stay until [`Self::finish_turn`]. A front end draws one frame with only
     /// the tabs changed, then finishes the turn. If the focus moves to the tab in the same
     /// update of the tree as 245 new lines, Orca names the tab only after the events of
-    /// every line, 3.6 seconds after the arrow key (`docs/ui/accessibility.md`, "The robots").
+    /// every line, 3.6 seconds after the arrow key.
     ///
     /// True if the tabs changed without a read of the device: the open review kept a
     /// review of `direction`, or the tabs turn back to the lines that show. False if no
@@ -532,9 +531,9 @@ impl SyncState {
     /// device is read for it ([`Self::direction_preview_request`]): its lines show when the
     /// reply comes ([`Self::apply_preview`]). Otherwise the first arrow key to the other
     /// tab reads the device with the tabs as they were, and Orca says only "Reading the
-    /// device…" and not the tab (`docs/ui/accessibility.md`, "The robots"). True if the tabs
-    /// turned. False if no review is open, if it shows `direction` already, or if it kept a
-    /// review of `direction`: then [`Self::turn_to_kept`] turns to it.
+    /// device…" and not the tab. True if the tabs turned. False if no review is open, if it
+    /// shows `direction` already, or if it kept a review of `direction`: then
+    /// [`Self::turn_to_kept`] turns to it.
     pub fn turn_before_read(&mut self, direction: SyncDirection) -> bool {
         let Some(dialog) = self.dialog.as_mut() else {
             return false;
@@ -587,7 +586,7 @@ impl SyncState {
     /// two seconds can find other details of the same device. If the books that only the
     /// device has left the Sync screen until the next load came back, a quarter of a second
     /// later, a screen reader would lose the focus on "Show" to the window, and the
-    /// sections under it would change their nodes (`docs/ui/accessibility.md`, "The robots").
+    /// sections under it would change their nodes.
     pub fn set_devices(&mut self, devices: Vec<DeviceInfo>) -> bool {
         if self.devices == devices {
             return false;
@@ -1437,7 +1436,7 @@ impl ViewState {
 
 /// A line of the review: the head of a book, or one of its changes. The lines are one Tab
 /// stop: the arrow keys move the cursor of the review from line to line, and Space ticks
-/// the line under it (`docs/ui/accessibility.md`, "The robots").
+/// the line under it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewLine {
     Book(BookId),
@@ -1500,9 +1499,8 @@ pub struct SyncDialog {
     /// The review of the other direction of the same device, as the user left it. Its tab
     /// shows it again at once ([`SyncState::show_kept_direction`]): otherwise each arrow
     /// key on the tabs reads the device again, and a screen reader says "Reading the
-    /// device" before the name of the tab (`docs/ui/accessibility.md`, "The robots"). The
-    /// backend keeps the last preview of each direction, so "Apply" of a kept review
-    /// applies.
+    /// device" before the name of the tab. The backend keeps the last preview of each
+    /// direction, so "Apply" of a kept review applies.
     pub kept: Option<Box<SyncDialog>>,
     /// The direction that the tabs turned to while the lines still show this review: a
     /// kept review until [`SyncState::finish_turn`] ([`SyncState::turn_to_kept`]), or a
@@ -1512,8 +1510,7 @@ pub struct SyncDialog {
 }
 
 /// The IDs of the equal rows of `preview`: the rows of one book with one item, in the order
-/// of the preview. A map, because a device book can have very many highlights
-/// (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+/// of the preview. A map, because a device book can have very many highlights.
 fn equal_rows(preview: &SyncPreview) -> HashMap<(BookId, &SyncItem), Vec<u32>> {
     let mut equal: HashMap<_, Vec<u32>> = HashMap::new();
     for row in &preview.rows {
@@ -1741,10 +1738,9 @@ impl SyncDialog {
     /// Moves the cursor with a key of the lines: ↑ and ↓ one line, Home and End to the
     /// first and the last line, Page Down to the next book and Page Up to the head of the
     /// book of the cursor, else of the book before. A review of 245 changes then takes one
-    /// press for each book, not one for each change (`docs/ui/accessibility.md`, "The
-    /// robots"). True if `key` is a key of the lines, also at the first or the last line. A
-    /// key that does not move the cursor keeps [`Self::came_from`], so ↓ on the last line
-    /// does not make the line say its book again.
+    /// press for each book, not one for each change. True if `key` is a key of the lines,
+    /// also at the first or the last line. A key that does not move the cursor keeps
+    /// [`Self::came_from`], so ↓ on the last line does not make the line say its book again.
     pub fn cursor_key(&mut self, key: &str) -> bool {
         let Some(at) = self.cursor_line() else {
             return false;
@@ -1790,7 +1786,7 @@ impl SyncDialog {
     /// the same book: the reader heard the book on the line before. A change says its book
     /// only when the cursor comes to it from outside its book. Otherwise each change says
     /// its title, also right after the head of its own book, and a book with one change is
-    /// heard twice (`docs/ui/accessibility.md`, "The robots").
+    /// heard twice.
     pub fn cursor_within_its_book(&self) -> bool {
         let lines = self.lines();
         let (Some(at), Some(from)) = (self.cursor_line(), self.came_from) else {

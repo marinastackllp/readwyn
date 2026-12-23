@@ -1,5 +1,5 @@
 //! Reading stats and year in review: the figures of the reading of a range of days, and the
-//! cards of the story of one year. `docs/reading/stats.md` gives the rules.
+//! cards of the story of one year.
 
 use std::path::PathBuf;
 
@@ -61,7 +61,7 @@ impl Day {
 
     /// The number of days of the month of this day, in the proleptic Gregorian calendar.
     /// A day of a client can have any year and any month: the count never adds to them,
-    /// so it cannot overflow. A month outside 1 to 12 has 31 days (docs/security.md).
+    /// so it cannot overflow. A month outside 1 to 12 has 31 days.
     pub fn days_in_month(self) -> u8 {
         match self.month {
             4 | 6 | 9 | 11 => 30,
@@ -243,7 +243,7 @@ pub struct ReadingStats {
     pub current_streak: u32,
     /// The longest streak inside the range, up to today.
     pub longest_streak: Option<Streak>,
-    /// The reading speed (`docs/reading/time.md`) of the samples of the records that start
+    /// The reading speed of the samples of the records that start
     /// in the range. A record of a comic has pages and no words: its time counts as time
     /// read, and its samples stay out of the speed. `None` without samples.
     pub words_per_minute: Option<u32>,
@@ -501,7 +501,7 @@ pub struct ReviewTeaser {
     pub covers: Vec<ReviewBook>,
 }
 
-/// The covers of the row of the sidebar (`docs/reading/stats.md`, "The years").
+/// The most covers in the row of year in review in the sidebar.
 pub const ROW_COVERS: usize = 3;
 
 /// True if a year has a review: time read or a book finished.

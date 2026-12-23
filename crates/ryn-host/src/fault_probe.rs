@@ -54,7 +54,7 @@ fn unclear(error: &ApiError) -> bool {
     ];
     error.message == Fault::DiskError.message()
         // The message that stands for the words of SQLite or of the system in the build of
-        // Open English WordNet (`docs/ui/text.md`, "Messages of failure").
+        // Open English WordNet.
         || error.message == ryn_text::text!("dict-wordnet-not-saved")
         || SQLITE_WORDS
             .iter()

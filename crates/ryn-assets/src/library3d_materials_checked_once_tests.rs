@@ -27,8 +27,7 @@ fn put(folder: &Path, bytes: &[u8]) -> PathBuf {
 }
 
 /// A file of the pinned size with other bytes (a later set that kept the size, or a
-/// file damaged on the disk) is not on this computer, and the download gets it again
-/// (`docs/security.md`).
+/// file damaged on the disk) is not on this computer, and the download gets it again.
 #[test]
 fn sec_a_material_file_of_the_pinned_size_with_other_bytes_is_not_present() {
     let folder = tempfile::tempdir().unwrap();

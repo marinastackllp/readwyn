@@ -631,32 +631,19 @@ fn new_finding(id: &str, seen: &Observation, run: &Run) -> Finding {
     }
 }
 
-/// The home of the note of each fault that a person found (`docs/process.md`, "A fault that a
-/// person finds").
-pub const FAULT_NOTES: &str = "docs/build-and-test.md";
-
 /// The changes of a landing commit against its first parent.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Changes {
     /// Each changed file, relative to the root of the repository.
     pub files: Vec<String>,
-    /// Each line that the commit adds to [`FAULT_NOTES`].
-    pub note_lines: Vec<String>,
 }
 
 /// The changes of `commit` in the repository `repo`.
 pub fn changes_of(repo: &Path, commit: &str) -> Result<Changes, String> {
     let parent = format!("{commit}^1");
     let files = crate::detect::git(repo, &["diff", "--name-only", &parent, commit])?;
-    let notes = crate::detect::git(repo, &["diff", "-U0", &parent, commit, "--", FAULT_NOTES])?;
     Ok(Changes {
         files: files.lines().map(str::to_owned).collect(),
-        note_lines: notes
-            .lines()
-            .filter(|line| !line.starts_with("+++"))
-            .filter_map(|line| line.strip_prefix('+'))
-            .map(str::to_owned)
-            .collect(),
     })
 }
 
@@ -735,7 +722,7 @@ fn is_test(path: &str) -> bool {
         || path.starts_with("tools/journeys/journeys/")
 }
 
-/// What a fix of a fault that a person found changes: the first half of [`person_found`].
+/// What a fix of a fault that a person found changes ([`person_found`]).
 const TEST_NEED: &str = "a test at the lowest level that can find the fault (a file *_tests.rs, \
 a file of tests/, or a journey file)";
 
@@ -744,26 +731,14 @@ fn has_test(changes: &Changes) -> bool {
     changes.files.iter().any(|file| is_test(file))
 }
 
-/// The rule of a fault that a person finds (`docs/process.md`): the landing `commit` of the
-/// repair of the finding `id` changes a test, and adds a line that names `id` to
-/// [`FAULT_NOTES`].
+/// The rule of a fault that a person finds (`docs/information/process.md`, "Make a change"):
+/// the landing `commit` of the repair of the finding `id` changes a test.
 pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), String> {
-    let mut missing = Vec::new();
-    if !has_test(changes) {
-        missing.push(TEST_NEED.to_owned());
-    }
-    if !changes.note_lines.iter().any(|line| line.contains(id)) {
-        missing.push(format!(
-            "a line in {FAULT_NOTES}, \"Faults that a person found\", that names {id}: the \
-             fault, the test, and why no test found it before"
-        ));
-    }
-    if missing.is_empty() {
+    if has_test(changes) {
         return Ok(());
     }
     Err(format!(
-        "{id} is a fault that a person found: its landing {commit} needs {}",
-        missing.join(", and ")
+        "{id} is a fault that a person found: its landing {commit} needs {TEST_NEED}"
     ))
 }
 

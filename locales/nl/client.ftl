@@ -126,7 +126,7 @@ client-preview-out-of-date = Deze voorvertoning is verouderd. Open de synchronis
 client-copy-not-uploaded = De kopie van het apparaat is niet geüpload.
 client-device-changed = Het apparaat is tijdens de synchronisatie gewijzigd. Open de synchronisatie opnieuw.
 # A sync of an e-reader through the other Mac: a file or a folder on the e-reader is a
-# symbolic link, and the sync does not read or write through it (`docs/security.md`).
+# symbolic link, and the sync does not read or write through it.
 client-device-link = Een bestand of map op het apparaat is een link naar een andere plek. { -brand-name } schrijft niet via een link. Haal de link weg en probeer het opnieuw.
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).

@@ -1,5 +1,4 @@
-//! The bays, rooms, and floors that large libraries need (`docs/library/3d.md`,
-//! "The tiers").
+//! The bays, rooms, and floors that large libraries need.
 
 mod common;
 

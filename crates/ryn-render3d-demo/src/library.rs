@@ -1,5 +1,5 @@
 //! Sample libraries for the screenshots and the benchmark of the demo: bays of books with
-//! varied formats, materials, bands, titles, and markers (docs/engine/render3d.md, "Measurements").
+//! varied formats, materials, bands, titles, and markers.
 //! The app makes its scene in `ryn-library3d`; this is only test data.
 
 use ryn_render3d::{

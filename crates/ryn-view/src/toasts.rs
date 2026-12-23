@@ -1,6 +1,6 @@
 //! The held toasts of the library window: each holds a change for the backend that has not
-//! run yet, and offers Undo (`docs/ui/components.md`, "The toast stack"). The front end
-//! keeps the change and the timer; this list keeps what the toasts show.
+//! run yet, and offers Undo. The front end keeps the change and the timer; this list keeps
+//! what the toasts show.
 
 /// The most held toasts that show at one time. A new toast past this number pushes out the
 /// oldest, and the change of the oldest goes at once.

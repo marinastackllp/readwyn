@@ -226,7 +226,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
 fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
     // The book was on the service at its last sync and changed here since then. The
     // review offers to add it back and to clear it here, each without a tick: the sync
-    // sends nothing by default (`docs/library/sync-services.md`, "Both directions").
+    // sends nothing by default.
     let fake = Arc::new(FakeService::default());
     let service: Arc<dyn SyncService> = fake.clone();
     let candidate = || Candidate {

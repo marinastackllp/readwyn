@@ -78,7 +78,7 @@ fn writes() -> &'static Writes {
 /// A write to a device. The device counts as written to until the guard drops, and the
 /// UI shows it ([`is_writing`]). Every write of the process to a device holds one: the
 /// guarded database write, a book file, the device ID file, a removal, and the write-back
-/// of the changes of another server (`docs/engine/server.md`). Eject waits until no write
+/// of the changes of another server. Eject waits until no write
 /// goes on, for a limited time ([`wait_until_idle`]).
 #[must_use = "the write ends when the guard drops"]
 pub struct WriteGuard {

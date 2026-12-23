@@ -2,11 +2,10 @@
 //! from calibre, or from an e-reader, which always runs in the app. The import runs in the process of the app while the
 //! server of this Mac runs in the app: a quit ends that process. Without the question,
 //! the import stopped in the middle of a book, and the next start removed the new library
-//! as an import that did not end (`docs/storage.md`, "An import that did not end"). So the
-//! quit asks first, and "Stop and Quit" stops the import as "Stop import" does: the books
-//! that arrived stay, and the app quits when the import has ended, or after [`STOP_WAIT`].
-//! A restart of the app ends the process too: it asks the same, and the app starts again
-//! after the stop.
+//! as an import that did not end. So the quit asks first, and "Stop and Quit" stops the
+//! import as "Stop import" does: the books that arrived stay, and the app quits when the
+//! import has ended, or after [`STOP_WAIT`]. A restart of the app ends the process too: it
+//! asks the same, and the app starts again after the stop.
 
 use std::time::Duration;
 

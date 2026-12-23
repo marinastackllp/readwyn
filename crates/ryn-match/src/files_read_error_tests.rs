@@ -1,6 +1,5 @@
 //! A read of a file that fails with an error of the system gives no fact: the panel reads
-//! the file again later (`docs/library/health.md`). A file that reads but is broken gives
-//! its fact.
+//! the file again later. A file that reads but is broken gives its fact.
 
 use super::*;
 

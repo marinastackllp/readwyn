@@ -1,7 +1,7 @@
-//! The layout and the world of each tier (`docs/library/3d.md`, "The layout of the
-//! tiers"), for 22 to 60,000 generated books: the tier, the order on the shelves, no
-//! empty bay, the counts of the capacity, the aisles of the gallery, every book reachable,
-//! the stair, a collision sweep of each world, picking, and the speed of the layout.
+//! The layout and the world of each tier, for 22 to 60,000 generated books: the tier, the
+//! order on the shelves, no empty bay, the counts of the capacity, the aisles of the
+//! gallery, every book reachable, the stair, a collision sweep of each world, picking, and
+//! the speed of the layout.
 //! The checks follow `prototypes/library-3d/check.mjs`.
 
 use std::collections::HashSet;

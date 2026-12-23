@@ -240,8 +240,7 @@ fn spell(initial: &str, full: &str) -> String {
 /// `_`. The voice learned a pad after each syllable and each mark, not after each symbol:
 /// one pad after `^`, after each syllable, and after each mark, and none between the
 /// symbols of a syllable. The model card does not give this layout: the pronunciation
-/// check measured each layout, and `docs/reading/listening-checks.md`, "Voices that ship",
-/// gives the rate of the voice. A pad after each symbol, as for the other voices, makes the
+/// check measured each layout. A pad after each symbol, as for the other voices, makes the
 /// voice babble. Without the pad after the marks, the first syllable of each clause loses
 /// its initial. espeak-ng splits the words of Chinese unevenly ("shi4 jie4" for one word),
 /// so the spaces of the codes go away.

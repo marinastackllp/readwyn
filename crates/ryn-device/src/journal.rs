@@ -1,6 +1,6 @@
 //! A write of several files of an e-reader as one step. After a stop in the middle (an
 //! error, a kill, a power loss, an e-reader that left), each file is as before the write,
-//! or every file is as after it (`docs/devices/kindle.md`, "A sync that stops").
+//! or every file is as after it.
 //!
 //! 1. The old content of each file goes to the backup folder of the write on the Mac,
 //!    durably.
@@ -166,7 +166,7 @@ pub fn recover(backup_root: &Path, mount: &Path) -> Result<(), DeviceError> {
 }
 
 /// One removal of a book from an e-reader. Each path is relative to the mount, with `/`
-/// between the parts (`docs/devices/kindle.md`, "Removing a book from the device").
+/// between the parts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Removal {
     /// The book file. It goes first: when it is gone, the removal counts as done.

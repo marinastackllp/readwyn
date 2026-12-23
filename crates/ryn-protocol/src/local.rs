@@ -1,7 +1,7 @@
 //! The parts of a connection that depend on the system, for the server and the client:
 //! the local socket between the app and the server of this computer, the check of the
 //! user at its other end, the TCP keepalive of a connection to another computer, and the
-//! look at a socket without a read (`docs/engine/server.md`, "The Unix socket").
+//! look at a socket without a read.
 //!
 //! - On macOS and Linux, the local socket is a Unix socket of `std`.
 //! - On Windows, it is an AF_UNIX socket of Windows 10 1803 and later (`uds_windows`). The
@@ -116,8 +116,7 @@ pub fn peek_closed(socket: &SocketHandle) -> bool {
 /// or 15 s (Linux, [`UNACKED_DROP`]) of silence. The other side's system answers the
 /// probes also while a call runs long there, so a slow call is not cut, and an idle paired
 /// connection stays open. The client sets it on each connection, and the server on each
-/// connection of its protocol port: a paired Mac that drops ends its reading sessions then
-/// (`docs/reading/time.md`).
+/// connection of its protocol port: a paired Mac that drops ends its reading sessions then.
 pub fn keep_alive(stream: &TcpStream) {
     #[cfg(unix)]
     unix::keep_alive(stream);

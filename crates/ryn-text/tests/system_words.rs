@@ -1,6 +1,6 @@
-//! The words of each system (`docs/ui/text.md`, "Arguments"). A message that names the computer
-//! chooses its words by `$system`: `[mac]` for macOS, `[windows]` only where Windows has
-//! words of its own, and the default variant `*[other]` for Linux and every other system.
+//! The words of each system. A message that names the computer chooses its words by
+//! `$system`: `[mac]` for macOS, `[windows]` only where Windows has words of its own, and the
+//! default variant `*[other]` for Linux and every other system.
 //!
 //! The tests read the embedded files of `locales/en/`, so they run on each system.
 
@@ -170,7 +170,7 @@ const MAC_ONLY: [&str; 2] = [
 ];
 
 /// Linux and Windows have no Finder: no message names it there. A message that shows a file
-/// in the file manager says "Folder" on them (`docs/ui/accessibility.md`, "The robots").
+/// in the file manager says "Folder" on them.
 #[test]
 fn no_message_names_the_finder_on_linux_or_windows() {
     let texts = Texts::from_sources(

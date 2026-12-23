@@ -1,5 +1,5 @@
 //! The walk of a person with a book in the hand, and the sit down and the stand up at a
-//! place to read (`docs/library/3d.md`, "Reading at a table").
+//! place to read.
 //!
 //! A [`Walk`] turns the body toward the way first (the head leads), then walks along a
 //! smooth curve through the way-points at a human pace, with a smooth start and stop, and

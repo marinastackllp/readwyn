@@ -1,6 +1,6 @@
 // A found cover of "Find better covers" and of "Fetch missing details" from the server of
-// another Mac is a path in the file cache of this Mac, never a path that the server gave
-// (`docs/security.md`), also when its download fails or is over the image limit.
+// another Mac is a path in the file cache of this Mac, never a path that the server gave,
+// also when its download fails or is over the image limit.
 
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};

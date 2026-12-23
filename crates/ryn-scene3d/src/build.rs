@@ -1,7 +1,7 @@
-//! The render scene of a layout (`docs/library/3d.md`, "Scene assembly"): the architecture
-//! with its details (skirting, window frames and reveals, doors, beams, stairs, railings),
-//! the bays, the furniture, the objects, the brass plates, the lamps, the contact shadows,
-//! the view out of the windows, the sun, and the lamps of the dusk.
+//! The render scene of a layout: the architecture with its details (skirting, window frames
+//! and reveals, doors, beams, stairs, railings), the bays, the furniture, the objects, the
+//! brass plates, the lamps, the contact shadows, the view out of the windows, the sun, and
+//! the lamps of the dusk.
 //!
 //! The places and the sizes come from the layout. This module chooses the look: the photo
 //! materials and the models of the assets (`assets.rs`), each board with its own part of the
@@ -47,8 +47,7 @@ use dress::leg_frame as dress_leg_frame;
 
 /// A thing that the builder placed: a model of the assets or a design of its own (a chair,
 /// a lamp), where it stands, its turn about +y, and its size as a factor of the model. One
-/// view must never show the same thing twice with the same turn and size
-/// (`docs/library/3d.md`, "Materials and models").
+/// view must never show the same thing twice with the same turn and size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub name: String,
@@ -1024,9 +1023,8 @@ impl Builder<'_> {
     /// The offset of the texture of a board of `material` from `lo` to `hi` (its box in the
     /// world): `offset`, unless a board that touches it (within 2 mm) has nearly the same
     /// offset (within 0.025 of the texture, which repeats): then the next of a few steps by
-    /// the golden ratio. No two touching boards show the same part of the wood
-    /// (`docs/library/3d.md`, "Realism checks"); the random offsets of 3,840 touching pairs
-    /// of 10,000 books gave two such pairs.
+    /// the golden ratio. No two touching boards show the same part of the wood; the random
+    /// offsets of 3,840 touching pairs of 10,000 books gave two such pairs.
     fn board_offset(&mut self, material: usize, lo: Vec3, hi: Vec3, offset: [f32; 2]) -> [f32; 2] {
         let (lo, hi) = (lo.to_array(), hi.to_array());
         let cell = |p: [f32; 3]| p.map(|v| (v / 0.5).floor() as i32);
@@ -1176,10 +1174,10 @@ impl Builder<'_> {
 
 const PROBE_SPAN: f32 = 12.0;
 
-/// The reflection probes of a room of the box (min, max) (`docs/engine/render3d.md`, "Reflection
-/// probes"): one for each part of at most [`PROBE_SPAN`] along its longer side, at the
-/// height of the eye (or half the room, if it is lower). Each part takes the reflections of
-/// its own probe, and the walls of the whole room correct their parallax.
+/// The reflection probes of a room of the box (min, max): one for each part of at most
+/// [`PROBE_SPAN`] along its longer side, at the height of the eye (or half the room, if it
+/// is lower). Each part takes the reflections of its own probe, and the walls of the whole
+/// room correct their parallax.
 pub fn reflection_probes(min: [f32; 3], max: [f32; 3]) -> Vec<ReflectionProbe> {
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
     let axis = if size[0] >= size[2] { 0 } else { 2 };

@@ -1,5 +1,5 @@
-//! The depth of a table of contents stays within `MAX_TOC_DEPTH` levels
-//! (`docs/security.md`): a deeper entry goes on the deepest level.
+//! The depth of a table of contents stays within `MAX_TOC_DEPTH` levels:
+//! a deeper entry goes on the deepest level.
 
 use super::*;
 

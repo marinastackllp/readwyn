@@ -1,9 +1,7 @@
 //! The write-back of a Kobo database through another Mac removes the `-wal` and `-shm`
 //! files of the device before it puts the new database in place. A removal that fails
 //! stops the write-back, and the device keeps its database: an old `-wal` file beside the
-//! new database would put old pages of the database over the new ones at the next open
-//! (`docs/engine/server.md`, "A Kobo or a Kindle on a Mac that is connected to another
-//! server").
+//! new database would put old pages of the database over the new ones at the next open.
 
 use super::*;
 

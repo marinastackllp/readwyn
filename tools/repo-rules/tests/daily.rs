@@ -1,6 +1,5 @@
-//! The rule of the two sets of tests (`ryn_repo_rules::daily`, `docs/process.md`, "Landing
-//! on main"): each test of the workspace is in the gate or in the daily set, and no test is
-//! in neither.
+//! The rule of the two sets of tests (`ryn_repo_rules::daily`): each test of the workspace is
+//! in the gate or in the daily set, and no test is in neither.
 
 use ryn_repo_rules::daily::{self, ELSEWHERE};
 use ryn_repo_rules::{members, read, root, toml_of, tracked_files};

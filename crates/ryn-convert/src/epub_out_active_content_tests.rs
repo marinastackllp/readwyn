@@ -1,6 +1,5 @@
 //! Each book that `Package::write` writes goes through the rules of
-//! `ryn_formats::safe_markup` (`docs/security.md`, "Files that the app writes from a
-//! book").
+//! `ryn_formats::safe_markup`.
 
 use super::*;
 

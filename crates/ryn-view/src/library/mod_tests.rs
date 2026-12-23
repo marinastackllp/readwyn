@@ -103,8 +103,7 @@ fn the_search_results_list_the_books_of_a_series_row() {
     assert_eq!(results.books[0].title, "The Warden");
 }
 
-/// The words of "herbert dune" mark "Dune" in the title and "Herbert" in the author line
-/// (`docs/library/view.md`, "The search").
+/// The words of "herbert dune" mark "Dune" in the title and "Herbert" in the author line.
 #[test]
 fn each_word_of_the_search_marks_its_field() {
     let mut dune = row(1, "Dune", "Frank Herbert", Some("Dune Chronicles"));
@@ -695,10 +694,9 @@ fn a_series_says_that_it_is_a_series_and_its_place_counts_items() {
     );
 }
 
-/// The facts of a book say its series and its number (`docs/ui/accessibility.md`, "The
-/// robots"). The series is named as a series, after its number: "Dune, book 3, in English,
-/// book 1 of 2" uses "book" for two numbers, and "selected, Dune, book 3" sounds like the
-/// book Dune.
+/// The facts of a book say its series and its number. The series is named as a series,
+/// after its number: "Dune, book 3, in English, book 1 of 2" uses "book" for two numbers, and
+/// "selected, Dune, book 3" sounds like the book Dune.
 #[test]
 fn the_facts_of_a_book_say_its_series_and_its_number() {
     let mut great = row(

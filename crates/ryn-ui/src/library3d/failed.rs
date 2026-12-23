@@ -1,7 +1,6 @@
-//! The state "failed" of the 3D library (`docs/library/3d.md`, "When the 3D library cannot
-//! open"; `Library3dFailed.dc.html`): the renderer gave an error, or the books of the visit
-//! did not load. An alert with one button, "Back to the library", stands in place of the
-//! scene and of "Opening your library…".
+//! The state "failed" of the 3D library (`Library3dFailed.dc.html`): the renderer gave
+//! an error, or the books of the visit did not load. An alert with one button, "Back to the
+//! library", stands in place of the scene and of "Opening your library…".
 //!
 //! - The alert stands in the middle of the window, over the plain ground of the 3D library.
 //!   The top bar, the crosshair, the cards, the search, the panel, and "Opening your

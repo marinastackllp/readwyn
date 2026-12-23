@@ -347,8 +347,8 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
     assert_eq!(rows[0].cover_color, Some(None));
 }
 
-/// The spine of a book (`docs/storage.md`, "The spine image of a book"): the cache keeps
-/// the blob, the origin, and the size; a rebuild gives the same values.
+/// The spine of a book: the cache keeps the blob, the origin, and the size; a rebuild
+/// gives the same values.
 #[test]
 fn the_cache_keeps_the_spine_of_a_book_and_a_rebuild_gives_it_again() {
     let d = dirs();
@@ -2455,8 +2455,7 @@ fn sorted_and_filtered_queries_on_a_large_library_are_fast() {
     assert!(elapsed.as_millis() < 1000, "five queries took {elapsed:?}");
 }
 
-/// The 3D library reads a library without a query for each book
-/// (`docs/library/3d.md`). `docs/library/3d.md` gives the time for 60,000 books.
+/// The 3D library reads a library without a query for each book.
 #[test]
 fn the_3d_library_of_a_large_library_is_fast() {
     let d = dirs();
@@ -2617,7 +2616,7 @@ fn a_cache_of_another_version_gets_the_search_text_again() {
 }
 
 /// The library search ignores accents: "Bronte" finds "Brontë", and "Brontë" finds
-/// "Bronte" (`docs/library/view.md`, "The search").
+/// "Bronte".
 #[test]
 fn the_search_ignores_accents() {
     let d = dirs();
@@ -2648,7 +2647,7 @@ fn the_search_ignores_accents() {
 }
 
 /// Each word of the search must be in the title, an author, or the series, in any order:
-/// "herbert dune" finds "Dune" by Frank Herbert (`docs/library/view.md`, "The search").
+/// "herbert dune" finds "Dune" by Frank Herbert.
 #[test]
 fn each_word_of_the_search_matches_in_any_order() {
     let d = dirs();
@@ -2887,8 +2886,7 @@ fn a_failed_write_that_cannot_be_undone_starts_a_new_segment() {
 }
 
 /// A record whose cache apply failed leaves the log again: the step that failed changes
-/// nothing, the next append works, and a restart keeps it (`docs/storage.md`, "Write
-/// order").
+/// nothing, the next append works, and a restart keeps it.
 #[test]
 fn a_failed_cache_apply_changes_nothing_and_the_next_append_works() {
     let d = dirs();
@@ -2955,7 +2953,7 @@ fn records_of_a_failed_flush_that_stay_in_the_log_reach_the_cache() {
 
 /// A write of two records stops after the first, and its bytes cannot be
 /// removed. An append is all or nothing: the reader drops the first record, and
-/// the cache equals a rebuild (`docs/storage.md`, "Write order").
+/// the cache equals a rebuild.
 #[test]
 fn half_of_a_failed_append_that_stays_in_the_log_is_dropped() {
     let d = dirs();

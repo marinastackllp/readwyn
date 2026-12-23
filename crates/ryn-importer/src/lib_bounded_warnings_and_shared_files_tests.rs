@@ -1,6 +1,6 @@
-//! A calibre library from outside (`docs/security.md`): a book with 1,000 rows of `data`
-//! that each give a warning, a title of many KB in each warning, many identifiers of one
-//! scheme, and one file of zeros under several formats through symbolic links.
+//! A calibre library from outside: a book with 1,000 rows of `data` that each give a
+//! warning, a title of many KB in each warning, many identifiers of one scheme, and one
+//! file of zeros under several formats through symbolic links.
 
 use super::*;
 

@@ -20,7 +20,7 @@ pub use ryn_host::config::{
 pub(crate) use ryn_host::library_file::write_library_file;
 pub use ryn_host::library_file::{LIBRARY_FILE, LibraryFile};
 
-/// The ID of this Mac: the ID of its server (`docs/engine/server.md`). The core reads it first at
+/// The ID of this Mac: the ID of its server. The core reads it first at
 /// its start, so this call makes the app folder if it is missing: the first start. No later
 /// write makes the app folder again (`replace_file`): if the app folder went away, a new
 /// app folder under the old name would get the new data, and the folder that comes back
@@ -42,7 +42,7 @@ pub fn owner_id(paths: &Paths) -> ApiResult<String> {
 
 /// The ID in `file`. A file that is not there or that is empty gets a new ID. A file that
 /// does not read is an error, and it stays: a new ID would make this Mac another device and
-/// another owner (`docs/process.md`, "The data of the user").
+/// another owner (`docs/information/storage.md`, "Never lose data of the user").
 fn stored_id(file: &Path) -> ApiResult<String> {
     match fs::read(file) {
         Ok(bytes) => {
@@ -65,8 +65,8 @@ fn stored_id(file: &Path) -> ApiResult<String> {
 /// Removes the cache folder of each library that `registry` does not name: a folder of the
 /// cache root whose name is a library ID (32 hexadecimal digits, `Paths::cache_file`). The
 /// cache of such a library is only junk, for example of a library that a start made while
-/// the app folder was away. A cache is made again from the log of its library
-/// (`docs/storage.md`, "SQLite cache"). Other folders and files of the cache root stay.
+/// the app folder was away. A cache is made again from the log of its library.
+/// Other folders and files of the cache root stay.
 pub fn sweep_orphan_caches(paths: &Paths, registry: &Registry) {
     let Ok(entries) = fs::read_dir(&paths.cache_root) else {
         return;
@@ -271,7 +271,7 @@ impl Registry {
 /// A folder name for a new library. Unicode letters stay unchanged. The name works on every
 /// system: the characters and the reserved names that Windows forbids change as on an
 /// e-reader (`ryn_device::files::sanitize_component`), a dot at the start goes (a hidden
-/// folder), and the name has at most 240 bytes (`docs/storage.md`, "Names of files").
+/// folder), and the name has at most 240 bytes.
 pub(crate) fn folder_name(name: &str) -> String {
     let trimmed = name.trim().trim_start_matches('.').trim();
     if trimmed.is_empty() {

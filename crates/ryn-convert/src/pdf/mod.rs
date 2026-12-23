@@ -43,8 +43,7 @@ const CHAPTER_SIZE: usize = 150_000;
 /// starts, only every nth start begins a chapter, so that the starts make at most this
 /// many chapters; the table of contents still points to each start. A PDF of 100,000
 /// pages that each start with a heading made 100,000 chapter files, past the limits of
-/// the reader. A real book has some dozen chapters, a long reference work some hundred
-/// (`docs/security.md`).
+/// the reader. A real book has some dozen chapters, a long reference work some hundred.
 const MAX_CHAPTERS: usize = 2_000;
 // Not UI text: a text of the converted book file, not of the UI.
 const STYLE: &str = "\
@@ -57,7 +56,7 @@ h1, h2, h3, h4, h5, h6 { text-align: center; }
 ";
 const STYLE_PATH: &str = "styles/pdf.css";
 
-// The budgets of the images of one conversion (`docs/security.md`). A small hostile PDF
+// The budgets of the images of one conversion. A small hostile PDF
 // can declare thousands of large images with empty streams (the decoder pads each to
 // its declared size), or a chain of filters that inflates a few bytes into hundreds of
 // megabytes of "JPEG" data. In the PDFs of `corpus/pdf/`, the decoded images hold at
@@ -96,7 +95,7 @@ const MIN_JPEG_LIMIT: u64 = 8 << 20;
 const JPEG_BYTES_PER_PIXEL: u64 = 8;
 
 /// The most rectangle tests that the search for the links of the pieces of one page
-/// makes (`docs/security.md`). A piece tests only the links at its height, in the order
+/// makes. A piece tests only the links at its height, in the order
 /// of the page, and stops at the first link that covers it. On a real page a few links
 /// share a height, so even an index page of thousands of pieces and links needs some
 /// tens of thousands of tests. A hostile page can hold up to 500,000 link annotations
@@ -289,7 +288,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
         _ => true,
     });
     // A PDF without text, for example a scan, does not convert, also if its pages draw
-    // images (`docs/conversion/pdf.md`, "Out of scope").
+    // images (`docs/information/conversion.md`, "Change the PDF converter").
     let has_text = blocks.iter().any(|b| {
         !matches!(b.kind, Kind::Image(_))
             && b.lines
@@ -316,7 +315,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let dictionary = flow::dictionary(&blocks);
     let metadata = document.metadata().unwrap_or_default();
-    // The title gets the clean text rule (`docs/security.md`, "Clean text").
+    // The title gets the clean text rule.
     let title = metadata
         .title
         .as_deref()
@@ -376,7 +375,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     }
     let chapter_path = |c: usize| format!("text/part{:04}.xhtml", c + 1);
     // Each chapter repeats the title and the language, each within a cap that shrinks
-    // as the chapters grow, as for a MOBI 6 book (`docs/security.md`): a title of 1 MiB
+    // as the chapters grow, as for a MOBI 6 book: a title of 1 MiB
     // in 300 chapters made 300 MiB. The metadata of the book keeps the whole title.
     let cap = head_cap(chapter + 1);
     let head_title = cut(&title, cap).to_owned();
@@ -516,8 +515,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     if !toc_targets.is_empty() {
         let mut stack: Vec<(usize, TocEntry)> = Vec::new();
         for (depth, label, block) in &toc_targets {
-            // The label of the outline gets the clean text rule (`docs/security.md`,
-            // "Clean text").
+            // The label of the outline gets the clean text rule.
             let entry = TocEntry {
                 label: ryn_parse::clean::clean_value(label).unwrap_or_else(|| "—".to_owned()),
                 href: format!("{}#{}", chapter_path(chapter_of[*block]), anchor(*block)),
@@ -986,8 +984,7 @@ fn run_nodes(runs: Vec<Run>, link: &dyn Fn(usize) -> Option<String>) -> Vec<Node
 
 /// The blocks of each page, made once, so that each link and each outline entry finds
 /// its block in time `log n`. A scan of every block for each link took 5 x 10^10 steps
-/// for 500,000 links (the limit of the PDF reader) in a book of 100,000 blocks
-/// (`docs/security.md`).
+/// for 500,000 links (the limit of the PDF reader) in a book of 100,000 blocks.
 struct BlockIndex {
     /// The pages that have blocks, in page order: the page, its blocks in book order,
     /// and for each of them the lowest bottom of the blocks up to it.

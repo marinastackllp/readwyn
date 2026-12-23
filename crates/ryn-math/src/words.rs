@@ -2,7 +2,7 @@
 //! no English word of a formula.
 //!
 //! The text of each word is a message of `locales/en/math.ftl`, which the crate reads
-//! through `ryn-text` (`docs/ui/text.md`). Each entry of the table is a use of `text!` with
+//! through `ryn-text`. Each entry of the table is a use of `text!` with
 //! the id of the message and the variables that the message takes, so that the test of
 //! the text (`crates/ryn-text/tests/ui_text.rs`) checks each id and each variable. This
 //! file is the only file of the crate with ids of words (`tests/words.rs` checks it). A word

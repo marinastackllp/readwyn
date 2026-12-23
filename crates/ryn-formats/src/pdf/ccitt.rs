@@ -480,7 +480,7 @@ pub fn decode(
         .unwrap_or(height)
         .max(1);
     // `Columns` and `Rows` replace the checked Width and Height of the image, so they
-    // obey the same pixel limit (`docs/security.md`). An overflow is over the limit too.
+    // obey the same pixel limit. An overflow is over the limit too.
     if (columns as u64)
         .checked_mul(rows as u64)
         .is_none_or(|pixels| pixels > super::image::MAX_PIXELS)

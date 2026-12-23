@@ -1,6 +1,6 @@
 use super::*;
 
-/// The values of the enums of the log are in kebab-case (`docs/storage.md`, "Log").
+/// The values of the enums of the log are in kebab-case.
 #[test]
 fn an_origin_reads_and_writes_in_kebab_case() {
     let text = |o: &CoverOrigin| serde_json::to_string(o).unwrap();

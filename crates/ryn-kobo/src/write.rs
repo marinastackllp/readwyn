@@ -166,7 +166,7 @@ impl DeviceWrite {
     /// trigger), and the parts that it leaves out. A trigger runs code of the device
     /// database inside the write: a prepared database can make each change write
     /// gigabytes. A table that does not exist stays in the write, which then fails as
-    /// before (`docs/security.md`).
+    /// before.
     pub(crate) fn writable(&self, schema: &Schema) -> (DeviceWrite, Vec<Part>) {
         let mut out = self.clone();
         let mut left_out = Vec::new();
@@ -508,8 +508,8 @@ type CheckedBook = (i64, i64, Option<String>, i64, Option<i64>);
 
 /// The reading values of a book that the checks compare. The `ratings` table is read only
 /// if `rated`: the write set a rating, so the table takes a write. A `ratings` table that
-/// is a view stays unread (`docs/security.md`). A database without `TimeSpentReading` (a
-/// Kobo that ran firmware 3.19) gives no time spent.
+/// is a view stays unread. A database without `TimeSpentReading` (a Kobo that ran firmware
+/// 3.19) gives no time spent.
 fn read_book(
     conn: &Connection,
     layout: &Layout,
@@ -927,7 +927,7 @@ impl KoboDevice {
     /// The tables of the device database for a guarded write, after `PRAGMA quick_check`:
     /// a database whose pages do not check (for example two tables that share one
     /// B-tree, so that a write into one changes the other) is refused with
-    /// `kobo-damaged-write`, and nothing is written (`docs/security.md`).
+    /// `kobo-damaged-write`, and nothing is written.
     fn checked_for_writing(&self) -> Result<Schema, KoboError> {
         let (conn, schema) = self.open_checked()?;
         pages_check(conn.query_row("PRAGMA quick_check(1)", [], |r| {
@@ -961,8 +961,8 @@ impl KoboDevice {
             }
         }
         // The backup is durable before the first write to the e-reader: a power loss after
-        // the write keeps it whole (`docs/storage.md`, "Faults of the computer"). The
-        // folders are new names in `backup_root` and in the app folder: both folders sync.
+        // the write keeps it whole. The folders are new names in `backup_root` and in the app
+        // folder: both folders sync.
         // A folder above the app folder that is gone is never made again. The backup is on
         // the Mac: an error of its files gives the fault of the Mac, never of the e-reader
         // (`ryn_device::mac_error`).
@@ -1025,7 +1025,7 @@ impl KoboDevice {
     ) -> Result<WriteReport, KoboError> {
         // The database is checked before the backup: a damaged database is refused, so
         // the write makes it no worse and no copy of it lands in the backups. The changes
-        // of each table that takes no write are left out (`docs/security.md`).
+        // of each table that takes no write are left out.
         let schema = self.checked_for_writing()?;
         let (write, left_out) = write.writable(&schema);
         let write = &write;
@@ -1072,8 +1072,8 @@ impl KoboDevice {
         let layout = Layout::read(&conn)?;
         // The `UserID` of the `user` row, or none on a device without a user: the rows of
         // the table can be of an account that left the device. Only a table that reads is
-        // read, and only a value of UTF-8 of at most `MAX_TEXT_BYTES` bytes counts
-        // (`docs/security.md`). Not UI text: the name of a table of the device database.
+        // read, and only a value of UTF-8 of at most `MAX_TEXT_BYTES` bytes counts.
+        // Not UI text: the name of a table of the device database.
         let user: Option<String> = if layout.has_table("user") && schema.user.readable {
             conn.query_row(
                 "SELECT UserID FROM user WHERE octet_length(UserID) <= ?1 LIMIT 1",
@@ -1312,7 +1312,7 @@ impl KoboDevice {
         // The commit removed the journal of SQLite, and the close removed the WAL files.
         // SQLite does not sync the folder after a removal: a power loss could bring the
         // journal back, and the next open would roll the sync back. The folder syncs before
-        // the sync counts as done (`docs/devices/kobo.md`, "A sync that stops").
+        // the sync counts as done.
         let folder = self.mount.join(crate::files::FOLDER);
         ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::io_error(&folder))?;
         checked
@@ -1532,10 +1532,9 @@ impl KoboDevice {
         ryn_device::backups::device_suffix("", self.device_id().as_deref())
     }
 
-    /// Puts the database of the backup folder `backup` back on the Kobo
-    /// (`docs/devices/kobo.md`, "The restore of a backup"). A Kobo backup holds
-    /// `KoboReader.sqlite`, and its `-wal` or `-journal` file if the file was not empty. The
-    /// caller checks that the backup is of this Kobo. The steps:
+    /// Puts the database of the backup folder `backup` back on the Kobo.
+    /// A Kobo backup holds `KoboReader.sqlite`, and its `-wal` or `-journal` file if the
+    /// file was not empty. The caller checks that the backup is of this Kobo. The steps:
     ///
     /// 1. The files of the backup go to a temporary folder of the Mac, and the changes of
     ///    the `-wal` or `-journal` file go into the copy ([`copy_of_backup`]). A backup
@@ -1712,13 +1711,12 @@ fn damage_or(error: rusqlite::Error) -> KoboError {
 /// second, also over USB. A trigger or a view of a prepared device database can run
 /// without end inside the write; the deadline interrupts it, the transaction rolls back,
 /// and the write ends with an error, so the device is no longer marked as written to and
-/// eject works (`docs/security.md`).
+/// eject works.
 const WRITE_TIME_LIMIT: Duration = Duration::from_secs(5);
 
 /// The largest device database, and the largest `-wal` file, that a guarded write copies
 /// to the Mac before it writes: 1 GiB. The database of a real Kobo is a few MB (6 MB on a
-/// Kobo with highlights in colour). The limit bounds the disk space of one backup
-/// (`docs/security.md`).
+/// Kobo with highlights in colour). The limit bounds the disk space of one backup.
 pub const MAX_BACKUP_FILE: u64 = 1 << 30;
 
 /// The error of a file or a folder of the Mac in a step of the Kobo (a backup in

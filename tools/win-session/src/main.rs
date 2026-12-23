@@ -1,5 +1,5 @@
-//! `ryn-win-session`: runs in the desktop session of a Windows VM
-//! (docs/platforms/vm-windows.md). `tools/readwyn-windows` starts it there with `run`.
+//! `ryn-win-session`: runs in the desktop session of a Windows VM.
+//! `tools/readwyn-windows` starts it there with `run`.
 //!
 //! ```text
 //! ryn-win-session shot PATH [X Y WIDTH HEIGHT]   the screen, or a part of it, as a PNG

@@ -1,6 +1,6 @@
-//! The font of the app that `read_faces` makes from a hostile font file (`docs/security.md`,
-//! "Files from outside"): only the tables that a text system needs, a `name` table with one
-//! clean family, and vertical metrics in range.
+//! The font of the app that `read_faces` makes from a hostile font file: only the tables
+//! that a text system needs, a `name` table with one clean family, and vertical
+//! metrics in range.
 
 use super::*;
 

@@ -1,10 +1,10 @@
 //! The wait of a step: a condition read again and again until it holds or the deadline
-//! passes. No step sleeps for a fixed time (`docs/journeys.md`, "Rules").
+//! passes. No step sleeps for a fixed time.
 
 use std::time::{Duration, Instant};
 
-/// The deadline of one step (`docs/journeys.md`, "Limits"). A step that waits longer
-/// fails, with the reason of its last read.
+/// The deadline of one step. A step that waits longer fails, with the reason of its
+/// last read.
 pub const STEP_LIMIT: Duration = Duration::from_secs(10);
 
 /// The deadline of a start of the app or of a quit: the first start of a VM reads the fonts

@@ -1,6 +1,6 @@
 //! A fault of the network during a metadata fetch: the error keeps its kind, a web page of
 //! a portal is the fault `Portal` and not a parse error, and a fault of one source fails
-//! the whole fetch (`docs/storage.md`, "Faults of the computer", promises 1 and 3).
+//! the whole fetch.
 
 use std::sync::Arc;
 

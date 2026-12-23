@@ -1,6 +1,5 @@
 //! The tables of the device database that the app reads and writes, checked before each
-//! read and each guarded write, and the values of their rows (`docs/security.md`, "A
-//! connected Kobo or Kindle").
+//! read and each guarded write, and the values of their rows.
 //!
 //! The device writes the database, so a table can be a view, a virtual table, or a table
 //! with a generated column: SQLite then works out its rows at each read, and a database
@@ -8,7 +7,9 @@
 //! columns, or carry a trigger that runs code of the database at each write. The app
 //! reads only a plain table with the columns that it names, and writes only a plain
 //! table with the columns of the write and without a trigger. The real database of a
-//! Kobo has plain tables, and `WordList` has no trigger (`docs/devices/kobo.md`).
+//! Kobo has plain tables, and `WordList` has no trigger. The check is per table,
+//! because other tables of a real Kobo have triggers
+//! (`docs/information/kobo.md`, "Writes to the Kobo database").
 //!
 //! A value of a row can have any type and any bytes: a text that is not UTF-8 gets
 //! replacement characters, a key that is not UTF-8 leaves out its row, and a text in a

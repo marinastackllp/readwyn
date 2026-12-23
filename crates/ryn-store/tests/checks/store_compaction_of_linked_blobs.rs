@@ -103,7 +103,7 @@ fn sec_compaction_does_not_delete_blobs_of_another_library_through_a_link() {
     // The owner opens the shared library and runs Compact. The compaction refuses before
     // its commit point: no segment changes, so the library stays as it was. An error after
     // the commit point would leave rewritten segments under a cache that still holds the
-    // purged books (`docs/storage.md`: compaction finishes after the commit point).
+    // purged books.
     let mut shared = Store::open(
         &shared_data,
         &root.join("shared-cache/index.db"),

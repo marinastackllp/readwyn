@@ -1,5 +1,5 @@
 //! The chapter of the screen `reader-maths`: the text and the formulas of
-//! `design/quire/ReaderMaths.dc.html` (`docs/engine/maths.md`, "The drawing").
+//! `design/quire/ReaderMaths.dc.html`.
 
 use ryn_api::math::{Kind, Node};
 use ryn_api::{

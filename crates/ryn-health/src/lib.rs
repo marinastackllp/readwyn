@@ -1,5 +1,4 @@
-//! Clean up and the review of "Add books" (`docs/library/health.md`); `ryn-match` finds the
-//! duplicates.
+//! Clean up and the review of "Add books"; `ryn-match` finds the duplicates.
 //!
 //! `ryn-core` keeps the state of this crate in the field `known_health` of `Core`, and gives it
 //! to this crate through [`HealthHost`] (`crates/ryn-core/src/hosts/health.rs`), with the calls
@@ -574,13 +573,12 @@ impl dyn HealthHost + '_ {
         files: &[(PathBuf, AddMode)],
     ) -> ApiResult<AddReport> {
         // In the App Sandbox, a file of a command comes from a folder that the user allowed
-        // for the command-line program (`docs/engine/cli.md`, "In the App Sandbox"): this
-        // process opens it before it reads the file.
+        // for the command-line program: this process opens it before it reads the file.
         for (path, _) in files {
             self.open_access(path);
         }
         // The library lock is held only for the records of each file, and a file keeps no
-        // identifier of a sync service (`docs/security.md`).
+        // identifier of a sync service.
         let (mut report, reviews) = self.add_book_files(library, files)?;
         if !reviews.is_empty() {
             let ids: Vec<BookId> = reviews.iter().map(|(_, r)| r.book).collect();

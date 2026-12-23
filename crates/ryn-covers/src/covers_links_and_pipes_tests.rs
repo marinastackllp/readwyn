@@ -1,6 +1,6 @@
 //! A cover blob of a library folder that another device wrote can be a link, a named pipe,
-//! or a device: the core makes no thumbnail of it and
-//! decodes nothing, and the UI gets no picture (`docs/security.md`, "Local storage").
+//! or a device: the core makes no thumbnail of it and decodes nothing, and the
+//! UI gets no picture.
 
 use super::*;
 

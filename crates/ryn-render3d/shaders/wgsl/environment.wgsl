@@ -1,6 +1,6 @@
 // The environment light: the prefiltered specular cube map and the diffuse irradiance cube
 // map, filtered from the cube map that the renderer draws from the probe. The translation
-// of shaders/environment.metal (docs/engine/render3d.md, "Environment").
+// of shaders/environment.metal.
 
 @group(0) @binding(0) var<uniform> filter_u: FilterUniforms;
 @group(0) @binding(1) var source: texture_cube<f32>;

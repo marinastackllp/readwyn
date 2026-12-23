@@ -1,9 +1,8 @@
-//! The owner of each file beside a book file (`docs/devices/kindle.md`, "The files beside a
-//! book"), for every combination of a second book file of the folder: its name in the same
-//! form, in another Unicode form, in another letter case, or both; its extension the same,
-//! another, or the same in another letter case; and the `.sdr` folder of this book only, of
-//! the other book only, or of both. A removal of the book deletes the files that the book
-//! owns alone and keeps the others.
+//! The owner of each file beside a book file, for every combination of a second book file
+//! of the folder: its name in the same form, in another Unicode form, in another letter
+//! case, or both; its extension the same, another, or the same in another letter case; and
+//! the `.sdr` folder of this book only, of the other book only, or of both. A removal of
+//! the book deletes the files that the book owns alone and keeps the others.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,10 +1,10 @@
-//! The lease of a Windows VM (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases"; `docs/platforms/vm-windows.md`, "The
-//! pools"). The Windows VMs are a pool: a checkout (a holder) leases one of them, and
-//! `tools/readwyn-windows` runs the driver under the lease. The lease tool names the VM in
-//! `READWYN_WIN_VM`, the holder in `DC_LEASE_HOLDER`, and sets `DC_LEASE_NEW` to `1` when
-//! the holder got the VM with this command. A command that also builds runs under a lease
-//! of a Linux work container too, around the lease of the VM: the inner lease sets
-//! `DC_LEASE_POOL` and `DC_LEASE_NEW`.
+//! The lease of a Windows VM (`docs/information/vm-rules.md`, "Leases"). The Windows VMs
+//! are a pool: a checkout (a holder) leases one of them, and `tools/readwyn-windows` runs
+//! the driver under the lease. The lease tool names the VM in `READWYN_WIN_VM`, the
+//! holder in `DC_LEASE_HOLDER`, and sets `DC_LEASE_NEW` to `1` when the holder got the VM
+//! with this command. A command that also builds runs under a lease of a Linux work
+//! container too, around the lease of the VM: the inner lease sets `DC_LEASE_POOL` and
+//! `DC_LEASE_NEW`.
 //!
 //! The VM keeps the tree and the programs that the holders sent: a copy makes the tree of
 //! the VM equal to the tree of the holder ([`crate::send`]). Each holder has its own output

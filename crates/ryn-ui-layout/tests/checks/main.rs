@@ -2,8 +2,7 @@
 //! the crate, so that GPUI links once. Each module is the checks of one screen or one
 //! topic. Two files are binaries of their own, because they change the state of the
 //! process for the tests beside them: `tests/languages.rs` sets the language of the
-//! process, and `tests/reader_fonts.rs` adds fonts of the reader (`docs/ui/gpui.md`, "Added
-//! fonts in a test").
+//! process, and `tests/reader_fonts.rs` adds fonts of the reader.
 
 #[path = "../common/mod.rs"]
 mod common;

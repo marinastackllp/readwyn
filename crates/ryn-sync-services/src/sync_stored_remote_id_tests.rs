@@ -1,8 +1,8 @@
 //! A book file must not choose the remote book of a reading service.
 //! "Add books" keeps no identifier of a reading service from a book file (`books.rs`).
 //! The sync itself trusts the stored identifier: it comes from the calibre importer, an
-//! edit by the user, a metadata fetch, or an earlier sync (`docs/security.md`). These
-//! tests keep that trust, so that a book with such an identifier still syncs.
+//! edit by the user, a metadata fetch, or an earlier sync. These tests keep that trust,
+//! so that a book with such an identifier still syncs.
 
 use super::*;
 use std::sync::Mutex;

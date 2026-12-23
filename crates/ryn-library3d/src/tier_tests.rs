@@ -52,7 +52,6 @@ fn a_library_moves_up_as_soon_as_it_outgrows_its_tier() {
 
 #[test]
 fn a_library_moves_down_only_with_ten_percent_fewer_books_than_the_lower_limit() {
-    // The examples of docs/library/3d.md, "The tier of a library".
     assert_eq!(automatic_tier(1_150, Some(Tier::Gallery)), Tier::Gallery);
     assert_eq!(automatic_tier(1_081, Some(Tier::Gallery)), Tier::Gallery);
     assert_eq!(automatic_tier(1_080, Some(Tier::Gallery)), Tier::Home);

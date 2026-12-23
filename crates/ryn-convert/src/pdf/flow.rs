@@ -278,7 +278,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
                 // A running header repeats on nearby pages (every page or every other
                 // page); a section heading that starts a few pages does not. The set can
                 // hold every page of the document, so the check looks up pages instead of
-                // walking the set (docs/security.md).
+                // walking the set.
                 let repeated = seen.get(&(key.clone(), height, end)).is_some_and(|pages| {
                     pages.len() - usize::from(pages.contains(&p)) >= 2
                         && (p.saturating_sub(2)..=p.saturating_add(2))
@@ -636,9 +636,8 @@ pub fn blocks(
     // ends, so that they do not split it.
     let mut deferred: Vec<Block> = Vec::new();
     // The images of each page, in the order of the list. One pass over the list: a PDF
-    // can place an image millions of times and have hundreds of thousands of pages
-    // (docs/security.md). An image of a page that the document does not have is left
-    // out.
+    // can place an image millions of times and have hundreds of thousands of pages.
+    // An image of a page that the document does not have is left out.
     let mut images_by_page: Vec<Vec<&FlowImage>> = vec![Vec::new(); pages.len()];
     for image in images {
         if let Some(list) = images_by_page.get_mut(image.page) {

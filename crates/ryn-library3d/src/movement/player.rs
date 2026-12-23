@@ -1,5 +1,4 @@
-//! The player: first-person movement with collision, and the camera that follows it
-//! (`docs/library/3d.md`, "Camera and movement").
+//! The player: first-person movement with collision, and the camera that follows it.
 //!
 //! The simulation runs in fixed steps of [`TICK`], whatever the frame rate. The camera
 //! interpolates between the last two steps, so the movement is the same at 60 Hz, at

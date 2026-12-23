@@ -28,7 +28,7 @@ pub struct FactBook {
     pub title: String,
     pub authors: Vec<String>,
     pub series: Option<String>,
-    /// The primary genre (`docs/library/3d.md`, "Genres"). `None` for Other.
+    /// The primary genre. `None` for Other.
     pub genre: Option<Genre>,
     pub pages: Option<u32>,
     pub words: Option<u64>,
@@ -43,7 +43,7 @@ pub struct FactBook {
 
 /// One `reading_time_recorded` record: the time read in the reader of Readwyn, with its
 /// start, and the samples of the reading speed. Only this time has a day and an hour.
-/// Private reading (`docs/features.md` row 21) records no time, so it counts nothing.
+/// Private reading records no time, so it counts nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FactSession {
     pub book: usize,
@@ -52,7 +52,7 @@ pub struct FactSession {
     pub sample_words: u64,
     pub sample_seconds: u64,
     /// The pages read forward in the page reader of a comic. A record with pages has no
-    /// words, and the speed in words leaves it out (`docs/reading/comics.md`, "Reading time").
+    /// words, and the speed in words leaves it out.
     pub sample_pages: u64,
 }
 
@@ -213,7 +213,7 @@ pub(crate) fn day_count(days: i64) -> u32 {
 /// The first and the last year that the figures count. The day of a range comes from a
 /// client (`StatsQuery::day`, the year of `Backend::year_review`). A day outside these
 /// years is clamped to them: the calendar arithmetic of `Day` overflows near the ends of
-/// `i32`, and the bars of a range must stay few. `docs/security.md` gives the rule.
+/// `i32`, and the bars of a range must stay few.
 pub(crate) const FIRST_YEAR: i32 = 1;
 /// See [`FIRST_YEAR`].
 pub(crate) const LAST_YEAR: i32 = 9999;
@@ -469,7 +469,7 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
     // All time runs from the first day with reading data, which comes from the log (also
     // records of another device or a sync service). Its ends are clamped to the years of
     // `plausible`, as the day of the other ranges is, so that the loops over its days and
-    // its months stay bounded. `docs/security.md` gives the rule.
+    // its months stay bounded.
     let (first, last) = match kind {
         StatsRange::AllTime => (
             plausible(first_data.unwrap_or(today).min(today)),

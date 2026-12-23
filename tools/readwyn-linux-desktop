@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes a Linux desktop VM for the checks of the packages (docs/platforms/linux.md, "Packages"):
+# Makes a Linux desktop VM for the checks of the packages
+# (docs/information/linux.md, "Check the packages"):
 # readwyn-linux-desktop VM SYSTEM. SYSTEM is one of
 #   jammy     Ubuntu 22.04 LTS with GNOME (ghcr.io/cirruslabs/ubuntu:22.04)
 #   noble     Ubuntu 24.04 LTS with GNOME (ghcr.io/cirruslabs/ubuntu:latest)
@@ -7,9 +8,8 @@
 #   fedora    Fedora with KDE Plasma (ghcr.io/cirruslabs/fedora:latest)
 # The desktop logs the user admin in by itself, and shows no lock screen and no prompt
 # to upgrade. On jammy, noble, and bookworm, the VM gets Rosetta for x86_64; on fedora it
-# does not (docs/platforms/vm-linux.md, "An install root of another architecture"). The
-# script leaves the VM running. After a stop, `READWYN_LINUX_VM=VM tools/readwyn-linux up`
-# starts it.
+# does not. The script leaves the VM running. After a stop,
+# `READWYN_LINUX_VM=VM tools/readwyn-linux up` starts it.
 set -euo pipefail
 
 VM="${1:?usage: readwyn-linux-desktop VM jammy|noble|bookworm|fedora}"

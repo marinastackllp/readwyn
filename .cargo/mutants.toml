@@ -1,4 +1,4 @@
-# cargo-mutants (docs/fuzzing.md, "Mutation testing").
+# cargo-mutants (docs/information/build-and-test.md, "Run mutants").
 # Each exclusion is a mutant that no test can tell from the original code, or a mutant that does not compile
 # (unviable). The reason is in the comment above it.
 exclude_re = [

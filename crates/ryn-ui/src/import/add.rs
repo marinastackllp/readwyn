@@ -11,7 +11,7 @@ impl LibraryWindow {
             return;
         };
         // The chooser of the system takes some seconds to open: a screen reader hears that
-        // it opens (`docs/ui/accessibility.md`, "The robots").
+        // it opens.
         self.say_chooser_opens(cx);
         let folder = crate::start_folder::chooser_start_folder(
             crate::start_folder::Chooser::Books,

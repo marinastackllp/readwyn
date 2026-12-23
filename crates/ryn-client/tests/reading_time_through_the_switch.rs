@@ -1,6 +1,6 @@
 //! A book stays open in the reader while the libraries move to another process, and its
-//! reading time goes on there (`docs/reading/time.md`, "Where the time comes from"): the
-//! switch "Readwyn server" on and off, and the server of a paired Mac that starts again.
+//! reading time goes on there: the switch "Readwyn server" on and off, and the server of
+//! a paired Mac that starts again.
 //!
 //! Each process has a core of its own on the same folders, as in the app. All cores read one
 //! clock, which moves only when a test moves it.

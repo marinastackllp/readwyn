@@ -1,7 +1,6 @@
 //! "Import from calibre" opens over a sheet of the library that shows: from the menu File,
 //! and from Settings, which is another window. If the import goes into another library, the
-//! window shows that library, and the sheets of the library before close
-//! (`docs/features.md`, "A switch of the library").
+//! window shows that library, and the sheets of the library before close.
 
 use crate::common;
 

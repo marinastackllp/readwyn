@@ -4,8 +4,7 @@ use ryn_http::{HttpError, Response};
 
 use super::*;
 
-/// A server that answers 429 (the rate limiting rule of `docs/website/site.md`) to the first `busy`
-/// requests, then sends `body`.
+/// A server that answers 429 to the first `busy` requests, then sends `body`.
 struct Busy {
     busy: usize,
     body: Vec<u8>,

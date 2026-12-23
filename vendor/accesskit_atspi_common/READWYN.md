@@ -10,7 +10,7 @@ The changed file is `src/node.rs`, in `NodeWrapper::attributes`, with the test `
 
 ## The change: the words of a value
 
-accesskit_atspi_common 0.21.1 gives a node with a number (a slider, a progress bar) only the number of the AT-SPI interface `Value`. Orca says the words of a value from the object attribute `valuetext`, as browsers give `aria-valuetext`, and else the number: the robot users heard "3" for the line spacing "1.5 lines" (`docs/ui/accessibility.md`, "The robots"). The patch adds the attribute `valuetext` with the string value of a node that has a number and a string value. A text field has a string value without a number, and gets no `valuetext`.
+accesskit_atspi_common 0.21.1 gives a node with a number (a slider, a progress bar) only the number of the AT-SPI interface `Value`. Orca says the words of a value from the object attribute `valuetext`, as browsers give `aria-valuetext`, and else the number: the robot users (AI agents that tried the app through Orca) heard "3" for the line spacing "1.5 lines". The patch adds the attribute `valuetext` with the string value of a node that has a number and a string value. A text field has a string value without a number, and gets no `valuetext`.
 
 The changed file is `src/node.rs`, in `NodeWrapper::attributes`, with the tests `a_slider_gives_the_words_of_its_value` and `a_text_field_gives_no_valuetext` in the module `readwyn_tests` at the end of the file. The change carries a comment that starts with "Readwyn:".
 
@@ -18,31 +18,31 @@ The check in the VM is open: Orca reads `valuetext` when the value changes only 
 
 ## The change: a sentence is its line
 
-accesskit_atspi_common 0.21.1 answers a text call by sentence (`Granularity::Sentence`) with the error `UnsupportedTextGranularity`: AccessKit has no sentences. Orca reads Say All by sentence, so Say All read nothing in the reader (`docs/ui/accessibility.md`, "The robots"). The patch answers a sentence with the line that holds the offset, so that Say All reads line by line. A paragraph is no fallback: the text runs of a page have no line break, so a paragraph would be the whole chapter.
+accesskit_atspi_common 0.21.1 answers a text call by sentence (`Granularity::Sentence`) with the error `UnsupportedTextGranularity`: AccessKit has no sentences. Orca reads Say All by sentence, so Say All read nothing in the reader. The patch answers a sentence with the line that holds the offset, so that Say All reads line by line. A paragraph is no fallback: the text runs of a page have no line break, so a paragraph would be the whole chapter.
 
 The changed file is `src/util.rs`, in `text_range_from_offset`, with the test `a_sentence_of_a_text_is_its_line` in the module `readwyn_tests` of `src/node.rs`. The change carries a comment that starts with "Readwyn:".
 
 ## The change: the size of a set
 
-accesskit_atspi_common 0.21.1 gives the object attribute `setsize` only from a container of the node with a size (`size_of_set_from_container`), and never from the node itself. GPUI gives an item of a list, a menu, or a group of choices its own place and size (`A11y::position`), so Orca got `posinset` without `setsize`, counted the children of the parent, and said "2 of 5" for the first of 4 items of a menu with a heading (`docs/ui/accessibility.md`, "The robots"). The patch gives the size of the node itself first, and else the size of its container.
+accesskit_atspi_common 0.21.1 gives the object attribute `setsize` only from a container of the node with a size (`size_of_set_from_container`), and never from the node itself. GPUI gives an item of a list, a menu, or a group of choices its own place and size (`A11y::position`), so Orca got `posinset` without `setsize`, counted the children of the parent, and said "2 of 5" for the first of 4 items of a menu with a heading. The patch gives the size of the node itself first, and else the size of its container.
 
 The changed file is `src/node.rs`, in `NodeWrapper::size_of_set`, with the test `an_item_with_its_own_size_gives_its_set_size` in the module `readwyn_tests`. The change carries a comment that starts with "Readwyn:".
 
 ## The change: a new list sends no change of its selection
 
-accesskit_atspi_common 0.21.1 sends `object:selection-changed` for a container whose items changed their selection, and also for a container that the same update adds with a selected item. Orca moves its focus to the selected item of such a container: when the page of a book opened with a menu, Orca said "Overview page tab." and left the menu (`docs/ui/accessibility.md`, "The robots"). The patch sends no change of the selection for a container that the update adds, as it sends none for a container that the update removes.
+accesskit_atspi_common 0.21.1 sends `object:selection-changed` for a container whose items changed their selection, and also for a container that the same update adds with a selected item. Orca moves its focus to the selected item of such a container: when the page of a book opened with a menu, Orca said "Overview page tab." and left the menu. The patch sends no change of the selection for a container that the update adds, as it sends none for a container that the update removes.
 
 The changed file is `src/adapter.rs`, in `AdapterChangeHandler::emit_selection_changed`, with the test `a_tab_list_that_appears_sends_no_change_of_its_selection` in the module `readwyn_tests` of `src/node.rs`. The change carries a comment that starts with "Readwyn:".
 
 ## The change: a node whose interfaces change is added again
 
-accesskit_atspi_common 0.21.1 gives the interfaces of a node in the cache event `AddAccessible` when it adds the node, and later only registers or unregisters the interfaces on the bus. The cache of a screen reader keeps the interfaces of the first event. A text field that is empty has no run of text and no interface `Text`: after the robot typed in such a field, where-am-I of Orca said only "Series entry." without the text (`docs/ui/accessibility.md`, "The robots"). The patch sends `AddAccessible` again for a node whose interfaces change.
+accesskit_atspi_common 0.21.1 gives the interfaces of a node in the cache event `AddAccessible` when it adds the node, and later only registers or unregisters the interfaces on the bus. The cache of a screen reader keeps the interfaces of the first event. A text field that is empty has no run of text and no interface `Text`: after the robot typed in such a field, where-am-I of Orca said only "Series entry." without the text. The patch sends `AddAccessible` again for a node whose interfaces change.
 
 The changed file is `src/adapter.rs`, in `AdapterChangeHandler::node_updated`, with the test `a_field_that_gets_its_first_text_is_added_again_to_the_cache` in the module `readwyn_tests` of `src/node.rs`. The change carries a comment that starts with "Readwyn:".
 
 ## The change: a radio button is a member of its group
 
-accesskit_atspi_common 0.21.1 gives a node only the relation `ControllerFor`. Orca finds the group of a radio button through the relation `MemberOf`, and without it said the name of the group again at each arrow key in the group (`docs/ui/accessibility.md`, "The robots"). The patch gives each radio button the relation `MemberOf`, with the radio buttons under its nearest radio group as the targets, in the order of the tree. The radio buttons of a radio group inside the group are not targets. The function `radio_buttons_of` finds them with their index in the parent, and `relation_set` now borrows its mapping function, as it uses it twice.
+accesskit_atspi_common 0.21.1 gives a node only the relation `ControllerFor`. Orca finds the group of a radio button through the relation `MemberOf`, and without it said the name of the group again at each arrow key in the group. The patch gives each radio button the relation `MemberOf`, with the radio buttons under its nearest radio group as the targets, in the order of the tree. The radio buttons of a radio group inside the group are not targets. The function `radio_buttons_of` finds them with their index in the parent, and `relation_set` now borrows its mapping function, as it uses it twice.
 
 Orca 46 says the place of a radio button ("2 of 3") from this relation, not from `posinset`. Orca sorts the targets by their index in the parent, from the highest index to the lowest, and counts the place in that order. For radio buttons that are siblings, the place is counted from the end: the robot users heard "1 of 2" for the second of 2 (settings-09 of run 4). The order of the targets does not change the result. Orca says no place for a radio button that is not among its targets. So a radio button is among its own targets only if all the targets have the same index in their parents: Orca's sort then keeps the order of the tree, and the place is right. Else the radio button is not among its own targets, and Where Am I gives no place instead of a wrong place. Orca still finds the prior radio button among the targets, so it does not say the name of the group again at an arrow key.
 
@@ -87,7 +87,7 @@ The tests `the_text_calls_share_one_index_and_give_what_the_walk_gives` and `a_m
 
 ## The change: the old node loses the focus first
 
-accesskit_atspi_common 0.21.1 sends `object:state-changed:focused` for the node that gains the focus before the event for the node that loses it. Orca skips an event of its queue when a later event of the same type waits for another object. When Orca was busy, it skipped the gain of the new node for the later loss of the old node: Left from the tab Details to the tab Review said nothing (listening-03 of run 6, `docs/ui/accessibility.md`, "The robots"). The patch sends the loss of the old node first, then the gain of the new node.
+accesskit_atspi_common 0.21.1 sends `object:state-changed:focused` for the node that gains the focus before the event for the node that loses it. Orca skips an event of its queue when a later event of the same type waits for another object. When Orca was busy, it skipped the gain of the new node for the later loss of the old node: Left from the tab Details to the tab Review said nothing (listening-03 of run 6). The patch sends the loss of the old node first, then the gain of the new node.
 
 The changed file is `src/adapter.rs`, in `AdapterChangeHandler::focus_moved`, with the test `the_old_node_loses_the_focus_before_the_new_node_gains_it` in the module `readwyn_tests` of `src/node.rs`. The change carries a comment that starts with "Readwyn:".
 

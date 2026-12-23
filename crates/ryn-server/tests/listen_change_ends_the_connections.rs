@@ -105,7 +105,7 @@ fn this_mac_only_ends_the_connections_from_the_network() {
     );
 
     // The connection that the network listener accepted must end, as the connections of
-    // the catalogue of an older listener end (`docs/engine/server.md`).
+    // the catalogue of an older listener end.
     let still_answers = match write_frame(&mut stream, &list, &[]) {
         Err(_) => false,
         Ok(()) => match read_frame::<Reply>(&mut stream) {

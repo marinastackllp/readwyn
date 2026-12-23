@@ -2,8 +2,7 @@
 //! ([`Formula::words`]), and its parts for navigation ([`Formula::parts`]).
 //!
 //! The crate has no UI and no I/O. The module doc of `speech.rs` gives the speech style.
-//! `docs/engine/maths.md` gives the parts and what AccessKit carries. Every English word is
-//! in one table, [`words`].
+//! Every English word is in one table, [`words`].
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -21,8 +20,7 @@ pub use parts::{Part, Role};
 pub use tree::{Kind, Node};
 pub use words::Word;
 
-/// The longest markup of one formula, in bytes. A longer formula is an error
-/// (`docs/security.md`).
+/// The longest markup of one formula, in bytes. A longer formula is an error.
 pub const MAX_SOURCE: usize = 1 << 20;
 /// The deepest nesting of elements of a formula. A deeper formula is an error.
 pub const MAX_DEPTH: usize = 128;

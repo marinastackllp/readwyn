@@ -1,6 +1,6 @@
 //! The cleaner of the converters keeps no active content: the rules of
 //! `ryn_formats::safe_markup` hold for the HTML tree, for SVG and MathML, and for the HTML
-//! inside a `foreignObject` (`docs/security.md`, "Files that the app writes from a book").
+//! inside a `foreignObject`.
 
 use super::*;
 

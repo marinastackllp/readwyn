@@ -1,6 +1,5 @@
 //! The rules of the device for the rows that Readwyn reads and writes (the private notes
-//! `kobo-rows.md`, `kobo-import-and-files.md`, and `tolino.md`). `docs/devices/kobo.md`,
-//! "Compatibility with each firmware", names the home of each rule.
+//! `kobo-rows.md`, `kobo-import-and-files.md`, and `tolino.md`).
 
 use std::fs;
 

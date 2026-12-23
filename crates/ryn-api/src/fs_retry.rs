@@ -1,9 +1,8 @@
 //! Renames and deletes that wait out a short lock. On Windows, Defender, the Search
 //! indexer, and Explorer can hold a file open for a short time, and a rename or a delete
 //! of the file then fails with a sharing violation. These functions try again for up to
-//! 1 s (`docs/platforms/windows.md`, "Files"). On the other systems they make no second try:
-//! [`rename_new`] uses its own call of the system (below), and the other functions are the
-//! calls of `std::fs`.
+//! 1 s. On the other systems they make no second try: [`rename_new`] uses its own call of the
+//! system (below), and the other functions are the calls of `std::fs`.
 //! On Windows, and on Linux with glibc and on macOS on a file system that has that call,
 //! [`rename_new`] also never replaces an entry: the check and the rename are one call of
 //! the system.

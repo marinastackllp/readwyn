@@ -19,12 +19,12 @@ use crate::parse::{self, normalize};
 
 const PHRASE_WORDS: usize = 4;
 
-/// The most words of a term that can have an entry (`docs/security.md`). A longer term
-/// (a saved term of a device or of another Mac) gets no entry, so that its lookup does
-/// not grow with the square of its length. The longest headwords and phrases of a
-/// dictionary (proverbs such as "a bird in the hand is worth two in the bush") have
-/// fewer than 20 words. Every [`crate::Dictionary`] of the crate applies the same cap,
-/// so that each dictionary gives the same answer for a long term.
+/// The most words of a term that can have an entry. A longer term (a saved term of a device
+/// or of another Mac) gets no entry, so that its lookup does not grow with the square of
+/// its length. The longest headwords and phrases of a dictionary (proverbs such as "a bird
+/// in the hand is worth two in the bush") have fewer than 20 words. Every
+/// [`crate::Dictionary`] of the crate applies the same cap, so that each dictionary gives
+/// the same answer for a long term.
 pub(crate) const TERM_WORDS: usize = 32;
 
 /// True if `term` has more than [`TERM_WORDS`] words. It reads no further than the word

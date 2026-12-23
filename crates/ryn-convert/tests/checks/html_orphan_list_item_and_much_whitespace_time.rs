@@ -1,6 +1,6 @@
 //! The cleaner of the converter keeps the whitespace after a run of list items without a
 //! list outside the new list, in one move: a MOBI 6 book with an orphan `<li>` and very
-//! many whitespace nodes after it converts in linear time (`docs/security.md`).
+//! many whitespace nodes after it converts in linear time.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;

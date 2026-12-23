@@ -1,8 +1,7 @@
 //! The Pages field of Edit details in Korean, the fault AC1 of the second review of the
-//! other languages (`docs/ui/text.md`, "The check of the screens in each language"): the
-//! field shows the estimate as the rest of the app does ("약 880", not "~880"), and reads it
-//! back. The language of a process is set once, before its first text, so this test has a
-//! binary of its own.
+//! other languages: the field shows the estimate as the rest of the app does ("약 880", not
+//! "~880"), and reads it back. The language of a process is set once, before its first text,
+//! so this test has a binary of its own.
 
 #[test]
 fn the_pages_field_reads_back_the_estimate_of_the_language() {

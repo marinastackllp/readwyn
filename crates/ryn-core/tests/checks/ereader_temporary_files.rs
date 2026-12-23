@@ -1,7 +1,6 @@
 //! A write to an e-reader that stopped (a kill, a power loss, a read-only e-reader that
 //! kept the temporary file) leaves no temporary file after the next start of the app, and
-//! the temporary file of a write that runs stays (`docs/storage.md`, "Faults of the
-//! computer").
+//! the temporary file of a write that runs stays.
 
 #[path = "../support/mod.rs"]
 mod support;

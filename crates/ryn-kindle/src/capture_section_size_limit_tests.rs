@@ -1,6 +1,6 @@
-// Tests of `MAX_SECTION` in `crates/ryn-kindle/src/capture.rs` (`docs/security.md`): a
-// section of a Kindle book over the limit is not parsed, so its annotations get no place,
-// and the memory of the sync stays bounded.
+// Tests of `MAX_SECTION` in `crates/ryn-kindle/src/capture.rs`: a section of a
+// Kindle book over the limit is not parsed, so its annotations get no place, and the
+// memory of the sync stays bounded.
 
 use super::*;
 

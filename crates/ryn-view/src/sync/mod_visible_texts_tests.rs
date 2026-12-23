@@ -1,5 +1,5 @@
 //! The visible texts of the Sync boards and the line of "Sync" in the menu of the device
-//! card (`docs/ui/accessibility.md`, "The decisions of the owner").
+//! card.
 
 use super::*;
 

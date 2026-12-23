@@ -24,7 +24,7 @@ parking_lot.workspace = true
 # The host of the tests: a temporary folder of the app and a fake HTTP client (`TestHost`),
 # and `Settings::save` for the tests that write a file of the settings as it is.
 ryn-host = { workspace = true, features = ["test-support"] }
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

@@ -1,6 +1,6 @@
-//! The WGSL shaders of the renderer of Linux (shaders/wgsl, docs/engine/render3d.md, "Linux")
-//! parse and validate with naga, the shader compiler of wgpu. The test needs no GPU, so it
-//! runs on macOS too, where the renderer itself uses the Metal shaders.
+//! The WGSL shaders of the renderer of Linux (shaders/wgsl) parse and validate
+//! with naga, the shader compiler of wgpu. The test needs no GPU, so it runs on macOS too,
+//! where the renderer itself uses the Metal shaders.
 
 const COMMON: &str = include_str!("../shaders/wgsl/common.wgsl");
 

@@ -1,4 +1,4 @@
-//! A landing: the steps of `docs/process.md`, "Landing on main".
+//! A landing: the turn, the merge of the remote `main`, the checks, and the push.
 
 use std::fs::File;
 use std::process::Command;
@@ -32,9 +32,8 @@ pub const QUICK: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// The full gate in a Linux work container: loop E of `docs/build-and-test.md`.
-/// `tools/repair` runs it on `main` too. The step `nextest` leaves out the daily set
-/// (`crate::daily`).
+/// The full gate in a Linux work container. `tools/repair` runs it on `main` too. The step
+/// `nextest` leaves out the daily set (`crate::daily`).
 pub const GATE: [(&str, &[&str]); 4] = [
     (record::GATE[0], &["tools/readwyn-linux", "box", "sync"]),
     (
@@ -89,8 +88,7 @@ struct Plan {
 }
 
 /// The steps of a list of checks, or one injected step if the test variable is set. Each
-/// step runs with `RYN_REQUIRE_ALL=1`: a test that skips fails the check
-/// (`docs/build-and-test.md`, "Checks that ran nothing").
+/// step runs with `RYN_REQUIRE_ALL=1`: a test that skips fails the check.
 fn plans(variable: &str, name: &'static str, list: &[(&'static str, &[&str])]) -> Vec<Plan> {
     let mut plans: Vec<Plan> = if let Ok(text) = std::env::var(variable) {
         vec![Plan {
@@ -442,8 +440,8 @@ pub fn land(
     println!("waiting for the turn ...");
     let turn = Turn::take(&git.dir)?;
     println!("turn ({} s)", step::seconds(start));
-    // One `df`; under the limit, the cleanup of the build folders of the landed worktrees
-    // (`docs/process.md`, "The disk of the host"). It never stops the landing.
+    // One `df`; under the limit, the cleanup of the build folders of the landed worktrees.
+    // It never stops the landing.
     let disk = crate::host_disk::at_landing(&git.dir, worktree_roots);
     for line in &disk {
         println!("{line}");

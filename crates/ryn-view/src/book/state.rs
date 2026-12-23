@@ -501,9 +501,9 @@ impl BookState {
     }
 
     /// A new toast takes the place of the toast that shows. A failure never destroys data
-    /// (`docs/process.md`, "The data of the user"), so the Undo of the old toast waits if the
-    /// new toast is an error (`by_error`), or if the Undo itself failed before. Else the Undo
-    /// ends with its toast.
+    /// (`docs/information/storage.md`, "Never lose data of the user"), so the Undo of the old
+    /// toast waits if the new toast is an error (`by_error`), or if the Undo itself failed
+    /// before. Else the Undo ends with its toast.
     pub fn undo_toast_replaced(&mut self, by_error: bool) {
         if by_error || self.pending_undos.last().is_some_and(|l| l.error.is_some()) {
             self.undo_waits();
@@ -615,8 +615,7 @@ impl ViewState {
     /// Takes the audiobook state of `target`, if it is still the selected book of the
     /// current library. The end of an audiobook that was being created goes to the toast
     /// while the page of the book does not show: the page says it only as it shows, and an
-    /// audiobook that the menu of a book of the library started would end without a word
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// audiobook that the menu of a book of the library started would end without a word.
     pub fn apply_audiobook(
         &mut self,
         target: &BookTarget,
@@ -917,7 +916,7 @@ impl ViewState {
     /// The note under the progress field. It names the device that holds the book only if
     /// the next Readwyn → Device sync surely takes the progress to it: not a device that
     /// lacks progress to the device, and not a Kindle. A classic Kindle takes it only for a
-    /// book that it opened, which the book page does not know (`docs/devices/kindle.md`).
+    /// book that it opened, which the book page does not know.
     pub fn book_progress_note(&self, detail: &BookDetail) -> String {
         let takes_progress = self.sync.device().is_some_and(|d| {
             d.kind != ryn_api::DeviceKind::Kindle
@@ -974,9 +973,8 @@ impl ViewState {
     /// A click on an author or a shelf of the book: the library shows the books of that
     /// author or shelf alone. The other filters go, and its filter turns on. The button
     /// says that it shows the books of its shelf: added to the filters that were on, the
-    /// shelf would make the library show the books of two shelves (`docs/ui/accessibility.md`,
-    /// "The robots"). The search stays. The front end then goes to the library, and reloads
-    /// the list.
+    /// shelf would make the library show the books of two shelves. The search stays. The
+    /// front end then goes to the library, and reloads the list.
     pub fn show_in_library(&mut self, kind: FacetKind, value: &str) {
         self.library.clear_filters();
         if !self.library.facet_active(kind, value) {

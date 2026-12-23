@@ -126,7 +126,7 @@ pub(crate) fn backups_ereaders() -> Vec<KnownDevice> {
     vec![clara, kindle]
 }
 
-/// The name of a backup at `at`, as `docs/storage.md` gives it ("kobo-backups/").
+/// The name of a backup at `at`, as `ryn_device::backups::backup_name` gives it.
 fn backup_name(at: Timestamp, suffix: &str) -> (String, String) {
     let time = Timestamp(at.0 / 1000 * 1000).to_rfc3339().replace(':', "-");
     (format!("{time}{suffix}"), time)
@@ -267,7 +267,7 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
         ),
         _ => (DictionaryState::NotDownloaded, 0, None),
     };
-    // Only macOS has a system dictionary (`docs/reading/dictionaries.md`), as the backend says there.
+    // Only macOS has a system dictionary, as the backend says there.
     let system = ryn_api::system::MAC.then(|| DictionaryInfo {
         name: "macOS Dictionary".into(),
         state: DictionaryState::Ready,

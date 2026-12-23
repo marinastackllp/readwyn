@@ -1,7 +1,7 @@
 //! The files of a Kobo that Readwyn reads and writes, as paths relative to the root of its
-//! storage: the one home of these paths (`docs/architecture.md`, "One home for each
-//! helper"). The sync of this computer ([`crate::KoboDevice`]) and the copy of a Kobo for
-//! the server of another Mac (`ryn_client::device`) read the same files.
+//! storage: the one home of these paths. The sync of this computer
+//! ([`crate::KoboDevice`]) and the copy of a Kobo for the server of another Mac
+//! (`ryn_client::device`) read the same files.
 
 /// The folder of the firmware at the root of the internal storage. A card has none.
 pub const FOLDER: &str = ".kobo";

@@ -1,15 +1,14 @@
-//! `test`: the test binaries that the build container built, run in the Windows VM
-//! (docs/platforms/vm-windows.md, "Test runs"). A job of `SYSTEM` runs each binary in the folder of
-//! its package, as cargo does, with `CARGO_MANIFEST_DIR` and [`crate::test_threads`]
-//! threads. Each binary has [`LIMIT_MINUTES`] minutes. The job writes the result of each
-//! binary to a file as it goes, so after a restart of the VM it goes on with the next
-//! binary, and the binary that ran during the restart counts as `HANG`.
+//! `test`: the test binaries that the build container built, run in the Windows VM.
+//! A job of `SYSTEM` runs each binary in the folder of its package, as cargo does, with
+//! `CARGO_MANIFEST_DIR` and [`crate::test_threads`] threads. Each binary has
+//! [`LIMIT_MINUTES`] minutes. The job writes the result of each binary to a file as it
+//! goes, so after a restart of the VM it goes on with the next binary, and the binary
+//! that ran during the restart counts as `HANG`.
 //!
 //! The job sets `RYN_REQUIRE_ALL`, so a test that skips fails. It sets `READWYN_PRIVATE` to
 //! the folder of the private files of the tree in the VM ([`crate::private`]). At the end it writes a block
 //! for each binary to [`VERDICT`]: the driver pulls that file and judges the run with
-//! `ryn_test_rules::log::check_run` ([`verdict`]; docs/build-and-test.md, "Checks that ran
-//! nothing").
+//! `ryn_test_rules::log::check_run` ([`verdict`]).
 
 use crate::ps;
 use crate::xwin::{Artifact, vm_path};

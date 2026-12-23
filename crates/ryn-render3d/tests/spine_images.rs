@@ -1,6 +1,6 @@
-//! Offscreen renders of the spine image atlas (docs/engine/render3d.md, "The spine image atlas")
-//! and of the cover image of a moved book ("The book taken out"). Offscreen rendering opens
-//! no window, so these tests run on the host (Metal) and in the Linux VM (wgpu).
+//! Offscreen renders of the spine image atlas and of the cover image of a moved
+//! book. Offscreen rendering opens no window, so these tests run on the host (Metal) and in
+//! the Linux VM (wgpu).
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

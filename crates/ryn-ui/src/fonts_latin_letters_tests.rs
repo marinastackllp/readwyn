@@ -1,7 +1,7 @@
-//! The faces of the UI draw every letter of the Latin languages of the app themselves
-//! (`docs/ui/text.md`, "The language of the app"): German, French, Spanish, Dutch, Italian,
-//! Portuguese, and Polish. A letter that a face lacks would draw with a font of the
-//! system, in another design. The fix of a missing letter is in the app, not a download.
+//! The faces of the UI draw every letter of the Latin languages of the app themselves:
+//! German, French, Spanish, Dutch, Italian, Portuguese, and Polish. A letter that a face
+//! lacks would draw with a font of the system, in another design. The fix of a missing
+//! letter is in the app, not a download.
 
 use skrifa::MetadataProvider;
 

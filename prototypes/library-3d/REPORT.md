@@ -1,6 +1,6 @@
 # Report: prototype of the 3D library
 
-Date: 2026-10-19. Design: `docs/library/3d.md`. How to run the prototype: `README.md`.
+Date: 2026-10-19. How to run the prototype: `README.md`.
 
 The screenshots are in `.design-cache/library-3d/shots/` (ignored by git, because the nook shows the owner's books). The performance traces and the benchmark results are in `.design-cache/library-3d/`.
 
@@ -65,7 +65,7 @@ The measurement did not use a visible window at 120 Hz. The page caps its pixel 
 
 | Check | Result | Evidence |
 |---|---|---|
-| The nook shows all 22 books in the order of `docs/library/3d.md`, in four family sections: Fiction (13), Speculative (5), Young readers (2), Nonfiction (2). Each section has its label. | Passed | `node prototypes/library-3d/check.mjs` checks the order and the counts. `nook-shelf.png` shows the sections, the bookends, and the four labels. `home-overview.png` shows them in the home library, one family in each middle bay. |
+| The nook shows all 22 books in the shelf order (`src/order.js`), in four family sections: Fiction (13), Speculative (5), Young readers (2), Nonfiction (2). Each section has its label. | Passed | `node prototypes/library-3d/check.mjs` checks the order and the counts. `nook-shelf.png` shows the sections, the bookends, and the four labels. `home-overview.png` shows them in the home library, one family in each middle bay. |
 | No Longer Human stands pulled forward with a ribbon at 7 %. The 5 unread books have a paper slip. | Passed | `nook-shelf.png`, `nook-near.png`. `check.mjs` checks the statuses. |
 | The grand hall shows 10,000 books in book rooms, with a sign on each room. | Passed | 10,000 books in 70 bays in 9 rooms, each with a sign. The tenth room is a reading room. `hall-overview.png`, `hall-room.png`, `hall-inside.png`, `hall-reading.png`. |
 | At the nearest camera distance, the titles on the spines are readable on a screenshot at 1440 × 900. | Passed | `hall-near.png`, `nook-near.png`. |
@@ -76,7 +76,7 @@ The measurement did not use a visible window at 120 Hz. The page caps its pixel 
 
 ## Decisions of the prototype
 
-The owner accepted these decisions with the look of the prototype. `docs/library/3d.md` keeps them.
+The owner accepted these decisions with the look of the prototype.
 
 1. **Sizes (decided by the owner).** The bay stays 0.9 × 2.2 m. The nook (one bay) holds up to about 200 books; the home library (a wall of shelving) holds about 200 to 1,200 books. The hall has one level and large book rooms. The library has bays only for its books: a larger library gets space to walk around, not more shelves.
 2. **Sections in the hall take whole bays and run on.** A section takes whole bays. The sections run on from bay to bay and from room to room, so that no bay stays empty. The sign of a room names all its genres, on up to three lines, with the author range of a genre that spans rooms.
@@ -150,7 +150,7 @@ Measured on this Mac (Apple M5), in Chrome headless with the GPU (ANGLE Metal), 
 
 ## Movement feel and the checks of the movement
 
-Date: 2026-10-19. The rules: `docs/library/3d.md`, "Camera and movement", "Smoothness", and "Play sessions". `README.md` tells how the movement works ("Movement") and how to run the checks ("Checks of the movement").
+Date: 2026-10-19. `README.md` tells how the movement works ("Movement") and how to run the checks ("Checks of the movement").
 
 ### What changed
 
@@ -235,7 +235,7 @@ The checks found these defects. Each one is now a check or a trace.
 
 ## Realism
 
-Date: 2026-10-20. The rules: `docs/library/3d.md`, "Realism checks", "The light", and "Smoothness". How it works and how to run the checks: `README.md`, "Realism".
+Date: 2026-10-20. How it works and how to run the checks: `README.md`, "Realism".
 
 ### Result
 

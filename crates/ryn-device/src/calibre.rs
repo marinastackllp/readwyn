@@ -23,13 +23,13 @@ pub const FILES: [&str; 2] = [LIST_FILE, DRIVE_INFO_FILE];
 
 /// The largest `metadata.calibre` that the app reads: 128 MiB. calibre writes some KB for
 /// each book, so a device with tens of thousands of books stays far below it. The limit
-/// keeps a huge or endless file of a device from taking all memory (`docs/security.md`).
+/// keeps a huge or endless file of a device from taking all memory.
 pub const MAX_CALIBRE_LIST: u64 = 128 << 20;
 
 /// The most entries of `metadata.calibre` that the app keeps; the entries after them are
 /// not read. The largest library that Readwyn measures has 60,000 books. The reader keeps
 /// no other value of the list, so a list of millions of small values costs no memory
-/// for each (`docs/security.md`).
+/// for each.
 pub const MAX_CALIBRE_ENTRIES: usize = 500_000;
 
 fn normalize(text: &str) -> String {
@@ -74,8 +74,7 @@ pub fn read_calibre_list(root: &Path, on_card: bool) -> Vec<CalibreEntry> {
 }
 
 /// As [`read_calibre_list`], but a fault of the disk is an error, not "no entries": a sync
-/// that matched the books without the list would plan other changes (`docs/storage.md`,
-/// "Faults of the computer").
+/// that matched the books without the list would plan other changes.
 pub fn read_calibre_list_checked(
     root: &Path,
     on_card: bool,
@@ -107,7 +106,7 @@ pub fn parse_calibre_list(bytes: &[u8], on_card: bool) -> Vec<CalibreEntry> {
 /// The bytes of a JSON text with each escape of a lone surrogate (`\ud800` without a low
 /// surrogate after it, or `\udc00` without a high one before it) as `\ufffd`, an escape of
 /// the same length. JSON allows such an escape, but it names no character, and the
-/// parser of the list refuses the whole file for it (`docs/security.md`). A text without
+/// parser of the list refuses the whole file for it. A text without
 /// such an escape keeps its bytes.
 fn mend_surrogates(bytes: &[u8]) -> Cow<'_, [u8]> {
     let mut out: Option<Vec<u8>> = None;
@@ -418,7 +417,7 @@ pub struct LibraryBook {
 
 /// The entries of calibre's device book lists by storage and device path (`lpath`). A
 /// lookup in it does not search the whole list, so a long list and many book files stay
-/// linear (`docs/security.md`). Of several entries of one path, the first one counts.
+/// linear. Of several entries of one path, the first one counts.
 pub struct CalibreIndex<'a> {
     entries: &'a [CalibreEntry],
     by_path: HashMap<(bool, &'a str), usize>,
@@ -467,7 +466,7 @@ impl<'a> CalibreIndex<'a> {
 /// in calibre's list. The library and the calibre list go into maps once, so the work
 /// stays linear in the number of books of the device, of the book files without a row, and
 /// of the entries of `metadata.calibre`, also for a device database that lists very many
-/// books (`docs/security.md`).
+/// books.
 pub fn match_books<'a>(
     device: &'a [DeviceBook],
     library: &[LibraryBook],

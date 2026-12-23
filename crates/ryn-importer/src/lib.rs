@@ -6,7 +6,8 @@
 //! Goodreads data. A custom column without a native field, and a value that the native
 //! field of its column cannot take, are kept as extra fields named `#<label>`.
 //!
-//! A calibre library comes from outside (`docs/security.md`). The importer copies only
+//! A calibre library comes from outside (`docs/information/security.md`,
+//! "What a file or a message from outside can never do"). The importer copies only
 //! regular files inside the library folder, reads only the tables of `metadata.db` (no
 //! view), and reads at most a fixed amount of text and cover bytes.
 
@@ -43,8 +44,7 @@ pub const CALIBRE_UUID: &str = "calibre:uuid";
 /// has its calibre ID as its ID.
 pub const CALIBRE_ID: &str = "calibre:id";
 
-/// The identifiers of a calibre book that a match with the books of a library reads
-/// (`docs/library/health.md`, "Match strengths").
+/// The identifiers of a calibre book that a match with the books of a library reads.
 const MATCHED_IDENTIFIERS: [&str; 3] = ["isbn", "openlibrary", "openlibrary_work"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,9 +81,8 @@ fn fault_message(fault: &Fault) -> String {
 }
 
 impl ImportError {
-    /// The fault of the computer that gave this error, if one did (`docs/storage.md`,
-    /// "Faults of the computer"). An error of a file or of SQLite gives the fault as the
-    /// store gives it (`StoreError::fault`).
+    /// The fault of the computer that gave this error, if one did. An error of a file or of
+    /// SQLite gives the fault as the store gives it (`StoreError::fault`).
     pub fn fault(&self) -> Option<Fault> {
         match self {
             ImportError::Fault(fault) => Some(*fault),
@@ -149,14 +148,13 @@ const MIB: u64 = 1024 * 1024;
 /// The longest single value that the importer reads from `metadata.db`: 64 MiB. A value of
 /// a real calibre library is at most a book description or a review of some kB; SQLite's
 /// own default is 1,000,000,000 bytes. A crafted schema (the default value of a column
-/// that a row does not store) can make a value of that size for each row of a small file
-/// (`docs/security.md`). The importer reads no generated column ([`ReadRule`]).
+/// that a row does not store) can make a value of that size for each row of a small file.
+/// The importer reads no generated column ([`ReadRule`]).
 const MAX_VALUE_BYTES: i32 = 64 * 1024 * 1024;
 
 /// The largest `metadata.db`, and the largest `-wal` or `-journal` file beside it, that the
 /// import copies: 4 GiB. The database of a library of 60,000 books has some hundred MB; a
-/// sparse file from an archive can have any size and would fill the disk
-/// (`docs/security.md`).
+/// sparse file from an archive can have any size and would fill the disk.
 const MAX_DATABASE_BYTES: u64 = 4 * 1024 * MIB;
 
 /// The memory that the scan keeps for all books, as [`MemoryBudget`] counts it (the rows
@@ -164,12 +162,12 @@ const MAX_DATABASE_BYTES: u64 = 4 * 1024 * MIB;
 /// count a book costs about 700 bytes and a custom value about 220 bytes, so a library of
 /// 60,000 books with ten custom columns keeps about 200 MB. A join can repeat a row for
 /// every book, so the size of `metadata.db` alone does not bound it. The growth of a
-/// `Vec` or a `HashMap` can at most double the count (`docs/security.md`).
+/// `Vec` or a `HashMap` can at most double the count.
 const MAX_SCAN_BYTES: u64 = 1024 * MIB;
 
 /// The memory that the scan keeps for one book, as [`MemoryBudget`] counts it (its
 /// authors, languages, tags, series, publishers, ratings, identifiers, and files): 256 MiB,
-/// far above the few kB of a real book (`docs/security.md`).
+/// far above the few kB of a real book.
 const MAX_BOOK_BYTES: u64 = 256 * MIB;
 
 /// The longest name that the importer reads from `metadata.db`: 256 KiB. A name is each
@@ -177,28 +175,27 @@ const MAX_BOOK_BYTES: u64 = 256 * MIB;
 /// author, a series, a publisher, a tag, a language, an identifier, a shelf, a name of a
 /// file, a path, a date. A longer name is cut and ends in "…". A real title has some ten
 /// characters; a default value can give a name of 64 MiB for each row of a small file,
-/// and the cache makes several copies of a name (its sort key, its search text)
-/// (`docs/security.md`).
+/// and the cache makes several copies of a name (its sort key, its search text).
 const MAX_NAME_BYTES: usize = 256 * 1024;
 
 /// The highest calibre book ID that the import keeps as the ID of the book: 2^32. A book
 /// with an ID of 0, a negative ID, or a higher ID gets a free ID. calibre counts its IDs
 /// from 1; the IDs of the library end at `MAX_BOOK_ID` of `ryn-store` (2^40), and a kept
-/// ID near that end would leave no ID for new books (`docs/security.md`).
+/// ID near that end would leave no ID for new books.
 const MAX_KEPT_BOOK_ID: i64 = 1 << 32;
 
 /// The most custom columns that the importer reads: 1,000. A calibre user has some ten
-/// custom columns. The importer runs a query for each column (`docs/security.md`).
+/// custom columns. The importer runs a query for each column.
 const MAX_CUSTOM_COLUMNS: i64 = 1000;
 
 /// The bytes that [`MemoryBudget`] counts for each heap allocation of an item, on top of
 /// its text: the allocator rounds a small block up and keeps a header. With it, an empty
 /// text still costs memory, so a join that repeats empty rows cannot grow a list without
-/// bound (`docs/security.md`).
+/// bound.
 const ALLOCATION_BYTES: usize = 32;
 
 /// The largest `cover.jpg` that the import copies: 64 MiB. calibre keeps a cover of some
-/// hundred kB; a scan of a cover at 600 dpi is about 10 MB (`docs/security.md`).
+/// hundred kB; a scan of a cover at 600 dpi is about 10 MB.
 const MAX_COVER_BYTES: u64 = 64 * MIB;
 
 // The longest description that the import keeps: the bound of every description from
@@ -213,12 +210,12 @@ use ryn_api::MAX_BOOK_SHELVES;
 
 /// The most warnings that the import of one book gives: 100. The warnings past it are
 /// counted, not made, and one more warning gives their count. A real book gives a few
-/// warnings; 100,000 rows of `data` gave a warning each (`docs/security.md`).
+/// warnings; 100,000 rows of `data` gave a warning each.
 const MAX_BOOK_WARNINGS: usize = 100;
 
 /// The longest name in a warning, in characters: 200. A longer title, path, or format is
 /// cut and ends in "…". A warning names the title of its book, and a title can have
-/// [`MAX_NAME_BYTES`] (`docs/security.md`).
+/// [`MAX_NAME_BYTES`].
 const MAX_WARNING_NAME: usize = 200;
 
 /// `text` as a warning names it: cut to [`MAX_WARNING_NAME`] characters, with "…" at the
@@ -501,7 +498,7 @@ impl Value {
 /// ([`cut_bytes`]): a TEXT or a BLOB with each byte that is not UTF-8 replaced by
 /// U+FFFD, a number as its decimal text, and no text for NULL. SQLite keeps the type of
 /// each value, not of its column, so a column of text can hold any type, and a text can
-/// hold any bytes (`docs/security.md`).
+/// hold any bytes.
 fn text_at(row: &rusqlite::Row<'_>, index: usize, max: usize) -> rusqlite::Result<Option<String>> {
     Ok(match row.get_ref(index)? {
         ValueRef::Null => None,
@@ -562,8 +559,8 @@ type LeftOut = Arc<Mutex<BTreeSet<(String, String)>>>;
 /// The rule of the columns that the importer reads from `metadata.db`: no generated
 /// column. A generated column has no stored value, or a value that SQLite computed with an
 /// expression of the file: an expression of a few bytes can cost tens of milliseconds for
-/// each row (`docs/security.md`). A calibre library has no generated column. The rule is
-/// the authorizer of the connection, so each statement of the importer follows it.
+/// each row. A calibre library has no generated column. The rule is the authorizer of the
+/// connection, so each statement of the importer follows it.
 ///
 /// `rusqlite` panics on a name that is not UTF-8 before it calls the authorizer. Each name
 /// that SQLite gives it is a name of a query of the importer, which SQLite matched without
@@ -679,8 +676,9 @@ fn copy_database_file(from: &Path, to: &Path) -> Result<(), ImportError> {
     Ok(())
 }
 
-/// Opens a copy of `metadata.db` for reading, with the limits of `docs/security.md` and the
-/// [`ReadRule`]. Also gives the list of the generated columns that the queries name.
+/// Opens a copy of `metadata.db` for reading, with the limits [`MAX_DATABASE_BYTES`] and
+/// [`MAX_VALUE_BYTES`] and the [`ReadRule`]. Also gives the list of the generated columns
+/// that the queries name.
 ///
 /// calibre can change its library during the import, which reads the descriptions until its
 /// last book, and calibre can have stopped in the middle of a change. The copy holds one
@@ -690,9 +688,8 @@ fn open_read_only(path: &Path) -> Result<(ReadConnection, LeftOut), ImportError>
     let conn = ryn_device::database::open_copy_for_reading(path, copy_database_file, || {
         ImportError::Fault(Fault::FileInUse)
     })?;
-    // The database comes from outside (`docs/security.md`). The importer reads tables
-    // only: a view can be a query without end. The schema runs no function that is not
-    // innocuous.
+    // The database comes from outside. The importer reads tables only: a view can be a
+    // query without end. The schema runs no function that is not innocuous.
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
@@ -962,8 +959,8 @@ pub fn html_to_text(html: &str) -> String {
     out.trim().to_owned()
 }
 
-/// The title of a calibre book under the clean text rule (`docs/security.md`, "Clean
-/// text"). A title of only such characters gives the title of a book without a title.
+/// The title of a calibre book under the clean text rule (`ryn_parse::clean`). A title of
+/// only characters that the rule removes gives the title of a book without a title.
 fn book_title(title: &str) -> String {
     if title.trim().is_empty() {
         return title.to_owned();
@@ -1041,7 +1038,7 @@ fn book_rows(conn: &Connection, budget: &mut MemoryBudget) -> Result<Vec<BookRow
 /// Gives each book its ID in the library. A book keeps its calibre ID from 1 to
 /// [`MAX_KEPT_BOOK_ID`]. A book with another ID (0, a negative ID, or a higher ID) gets the
 /// next free ID after the highest kept ID, with a warning, so the IDs of the library keep
-/// room for new books (`MAX_BOOK_ID` of `ryn-store`, `docs/security.md`).
+/// room for new books (`MAX_BOOK_ID` of `ryn-store`).
 fn assign_book_ids(rows: &mut [BookRow], warnings: &mut Vec<String>) {
     let kept = |id: i64| (1..=MAX_KEPT_BOOK_ID).contains(&id);
     let mut next = rows
@@ -1079,8 +1076,8 @@ fn of<T>(items: &Lists<T>, book: i64) -> &[T] {
 }
 
 /// What the tables about the books of `metadata.db` give for each book. The scan reads
-/// each table once (`docs/security.md`): a query for each book would read a table without
-/// its index once for each book.
+/// each table once: a query for each book would read a table without its index once for
+/// each book.
 struct Links {
     authors: Lists<String>,
     languages: Lists<String>,
@@ -1403,7 +1400,7 @@ impl CalibreLibrary {
         let root = std::fs::canonicalize(source)
             .map_err(|_| ImportError::NotALibrary(source.to_owned()))?;
         // `metadata.db` is a regular file inside the folder, as a book file is: a link
-        // that leads out, a folder, or a pipe is no library (`docs/security.md`).
+        // that leads out, a folder, or a pipe is no library.
         let LibraryFile::File { path: db, .. } = library_file(&root, &source.join("metadata.db"))
         else {
             return Err(ImportError::NotALibrary(source.to_owned()));
@@ -1499,7 +1496,7 @@ impl CalibreLibrary {
     /// The authors of the calibre book `id`, as the import stores them. calibre stores a
     /// comma of an author name as "|" in its table `authors` ("Miller| Madeline"): the
     /// name that calibre shows has the comma, and "Last, First" is stored as "First Last"
-    /// ("Madeline Miller"; `docs/features.md`, row 1).
+    /// ("Madeline Miller").
     fn authors(&self, id: i64) -> Vec<String> {
         let authors: Vec<String> = of(&self.links.authors, id)
             .iter()
@@ -1590,8 +1587,8 @@ impl CalibreLibrary {
 
     /// [`CalibreLibrary::book_events`] for the book ID `book` in place of the ID of
     /// [`CalibreLibrary::books`]: an import into a library that had books gives each
-    /// book a new ID (`docs/features.md`, row 1). A book with a new ID keeps its calibre
-    /// ID in the extra field [`CALIBRE_ID`].
+    /// book a new ID. A book with a new ID keeps its calibre ID in the extra field
+    /// [`CALIBRE_ID`].
     pub fn book_events_as(
         &self,
         index: usize,
@@ -1655,8 +1652,7 @@ impl CalibreLibrary {
             events.push(Event::LanguagesSet { book, languages });
         }
         // A book keeps one value for each scheme, the first in the order of the table:
-        // calibre has one row for each scheme of a book, a crafted table has no such rule
-        // (`docs/security.md`).
+        // calibre has one row for each scheme of a book, a crafted table has no such rule.
         let mut identifiers: BTreeMap<String, String> = BTreeMap::new();
         for (scheme, value) in of(&links.identifiers, id) {
             let Some(scheme) = clean_value(scheme).map(|scheme| scheme.to_lowercase()) else {
@@ -1737,15 +1733,14 @@ impl CalibreLibrary {
         }
 
         // Files. Each file becomes a blob before its record. Only a regular file inside the
-        // library folder is copied (`docs/security.md`).
+        // library folder is copied.
         let folder = self.source.join(&row.path);
         // A book keeps one file for each format, and reads each row of `data` that
         // repeats another once: calibre has one row for each format of a book, a crafted
-        // table has no such rule (`docs/security.md`). calibre has formats that the app
-        // reads as one (MOBI, AZW, AZW3, PRC, and PDB; ZIP and OEB): the first file of a
-        // format stays, and each other file of it is a warning: the summary of the import
-        // names it, and it stays in the calibre library only. `added` gives the file of each
-        // format.
+        // table has no such rule. calibre has formats that the app reads as one (MOBI, AZW,
+        // AZW3, PRC, and PDB; ZIP and OEB): the first file of a format stays, and each other
+        // file of it is a warning: the summary of the import names it, and it stays in the
+        // calibre library only. `added` gives the file of each format.
         let mut added: HashMap<Format, String> = HashMap::new();
         let mut tried: HashSet<(String, String)> = HashSet::new();
         let mut seen_files: HashSet<PathBuf> = HashSet::new();
@@ -1810,7 +1805,7 @@ impl CalibreLibrary {
                     continue;
                 }
                 // The scan found the file, and it went away during the import: the book
-                // does not arrive without it (`docs/storage.md`, "Faults of the computer").
+                // does not arrive without it.
                 LibraryFile::Missing if self.found.contains(&path) => {
                     return Err(ImportError::Fault(gone(&self.root, &folder)));
                 }
@@ -1828,7 +1823,7 @@ impl CalibreLibrary {
             };
             // One file of the folder is the file of one format: links can give one file
             // of 1 GiB under each format. A file without the signature of a book format
-            // is no book: zeros are no book of any format (`docs/security.md`).
+            // is no book: zeros are no book of any format.
             if !seen_files.insert(real.clone()) {
                 warnings.push(|| {
                     text!(
@@ -1887,7 +1882,7 @@ impl CalibreLibrary {
                 LibraryFile::File { path, size } if size <= MAX_COVER_BYTES => {
                     match read_capped(&path, MAX_COVER_BYTES) {
                         // A cover is kept only if it reads as the image that its signature names,
-                        // within the size of a cover: the UI decodes it (`docs/security.md`).
+                        // within the size of a cover: the UI decodes it.
                         Ok(Some(bytes)) => match ryn_formats::checked_image_extension(&bytes) {
                             Some(extension) => {
                                 let blob = blobs.put_bytes(&bytes, extension)?;
@@ -2151,7 +2146,7 @@ struct BookFile {
 
 /// True if `file_name` is one name of a file: no separator, and not `.` or `..`. A name of
 /// `data` names a file of the book folder only; `../other/book` or `/etc/passwd` names
-/// no file (`docs/security.md`).
+/// no file.
 fn one_file_name(file_name: &str) -> bool {
     let mut parts = Path::new(file_name).components();
     !file_name.contains(['/', '\\'])

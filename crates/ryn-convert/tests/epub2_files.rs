@@ -1,6 +1,6 @@
-//! An EPUB 2 converts to an EPUB 3 with each chapter and each image of its archive
-//! (`docs/conversion/ebook.md` 4.1), also when a file is outside the folder of the
-//! package file, and when the package file forgot to list an image.
+//! An EPUB 2 converts to an EPUB 3 with each chapter and each image of its archive,
+//! also when a file is outside the folder of the package file, and when the package file
+//! forgot to list an image.
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
@@ -118,14 +118,14 @@ fn chapters_and_images_outside_the_folder_of_the_package_file_stay_in_the_conver
     }
     assert!(
         converted.text.contains("Beta"),
-        "the converted EPUB 3 lost the chapter `Text/ch2.xhtml` of the EPUB 2 (docs/conversion/ebook.md 4.1: \
-         no character is lost). Converted text: {:?}. ZIP entries of the converted EPUB 3: {names:?}",
+        "the converted EPUB 3 lost the chapter `Text/ch2.xhtml` of the EPUB 2 \
+         (no character is lost). Converted text: {:?}. ZIP entries of the converted EPUB 3: {names:?}",
         converted.text
     );
     assert_eq!(
         converted.images, original.images,
-        "the converted EPUB 3 lost the image `Images/pic.png` of the EPUB 2 (docs/conversion/ebook.md 4.1: \
-         each image is in the converted EPUB 3). ZIP entries of the converted EPUB 3: {names:?}"
+        "the converted EPUB 3 lost the image `Images/pic.png` of the EPUB 2 \
+         (each image is in the converted EPUB 3). ZIP entries of the converted EPUB 3: {names:?}"
     );
     assert_eq!(converted.text, original.text);
 }
@@ -257,7 +257,7 @@ mod cover_of_two_cover_images {
 
     use ryn_api::Format;
 
-    // Two images that decode, as a cover must (`docs/security.md`).
+    // Two images that decode, as a cover must.
     fn front() -> Vec<u8> {
         ryn_fixtures::books::cover_jpeg([200, 40, 40], [120, 20, 20])
     }
@@ -550,7 +550,7 @@ div.answers > p { display: none; }
         let dir = tempfile::tempdir().unwrap();
         let conversion = ryn_convert::convert(&epub2()).unwrap();
         assert!(matches!(conversion.kind, ryn_convert::SourceKind::Epub2(_)));
-        // The reader opens the converted EPUB 3 of the file group (`docs/features.md`).
+        // The reader opens the converted EPUB 3 of the file group.
         let converted = dir.path().join("converted.epub");
         std::fs::write(&converted, &conversion.epub).unwrap();
         let doc = ryn_reader::ReaderDoc::open(&converted, &dir.path().join("images")).unwrap();
@@ -688,7 +688,7 @@ mod colon_in_a_file_name {
         );
 
         // "Add books" converts the EPUB 2; the reader opens the converted EPUB 3
-        // (`docs/features.md`, `BookDetail::reading_epub`).
+        // (`BookDetail::reading_epub`).
         let conversion = ryn_convert::convert(&epub2).expect("the EPUB 2 converts");
         assert!(matches!(conversion.kind, ryn_convert::SourceKind::Epub2(_)));
         assert_eq!(

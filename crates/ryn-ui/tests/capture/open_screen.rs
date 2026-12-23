@@ -234,8 +234,7 @@ pub(crate) async fn open_book_screen(
                 .expect("Keyboard shortcuts opens");
             *overlay = Some(shortcuts.into());
         }
-        // Every letter of the Latin languages in each face of the UI
-        // (`docs/ui/components.md`, "The fonts of the scripts"; no board).
+        // Every letter of the Latin languages in each face of the UI (no board).
         "latin-letters" => {
             let letters = cx
                 .update(|cx| {
@@ -252,8 +251,7 @@ pub(crate) async fn open_book_screen(
                 .expect("the window of the letters opens");
             *overlay = Some(letters.into());
         }
-        // The forms of the Han characters in each language (`docs/ui/components.md`, "The
-        // fonts of the scripts"; no board).
+        // The forms of the Han characters in each language (no board).
         "han-forms" => {
             let forms = cx
                 .update(|cx| {
@@ -275,7 +273,7 @@ pub(crate) async fn open_book_screen(
             *overlay = Some(settings.into());
         }
         // `Library3dFailed.dc.html`: the VM can draw the scene, so the capture gives the
-        // renderer an error (`docs/library/3d.md`, "When the 3D library cannot open").
+        // renderer an error.
         "library-3d-failed" => {
             wait_for(cx, window, "the 3D library", |v, _| v.library3d.is_some()).await;
             let l3d = window
@@ -598,7 +596,7 @@ async fn open_menu_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>
                 .unwrap();
         }
         // The submenus that open on a rest of the pointer (`BookMenu`, `BookMenuRating`,
-        // `BookMenuShelf`, `docs/ui/components.md`, "ui::menu").
+        // `BookMenuShelf`).
         screen if screen.starts_with("book-menu-rest-") => {
             wait_for(cx, window, "the book", |v, _| v.state.book.detail.is_some()).await;
             window
@@ -1183,8 +1181,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                             }
                             "reader-contents" => r.toggle_contents(cx),
                             // The contents panel with Narrow margins, with one page always,
-                            // and with a turn of Curl or Slide (`docs/reading/reader.md`,
-                            // "The pages and the turn buttons"): no text lies under the
+                            // and with a turn of Curl or Slide: no text lies under the
                             // panel. These screens have no board: each is a manual look, at
                             // the width of its case (`contents_case_width`).
                             "reader-contents-narrow-margins"

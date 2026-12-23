@@ -1,5 +1,4 @@
-//! The Windows VM of a lease (`READWYN_WIN_VM`): it runs what the build container built
-//! (docs/platforms/vm-windows.md).
+//! The Windows VM of a lease (`READWYN_WIN_VM`): it runs what the build container built.
 //!
 //! - `fresh` makes the VM again from the image, with a sound device whose sound goes
 //!   nowhere.
@@ -95,7 +94,7 @@ pub fn settle_step(stable: Duration, silent: Option<Duration>) -> Settle {
 /// Waits until a new VM stops restarting itself. Windows ends its first start with a
 /// restart of its own a minute or two after the agent first answers (the event 1074 of
 /// `CloudExperienceHostBroker.exe`, "Reconfiguration"), and after it the agent can stay
-/// silent (docs/platforms/vm-windows.md, "A VM after `fresh`"). A job that starts before that restart
+/// silent. A job that starts before that restart
 /// never runs. So `fresh` ends only when the start time of Windows stayed the same for
 /// [`STABLE`], and it restarts a VM whose agent stays silent for [`SILENT_FRESH`].
 fn settle(incus: &Incus, vm: &str) -> Result<()> {
@@ -159,7 +158,7 @@ fn boot_time(incus: &Incus, vm: &str) -> Option<String> {
 pub const PACKAGE_DIR: &str = r"C:\work\package";
 
 /// The script of the test VM that trusts the test certificate of the packages, for the
-/// whole machine (docs/platforms/windows.md, "The package").
+/// whole machine.
 pub fn trust_script() -> String {
     format!(
         r#"Import-Certificate -FilePath {PACKAGE_DIR}\readwyn-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
@@ -244,8 +243,7 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
 
 /// The helper of the session in the VM: built in the container with the C runtime inside
 /// (`+crt-static`), so it runs in a VM without the Visual C++ runtime, as a check of the
-/// package needs (docs/platforms/vm-windows.md, "The Visual C++ runtime"). `push-test` and `capture`
-/// send it.
+/// package needs. `push-test` and `capture` send it.
 pub fn helper() -> String {
     crate::xwin::vm_path(&format!(
         "{}/{}/debug/ryn-win-session.exe",

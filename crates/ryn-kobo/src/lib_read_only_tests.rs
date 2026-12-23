@@ -1,5 +1,5 @@
 //! A read of the device database writes nothing to the Kobo: no checkpoint, no removal,
-//! and no new file (`docs/devices/kobo.md`, "Reading the database").
+//! and no new file.
 
 use super::*;
 use crate::test_state::{change_in_wal, kobo_files};

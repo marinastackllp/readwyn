@@ -1,6 +1,5 @@
 //! A setting of the server that `server.json` cannot keep changes nothing: the server and
-//! the file agree, and the app folder that is gone is not made again (`docs/storage.md`,
-//! "A folder that is gone").
+//! the file agree, and the app folder that is gone is not made again.
 
 use super::server_upload_space_and_cleanup_tests::server;
 use super::*;

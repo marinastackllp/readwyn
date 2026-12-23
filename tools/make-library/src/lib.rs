@@ -1,4 +1,4 @@
-//! Makes the test libraries of the performance measurements (`docs/engine/performance-targets.md`).
+//! Makes the test libraries of the performance measurements.
 //!
 //! The generator calls the public API of the business logic only: [`ryn_core::Core`] as a
 //! [`ryn_api::Backend`]. Each book is a copy of a real source book with its own title,
@@ -351,7 +351,7 @@ pub const READING_FROM: &str = "2023-10-01T00:00:00Z";
 pub const READING_TO: &str = "2026-10-20T00:00:00Z";
 
 /// Gives the library "<size> books" under `home` reading time in the reader, as a reader of
-/// reading stats has it (`docs/reading/stats.md`): one session on most days from
+/// reading stats has it: one session on most days from
 /// [`READING_FROM`] to [`READING_TO`], each of 10 to 50 pages a minute apart, in the
 /// evening. Book `n` of a day is deterministic. The sessions go through the calls of the
 /// reader (`open_reader`, `set_reading_position`, `close_reader`). Returns the number of
@@ -444,8 +444,8 @@ pub fn add_reading_time_between(
 /// Finishes books of the library `name` under `home` on given days, as a reader does: each
 /// book of `finishes` (a title and an RFC 3339 time) becomes "Currently reading" 12 days
 /// before its time, has half its progress 5 days before, and is "Read" at its time. The
-/// read of each book then has that time as its end (the home `stats` of the speech checks,
-/// `docs/ui/accessibility.md`, "The robots"). Returns the number of books.
+/// read of each book then has that time as its end (the home `stats` of the speech
+/// checks). Returns the number of books.
 pub fn finish_books(
     home: &Path,
     name: &str,
@@ -536,7 +536,7 @@ fn reading(
 }
 
 /// Adds one file as a book of its own. A file that looks like a book of the library waits
-/// for the review of "Add books" (`docs/library/health.md`); a generated book is always a
+/// for the review of "Add books"; a generated book is always a
 /// book of its own, so the review takes it as "Add as a new book".
 fn add_as_new_book(
     core: &ryn_core::Core,

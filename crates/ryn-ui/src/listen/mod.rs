@@ -1,7 +1,7 @@
 //! The GPUI parts of listening that are not in a screen of their own: the audiobook of
 //! the book screen. The player of the reader is in `crate::reader::listen`, and the Speak
 //! section of Settings is in `crate::settings::speak`. The state and the actions are in
-//! `ryn_view::listen` (`docs/reading/listening.md`).
+//! `ryn_view::listen`.
 
 use gpui::{Div, ElementId, Stateful, div, prelude::*, px};
 

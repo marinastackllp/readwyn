@@ -1,7 +1,9 @@
-//! TLS 1.3 of the protocol port (`docs/engine/server.md`, "Protocol version 3").
+//! TLS 1.3 of the protocol port.
 //!
 //! Every TCP connection of the protocol runs inside TLS 1.3. The only key exchange group
 //! is `X25519MLKEM768`: X25519 and ML-KEM-768 together, so an attacker must break both.
+//! `docs/information/server.md`, "Security of a connection and of pairing", gives the
+//! reason for this one group.
 //! The server authenticates TLS with the Ed25519 part of its key as a raw public key
 //! (RFC 7250); TLS has no certificates. The client accepts any Ed25519 key in TLS: the
 //! frames of the handshake then prove that the key is the key of the server
@@ -10,7 +12,7 @@
 //! Each config names its provider ([`provider`]). Readwyn never installs a provider for
 //! the process: the other users of `rustls` in the workspace (the HTTP clients) choose
 //! their own provider, and a process provider with the one group of this module would
-//! change their connections (`docs/engine/server.md`, "Known traps of the AWS-LC build").
+//! change their connections.
 
 use std::io::{self, Read, Write};
 use std::sync::Arc;

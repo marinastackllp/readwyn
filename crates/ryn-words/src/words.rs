@@ -1,10 +1,11 @@
 //! My Words: the terms that the user saved from a lookup.
 //!
-//! My Words belongs to the app, not to one library. It has its own log and cache of the
-//! design of `docs/storage.md`, in `<app support>/My Words`. A term points to its book with
-//! the library ID and the book ID. The key of a term ignores case (`ryn_api::word_key`):
-//! a term is saved once, and the save with the earlier date keeps its term, book, and
-//! date. The app stores no definitions; it looks each term up again when it shows.
+//! My Words belongs to the app, not to one library. It has its own log, in
+//! `<app support>/My Words`, and its own cache, of the same design as those of a library. A
+//! term points to its book with the library ID and the book ID. The key of a term ignores
+//! case (`ryn_api::word_key`): a term is saved once, and the save with the earlier date
+//! keeps its term, book, and date. The app stores no definitions; it looks each term up
+//! again when it shows.
 
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};
@@ -43,8 +44,7 @@ impl dyn WordsHost + '_ {
         self.refuse_if_released()?;
         if slot.is_none() {
             // The open makes the folder of My Words, but never the app folder above it: a
-            // missing app folder went away, and a new one would split the data
-            // (`docs/storage.md`, "A folder that is gone").
+            // missing app folder went away, and a new one would split the data.
             if !self.paths().app_support.is_dir() {
                 return Err(Fault::FolderGone.error());
             }
@@ -184,7 +184,7 @@ impl dyn WordsHost + '_ {
     /// A save that another Mac queued while the server could not be reached can name a
     /// book that is gone since. The term then goes to the book that a merge kept, or, if
     /// the book or its library was deleted, it stays without a book, as the terms of a
-    /// deleted book do (`docs/storage.md`, "My Words").
+    /// deleted book do.
     pub fn save_term(&self, term: &str, library: &LibraryId, book: BookId) -> ApiResult<()> {
         let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
         if term.is_empty() {

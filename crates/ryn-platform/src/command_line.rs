@@ -1,6 +1,6 @@
-//! The command-line program `readwyn-cli` on the `PATH` of a Mac (`docs/engine/cli.md`, "On the
-//! PATH of a Mac"): the state of the link [`ryn_api::command_line::LINK`], and "Install…",
-//! which makes it with the password of an administrator.
+//! The command-line program `readwyn-cli` on the `PATH` of a Mac: the state of the link
+//! [`ryn_api::command_line::LINK`], and "Install…", which makes it with the password of an
+//! administrator.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

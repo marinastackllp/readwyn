@@ -1,7 +1,6 @@
-//! The forms of Japanese that the code makes, the fault W15 of the second Windows review
-//! (`docs/ui/text.md`, "The check of the screens in each language"): the name of a
-//! direction in a sentence never breaks. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own.
+//! The forms of Japanese that the code makes, the fault W15 of the second Windows review:
+//! the name of a direction in a sentence never breaks. The language of a process is set
+//! once, before its first text, so these tests have a binary of their own.
 
 mod directions_in_sentences;
 

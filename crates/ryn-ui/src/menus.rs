@@ -1,8 +1,7 @@
-//! The menu bar (`docs/features.md`, "The menu bar"). Each command that has a shortcut
-//! is in a menu, with its shortcut. The menu bar is native, so VoiceOver and the keyboard
-//! (Control-F2) reach it. Linux has no menu bar of the app (`docs/platforms/linux.md`): there, the
-//! menus are not shown, the shortcuts work as on macOS, and the window "Keyboard
-//! shortcuts" lists the keys of the menus (`crate::shortcuts`).
+//! The menu bar. Each command that has a shortcut is in a menu, with its shortcut. The menu
+//! bar is native, so VoiceOver and the keyboard (Control-F2) reach it. Linux has no menu
+//! bar of the app: there, the menus are not shown, the shortcuts work as on macOS, and the
+//! window "Keyboard shortcuts" lists the keys of the menus (`crate::shortcuts`).
 
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 use ryn_api::LargerText;
@@ -360,8 +359,7 @@ pub fn show_libraries(names: Vec<String>, cx: &mut App) {
     cx.set_global(MenuLibraries(names));
 }
 
-/// The commands of View › Larger Text (`docs/ui/accessibility.md`, "Larger text"): a size, or
-/// one size larger or smaller.
+/// The commands of View › Larger Text: a size, or one size larger or smaller.
 fn install_larger_text(cx: &mut App) {
     fn set(cx: &mut App, size: impl FnOnce(LargerText) -> LargerText) {
         crate::a11y::change(cx, |c| c.larger_text = size(c.larger_text));

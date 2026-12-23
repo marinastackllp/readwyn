@@ -1,7 +1,7 @@
 //! An Android Tolino: a Tolino of the Android line, firmware 1.x to 16.x. The device keeps
 //! its library and its reading data in a database inside the device, where a computer
-//! cannot reach it (`docs/devices/kobo.md`, "The Android Tolinos"; the private note
-//! `tolino.md`). Through the storage, Readwyn can send a book into `Books/` (a book of a
+//! cannot reach it (the private note `tolino.md`).
+//! Through the storage, Readwyn can send a book into `Books/` (a book of a
 //! shelf into `Books/<shelf>/`), remove a book, and read the highlights and notes of
 //! `notes.txt` ([`notes`]).
 //!
@@ -49,7 +49,7 @@ const SEARCHED: [&str; 3] = [BOOKS, "Downloads", "Digital Editions"];
 const FIRST_SHELF_FIRMWARE: [u32; 3] = [1, 8, 2];
 
 /// The most bytes that the app reads of `notes.txt`. The file only grows; years of reading
-/// give some hundred kilobytes (`docs/security.md`).
+/// give some hundred kilobytes.
 const MAX_NOTES: u64 = 32 * 1024 * 1024;
 
 /// The most bytes that the app reads of `device.xml`. The file is a short Adobe device
@@ -109,10 +109,10 @@ impl AndroidTolino {
         })
     }
 
-    /// The ID of `.readwyn/device-id` (`docs/devices/kobo.md`, "Device identity"). The
-    /// device does not add a file of a folder whose name starts with a dot, it adds no file
-    /// without the extension of a book, and `.readwyn/` is no folder that the device
-    /// searches (`SEARCHED`), so the file is never a book of its library.
+    /// The ID of `.readwyn/device-id`. The device does not add a file of a folder whose
+    /// name starts with a dot, it adds no file without the extension of a book, and
+    /// `.readwyn/` is no folder that the device searches (`SEARCHED`), so the file is
+    /// never a book of its library.
     pub fn device_id(&self) -> Option<String> {
         crate::identity::read_device_id(&self.mount)
     }
@@ -163,7 +163,7 @@ impl AndroidTolino {
 
     /// The entries of `notes.txt`. A missing file gives none. A file over [`MAX_NOTES`] or a
     /// link counts as no file. A read that fails is the error: a sync never takes the
-    /// entries as gone (`docs/storage.md`, "Faults of the computer").
+    /// entries as gone.
     pub fn notes_checked(&self) -> Result<notes::Notes, DeviceError> {
         let path = self.mount.join(notes::NOTES);
         let bytes = crate::files::read_device_file_checked(&path, MAX_NOTES)

@@ -199,7 +199,7 @@ fn a_progress_keeps_the_device_of_its_sync() {
 }
 
 /// A rating goes into the log in quarter stars, 1 to 20, as a whole number: the unit of
-/// `ryn_api::rating`, of the cache, and of the protocol (`docs/storage.md`, "Ratings"). 15
+/// `ryn_api::rating`, of the cache, and of the protocol. 15
 /// is 3¾ stars. A number with a fraction does not read.
 #[test]
 fn a_rating_is_written_in_quarter_stars_as_a_whole_number() {
@@ -238,7 +238,7 @@ fn a_rating_is_written_in_quarter_stars_as_a_whole_number() {
 }
 
 /// The value of an enum in a record is in kebab-case, as each other value of the log: the
-/// direction of a sync and the origin of a cover (`docs/storage.md`, "Log").
+/// direction of a sync and the origin of a cover.
 #[test]
 fn the_values_of_the_enums_of_a_record_are_in_kebab_case() {
     for (direction, text) in [

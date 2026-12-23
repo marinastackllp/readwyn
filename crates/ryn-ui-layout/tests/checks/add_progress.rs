@@ -203,8 +203,8 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
         1,
         "the loop ended with the last run"
     );
-    // `debug_bounds` keeps the bounds of the meter of an earlier frame (`docs/ui/gpui.md`,
-    // "Stale debug bounds"): the tree of the screen reader and the state prove it gone.
+    // `debug_bounds` keeps the bounds of the meter of an earlier frame: the tree
+    // of the screen reader and the state prove it gone.
     assert!(
         find_node(vcx, Role::ProgressIndicator, LINE).is_none(),
         "no meter: {:?}",

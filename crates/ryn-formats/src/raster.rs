@@ -1,6 +1,6 @@
-//! Raster images: JPEG, PNG, GIF, WebP, BMP, and TIFF (`docs/security.md`, "Raster
-//! images"). The header of an image gives its format and its size, and the decodes here
-//! are the decodes of the core and of the converter.
+//! Raster images: JPEG, PNG, GIF, WebP, BMP, and TIFF. The header of an image
+//! gives its format and its size, and the decodes here are the decodes of the core and of
+//! the converter.
 //!
 //! - The size and the decoded bytes come from the header alone ([`header`],
 //!   [`decoded_bytes`]). The `image` crate reads more than the header of a PNG: it inflates
@@ -106,8 +106,7 @@ pub fn header(bytes: &[u8]) -> Option<Header> {
 /// The size of the raster image in the file at `path`, from the start of the file only.
 /// The open does not wait for the writer of a pipe, and only a regular file reads.
 /// `Ok(None)` if the file is no regular file or gives no size. A file that does not open or
-/// read gives the error of the system: a disk error is no fact of the image
-/// (`docs/storage.md`, "Faults of the computer").
+/// read gives the error of the system: a disk error is no fact of the image.
 pub fn file_size(path: &Path) -> std::io::Result<Option<(u32, u32)>> {
     let mut file = crate::open_no_wait(path)?;
     if !file.metadata()?.is_file() {
@@ -194,8 +193,8 @@ pub const MAX_KEPT_PNG_BYTES: u64 = 64 * 1024;
 /// picture in full with GPUI's loader, the `image` crate, without the limits of the core:
 /// it inflates the colour profile of a PNG and keeps each text chunk, and it decodes and
 /// keeps each frame of an animation. A cover of 0.5 MB with a colour profile of 500 MB took
-/// 500 MB, and a cover of 1,000,000 text chunks 150 MB (`docs/security.md`). An image
-/// shows as it is only if:
+/// 500 MB, and a cover of 1,000,000 text chunks 150 MB. An image shows as it is
+/// only if:
 ///
 /// - it is a PNG without a colour profile (`iCCP`), and with at most
 ///   [`MAX_KEPT_PNG_CHUNKS`] text and Exif chunks of at most [`MAX_KEPT_PNG_BYTES`] in all;

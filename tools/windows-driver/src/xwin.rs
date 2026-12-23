@@ -1,7 +1,6 @@
-//! The builds for Windows in a Linux work container (docs/platforms/vm-windows.md, "Builds on
-//! Linux"). `cargo-xwin` gives cargo the C runtime and the SDK of Microsoft, `clang-cl`
-//! compiles the C code, and `lld-link` links. The Windows VM only runs what the container
-//! built.
+//! The builds for Windows in a Linux work container. `cargo-xwin` gives cargo the C runtime
+//! and the SDK of Microsoft, `clang-cl` compiles the C code, and `lld-link` links. The
+//! Windows VM only runs what the container built.
 //!
 //! A path of the container is the same path on `C:` in the Windows VM ([`vm_path`]): the
 //! paths that a test binary takes at compile time (`CARGO_MANIFEST_DIR`, `CARGO_BIN_EXE_*`)
@@ -27,7 +26,7 @@ pub const STATIC_TARGET_DIR: &str = "/var/target-windows-static";
 pub const CACHE: &str = "/var/cache/readwyn-windows";
 
 /// The packages that the Windows builds leave out of the workspace, because no part of them
-/// runs on Windows. `docs/platforms/windows.md`, "Builds", names the same list.
+/// runs on Windows.
 /// - `ryn-site`: the tools of the website (`tools/site-tools`) run only on the Mac and on
 ///   Linux, and their dependency `woofwoof` gives the C++ compiler the GCC flag `-include
 ///   cstdint`, which `clang-cl` takes for a second source file ("cannot specify '-Fo…' when

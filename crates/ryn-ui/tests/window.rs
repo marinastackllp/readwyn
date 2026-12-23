@@ -711,7 +711,7 @@ fn main() {
 
             println!("test {TEST_NAME} ... ok");
             // The result line in the form of libtest: `ryn-test-log target` passes a log
-            // only if it has one (docs/build-and-test.md, "Checks that ran nothing").
+            // only if it has one.
             println!(
                 "\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
                  finished in {:.2}s",

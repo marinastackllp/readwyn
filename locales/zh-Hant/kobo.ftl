@@ -30,8 +30,7 @@ kobo-damaged-write = 裝置資料庫已損毀；{ -brand-name } 不會寫入此�
 # The restore of a Kobo backup (`readwyn-cli device restore`) whose database is damaged or
 # is not the database of a Kobo.
 kobo-damaged-backup = 此備份的資料庫已損毀；{ -brand-name } 不會將它還原到 Kobo
-# The check of the layout of the device database before a write (docs/devices/kobo.md, "Supported
-# database versions"). The error of the write and the list "Not available on this Kobo" of
+# The check of the layout of the device database before a write. The error of the write and the list "Not available on this Kobo" of
 # the Sync screen show them. $version is the number of DbVersion; $table a table name.
 kobo-layout-no-version = 這台 Kobo 的資料庫沒有資料庫版本，因此 { -brand-name } 不會寫入任何內容。
 kobo-layout-too-old = 這台 Kobo 的韌體早於 3.19（資料庫版本 { $version }），因此 { -brand-name } 不會寫入它的資料庫。請更新 Kobo。

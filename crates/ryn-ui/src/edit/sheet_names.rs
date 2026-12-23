@@ -36,9 +36,8 @@ fn chip_key(kind: Names, name: &str) -> u64 {
 /// The button of a name that the user just removed, as a node without a box. The focus goes
 /// to the field of the list, and Orca compares the new focus with the old one to say only
 /// what is new. A focus that leaves a node that is gone makes Orca read the window and the
-/// dialog again ("Readwyn", "Edit details dialog …"; `docs/ui/accessibility.md`, "The
-/// robots"). The node stays in the tree for [`LEAVING`], with the key and the name of the
-/// button.
+/// dialog again ("Readwyn", "Edit details dialog …"). The node stays in the tree for
+/// [`LEAVING`], with the key and the name of the button.
 pub(super) struct Leaving {
     /// Counts the removals: the end of the time of one removal does not take the node
     /// of a later one.
@@ -70,10 +69,9 @@ impl Names {
 impl LibraryWindow {
     /// Tab or Shift-Tab leaves the field of a list with a typed name: the name goes into
     /// the list, as Return does, and a screen reader hears it. Otherwise the name stays in
-    /// the field in silence, and the reader cannot tell whether a save keeps it
-    /// (`docs/ui/accessibility.md`, "The robots"). The name goes in as typed, also in the
-    /// authors, whose menu offers the authors of the library: only a choice in the menu
-    /// takes one of them.
+    /// the field in silence, and the reader cannot tell whether a save keeps it.
+    /// The name goes in as typed, also in the authors, whose menu offers the authors of the
+    /// library: only a choice in the menu takes one of them.
     pub(super) fn add_typed_name(&mut self, kind: Names, cx: &mut Context<Self>) {
         let Some(edit) = self.edit_to_change() else {
             return;
@@ -241,10 +239,9 @@ impl LibraryWindow {
         for (index, name) in list.iter().enumerate() {
             // The button of a chip says what it does to which name: "Remove Unknown". With
             // the name of the chip before it ("Unknown") alone, the reader does not know
-            // that it removes (`docs/ui/accessibility.md`, "The robots"). Its description
-            // names the list and the place in it, "Author 1 of 2": the label of the list is
-            // not spoken on the way into it. Its node keeps its id by the name, also while
-            // the names before it go.
+            // that it removes. Its description names the list and the place in it, "Author
+            // 1 of 2": the label of the list is not spoken on the way into it. Its node
+            // keeps its id by the name, also while the names before it go.
             let tip = text!("edit-remove-name", name = name.as_str());
             let place = ryn_view::edit::name_place_spoken(&field, index + 1, list.len());
             let remove = sheet::name_remove(

@@ -238,7 +238,7 @@ fn a_record_without_its_checks_or_with_a_failure_is_wrong() {
 
 #[test]
 fn a_document_is_markdown_of_docs_or_the_root_that_no_code_names() {
-    assert!(is_markdown_document("docs/process.md"));
+    assert!(is_markdown_document("docs/information/process.md"));
     assert!(is_markdown_document("north-star.md"));
     assert!(!is_markdown_document("site/content/help/command-line.md"));
     assert!(!is_markdown_document("docs/ui/board.png"));
@@ -246,27 +246,27 @@ fn a_document_is_markdown_of_docs_or_the_root_that_no_code_names() {
     let changed = |paths: &[&str]| paths.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
     let nothing_named = |_: &str| false;
     assert!(only_documents(
-        &changed(&["docs/process.md", "AGENTS.md"]),
+        &changed(&["docs/information/process.md", "AGENTS.md"]),
         nothing_named
     ));
     assert!(!only_documents(
-        &changed(&["docs/process.md", "crates/ryn-core/src/lib.rs"]),
+        &changed(&["docs/information/process.md", "crates/ryn-core/src/lib.rs"]),
         nothing_named
     ));
     assert!(!only_documents(&changed(&[]), nothing_named));
     assert!(!only_documents(
-        &changed(&["docs/engine/cli.md"]),
-        |p: &str| p == "docs/engine/cli.md"
+        &changed(&["docs/information/server.md"]),
+        |p: &str| p == "docs/information/server.md"
     ));
 }
 
 #[test]
 fn a_source_names_a_document_in_a_string_or_after_a_folder() {
-    let [quoted, after_folder] = documents::spellings("docs/engine/cli.md");
-    assert!("root.join(\"docs/engine/cli.md\")".contains(&quoted));
-    assert!("\"/../../docs/engine/cli.md\"".contains(&after_folder));
+    let [quoted, after_folder] = documents::spellings("docs/information/server.md");
+    assert!("root.join(\"docs/information/server.md\")".contains(&quoted));
+    assert!("\"/../../docs/information/server.md\"".contains(&after_folder));
     // A mention in a sentence of a comment is no read.
-    let comment = "// (docs/engine/cli.md, \"Commands\")";
+    let comment = "// (docs/information/server.md, \"Commands\")";
     assert!(!comment.contains(&quoted) && !comment.contains(&after_folder));
 }
 
@@ -347,9 +347,8 @@ fn the_macos_check_runs_clippy_of_the_workspace_with_denied_warnings_in_the_fold
         "{script}"
     );
     assert!(script.contains("cargo +1.97.0 "), "{script}");
-    // One folder for the builds through `orchard ssh` (`docs/platforms/vm-macos.md`, "The
-    // disk of the VM"): the tree is new at each check, and each file is newer than the
-    // target folder, so cargo checks it again.
+    // One folder for the builds through `orchard ssh`: the tree is new at each check, and
+    // each file is newer than the target folder, so cargo checks it again.
     assert!(
         script.contains("CARGO_TARGET_DIR=$HOME/readwyn-check/target"),
         "{script}"

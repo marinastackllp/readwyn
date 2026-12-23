@@ -45,7 +45,7 @@ impl HighlightSections {
 /// What a screen reader says of the row of the highlight in `place` (from 1) of a list of
 /// `count`: [`crate::notebook::highlight_row_description`], and on the row of a list of
 /// one, that Return goes to its actions. Otherwise a list of one says no key, and the Menu
-/// key moves the focus to Copy without a word (`docs/ui/accessibility.md`, "The robots").
+/// key moves the focus to Copy without a word.
 pub fn row_description(annotation: &Annotation, place: usize, count: usize) -> String {
     if place == 1 && count == 1 {
         return ryn_text::text!(
@@ -59,7 +59,7 @@ pub fn row_description(annotation: &Annotation, place: usize, count: usize) -> S
 /// What a screen reader says of the row of the highlight in `place` on the Highlights tab
 /// of a book page: [`row_description`], and on the first row, that Open in Notebook,
 /// Export, and Copy all are before the list. Return on the tab puts the focus on the first
-/// row, and nothing else names these buttons (`docs/ui/accessibility.md`, "The robots").
+/// row, and nothing else names these buttons.
 pub fn book_row_description(annotation: &Annotation, place: usize, count: usize) -> String {
     let said = row_description(annotation, place, count);
     if place == 1 {

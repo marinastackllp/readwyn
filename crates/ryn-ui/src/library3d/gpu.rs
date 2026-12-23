@@ -1,5 +1,4 @@
-//! The renderer of the 3D library inside the window (`docs/engine/render3d.md`, "The flow of a
-//! frame in the app").
+//! The renderer of the 3D library inside the window.
 //!
 //! On macOS, the view and the Metal frame encoder of the window share a [`Gpu`]. In its
 //! paint, the view takes the next pixel buffer of the ring, stores it with the camera and
@@ -11,8 +10,7 @@
 //! On Linux, GPUI has no surface of its own and no frame encoder. In its paint, the view
 //! renders the frame into the next target of its own ring ([`Gpu::encode_linux`]) and
 //! starts the read of the target; it paints the last frame that the GPU completed as an
-//! image ([`Gpu::collect`]). The picture is one to three frames late (`docs/platforms/linux.md`,
-//! "The 3D library").
+//! image ([`Gpu::collect`]). The picture is one to three frames late.
 
 #[cfg(target_os = "macos")]
 use std::cell::RefCell;
@@ -47,8 +45,7 @@ type CommandBufferRef = metal::CommandBufferRef;
 #[cfg(not(target_os = "macos"))]
 type DeviceRef = ryn_render3d::Device;
 
-/// The command buffers of a frame for its whole GPU time (docs/engine/render3d.md, "The command
-/// buffers of a frame").
+/// The command buffers of a frame for its whole GPU time.
 #[cfg(target_os = "macos")]
 type Span = Option<ryn_render3d::FrameSpan>;
 #[cfg(not(target_os = "macos"))]
@@ -189,7 +186,7 @@ impl FrameTimes {
                 command_buffer.add_completed_handler(&handler);
             }
             // On Linux the time runs from the submission to the completion: it also counts
-            // the waits of the queue (docs/engine/render3d.md, "Linux").
+            // the waits of the queue.
             #[cfg(not(target_os = "macos"))]
             command_buffer.add_completed_handler(move |ms| {
                 sink.lock().push((index, ms));
@@ -389,7 +386,7 @@ impl Gpu {
                     eprintln!("3D library: the spine titles: {e}");
                 }
                 renderer.set_spine_images(self.spines.clone());
-                // The bake starts with the first frame (docs/engine/render3d.md, "Baked light").
+                // The bake starts with the first frame.
                 renderer.set_light_bake(ryn_scene3d::light_bake(self.current_dir.clone()));
                 eprintln!(
                     "3D library: renderer of {} books in {:.0} ms ({} ms after the request)",

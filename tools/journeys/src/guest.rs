@@ -26,7 +26,7 @@ use crate::{books, files};
 /// (`crates/ryn-cli/src/lib.rs`, `status_of`).
 const FORBIDDEN: i32 = 5;
 
-/// The deadline of a whole journey or fault run (`docs/journeys.md`, "Limits").
+/// The deadline of a whole journey or fault run.
 pub const JOURNEY_LIMIT: Duration = Duration::from_secs(600);
 
 /// The deadline of `host stop` at the end of a run and in [`Desktop::clear`].
@@ -36,7 +36,7 @@ pub const HOST_STOP_LIMIT: Duration = Duration::from_secs(30);
 /// write.
 const WRITE_POLL: Duration = Duration::from_millis(1);
 
-/// The deadlines of a run: [`Limits::default`] has those of `docs/journeys.md`, "Limits".
+/// The deadlines of a run: [`Limits::default`] has those of each run in a VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub step: Duration,
@@ -64,7 +64,7 @@ pub struct Homes {
     pub save: Option<PathBuf>,
 }
 
-/// The result of a run (`docs/journeys.md`, "The three results").
+/// The result of a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
     /// Each step and each check held.
@@ -818,7 +818,7 @@ impl Runner<'_> {
         ))
     }
 
-    /// The recovery of a fault run (`docs/journeys.md`, "Faults"), the same for each fault:
+    /// The recovery of a fault run, the same for each fault:
     ///
     /// 1. The fault ends (`heal`; for example D gives the disk room again).
     /// 2. If the app still runs, the runner quits it and waits for its end.

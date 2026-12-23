@@ -1,6 +1,6 @@
 //! A record that another device wrote holds names that never passed the clean text rule
-//! of "Add books". The cache keeps each name in its shown form (`docs/security.md`,
-//! "Clean text"), and it keeps a mark "Not duplicates" in rows that grow with its books.
+//! of "Add books". The cache keeps each name in its shown form, and it
+//! keeps a mark "Not duplicates" in rows that grow with its books.
 
 use tempfile::TempDir;
 
@@ -387,7 +387,8 @@ fn a_blob_that_is_a_link_to_a_device_is_no_file_and_no_cover() {
 }
 
 /// The origins of a cover and of a spine in the columns `cover_origin` and `spine_origin`
-/// are in kebab-case, as in the log (`docs/storage.md`, "Names in the files").
+/// are in kebab-case, as in the log (`docs/information/storage.md`,
+/// "Change the log or its records").
 #[test]
 fn the_origins_of_a_cover_and_a_spine_are_in_kebab_case() {
     use ryn_api::{CoverOrigin, SpineOrigin};

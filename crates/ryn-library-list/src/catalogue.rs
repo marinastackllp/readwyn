@@ -1,6 +1,5 @@
-//! The pages of the OPDS catalogue of the server (`docs/engine/server.md`, "Reader apps"). A
-//! reader app reads a feed one page at a time, so a page reads only the books that it
-//! shows, also in a library of 60,000 books.
+//! The pages of the OPDS catalogue of the server. A reader app reads a feed one page at a
+//! time, so a page reads only the books that it shows, also in a library of 60,000 books.
 
 use ryn_api::{ApiResult, BookDetail, BookQuery, LibraryId};
 

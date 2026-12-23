@@ -1,6 +1,5 @@
 //! A listener that did not start tries again, and sharing pauses on a network that the
-//! user did not share on (`docs/engine/server.md`, "A listener that did not start", and
-//! "Sharing pauses on another network").
+//! user did not share on.
 //!
 //! The container of the test has only the loopback interface. The address `127.0.0.2`
 //! stands for the address of a network of the Mac, as in

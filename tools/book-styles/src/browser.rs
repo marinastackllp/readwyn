@@ -1,7 +1,7 @@
 //! The page of the browser: each chapter of a book in headless Chrome, with the CSS of the
 //! book, in a column of the width of the view Scroll. A style sheet of the tool sets the
 //! font, the text size, the line spacing, and the colours of the reader, so that only the
-//! styles of the publisher differ (`docs/reading/book-styles.md`).
+//! styles of the publisher differ.
 //!
 //! The tool drives one Chrome for all chapters over the DevTools protocol on a pipe
 //! (`--remote-debugging-pipe`): Chrome reads the commands on its file descriptor 3 and
@@ -175,8 +175,7 @@ const FACES: [(&str, u32, &str); 6] = [
     ("Literata-BoldItalic", 700, "italic"),
 ];
 
-/// The style sheet of the tool: the typography of the reader, which a book does not set
-/// (`docs/reading/reader.md`, "The styles of a book").
+/// The style sheet of the tool: the typography of the reader, which a book does not set.
 pub fn user_css(fonts: &Path) -> String {
     let mut css = String::new();
     for (name, weight, style) in FACES {

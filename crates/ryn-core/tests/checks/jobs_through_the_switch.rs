@@ -1,7 +1,6 @@
 //! A job that runs in the app when the user turns on "Readwyn server" goes on in the
-//! background server (`docs/engine/server.md`, "Which process holds the libraries"). The app
-//! stops the job and hands it over (`Core::close_all`). The core of the background server
-//! starts it again where it stopped when it takes the libraries
+//! background server. The app stops the job and hands it over (`Core::close_all`). The core
+//! of the background server starts it again where it stopped when it takes the libraries
 //! (`Core::continue_handed_jobs`, which `Server::with_lock` calls). The list shows one job
 //! that goes on, and the job ends with the result of a job that ran without the switch.
 

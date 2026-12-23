@@ -1,5 +1,5 @@
 //! A library folder that another device wrote can hold a link, a named pipe, or a device
-//! under the name of a blob (`docs/security.md`, "Local storage").
+//! under the name of a blob.
 
 use super::*;
 

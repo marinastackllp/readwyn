@@ -1,5 +1,5 @@
 //! The error of a file of this computer in a step of an e-reader ([`mac_error`]): the fault of
-//! the computer, never a fault of the e-reader (`docs/storage.md`, "Faults of the computer").
+//! the computer, never a fault of the e-reader.
 
 use super::*;
 use ryn_api::fault::Fault;

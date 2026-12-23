@@ -40,9 +40,8 @@ fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
         .unwrap();
     let lib = job.library.clone();
 
-    // While the import runs, the reader adds a book of their own to that library
-    // (features.md row 1: "the user can read, sync, and close the window while it runs";
-    // row 4: "Add books").
+    // While the import runs, the reader adds a book of their own to that library: the user
+    // can read, sync, and close the window while an import runs.
     let file = env.file(
         "middlemarch.epub",
         &books::epub(&BookSpec::new("Middlemarch", "George Eliot")),

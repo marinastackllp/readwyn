@@ -4,7 +4,8 @@
 # The host cross-compiles for Linux (cargo zigbuild); the guest runs. The guest is arm64.
 # It runs x86_64 binaries through Rosetta (`tart run --rosetta=rosetta`, and `binfmt_misc`
 # in the guest), so one VM checks both architectures. The guest has the C library of
-# x86_64 from the `amd64` architecture of apt. See docs/platforms/vm-linux.md.
+# x86_64 from the `amd64` architecture of apt.
+# docs/information/linux.md, "The Linux VMs of tart", gives the known traps.
 #
 # READWYN_LINUX_VM names the VM (default `readwyn-linux`). Each VM has the state folder
 # $TMPDIR/readwyn-linux-$VM, for its log, its VNC endpoint, and its work files. The VMs:
@@ -29,7 +30,7 @@ MEMORY="${READWYN_LINUX_MEMORY:-8192}"
 # The oldest C library that the Linux builds link against: Ubuntu 22.04 LTS has 2.35.
 GLIBC=2.35
 # The crates whose tests run on Linux in `test` without other arguments: every crate
-# except the UI, the app, and the 3D crates (docs/platforms/linux.md).
+# except the UI, the app, and the 3D crates.
 EXCLUDED=(ryn-ui ryn-ui-layout ryn-app ryn-render3d ryn-render3d-demo ryn-scene3d ryn-library3d)
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 mkdir -p "$STATE"
@@ -75,7 +76,7 @@ zigbuild() {
 }
 
 # Pipes a host file into the guest and checks the copy by checksum. A `--dir` share can
-# report a stale length after a rebuild (docs/platforms/vm-macos.md, "Deploy pattern").
+# report a stale length after a rebuild.
 push() {
     local source="$1" target="$2"
     <"$source" tart exec -i "$VM" bash -c "cat > '$target.new' && mv -f '$target.new' '$target'"
@@ -172,15 +173,14 @@ provision() {
 #!/bin/bash
 exec dbus-run-session -- bash -c 'eval "$(printf readwyn | gnome-keyring-daemon --unlock --daemonize --components=secrets)" >/dev/null; sleep 1; exec "$@"' ryn-session "$@"
 SCRIPT
-    # Speech (docs/platforms/linux.md, "The platform services"): speech-dispatcher with espeak-ng,
-    # and the ALSA dummy sound card, so that a speech sounds in real time without a sound
-    # card. The `tart exec` sessions are not in the group `audio`: a udev rule opens the
-    # devices of the dummy card to every user. speech-dispatcher plays through ALSA,
-    # because PulseAudio does not run in a guest without a desktop. The dummy card plays
-    # nothing and takes the time of the sound: without a sound card, the module begins a
-    # message and never ends it. A `tart exec` session has no XDG_RUNTIME_DIR, so the
-    # service puts its socket in ~/.cache/speech-dispatcher/, and a service that a
-    # `tart exec` started ends with that exec.
+    # Speech: speech-dispatcher with espeak-ng, and the ALSA dummy sound card, so that a speech
+    # sounds in real time without a sound card. The `tart exec` sessions are not in the group
+    # `audio`: a udev rule opens the devices of the dummy card to every user. speech-dispatcher
+    # plays through ALSA, because PulseAudio does not run in a guest without a desktop. The
+    # dummy card plays nothing and takes the time of the sound: without a sound card, the module
+    # begins a message and never ends it. A `tart exec` session has no XDG_RUNTIME_DIR, so the
+    # service puts its socket in ~/.cache/speech-dispatcher/, and a service that a `tart exec`
+    # started ends with that exec.
     tart exec -i "$VM" sudo bash -s <<'SCRIPT'
 set -e
 export DEBIAN_FRONTEND=noninteractive
@@ -195,10 +195,9 @@ udevadm trigger --subsystem-match=sound
 SCRIPT
 }
 
-# The folder of the private files of Readwyn on this Mac (docs/build-and-test.md, "The
-# private files"): the test books of corpus/ and the other files of the tests that are not
-# in the checkout. The fetch brings the files of the commit that this checkout needs, if
-# this Mac does not hold them.
+# The folder of the private files of Readwyn on this Mac: the test books of corpus/ and the
+# other files of the tests that are not in the checkout. The fetch brings the files of the
+# commit that this checkout needs, if this Mac does not hold them.
 private_files() {
     "$REPO/tools/private-files" fetch ||
         { echo "tools/readwyn-linux: the private files of the tests are missing, and the fetch failed" >&2; exit 1; }
@@ -260,8 +259,7 @@ run_tests() {
     # Each binary runs with RYN_REQUIRE_ALL=1, so a test that skips fails, and its log
     # ends with the line EXIT:<status>. `ryn-test-log run` gives the status of the run:
     # every binary exited with 0, reported an ok result of libtest, and printed no skip
-    # line, and the run passed at least 1 test (docs/build-and-test.md, "Checks that ran
-    # nothing").
+    # line, and the run passed at least 1 test.
     # The guest has no cargo: the tests that run cargo (the dependencies, the documentation)
     # stay out, as in the Windows runs (`wintest::NEEDS_CARGO` of tools/windows-driver).
     local NEEDS_CARGO='--skip the_business_logic_has_no_macos_dependency_on_linux --skip the_ui_crate_has_no_storage_sync_device_or_importer_dependency --skip the_documentation_of_the_crate_has_no_warning'
@@ -304,8 +302,8 @@ HOLD_SOCKET="$STATE/vnc.sock"
 held() { [[ -S "$HOLD_SOCKET" && -f "$STATE/vnc-hold.pid" ]] && kill -0 "$(cat "$STATE/vnc-hold.pid")" 2>/dev/null; }
 
 # Runs ryn-vnc actions over the held connection, if `hold` keeps one, or over a new
-# connection. A new VNC connection can stop the VM (docs/platforms/vm-macos.md, "VNC crashes"), so one
-# call should hold several actions, and each new connection waits a little after it ends.
+# connection. A new VNC connection can stop the VM, so one call should hold several actions, and
+# each new connection waits a little after it ends.
 vnc() {
     vnc_client
     local server pw endpoint answer status=0
@@ -330,12 +328,12 @@ in_session() {
 
 case "${1:-}" in
 box)
-    # box COMMAND...: the desktop VM of the build server under Incus (docs/platforms/vm-linux.md,
-    # "The VM on the build server"). The driver ryn-linux-box (tools/linux-driver) and the
-    # VNC client ryn-vnc build for this Mac; the driver builds the app on the server.
-    # The build container and the desktop VM are pools: if the lease tool `dc-lease` is on the
-    # PATH, the driver runs under the lease of the pools that the command uses
-    # (`ryn-linux-box pools`; docs/platforms/vm-linux.md, "The build server: the connection and the leases").
+    # box COMMAND...: the desktop VM of the build server under Incus
+    # (docs/information/vm-rules.md, "The desktop VM of the build server"). The driver
+    # ryn-linux-box (tools/linux-driver) and the VNC client ryn-vnc build for this Mac; the
+    # driver builds the app on the server. The build container and the desktop VM are pools: if
+    # the lease tool `dc-lease` is on the PATH, the driver runs under the lease of the pools
+    # that the command uses (`ryn-linux-box pools`; docs/information/vm-rules.md, "Leases").
     shift
     (cd "$REPO" && cargo build -q --release -p ryn-linux-box -p ryn-vnc)
     driver="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-linux-box"
@@ -349,11 +347,11 @@ box)
     ;;
 speech)
     # speech COMMAND...: the speech checks, fixed keys in the app under Orca in the VM of
-    # the seats of the build server, only when the owner asks (docs/platforms/vm-linux.md, "The speech
-    # checks"). The VM is the one slot of the pool `readwyn-speech`. A build compiles in a
-    # work container of the pool `readwyn-linux` first. If `dc-lease` is on the PATH, the
-    # driver runs under the lease of the pools that the command uses
-    # (`ryn-linux-box speech pools`).
+    # the seats of the build server, only when the owner asks
+    # (docs/information/screen-reader-checks.md, "Speech checks with Orca"). The VM is the one
+    # slot of the pool `readwyn-speech`. A build compiles in a work container of the pool
+    # `readwyn-linux` first. If `dc-lease` is on the PATH, the driver runs under the lease of
+    # the pools that the command uses (`ryn-linux-box speech pools`).
     shift
     (cd "$REPO" && cargo build -q --release -p ryn-linux-box)
     driver="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-linux-box"
@@ -546,13 +544,12 @@ capture)
     done
     ;;
 3d-libraries)
-    # 3d-libraries: the test libraries of the 3D library in the guest (docs/library/3d.md,
-    # "Recorded runs"), as `tools/readwyn-vm 3d-libraries`: for each size of SIZES (default
-    # 22 200 1200 5000 10000 60000), the home folder L3D_HOME-<size> (default
-    # /home/admin/l3d-<size>) with
-    # the library "<size> books", from the small books of corpus/ with
-    # `ryn-make-library --genres`. The home of 22 books also has the library "0 books". A
-    # home that exists stays. ARCH (default aarch64) is the build of the generator.
+    # 3d-libraries: the test libraries of the 3D library in the guest, as `tools/readwyn-vm
+    # 3d-libraries`: for each size of SIZES (default 22 200 1200 5000 10000 60000), the home
+    # folder L3D_HOME-<size> (default /home/admin/l3d-<size>) with the library "<size> books",
+    # from the small books of corpus/ with `ryn-make-library --genres`. The home of 22 books
+    # also has the library "0 books". A home that exists stays. ARCH (default aarch64) is the
+    # build of the generator.
     sizes="${SIZES:-22 200 1200 5000 10000 60000}"
     arch="${ARCH:-aarch64}"
     l3d="${L3D_HOME:-/home/admin/l3d}"
@@ -579,27 +576,26 @@ capture)
     guest "du -sh $l3d-*; df -h / | tail -1"
     ;;
 3d-runs)
-    # 3d-runs [OUT]: plays the recorded runs of the 3D library (docs/library/3d.md,
-    # "Recorded runs") in the release app of ARCH (default aarch64; x86_64 runs through
-    # Rosetta) in an X server without a screen (Xvfb) of the guest, with a window manager
-    # (openbox: without one, GPUI drew no frame after the first), and with the Vulkan driver
-    # of the CPU (lavapipe). RUNS lists RUN:SIZE pairs (default: the runs of
-    # `tools/readwyn-vm 3d-runs`), the
-    # files of crates/ryn-library3d/tests/runs/ and the libraries of `3d-libraries`.
-    # Writes OUT/<run>-<size>-<arch>.txt (every frame and the summary) and .log (the log of
-    # the app). A run that plays to its end writes its summary. The frame times of the
-    # guest are no measure (lavapipe draws on the CPU): PASS or FAIL of a summary says
-    # nothing about Linux. NO_BUILD=1 keeps the app of the last build. RUN_TIMEOUT (default
-    # 3600 s) ends a run that does not end.
-    # The app carries no materials (docs/library/3d.md, "Assets"): the runs read the source
-    # images of the checkout, which the guest shares, through READWYN_LIBRARY3D_ASSETS.
+    # 3d-runs [OUT]: plays the recorded runs of the 3D library in the release app of ARCH
+    # (default aarch64; x86_64 runs through Rosetta) in an X server without a screen (Xvfb) of
+    # the guest, with a window manager (openbox: without one, GPUI drew no frame after the
+    # first), and with the Vulkan driver of the CPU (lavapipe). RUNS lists RUN:SIZE pairs
+    # (default: the runs of `tools/readwyn-vm 3d-runs`), the files of
+    # crates/ryn-library3d/tests/runs/ and the libraries of `3d-libraries`. Writes
+    # OUT/<run>-<size>-<arch>.txt (every frame and the summary) and .log (the log of the app). A
+    # run that plays to its end writes its summary. The frame times of the guest are no measure
+    # (lavapipe draws on the CPU): PASS or FAIL of a summary says nothing about Linux.
+    # NO_BUILD=1 keeps the app of the last build. RUN_TIMEOUT (default 3600 s) ends a run that
+    # does not end.
+    # The app carries no materials: the runs read the source images of the checkout, which the
+    # guest shares, through READWYN_LIBRARY3D_ASSETS.
     out="${2:-$STATE/3d-runs}"
     mkdir -p "$out"
     arch="${ARCH:-aarch64}"
     runs="${RUNS:-nook:200 home:1200 gallery:5000 hall:10000 hall:60000 hall-upper:60000}"
     l3d="${L3D_HOME:-/home/admin/l3d}"
     # The release build with the developer knobs: the run reads READWYN_3D_RUN and the other
-    # knobs (docs/build-and-test.md, "The developer knobs").
+    # knobs.
     [[ -n "${NO_BUILD:-}" ]] || zigbuild "$arch" --release -p ryn-app --bin readwyn --features knobs >&2
     running || start_vm
     guest "mkdir -p /tmp/r3d-runs"

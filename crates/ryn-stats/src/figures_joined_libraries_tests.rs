@@ -1,5 +1,4 @@
-//! The facts of several libraries together keep each reading session on its own book
-//! (`docs/reading/stats.md`).
+//! The facts of several libraries together keep each reading session on its own book.
 
 use super::tests::{book, finish, session};
 use super::*;

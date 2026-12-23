@@ -1,7 +1,6 @@
 //! The words of `notes.txt` in each language and firmware of an Android Tolino: the words
 //! of the kinds, the page phrase, the phrases before the date, and the form of the date.
-//! This table is the only place of the data of a language (`docs/devices/kobo.md`, "The
-//! Android Tolinos").
+//! This table is the only place of the data of a language.
 //!
 //! The words follow the private note `tolino.md`. A new language or a new firmware form is
 //! a new row, and no other code changes.

@@ -1,8 +1,7 @@
 //! "Save" of the edit sheet. The sheet stays open with its input until the library has the
-//! changes: if the save fails, the user reads the error over the sheet and tries again
-//! (`docs/ui/components.md`, "The place of a failure"). While the save runs, the sheet takes
-//! no input: a change in that time would be in the sheet and not in the library, or the
-//! other way round, and nothing would say so.
+//! changes: if the save fails, the user reads the error over the sheet and tries again.
+//! While the save runs, the sheet takes no input: a change in that time would be in the
+//! sheet and not in the library, or the other way round, and nothing would say so.
 
 use ryn_view::edit::EditSave;
 

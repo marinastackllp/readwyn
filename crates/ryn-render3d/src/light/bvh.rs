@@ -1,6 +1,6 @@
-//! The bounding-volume hierarchy that the light bake traces its rays through
-//! (docs/engine/render3d.md, "The ray tracer"). The CPU builds it once with the surface-area
-//! heuristic over binned centroids; the bake kernels walk it on the GPU.
+//! The bounding-volume hierarchy that the light bake traces its rays through.
+//! The CPU builds it once with the surface-area heuristic over binned centroids; the bake
+//! kernels walk it on the GPU.
 
 use crate::math::{Aabb, Vec3};
 

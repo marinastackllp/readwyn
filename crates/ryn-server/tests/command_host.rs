@@ -1,5 +1,4 @@
-//! The server of the command host of `readwyn-cli` and the drain before a release
-//! (`docs/engine/cli.md`, "The command host"; `docs/engine/server.md`, "The drain").
+//! The server of the command host of `readwyn-cli` and the drain before a release.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -93,7 +92,7 @@ impl Local {
 
 /// The command host serves the Unix socket only: with Readwyn server on in `server.json`, it
 /// opens no TCP port and no catalogue, makes no pairing code, and cannot turn Readwyn server
-/// on (`docs/engine/cli.md`, "The defences of the command host").
+/// on.
 #[test]
 fn the_command_host_opens_no_network_port_also_with_readwyn_server_on() {
     let (_dir, paths) = home_with_server_on();
@@ -221,8 +220,7 @@ fn the_activity_counts_the_connections_of_the_socket() {
 
 /// Only the command host with the process ID of the call stops on `StopCommandHost`. The
 /// server of the app or the background server refuses it: a stop that comes after the command
-/// host left never turns off Readwyn server (`docs/engine/cli.md`, "The defences of the
-/// command host").
+/// host left never turns off Readwyn server.
 #[test]
 fn only_the_command_host_with_its_process_stops_on_its_call() {
     let stopped = |server: &Arc<Server>| {

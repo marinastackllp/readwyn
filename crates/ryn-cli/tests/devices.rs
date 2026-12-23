@@ -218,7 +218,7 @@ fn the_books_of_the_e_reader_come_into_the_library() {
 }
 
 /// The backups list newest first; a restore needs `--yes`, a known backup, and a backup of
-/// the kind of the connected e-reader (`docs/storage.md`, "kobo-backups/").
+/// the kind of the connected e-reader.
 #[test]
 fn the_backups_are_listed_and_a_restore_checks_the_backup() {
     let home = Home::new();

@@ -1,5 +1,5 @@
 //! Settings › Accessibility (`design/quire/SettingsAccessibility.dc.html`): the choices
-//! of `docs/ui/accessibility.md`. A choice applies at once.
+//! for text, seeing, motion, and sound. A choice applies at once.
 
 use gpui::{FocusHandle, KeyDownEvent};
 use ryn_api::{Accessibility, LargerText, PageTheme, ReaderSettings};

@@ -1,5 +1,4 @@
-//! First-person movement through the 3D library, without a renderer
-//! (`docs/library/3d.md`, "Camera and movement").
+//! First-person movement through the 3D library, without a renderer.
 //!
 //! The axes are those of the scene: x and z on the floor, y up. A yaw of 0 looks along
 //! -z; a positive yaw turns to the left. All lengths are in metres, all times in seconds,

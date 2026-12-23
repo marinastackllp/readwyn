@@ -404,7 +404,7 @@ fn a_first_entry_in_a_map_read_as_empty_keeps_the_entries_of_a_newer_version() {
 
 /// A `settings.json` that does not parse goes aside under a name that no later save
 /// writes over, and then the save writes the new file. The app never deletes or
-/// overwrites the file that did not parse (`docs/storage.md`, "Files of the app folder").
+/// overwrites the file that did not parse.
 #[test]
 fn a_settings_file_that_does_not_parse_goes_aside_before_a_save() {
     let dir = tempfile::tempdir().unwrap();

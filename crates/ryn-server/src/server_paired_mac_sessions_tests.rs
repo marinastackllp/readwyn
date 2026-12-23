@@ -1,4 +1,4 @@
-// Regression tests of the fixes of the sessions of paired Macs (`docs/security.md`): a
+// Regression tests of the fixes of the sessions of paired Macs: a
 // connection follows the key that signed in on it, a new pairing of an ID starts with
 // no state of an earlier key, one Mac keeps at most `MAX_CONNECTIONS_PER_MAC`
 // connections, `GetFile` gives a paired Mac only the files that the answers name, and a

@@ -1,10 +1,10 @@
 # Performance with large libraries
 
-`docs/engine/performance-targets.md` gives the targets. This file holds the measurements of the latest run and the method to repeat them.
+`docs/information/performance.md` gives the targets. This file holds the measurements of the latest run and the method to repeat them.
 
 ## How to measure again
 
-`tools/readwyn-vm` gives what each command does and its settings (`docs/platforms/vm-macos.md`, "Wrapper script").
+`tools/readwyn-vm` gives what each command does and its settings.
 
 1. `tools/readwyn-vm perf-libraries`
 2. `tools/readwyn-vm perf OUT`

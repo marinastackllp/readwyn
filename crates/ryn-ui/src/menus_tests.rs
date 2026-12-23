@@ -16,7 +16,7 @@ fn keys_of(action: &dyn gpui::Action) -> Vec<String> {
 }
 
 /// The menu of the focused book opens with the context-menu key of the keyboard, as with
-/// Shift+F10 and the shortcut (`docs/ui/accessibility.md`, "The robots").
+/// Shift+F10 and the shortcut.
 #[test]
 fn the_menu_key_opens_the_menu_of_the_book() {
     let keys = keys_of(&BookMenu);

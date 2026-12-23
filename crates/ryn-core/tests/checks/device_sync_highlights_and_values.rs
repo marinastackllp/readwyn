@@ -383,9 +383,8 @@ fn mut_an_updated_highlight_counts_its_capture_once() {
     assert!(note.context.is_some());
 }
 
-/// A classic Kindle takes collections (`docs/devices/kindle.md`, "Collections"). A Kindle that
-/// opened no book can be of any firmware: it lacks `CollectionsToDevice`, so its
-/// collections come in as shelves and no shelf goes out.
+/// A classic Kindle takes collections. A Kindle that opened no book can be of any firmware:
+/// it lacks `CollectionsToDevice`, so its collections come in as shelves and no shelf goes out.
 #[test]
 fn mut_collections_of_a_kindle_that_opened_no_book_come_in_and_do_not_go_out() {
     let env = M24Env::new();
@@ -470,7 +469,7 @@ fn mut_progress_comes_from_a_kindle_that_takes_none() {
 
 /// Replace mode (merge off) deletes a highlight of the library that the device does not
 /// have. A Kobo whose `Bookmark` table does not read gives no highlights, and that is no
-/// deletion: the highlight of the library stays (`docs/process.md`, "The data of the user").
+/// deletion: the highlight of the library stays.
 #[test]
 fn mut_replace_mode_keeps_the_highlights_of_a_kobo_whose_highlights_do_not_read() {
     let env = M24Env::new();

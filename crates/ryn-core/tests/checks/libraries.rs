@@ -58,7 +58,7 @@ fn each_library_has_its_own_data_folder() {
 }
 
 /// A library name has a character other than a space, and no two libraries have names that
-/// differ only in case (`docs/features.md` row 9).
+/// differ only in case.
 #[test]
 fn two_libraries_never_have_the_same_name_in_any_case() {
     let env = Env::new();
@@ -388,8 +388,7 @@ fn names(env: &Env) -> Vec<String> {
 }
 
 /// "Delete…" of Settings › Libraries deletes a library for good: its entry in the list,
-/// its data folder, its cache, its baked 3D light, and its time of compaction
-/// (`docs/features.md` row 9, `docs/storage.md`, "Deletion of a library").
+/// its data folder, its cache, its baked 3D light, and its time of compaction.
 #[test]
 fn a_deleted_library_leaves_the_list_and_its_files_go() {
     let mut env = Env::new();
@@ -520,8 +519,8 @@ fn the_libraries_keep_the_order_that_the_user_sets() {
 
 /// A library that a newer version of the app made (a higher `format` in `library.json`)
 /// does not open: this version does not know its records. The message says that a newer
-/// version made it, and no file of the library changes (`docs/storage.md`, "Design:
-/// append-only log and SQLite cache"). A library of the current format opens.
+/// version made it, and no file of the library changes. A library of the current
+/// format opens.
 #[test]
 fn a_library_of_a_newer_format_does_not_open() {
     let mut env = Env::new();
@@ -548,8 +547,7 @@ fn a_library_of_a_newer_format_does_not_open() {
 }
 
 /// An entry of `libraries.json` that does not read stops no start: the other libraries
-/// open, the app says which library did not read, and a change of the list keeps the entry
-/// (`docs/storage.md`, "Files of the app folder").
+/// open, the app says which library did not read, and a change of the list keeps the entry.
 #[test]
 fn a_library_that_does_not_read_stops_no_start() {
     let env = Env::new();

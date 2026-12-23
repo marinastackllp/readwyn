@@ -1,10 +1,10 @@
 //! The "Reduce motion" setting of the system. On macOS it is Reduce motion in System
 //! Settings › Accessibility › Display. On Linux it is the setting of the desktop that
-//! turns animations off, read through the settings portal (`docs/platforms/linux.md`, "Reduce
-//! motion"). On Windows it is "Animation effects" in Settings › Accessibility › Visual
-//! effects (`SPI_GETCLIENTAREAANIMATION`), and high contrast is a contrast theme
-//! (`SPI_GETHIGHCONTRAST`). Windows asks at each call, as macOS does: the window draws
-//! again at a change of the settings of the system (`WM_SETTINGCHANGE`).
+//! turns animations off, read through the settings portal. On Windows it is "Animation
+//! effects" in Settings › Accessibility › Visual effects (`SPI_GETCLIENTAREAANIMATION`),
+//! and high contrast is a contrast theme (`SPI_GETHIGHCONTRAST`). Windows asks at each
+//! call, as macOS does: the window draws again at a change of the settings of the system
+//! (`WM_SETTINGCHANGE`).
 
 pub fn reduce_motion() -> bool {
     #[cfg(target_os = "macos")]

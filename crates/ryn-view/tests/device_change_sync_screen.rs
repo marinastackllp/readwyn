@@ -1,6 +1,6 @@
 //! The Sync screen and the device card show only what belongs to the device that is
 //! connected: a sync is between a device and a library. Two devices can mount at the same
-//! path: every Kindle formats its storage with the label `Kindle` (`docs/devices/kindle.md`), so
+//! path: every Kindle formats its storage with the label `Kindle`, so
 //! every Kindle mounts at `/Volumes/Kindle`. After I sync my Kindle and connect the Kindle
 //! of my partner, the Sync screen of the same library does not say that her Kindle is "Up
 //! to date" with "Applied 7 changes", and it shows none of the counts, the review, the

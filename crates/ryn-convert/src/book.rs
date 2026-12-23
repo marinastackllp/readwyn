@@ -62,8 +62,8 @@ impl Book {
         // The chapters are independent, so they become XHTML on several threads. The
         // documents are then freed on another thread. The drop of a tree recurses once
         // for each level, so that thread has the stack of the conversion thread (`STACK`
-        // of `lib.rs`; docs/security.md). If the thread cannot start, the closure and the
-        // documents are dropped here, on the conversion thread.
+        // of `lib.rs`). If the thread cannot start, the closure and the documents are
+        // dropped here, on the conversion thread.
         let docs: Vec<crate::html::Document> = self
             .chapters
             .iter_mut()

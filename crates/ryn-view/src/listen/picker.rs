@@ -50,7 +50,7 @@ impl VoicePicker {
 
     /// The note under the title. Over the reader it names the open book: the voice with
     /// the check reads it too, or it has a ready voice of its own that the picker does not
-    /// change (`docs/reading/listening.md`, section 5).
+    /// change.
     pub fn note(&self) -> String {
         let Some(book) = &self.book else {
             return model::picker_note(&self.language);

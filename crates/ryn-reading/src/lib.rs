@@ -31,7 +31,7 @@ pub struct ReadingFields {
     pub(crate) reader: reader::OpenBookSlot,
     /// The last book that a call other than the open of the reader opened. A series of calls
     /// on one book (highlights of another Mac, a search) then opens the file once, not once for
-    /// each call (`docs/security.md`).
+    /// each call.
     pub(crate) recent: reader::OpenBookSlot,
     /// The book files that are open outside the libraries.
     pub(crate) files: open_file::OpenFiles,

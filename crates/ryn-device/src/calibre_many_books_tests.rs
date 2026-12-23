@@ -1,6 +1,6 @@
 //! The match of device books to library books stays linear in the size of both lists: a
 //! device database that lists very many books does not stall the e-reader screen or the
-//! sync (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+//! sync.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;

@@ -1,5 +1,5 @@
 //! The Notebook: the search in the highlights and notes of a library, and the export of
-//! the highlights of a book (`docs/features.md` row 10).
+//! the highlights of a book.
 
 use serde::{Deserialize, Serialize};
 
@@ -21,9 +21,9 @@ pub fn anchor_chapter(chapters: &[String], annotation: &Annotation) -> Option<u3
 /// places it, else the stored start of the anchor. Else its chapter and its progress in
 /// the chapter. `chapters` and `lengths` are the chapter paths and lengths of the book in
 /// spine order. `placed` holds the highlights of the chapter of the anchor as the reader
-/// places them (`RenderChapter::highlights`, by the rules of `docs/storage.md`, "Highlight
-/// anchors"). The stored offsets of an anchor apply only to the file that it was made in:
-/// after a merge of duplicates or another book file, the reader finds the text elsewhere.
+/// places them (`RenderChapter::highlights`). The stored offsets of an anchor apply only to
+/// the file that it was made in: after a merge of duplicates or another book file, the
+/// reader finds the text elsewhere.
 pub fn place_in_book(
     chapters: &[String],
     lengths: &[u32],
@@ -131,11 +131,10 @@ fn with_headings(annotations: &[Annotation]) -> Vec<(Option<&str>, &Annotation)>
 }
 
 /// True if `text` holds `query` by the matching rules of the find in the book
-/// (`docs/reading/search.md`, "Matching rules"): anywhere, also inside a word, without regard to
-/// case, with the final sigma as the medial sigma; accents, spaces, and punctuation match
-/// as typed; an invisible character inside a word (a soft hyphen) is no character for a
-/// match. An empty query matches nothing. The matcher is the one of the find in the book
-/// (`ryn_search::find`).
+/// (`ryn_search::find`): anywhere, also inside a word, without regard to case, with the
+/// final sigma as the medial sigma; accents, spaces, and punctuation match as typed; an
+/// invisible character inside a word (a soft hyphen) is no character for a match. An empty
+/// query matches nothing.
 pub fn matches_query(text: &str, query: &str) -> bool {
     let text: Vec<char> = text.chars().collect();
     !ryn_search::find(&[&text], &ryn_search::query_chars(query)).is_empty()
@@ -145,14 +144,14 @@ pub fn matches_query(text: &str, query: &str) -> bool {
 /// search field, a few words; 1024 characters (about 170 words) is far above that, and
 /// equals the most characters of match text in a find context (`ryn_reading::search`). With
 /// it, a search compares at most 1024 characters at each place of each highlight and
-/// note. `docs/security.md` gives the rule.
+/// note.
 const MAX_QUERY_CHARS: usize = 1024;
 
 /// Refuses a search text of a client over `MAX_QUERY_CHARS` characters: the Notebook
 /// search, and the text filter of a book list or of a feed of the catalogue. A search
 /// compares the text at each place of each title, author, and series, and of each
 /// highlight and note, so its cost is the length of the texts times the length of the
-/// query (`docs/security.md`).
+/// query.
 pub fn check_query(query: &str) -> ApiResult<()> {
     if query.chars().nth(MAX_QUERY_CHARS).is_some() {
         return Err(ApiError::invalid(ryn_text::text!(

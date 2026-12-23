@@ -164,7 +164,7 @@ pub struct LibraryWindow {
     pub(crate) session: WindowSession,
     pub(crate) library3d_host: Library3dHost,
     pub reader: Option<Entity<ReaderView>>,
-    /// The page reader, while a comic is open in it (`docs/reading/comics.md`).
+    /// The page reader, while a comic is open in it.
     pub comic: Option<Entity<ComicView>>,
     /// The 3D library, while the user is in it, and while the book screen or the reader
     /// shows a book that the user took out of it.
@@ -214,7 +214,7 @@ impl LibraryWindow {
                 |this, _, change: &crate::shared::Change, window, cx| {
                     // "Import from calibre…" of Settings opens its sheet here: the window
                     // comes to the front of Settings, so that the focus and the screen
-                    // reader go into the sheet (`docs/ui/accessibility.md`, "The robots").
+                    // reader go into the sheet.
                     // "Open" of Settings › Libraries also brings the window to the front.
                     if matches!(
                         change,
@@ -280,7 +280,7 @@ impl LibraryWindow {
         let focus = cx.focus_handle();
         // The window opens with the focus on the search of the library: a screen reader says a
         // control, not the window alone, and the first slide of the introduction names the
-        // search (`docs/ui/accessibility.md`, "The robots").
+        // search.
         window.focus(&inputs.search.focus_handle(cx));
         // macOS activates the app when the menu bar icon opens a `readwyn://` URL.
         let mut subscriptions = subscriptions;
@@ -447,9 +447,9 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// [`Self::call`] for a change that shows before its reply (`docs/features.md`,
-    /// "Optimistic changes"): `done` gets the result, also an error, so that it confirms the
-    /// change or rolls it back. An error goes to no toast here: `done` gives the toast.
+    /// [`Self::call`] for a change that shows before its reply: `done` gets the
+    /// result, also an error, so that it confirms the change or rolls it back. An error goes
+    /// to no toast here: `done` gives the toast.
     pub(crate) fn call_result<T: Send + 'static>(
         &mut self,
         busy: Option<&str>,
@@ -1070,8 +1070,7 @@ impl LibraryWindow {
 fn with_go_actions(root: Div, cx: &mut Context<LibraryWindow>) -> Div {
     root
         // On the page of a book, the key does what "Back to the library" does: the
-        // library shows again with the focus on the book (`docs/ui/accessibility.md`, "The
-        // robots").
+        // library shows again with the focus on the book.
         .on_action(cx.listener(|this, _: &crate::menus::GoBack, _, cx| {
             if this.state.screen == Screen::Book {
                 this.leave_book_page(cx);
@@ -1116,8 +1115,7 @@ impl LibraryWindow {
     /// Escape on a screen of a place of the sidebar other than the Library (the Notebook,
     /// Stats, Library health, Sync), with no menu open: the Library shows again, as Back
     /// (`menus::GoBack`) does, and its books take the focus. Without it, a reader goes back
-    /// with eleven Shift+Tab (`docs/ui/accessibility.md`, "The robots"). True if the Library
-    /// shows.
+    /// with eleven Shift+Tab. True if the Library shows.
     pub(crate) fn escape_to_library(&mut self, cx: &mut Context<Self>) -> bool {
         let place = matches!(
             self.state.screen,

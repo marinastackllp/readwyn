@@ -37,7 +37,7 @@ fn near(a: [u8; 4], b: [u8; 4]) -> bool {
 }
 
 /// 3 covers, the book finished last given last: it stands in front, and the covers behind
-/// show at the left (`docs/reading/stats.md`, "The years").
+/// show at the left.
 #[test]
 fn the_cover_given_last_stands_in_front() {
     let (back, middle, front) = (solid(200, 0, 0), solid(0, 200, 0), solid(0, 0, 200));

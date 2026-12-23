@@ -1,5 +1,4 @@
-//! The tier of a 3D library: the space that holds its books (`docs/library/3d.md`,
-//! "The tiers").
+//! The tier of a 3D library: the space that holds its books.
 
 use ryn_api::Library3dState;
 
@@ -204,8 +203,7 @@ pub fn tier_choice(stored: &Library3dState) -> TierChoice {
         .map_or(TierChoice::Automatic, TierChoice::Chosen)
 }
 
-/// The visit of a library of `books` books, whose stored state is `stored`
-/// (`docs/library/3d.md`, "The tier of a library").
+/// The visit of a library of `books` books, whose stored state is `stored`.
 pub fn visit(books: usize, stored: &Library3dState) -> Visit {
     let previous = match (
         stored.automatic.as_deref().and_then(Tier::from_id),

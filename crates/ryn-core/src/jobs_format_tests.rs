@@ -1,5 +1,5 @@
 //! The bytes of a job of `jobs-to-continue.json` stay the same: a job that an older version
-//! wrote goes on in this one (`docs/storage.md`, "Readwyn server"). The plan of an import is
+//! wrote goes on in this one. The plan of an import is
 //! a part of that format, and its type lives in `ryn-add` (`ryn_add::import::ImportPlan`).
 
 use super::*;

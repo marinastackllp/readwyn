@@ -1,6 +1,5 @@
 //! An imported comic whose blob is a named pipe (a library folder that another device
-//! wrote) keeps no page count, and the import does not
-//! wait for a writer of the pipe (`docs/security.md`, "Local storage").
+//! wrote) keeps no page count, and the import does not wait for a writer of the pipe.
 
 use super::*;
 

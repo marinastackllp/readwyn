@@ -1,5 +1,5 @@
 //! The reasons of a guarded write that writes nothing: the Kobo is still adding books, and
-//! the check of the pages of the database (`docs/devices/kobo.md`, "Safe writes").
+//! the check of the pages of the database.
 
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};

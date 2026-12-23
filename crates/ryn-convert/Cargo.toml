@@ -29,7 +29,7 @@ unicode-normalization.workspace = true
 ryn-fixtures.workspace = true
 ryn-kobo.workspace = true
 ryn-reader.workspace = true
-# The CPU time of the tests with a time budget (docs/build-and-test.md, "Tests with a time budget").
+# The CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

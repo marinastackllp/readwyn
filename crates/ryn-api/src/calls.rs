@@ -124,8 +124,7 @@ LibraryCalls {
         fn version(&self, library: opt_ref LibraryId) -> ApiResult<u64> = Ok(0);
         /// The message for each entry of the list of libraries that does not read: a newer
         /// version of the app wrote it, or the list is damaged. The library does not open, and
-        /// the list keeps the entry (`docs/storage.md`, "Files of the app folder"). Settings ›
-        /// Libraries shows each message under the list.
+        /// the list keeps the entry. Settings › Libraries shows each message under the list.
         Admin or_default UnreadLibraries
         fn unread_libraries(&self) -> ApiResult<Vec<String>> = Ok(Vec::new());
         Admin lib CreateLibrary
@@ -160,10 +159,10 @@ LibraryCalls {
         fn start_compact(&self, library: by_ref LibraryId) -> ApiResult<Job>;
         /// For each book of `books` (the books of [`CalibreScan::list`]), true if the library has
         /// it: a book with its calibre UUID, or a book that it matches at the strength "Same
-        /// edition" or "Same book, other edition" (`docs/library/health.md`, "Match strengths").
-        /// The sheet "Import from calibre" lists the books that the library does not have first. It
-        /// does not compare the books of the calibre library with each other: after the import,
-        /// Clean up lists the books that match.
+        /// edition" or "Same book, other edition". The sheet "Import from calibre" lists the
+        /// books that the library does not have first. It does not compare the books of the
+        /// calibre library with each other: after the import, Clean up lists the books that
+        /// match.
         Admin lib CalibreMatches
         fn calibre_matches(
             &self,
@@ -181,7 +180,7 @@ LibraryCalls {
         /// Asks a running job to stop. An import stops after the current book, and the books that
         /// arrived stay; a compaction stops only before it changes the library.
         fn stop_job(&self, job: JobId) -> ApiResult<()> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));
         /// The calibre library folder that the importer uses if the user selects none.
         fn default_calibre_library(&self) -> PathBuf = PathBuf::new();
@@ -280,8 +279,7 @@ BookCalls {
     special {
         fn list_books(&self, library: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>>;
         /// The page of a series: its books, the numbers that the library does not have, and the
-        /// book of its button. A series without books has an empty page. `docs/library/view.md`,
-        /// "The page of a series".
+        /// book of its button. A series without books has an empty page.
         fn series_page(&self, library: &LibraryId, series: &str) -> ApiResult<SeriesPage> =
             Ok(SeriesPage::default());
         /// What `rules` match now, for the sheet of a smart shelf: the count and the first
@@ -364,14 +362,14 @@ ReadingCalls {
                 .iter()
                 .try_for_each(|&book| self.set_shelf(library, book, shelf, on));
         /// Makes a smart shelf, or with `id`, changes it: its name and its rules. A name that
-        /// another shelf or smart shelf has is [`ErrorKind::Invalid`] (`docs/library/view.md`,
-        /// "Smart shelves"), and so are rules without a rule or with a rule that is not complete.
-        /// The core also refuses a save over the limits: `MAX_SMART_RULES` and `MAX_SMART_VALUE`,
-        /// and `MAX_SMART_SHELVES` for a new shelf. The comment of each of these constants of
-        /// [`crate::smart`], and of `MAX_RULE_PAGES` and `MAX_RULE_DAYS`, gives its value and its
-        /// reason. A shelf by hand cannot take the name of a smart shelf, but a sync with a device
-        /// or a reading service does not check this: a name from outside can match a smart shelf.
-        /// The two then show as two rows, and the mark tells them apart.
+        /// another shelf or smart shelf has is [`ErrorKind::Invalid`], and so are rules without a
+        /// rule or with a rule that is not complete. The core also refuses a save over the
+        /// limits: `MAX_SMART_RULES` and `MAX_SMART_VALUE`, and `MAX_SMART_SHELVES` for a new
+        /// shelf. The comment of each of these constants of [`crate::smart`], and of
+        /// `MAX_RULE_PAGES` and `MAX_RULE_DAYS`, gives its value and its reason. A shelf by hand
+        /// cannot take the name of a smart shelf, but a sync with a device or a reading service
+        /// does not check this: a name from outside can match a smart shelf. The two then show as
+        /// two rows, and the mark tells them apart.
         Reading after_queue SaveSmartShelf
         fn save_smart_shelf(
             &self,
@@ -385,13 +383,12 @@ ReadingCalls {
         Reading after_queue RemoveSmartShelf
         fn remove_smart_shelf(&self, library: by_ref LibraryId, id: text) -> ApiResult<()> = Ok(());
         /// Renames the shelf by hand `shelf` to `name`, in one write: each book of the shelf
-        /// goes on the shelf `name` and off `shelf` (`docs/library/view.md`, "The shelves by
-        /// hand"). A name that another shelf or a smart shelf has, without regard to case and
-        /// to spaces around it, is [`ErrorKind::Invalid`]; the shelf keeps its own name, also
-        /// in another case. A shelf without books changes nothing. The core checks each rule of the
-        /// name again (`ryn_host::reading::check_shelf_name`). A rename and a delete of a shelf
-        /// change only the books that are not removed: a removed book keeps its shelves until a
-        /// compaction deletes it.
+        /// goes on the shelf `name` and off `shelf`. A name that another shelf or a smart shelf
+        /// has, without regard to case and to spaces around it, is [`ErrorKind::Invalid`]; the
+        /// shelf keeps its own name, also in another case. A shelf without books changes nothing.
+        /// The core checks each rule of the name again (`ryn_host::reading::check_shelf_name`). A
+        /// rename and a delete of a shelf change only the books that are not removed: a removed
+        /// book keeps its shelves until a compaction deletes it.
         Reading after_queue RenameShelf
         fn rename_shelf(
             &self,
@@ -520,13 +517,13 @@ DetailCalls {
         ) -> ApiResult<SpinePreview>;
         /// What the run `job` of "Find better covers" found so far.
         fn found_covers(&self, job: JobId) -> ApiResult<FoundCovers> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));
     }
 }
 
 SyncCalls {
-    /// Devices and reading services (`docs/features.md` rows 7, 8, and 10).
+    /// Devices and reading services.
     plain {
         /// The last `limit` applied syncs of `library`, newest first: with devices and with reading
         /// services.
@@ -587,8 +584,7 @@ SyncCalls {
         ) -> ApiResult<ServiceSyncReport>;
         /// Reads `export`, a library export of Goodreads (`goodreads_library_export.csv`), and
         /// plans the changes of the books of the library that its rows find. It reads no
-        /// service and writes nothing. A text that is no export is [`ErrorKind::Invalid`]
-        /// (`docs/library/sync-services.md`, "The library export").
+        /// service and writes nothing. A text that is no export is [`ErrorKind::Invalid`].
         Admin after_queue PreviewGoodreadsImport
         fn preview_goodreads_import(
             &self,
@@ -745,8 +741,7 @@ SyncCalls {
         /// The folder of the copies of the device database that this Mac makes before each write
         /// ("Show backups in Finder").
         fn device_backups_folder(&self) -> ApiResult<PathBuf>;
-        /// The backups of the e-readers that this Mac keeps, the newest first
-        /// (`docs/storage.md`, "kobo-backups/").
+        /// The backups of the e-readers that this Mac keeps, the newest first.
         fn device_backups(&self) -> ApiResult<Vec<DeviceBackup>> = Ok(Vec::new());
         /// Puts the files of the backup named `backup` ([`DeviceBackup::name`]) back on the
         /// e-reader mounted at `device`, as one step. The files that it replaces go to a new
@@ -757,7 +752,7 @@ SyncCalls {
             device: &std::path::Path,
             backup: &str,
         ) -> ApiResult<RestoreReport> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::other("no restore"));
     }
 }
@@ -778,8 +773,7 @@ ReaderCalls {
         ) -> ApiResult<Option<BookId>> = Ok(None);
         /// The place where the reader opens `book` now, as [`ReaderCalls::open_reader`] gives it,
         /// without a reading session. A copy of the book on another Mac opens there, so a page
-        /// turn offline goes on from the place where the reading stopped on any Mac
-        /// (`docs/engine/server.md`, "When the server cannot be reached").
+        /// turn offline goes on from the place where the reading stopped on any Mac.
         Reading lib OpenPosition
         fn open_position(
             &self,
@@ -826,12 +820,12 @@ ReaderCalls {
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
         /// The book as [`ReaderCalls::open_reader`] gives it, without a reading session: for a
         /// program that reads the text of a book beside the app. The app and each program of
-        /// this Mac are one reader of the server (`docs/reading/time.md`), so an open or a close
-        /// by a program would end the reading of the user in the app. It needs no close.
+        /// this Mac are one reader of the server, so an open or a close by a program
+        /// would end the reading of the user in the app. It needs no close.
         fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
         /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
         /// the disk of the server, also if the process that holds the libraries changes while
-        /// the book is open (`docs/reading/time.md`). The core cannot tell a private reading by
+        /// the book is open. The core cannot tell a private reading by
         /// its missing position: a reader that opens a book at its stored place stores no
         /// position before the first page turn.
         fn open_reader_privately(
@@ -852,7 +846,7 @@ ReaderCalls {
         /// [`ReaderCalls::reading_time_left`], and [`ReaderCalls::close_reader`] work on it as on
         /// an open EPUB.
         fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("the book is not a comic"));
         /// As [`ReaderCalls::open_comic`], for private reading
         /// ([`ReaderCalls::open_reader_privately`]).
@@ -865,32 +859,32 @@ ReaderCalls {
         /// The UI only draws it. A page that does not extract is an error: the reader shows a
         /// placeholder with its file name.
         fn comic_page(&self, library: &LibraryId, book: BookId, index: u32) -> ApiResult<PathBuf> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("the book is not a comic"));
         /// Releases the book that the reader opened. Call it when the reader closes, after the last
         /// [`ReaderCalls::set_reading_position`]. A close for a book that is not open does nothing.
         fn close_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<()> = Ok(());
         /// Opens the book file at `path` of this Mac: a double click in Finder or in the file
-        /// manager (`docs/reading/reader.md`, "A book file from the desktop"). The answer is the library
-        /// that has that exact file, else the file itself, open for the reader. `current` is
-        /// the library that the window shows: it wins if it has the file. The file stays on
-        /// this Mac, also while the app shows another Mac: a call of the app, not of a server.
+        /// manager. The answer is the library that has that exact file, else the file itself,
+        /// open for the reader. `current` is the library that the window shows: it wins if it has
+        /// the file. The file stays on this Mac, also while the app shows another Mac: a call of
+        /// the app, not of a server.
         fn open_file(&self, path: &Path, current: Option<&LibraryId>) -> ApiResult<FileOpening> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("this backend opens no file"));
         fn file_chapter(&self, file: FileId, index: u32) -> ApiResult<RenderChapter> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("this backend opens no file"));
         /// The image file of page `index` of a comic that [`ReaderCalls::open_file`] opened.
         fn file_page(&self, file: FileId, index: u32) -> ApiResult<PathBuf> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("this backend opens no file"));
         fn search_file(&self, file: FileId, query: &str) -> ApiResult<BookSearch> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("this backend opens no file"));
         /// The context of each of `matches` of [`ReaderCalls::search_file`].
         fn file_contexts(&self, file: FileId, matches: &[BookMatch]) -> ApiResult<Vec<MatchContext>> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::invalid("this backend opens no file"));
         /// Closes a file that [`ReaderCalls::open_file`] opened. Its copy and everything made
         /// from it go. A close of a file that is not open does nothing.
@@ -957,9 +951,8 @@ NotebookCalls {
     /// The Notebook: highlights, notes, and My Words.
     plain {
         /// The Notebook search: the highlights and notes of `library` whose text or note holds
-        /// `query`, by book in title order. A query matches as in the find in the book
-        /// (`docs/reading/search.md`, "Matching rules"): anywhere, without regard to case. An empty query
-        /// finds nothing.
+        /// `query`, by book in title order. A query matches as in the find in the book:
+        /// anywhere, without regard to case. An empty query finds nothing.
         Guest lib SearchHighlights
         fn search_highlights(
             &self,
@@ -1019,7 +1012,7 @@ NotebookCalls {
 }
 
 DictionaryCalls {
-    /// The dictionaries of this Mac (`docs/reading/dictionaries.md`), and speech.
+    /// The dictionaries of this Mac, and speech.
     plain {
         /// The voice of a book for Edit details. If the book has no automatic voice yet, or one
         /// from older rules, it detects it first: it reads the text of the book.
@@ -1070,7 +1063,7 @@ DictionaryCalls {
         /// computer has a voice for, as BCP 47 tags sorted by tag: "en-AU", "en-GB", "en-US". Edit
         /// details lists them in its Voice menu.
         fn voices(&self, language: &str) -> ApiResult<Vec<String>> = Ok(Vec::new());
-        /// Settings › Reading › Listen (`docs/reading/listening.md`): a row for each of `languages`
+        /// Settings › Reading › Listen: a row for each of `languages`
         /// (the languages of the books of the library, as the books store them) and for each
         /// language that the user added, the downloads, and the credits of the ready voices.
         fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> =
@@ -1122,8 +1115,8 @@ DictionaryCalls {
 }
 
 ServerCalls {
-    /// Readwyn server (`docs/engine/server.md`): the server of this Mac, its OPDS catalogue, and the
-    /// connection to another Mac.
+    /// Readwyn server: the server of this Mac, its OPDS catalogue, and the connection to another
+    /// Mac.
     plain {
         /// Sets where the server of this Mac accepts connections. It applies at once.
         Admin host SetListen
@@ -1165,7 +1158,7 @@ ServerCalls {
         /// The server that the app shows, and the level of this Mac on it. Without Readwyn server
         /// support, the server of this Mac.
         fn connection(&self) -> ApiResult<Connection> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Ok(Connection::this_mac(system::words("This Mac")));
         /// The state of the server of this Mac.
         fn server_status(&self) -> ApiResult<ServerStatus>;
@@ -1174,11 +1167,10 @@ ServerCalls {
         fn set_server_enabled(&self, on: bool) -> ApiResult<()>;
         /// "Reset…" of `file` of this computer, which reads but does not parse: the file goes
         /// aside under a new name, byte for byte, and the app starts that part again with the
-        /// defaults (`docs/storage.md`, "A reset of a file that does not parse"). A file that
-        /// parses, or that does not read for another reason, is an error, and nothing changes.
-        /// The server of this computer resets its settings and its key, also while the app
-        /// shows another device; the app resets `access.json`. No other device makes the call
-        /// (`Call::local_only`).
+        /// defaults. A file that parses, or that does not read for another reason, is an error,
+        /// and nothing changes. The server of this computer resets its settings and its key, also
+        /// while the app shows another device; the app resets `access.json`. No other device
+        /// makes the call (`Call::local_only`).
         fn reset_damaged_file(&self, file: DamagedFile) -> ApiResult<()> = Ok(());
         /// The paired Macs and the requests to pair of the server of this Mac.
         fn connected_macs(&self) -> ApiResult<ConnectedMacs> = Ok(ConnectedMacs::default());
@@ -1208,8 +1200,7 @@ ServerCalls {
         /// Keychain item `server-key:<server_id>`). The connection then needs a pairing
         /// (`LinkState::NeedsPairing`), and the next pairing pins the key that the server shows
         /// then. Only for the server of [`Connection::refused_pin`]: in any other state, or for
-        /// another server, the answer is an `ErrorKind::Invalid` error, and nothing changes
-        /// (`docs/engine/server.md`, "The pinned server key").
+        /// another server, the answer is an `ErrorKind::Invalid` error, and nothing changes.
         fn forget_server(&self, server_id: &str) -> ApiResult<Connection>;
         /// Checks the connection again: an unreachable server, or a request that waits. It also
         /// reads the level of this Mac on the other Mac, and the state of its access request. The
@@ -1266,8 +1257,7 @@ OfflineCalls {
         /// Sends one change of the offline queue of this Mac to the server. `mark` is the unique
         /// ID of the change in the queue. The server keeps the mark of the last queued change of
         /// each Mac that it applied: a change whose answer was lost goes again with the same
-        /// mark, and the server then answers `Ok` and changes nothing (`docs/engine/server.md`, "When
-        /// the server cannot be reached").
+        /// mark, and the server then answers `Ok` and changes nothing.
         fn send_queued(&self, mark: &str, change: &Queued) -> ApiResult<()>;
     }
 }
@@ -1279,11 +1269,11 @@ StatsCalls {
     }
     special {
         fn reading_stats(&self, query: &StatsQuery) -> ApiResult<ReadingStats> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no reading stats"));
         /// The cards of year in review of `year`. `query.range` and `query.day` are not used.
         fn year_review(&self, query: &StatsQuery, year: i32) -> ApiResult<YearReview> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no year in review"));
         /// The card "Your 2026 in books" of `library`, from the story of that library: `Some`
         /// from 1 December to 7 January by the clock of this Mac, for a year with a review of
@@ -1297,7 +1287,7 @@ StatsCalls {
 }
 
 Library3dCalls {
-    /// The 3D library (`docs/library/3d.md`).
+    /// The 3D library.
     plain {
         /// The encoded bytes of the book-screen thumbnail of the cover of `book` (the box of
         /// 580 × 870 pixels), for the book that the user takes out in the 3D library. It
@@ -1323,21 +1313,21 @@ Library3dCalls {
     }
     special {
         /// The settings and the state of the 3D library on this Mac: the look speed, whether the
-        /// card of the controls was shown, and the tiers of each library (`docs/library/3d.md`). A
-        /// call of this Mac, also for the libraries of another Mac.
+        /// card of the controls was shown, and the tiers of each library. A call of this Mac,
+        /// also for the libraries of another Mac.
         fn library_3d_settings(&self) -> ApiResult<Library3dSettings> =
             Ok(Library3dSettings::default());
         fn set_library_3d_settings(&self, settings: &Library3dSettings) -> ApiResult<()> = Ok(());
-        /// Every book of a library as the 3D library draws it (`docs/library/3d.md`), in the order
-        /// of the book IDs. The status tabs, the filters, and the search of the library screen do
-        /// not apply. At the Guest level, the books have no status and no progress. The first load
-        /// of a library samples the spine colour of each cover (`spine_colors` of `ryn-spines`);
-        /// the cache keeps the colours, so a later load samples only the new covers.
+        /// Every book of a library as the 3D library draws it, in the order of the book IDs. The
+        /// status tabs, the filters, and the search of the library screen do not apply. At the
+        /// Guest level, the books have no status and no progress. The first load of a library
+        /// samples the spine colour of each cover (`spine_colors` of `ryn-spines`); the cache
+        /// keeps the colours, so a later load samples only the new covers.
         fn library_3d_books(&self, library: &LibraryId) -> ApiResult<Vec<Library3dBook>> =
             Ok(Vec::new());
-        /// The materials of the 3D library on this computer (`docs/library/3d.md`, "Assets"): the
-        /// folder, the kept bytes, the download, and with `tier` (`ryn_library3d::Tier::id`) the bytes
-        /// that the scenes of that tier still need. A call of this computer.
+        /// The materials of the 3D library on this computer: the folder, the kept bytes, the
+        /// download, and with `tier` (`ryn_library3d::Tier::id`) the bytes that the scenes of
+        /// that tier still need. A call of this computer.
         fn library_3d_materials(&self, tier: Option<&str>) -> ApiResult<Library3dMaterials> =
             Ok(Library3dMaterials::default());
         /// Starts the download of the files of `tier` that this computer does not have, and returns
@@ -1353,9 +1343,8 @@ Library3dCalls {
 }
 
 HealthCalls {
-    /// Library health (`docs/library/health.md`), and EPUB merge and split
-    /// (`docs/conversion/epub-merge-split.md`). Seeing the findings needs the level Read; a change needs
-    /// Admin.
+    /// Library health, and EPUB merge and split. Seeing the findings needs the level Read; a
+    /// change needs Admin.
     plain {
         /// Starts the bulk fetch of a check as a job, and returns at once: "Find better covers" on
         /// the books of Small cover ([`JobKind::FindCovers`]), or "Fetch missing details" on the
@@ -1518,7 +1507,7 @@ HealthCalls {
             });
         /// What the run `job` of "Fetch missing details" found so far.
         fn found_details(&self, job: JobId) -> ApiResult<health::FoundDetails> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));
     }
 }
@@ -1548,12 +1537,11 @@ AppCalls {
         fn remove_reader_font(&self, id: u64) -> ApiResult<()> = Ok(());
         fn appearance(&self) -> ApiResult<Appearance>;
         fn set_appearance(&self, appearance: Appearance) -> ApiResult<()>;
-        /// The accent icon helper of `accent` on this computer, if it is ready
-        /// (`docs/storage.md`, "Accent icons"): a small app whose bundle icon is the icon of the
-        /// accent, which macOS 26 draws in the current icon style. `program` is
-        /// `Contents/Helpers/readwyn-icon` of the app, the program of each helper. The call makes
-        /// the Info.plist of the helper and its link to `program` again if they are not right.
-        /// It downloads nothing. None for Cobalt: its icon is the bundle icon.
+        /// The accent icon helper of `accent` on this computer, if it is ready: a small app whose
+        /// bundle icon is the icon of the accent, which macOS 26 draws in the current icon style.
+        /// `program` is `Contents/Helpers/readwyn-icon` of the app, the program of each helper.
+        /// The call makes the Info.plist of the helper and its link to `program` again if they
+        /// are not right. It downloads nothing. None for Cobalt: its icon is the bundle icon.
         fn accent_icon(&self, accent: Accent, program: &std::path::Path)
             -> ApiResult<Option<std::path::PathBuf>> = Ok(None);
         /// Downloads the icon of `accent` if this computer does not have it, makes the helper of
@@ -1572,17 +1560,16 @@ AppCalls {
         fn crash_report(&self) -> ApiResult<Option<CrashReport>> = Ok(None);
         /// "Dismiss": `report` and every earlier report do not show again.
         fn dismiss_crash_report(&self, report: &CrashReport) -> ApiResult<()> = Ok(());
-        /// The command-line program `readwyn-cli` of this app and its link on the `PATH`
-        /// (`docs/engine/cli.md`, "On the PATH of a Mac"). None outside a macOS app bundle: the
-        /// packages of Linux and Windows put the program on the `PATH` themselves.
+        /// The command-line program `readwyn-cli` of this app and its link on the `PATH`. None
+        /// outside a macOS app bundle: the packages of Linux and Windows put the program on the
+        /// `PATH` themselves.
         fn command_line(&self) -> ApiResult<Option<CommandLine>> = Ok(None);
         /// "Install…": makes the link [`command_line::LINK`] to the program of this app. macOS
         /// asks for the password of an administrator. If the user cancels, nothing changes and
         /// the call gives the state as it is.
         fn install_command_line(&self) -> ApiResult<CommandLine>;
         /// The folders that the user allowed for the command-line program in the App Sandbox,
-        /// in the order of the user (`docs/engine/cli.md`, "In the App Sandbox"). Empty outside
-        /// the sandbox.
+        /// in the order of the user. Empty outside the sandbox.
         fn command_line_folders(&self) -> ApiResult<Vec<std::path::PathBuf>> = Ok(Vec::new());
         /// "Add Folder…": allows `folder`, which the user just selected in a Finder dialog,
         /// for the command-line program, and gives the folders. Outside the App Sandbox, it
@@ -1594,7 +1581,7 @@ AppCalls {
         fn remove_command_line_folder(&self, folder: &std::path::Path)
             -> ApiResult<Vec<std::path::PathBuf>> = Ok(Vec::new());
         /// The choice of Settings › Language, the preferred languages of the system, and the
-        /// offers that the user closed (`docs/ui/text.md`, "The language of the app").
+        /// offers that the user closed.
         fn language_setting(&self) -> ApiResult<LanguageSetting> = Ok(LanguageSetting::default());
         /// Chooses the language of the app for its next start: a folder of `locales/`, or
         /// `None` for the language of the system. On macOS the choice is also the language of
@@ -1603,8 +1590,7 @@ AppCalls {
         /// "Not now" on the offer of `language` at the top of the library: the offer does not
         /// come back by itself.
         fn close_language_offer(&self, language: &str) -> ApiResult<()> = Ok(());
-        /// The Readwyn font of each script on this computer (`docs/storage.md`, "Script
-        /// fonts"), in the order of [`Script::ALL`].
+        /// The Readwyn font of each script on this computer, in the order of [`Script::ALL`].
         fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> = Ok(Vec::new());
         /// Starts the download of the Readwyn font of `script`, and returns at once.
         /// [`AppCalls::script_fonts`] gives the progress. At the end, the font is the font of

@@ -1,6 +1,5 @@
-//! The movement of the 3D library at the level of the logic (`docs/library/3d.md`,
-//! "Camera and movement"): the speed check, the collision sweep, and the play sessions in
-//! `tests/traces/`, at 60 Hz and at 120 Hz.
+//! The movement of the 3D library at the level of the logic: the speed check, the
+//! collision sweep, and the play sessions in `tests/traces/`, at 60 Hz and at 120 Hz.
 
 use std::f64::consts::PI;
 

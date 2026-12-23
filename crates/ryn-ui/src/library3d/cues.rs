@@ -1,6 +1,6 @@
-//! The sound cues of the 3D library (`docs/library/3d.md`, "Sound cues"): a short sound at
-//! the edge of a shelf, at the end of a run or a room, and at a door to the next place.
-//! The sound comes from the side of the thing (`ryn_library3d::layout::pan`).
+//! The sound cues of the 3D library: a short sound at the edge of a shelf, at the end of
+//! a run or a room, and at a door to the next place. The sound comes from the side of the
+//! thing (`ryn_library3d::layout::pan`).
 //!
 //! The cues are made here from sine waves: no sound files. The output device opens on a
 //! thread of its own at the first cue, and closes 2 s after the last one, so that no

@@ -1,4 +1,4 @@
-//! The memory of the layout of a long link (`docs/security.md`): each fragment of a link
+//! The memory of the layout of a long link: each fragment of a link
 //! shares the one target of its run, with the text of its footnote. Before the fix, each
 //! word of the link held a copy of the target: a link of 10,000 words to a note of 8,000
 //! characters held 80 MB of copies of the note. The test binary counts the bytes that it

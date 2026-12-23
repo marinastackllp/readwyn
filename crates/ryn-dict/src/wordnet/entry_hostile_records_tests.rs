@@ -1,5 +1,5 @@
-//! The entry of hostile records (`docs/security.md`): the text shows no hidden or control
-//! character, and the senses and the derived words stop at their limits.
+//! The entry of hostile records: the text shows no hidden or control character, and the senses
+//! and the derived words stop at their limits.
 
 use super::*;
 use crate::wordnet::index::{Derived, RecordSense};

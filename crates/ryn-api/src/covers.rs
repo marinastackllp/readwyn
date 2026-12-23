@@ -1,5 +1,5 @@
 //! High-resolution covers: where a cover comes from, and "Find better covers" on a
-//! selection of books (`docs/features.md`, rows 5, 15, and 24, and "Metadata sources").
+//! selection of books.
 
 use std::path::PathBuf;
 
@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BookId, JobId};
 
-/// Where the cover of a book comes from. The record `cover_set` keeps it
-/// (`docs/storage.md`). A fetch replaces only a cover that the user did not choose.
+/// Where the cover of a book comes from. The record `cover_set` keeps it.
+/// A fetch replaces only a cover that the user did not choose.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CoverOrigin {

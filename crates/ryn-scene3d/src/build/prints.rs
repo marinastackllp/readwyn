@@ -1,5 +1,5 @@
-//! The prints on the walls of a scene (`docs/library/3d.md`, "Materials and models"): the
-//! art in its frame, and the picture lights over it.
+//! The prints on the walls of a scene: the art in its frame, and the picture lights over
+//! it.
 
 use super::*;
 

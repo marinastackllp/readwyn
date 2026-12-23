@@ -1,8 +1,8 @@
-//! The scale of a rating (`docs/features.md`, "Reads and ratings"): the library keeps a
-//! rating in quarter stars, 1 to 20. 15 is 3¾ stars. The records of the log, the protocol,
-//! the cache (`books.rating`, `reads.rating`, `service_base.rating`), and the rules of the
-//! smart shelves count quarter stars too; only the boundaries convert: calibre counts half
-//! stars; Kobo and Kindle count whole stars. Goodreads takes and gives quarter stars (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+//! The scale of a rating: the library keeps a rating in quarter stars, 1 to 20. 15 is 3¾
+//! stars. The records of the log, the protocol, the cache (`books.rating`, `reads.rating`,
+//! `service_base.rating`), and the rules of the smart shelves count quarter stars too; only
+//! the boundaries convert: calibre counts half stars; Kobo and Kindle count whole stars.
+//! Goodreads takes and gives quarter stars.
 //!
 //! This module is the one home of the conversions between the scales.
 

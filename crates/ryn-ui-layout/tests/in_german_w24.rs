@@ -1,9 +1,8 @@
 //! The offer of a voice over the pages in German: the fault W24 of the review of the
-//! Windows captures (`docs/ui/text.md`, "The check of the screens in each language"). The
-//! German note of the offer took three lines on Windows, where Linux had two, and the offer
-//! grew up over the last line of the page. The language of a process is set once, before
-//! its first text, so these tests have a binary of their own. Each test sets German at its
-//! start: the call is a no-op after the first.
+//! Windows captures. The German note of the offer took three lines on Windows, where
+//! Linux had two, and the offer grew up over the last line of the page. The language of a
+//! process is set once, before its first text, so these tests have a binary of their own.
+//! Each test sets German at its start: the call is a no-op after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

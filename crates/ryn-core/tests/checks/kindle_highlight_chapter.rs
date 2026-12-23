@@ -173,12 +173,11 @@ fn highlights_from_my_clippings_show_in_reading_order() {
     );
 }
 
-/// The folder of the library EPUB of the book is gone when the sync applies (a folder that
-/// goes away, `docs/storage.md`, "A folder that is gone"): the sync stops with the message
-/// of the fault before it writes, and it never saves the Kindle highlight without its
-/// chapter (`docs/devices/kindle.md`, "A sync that stops"). This test does not make a real disk error
-/// of the EPUB: a link to the memory file of the process is no archive, and the open of the
-/// archive gives no read of it.
+/// The folder of the library EPUB of the book is gone when the sync applies: the sync
+/// stops with the message of the fault before it writes, and it never saves the Kindle
+/// highlight without its chapter. This test does not make a real disk error of the EPUB: a
+/// link to the memory file of the process is no archive, and the open of the archive gives
+/// no read of it.
 #[test]
 fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
     let env = Env::new();

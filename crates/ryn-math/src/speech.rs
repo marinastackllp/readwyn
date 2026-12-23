@@ -1,5 +1,5 @@
 //! The words of a formula, made from its structure: the speech style. The owner chose the
-//! clear words of this style (`docs/engine/maths.md`, "The decisions of the owner").
+//! clear words of this style.
 //!
 //! The words are English text (`Out::render`). A screen reader and a voice of Listen pause
 //! at each comma, colon, and semicolon. An element with the wrong number of children speaks
@@ -13,8 +13,8 @@
 //!   word. An end word has a pause before it and after it. The end word stays also at the
 //!   end of the formula, so that each form has one meaning.
 //!
-//! `docs/engine/maths.md`, "The speech style", gives the table of the constructs: the words
-//! of each construct for one item and for more than one item.
+//! The tests in `crates/ryn-math/tests/speech.rs` give the words of a fraction, a root, and a
+//! script for one item and for more than one item.
 //!
 //! - **A fraction in a fraction** always has the long form, also a fraction of one item
 //!   over one item: "the fraction the fraction a, over b, end fraction, over c, end

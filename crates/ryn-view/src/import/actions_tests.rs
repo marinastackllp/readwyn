@@ -60,8 +60,8 @@ impl PartialBackend for Remembered {
     }
 }
 
-/// The import only reads a calibre library, so the app keeps a read-only bookmark of it
-/// (`docs/security.md`, "Secrets and the sandbox": the least access that a feature needs).
+/// The import only reads a calibre library, so the app keeps a read-only bookmark of it:
+/// the least access that the feature needs.
 #[test]
 fn the_calibre_library_of_the_import_gets_read_only_access() {
     let backend = Remembered::default();

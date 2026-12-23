@@ -1,5 +1,4 @@
-//! Listening: a book read aloud from a place, sentence by sentence
-//! (`docs/reading/listening.md`, "Listening in the reader").
+//! Listening: a book read aloud from a place, sentence by sentence.
 //!
 //! - The voice gets one sentence, or one joined unit ([`crate::text::join_short`]), at a
 //!   time: in a text of two sentences, Pocket TTS can stop after the first one ("Hallo.")
@@ -120,11 +119,10 @@ pub trait Book: Send + Sync {
     fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String>;
 }
 
-/// The narration of a book with media overlays (`docs/reading/listening.md`, "Listening in the
-/// reader"): the book's own audio for each sentence of [`Book::sentences`]. A sentence of a
-/// narrated book is one part of the narration (a `par`), so its clip plays whole and in order, with
-/// no pause after it: the recording has its own pauses. Back, Forward, a seek, and "Listen from
-/// here" move by parts.
+/// The narration of a book with media overlays: the book's own audio for each sentence of
+/// [`Book::sentences`]. A sentence of a narrated book is one part of the narration (a `par`), so
+/// its clip plays whole and in order, with no pause after it: the recording has its own pauses.
+/// Back, Forward, a seek, and "Listen from here" move by parts.
 pub trait Narration: Send + Sync {
     /// The samples at [`RATE`] of the clip of sentence `index` of chapter `chapter`.
     fn clip(&self, chapter: u32, index: usize) -> Result<Vec<f32>, String>;
@@ -133,8 +131,7 @@ pub trait Narration: Send + Sync {
 /// Makes the voice. The synthesis thread calls it once, on its own thread.
 pub type Loader = Box<dyn FnOnce() -> Result<Box<dyn Synth>, TtsError> + Send>;
 
-/// The voice that reads the passages of one other language ([`Sentence::lang`]):
-/// `docs/reading/listening.md`, "Which voice speaks".
+/// The voice that reads the passages of one other language ([`Sentence::lang`]).
 pub struct OtherVoice {
     pub voice: String,
     /// The audio stamp of its pack, for the keys of its audio.

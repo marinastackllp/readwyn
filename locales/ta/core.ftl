@@ -192,8 +192,7 @@ core-kindle-link-out = சாதனத்தில் உள்ள புத்�
 # The reasons of a send to an Android Tolino that skips a book.
 core-tolino-no-comics = Tolino காமிக்ஸைப் படிக்காது
 core-tolino-no-file = Tolino EPUB, PDF, TXT ஆகியவற்றைப் படிக்கும், இந்தப் புத்தகத்துக்கு EPUB அல்லது PDF கோப்பு இல்லை
-# Notes of the review of a sync from an Android Tolino (docs/devices/kobo.md, "The Android
-# Tolinos").
+# Notes of the review of a sync from an Android Tolino.
 core-sync-tolino-no-place = { $count ->
     [one] 1 ஹைலைட்டின் குறிக்கப்பட்ட உரை புத்தகத்தில் சரியாக ஒருமுறை இல்லை, எனவே அந்த ஹைலைட் புத்தகத்தில் இருப்பிடம் இல்லாமல் வருகிறது.
    *[other] { $count } ஹைலைட்டுகளின் குறிக்கப்பட்ட உரை புத்தகத்தில் சரியாக ஒருமுறை இல்லை, எனவே அந்த ஹைலைட்டுகள் புத்தகத்தில் இருப்பிடம் இல்லாமல் வருகின்றன.
@@ -484,7 +483,7 @@ core-accent-polish = போலிஷ்
 core-accent-russian = ரஷ்ய
 core-accent-spanish = ஸ்பானிஷ்
 
-# Settings › Libraries › Command line (`docs/engine/cli.md`, "On the PATH of a Mac"). "Install…" did not
+# Settings › Libraries › Command line. "Install…" did not
 # make the link /usr/local/bin/readwyn-cli: macOS refused it, or the program ran into an error.
 core-command-line-install-failed = { -brand-name }-ஆல் readwyn-cli-ஐ நிறுவ முடியவில்லை. மீண்டும் முயலவும், அல்லது கட்டளையை நகலெடுத்து Terminal-இல் இயக்கவும்.
 # "Install…" of a copy of the app that is not an app bundle, for example a build for developers.

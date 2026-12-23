@@ -1,7 +1,6 @@
 // The scene passes: static meshes, the instanced books, the markers, the contact shadows,
 // the decals, their shadow-map passes, and the depth of the screen-space occlusion. The
-// translation of shaders/scene.metal and of the lighting of shaders/common.h
-// (docs/engine/render3d.md, "Passes" and "Linux").
+// translation of shaders/scene.metal and of the lighting of shaders/common.h.
 //
 // One pipeline layout serves every pipeline of this file (src/wgpu_backend/gpu.rs,
 // `SceneLayouts`): group 0 the values of the pass, group 1 the material and its textures,
@@ -39,7 +38,7 @@
 @group(0) @binding(21) var s_clamp_aniso4: sampler;
 // filter::linear, mip_filter::linear, address::clamp_to_edge.
 @group(0) @binding(22) var s_clamp_mip: sampler;
-// The spine image atlas (docs/engine/render3d.md, "The spine image atlas").
+// The spine image atlas.
 @group(0) @binding(23) var spine_images: texture_2d<f32>;
 
 @group(1) @binding(0) var<uniform> material: MaterialUniforms;
@@ -295,7 +294,7 @@ fn sun_visibility(position: vec3<f32>, normal: vec3<f32>, fast: bool, outside: f
   return select(sum / 16.0, sum / 20.0, few);
 }
 
-// The visibility of the sun on a book in the hand (docs/engine/render3d.md, "Moved books").
+// The visibility of the sun on a book in the hand.
 fn held_sun_visibility(position: vec3<f32>, normal: vec3<f32>) -> f32 {
   if (frame.shadow.y <= 0.0) {
     return 1.0;
@@ -549,7 +548,7 @@ fn perturb_normal_d(n: vec3<f32>, dp1: vec3<f32>, dp2: vec3<f32>, duv1: vec2<f32
   return normalize(t * inv * m.x - b * inv * m.y + n * m.z);
 }
 
-// A floor of planks (docs/engine/render3d.md, "Planks").
+// A floor of planks.
 struct Plank {
   uv: vec2<f32>,
   tint: vec3<f32>,
@@ -588,7 +587,7 @@ fn plank_at(fu: vec2<f32>) -> Plank {
   return pl;
 }
 
-// The rounded edges of a face (docs/engine/render3d.md, "Bevelled edges").
+// The rounded edges of a face.
 fn bevel_normal(n: vec3<f32>, p: vec3<f32>, edge: vec4<f32>, radius: f32) -> vec3<f32> {
   // The derivatives first, in uniform control flow.
   let dp1 = dpdx(p);
@@ -702,7 +701,7 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   s.albedo = m.base_color.rgb * base.rgb * tint * groove;
   s.roughness = saturate(m.params.x * orm.g * rough_factor);
   if (m.emissive.w > 0.0 && frame.gi.z > 0.5) {
-    // Large-scale variation (docs/engine/render3d.md, "Variation").
+    // Large-scale variation.
     let an = abs(normalize(in.normal));
     var wp: vec2<f32>;
     if (an.y > max(an.x, an.z)) {
@@ -791,7 +790,7 @@ fn mesh_cutout_fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @loc
   return mesh_shade(in, front, true);
 }
 
-// A decal (docs/engine/render3d.md, "Decals"): the colour under it times mix(1, base colour, the red
+// A decal: the colour under it times mix(1, base colour, the red
 // channel of its texture times the red tint of its vertices).
 @fragment
 fn decal_fragment(in: MeshOut) -> @location(0) vec4<f32> {
@@ -858,7 +857,7 @@ fn book_shape(style: u32, size_mm: vec3<f32>) -> vec4<f32> {
   return vec4<f32>(min(s.x, t * 0.25), min(s.y, d * 0.03), min(s.z, d * 0.05), min(s.w, t * 0.18));
 }
 
-// The open book (docs/engine/render3d.md, "The open book"), in mm from the centre of the book.
+// The open book, in mm from the centre of the book.
 struct OpenShape {
   angle: f32,
   hinge: f32,
@@ -995,7 +994,7 @@ fn book_in(out: BookOut) -> BookIn {
   return in;
 }
 
-// The depth of a book in the hand (docs/engine/render3d.md, "Moved books").
+// The depth of a book in the hand.
 const HAND_DEPTH: f32 = 0.02;
 fn in_hand(position: vec4<f32>) -> vec4<f32> {
   var p = position;
@@ -1077,7 +1076,7 @@ fn book_shadow_vertex(@builtin(vertex_index) vid: u32, @builtin(instance_index) 
 }
 
 // ---------------------------------------------------------------------------------------
-// The spine shader (docs/engine/render3d.md, "The spine"). Lengths are in millimetres of the book.
+// The spine shader. Lengths are in millimetres of the book.
 
 fn style_bands(s: u32) -> u32 { return s & 7u; }
 fn style_material(s: u32) -> u32 { return (s >> 4u) & 3u; }

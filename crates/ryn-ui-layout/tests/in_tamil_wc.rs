@@ -1,8 +1,8 @@
-//! The faults W3 to W5 of the Windows captures in Tamil (`docs/ui/text.md`, "The check of
-//! the screens in each language"): a cut that hides the meaning, a text out of its box, and
-//! a cut without "…". The fonts of Windows are wider than the fonts of Linux, so a layout
-//! must take its widths from the measured text. The language of a process is set once,
-//! before its first text, so these tests have a binary of their own.
+//! The faults W3 to W5 of the Windows captures in Tamil: a cut that hides the meaning, a
+//! text out of its box, and a cut without "…". The fonts of Windows are wider than the
+//! fonts of Linux, so a layout must take its widths from the measured text. The language
+//! of a process is set once, before its first text, so these tests have a binary of their
+//! own.
 //!
 //! The text of these tests is 0.6 em a character: a Tamil text is wider here than with a
 //! real face, as it is wider in Nirmala UI of Windows than on Linux.

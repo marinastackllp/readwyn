@@ -1,6 +1,6 @@
 //! A chosen cover or spine image keeps its bytes only if the window can decode it as it
 //! is: a PNG with a colour profile or many text chunks becomes a PNG of its decode,
-//! without them (`docs/security.md`).
+//! without them.
 
 use std::borrow::Cow;
 

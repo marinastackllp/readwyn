@@ -179,9 +179,8 @@ impl EditForm {
     /// The placeholder that a screen reader hears in the empty `field`: none where the
     /// placeholder stands for "no value" ("None", "–", "No description"). Orca reads such a
     /// placeholder as the text of the field ("Series entry None."), and the reader cannot
-    /// tell an empty field from a field that holds the word (`docs/ui/accessibility.md`, "The
-    /// robots"). A placeholder that says what to type or to do ("Add author", "Count words
-    /// first") stays.
+    /// tell an empty field from a field that holds the word. A placeholder
+    /// that says what to type or to do ("Add author", "Count words first") stays.
     pub fn spoken_placeholder(&self, field: &Field) -> Option<&'static str> {
         match field {
             Field::Series

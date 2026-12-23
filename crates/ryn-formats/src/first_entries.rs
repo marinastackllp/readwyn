@@ -1,5 +1,4 @@
-//! A ZIP archive of a book in which each name names the first entry of that name
-//! (`docs/security.md`, "Files from outside").
+//! A ZIP archive of a book in which each name names the first entry of that name.
 //!
 //! The OCF specification asks for unique names, but a crafted archive can name two
 //! entries alike: two package files, for example, each with its own title. The `zip`
@@ -108,11 +107,10 @@ const TYPE_BITS: u32 = 0o170_000;
 /// The type of a symbolic link in a Unix mode.
 const LINK_TYPE: u32 = 0o120_000;
 
-/// True if `entry` of a book archive is a symbolic link (`docs/security.md`, "Files from
-/// outside"). A ZIP reader gives the target of a link as the bytes of the entry, for
-/// example `/etc/passwd`, and an unpack of the archive would follow the link. So a link
-/// entry is no file of the book: each reader and each writer of a book leaves it out, as
-/// an entry that does not read.
+/// True if `entry` of a book archive is a symbolic link. A ZIP reader gives the
+/// target of a link as the bytes of the entry, for example `/etc/passwd`, and an unpack of
+/// the archive would follow the link. So a link entry is no file of the book: each reader
+/// and each writer of a book leaves it out, as an entry that does not read.
 pub fn is_link_entry<R: Read + ?Sized>(entry: &zip::read::ZipFile<'_, R>) -> bool {
     entry
         .unix_mode()

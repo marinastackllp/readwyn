@@ -270,7 +270,7 @@ fn works_answer(works: &[&str]) -> Response {
 #[test]
 fn work_ids_maps_book_ids_to_their_works_in_one_request() {
     // `book.id_to_work_id` takes one or more book ids and answers one item for each, in the
-    // order of the book ids (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+    // order of the book ids.
     let fake = Arc::new(FakeHttp::new());
     fake.on(
         Method::Get,
@@ -771,7 +771,7 @@ fn push_creates_review_with_post_when_review_id_is_unknown() {
                 ]
             ),
             // Goodreads ignores the date read of a new review: it goes with a PUT to the id
-            // of the answer (`docs/library/sync-services.md`).
+            // of the answer.
             call(
                 Method::Put,
                 "/review/3001.xml",
@@ -1040,7 +1040,7 @@ fn token_fake() -> Arc<FakeHttp> {
 }
 
 /// The key that the user saved wins over the key of the configuration, and its removal
-/// returns to it (`docs/library/sync-services.md`).
+/// returns to it.
 #[test]
 fn a_saved_key_wins_over_the_configured_key_and_its_removal_returns_to_it() {
     let fake = token_fake();

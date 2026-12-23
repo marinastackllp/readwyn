@@ -72,19 +72,18 @@ pub(crate) struct SmartSheet {
     delete: bool,
     delete_focus: FocusHandle,
     /// The rule of this key takes the keyboard focus in the next frame: "Add a rule" made
-    /// it. The rule comes before the button, so without the focus nothing says it
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// it. The rule comes before the button, so without the focus nothing says it.
     focus_rule: Option<u64>,
     /// True once no change of the rules came for `SEARCH_PAUSE`: a screen reader hears the
     /// count only then, as the search of the library says its results. Otherwise a count
-    /// between two digits of a value is said (`docs/ui/accessibility.md`, "The robots").
+    /// between two digits of a value is said.
     settled: bool,
     /// Sets `settled` after the pause; a new change starts it again.
     pause: Task<()>,
     /// The words of the status of the count while it is in the tree. The status keeps its
     /// node while a change of the rules keeps its words: a status that leaves the tree and
     /// comes back is said again, and Orca would say "No rule is complete yet" after each
-    /// choice of a field (`docs/ui/accessibility.md`, "The robots").
+    /// choice of a field.
     spoken: Option<String>,
     _name_changes: Subscription,
 }
@@ -496,7 +495,7 @@ impl LibraryWindow {
     /// One choice of a rule: its words and a caret (`.inp.sel`), 30 px high. `spoken` is
     /// its name for a screen reader, with its rule and its part: "Rule 1, field: Status". A
     /// choice that says only its value, "Status", "is", does not tell which part of which
-    /// rule it is (`docs/ui/accessibility.md`, "The robots").
+    /// rule it is.
     #[allow(clippy::too_many_arguments)]
     fn smart_choice(
         &self,
@@ -510,7 +509,7 @@ impl LibraryWindow {
     ) -> Stateful<Div> {
         // The select keeps its plain edge while its menu is open: the keyboard focus is in
         // the menu, and the focus ring shows only on the focused control
-        // (`LibrarySmartShelfRules.dc.html`, `docs/ui/accessibility.md`).
+        // (`LibrarySmartShelfRules.dc.html`).
         let open = self.desk.menu == Some(menu);
         let ink = if faint { t.colors.ink_2 } else { t.colors.ink };
         let selector = id.to_string();
@@ -518,15 +517,14 @@ impl LibraryWindow {
             .id(id)
             .debug_selector(move || selector)
             // It says that it opens a menu: a plain push button gives no hint of the other
-            // values (`docs/ui/accessibility.md`, "The robots").
+            // values.
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Button, spoken)
                     .description(ryn_text::text!("smart-choice-description"))
                     .expanded(open),
             )
             .cursor_pointer()
-            // `fit_text` ends a label that is wider than its select with "…"
-            // (`docs/ui/gpui.md`, "Truncation").
+            // `fit_text` ends a label that is wider than its select with "…".
             .child(
                 div()
                     .flex_1()
@@ -730,7 +728,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         // The button says what it removes: without a name, it takes the text before it as
-        // its name, "of these rules" (`docs/ui/accessibility.md`, "The robots").
+        // its name, "of these rules".
         let remove = plain_icon(t, ("smart-remove", index), Icon::Close, REMOVE_WIDTH)
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Button,
@@ -788,11 +786,11 @@ impl LibraryWindow {
     fn smart_match_line(&self, t: &Theme, matching: &SmartMatch, cx: &mut Context<Self>) -> Div {
         let open = self.desk.menu == Some(Menu::SmartMatch);
         // The choice says the whole sentence: with "all" alone, the dialog reads the
-        // sentence without its word, "Books that match of these rules"
-        // (`docs/ui/accessibility.md`, "The robots"). The texts around it are in its name. A
-        // plain edge while the menu is open, as `smart_choice`. The select has the type of
-        // its label line: `.inp` sets `font: inherit` after `.sm`, so the browser draws
-        // "all" in the 12.5 px and the weight 500 of `.lbl` (`LibrarySmartShelf.dc.html`).
+        // sentence without its word, "Books that match of these rules".
+        // The texts around it are in its name. A plain edge while the menu is open, as
+        // `smart_choice`. The select has the type of its label line: `.inp` sets
+        // `font: inherit` after `.sm`, so the browser draws "all" in the 12.5 px and the
+        // weight 500 of `.lbl` (`LibrarySmartShelf.dc.html`).
         let choice = ui::inp(t, false, false)
             .id("smart-match")
             .a11y(
@@ -878,9 +876,9 @@ impl LibraryWindow {
             .debug_selector(|| "smart-count".into())
             .font_weight(FontWeight(600.))
             .child(title.clone());
-        // A new count is said as it shows, so that "5 books match" does not come in silence
-        // (`docs/ui/accessibility.md`, "The robots"). Each count is a node of its own. A sheet
-        // without a rule says nothing yet: the reader has not changed anything.
+        // A new count is said as it shows, so that "5 books match" does not come in silence.
+        // Each count is a node of its own. A sheet without a rule says nothing yet: the
+        // reader has not changed anything.
         // "Counting…", and a count while the rules change, are not said: the count is said
         // once its answer came and no change came for a pause.
         let spoken = self
@@ -1105,8 +1103,7 @@ impl LibraryWindow {
                 .id("smart-dialog")
                 .debug_selector(|| "smart-sheet".into())
                 // A modal sheet: a screen reader hears its name, and Tab stays in it. Tab
-                // does not leave it for the toolbar behind it (`docs/ui/accessibility.md`,
-                // "The robots").
+                // does not leave it for the toolbar behind it.
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::Dialog, form.title())
                         .description(ryn_text::text!("smart-sheet-line"))

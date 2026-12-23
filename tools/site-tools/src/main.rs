@@ -1,4 +1,4 @@
-//! The tools of the website readwyn.com (`docs/website/site.md`). `tools/site` runs them.
+//! The tools of the website readwyn.com. `tools/site` runs them.
 //!
 //! - `ryn-site assets MAC LINUX`: makes the assets of `site/static/` (`tools/site assets`).
 //! - `ryn-site help CAPTURES`: makes the screenshots of the manual (`tools/site help`), and

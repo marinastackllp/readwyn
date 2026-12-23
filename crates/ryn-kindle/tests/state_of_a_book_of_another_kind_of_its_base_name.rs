@@ -4,9 +4,9 @@
 //! `Dune - Frank Herbert.mobi` alone, also when `Dune - Frank Herbert.azw3` or
 //! `Dune - Frank Herbert.pdf` is in the same folder.
 //!
-//! `docs/devices/kindle.md`, "The files beside a book": a book file of another kind than a file
-//! beside a book is never an owner of that file, so neither the reads nor the progress
-//! write of the AZW3 and of the PDF take the `.mbp` file of the MOBI book.
+//! A book file of another kind than a file beside a book is never an owner of that file, so
+//! neither the reads nor the progress write of the AZW3 and of the PDF take the `.mbp` file
+//! of the MOBI book.
 
 use std::fs;
 
@@ -19,7 +19,7 @@ use ryn_kindle::write::ProgressChange;
 const QUOTE: &str = "Fear is the mind-killer.";
 /// The MOBI book that Readwyn sent, opened on the Kindle: it has its `.mbp` file.
 const MOBI: &str = "documents/Dune - Frank Herbert.mobi";
-/// Its `.mbp` file (the short form, `docs/devices/kindle.md`).
+/// Its `.mbp` file, in the short form of the name: without the `.mobi` of the book file.
 const MBP: &str = "documents/Dune - Frank Herbert.mbp";
 /// A KF8 book of the same base name that the user copied. The Kindle keeps its state in a
 /// `.han` file, which is not there: the Kindle has not opened it.

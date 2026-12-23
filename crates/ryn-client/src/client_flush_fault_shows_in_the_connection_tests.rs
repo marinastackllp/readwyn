@@ -1,6 +1,5 @@
 //! A fault of this computer that stops the flush of the queue of changes shows in the
-//! message of the connection, and a flush that works removes it (`docs/storage.md`, "The
-//! client and the server").
+//! message of the connection, and a flush that works removes it.
 
 use super::*;
 use ryn_api::fault::Fault;

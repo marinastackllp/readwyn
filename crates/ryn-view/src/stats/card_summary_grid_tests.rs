@@ -2,9 +2,9 @@ use super::*;
 
 /// The width of the card for the covers, and the room of the covers on the summary card of
 /// 640 px with six figures of one line and a headline of one line, and on the lowest card
-/// of 480 px (`docs/reading/stats.md`, "The grid of the summary"). A figure on two lines, as
-/// the top genre "Historical fiction" of the boards, takes 28 px of the room. The values copy
-/// the layout of `summary_covers` (`crates/ryn-ui/src/stats/story.rs`), which gives them.
+/// of 480 px. A figure on two lines, as the top genre "Historical fiction" of the boards,
+/// takes 28 px of the room. The values copy the layout of `summary_covers`
+/// (`crates/ryn-ui/src/stats/story.rs`), which gives them.
 const WIDTH: f32 = 356.;
 const ROOM_640: f32 = 222.;
 const ROOM_480: f32 = 62.;
@@ -32,8 +32,7 @@ fn row_xs(grid: &CoverGrid, row: usize) -> Vec<f32> {
         .collect()
 }
 
-/// The grid of the summary card for each count of covers
-/// (`docs/reading/stats.md`, "The grid of the summary"): the covers, the rows from the top,
+/// The grid of the summary card for each count of covers: the covers, the rows from the top,
 /// and the width of a cover.
 const TABLE: [(usize, &[usize], f32); 27] = [
     (1, &[1], 64.),

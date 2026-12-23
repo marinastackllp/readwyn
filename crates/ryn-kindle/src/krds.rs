@@ -1,6 +1,6 @@
 //! The KRDS files of Kindle firmware 5 and later, in the `.sdr` folder beside a book.
-//! `docs/clean-room/kindle-krds.md` describes the format; `docs/devices/kindle.md` gives the rules
-//! of Readwyn. Readwyn reads these files and never writes them.
+//! `docs/clean-room/kindle-krds.md` describes the format. Readwyn reads these files
+//! and never writes them.
 //!
 //! The first file (`.mbs`, `.azw3f`, `.yjf`) holds the last-read position (`lpr`). The
 //! second file (`.mbp1`, `.azw3r`, `.yjr`) holds the annotations
@@ -63,14 +63,13 @@ pub enum Value {
 /// The deepest nesting of objects that a KRDS file can have. A real file nests three
 /// levels (`annotation.cache.object`, its interval tree, and an annotation). The reader
 /// reads an object by recursion, so a limit keeps a crafted file from overflowing the
-/// stack (`docs/security.md`).
+/// stack.
 const MAX_DEPTH: usize = 64;
 
 /// The most values that Readwyn reads of one KRDS file. A value takes some 56 bytes in
 /// memory, but a Bool takes two bytes of the file, so a file under
 /// [`crate::MAX_STATE_FILE`] could take half a gigabyte. A real annotation has about ten
-/// values, and a real file nests some hundred. A file with more values gives no state
-/// (`docs/security.md`).
+/// values, and a real file nests some hundred. A file with more values gives no state.
 const MAX_VALUES: usize = 1_000_000;
 
 struct Reader<'a> {
@@ -354,11 +353,11 @@ fn find(sdr: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, KindleError>
 /// folder, and once one of them goes, the other reads a file of another format
 /// ([`files_of_the_book`]): the removal of a book takes these files with it. If another
 /// book of the folder has the same format (`Dune.mobi` and `Dune.azw`, both MOBI 7), the
-/// files can be its files too, so none go (`docs/devices/kindle.md`, "The files beside a book").
+/// files can be its files too, so none go.
 /// Only regular files count, in a real folder: a symbolic link on the device can point at
-/// any folder of the Mac (`docs/security.md`). A book file or a folder that does not read
-/// is the error: the format of a book that does not read is not known, so the removal
-/// stops before it deletes a file (`docs/devices/kindle.md`, "A sync that stops").
+/// any folder of the Mac. A book file or a folder that does not read is the error: the
+/// format of a book that does not read is not known, so the removal stops before it
+/// deletes a file.
 pub(crate) fn own_format_files(
     file: &Path,
     sdr: &Path,
@@ -422,8 +421,7 @@ fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
 /// the order of [`FIRST_FILES`]). The file of the book's own format comes first. Two books
 /// of one base name (`Dune.mobi` and `Dune.azw3`) share the folder, so the file of another
 /// format counts only in a folder that the book owns alone: a `.mobi` file that the Kindle
-/// opens as KF8 (`docs/devices/kindle.md`, "The files beside a book"). A folder that the
-/// disk cannot read is an error ([`find`]).
+/// opens as KF8. A folder that the disk cannot read is an error ([`find`]).
 fn files_of_the_book(
     file: &Path,
     sdr: &Beside,
@@ -443,9 +441,8 @@ fn files_of_the_book(
 
 /// The `.sdr` folder of a book: `Dune.sdr` beside `Dune.mobi`, as the FAT volume finds it
 /// (`crate::beside_checked`): also `Dune.SDR`, but not the folder of another book of the base name
-/// of `file` in another Unicode form (`docs/devices/kindle.md`, "The files beside a book"). A
-/// symbolic link is no folder: a link on a crafted volume can lead out of the device
-/// (`docs/security.md`).
+/// of `file` in another Unicode form. A symbolic link is no folder: a link on a
+/// crafted volume can lead out of the device.
 pub fn sdr_folder(file: &Path) -> Option<PathBuf> {
     sdr_folder_in(file, &FatFolders::default()).map(|sdr| sdr.path)
 }
@@ -473,7 +470,7 @@ pub fn book_state(file: &Path, path: &str) -> Option<BookState> {
 }
 
 /// As [`book_state`], but a fault of the disk at a read of a file of the `.sdr` folder or
-/// of the book is an error, not "no state" (`docs/devices/kindle.md`, "A sync that stops").
+/// of the book is an error, not "no state".
 pub fn book_state_checked(file: &Path, path: &str) -> Result<Option<BookState>, KindleError> {
     book_state_in(file, path, &FatFolders::default())
 }

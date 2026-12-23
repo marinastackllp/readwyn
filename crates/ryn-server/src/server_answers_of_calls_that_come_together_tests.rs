@@ -1,7 +1,6 @@
-//! The answers of calls that come together go out together (`docs/security.md`, "The
-//! Readwyn server"): the server writes the answers that it holds when no further call
-//! waits in its buffer. A peer that sends many calls at once gets a few writes, not one
-//! write for each answer.
+//! The answers of calls that come together go out together: the server writes the answers
+//! that it holds when no further call waits in its buffer. A peer that sends many calls at
+//! once gets a few writes, not one write for each answer.
 //! Each write takes at least a block of the socket, so with one write for each answer a
 //! few hundred answers filled the socket, and the server stopped reading the calls while
 //! the peer still sent them.

@@ -14,7 +14,7 @@ fn app_groups(libraries: &[String]) -> Vec<Group> {
 }
 
 /// The list holds each command of the menus that has a key, with the key of its binding
-/// in the words of the system (`docs/platforms/linux.md`, "Shortcuts").
+/// in the words of the system.
 #[test]
 fn the_list_has_each_command_of_the_menus_with_its_key() {
     let groups = app_groups(&["My library".to_owned()]);

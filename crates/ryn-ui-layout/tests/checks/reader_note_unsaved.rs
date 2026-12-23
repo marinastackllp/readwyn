@@ -1,6 +1,5 @@
 //! A note whose store fails: the typed text is never lost
-//! (`owner-data-loss-failed-store-of-a-note-loses-the-typed-text-any`,
-//! `docs/process.md`, "The data of the user").
+//! (`owner-data-loss-failed-store-of-a-note-loses-the-typed-text-any`).
 
 use std::sync::{Arc, Mutex};
 

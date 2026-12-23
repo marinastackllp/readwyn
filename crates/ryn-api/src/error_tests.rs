@@ -1,7 +1,7 @@
 use super::*;
 
 /// The mark goes on the wire only when it is set, and a mark of a newer version reads as
-/// `Unknown`: the reply still reads (`docs/engine/server.md`, "The drain").
+/// `Unknown`: the reply still reads.
 #[test]
 fn a_mark_is_optional_on_the_wire_and_an_unknown_one_still_reads() {
     let plain = ApiError::other("no");
@@ -18,7 +18,7 @@ fn a_mark_is_optional_on_the_wire_and_an_unknown_one_still_reads() {
 }
 
 /// A kind of error of a newer version reads as `Other`: the reply of a newer server still
-/// reads, and the connection goes on (`docs/engine/server.md`, "Versions").
+/// reads, and the connection goes on.
 #[test]
 fn an_unknown_kind_of_a_newer_version_reads_as_other() {
     let newer: ApiError = serde_json::from_str(r#"{"kind":"OnTheMoon","message":"x"}"#).unwrap();

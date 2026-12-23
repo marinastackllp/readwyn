@@ -578,10 +578,9 @@ fn a_status_that_the_library_does_not_have_never_goes() {
     assert_eq!(result, SyncPlan::default());
 }
 
-/// Goodreads keeps quarter stars (`docs/library/sync-services.md`): a rating goes as it is
-/// and comes back as it is, so the same quarter on the service is no change. A base of a
-/// sync before the quarter stars holds the whole star that the sync sent for a half star:
-/// the half star goes again.
+/// Goodreads keeps quarter stars: a rating goes as it is and comes back as it is, so the
+/// same quarter on the service is no change. A base of a sync before the quarter stars holds
+/// the whole star that the sync sent for a half star: the half star goes again.
 #[test]
 fn a_quarter_star_is_the_same_on_the_service_and_an_old_rounded_base_sends_the_half_star_again() {
     let local = BookState {

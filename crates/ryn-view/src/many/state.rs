@@ -96,8 +96,7 @@ impl SelectionShelf {
     /// The description of the first shelf of the menu, on which the menu opens, for a
     /// screen reader: its second line, if any, and that the field of a new shelf and Add
     /// come after the shelves. The menu opens on its first shelf, not in the field, and
-    /// nothing else says it (`docs/ui/accessibility.md`, "The robots"). Orca says no
-    /// description of a menu.
+    /// nothing else says it. Orca says no description of a menu.
     pub fn first_spoken(&self, count: usize) -> String {
         if self.on > 0 && self.on < count {
             ryn_text::text!("many-shelf-first-share", on = self.on, count = count)

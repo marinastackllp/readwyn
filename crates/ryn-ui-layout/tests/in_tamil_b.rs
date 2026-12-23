@@ -1,8 +1,7 @@
 //! The buttons, the menus, the sheets, and the alerts in Tamil: a translation is often
-//! longer than English, and the screen changes its layout for it (`docs/ui/text.md`, "The
-//! check of the screens in each language"). A button shows its whole label inside it, and a
-//! menu shows each item whole. The language of a process is set once, before its first
-//! text, so these tests have a binary of their own.
+//! longer than English, and the screen changes its layout for it. A button shows its
+//! whole label inside it, and a menu shows each item whole. The language of a process is
+//! set once, before its first text, so these tests have a binary of their own.
 //!
 //! The text system of these tests gives each letter 0.6 em: a Tamil text is wider here than
 //! in Noto Sans Tamil, as an English text is wider than in Geist.

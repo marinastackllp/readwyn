@@ -1,6 +1,5 @@
 //! The faults of the computer in the build of the index: the message of the fault, never
-//! the words of SQLite or of the system, and no folder that the build makes again
-//! (`docs/storage.md`, "Faults of the computer").
+//! the words of SQLite or of the system, and no folder that the build makes again.
 
 use super::*;
 

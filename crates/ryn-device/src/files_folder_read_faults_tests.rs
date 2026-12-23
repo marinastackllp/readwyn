@@ -1,7 +1,7 @@
 //! A folder of a device that does not read is a fault of the device, never a folder
-//! without the name (`docs/storage.md`, "Faults of the computer"). A write, a removal, and
-//! a checked read stop with the fault; only the lenient lookups take the folder as empty.
-//! The fault is a folder of `test_faults`: root reads a folder without permission.
+//! without the name. A write, a removal, and a checked read stop with the fault; only the
+//! lenient lookups take the folder as empty. The fault is a folder of `test_faults`: root
+//! reads a folder without permission.
 
 use super::*;
 

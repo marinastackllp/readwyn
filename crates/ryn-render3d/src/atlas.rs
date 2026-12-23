@@ -115,7 +115,7 @@ const NONE: u32 = u32::MAX;
 /// of the source of spine images.
 const MAX_IN_FLIGHT: usize = 32;
 /// The bytes of a book from its `color` to the end of its `band_color`: the part of the
-/// instance that the image of a book changes (docs/engine/render3d.md, "The spine image atlas").
+/// instance that the image of a book changes.
 pub(crate) const LOOK_BYTES: u64 = 28;
 
 /// The look that the spine image gives a book: the kind of the image, its mean colour (the
@@ -155,8 +155,8 @@ pub(crate) enum CoverSource {
         band: [f32; 3],
         size: [f32; 3],
     },
-    /// The first printed page (docs/engine/render3d.md, "The open book"): a half-title or a title
-    /// page with the title and the author.
+    /// The first printed page: a half-title or a title page with the title and
+    /// the author.
     Page {
         text: Option<Arc<SpineText>>,
         style: u32,
@@ -488,7 +488,7 @@ pub(crate) struct Atlas {
     rows: u32,
     pub(crate) texture: Texture,
     levels: Vec<(u64, u32, u32)>,
-    /// The spine image atlas (docs/engine/render3d.md, "The spine image atlas"): RGBA8 sRGB,
+    /// The spine image atlas: RGBA8 sRGB,
     /// slots of half the size of the title slots at the same places. `None`: no source.
     pub(crate) images: Option<Texture>,
     image_levels: Vec<(u64, u32, u32)>,
@@ -1086,8 +1086,7 @@ struct CoverEntry {
 /// The most cover textures of moved books that the renderer keeps, and apart from them the
 /// most page textures of open books. A new request over the limit removes the texture of
 /// its kind that was used longest ago. The renderer keeps the covers of the last few
-/// books, so a new take-out of a book needs no new image (`docs/engine/render3d.md`, "Moved
-/// books").
+/// books, so a new take-out of a book needs no new image.
 const MAX_COVERS: usize = 4;
 
 impl Covers {

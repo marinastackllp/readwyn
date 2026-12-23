@@ -1,6 +1,6 @@
 //! No part of a path on the e-reader is a symbolic link: the copy, the check, and the
 //! write-back never read, write, or remove a file of this Mac through a link on the
-//! e-reader (`docs/security.md`).
+//! e-reader.
 
 use super::*;
 

@@ -1,5 +1,5 @@
-//! `ryn-make-brand publish-icons OUT`: the accent icons that the app downloads
-//! (`docs/ui/design-assets.md`, "The accent icons"; `docs/storage.md`, "Accent icons").
+//! `ryn-make-brand publish-icons OUT`: the accent icons that the app downloads.
+//! `docs/information/interface.md`, "Make and publish the design assets", gives their upload.
 //!
 //! For each accent but Cobalt, the tool compiles `design/brand/app-icon/<accent>/Readwyn.icon`
 //! with `actool` and the arguments of `tools/make-app`, into `Assets.car`. It writes each file
@@ -41,7 +41,7 @@ pub struct Published {
 /// The Rust source of the table of `icons`.
 pub fn table(icons: &[Published]) -> String {
     let mut out = String::from(
-        "//! The accent icons on readwyn.com (`docs/storage.md`, \"Accent icons\"): the `Assets.car`\n\
+        "//! The accent icons on readwyn.com: the `Assets.car`\n\
          //! of each accent but Cobalt. Each icon is about 1.6 MB.\n\
          //! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.\n\n\
          use crate::accent_icons::IconFile;\n\n\

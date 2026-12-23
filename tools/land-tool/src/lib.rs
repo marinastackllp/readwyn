@@ -1,10 +1,10 @@
-//! `ryn-land`: the only way to `main` (`docs/process.md`, "Landing on main"). It takes the
-//! turn, merges the remote `main` into the branch of the checkout, runs the checks of the
-//! gate, and pushes one landing commit whose message holds the record of the checks.
-//! `tools/land` starts it from the root of the checkout. It runs on Linux and macOS only:
-//! it uses the signals and the file modes of Unix. Only `daily`, `lease` (the meaning of the
-//! answers of `dc-lease`), the constants, and `dc_lease_program` build on each system: the
-//! drivers of the build server read `lease`.
+//! `ryn-land`: the only way to `main`. It takes the turn, merges the remote `main` into the
+//! branch of the checkout, runs the checks of the gate, and pushes one landing commit whose
+//! message holds the record of the checks. `tools/land` starts it from the root of the
+//! checkout. It runs on Linux and macOS only: it uses the signals and the file modes of
+//! Unix. Only `daily`, `lease` (the meaning of the answers of `dc-lease`), the constants,
+//! and `dc_lease_program` build on each system: the drivers of the build server read
+//! `lease`.
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 #[cfg(unix)]
@@ -217,7 +217,7 @@ tools/land macos-space
                     removed; exit 1 if the disk stays under GIB free or the cleanup
                     refused to run, and 69 if the owner closed the pool.
 
-docs/process.md, \"Landing on main\", gives the steps."
+docs/information/process.md, \"Land on main\", gives the rules."
     )
 }
 

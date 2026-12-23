@@ -1,4 +1,4 @@
-//! The fonts that the reader adds to the Text panel (`docs/reading/reader.md`, "Added fonts").
+//! The fonts that the reader adds to the Text panel.
 //! The core keeps the font that `ryn_formats::font::read_faces` makes of each face in `fonts/`
 //! of the app folder, as `<sha256 of that font>.font`, not the file: one file for each face, a
 //! single TrueType or OpenType font. A font belongs to one Mac, as the reader settings do.
@@ -10,7 +10,7 @@
 //! at each load, so a changed file of the folder does not reach the text system.
 //!
 //! A fault of the computer (a disk error, no access, a folder that is gone) gives the
-//! message of the fault (`docs/storage.md`, "Faults of the computer").
+//! message of the fault.
 
 use ryn_text::text;
 use std::fs;
@@ -45,8 +45,7 @@ fn file_error(path: &Path, error: &io::Error, fallback: impl FnOnce() -> ApiErro
 
 /// The bytes of the regular file at `path`, up to the limit of a font file and one more.
 /// `None` if the path is not a regular file. The open does not wait for the writer of a
-/// pipe, and the type check runs on the open file (`docs/security.md`, "Files from
-/// outside").
+/// pipe, and the type check runs on the open file.
 fn read_limited(path: &Path) -> ApiResult<Option<Vec<u8>>> {
     let unreadable = || ApiError::new(ErrorKind::Io, text!("core-font-unreadable"));
     let file =
@@ -135,7 +134,7 @@ pub fn add(paths: &Paths, file: &Path) -> ApiResult<AddedFont> {
         .map(|face| face.family.clone())
         .ok_or_else(|| ApiError::invalid(text!("core-font-damaged")))?;
     // Each family name of each face counts: a record can hide a family of the app, or
-    // look like one (`docs/security.md`, "Files from outside").
+    // look like one.
     if let Some(reserved) = faces.iter().find_map(reserved_family) {
         return Err(ApiError::invalid(text!(
             "core-font-exists",

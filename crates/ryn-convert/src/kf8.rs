@@ -103,7 +103,7 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     let mut flows = Vec::new();
     // The flows divide the text in order. A flow that starts before the end of the
     // previous flow starts at that end instead, so the flows together never copy more
-    // than the text (docs/security.md).
+    // than the text.
     let mut previous_end = 0usize;
     for i in 0..count {
         let (Some(start), Some(end)) = (be_u32(record, 12 + i * 8), be_u32(record, 16 + i * 8))
@@ -122,7 +122,7 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
 /// moved and scanned for each byte of flow 0. Fragments in the order of their insert
 /// positions, as real books give them, take about two bytes of work for each byte of
 /// flow 0. Fragments in another order can move a whole part for each fragment: a part of
-/// 2 MB with 200,000 empty fragments is about 200 GB of work (docs/security.md).
+/// 2 MB with 200,000 empty fragments is about 200 GB of work.
 const ASSEMBLY_WORK_FACTOR: usize = 8;
 
 /// The work that the fragments of any book may take, in bytes, in addition to
@@ -132,7 +132,7 @@ const ASSEMBLY_WORK_FLOOR: usize = 256 << 20;
 /// The XHTML of one part while its fragments go in, as a gap buffer: the bytes before
 /// the insert point, and the bytes after it in reverse order. A fragment that goes in at
 /// or after the previous insert point moves only the bytes between the two points, so
-/// fragments in order take linear time (docs/security.md).
+/// fragments in order take linear time.
 struct PartBuffer {
     front: Vec<u8>,
     /// The bytes after the insert point, the last byte first.
@@ -239,7 +239,7 @@ pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
     for skeleton in &skeletons {
         // Each skeleton and its fragments follow the previous skeleton and its fragments
         // in flow 0. Skeletons that overlap would copy flow 0 again for each skeleton, so
-        // the parts together are never longer than flow 0 (docs/security.md).
+        // the parts together are never longer than flow 0.
         if skeleton.start < previous_end {
             // Not UI text: a detail of the converter, for developers.
             return Err(ConvertError::corrupt("the skeletons overlap"));
@@ -283,7 +283,7 @@ pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
         let html = html.into_html();
         // A part without a byte has nothing to show. Each part becomes a chapter that
         // repeats the head of the book, so thousands of empty skeletons of 2 bytes each in
-        // the index would cost a chapter each (docs/security.md).
+        // the index would cost a chapter each.
         if html.is_empty() {
             continue;
         }
@@ -341,8 +341,7 @@ pub struct Kf8Entry {
 
 /// The NCX: the position from tag 6 (fragment and offset), else from tag 1. The entries,
 /// the labels, and the repeats follow the rules of a MOBI 6 book
-/// (`crate::mobi6::ncx_entries`): many entries can name one CNCX string of 1 MiB
-/// (`docs/security.md`).
+/// (`crate::mobi6::ncx_entries`): many entries can name one CNCX string of 1 MiB.
 pub fn read_ncx(section: &Section, assembled: &Assembled) -> Vec<Kf8Entry> {
     let Some(mobi) = &section.header.mobi else {
         return Vec::new();
@@ -449,13 +448,11 @@ pub fn resources<'a>(section: &Section<'a>) -> Vec<(usize, &'a [u8])> {
 
 /// The largest font that one `FONT` record can give, in bytes. A font with every glyph
 /// of a CJK script is some tens of MB, and the largest file of `corpus/` is 18 MB. A
-/// record that inflates to more is no font: a small zlib stream can inflate to gigabytes
-/// (docs/security.md).
+/// record that inflates to more is no font: a small zlib stream can inflate to gigabytes.
 pub const MAX_FONT: usize = 64 << 20;
 
 /// The largest total of the fonts of one book, in bytes: four fonts of the largest
-/// size. A font after this total is dropped, as a record that is no font is
-/// (docs/security.md).
+/// size. A font after this total is dropped, as a record that is no font is.
 pub const MAX_FONTS_TOTAL: usize = 4 * MAX_FONT;
 
 /// The largest buffer that the decoder reserves before it inflates a font, in bytes.
@@ -510,7 +507,7 @@ fn decode_font_within(record: &[u8], limit: usize) -> Result<Vec<u8>, usize> {
             flate2::read::ZlibDecoder::new(&data[..]).take((limit as u64).saturating_add(1));
         // The signature first: a record that is no font stops after a few inflated bytes,
         // so a small stream of zeros cannot make the decoder inflate megabytes for
-        // nothing (docs/security.md).
+        // nothing.
         let mut out = Vec::new();
         let head = decoder
             .by_ref()
@@ -546,7 +543,7 @@ pub enum ResourceFile {
 /// The images and fonts of a KF8 book, by resource number. The fonts together are at
 /// most [`MAX_FONTS_TOTAL`] bytes. The bytes that the decoder inflates for a record that
 /// it refuses count against the same total, so that the fonts of one book never inflate
-/// much more than [`MAX_FONTS_TOTAL`] bytes (docs/security.md).
+/// much more than [`MAX_FONTS_TOTAL`] bytes.
 pub fn resource_files(section: &Section) -> Vec<(usize, ResourceFile)> {
     resource_files_within(section, MAX_FONTS_TOTAL)
 }
@@ -705,7 +702,7 @@ pub fn rewrite_uri(
 /// `known` (full paths). An external resource is one that the links of the chapters keep
 /// (`crate::mobi6::is_external`), or a `data:` URL. A URL of another scheme with `://`,
 /// for example `file:///etc/passwd`, names a file of the computer that reads the book, so
-/// it is neither (docs/security.md).
+/// it is neither.
 fn exists_from(from: &str, url: &str, known: &std::collections::HashSet<String>) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     if lower.starts_with("data:") || crate::mobi6::is_external(&lower) {
@@ -750,7 +747,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let metadata = mobi_metadata(section, file);
     // Each chapter repeats the title and the language of the book. As in a MOBI 6 book,
     // the copies share one cap (`MAX_HEAD_COPIES` of `mobi6`): a title of 64 KiB in each
-    // of 16,000 parts would take 1 GiB (docs/security.md).
+    // of 16,000 parts would take 1 GiB.
     let cap = crate::mobi6::head_cap(marked.len());
     let title = crate::mobi6::cut(&title_of(&metadata), cap).to_owned();
     let lang = metadata.lang.clone().filter(|l| l.len() <= cap);

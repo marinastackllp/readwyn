@@ -133,8 +133,8 @@ fn sec_a_high_number_in_an_older_segment_does_not_make_the_cache_skip_changes() 
     );
 }
 
-/// The check of the case above must not break a sound library. docs/storage.md tells users
-/// to leave the cache out of a backup, so after a restore the kept cache has applied
+/// The check of the case above must not break a sound library. The cache is not in the
+/// data folder that a user backs up, so after a restore the kept cache has applied
 /// numbers that the restored log no longer holds. The store opens the library, the cache
 /// shows the restored log, and the next change reaches the cache.
 #[test]

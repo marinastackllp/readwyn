@@ -1,6 +1,5 @@
-//! The build of ONNX Runtime with only the operators of the voices (`docs/build-and-test.md`,
-//! "ONNX Runtime"): the operators of the models, read from their protobuf, as the
-//! configuration of a reduced build.
+//! The build of ONNX Runtime with only the operators of the voices: the
+//! operators of the models, read from their protobuf, as the configuration of a reduced build.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -235,7 +234,7 @@ pub fn model_types(model: &[u8]) -> Result<BTreeSet<&'static str>, String> {
 /// The options of `build.py` besides the fixed ones of `tools/ort-build build`: the kernels
 /// keep only the types of the models (the line `!globally_allowed_types` of the list), the
 /// data types that no model uses are out, and the library has no RTTI. None of them changes
-/// a kernel or the optimizer: the speed stays (`docs/build-and-test.md`, "ONNX Runtime").
+/// a kernel or the optimizer: the speed stays.
 pub const BUILD_OPTIONS: &[&str] = &[
     "--enable_reduced_operator_type_support",
     "--disable_types",

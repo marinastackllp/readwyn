@@ -22,7 +22,7 @@ pub enum MtpError {
     HeldByAnotherProgram,
     /// The system does not let this user open the device: on Linux, no udev rule. The Linux
     /// packages install a rule that gives the user at the seat access to the two
-    /// [`crate::IDENTITIES`] (`linux/app/60-readwyn-mtp.rules`, `docs/platforms/linux.md`).
+    /// [`crate::IDENTITIES`] (`linux/app/60-readwyn-mtp.rules`).
     #[error("no permission to open the device")]
     NoPermission,
     /// The device left the bus (`fault-device-gone`). The files that went before the fault
@@ -67,9 +67,8 @@ impl MtpError {
     /// The fault of an error of `mtp-rs` at the storage, or at an object that a listing just
     /// named: never [`MtpError::NotFound`]. A handle or a storage that the device no longer
     /// knows did not read, which is not an object that left: a mirror that takes it as an
-    /// empty folder drops its files, and a sync removes their highlights from the library
-    /// (`docs/process.md`, "The data of the user"). It is [`MtpError::Busy`]: the next call
-    /// opens a new session.
+    /// empty folder drops its files, and a sync removes their highlights from the library.
+    /// It is [`MtpError::Busy`]: the next call opens a new session.
     pub(crate) fn unread(error: mtp_rs::Error, path: &str) -> MtpError {
         match MtpError::of(error, path) {
             MtpError::NotFound(_) => MtpError::Busy,

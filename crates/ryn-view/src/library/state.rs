@@ -126,7 +126,7 @@ pub enum ShowingSpeech {
     Saying,
     /// A screen reader said its words: the line is not live. Otherwise the line that shows
     /// again after the page of a book, a menu, a sheet, or a letter of the search says the
-    /// same words again before the focused control (`docs/ui/accessibility.md`, "The robots").
+    /// same words again before the focused control.
     Said,
 }
 
@@ -147,8 +147,7 @@ pub struct FilterChip {
     pub label: String,
     /// The label for a screen reader: a language says its name in the language of the app
     /// too, "Language: Tamil, தமிழ்". The name in its own script alone does not match "in
-    /// Tamil" of the books, and a voice without the script may not say it
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// Tamil" of the books, and a voice without the script may not say it.
     pub spoken: String,
 }
 
@@ -222,8 +221,7 @@ pub struct FacetChip {
     pub value: String,
     pub label: String,
     /// The name of the chip for a screen reader: the count says what it counts, as the
-    /// check boxes of the panel do, "Poetry, 3 books", not a bare number ("English 18")
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// check boxes of the panel do, "Poetry, 3 books", not a bare number ("English 18").
     pub spoken: String,
 }
 
@@ -416,9 +414,9 @@ impl LibraryState {
     /// What a live status of the library window says when "Open" of Settings › Libraries
     /// brought it to the front on `library`: "The window now shows Comics, No books yet."
     /// The window takes the focus before Orca handles the key, and Orca says only "Readwyn
-    /// frame" (`docs/ui/accessibility.md`, "The robots"). `None` until the window shows
-    /// `library` with a list of books that came after `rows_version` (the version of the
-    /// rows as the library opened), so that the line counts its books.
+    /// frame". `None` until the window shows `library` with a list of books that came after
+    /// `rows_version` (the version of the rows as the library opened), so that the line counts
+    /// its books.
     pub fn opened_library_spoken(&self, library: &LibraryId, rows_version: u64) -> Option<String> {
         if self.current.as_ref() != Some(library)
             || !self.loaded
@@ -452,7 +450,7 @@ impl LibraryState {
 
     /// The count that the status tab of `status` shows, or none while the first list of the
     /// library has not come: a count of 0 then would be wrong, and a screen reader would
-    /// say it (`docs/ui/accessibility.md`, "The robots").
+    /// say it.
     pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
         (self.loaded && self.query_facets.is_some()).then(|| self.status_tab_count(status))
     }
@@ -465,7 +463,7 @@ impl LibraryState {
     }
 
     /// True if the rows answer the filters of the query now: the line of the filters says
-    /// its count only then (`docs/ui/accessibility.md`, "The robots").
+    /// its count only then.
     pub fn rows_answer_filters(&self) -> bool {
         self.rows_filter.as_ref() == Some(&self.query.filter)
     }
@@ -475,7 +473,7 @@ impl LibraryState {
     /// tab). A new `key` is live for [`SHOWING_SAID`]; a `key` that a screen reader said is
     /// not said again when the line shows again. A change of the status tab alone keeps the
     /// `key`: the tab says its own count, and otherwise the line says the same count again
-    /// after each arrow key on the tabs (`docs/ui/accessibility.md`, "The robots").
+    /// after each arrow key on the tabs.
     pub fn showing_speech(&mut self, key: &str, words: &str) -> ShowingSpeech {
         match &self.showing_said {
             Some(said) if said.key == key && said.heard => ShowingSpeech::Said,
@@ -494,8 +492,7 @@ impl LibraryState {
     /// The live line of the filters while its words are new: its key and the words that it
     /// showed with. The live node keeps them, also while the rows wait for a new status tab
     /// and when the tab changes its words: a live node that left the tree, or whose name
-    /// changed, was said again (`docs/ui/accessibility.md`, "The rules that the robots
-    /// showed").
+    /// changed, was said again.
     pub fn showing_live(&self) -> Option<&ShowingSaid> {
         self.showing_said.as_ref().filter(|said| !said.heard)
     }
@@ -903,8 +900,7 @@ impl LibraryState {
 
     /// True if Down in the search field leaves it for the books: no result shows, or the
     /// chosen result of the open results is the last one. A screen reader that hears
-    /// "result 1 of 1" expects Down to reach the book (`docs/ui/accessibility.md`, "The
-    /// robots"). The results close.
+    /// "result 1 of 1" expects Down to reach the book. The results close.
     pub fn search_down_leaves(&mut self) -> bool {
         // An empty search shows no results.
         let count = if self.query.filter.text.is_some() {
@@ -1015,9 +1011,8 @@ impl ViewState {
         self.library.offline = reply.offline.into_iter().collect();
         // The page of a book keeps its book when a change takes the book out of the list: a
         // new status under a status tab, a new title under a search. Otherwise the page
-        // loses its book and shows "Loading…" for good (`docs/ui/accessibility.md`, "The
-        // robots"). So does the book of a menu over the library or Stats
-        // ([`ViewState::hold_book_menu`]).
+        // loses its book and shows "Loading…" for good. So does the book of a menu
+        // over the library or Stats ([`ViewState::hold_book_menu`]).
         let page = (self.screen == Screen::Book || self.holds_menu_book())
             .then(|| (self.book.selected, self.book.detail.take()));
         self.set_rows(reply.rows, reply.facets);
@@ -1166,8 +1161,7 @@ impl ViewState {
     }
 
     /// The name of the other device, if the app shows it and this computer does not keep
-    /// `book`: the book is only there, and a screen reader hears where it is
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// `book`: the book is only there, and a screen reader hears where it is.
     pub fn book_only_on(&self, book: BookId) -> Option<&str> {
         (self.server.connection.shows_another_mac() && !self.library.offline.contains(&book))
             .then_some(self.server.connection.name.as_str())

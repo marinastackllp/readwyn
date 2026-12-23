@@ -54,7 +54,7 @@ impl gpui::Render for LatinLetters {
 
 /// The same characters in Japanese, Simplified Chinese, Traditional Chinese, and Korean,
 /// each line in the font of the system of its language: each line draws the forms of its
-/// language (`docs/ui/components.md`, "The fonts of the scripts"; no board).
+/// language (no board).
 pub(crate) struct HanForms;
 
 impl gpui::Render for HanForms {
@@ -123,7 +123,7 @@ impl gpui::Render for HanForms {
 /// Tamil. Without it, the text of the app drew with the small font of the names, which
 /// lacks letters such as ங and ந: these letters took a font of the system in the weight of
 /// the text, and the other letters the one weight of the small font, so a bold word mixed
-/// two weights (`docs/ui/components.md`, "The fonts of the scripts").
+/// two weights.
 ///
 /// A script with a Readwyn font in the folder of `RYN_SCRIPT_FONTS` has no font of the
 /// system: it draws with its Readwyn font (`readwyn_fonts`).

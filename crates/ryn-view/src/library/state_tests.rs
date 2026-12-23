@@ -491,8 +491,7 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
 }
 
 /// A new status under a status tab takes the book out of the list: the page keeps its book,
-/// and loads it again, so that it does not show "Loading…" for good
-/// (`docs/ui/accessibility.md`, "The robots").
+/// and loads it again, so that it does not show "Loading…" for good.
 #[test]
 fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
     let mut state = ViewState::default();

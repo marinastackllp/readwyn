@@ -1,6 +1,5 @@
 //! `ryn-check` beside the app: the user has a book open in the app while `ryn-check` runs a
-//! command for that book through the socket of the app. The reading time of the app goes on
-//! (`docs/reading/time.md`, "Where the time comes from").
+//! command for that book through the socket of the app. The reading time of the app goes on.
 //!
 //! Linux only, as `crates/ryn-app/tests/cli.rs`: the program reads the secrets of the system,
 //! and on macOS that is the Keychain of the user, not of the home. The D-Bus address of the

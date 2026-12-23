@@ -1,6 +1,5 @@
-//! The materials of the 3D library as a download (`docs/library/3d.md`, "Assets"): the
-//! question, the progress, and what the front end does next. Design:
-//! `Library3dDownload.dc.html`, `Library3dDownloading.dc.html`.
+//! The materials of the 3D library as a download: the question, the progress, and what the
+//! front end does next. Design: `Library3dDownload.dc.html`, `Library3dDownloading.dc.html`.
 
 use ryn_api::server::size_label;
 use ryn_api::{DictionaryState, Library3dMaterials};

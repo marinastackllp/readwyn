@@ -103,8 +103,7 @@ impl LibraryWindow {
 
     /// Shows the Highlights tab. `opened`: Return, Space, or a click opened the tab, and an
     /// empty list says so. An arrow key that only shows the tab says nothing more: the name
-    /// of the tab already says "Highlights 0", and the status comes before it
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// of the tab already says "Highlights 0", and the status comes before it.
     fn show_annotations(&mut self, opened: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(detail) = self.state.book.detail.clone() else {
             return;
@@ -797,7 +796,7 @@ impl LibraryWindow {
     }
 
     /// The page of the book says `words` to a screen reader, once: a change that nothing
-    /// else on the page says (`docs/ui/accessibility.md`, "The robots").
+    /// else on the page says.
     pub(crate) fn say_on_page(&mut self, words: String) {
         self.book.said_count += 1;
         self.book.said = Some(words);
@@ -808,14 +807,13 @@ impl LibraryWindow {
 
     /// The status button has the focus again when the menu closes, and says the new status:
     /// the page does not say it too. Otherwise a screen reader hears it three times, from
-    /// the page, from the words of the book, and from the button (`docs/ui/accessibility.md`,
-    /// "The robots").
+    /// the page, from the words of the book, and from the button.
     pub fn set_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
         // "Reading" of a finished book starts a new read: the toast says that the finish
         // stays (`BookReread.dc.html`).
         let reread = self.reread_said(status);
         // The button has its new name in the frame where the menu closes: otherwise it says
-        // the old status first, before the reply (`docs/ui/accessibility.md`, "The robots").
+        // the old status first, before the reply.
         self.change_field(BookChange::Status(status), None, reread, cx);
     }
 
@@ -834,7 +832,7 @@ impl LibraryWindow {
     pub fn set_rating(&mut self, rating: Option<u8>, cx: &mut Context<Self>) {
         // The page shows the new rating at once: the next arrow key steps from it.
         // Otherwise each arrow key steps from the rating before the reply, so quick keys
-        // give the same rating again (`docs/ui/accessibility.md`, "The robots").
+        // give the same rating again.
         self.change_field(BookChange::Rating(rating), None, None, cx);
     }
 
@@ -852,7 +850,7 @@ impl LibraryWindow {
             .update(cx, |input, cx| input.set_text("", cx));
         if self.desk.menu == Some(Menu::SelectionShelves) {
             // The new shelf is said: otherwise Return in the field takes the books in
-            // silence (`docs/ui/accessibility.md`, "The robots").
+            // silence.
             let count = self.state.selected_rows().len();
             let said = ryn_view::many::shelf_added(count, &name);
             self.set_selection_shelf(name, true, cx);
@@ -860,8 +858,7 @@ impl LibraryWindow {
             return;
         }
         // The menu closes, and the focus goes back to "Add to shelf": otherwise the field
-        // keeps the focus, and the new shelf is said nowhere but in "Added to …"
-        // (`docs/ui/accessibility.md`, "The robots").
+        // keeps the focus, and the new shelf is said nowhere but in "Added to …".
         self.desk.menu = None;
         self.book.more_sub.close();
         self.set_shelf(name, true, cx);
@@ -878,8 +875,7 @@ impl LibraryWindow {
             cx.notify();
             return;
         };
-        // Return in the field and "Set" both say the stored progress
-        // (`docs/ui/accessibility.md`, "The robots").
+        // Return in the field and "Set" both say the stored progress.
         let said = ryn_view::book::progress_said(percent);
         self.change_field(BookChange::Progress(percent), Some(said), None, cx);
     }
@@ -948,8 +944,8 @@ impl LibraryWindow {
     }
 
     /// Hides `book` of the current library at once, and holds its removal in a held toast
-    /// "Removed “Middlemarch”." (`docs/features.md`, "Remove from library"). Undo shows the
-    /// book again, and nothing goes to the backend. The end of the toast removes it.
+    /// "Removed “Middlemarch”." Undo shows the book again, and nothing goes to the backend.
+    /// The end of the toast removes it.
     pub fn hold_book_removal(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.current.clone() else {
             return;
@@ -1008,9 +1004,8 @@ impl LibraryWindow {
     }
 
     /// A screen reader hears that the copy of "Available offline" is made, not only that it
-    /// started (`docs/ui/accessibility.md`, "The robots"). The menu that started it can have
-    /// been the menu of a book of the library, so the status of the window says it, on
-    /// every screen, for a few seconds.
+    /// started. The menu that started it can have been the menu of a book of the library, so
+    /// the status of the window says it, on every screen, for a few seconds.
     fn say_offline_kept(&mut self, words: &'static str, cx: &mut Context<Self>) {
         self.desk.announcement = Some(words);
         self.book.offline_said = cx.spawn(async move |this, cx| {

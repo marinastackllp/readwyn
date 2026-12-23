@@ -7,7 +7,8 @@ license.workspace = true
 
 [features]
 # A release build that reads the developer knobs, for a check that runs a release build with a
-# knob, for example the capture binary of `box build --release` (`docs/build-and-test.md`, "The developer knobs"). A build that ships never turns it on.
+# knob, for example the capture binary of `box build --release`. A build that ships never
+# turns it on.
 knobs = ["ryn-knobs/on"]
 
 # The UI depends on the public API of the business logic only. It must not depend on
@@ -19,10 +20,10 @@ log.workspace = true
 ryn-api.workspace = true
 # The view state and the actions of each feature, shared by every front end.
 ryn-view.workspace = true
-# The text of the UI: the messages of `locales/` (`docs/ui/text.md`).
+# The text of the UI: the messages of `locales/`.
 ryn-text.workspace = true
 # The 3D library: the tier, the order, the search, and the movement (business logic
-# without storage), and the scene assembly of the UI layer (docs/library/3d.md).
+# without storage), and the scene assembly of the UI layer.
 ryn-library3d.workspace = true
 ryn-scene3d = { path = "../ryn-scene3d" }
 gpui.workspace = true
@@ -33,9 +34,9 @@ smallvec = "1"
 futures.workspace = true
 unicode-segmentation.workspace = true
 parking_lot.workspace = true
-# The sound cues of the 3D library (docs/library/3d.md, "Sound cues").
+# The sound cues of the 3D library.
 cpal.workspace = true
-# The decoder of the music of year in review (`docs/reading/stats.md`, "The story plays").
+# The decoder of the music of year in review.
 symphonia.workspace = true
 
 # Core Text paints the page pictures of the curl turns, as GPUI draws text on macOS.
@@ -61,7 +62,7 @@ libc.workspace = true
 # cosmic-text (with swash) and tiny-skia paint the page pictures of the curl turns on
 # Linux and Windows, as GPUI draws text on Linux. GPUI uses the same crates on Linux.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-# The renderer of the 3D library (wgpu over Vulkan or DirectX 12, docs/engine/render3d.md).
+# The renderer of the 3D library (wgpu over Vulkan or DirectX 12).
 ryn-render3d.workspace = true
 cosmic-text.workspace = true
 tiny-skia.workspace = true
@@ -83,7 +84,7 @@ ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
 # The test app of GPUI (`TestAppContext`): a view runs without a window, for example the
 # reader at the end of a page turn (`src/reader/mod_tests.rs`).
 gpui = { workspace = true, features = ["test-support"] }
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 ryn-api = { workspace = true, features = ["test-support"] }
 # The character map of the bundled faces, for the letters of the Latin languages

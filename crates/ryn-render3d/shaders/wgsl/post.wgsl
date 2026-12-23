@@ -1,7 +1,7 @@
 // The full-screen passes: the tone map of the HDR render into the BGRA8 output, the upscale,
-// the lens, and the metering of the view. The translation of shaders/post.metal
-// (docs/engine/render3d.md, "Tone map", "Lens", and "Linux"). The tone map in tile memory of an
-// Apple GPU has no counterpart: the renderer of wgpu always runs the tone-map pass.
+// the lens, and the metering of the view. The translation of shaders/post.metal. The tone map
+// in tile memory of an Apple GPU has no counterpart: the renderer of wgpu always runs the
+// tone-map pass.
 //
 // One layout serves the fragment passes: the values, the picture, the second picture (the
 // bloom of the lens pass), and a linear sampler without mipmaps.
@@ -41,7 +41,7 @@ fn aces(x0: vec3<f32>) -> vec3<f32> {
   return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
 }
 
-// AgX (docs/engine/render3d.md, "Tone map"); the same as `tone_map::agx` on the CPU.
+// AgX, the same as `tone_map::agx` on the CPU.
 fn agx(color: vec3<f32>) -> vec3<f32> {
   let srgb_to_2020 = mat3x3<f32>(vec3<f32>(0.6274, 0.0691, 0.0164), vec3<f32>(0.3293, 0.9195, 0.0880),
                                  vec3<f32>(0.0433, 0.0113, 0.8956));

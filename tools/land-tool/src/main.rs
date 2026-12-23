@@ -1,5 +1,5 @@
-//! `ryn-land`: lands the branch of a checkout on `main` (`docs/process.md`, "Landing on
-//! main"). `tools/land` starts it from the root of the checkout.
+//! `ryn-land`: lands the branch of a checkout on `main`. `tools/land` starts it from the
+//! root of the checkout.
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 use std::process::ExitCode;

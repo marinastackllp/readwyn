@@ -1,5 +1,5 @@
 # The home library: walk, run, turn fast, jump, glide to books on the lower and the
-# upper tier, take books out, and read one at a table (docs/library/3d.md, "Recorded runs").
+# upper tier, take books out, and read one at a table.
 start entrance
 0.00 down W
 2.00 up W

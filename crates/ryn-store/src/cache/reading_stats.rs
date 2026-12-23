@@ -1,4 +1,4 @@
-//! The rows that reading stats and year in review count (`docs/reading/stats.md`): the
+//! The rows that reading stats and year in review count: the
 //! time read, the finished reads, the highlights, and the books that have one of them.
 //! Each list is one query; no query for each book.
 

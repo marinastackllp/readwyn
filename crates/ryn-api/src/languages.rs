@@ -1,6 +1,5 @@
-//! The language of the app and the fonts of its scripts (`docs/ui/text.md`, "The language of
-//! the app"; `docs/storage.md`, "Script fonts"). They belong to this computer: the calls
-//! never go over the wire.
+//! The language of the app and the fonts of its scripts. They belong to this computer:
+//! the calls never go over the wire.
 
 use crate::DictionaryState;
 

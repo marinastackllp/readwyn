@@ -1,8 +1,8 @@
-//! Polish: the fault W19 of the Windows captures (`docs/ui/text.md`, "The check of the
-//! screens in each language"). The path of the settings in the foot of the look-up without
-//! a dictionary is longer than the room beside Listen and the save button. The language of
-//! a process is set once, before its first text, so these tests have a binary of their own.
-//! Each test sets Polish at its start: the call is a no-op after the first.
+//! Polish: the fault W19 of the Windows captures. The path of the settings in the foot of
+//! the look-up without a dictionary is longer than the room beside Listen and the save
+//! button. The language of a process is set once, before its first text, so these tests
+//! have a binary of their own. Each test sets Polish at its start: the call is a no-op
+//! after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

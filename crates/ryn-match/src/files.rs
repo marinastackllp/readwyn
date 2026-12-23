@@ -1,6 +1,6 @@
 //! The facts that Library health reads from the files: the text fingerprint, the file
-//! checks of an EPUB, and the size of a cover. The cache keeps them by blob
-//! (`docs/storage.md`, "Clean up"); they are not in the log.
+//! checks of an EPUB, and the size of a cover. The cache keeps them by blob;
+//! they are not in the log.
 
 use ryn_text::text;
 use std::path::Path;
@@ -45,8 +45,7 @@ pub enum Read {
 /// EPUB that does not open as an EPUB, a cover that is no image) gives its result.
 pub fn read(file: UncheckedFile, path: &Path) -> Read {
     // A blob that is a link, a pipe, or a device is not read: the read would never end,
-    // wait for ever, or read a file outside the library (`docs/security.md`, "Local
-    // storage").
+    // wait for ever, or read a file outside the library.
     if ryn_store::blob::is_not_regular(path) {
         return match file {
             UncheckedFile::Text { blob, .. } => Read::Print(blob, None),

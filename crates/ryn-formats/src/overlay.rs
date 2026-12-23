@@ -1,7 +1,7 @@
-//! Reads the media overlays of an EPUB 3 (`docs/reading/listening.md`, "Listening in the reader"):
-//! the SMIL file of each spine document, and the `par` elements in it. A `par` joins a fragment of
-//! the text (`text src="chapter.xhtml#id"`) to a clip of an audio file (`audio src`, `clipBegin`,
-//! `clipEnd`). Each `par`, in document order, is one part of the narration.
+//! Reads the media overlays of an EPUB 3: the SMIL file of each spine document, and the
+//! `par` elements in it. A `par` joins a fragment of the text (`text src="chapter.xhtml#id"`)
+//! to a clip of an audio file (`audio src`, `clipBegin`, `clipEnd`). Each `par`, in
+//! document order, is one part of the narration.
 //!
 //! The reader marks the text of the `par` that plays with its own mark, so it does not
 //! read `media:active-class`, and a book needs no CSS class for the active text: the mark
@@ -22,16 +22,16 @@ use crate::{ChapterText, FormatError, resolve_href};
 
 /// The most clips that the media overlays of one book give. A long audiobook with a clip
 /// for each phrase has about 50,000. The limit keeps crafted SMIL files from making a
-/// long list (`docs/security.md`).
+/// long list.
 pub const MAX_CLIPS: usize = 200_000;
 
 /// The largest SMIL file, after decompression. The SMIL file of a long chapter with a clip
-/// for each phrase has about 1 MB (`docs/security.md`).
+/// for each phrase has about 1 MB.
 pub const MAX_SMIL_SIZE: u64 = 16 * 1024 * 1024;
 
 /// The bytes that the reader of the media overlays reads over all the SMIL files of a
 /// book. A book with a SMIL file for each of many short documents cannot make it read
-/// gigabytes (`docs/security.md`).
+/// gigabytes.
 pub const MAX_SMIL_READ: u64 = 256 * 1024 * 1024;
 
 /// The latest time of a clip: 100 hours, in milliseconds. A later time is an error of the

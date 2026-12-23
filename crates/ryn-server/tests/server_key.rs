@@ -1,6 +1,6 @@
 //! The key of the server is made off the start path: `Server::with_lock` returns before
 //! the secrets answer, and the key is still stored as `server-identity` at the first
-//! start (`docs/engine/server.md`, `docs/storage.md`, "Keychain items").
+//! start.
 
 use std::collections::HashMap;
 use std::sync::mpsc;
@@ -170,8 +170,7 @@ fn release_waits_until_the_key_is_stored() {
 
 /// A stored key that does not parse (a newer version stored it, or it is damaged) stays as
 /// it is: the server makes no new key over it. While the key does not read, no other
-/// device connects or pairs, and the status of the server says why (`docs/storage.md`,
-/// "Keychain items").
+/// device connects or pairs, and the status of the server says why.
 #[test]
 fn a_stored_key_that_does_not_parse_stays() {
     let secrets = Arc::new(GatedSecrets::default());

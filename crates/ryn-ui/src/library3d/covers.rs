@@ -1,6 +1,6 @@
-//! The real covers and the spine images of the 3D library (`docs/library/3d.md`, "Real
-//! covers and spines"): the images of the backend, decoded for the renderer. The backend
-//! makes the images; the view only decodes them, which is display work.
+//! The real covers and the spine images of the 3D library: the images of the backend,
+//! decoded for the renderer. The backend makes the images; the view only decodes them,
+//! which is display work.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

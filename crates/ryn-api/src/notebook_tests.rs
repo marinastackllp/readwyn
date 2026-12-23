@@ -173,8 +173,7 @@ fn a_highlight_shows_in_the_book_where_the_reader_places_it() {
         color: HighlightColor::Yellow,
         note: None,
     };
-    // The reader found the text of the highlight 4,000 characters further on (rule 2 of
-    // `docs/storage.md`, "Highlight anchors").
+    // The reader found the text of the highlight 4,000 characters further on.
     assert_eq!(
         place_in_book(
             &chapters,

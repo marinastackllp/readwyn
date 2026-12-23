@@ -1,8 +1,7 @@
 //! An import that a paired Mac started on the server reads the calibre library that the
-//! Mac uploaded (`docs/engine/server.md`, "Files of another server"). When the server releases
-//! the libraries (the user turns Readwyn server off), the import must go on in the process
-//! that takes them next, as every job that the user did not stop does (`docs/engine/server.md`,
-//! "Which process holds the libraries").
+//! Mac uploaded. When the server releases the libraries (the user turns Readwyn server
+//! off), the import must go on in the process that takes them next, as every job that the
+//! user did not stop does.
 //!
 //! Two Macs in one process, as in `tests/offline_copy_follows_another_mac.rs`: Mac A holds
 //! the library, and Mac B pairs with it over TCP on 127.0.0.1.

@@ -1,8 +1,8 @@
-//! The adaptive quality (docs/engine/render3d.md, "Adaptive quality"): the renderer measures the
-//! GPU time of each frame and lowers the detail before the frames miss the display
-//! refresh: first the shadows, then the screen-space occlusion, then the render scale to
-//! 0.5, then the lamps, then the render scale below 0.5. It raises the detail again only after
-//! a long run of fast frames, so that the quality does not swing.
+//! The adaptive quality: the renderer measures the GPU time of each frame and lowers the
+//! detail before the frames miss the display refresh: first the shadows, then the
+//! screen-space occlusion, then the render scale to 0.5, then the lamps, then the render
+//! scale below 0.5. It raises the detail again only after a long run of fast frames, so that
+//! the quality does not swing.
 //!
 //! - The order of the levels, from the highest detail to the lowest: the `Settings` of the
 //!   caller; the lens and the fine detail off; the shadows `Hard`; the shadows `Off`; the
@@ -86,8 +86,8 @@ struct Level {
     shadows: ShadowQuality,
     ao: bool,
     scale: f32,
-    /// The lens of the grade (docs/engine/render3d.md, "Lens"): the bloom, the colour fringes, the
-    /// distortion, and the softness. Only the full detail has it.
+    /// The lens of the grade: the bloom, the colour fringes, the distortion, and the softness.
+    /// Only the full detail has it.
     lens: bool,
     detail: bool,
     lamps: u32,
@@ -96,7 +96,7 @@ struct Level {
 /// The share of the GPU time of a frame that the screen-space occlusion takes.
 const AO_COST: f32 = 0.12;
 /// The share of the GPU time of a frame at the full render scale that the pass of the lens
-/// takes (docs/engine/render3d.md, "Lens").
+/// takes.
 const LENS_COST: f32 = 0.15;
 /// The share of the GPU time of a frame that the fine detail takes.
 const DETAIL_COST: f32 = 0.08;
@@ -159,8 +159,7 @@ impl Controller {
         // First the lens and the fine detail, then the shadows, then the occlusion, then the
         // render scale. The lens does not come back below the full render scale: its bloom
         // costs little GPU time there, but its seven small passes give the work of other
-        // processes on a busy GPU seven places to come in (docs/engine/render3d.md, "Adaptive
-        // quality").
+        // processes on a busy GPU seven places to come in.
         if lens || settings.fine_detail {
             levels.push(Level {
                 lens: false,
@@ -181,7 +180,7 @@ impl Controller {
         // The render scale down to FEW_LAMPS_SCALE, then the highlights of fewer lamps (at
         // dusk the lamps of the grand hall cost a seventh of a frame at the render scale
         // 0.5), then the render scale down to the minimum: a GPU that other processes keep
-        // busy needs the steps below 0.5 (docs/engine/render3d.md, "Adaptive quality").
+        // busy needs the steps below 0.5.
         let min = config.min_render_scale.clamp(0.25, 1.0);
         let steps_to = |levels: &mut Vec<Level>, floor: f32| loop {
             let last = last_level(levels);

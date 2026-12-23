@@ -28,28 +28,18 @@ fn the_root_instructions_are_one_short_file() {
     );
 }
 
-/// The most words of the documents of `docs/` without `docs/clean-room/` and without the
-/// plans of `docs/plan/`: each run of characters between white space. A plan does not count,
-/// because it is deleted when its work is done (`docs/process.md`, "Plans"); the limit of
-/// one document holds for a plan. The goal of the north star was 200,000 words. The cut
-/// ended with the end of the north-star plan on 2026-12-20, at 197,435 words: this limit is
-/// that count, rounded up to the next 1,000. The test fails only if the count is above it. A
-/// change that cuts more lowers it to the new count, rounded up to the next 1,000. A fact has
-/// one home: git holds the history, and what one function does is its doc comment.
-const DOCS_WORD_BUDGET: usize = 198_000;
+/// The most words of the documents of `docs/`: each run of characters between white space.
+/// 47,300 is the sum of two parts. The files of `docs/information/` and `docs/README.md` can
+/// have 42,200: the facts that the code did not give when the folder replaced the documents
+/// (2026-12-23), with a tenth more, and the index. The files that a tool writes
+/// (`docs/map.md`, `docs/engine/performance.md`, `docs/conversion/pdf-report.md`) can have
+/// 5,100. The clean-room specifications and the plans do not count: a plan is deleted when
+/// its work is done. If the count comes above the limit, delete a fact that the code gives
+/// before you add one.
+const DOCS_WORD_BUDGET: usize = 47_300;
 
-/// The most words of one document of `docs/`. The largest targets of the cut are 14,500
-/// (`docs/storage.md`) and 14,000 (`docs/features.md`). Without this limit, one document can
-/// grow to hold what other documents lost.
+/// The most words of one document of `docs/`, also of a plan. An agent loads whole files.
 const DOCUMENT_WORD_BUDGET: usize = 15_000;
-
-/// The documents of `docs/` that had more than 15,000 words when the limit became a check,
-/// with their count then. Each one only gets shorter, and a document leaves the list when it
-/// has 15,000 words or less.
-const LONG_DOCUMENTS: [(&str, usize); 2] = [
-    ("docs/storage.md", 15_407),
-    ("docs/ui/accessibility.md", 15_700),
-];
 
 /// The words of `text`: each run of characters between white space.
 fn words_of(text: &str) -> usize {
@@ -71,24 +61,9 @@ fn the_documents_keep_their_word_budget() {
         if !file.starts_with("docs/plan/") {
             total += words;
         }
-        let limit = LONG_DOCUMENTS
-            .iter()
-            .find(|(path, _)| *path == file)
-            .map_or(DOCUMENT_WORD_BUDGET, |(_, then)| *then);
-        if words > limit {
-            faults.push(format!("{file}: {words} words, limit {limit}"));
-        }
-    }
-    for (path, then) in LONG_DOCUMENTS {
-        let words = std::fs::read_to_string(root.join(path)).map_or(0, |s| words_of(&s));
-        if words <= DOCUMENT_WORD_BUDGET {
+        if words > DOCUMENT_WORD_BUDGET {
             faults.push(format!(
-                "{path} has {words} words, not more than {DOCUMENT_WORD_BUDGET}: remove it from \
-                 LONG_DOCUMENTS"
-            ));
-        } else if words < then {
-            faults.push(format!(
-                "{path} has {words} words: lower its entry in LONG_DOCUMENTS from {then}"
+                "{file}: {words} words, limit {DOCUMENT_WORD_BUDGET}"
             ));
         }
     }
@@ -99,8 +74,8 @@ fn the_documents_keep_their_word_budget() {
     }
     assert!(
         faults.is_empty(),
-        "the documents of docs/ keep their word budget: delete history (git holds it), move what \
-         one function does to its doc comment, and keep one home for each fact. {faults:?}"
+        "the documents of docs/ keep their word budget: they hold only what the code does not \
+         give. Delete a fact that the code gives, and keep one home for each fact. {faults:?}"
     );
 }
 
@@ -341,9 +316,9 @@ fn the_map_is_the_text_of_the_tree() {
 }
 
 #[test]
-fn each_document_has_its_line_in_the_map() {
+fn each_document_has_its_line_in_the_index() {
     let Some(root) = root() else { return };
-    let map = read(&root, "docs/README.md");
+    let index = read(&root, "docs/README.md");
     let missing: Vec<String> = tracked_files(&root)
         .into_iter()
         .filter(|file| {
@@ -351,13 +326,13 @@ fn each_document_has_its_line_in_the_map() {
                 && file.ends_with(".md")
                 && file != "docs/README.md"
                 && !file.starts_with("docs/plan/")
-                && !map.contains(&format!("- `{file}`: "))
+                && !index.contains(&format!("- `{file}`: "))
         })
         .collect();
     assert!(
         missing.is_empty(),
-        "docs/README.md is the map of the documents: give each document a line \
-         \"- `docs/<path>.md`: what it holds\" in the group of its part: {missing:?}"
+        "docs/README.md is the index of the documents: give each document a line \
+         \"- `docs/<path>.md`: read it if ...\" in the group of its part: {missing:?}"
     );
 }
 
@@ -639,7 +614,7 @@ fn each_message_id_names_its_file_and_what_the_text_is() {
     assert!(
         faults.is_empty(),
         "an id is `<feature>-<what>`, in lowercase words with `-`, and the feature is the name \
-         of its file (docs/ui/text.md, \"Message ids\"): {faults:?}"
+         of its file (docs/information/text.md, \"A new or changed English message\"): {faults:?}"
     );
 }
 
@@ -730,7 +705,7 @@ fn the_tokens_of_the_app_are_a_copy_of_the_tokens_of_the_design() {
         read(&root, "crates/ryn-ui/assets/design/tokens.json")
             == read(&root, "design/quire/tokens.json"),
         "crates/ryn-ui/assets/design/tokens.json is a copy of design/quire/tokens.json: copy the \
-         file again (docs/ui/design-assets.md, \"The tokens\")"
+         file again"
     );
 }
 
@@ -774,7 +749,7 @@ fn a_page_of_the_manual_gives_at_most_seven_steps() {
     assert!(
         long.is_empty(),
         "a page of the manual gives at most 7 steps; a task that needs more is a fault of the \
-         app, not of the page (docs/website/site.md, \"The manual\"): {long:?}"
+         app, not of the page: {long:?}"
     );
 }
 
@@ -827,8 +802,7 @@ fn each_tag_of_the_blog_has_two_posts() {
         .collect();
     assert!(
         lonely.is_empty(),
-        "a tag of extra.tags joins at least two posts (docs/website/site.md, \"A post\"): \
-         {lonely:?}"
+        "a tag of extra.tags joins at least two posts: {lonely:?}"
     );
 }
 
@@ -861,8 +835,7 @@ fn the_name_and_the_keywords_of_the_store_name_no_other_trademark() {
     );
 }
 
-/// The calls of `AppCalls` that belong to this computer and never go over the wire
-/// (docs/storage.md).
+/// The calls of `AppCalls` that belong to this computer and never go over the wire.
 const LOCAL_CALLS: [&str; 4] = [
     "crash_report",
     "dismiss_crash_report",
@@ -881,7 +854,7 @@ fn the_calls_of_this_computer_are_no_calls_of_the_protocol() {
     assert!(
         wired.is_empty(),
         "the crash reports and the accent icons belong to this computer and never go over the \
-         wire (docs/storage.md): {wired:?}"
+         wire: {wired:?}"
     );
 }
 
@@ -1033,8 +1006,7 @@ fn a_post_links_to_no_post_that_goes_live_after_it() {
     assert!(
         early.is_empty(),
         "a post links only to posts whose go_live_at is not later than its own, so that no \
-         link is broken on the day of its release (docs/website/site.md, \"When a post goes live\"): \
-         {early:?}"
+         link is broken on the day of its release: {early:?}"
     );
 }
 
@@ -1058,7 +1030,7 @@ fn the_title_image_takes_a_high_priority_only_on_a_wide_screen() {
         faults.is_empty(),
         "on a phone the headline is the largest contentful paint, and the title image must not \
          take the bandwidth of its fonts: only a preload for a screen wider than 600 px takes \
-         fetchpriority=\"high\" (docs/website/site.md, \"The title image\"): {faults:?}"
+         fetchpriority=\"high\": {faults:?}"
     );
 }
 
@@ -1089,8 +1061,7 @@ fn each_image_of_the_site_has_its_size() {
     assert!(
         faults.is_empty(),
         "each image of the site has width and height, and no style sets aspect-ratio: auto, \
-         which takes away the ratio of an image until it loads (docs/website/site.md, \"No image \
-         without its size\"): {faults:?}"
+         which takes away the ratio of an image until it loads: {faults:?}"
     );
 }
 
@@ -1383,8 +1354,8 @@ fn the_site_shows_the_support_that_the_docs_give() {
     assert!(
         faults.is_empty(),
         "each support list of site/data/e-readers.toml shows the states of the table \"Support by \
-         firmware\" of its docs (docs/devices/kobo.md, docs/devices/kindle.md), and each row of \
-         that table: the site promises what the checks of the docs prove. Change both in the same \
+         firmware\" of its docs (docs/information/kobo.md, docs/information/kindle.md), and each row of \
+         that table. Change both in the same \
          commit: {faults:?}"
     );
 }
@@ -1409,18 +1380,17 @@ fn the_kobo_document_gives_the_database_versions_of_the_code() {
     let layout = read(&root, "crates/ryn-kobo/src/layout.rs");
     let oldest = const_value(&layout, "OLDEST_VERSION").unwrap_or(-1);
     let newest = const_value(&layout, "NEWEST_VERSION").unwrap_or(-1);
-    let doc = read(&root, "docs/devices/kobo.md");
-    let sentences = [
-        format!("Readwyn reads and writes the databases of versions {oldest} to {newest}:"),
-        format!("- The number is from {oldest} to {newest}."),
-    ];
-    let missing: Vec<&String> = sentences.iter().filter(|s| !doc.contains(*s)).collect();
+    let doc = read(&root, "docs/information/kobo.md");
+    let sentence = format!(
+        "The owner chose the database versions that Readwyn writes: {oldest} to {newest} \
+         (`OLDEST_VERSION` and `NEWEST_VERSION`"
+    );
     assert!(
-        missing.is_empty(),
-        "docs/devices/kobo.md, \"Supported database versions\", gives the range of `OLDEST_VERSION` \
-         ({oldest}) and `NEWEST_VERSION` ({newest}) of crates/ryn-kobo/src/layout.rs: the check \
-         before a write refuses every other version. Change the range of the document and its \
-         table of firmware with the constants. Missing: {missing:?}"
+        doc.contains(&sentence),
+        "docs/information/kobo.md gives the range of `OLDEST_VERSION` and `NEWEST_VERSION` of \
+         crates/ryn-kobo/src/layout.rs: the check before a write refuses every other version. \
+         Change the range and the table \"Support by firmware\" of the document with the \
+         constants. Missing: {sentence}"
     );
 }
 
@@ -1457,7 +1427,7 @@ fn only_the_credits_name_an_engine_of_speech() {
     assert!(
         faults.is_empty(),
         "no message names an engine of speech ({SPEECH_ENGINES:?}) except the credits \
-         (`tts-credit-*`): the user chooses a voice, never a model (docs/reading/listening.md). Name the \
+         (`tts-credit-*`): the user chooses a voice, never a model. Name the \
          voice or its quality (`tts-quality-natural`): {faults:?}"
     );
 }
@@ -1684,7 +1654,7 @@ fn the_download_page_names_the_packages_that_the_tool_makes() {
     assert!(
         made.len() == 10 && shown == made,
         "the files of site/templates/download.html are the packages of \
-         tools/make-linux-packages (docs/website/site.md, \"The version\"):\nonly on the page: {:?}\n\
+         tools/make-linux-packages:\nonly on the page: {:?}\n\
          only made: {:?}",
         shown.difference(&made).collect::<Vec<_>>(),
         made.difference(&shown).collect::<Vec<_>>()
@@ -1773,7 +1743,7 @@ fn the_notice_of_the_sample_clips_names_each_clip() {
     );
 }
 
-/// The review rounds that a post passes before it goes live (`docs/website/site.md`, "A post").
+/// The review rounds that a post passes before it goes live.
 const REVIEW_ROUNDS: i64 = 5;
 
 #[test]
@@ -1801,7 +1771,8 @@ fn a_live_or_scheduled_post_passed_its_review_rounds() {
     }
     assert!(
         faults.is_empty(),
-        "a new post stays a draft until its review (docs/website/site.md, \"A post\"):\n{}",
+        "a new post stays a draft until its review \
+         (docs/information/website.md, \"Write and review a blog post\"):\n{}",
         faults.join("\n")
     );
 }
@@ -1857,8 +1828,8 @@ const WORD_COUNTS_NOT_IN_THE_TABLE: [(&str, &str); 9] = [
 ];
 
 /// A post that links Project Gutenberg gives a count of hundreds (at least 10,000, not a
-/// round thousand) only if `site/data/blog-word-counts.md` has it (`docs/website/site.md`, "Word counts
-/// in a post"). A count of another method (48,900 for 49,000) fails.
+/// round thousand) only if `site/data/blog-word-counts.md` has it. A count of another
+/// method (48,900 for 49,000) fails.
 #[test]
 fn a_word_count_of_a_post_is_a_count_of_the_table() {
     let Some(root) = root() else { return };
@@ -1889,7 +1860,7 @@ fn a_word_count_of_a_post_is_a_count_of_the_table() {
     assert!(
         faults.is_empty(),
         "a post gives a word count that site/data/blog-word-counts.md does not have; count the \
-         book by its method and add the row first (docs/website/site.md, \"Word counts in a post\"):\n{}",
+         book by its method and add the row first:\n{}",
         faults.join("\n")
     );
 }
@@ -1902,75 +1873,34 @@ fn a_grouped_number_is_read_whole() {
     );
 }
 
-/// The rows of the table of the section "The journeys" of `docs/journeys.md`: the ID of
-/// each row and its last cell (the column "Exists").
-fn journey_rows(document: &str) -> Vec<(String, String)> {
-    let Some(start) = document.find("\n## The journeys\n") else {
-        return Vec::new();
-    };
-    let section = &document[start + 1..];
-    let end = section[3..]
-        .find("\n## ")
-        .map_or(section.len(), |at| at + 3);
-    section[..end]
-        .lines()
-        .filter_map(|line| {
-            let rest = line.strip_prefix("| `")?;
-            let (id, _) = rest.split_once('`')?;
-            let cells: Vec<&str> = line.trim_end_matches('|').split('|').collect();
-            Some((id.to_owned(), cells.last()?.trim().to_owned()))
-        })
-        .collect()
-}
-
-/// Each journey file of `tools/journeys/journeys/` has its row in the table "The journeys"
-/// of `docs/journeys.md`, and each row whose column "Exists" does not say "No" has its file.
-/// The repair run runs each journey file each day on Linux and on macOS (`ryn-journeys run`
-/// with no ID), so each journey that the document lists as existing runs each day.
+/// The repair run runs each journey file of `tools/journeys/journeys/` each day, and
+/// `ryn-journeys list` prints them: the files are the list of the journeys.
 #[test]
-fn each_journey_of_the_document_is_a_file_and_each_file_is_in_the_document() {
+fn each_journey_says_what_it_does() {
     let Some(root) = root() else { return };
-    let rows = journey_rows(&read(&root, "docs/journeys.md"));
-    assert!(rows.len() > 10, "no table of journeys: {rows:?}");
-    let mut files: Vec<String> = std::fs::read_dir(root.join("tools/journeys/journeys"))
-        .expect("tools/journeys/journeys")
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.strip_suffix(".json").map(str::to_owned)
-        })
-        .collect();
-    files.sort();
-    let without_row: Vec<&String> = files
-        .iter()
-        .filter(|f| !rows.iter().any(|(id, _)| id == *f))
-        .collect();
+    let mut journeys = 0;
+    let mut faults = Vec::new();
+    for file in tracked_files(&root) {
+        let Some(name) = file
+            .strip_prefix("tools/journeys/journeys/")
+            .and_then(|name| name.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        journeys += 1;
+        let journey: serde_json::Value =
+            serde_json::from_str(&read(&root, &file)).unwrap_or_default();
+        if journey["id"].as_str() != Some(name) {
+            faults.push(format!("{file}: its \"id\" is not {name}"));
+        }
+        if journey["about"].as_str().unwrap_or_default().is_empty() {
+            faults.push(format!("{file}: no \"about\""));
+        }
+    }
+    assert!(journeys > 10, "{journeys} journey files");
     assert!(
-        without_row.is_empty(),
-        "these journey files have no row in the table \"The journeys\" of docs/journeys.md: \
-         {without_row:?}"
-    );
-    let without_file: Vec<&String> = rows
-        .iter()
-        .filter(|(id, exists)| !exists.starts_with("No") && !files.contains(id))
-        .map(|(id, _)| id)
-        .collect();
-    assert!(
-        without_file.is_empty(),
-        "these rows of docs/journeys.md say that the journey exists, and \
-         tools/journeys/journeys/ has no file of it: {without_file:?}"
-    );
-}
-
-#[test]
-fn the_rows_of_journeys_are_read_from_their_section_only() {
-    let document = "# J\n\n## The journeys\n\n| ID | Exists |\n|---|---|\n| `a` | x | Yes. |\n\
-                    | `b` | No. |\n\n## Other\n\n| `c` | Yes. |\n";
-    assert_eq!(
-        journey_rows(document),
-        [
-            ("a".to_owned(), "Yes.".to_owned()),
-            ("b".to_owned(), "No.".to_owned())
-        ]
+        faults.is_empty(),
+        "each journey file gives its name in \"id\" and what the journey does in \"about\": \
+         {faults:?}"
     );
 }

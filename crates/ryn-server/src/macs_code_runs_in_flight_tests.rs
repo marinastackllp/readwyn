@@ -1,5 +1,5 @@
 //! A CPace run counts against the limits of wrong codes from its start ([`Macs::code_for`])
-//! until it ends (`docs/security.md`): runs that one address opens at once cannot send
+//! until it ends: runs that one address opens at once cannot send
 //! more wrong proofs than [`MAX_WRONG_CODES_PER_ADDRESS`].
 
 use super::*;

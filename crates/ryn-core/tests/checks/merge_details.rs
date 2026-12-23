@@ -1,7 +1,7 @@
 //! A merge of duplicates ("Combine copies…") removes the other book for good, so the kept
 //! book gets each detail of the other book that it does not have: the authors, the series,
-//! the tags, the description, and each other field of Edit details (`docs/features.md`,
-//! "Clean up"). A detail that the kept book has stays.
+//! the tags, the description, and each other field of Edit details. A detail that the
+//! kept book has stays.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -153,8 +153,7 @@ fn a_merge_keeps_the_details_of_the_kept_book_and_adds_the_tags_of_the_others() 
 }
 
 /// A book without a language counts as English, so it can have an automatic variety of
-/// English. The language that it gets from the other book detects the voice again
-/// (`docs/features.md`, "The English variety").
+/// English. The language that it gets from the other book detects the voice again.
 #[test]
 fn a_language_from_the_other_book_detects_the_voice_again() {
     let env = Env::new();

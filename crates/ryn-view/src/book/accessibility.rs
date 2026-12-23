@@ -1,8 +1,7 @@
 //! The tab Accessibility of the book page (`BookAccessibility.dc.html`,
 //! `BookAccessibilityNone.dc.html`): the accessibility metadata of the book file in the
 //! groups and the statements of the W3C "Accessibility Metadata Display Guide for Digital
-//! Publications 2.1" and its EPUB techniques (`docs/ui/accessibility.md`, "The accessibility of
-//! a book").
+//! Publications 2.1" and its EPUB techniques.
 //!
 //! - The guide is "Accessibility Metadata Display Guide for Digital Publications 2.1" (W3C
 //!   Publishing Community Group, Final Community Group Report, 22 December 2025) with its

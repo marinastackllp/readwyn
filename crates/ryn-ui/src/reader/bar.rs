@@ -372,9 +372,8 @@ pub struct Track {
 pub type TrackBounds = std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>;
 
 /// The progress track (`.track`): a 4 px line, the marks of the site, and a white thumb in
-/// 16 px. The press takes 24 px, 8 px above them, as each click target
-/// (`docs/ui/accessibility.md`); the margin keeps the layout of the 16 px, and the press
-/// stays above the footer.
+/// 16 px. The press takes 24 px, 8 px above them, as each click target; the margin keeps
+/// the layout of the 16 px, and the press stays above the footer.
 pub fn track(
     t: &Theme,
     track: Track,

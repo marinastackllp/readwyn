@@ -1495,7 +1495,7 @@ fn finding_text(t: &Theme, finding: &Finding) -> Div {
                 .flex_col()
                 .child(
                     // `fit_text`, not `text_ellipsis`: a text in a flex row keeps the width
-                    // of its first layout (docs/ui/gpui.md, "Truncation").
+                    // of its first layout.
                     div()
                         .font_weight(FontWeight(600.))
                         .min_w_0()

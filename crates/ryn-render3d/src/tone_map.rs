@@ -1,6 +1,6 @@
 //! The tone map: from linear HDR colour to sRGB display values. The shader
 //! `shaders/post.metal` does the same on the GPU; these CPU functions are the reference for
-//! the tests and for the scene logic (docs/engine/render3d.md, "Tone map").
+//! the tests and for the scene logic.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToneMap {

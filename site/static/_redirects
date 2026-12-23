@@ -1,11 +1,11 @@
-# Permanent redirects of Cloudflare Pages (docs/website/site.md, "Addresses"). An address that went
-# live never changes; if it must, add a 301 from the old address here. tools/site seo --live
-# checks that the host answers the redirects of /download/server with a permanent redirect
-# (301 or 308).
+# Permanent redirects of Cloudflare Pages. An address that went live never changes; if it
+# must, add a 301 from the old address here. tools/site seo --live checks that the host answers
+# the redirects of /download/server with a permanent redirect (301 or 308).
 /download/server /download/#server 301
 /download/server/ /download/#server 301
 
-# Blog posts merged into a stronger post on 2026-12-05 (docs/website/site.md, "Merged posts").
+# Blog posts merged into a stronger post on 2026-12-05. Never use a merged slug for a new post
+# (docs/information/website.md, "Release, change, and merge blog posts").
 /blog/convert-mobi-to-epub-on-mac /blog/open-mobi-file-on-mac/ 301
 /blog/convert-mobi-to-epub-on-mac/ /blog/open-mobi-file-on-mac/ 301
 /blog/mobi-kf8-combo-files /blog/open-mobi-file-on-mac/ 301

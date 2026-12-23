@@ -341,8 +341,7 @@ impl LibraryWindow {
         let loaded = self.state.book.loaded_annotations(book.id);
         let (highlights, notes) = view::section_counts(&book, loaded);
         let export_menu = (self.desk.menu == Some(Menu::NotebookExport)).then(|| {
-            // The menu has a name: otherwise Orca says only "menu" before the first format
-            // (`docs/ui/accessibility.md`, "The robots").
+            // The menu has a name: otherwise Orca says only "menu" before the first format.
             let mut m = ui::menu(t, "notebook-export")
                 .a11y(gpui::A11y::labeled(
                     gpui::Role::Menu,
@@ -499,8 +498,7 @@ impl LibraryWindow {
     ) {
         self.desk.menu = None;
         // No busy status: it would say "Exporting the highlights" before the file chooser
-        // and before a file is chosen. The chooser and the save say each step
-        // (`docs/ui/accessibility.md`, "The robots").
+        // and before a file is chosen. The chooser and the save say each step.
         self.call(
             None,
             cx,
@@ -572,7 +570,7 @@ pub(crate) fn list_row(item: Stateful<Div>) -> AnyElement {
 /// A book in the list (`.bk`): its cover or icon, its title, and a line under it. The book
 /// that shows is on `accent-wash`, its title 600 in `accent-ink`. For a screen reader the
 /// row is a toggle button that is pressed while its book shows: the fill alone does not say
-/// which book Copy all and Export cover (`docs/ui/accessibility.md`, "The robots").
+/// which book Copy all and Export cover.
 pub(crate) fn book_item(
     t: &Theme,
     id: impl Into<ElementId>,

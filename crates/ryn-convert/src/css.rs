@@ -10,7 +10,7 @@ pub fn clean(css: &str) -> String {
 /// The deepest nesting of blocks that the cleaner keeps. Real style sheets nest a few
 /// levels (a rule in `@supports` in `@media`). A block with nested blocks deeper than this
 /// is dropped, so that a crafted sheet cannot make the cleaner recurse once for each of
-/// thousands of levels and scan the sheet again at each level (docs/security.md).
+/// thousands of levels and scan the sheet again at each level.
 const MAX_DEPTH: usize = 32;
 
 /// Like [`clean`], and drops each declaration with a `url(...)` that `keep_url` rejects,

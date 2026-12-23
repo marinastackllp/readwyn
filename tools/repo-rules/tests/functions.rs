@@ -1,6 +1,5 @@
 //! The rule of the length of a function: no function of the production code of a crate in
-//! `FUNCTION_LIMITS` has more lines than the limit of its crate (`docs/architecture.md`,
-//! "The length of a function").
+//! `FUNCTION_LIMITS` has more lines than the limit of its crate.
 
 use std::path::Path;
 
@@ -40,8 +39,7 @@ fn no_function_of_a_limited_crate_passes_its_limit() {
     assert!(
         faults.is_empty(),
         "a function has one job: no function of the production code of a crate in \
-         FUNCTION_LIMITS passes the limit of its crate (docs/architecture.md, \"The length of a \
-         function\"). Divide each into named parts:\n{}",
+         FUNCTION_LIMITS passes the limit of its crate. Divide each into named parts:\n{}",
         faults.join("\n")
     );
 }

@@ -135,8 +135,7 @@ fn the_crates_of_the_shared_helpers_depend_on_no_crate_above_them() {
     );
 }
 
-/// The part of the split of `ryn-core` that a crate is (`docs/architecture.md`, "The area
-/// crates of `ryn-core`").
+/// The part of the split of `ryn-core` that a crate is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Part {
     /// A crate below the area crates: what two or more areas share.
@@ -195,10 +194,9 @@ fn an_area_crate_depends_on_no_other_area_crate_and_not_on_ryn_core() {
     assert!(
         wrong.is_empty(),
         "an area crate of ryn-core (CORE_SPLIT) depends on no other area crate and not on \
-         ryn-core, and a base crate depends on no area crate and not on ryn-core \
-         (docs/architecture.md, \"The area crates of ryn-core\"). An area crate takes what it \
-         needs from the core through ryn_host::Host, and a type that two areas share goes to a \
-         base crate. Found:\n{}",
+         ryn-core, and a base crate depends on no area crate and not on ryn-core. \
+         An area crate takes what it needs from the core through ryn_host::Host, and a type that \
+         two areas share goes to a base crate. Found:\n{}",
         wrong.join("\n")
     );
 }
@@ -271,7 +269,8 @@ fn the_ui_crate_reaches_the_logic_only_through_the_api() {
     assert!(
         wrong.is_empty(),
         "ryn-ui only draws, handles input, and runs the actions of ryn-view; it reaches business \
-         logic only through ryn-api (docs/architecture.md, \"UI crate rule\"). It may depend on {UI_REACHES:?}. \
+         logic only through ryn-api (docs/information/architecture.md, \"Where new code goes\"). It may \
+         depend on {UI_REACHES:?}. \
          Found: {wrong:?}"
     );
 }
@@ -299,13 +298,11 @@ fn each_equivalent_mutant_has_its_reason() {
     }
     assert!(
         faults.is_empty(),
-        "a comment above each exclusion of `exclude_re` gives its reason (docs/fuzzing.md): \
-         {faults:?}"
+        "a comment above each exclusion of `exclude_re` gives its reason: {faults:?}"
     );
 }
 
-/// The patches of the root workspace that the fuzz workspace takes too (`docs/fuzzing.md`,
-/// "Fuzzing").
+/// The patches of the root workspace that the fuzz workspace takes too.
 const FUZZ_PATCHES: [&str; 2] = ["misaki-rs", "xattr"];
 
 /// The path of the patch of `name` in the `[patch.crates-io]` of `manifest`.
@@ -361,8 +358,7 @@ fn the_fuzz_crates_are_one_workspace_with_the_patches_of_the_root() {
     assert!(
         faults.is_empty(),
         "the fuzz crates are fuzz/<crate>/, the members of one workspace fuzz/Cargo.toml with \
-         one Cargo.lock and the patches {FUZZ_PATCHES:?} of the root (docs/fuzzing.md, \
-         \"Fuzzing\"): {faults:?}"
+         one Cargo.lock and the patches {FUZZ_PATCHES:?} of the root: {faults:?}"
     );
 }
 
@@ -382,7 +378,7 @@ fn the_tls_library_is_at_least_the_version_without_the_known_faults() {
     let old: Vec<&Vec<u64>> = versions.iter().filter(|v| **v < vec![0, 38, 0]).collect();
     assert!(
         old.is_empty(),
-        "aws-lc-sys is 0.38.0 or newer (docs/engine/server.md): Cargo.lock has {old:?}"
+        "aws-lc-sys is 0.38.0 or newer: Cargo.lock has {old:?}"
     );
 }
 
@@ -402,15 +398,9 @@ fn the_linux_builds_and_the_packages_link_against_one_c_library() {
         &ryn_repo_rules::read(&root, "tools/make-linux-packages"),
         "GLIBC",
     );
-    let doc = ryn_repo_rules::read(&root, "docs/platforms/linux.md");
     assert!(
         build.is_some() && build == packages,
         "tools/readwyn-linux and tools/make-linux-packages set the same GLIBC: {build:?}, {packages:?}"
-    );
-    let floor = build.unwrap_or_default();
-    assert!(
-        doc.contains(&format!("glibc {floor}")),
-        "docs/platforms/linux.md names the glibc floor {floor} of the builds"
     );
 }
 
@@ -450,15 +440,13 @@ fn only_a_dev_dependency_turns_on_the_test_support() {
     }
     assert!(
         wrong.is_empty(),
-        "only a [dev-dependencies] table turns on the feature `test-support` of {TEST_SUPPORT:?} \
-         (docs/engine/backend-calls.md, \"Fake backends\"): the feature gives the fakes of the tests, \
-         and a normal dependency or a feature would put them into the release build. Move the \
-         feature to [dev-dependencies]: {wrong:?}"
+        "only a [dev-dependencies] table turns on the feature `test-support` of {TEST_SUPPORT:?}: \
+         the feature gives the fakes of the tests, and a normal dependency or a feature would put \
+         them into the release build. Move the feature to [dev-dependencies]: {wrong:?}"
     );
 }
 
-/// The members whose feature `knobs` turns on the knobs of a release build, for the checks
-/// (`docs/build-and-test.md`, "The developer knobs").
+/// The members whose feature `knobs` turns on the knobs of a release build, for the checks.
 const KNOB_FEATURES: [&str; 2] = ["crates/ryn-app", "crates/ryn-ui"];
 
 #[test]
@@ -508,8 +496,7 @@ fn only_a_check_build_turns_on_the_knobs() {
         wrong.is_empty(),
         "a build that ships reads no developer knob: only the feature `knobs` of {KNOB_FEATURES:?} \
          turns on `ryn-knobs/on`, no default feature and no normal dependency turns it on, and \
-         the store build of tools/make-app refuses the knobs (docs/build-and-test.md, \"The \
-         developer knobs\"): {wrong:?}"
+         the store build of tools/make-app refuses the knobs: {wrong:?}"
     );
 }
 
@@ -593,8 +580,8 @@ fn the_app_never_links_espeak_ng() {
         wrong.is_empty(),
         "no crate links espeak-ng: espeak-ng is a project of its own, with its own licence \
          (GPL-3.0), and stays a separate program (README.md, \"Licence\"). The \
-         app runs the program `espeak-ng` and reads its output (docs/reading/listening.md, \"Text \
-         to sounds\"). Remove the dependency or the feature: {wrong:?}"
+         app runs the program `espeak-ng` and reads its output (docs/information/listening.md, \
+         \"Downloads, licences, and the clean room\"). Remove the dependency or the feature: {wrong:?}"
     );
 }
 
@@ -639,11 +626,11 @@ fn names_crate_finds_a_path_a_use_and_an_extern_crate_but_not_a_longer_name() {
     assert!(!names_crate("// env_logger::init();", "env_logger"));
 }
 
-/// The rule of `owner-gpui-examples-fail-clippy-all-targets-any` (`docs/build-and-test.md`,
-/// "Faults that a person found"). `cargo clippy -p gpui --all-targets` builds the examples of
-/// a crate of `vendor/` too. Cargo resolves the dev-dependencies of a member of the workspace
-/// only, and the crates of `vendor/` are not members: an example that takes a dev-dependency
-/// does not build, and the clippy of the crate fails.
+/// The rule of the fault `owner-gpui-examples-fail-clippy-all-targets-any`.
+/// `cargo clippy -p gpui --all-targets` builds the examples of a crate of `vendor/` too. Cargo
+/// resolves the dev-dependencies of a member of the workspace only, and the crates of `vendor/`
+/// are not members: an example that takes a dev-dependency does not build, and the clippy of
+/// the crate fails.
 #[test]
 fn an_example_of_a_vendored_crate_takes_no_dev_dependency() {
     let Some(root) = root() else { return };

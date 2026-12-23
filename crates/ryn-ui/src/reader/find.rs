@@ -515,7 +515,7 @@ impl ReaderView {
         let bar_middle = self.find_ui.bar_middle.clone();
         let field = ui::field(t, focused)
             .debug_selector(|| "find-field".into())
-            // The field gets narrower in a narrow top bar (200 %, `docs/ui/accessibility.md`).
+            // The field gets narrower in a narrow top bar (Larger text at 200 %).
             .flex_shrink()
             .min_w(px(FIELD_MIN))
             .w(px(FIELD_WIDTH))

@@ -1,4 +1,5 @@
-//! The parser: MathML markup to a tree of [`Node`]s, with the limits of `docs/security.md`.
+//! The parser: MathML markup to a tree of [`Node`]s, with the limits
+//! [`MAX_SOURCE`], [`MAX_DEPTH`], [`MAX_NODES`], and [`MAX_ATTRIBUTES`].
 
 use quick_xml::Reader;
 use quick_xml::events::Event;

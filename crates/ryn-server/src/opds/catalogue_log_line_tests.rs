@@ -1,6 +1,5 @@
-//! The log line of a request that failed escapes each control character of the request
-//! (`docs/security.md`): a reader app cannot write lines or terminal codes into the log of
-//! the server.
+//! The log line of a request that failed escapes each control character of the
+//! request: a reader app cannot write lines or terminal codes into the log of the server.
 
 use super::*;
 

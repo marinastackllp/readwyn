@@ -796,8 +796,8 @@ impl LibraryWindow {
         };
         // The text and the count of the card are in the description of its button. A screen
         // reader that enters the card reads loose labels too: the text, then "in 17 books"
-        // after its full stop, then the same again with the button
-        // (`docs/ui/accessibility.md`, "The robots"). So they are hidden from it.
+        // after its full stop, then the same again with the button.
+        // So they are hidden from it.
         d.child(flow)
             .child(
                 div()
@@ -1000,8 +1000,8 @@ impl LibraryWindow {
         Some(list)
     }
 
-    /// "Not available on this Kindle": what the device lacks, each with its reason
-    /// (`docs/devices/kindle.md`). A Kobo lacks nothing, so it has no such list.
+    /// "Not available on this Kindle": what the device lacks, each with its reason.
+    /// A device that lacks nothing has no such list.
     fn unavailable_section(&self, t: &Theme, device: &DeviceInfo) -> Option<Div> {
         let rows = view::unavailable_rows(device);
         if rows.is_empty() {
@@ -1037,10 +1037,10 @@ impl LibraryWindow {
             };
             // The switch says its own row and what it does. Named by the text around it,
             // each switch said the title of the row under it, and a reader who turned off
-            // "Keep finished books" turned off the KEPUB switch (`docs/ui/accessibility.md`,
-            // "The robots"). The merge option says what On and Off do, in the words of the
-            // library and of the device: its drawn hint says only what Off does. "Keep
-            // finished books" too: its drawn hint does not say whether it tells On or Off.
+            // "Keep finished books" turned off the KEPUB switch. The merge option
+            // says what On and Off do, in the words of the library and of the device: its
+            // drawn hint says only what Off does. "Keep finished books" too: its drawn hint
+            // does not say whether it tells On or Off.
             let spoken = match option {
                 DeviceOption::Merge => view::merge_spoken(None, &maker),
                 DeviceOption::KeepFinished => view::keep_finished_spoken(&maker),
@@ -1070,9 +1070,8 @@ impl LibraryWindow {
         // The card is a group named by the title of its section, which a screen reader says
         // as the focus enters it, as the cards of the directions: the drawn title is no tab
         // stop, and the switches come with the name of their part, to which the hint of
-        // "Send to device" sends the reader (`docs/ui/accessibility.md`, "The robots"). Before
-        // the first sync or send, a line says that the switches change the defaults of
-        // Settings › E-readers (`SyncAccess.dc.html`).
+        // "Send to device" sends the reader. Before the first sync or send, a line says that
+        // the switches change the defaults of Settings › E-readers (`SyncAccess.dc.html`).
         section(t, title, self.state.sync.options_note())
             .child(list.a11y(gpui::A11y::labeled(gpui::Role::Group, title)))
     }
@@ -1299,8 +1298,7 @@ impl LibraryWindow {
     /// the sidebar: "Eject device", which says the device, or the box without a device.
     /// With the focus on the button of the sidebar, a screen reader said nothing of the
     /// screen, and a reader found "Eject device" only after Settings in the Tab order, or
-    /// in flat review (`docs/ui/accessibility.md`, "The robots"). A device that needs access
-    /// has no such control: the focus stays.
+    /// in flat review. A device that needs access has no such control: the focus stays.
     pub fn focus_sync_screen(&self, window: &mut Window) {
         let sync = &self.state.sync;
         // The device of "Eject device", as `Self::render_sync` shows it.
@@ -1351,11 +1349,10 @@ impl LibraryWindow {
 
     /// The end of an eject: the toast names the device, and the list of devices follows. On
     /// the Sync screen without a device, the focus goes to the box that says so: the button
-    /// "Eject device" goes with the device, and the focus would fall to the window
-    /// (`docs/ui/accessibility.md`, "The robots"). An eject of the menu of the device card
-    /// gives the focus to Sync of the sidebar, as the card has no button any more
-    /// (`LibraryDeviceMenu.dc.html`); an eject of the toast gives it back to the control
-    /// that had it before the toast (`BookSentEject.dc.html`).
+    /// "Eject device" goes with the device, and the focus would fall to the window.
+    /// An eject of the menu of the device card gives the focus to Sync of the sidebar, as
+    /// the card has no button any more (`LibraryDeviceMenu.dc.html`); an eject of the toast
+    /// gives it back to the control that had it before the toast (`BookSentEject.dc.html`).
     pub fn ejected(
         &mut self,
         name: &str,

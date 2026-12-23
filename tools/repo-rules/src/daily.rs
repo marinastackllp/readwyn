@@ -1,7 +1,7 @@
-//! The rule of the two sets of tests (`docs/process.md`, "Landing on main"): each test of
-//! the workspace runs in the gate or each day. The step `nextest` of the gate runs the tests
-//! of the profile `container` of `.config/nextest.toml` without the daily set, and the
-//! detector `gate` of `tools/repair` runs the daily set (`tools/land-tool/src/daily.rs`).
+//! The rule of the two sets of tests: each test of the workspace runs in the gate or each
+//! day. The step `nextest` of the gate runs the tests of the profile `container` of
+//! `.config/nextest.toml` without the daily set, and the detector `gate` of `tools/repair`
+//! runs the daily set (`tools/land-tool/src/daily.rs`).
 //! Each test that the profile `container` leaves out runs in another place each day, or on
 //! request ([`ELSEWHERE`]).
 
@@ -207,9 +207,8 @@ pub fn entry_faults(filter: &str, sources: &dyn Fn(&str) -> Vec<String>) -> Vec<
 
 /// The packages whose tests guard the data of a user: the stores, the sync, the writes to an
 /// e-reader, the formats of the books and their notes, and the protocol. A test of these
-/// packages stays in the gate, whatever its time (`docs/process.md`, "The gate and the daily
-/// set"). `ryn-convert` is not one: it writes a new file from a book and leaves the book as
-/// it is.
+/// packages stays in the gate, whatever its time. `ryn-convert` is not one: it writes a new
+/// file from a book and leaves the book as it is.
 pub const USER_DATA: [&str; 10] = [
     "ryn-client",
     "ryn-core",
@@ -324,8 +323,8 @@ pub fn wrapper_faults(filter: &str, names: &[String]) -> Vec<String> {
 
 /// The places of a test with `#[ignore]`: its reason starts with one of them and a colon
 /// (`#[ignore = "on request, a live service: sends requests to Goodreads"]`). An ignored
-/// test runs in no set of the gate, so its reason says where it runs. `docs/process.md`,
-/// "The gate and the daily set", gives the decision of the owner on the places "on request".
+/// test runs in no set of the gate, so its reason says where it runs. A place "on request"
+/// has no scheduled run (`docs/information/build-and-test.md`, "Decisions of the owner").
 pub const IGNORE_PLACES: [&str; 10] = [
     "a macOS test group",
     "a child of a test",

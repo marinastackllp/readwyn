@@ -2,13 +2,12 @@
 //! (`SettingsDevicesBackups.dc.html`): the backups of each e-reader, the newest first, with
 //! "Restore…" for each. The alert of a restore tells what the e-reader loses, and its
 //! default button runs the sync Device → Readwyn first (`SettingsDevicesRestore.dc.html`,
-//! `docs/process.md`, "The data of the user"). Without an open library, no sync can run
-//! first (`SettingsDevicesRestoreNoLibrary.dc.html`). After the restore, a note names the new
-//! backup that undoes it (`SettingsDevicesRestored.dc.html`).
+//! `docs/information/storage.md`, "Never lose data of the user"). Without an open library, no
+//! sync can run first (`SettingsDevicesRestoreNoLibrary.dc.html`). After the restore, a note
+//! names the new backup that undoes it (`SettingsDevicesRestored.dc.html`).
 //!
 //! The backups and the e-reader are on this computer: the client runs the two calls in the
-//! core of this computer, also while the window shows the libraries of another Mac
-//! (`docs/engine/backend-calls.md`).
+//! core of this computer, also while the window shows the libraries of another Mac.
 
 use std::collections::HashSet;
 use std::path::PathBuf;

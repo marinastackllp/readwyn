@@ -1,6 +1,7 @@
 //! `ryn-check`: a command-line client for the checks of Readwyn server on two tart VMs
-//! (`tools/readwyn-vm check`). `docs/engine/server.md`, "Checks on two Macs", gives the two
-//! VMs and the pairing of Mac B. The steps of the checks are at the end of this doc.
+//! (`tools/readwyn-vm check`). `docs/information/vm-macos.md`,
+//! "The Keychain and the server", gives the two VMs and the pairing of Mac B. The steps of
+//! the checks are at the end of this doc.
 //!
 //! It is the app without the window: it builds the same `Client` as `readwyn`, with the
 //! same choice of the process that holds the libraries. If the app or the background
@@ -24,7 +25,7 @@
 //! | `this-mac` | Shows the libraries of this Mac again. |
 //! | `macs` | The paired Macs and the requests, each request with its pairing number (`number`), and `codes_closed`. |
 //! | `answer MAC allow\|deny LEVEL` | Answers the request to pair of MAC that `macs` lists now (its `at`). |
-//! | `ask-flood ADDRESS COUNT` | Asks the server at ADDRESS to pair COUNT times, with one Mac ID and one key (each request replaces the one that waits, with a new pairing number); prints the count of each answer. The check of the notifications of the background server on Linux (`docs/platforms/linux.md`). |
+//! | `ask-flood ADDRESS COUNT` | Asks the server at ADDRESS to pair COUNT times, with one Mac ID and one key (each request replaces the one that waits, with a new pairing number); prints the count of each answer. The check of the notifications of the background server on Linux. |
 //! | `level MAC LEVEL` | Changes the level of a Mac. |
 //! | `remove MAC` | Removes a Mac. |
 //! | `listen this-mac\|all PORT` | Changes the listening address. |
@@ -38,13 +39,13 @@
 //! | `shelf ID NAME` | Puts a book of the first library on a shelf. |
 //! | `series ID NAME NUMBER` | Puts a book of the first library in a series. |
 //! | `libraries` | The libraries. |
-//! | `state` | The state that the check of a task reads (`docs/ui/accessibility.md`, "The robots"): each library with its figures, facets, recent syncs, and the details of each book (with its reading position and its audiobook); My Words; the appearance; the reader settings; the known devices; the jobs; the connection; the Macs; the offline books. |
+//! | `state` | The state that the check of a task reads (`check` in `tools/linux-driver/speech/tasks.json`): each library with its figures, facets, recent syncs, and the details of each book (with its reading position and its audiobook); My Words; the appearance; the reader settings; the known devices; the jobs; the connection; the Macs; the offline books. |
 //! | `books` | The books of the first library: ID, title, status, percent. |
 //! | `add FILE` | Adds a book to the first library. |
 //! | `new-library NAME` | Makes a library. |
 //! | `add-to NAME FILE` | Adds a book to the library NAME. |
 //! | `read-in NAME ID PERCENT` | Records progress in the library NAME: its last-read time. |
-//! | `open-file FILE` | What a double click on FILE opens: the library and the book, or the file outside every library (`docs/reading/reader.md`, "A book file from the desktop"). |
+//! | `open-file FILE` | What a double click on FILE opens: the library and the book, or the file outside every library. |
 //! | `remove-book ID` | Removes a book. |
 //! | `progress ID PERCENT` | Records progress. |
 //! | `set-status ID STATUS` | Sets the reading status: `to-read`, `next-up`, `currently-reading`, `read`, `did-not-finish`, or `none`. |
@@ -202,7 +203,7 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
 
 /// The first match of `text` in the book, in reading order. No call here opens the reader:
 /// the app can have the book open, and an open or a close by this program would end the
-/// reading session of the app (`docs/reading/time.md`, "Where the time comes from").
+/// reading session of the app.
 fn first_match(
     client: &Client,
     library: &LibraryId,
@@ -256,10 +257,10 @@ fn chapters(client: &Client, library: &LibraryId, detail: &BookDetail) -> Option
     Some(ryn_formats::Epub::open(&file).ok()?.spine_documents())
 }
 
-/// The state of the app that the check of a task reads (`docs/ui/accessibility.md`, "The
-/// tasks"): each library with its figures, its facets, its smart shelves, its recent syncs,
-/// and the details of each of its books; My Words; the appearance and the reader settings
-/// of this Mac; the known devices; and the jobs.
+/// The state of the app that the check of a task reads (`check` in
+/// `tools/linux-driver/speech/tasks.json`): each library with its figures, its facets, its
+/// smart shelves, its recent syncs, and the details of each of its books; My Words; the
+/// appearance and the reader settings of this Mac; the known devices; and the jobs.
 fn state(client: &Client) -> ApiResult<Value> {
     let mut libraries = Vec::new();
     for library in client.libraries()? {
@@ -802,7 +803,7 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
 /// Asks the server at `address` to pair `count` times with one Mac ID and one key, and
 /// counts the answers by their kind (`Waiting`, `Refused`, ...). Each request replaces
 /// the request that waits, with a new pairing number and a new `at`: a request of the
-/// same Mac ID with another key would not replace it (`docs/engine/server.md`, "Pairing").
+/// same Mac ID with another key would not replace it.
 /// The check pins no key: it is not a pairing.
 fn ask_flood(address: &str, count: usize) -> ApiResult<Value> {
     let endpoint = Endpoint::tcp(address)?;
@@ -827,8 +828,8 @@ fn ask_flood(address: &str, count: usize) -> ApiResult<Value> {
 
 /// The agent of the background server. On Linux, `server on` starts the server of the app
 /// next to this program (`readwyn --server`), as the app does at "Readwyn server" on: a
-/// task that answers a request to pair needs the server before the app starts
-/// (`docs/ui/accessibility.md`, "The robots"). Elsewhere, `ryn-check` starts no server.
+/// task that answers a request to pair needs the server before the app starts.
+/// Elsewhere, `ryn-check` starts no server.
 fn agent() -> Arc<dyn ryn_client::Agent> {
     #[cfg(target_os = "linux")]
     {

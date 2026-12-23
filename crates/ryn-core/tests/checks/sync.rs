@@ -15,7 +15,7 @@ use support::{Env, START};
 const GR: &str = "https://www.goodreads.com";
 
 /// The seconds from `START` (2027-01-15) to 2031-02-27, after the remote changes of 2031 of
-/// these tests: a time of the service after now is no change (`docs/security.md`).
+/// these tests: a time of the service after now is no change.
 const LATER: i64 = 130_000_000;
 
 fn review(
@@ -269,7 +269,7 @@ fn later_syncs_send_only_new_local_changes() {
     env.core.record_progress(&lib, BookId(7), 30.0).unwrap();
     let report = sync_all(&env.core, &lib, "goodreads").unwrap();
     assert_eq!(report.pushed, [BookId(7)]);
-    // The sync never sends progress (`docs/library/sync-services.md`, "Progress").
+    // The sync never sends progress.
     assert!(
         env.http
             .requests_to(Method::Post, "/user_status.xml")
@@ -437,7 +437,7 @@ fn consumer_keys(env: &Env) -> Vec<String> {
 }
 
 /// A key that the user saves is checked with Goodreads, kept in the secret store only, used
-/// for each later request, and loaded again at the next start (`docs/library/sync-services.md`).
+/// for each later request, and loaded again at the next start.
 #[test]
 fn a_saved_developer_key_is_checked_kept_in_the_secret_store_and_used() {
     let mut env = Env::new();
@@ -589,12 +589,13 @@ fn without_a_developer_key_connect_asks_for_one() {
     assert!(env.http.requests().is_empty());
 }
 
-/// The live check of the whole sync of the core with Goodreads (`docs/library/sync-services.md`, "The
-/// live check"): the standard calibre library, a developer key that the user saves, and the
-/// account of step 2 of `crates/ryn-sync/tests/goodreads_live.rs`. The first sync pushes the
-/// six books with an identifier of Goodreads to the account; the second sync must send and
-/// take nothing. The test changes the account: use an account for tests. It sends requests
-/// at the pace of the app, so it takes about a minute.
+/// The live check of the whole sync of the core with Goodreads
+/// (`docs/information/conversion.md`, "Keys and tokens"): the standard calibre library, a
+/// developer key that the user saves, and the account of step 2 of
+/// `crates/ryn-sync/tests/goodreads_live.rs`. The first sync pushes the six books with an
+/// identifier of Goodreads to the account; the second sync must send and take nothing. The
+/// test changes the account: use an account for tests. It sends requests at the pace of the
+/// app, so it takes about a minute.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and puts books on the shelves of the account"]
 fn live_sync_of_the_standard_library_then_nothing_to_send() {
@@ -695,13 +696,13 @@ fn live_sync_of_the_standard_library_then_nothing_to_send() {
 const LIVE_EDITION_A_ISBN: &str = "9781526622426";
 const LIVE_EDITION_B_ISBN: &str = "9781635575637";
 
-/// The live check of the work of a book (`docs/library/sync-services.md`, "The work of a book"): a
-/// shelf of the account has edition A of Piranesi, and Piranesi in the library has no
-/// Goodreads ID and the ISBN of edition B. The review must link Piranesi to the edition of
-/// the work on the shelf, and plan no "Add" of edition B. The test puts edition A on
-/// "to-read" if no shelf has an edition of the work, and Goodreads keeps it there (a
-/// removal from an exclusive shelf does nothing): use an account for tests. It sends no
-/// change of the review. It needs the three variables of the check above.
+/// The live check of the work of a book: a shelf of the account has edition A of Piranesi,
+/// and Piranesi in the library has no Goodreads ID and the ISBN of edition B. The review
+/// must link Piranesi to the edition of the work on the shelf, and plan no "Add" of edition
+/// B. The test puts edition A on "to-read" if no shelf has an edition of the work, and
+/// Goodreads keeps it there (a removal from an exclusive shelf does nothing): use an
+/// account for tests. It sends no change of the review. It needs the three variables of the
+/// check above.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and can put a book on the shelf to-read of the account"]
 fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
@@ -1225,8 +1226,7 @@ fn goodreads_took_all(env: &Env, lib: &ryn_api::LibraryId) {
 #[test]
 fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     // The shelf "read" has edition A of Dune (234225) of the work 3634639. Dune in the
-    // library has no Goodreads ID and the ISBN of edition B (999001), which is on no shelf
-    // (`docs/library/sync-services.md`, "The work of a book").
+    // library has no Goodreads ID and the ISBN of edition B (999001), which is on no shelf.
     let env = Env::new();
     let lib = env.imported();
     fake_goodreads(&env);

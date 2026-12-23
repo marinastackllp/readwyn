@@ -1,6 +1,6 @@
 //! `ryn-test-log`: judges the logs of test binaries with the rule of
 //! [`ryn_test_rules::log`]. `tools/readwyn-vm test` and `tools/readwyn-linux test` run it on
-//! the log of each binary (`docs/build-and-test.md`, "Checks that ran nothing").
+//! the log of each binary.
 
 use std::process::ExitCode;
 

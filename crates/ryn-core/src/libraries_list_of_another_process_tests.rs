@@ -2,8 +2,7 @@
 //! changes of that process: the core of the app stays while the background server holds the
 //! libraries, and the background server makes its core before it waits for the lock. The
 //! undo of the imports that did not end (`Core::hold_libraries`) goes by the list of
-//! libraries on disk, not by the list that this core read at its start (`docs/engine/server.md`,
-//! "Which process holds the libraries").
+//! libraries on disk, not by the list that this core read at its start.
 
 use std::fs;
 use std::path::Path;

@@ -56,31 +56,30 @@ impl Element {
 /// The deepest nesting of elements that [`parse`] accepts. A Goodreads response nests
 /// about 6 levels deep. [`Element::find`] and the drop of a tree recurse once for each
 /// level, so a deeper document from a hostile service would overflow the stack and end
-/// the process (`docs/security.md`).
+/// the process.
 pub const MAX_DEPTH: usize = 256;
 
 /// The most elements and attributes together that [`parse`] accepts in one document. A
 /// page of the Goodreads review list has 200 reviews of about 60 elements and 10
 /// attributes each (about 14,000). Each element or attribute takes about 100 bytes more
-/// than its text, so the limit keeps the tree of a hostile response near 100 MB
-/// (`docs/security.md`).
+/// than its text, so the limit keeps the tree of a hostile response near 100 MB.
 pub const MAX_NODES: usize = 1_000_000;
 
 /// The most attributes that [`parse`] accepts on one element. An element of a Goodreads
 /// response has at most 5 (`<shelf>` of the review list). Without a limit, one start tag
 /// could fill a whole body with millions of attributes, and the parser unescapes each one
-/// and keeps it in the tree (`docs/security.md`).
+/// and keeps it in the tree.
 pub const MAX_ATTRIBUTES: usize = 64;
 
-/// The text of an XML answer, read by its encoding (`docs/security.md`, "Outbound
-/// connections"): UTF-16 by its byte order mark, UTF-8 after its byte order mark, Latin-1 if
-/// the XML declaration names ISO-8859-1 (each byte is one character), and UTF-8 otherwise.
-/// Bytes that are not of the encoding are an error, never replacement characters, and so is
-/// a character that XML 1.0 does not allow (a C0 control other than a tab and a line break,
-/// a NUL, U+FFFE, U+FFFF): such an answer is not well-formed.
+/// The text of an XML answer, read by its encoding: UTF-16 by its byte order mark, UTF-8
+/// after its byte order mark, Latin-1 if the XML declaration names ISO-8859-1 (each byte is
+/// one character), and UTF-8 otherwise. Bytes that are not of the encoding are an error,
+/// never replacement characters, and so is a character that XML 1.0 does not allow (a C0
+/// control other than a tab and a line break, a NUL, U+FFFE, U+FFFF): such an answer is not
+/// well-formed.
 ///
 /// An answer in UTF-8 is borrowed, not copied: an answer can have up to `BODY_LIMIT`
-/// (64 MiB), and a copy would double the memory of the sync (`docs/security.md`).
+/// (64 MiB), and a copy would double the memory of the sync.
 pub fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
     let text: Cow<'_, str> = if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         Cow::Owned(utf16(rest, u16::from_le_bytes)?)
@@ -155,7 +154,7 @@ pub fn parse(text: &str) -> Result<Element, String> {
 /// the text of another element is read and checked as a part of the answer, but not kept.
 /// A field that the caller does not read, for example the description of a book in the
 /// review list, can hold most of an answer of `BODY_LIMIT` (64 MiB), and the tree would
-/// keep a second copy of it (`docs/security.md`).
+/// keep a second copy of it.
 pub fn parse_reading(text: &str, reads_text: &dyn Fn(&str) -> bool) -> Result<Element, String> {
     let mut reader = Reader::from_str(text);
     let mut stack: Vec<Element> = Vec::new();

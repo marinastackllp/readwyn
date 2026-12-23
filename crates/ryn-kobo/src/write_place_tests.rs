@@ -1,6 +1,5 @@
 //! Progress to a Kobo moves the place where the Kobo opens the book: the chapter in
-//! `ChapterIDBookmarked`, and the share of the chapter in `CurrentChapterProgress`
-//! (`docs/devices/kobo.md`, "Reading values").
+//! `ChapterIDBookmarked`, and the share of the chapter in `CurrentChapterProgress`.
 
 use super::*;
 use ryn_fixtures::books::{self, BookSpec};

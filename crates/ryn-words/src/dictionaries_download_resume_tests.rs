@@ -1,6 +1,6 @@
 // The kept bytes of a dictionary go on only with an answer 206 whose `Content-Range` starts
 // at their end. Any other answer to the range request starts the download again from the
-// first byte (`docs/security.md`).
+// first byte.
 
 use super::*;
 

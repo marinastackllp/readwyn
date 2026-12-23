@@ -16,8 +16,7 @@ use super::object::{Dict, Lexer, Object, Stream, Token};
 
 /// The deepest nesting of form XObjects that the text extractor runs: a form that a form
 /// draws, and so on. A form below this depth does not run, and its text is left out. The
-/// extractor runs a form by recursion, and a recursion stays under a depth limit
-/// (`docs/security.md`, "Rules for every boundary").
+/// extractor runs a form by recursion, and a recursion stays under a depth limit.
 const MAX_FORM_DEPTH: usize = 8;
 /// The form XObjects that the text extractor runs for one page. A form after this limit
 /// does not run, and its text is left out. [`MAX_DOCUMENT_FORM_RUNS`] bounds the runs of
@@ -28,7 +27,7 @@ const MAX_FORM_RUNS: usize = 1000;
 const TJ_WORD_GAP: f64 = -200.0;
 
 /// Returns the text of the content streams of one page. The text stops at
-/// `MAX_PAGE_TEXT` bytes (`docs/security.md`).
+/// `MAX_PAGE_TEXT` bytes.
 #[cfg(test)]
 pub fn page_text(doc: &Document, content: &[u8], resources: Option<&Dict>) -> String {
     page_text_in(doc, content, resources, &mut DocumentFonts::default())
@@ -38,9 +37,8 @@ pub fn page_text(doc: &Document, content: &[u8], resources: Option<&Dict>) -> St
 /// ToUnicode CMaps, and the decoded content bytes that the pages ran. Many pages can use
 /// one font, and many font dictionaries can name one ToUnicode stream; a stream can
 /// decode to hundreds of megabytes, so each font loads once and each stream decodes and
-/// parses once in the document (`docs/security.md`). The keys are addresses in the
-/// document, so one value serves one document, and the resources of each page must be
-/// objects of that document.
+/// parses once in the document. The keys are addresses in the document, so one value
+/// serves one document, and the resources of each page must be objects of that document.
 #[derive(Default)]
 pub(super) struct DocumentFonts {
     /// The fonts by their key. Each font loads once, also a direct one.
@@ -61,7 +59,7 @@ pub(super) struct DocumentFonts {
 impl DocumentFonts {
     /// True if the pages ran [`MAX_DOCUMENT_CONTENT`] bytes of content: a page or a
     /// form after that runs nothing. Many page objects can name one content stream, and
-    /// each page would decode and run it again (`docs/security.md`).
+    /// each page would decode and run it again.
     pub(super) fn content_spent(&self) -> bool {
         self.decoded >= MAX_DOCUMENT_CONTENT
     }
@@ -73,8 +71,7 @@ impl DocumentFonts {
 }
 
 /// Returns the text of the content streams of one page, with the fonts and the budget
-/// of its document in `fonts`. The text stops at `MAX_PAGE_TEXT` bytes
-/// (`docs/security.md`).
+/// of its document in `fonts`. The text stops at `MAX_PAGE_TEXT` bytes.
 pub(super) fn page_text_in(
     doc: &Document,
     content: &[u8],
@@ -111,7 +108,7 @@ struct Extractor<'d> {
     doc: &'d Document,
     out: String,
     /// The fonts of the document and its budget. Each font loads once, also a direct
-    /// one: a load decodes and parses its ToUnicode stream (`docs/security.md`).
+    /// one: a load decodes and parses its ToUnicode stream.
     fonts: DocumentFonts,
     /// The form XObjects that run now, to stop a form from drawing itself.
     form_stack: Vec<&'d Stream>,
@@ -156,8 +153,7 @@ impl<'d> Extractor<'d> {
         name: &[u8],
     ) -> Option<&'d Object> {
         let category = self.doc.get(resources?, category)?.as_dict()?;
-        // An index of a large category: each `Tf` and `Do` must not search every name
-        // (`docs/security.md`).
+        // An index of a large category: each `Tf` and `Do` must not search every name.
         self.doc.entry(category, name)
     }
 
@@ -271,8 +267,7 @@ impl<'d> Extractor<'d> {
                         .and_then(Object::as_name)
                         .and_then(|name| self.resource(resources, b"XObject", name))
                         .map(|o| self.doc.resolve(o));
-                    // A form runs while the page has room for its text and its data
-                    // (`docs/security.md`).
+                    // A form runs while the page has room for its text and its data.
                     if let Some(Object::Stream(stream)) = form
                         && stream.dict.get(b"Subtype").and_then(Object::as_name) == Some(b"Form")
                         && !self.form_stack.iter().any(|s| std::ptr::eq(*s, stream))
@@ -360,7 +355,7 @@ fn simple_char(c: char) -> String {
 
 impl Font {
     /// Loads a font. `cmaps` holds the ToUnicode CMaps that the document parsed so
-    /// far, by stream: a stream decodes and parses once (`docs/security.md`).
+    /// far, by stream: a stream decodes and parses once.
     fn load(
         doc: &Document,
         dict: &Dict,
@@ -395,8 +390,7 @@ impl Font {
             font.encoding = (0..=255u8).map(|b| simple_char(macroman_char(b))).collect();
         }
         let mut code: Option<usize> = None;
-        // At most `MAX_DIFFERENCES` entries: many fonts can share one array
-        // (`docs/security.md`).
+        // At most `MAX_DIFFERENCES` entries: many fonts can share one array.
         for item in differences.unwrap_or_default().iter().take(MAX_DIFFERENCES) {
             match doc.resolve(item) {
                 Object::Int(n) => code = usize::try_from(*n).ok(),

@@ -1,5 +1,4 @@
-//! The line breaks of Japanese, Chinese, and Korean in the layout of the reader
-//! (`docs/reading/reader.md`, "Japanese, Chinese, and Korean").
+//! The line breaks of Japanese, Chinese, and Korean in the layout of the reader.
 
 use super::tests::{FakeMeasure, paragraph};
 use super::*;

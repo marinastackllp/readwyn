@@ -1,7 +1,7 @@
 //! A book "Available offline" that the reader read further on the other Mac after the
 //! keep: a page turn offline on the copy must not move the progress of the other Mac back
-//! to the place of the day of the keep (`docs/engine/server.md`: "a page turn offline goes on from
-//! the place where the reading stopped on any Mac").
+//! to the place of the day of the keep. A page turn offline goes on from the place
+//! where the reading stopped on any Mac.
 //!
 //! Two Macs in one process, as in `tests/two_macs.rs` and
 //! `tests/offline_copy_opens_at_the_last_position.rs`: Mac A holds the library, and Mac B

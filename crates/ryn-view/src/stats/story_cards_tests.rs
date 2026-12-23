@@ -1,5 +1,5 @@
-//! The cards of the story (`docs/reading/stats.md`, "The cards"): their order, the lead-ins,
-//! the time of each card, the lines of a framing card, and the shelf.
+//! The cards of the story: their order, the lead-ins, the time of each card, the lines of a
+//! framing card, and the shelf.
 
 use std::time::Duration;
 

@@ -44,9 +44,8 @@ const MAX_NOTE: usize = 1000;
 /// real footnote takes about one step for each character and a few for each link, so
 /// it reaches [`MAX_NOTE`] characters within a few thousand steps. The reader asks for
 /// the note of each footnote reference of a chapter, so without this bound a crafted
-/// note full of links that it leaves out would cost its whole length on each call
-/// (`docs/security.md`). If the steps run out, the note ends there with "…", or is
-/// empty if it has no text yet.
+/// note full of links that it leaves out would cost its whole length on each call.
+/// If the steps run out, the note ends there with "…", or is empty if it has no text yet.
 const NOTE_STEPS: usize = 64 * MAX_NOTE;
 
 /// The most bytes of documents that [`BookText`] reads from one book, after
@@ -56,7 +55,7 @@ const NOTE_STEPS: usize = 64 * MAX_NOTE;
 /// times that. The text of a document takes about 16 bytes for each character with the
 /// text as the file has it ([`BookText::open`]: about 2 GiB at this limit) and about 4
 /// bytes without it ([`BookText::open_for_reading`]: about 512 MiB), so the limit also
-/// bounds the memory of one open (`docs/security.md`). A book with one document of more
+/// bounds the memory of one open. A book with one document of more
 /// than this many bytes does not open.
 const MAX_BOOK_TEXT_BYTES: usize = 128 * 1024 * 1024;
 
@@ -65,19 +64,18 @@ const MAX_BOOK_TEXT_BYTES: usize = 128 * 1024 * 1024;
 /// so this bounds the memory of one open to about 512 MiB. Only the capture of the
 /// highlights of an e-reader opens a book so; the book of `corpus/` with the most text has
 /// about 20 MB of documents. A larger book does not open, and its highlights come in
-/// without a capture (`docs/security.md`).
+/// without a capture.
 const MAX_FILE_TEXT_BYTES: usize = 32 * 1024 * 1024;
 
 /// The most characters of the label of a page break marker that takes its label from
 /// its text. A printed page label is a number or a short word ("xii", "12"). Without a
-/// bound, many page break markers nested around a long text would each copy all of it
-/// (`docs/security.md`).
+/// bound, many page break markers nested around a long text would each copy all of it.
 const MAX_PAGE_LABEL: usize = 100;
 
 /// The most entries of the page list of a navigation document or of an NCX that the text
 /// of a book keeps. A printed book has some hundred pages, and a long reference work some
 /// thousand. Without a bound, a page list of many long labels in a small compressed file
-/// takes the memory of the reader (`docs/security.md`). The entries after this many are
+/// takes the memory of the reader. The entries after this many are
 /// left out. A label of the page list keeps at most [`MAX_PAGE_LABEL`] characters too.
 const MAX_PAGE_LIST: usize = 100_000;
 
@@ -200,8 +198,7 @@ pub struct ChapterFormula {
     /// reader, so `ryn_math::parse` gives the same words for it.
     pub mathml: String,
     /// The description from the publisher: `aria-label`, else `alttext`, else the text of
-    /// an `annotation` with `encoding="text/plain"`, each run of whitespace as one space
-    /// (`docs/engine/maths.md`).
+    /// an `annotation` with `encoding="text/plain"`, each run of whitespace as one space.
     pub description: Option<String>,
 }
 
@@ -292,7 +289,7 @@ struct Builder<'v> {
     stack: Vec<Open>,
     /// The number of elements of each name in `stack`. An end tag whose name no open
     /// element has then costs no search of the stack, so a deep stack and many stray end
-    /// tags cannot make the walk quadratic (`docs/security.md`).
+    /// tags cannot make the walk quadratic.
     open_names: HashMap<String, usize>,
     visit: Option<Visitor<'v>>,
     /// The formula that is open, if any.
@@ -312,8 +309,7 @@ pub fn hidden_by_markup(name: &str, attrs: &[(&str, String)], in_math: bool) -> 
 }
 
 /// True for a footnote `aside` (`epub:type` footnote, rearnote, endnote, or note): the
-/// reader prints it as a small note of its chapter (`ReaderFootnoteEnd.dc.html`,
-/// `docs/reading/reader.md`, "Links and footnotes").
+/// reader prints it as a small note of its chapter (`ReaderFootnoteEnd.dc.html`).
 pub fn footnote_aside(name: &str, attrs: &[(&str, String)]) -> bool {
     name == "aside"
         && attribute(attrs, "epub:type").is_some_and(|types| {
@@ -930,7 +926,7 @@ impl ChapterText {
     /// that the markup hides ([`hidden_by_markup`]), without outer spaces. A hidden element
     /// between two spaces leaves one space. Without hidden text in the range, it is the
     /// canonical text of the range without its outer spaces. A highlight stores this text:
-    /// the reader does not show the hidden text (`docs/storage.md`, "Highlight anchors").
+    /// the reader does not show the hidden text.
     pub fn shown_slice(&self, range: Range<usize>) -> String {
         let mut text: String = self
             .shown(range, false, usize::MAX)
@@ -959,7 +955,7 @@ impl ChapterText {
     /// The shown text of the whole chapter, each character with its position, if the
     /// markup hides some text of it ([`ChapterText::shown_slice`], without the trim of
     /// the end). `None` if the markup hides no text: the shown text is then the canonical
-    /// text. Find in the book searches this text (`docs/reading/search.md`, rule 6).
+    /// text. Find in the book searches this text.
     pub fn shown_chars(&self) -> Option<Vec<(usize, char)>> {
         self.has_hidden()
             .then(|| self.shown(0..self.chars.len(), false, usize::MAX))
@@ -1361,7 +1357,7 @@ impl ChapterText {
     /// `steps`: the note takes at most [`NOTE_STEPS`] of them, and `steps` loses the steps
     /// that the note took. The caller that asks for many notes, for example the render of
     /// a chapter with a footnote reference for each note, then bounds the work of all of
-    /// them together (`docs/security.md`). With no step left, the note is `None`.
+    /// them together. With no step left, the note is `None`.
     pub fn note_within(
         &self,
         id: &str,
@@ -1463,7 +1459,7 @@ pub struct BookText {
     /// For each spine index, the first spine index of the same document. A spine can
     /// name one document many times (also through an alias). The pages of a document are
     /// at its first spine index only, so a repeated document does not repeat its page
-    /// breaks once for each spine entry (`docs/security.md`).
+    /// breaks once for each spine entry.
     page_spine: Vec<usize>,
     /// Page starts: the first spine index of the document (see `page_spine`), position,
     /// label. Sorted.
@@ -1477,7 +1473,7 @@ const MAX_PARSE_THREADS: usize = 4;
 
 /// The first index of each path in a list (the spine, the paths of the chapters), so that
 /// a page list of many entries over a long spine, or a spine of many paths that no chapter
-/// has, does not compare each path with each path of the list (`docs/security.md`).
+/// has, does not compare each path with each path of the list.
 #[derive(Debug, Default)]
 struct PathIndex {
     exact: HashMap<String, usize>,
@@ -1575,7 +1571,7 @@ fn parse_documents(
 
 /// [`parse_documents`] with a budget of `limit` bytes of documents. A read that fails
 /// takes the bytes that it decompressed too, so that many documents that each fail after
-/// a large decompression cannot get around the budget (`docs/security.md`). A document
+/// a large decompression cannot get around the budget. A document
 /// whose header gives a size over `MAX_ENTRY_SIZE` is left out before it decompresses.
 fn parse_documents_within(
     path: &Path,
@@ -1785,8 +1781,7 @@ impl BookText {
         // One document for each archive entry. `Book::read_entry` also reads an entry
         // for a path in another ASCII case, so several paths can name one entry: the
         // first one reads it, and the others are aliases of it. Without this, a book
-        // could make the reader read and keep one large entry once for each path
-        // (`docs/security.md`).
+        // could make the reader read and keep one large entry once for each path.
         let entries = EntryNames::read(path);
         let mut documents = Vec::new();
         let mut aliases = HashMap::new();
@@ -1907,7 +1902,7 @@ impl BookText {
 
     /// The document's path as the book names it. A path in another Unicode form or ASCII
     /// case matches. A map finds it, so a path that the book does not have costs one
-    /// lookup (`docs/security.md`).
+    /// lookup.
     pub fn chapter_path(&self, path: &str) -> Option<&str> {
         let index = self.chapter_lookup.find(path)?;
         self.chapter_names.get(index).map(String::as_str)

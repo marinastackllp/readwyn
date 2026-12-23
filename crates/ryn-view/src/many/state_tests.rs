@@ -251,8 +251,8 @@ fn a_status_of_the_menu_has_the_check_if_every_selected_book_has_it() {
     assert!(state.selection_status_choices().iter().all(|c| !c.chosen));
 }
 
-/// "Reading" starts a new read at 0 % for each selected book read to its end
-/// (`docs/features.md`, row 2), and its second line says so.
+/// "Reading" starts a new read at 0 % for each selected book read to its end,
+/// and its second line says so.
 #[test]
 fn reading_says_that_books_at_100_start_a_new_read_at_zero() {
     let mut state = state_with_books();

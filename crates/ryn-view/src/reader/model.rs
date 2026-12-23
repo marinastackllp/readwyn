@@ -60,7 +60,7 @@ pub struct ReaderDoc {
     /// The zoom of the window (Larger text): the layout takes
     /// [`ReaderSettings::page_size`].
     pub zoom: f32,
-    /// Less motion (`docs/ui/accessibility.md`): a turn that moves the page fades instead.
+    /// Less motion: a turn that moves the page fades instead.
     pub less_motion: bool,
     /// Private reading: the reader stores no position, and makes no highlight, note, or
     /// My Words entry. The top line says so.
@@ -116,11 +116,12 @@ pub struct ReaderPages {
     /// counts no more.
     pub closed: bool,
     /// True while a screen reader reads the window. Its document holds the whole chapter
-    /// of the spread (`docs/ui/accessibility.md`, "Continuous reading"), so the counting lays
-    /// that chapter out in full also in the view Pages (`ReaderModel::near_chapter`), and
-    /// the reader draws again when the chapter is complete. A jump (Go to Page, the
-    /// contents, a link) lays out the chapter only up to the spread, and when each page
-    /// count is known no other counting runs. The UI sets it at each frame.
+    /// of the spread (`docs/information/reader.md`, "The page for a screen reader"), so the
+    /// counting lays that chapter out in full also in the view Pages
+    /// (`ReaderModel::near_chapter`), and the reader draws again when the chapter is
+    /// complete. A jump (Go to Page, the contents, a link) lays out the chapter only up to
+    /// the spread, and when each page count is known no other counting runs. The UI sets it
+    /// at each frame.
     pub whole_chapter: bool,
     /// The page numbers that the last render showed. The counting draws again only when
     /// they change.
@@ -209,8 +210,7 @@ pub struct ReaderPlace {
     /// with Where Am I.
     pub quiet_place: Option<String>,
     /// The address of the link that leaves the book under the pointer or with the
-    /// keyboard focus. The end of the footer shows it (`docs/reading/reader.md`, "Links and
-    /// footnotes").
+    /// keyboard focus. The end of the footer shows it.
     pub link_address: Option<String>,
     /// What the footer said of the place to a screen reader (`folio::SpokenPlace`).
     pub spoken: folio::SpokenPlace,
@@ -323,7 +323,7 @@ impl ReaderModel {
             chapter_numbers.entry(path.clone()).or_insert(number as u32);
         }
         let saved = book.position.clone();
-        // A book that opens at the place of a sync of a device says so (`docs/reading/reader.md`).
+        // A book that opens at the place of a sync of a device says so.
         let notices = super::source::device_place_notice(book.opened_from_device).into();
         ReaderModel {
             doc: ReaderDoc {

@@ -1,6 +1,6 @@
 //! Settings › Libraries says how much "Compact" frees (`LibraryStats::reclaimable_bytes`,
 //! from `Cache::blobs_of_removed_books`). The figure counts each blob that compaction
-//! deletes, also an earlier cover of a removed book (`docs/storage.md`, "Deletion").
+//! deletes, also an earlier cover of a removed book.
 
 use std::sync::Arc;
 

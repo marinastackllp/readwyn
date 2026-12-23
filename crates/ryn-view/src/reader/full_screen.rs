@@ -1,8 +1,7 @@
-//! Full screen of the reader and of the comic reader (`docs/reading/reader.md`, "Full
-//! screen"): the window fills the screen, and the bars hide. A bar comes back while the
-//! pointer is at its edge of the screen, and while something that it opened is open. The
-//! pointer hides while it rests. These rules need no window: each front end gives the
-//! state of its window and the moves of its pointer.
+//! Full screen of the reader and of the comic reader: the window fills the screen, and
+//! the bars hide. A bar comes back while the pointer is at its edge of the screen, and while
+//! something that it opened is open. The pointer hides while it rests. These rules need no
+//! window: each front end gives the state of its window and the moves of its pointer.
 
 use std::time::{Duration, Instant};
 

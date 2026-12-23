@@ -1,4 +1,4 @@
-//! The accent icons on readwyn.com (`docs/storage.md`, "Accent icons"): the `Assets.car`
+//! The accent icons on readwyn.com: the `Assets.car`
 //! of each accent but Cobalt. Each icon is about 1.6 MB.
 //! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.
 

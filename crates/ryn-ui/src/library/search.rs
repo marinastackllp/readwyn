@@ -81,7 +81,7 @@ impl LibraryWindow {
                             text!("library-clear-search"),
                         ))
                         .flex_none()
-                        // 24 px: the least click target (`docs/ui/accessibility.md`).
+                        // 24 px: the least click target.
                         .size(px(24.))
                         .mr(px(-5.))
                         .my(px(-1.))
@@ -159,9 +159,9 @@ impl LibraryWindow {
         // books of the new letters have not come, the results are those of the letters
         // before: the status waits, so that it does not say a book that does not match. It
         // waits for the pause too: with a status after each letter, Orca read the results
-        // of the letters before in the middle of the typing (`docs/ui/accessibility.md`, "The
-        // robots"). The first result also says the keys of the foot of the results: "result
-        // 1 of 1" alone leaves the reader to guess the way to the result.
+        // of the letters before in the middle of the typing. The first result also says
+        // the keys of the foot of the results: "result 1 of 1" alone leaves the reader to
+        // guess the way to the result.
         let fresh = self.state.library.rows_answer_search() && self.desk.search_settled();
         let mut menu = ui::menu_list(t, "search-results")
             .debug_selector(|| "search-results".into())
@@ -322,7 +322,7 @@ impl LibraryWindow {
 
     /// Down after the last search result, or with no result: the books take the focus, on
     /// the book of the chosen result if it shows. The introduction says that the arrow keys
-    /// move through the books from the search (`docs/ui/accessibility.md`, "The robots").
+    /// move through the books from the search.
     fn search_to_books(&mut self, cx: &mut Context<Self>) {
         if self.state.visible_rows().is_empty() {
             cx.notify();
@@ -362,8 +362,7 @@ impl LibraryWindow {
             None => {}
             Some(ryn_view::library::SearchPicked::Book(book)) => self.select_book(book, cx),
             // An author or a series: its books show, and the first of them takes the focus,
-            // not the emptied search field, eight tabs from the books
-            // (`docs/ui/accessibility.md`, "The robots").
+            // not the emptied search field, eight tabs from the books.
             Some(ryn_view::library::SearchPicked::Filter) => {
                 self.inputs
                     .search

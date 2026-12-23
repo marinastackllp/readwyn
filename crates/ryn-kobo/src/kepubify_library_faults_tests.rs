@@ -1,6 +1,5 @@
 //! A book of the library that the conversion cannot read gives the message of its fault
-//! of the computer, not the raw text of the system (`docs/storage.md`, "Faults of the
-//! computer").
+//! of the computer, not the raw text of the system.
 
 use super::*;
 use ryn_api::fault::Fault;

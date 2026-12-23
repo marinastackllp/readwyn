@@ -309,8 +309,8 @@ fn a_page_that_fails_its_crc_does_not_fail_the_scan() {
     assert_eq!(scan.pages.len(), 5);
     assert_eq!((scan.pages[0].width, scan.pages[0].height), (600, 900));
     assert_eq!(scan.cover, None);
-    // The copy for a device leaves the damaged page out and keeps the other pages
-    // (`docs/reading/comics.md`, "Limits"). It leaves no temporary file.
+    // The copy for a device leaves the damaged page out and keeps the other pages.
+    // It leaves no temporary file.
     let out = dir.path().join("copy.cbz");
     comic::write_cbz(&path, Format::Cbz, &out).unwrap();
     let copy = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();

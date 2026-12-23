@@ -30,7 +30,7 @@ async fn find_focus_checks(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow
     frames(cx, window, 3).await;
 }
 
-/// The find bar of the reader (`docs/reading/search.md`).
+/// The find bar of the reader.
 pub(crate) async fn find_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -595,9 +595,9 @@ async fn go_to_page_keys(cx: &mut AsyncApp, window: WindowHandle<LibraryWindow>)
     .await;
 }
 
-/// The view Scroll (`docs/reading/reader.md`, "The view Scroll") with the real text system: the
-/// keys move the column, across a chapter, and the place stays through a change of the
-/// view. The wheel is checked headless: the guest gets no wheel events.
+/// The view Scroll with the real text system: the keys move the column, across a chapter,
+/// and the place stays through a change of the view. The wheel is checked headless: the
+/// guest gets no wheel events.
 pub(crate) async fn reader_scroll_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,
@@ -725,9 +725,9 @@ pub(crate) async fn reader_scroll_checks(
     *calls.position.lock().unwrap() = stored;
 }
 
-/// Private reading (`docs/features.md` row 21): pages turn, but the reader
-/// stores no position and gives no way to make a highlight, a note, or a My Words entry.
-/// After the book closes, it opens again at the stored position.
+/// Private reading: pages turn, but the reader stores no position and gives no way to
+/// make a highlight, a note, or a My Words entry. After the book closes, it opens again at
+/// the stored position.
 pub(crate) async fn private_reading_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

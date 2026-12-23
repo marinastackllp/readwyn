@@ -1,5 +1,5 @@
-//! A removal of a book from a Kindle is one step (`docs/devices/kindle.md`, "A sync that stops"):
-//! the book goes first, then the files beside it, with a journal on the Mac.
+//! A removal of a book from a Kindle is one step: the book goes first, then the files
+//! beside it, with a journal on the Mac.
 
 use super::*;
 use ryn_fixtures::books::BookSpec;

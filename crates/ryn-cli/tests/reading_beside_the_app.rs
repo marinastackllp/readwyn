@@ -1,6 +1,5 @@
 //! A command of `readwyn-cli` that reads a book which the user has open in the app: the
-//! reading session of the app goes on, and each minute before and after the command counts
-//! (`docs/reading/time.md`, "Where the time comes from").
+//! reading session of the app goes on, and each minute before and after the command counts.
 //!
 //! The core of the home is the core of the app. The server runs each call of a command, which
 //! comes through the socket of this computer, on that core as here.

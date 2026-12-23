@@ -118,8 +118,8 @@ fn wordnet_downloads_and_then_answers_lookups() {
     assert_eq!(after.kept, 0);
     assert!(after.disk_size.unwrap() < 10_000_000);
     assert_eq!(source_of(&mac.core, "give"), Some(NAME.to_owned()));
-    // The index and the WordNet License beside it. The lock of a download stays beside the folder (`docs/reading/dictionaries.md`,
-    // "Two copies of the app"): a removal renames the folder.
+    // The index and the WordNet License beside it. The lock of a download stays
+    // beside the folder: a removal renames the folder.
     let mut names: Vec<String> = std::fs::read_dir(mac.folder.join("WordNet"))
         .unwrap()
         .flatten()

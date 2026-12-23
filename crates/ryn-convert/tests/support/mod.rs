@@ -1,5 +1,5 @@
 //! Shared code of the corpus tests: the manifest, the external tools, a cache keyed by
-//! content, and the checks of `docs/conversion/ebook.md` section 4. The PDF corpus test of
+//! content, and the checks of a conversion. The PDF corpus test of
 //! `ryn-pdf-eval` (`crates/ryn-pdf-eval/tests/pdf_corpus.rs`) uses it too.
 
 #![allow(dead_code)]
@@ -51,7 +51,8 @@ pub use ryn_hash::sha256_hex as sha256;
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub file: String,
-    /// The row of section 3.1, or `None` for a source EPUB of the round trips.
+    /// The row of the kind of the file (`COUNTS` of `corpus.rs`), or `None` for a source
+    /// EPUB of the round trips.
     pub row: Option<u32>,
     pub title: String,
     pub url: String,
@@ -109,7 +110,7 @@ pub fn manifest() -> Option<&'static [Entry]> {
     Some(entries)
 }
 
-/// The entries of row `row` of section 3.1, or `None` after a skip ([`manifest`]).
+/// The entries of row `row` ([`Entry::row`]), or `None` after a skip ([`manifest`]).
 pub fn row(row: u32) -> Option<Vec<Entry>> {
     let entries = manifest()?.iter().filter(|e| e.row == Some(row));
     Some(entries.cloned().collect())
@@ -190,7 +191,7 @@ pub fn epubcheck_jar() -> PathBuf {
 /// work container, these tests need Java (`default-jre-headless` of
 /// `tools/linux-driver/guest/setup-build.sh`; the owner approved it) and the copies of
 /// `.tools/epubcheck-5.4.0` and `target/ryn-convert-cache` from the Mac
-/// (`docs/platforms/vm-linux.md`, "The tools of the work container").
+/// (`docs/information/vm-rules.md`, "Work containers and `incus`").
 pub fn epubcheck(epub: &Path) -> Vec<String> {
     let bytes = std::fs::read(epub).expect("the EPUB");
     let key = cache().join(format!("epubcheck-5.4.0-{}.txt", sha256(&bytes)));
@@ -507,9 +508,9 @@ pub struct Run {
     pub converted: Option<Inspection>,
 }
 
-/// Checks one run of section 4.1 (all but readability): converts `original` and compares.
-/// `one_to_one` is true if the documents carry over one to one (KF8 parts, EPUB 2 and OEB
-/// documents).
+/// Checks one run, all but its readability (`docs/information/conversion.md`, "Check a
+/// converted book"): converts `bytes` and compares. `one_to_one` is true if the documents
+/// carry over one to one (KF8 parts, EPUB 2 and OEB documents).
 pub fn check_run(name: &str, original_path: &Path, bytes: &[u8]) -> Run {
     record_run(name, original_path);
     let mut failures = Vec::new();
@@ -625,7 +626,7 @@ pub fn assert_runs(runs: &[Run]) {
     );
 }
 
-/// A word count of the converted book, as `docs/features.md` row 6 counts.
+/// The word count of the converted book, as the app counts it.
 pub fn word_count(epub: &Path) -> u64 {
     ryn_formats::word_count(epub, ryn_api::Format::Epub).unwrap_or(0)
 }

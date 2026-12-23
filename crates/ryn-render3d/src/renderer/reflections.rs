@@ -1,5 +1,5 @@
-//! The reflection probes of the rooms (docs/engine/render3d.md, "Reflection probes"): the grid of
-//! the probes, their buffer for the shaders, and the faces of a cube map.
+//! The reflection probes of the rooms: the grid of the probes, their buffer for the shaders,
+//! and the faces of a cube map.
 
 use crate::{
     backend::{self, Buffer, Device, buffer_with},

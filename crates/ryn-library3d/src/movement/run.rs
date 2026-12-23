@@ -1,5 +1,5 @@
-//! A recorded run of the app (`docs/library/3d.md`, "Recorded runs"): input that the 3D
-//! library of the app plays while it measures every frame.
+//! A recorded run of the app: input that the 3D library of the app plays while it
+//! measures every frame.
 //!
 //! A run is a text file in the form of a trace ([`super::trace`]), with the actions of
 //! the app besides the keys and the mouse:

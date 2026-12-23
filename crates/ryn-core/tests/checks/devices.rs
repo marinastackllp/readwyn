@@ -116,8 +116,7 @@ fn counts_give_both_directions_without_a_review_and_write_nothing() {
     assert_eq!(after.from_device.changes, 0);
 }
 
-/// Membership of a smart shelf is no record of a book: no device gets a collection of it
-/// (`docs/library/view.md`, "Smart shelves").
+/// Membership of a smart shelf is no record of a book: no device gets a collection of it.
 #[test]
 fn a_smart_shelf_goes_to_no_kobo() {
     let env = Env::new();
@@ -722,8 +721,8 @@ fn time_read_that_is_newer_on_the_target_has_its_date() {
     assert!(to_device.target_modified.is_some());
 }
 
-/// Two books whose device paths look the same on a FAT or APFS disk (`docs/storage.md`,
-/// "Names of files"): titles that differ only in case or in the form of an accented letter.
+/// Two books whose device paths look the same on a FAT or APFS disk: titles that
+/// differ only in case or in the form of an accented letter.
 /// Each book gets its own file: the second never writes over the first.
 #[test]
 fn books_whose_paths_look_the_same_get_their_own_files() {
@@ -767,8 +766,8 @@ fn books_whose_paths_look_the_same_get_their_own_files() {
     assert_eq!(keys.len(), books.len(), "{keys:?}");
 }
 
-/// A removal that stopped after the file left the device and before the record of its path
-/// (`docs/devices/kobo.md`, "Removing a book"): the next removal finishes it.
+/// A removal that stopped after the file left the device and before the record of its path:
+/// the next removal finishes it.
 #[test]
 fn a_removal_that_stopped_after_the_file_went_finishes() {
     let env = Env::new();

@@ -1,6 +1,5 @@
 //! "Show in book" of a highlight that a merge of duplicates moved to the kept book opens
-//! the reader where the reader shows the highlight, not at the offset of the other file
-//! (`docs/features.md` row 10; `docs/storage.md`, "Highlight anchors").
+//! the reader where the reader shows the highlight, not at the offset of the other file.
 
 #[path = "../support/mod.rs"]
 mod support;

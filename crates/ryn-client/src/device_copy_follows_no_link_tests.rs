@@ -3,10 +3,9 @@
 //! Mac copy a file of this Mac (here a key in `~/.ssh`), or the names of the files of a
 //! folder of this Mac, into the copy that goes to the server of the other Mac.
 //!
-//! `docs/security.md`, "Rules for every boundary": a file that the app reads from a
-//! device must be a regular file, and the open does not follow a symbolic link; a walk of
-//! a folder of a device does not follow a link. "Files from outside": a file outside the
-//! libraries never reaches a server.
+//! `docs/information/security.md`, "Files and folders of an e-reader or another program":
+//! a file that the app reads from a device must be a regular file, and no symbolic link
+//! leads out of the device; a walk of a folder of a device skips each link.
 
 use super::*;
 

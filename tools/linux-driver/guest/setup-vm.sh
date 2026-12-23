@@ -1,6 +1,6 @@
-# The setup of the desktop VM (docs/platforms/vm-linux.md, "The VM on the build server"). The
-# driver runs it as root with bash. Each part checks its result first, so a second run
-# continues. __USER__ is the user of the desktop session, __PORT__ the port of x11vnc.
+# The setup of the desktop VM. The driver runs it as root with bash. Each part checks its
+# result first, so a second run continues. __USER__ is the user of the desktop session,
+# __PORT__ the port of x11vnc.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 user=__USER__
@@ -28,7 +28,7 @@ if ((${#need[@]})); then
 fi
 
 # The X11 session with auto-login: Wayland gives a window no position, so the crop of a
-# capture needs X11 (docs/platforms/vm-linux.md, "Wayland and the captures").
+# capture needs X11.
 cat >/etc/gdm3/custom.conf <<EOF
 [daemon]
 AutomaticLoginEnable=true
@@ -117,10 +117,10 @@ EOF
 systemctl daemon-reload
 systemctl enable readwyn-vnc.service >/dev/null 2>&1
 
-# Speech (docs/platforms/linux.md, "The Linux VMs"): speech-dispatcher with espeak-ng, and the ALSA
-# dummy sound card, so that a speech sounds in real time without a sound device. The
-# kernel of the image can keep snd-dummy in the package of its extra modules. Mode 0666
-# gives the devices of the card to every user. speech-dispatcher plays through ALSA.
+# Speech: speech-dispatcher with espeak-ng, and the ALSA dummy sound card, so that a speech
+# sounds in real time without a sound device. The kernel of the image can keep snd-dummy in
+# the package of its extra modules. Mode 0666 gives the devices of the card to every user.
+# speech-dispatcher plays through ALSA.
 need=()
 for package in speech-dispatcher speech-dispatcher-espeak-ng espeak-ng alsa-utils; do
     dpkg -s "$package" >/dev/null 2>&1 || need+=("$package")

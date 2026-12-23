@@ -1,6 +1,5 @@
-//! The audio of a narration (`docs/reading/listening.md`, "Listening in the reader"): one clip of
-//! an audio file of a book, decoded to mono samples. The bytes come from the book, so they are
-//! untrusted (`docs/security.md`).
+//! The audio of a narration: one clip of an audio file of a book, decoded to mono
+//! samples. The bytes come from the book, so they are untrusted.
 //!
 //! - PCM WAVE: the reader of `ryn_parse::wav`.
 //! - MP3, and AAC in MP4 (the core media types of EPUB 3): the decoders of the crate
@@ -33,15 +32,13 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, RawValue};
 use symphonia::core::units::{Time, TimeBase};
 
-/// The highest sample rate that plays. A real narration has 22,050 to 48,000 Hz
-/// (`docs/security.md`).
+/// The highest sample rate that plays. A real narration has 22,050 to 48,000 Hz.
 pub const MAX_RATE: u32 = 192_000;
 
-/// The most channels that play. A narration is mono or stereo (`docs/security.md`).
+/// The most channels that play. A narration is mono or stereo.
 pub const MAX_CHANNELS: usize = 8;
 
-/// The packets that do not decode before the clip gives an error. A real file has none
-/// (`docs/security.md`).
+/// The packets that do not decode before the clip gives an error. A real file has none.
 pub const MAX_BAD_PACKETS: usize = 100;
 
 /// The mono samples (-1 to 1) of a clip, at `rate` frames a second.

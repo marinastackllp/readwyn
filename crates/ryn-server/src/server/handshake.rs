@@ -62,7 +62,7 @@ impl Server {
         // owner, the list of devices, `ryn-server devices`, and `macs.json`: never a name
         // over the limit, and no control character (`shown_name` in `macs.rs`), so the
         // device cannot add a line or a pairing number to what the owner reads, or send a
-        // terminal code (`docs/security.md`).
+        // terminal code.
         if matches!(peer, Peer::Network(_))
             && matches!(
                 opening,
@@ -166,13 +166,13 @@ impl Server {
         }
     }
 
-    /// Pair with a code (`docs/engine/server.md`, "Pairing"): CPace keyed by the open code,
-    /// with the TLS exporter as its session identifier. The Mac at `address` sends Ya
-    /// (`message`); the server answers with Yb; the Mac sends its key confirmation. A
-    /// wrong confirmation counts as a wrong code of the address. After a correct one, the
-    /// server sends its own confirmation and a MAC of its key under the key of CPace, and
-    /// the Mac sends its public key with a MAC under the key of CPace and the signatures
-    /// of the login message. Only then does the code pair the Mac.
+    /// Pair with a code: CPace keyed by the open code, with the TLS exporter as its session
+    /// identifier. The Mac at `address` sends Ya (`message`); the server answers with Yb; the
+    /// Mac sends its key confirmation. A wrong confirmation counts as a wrong code of the
+    /// address. After a correct one, the server sends its own confirmation and a MAC of its
+    /// key under the key of CPace, and the Mac sends its public key with a MAC under the key
+    /// of CPace and the signatures of the login message. Only then does the code pair the
+    /// Mac.
     pub(super) fn pair_with_code(
         &self,
         read: &mut impl Read,
@@ -298,10 +298,9 @@ impl Server {
         }
     }
 
-    /// Ask to pair (`docs/engine/server.md`, "Pairing"): the commit and reveal of the pairing
-    /// number. The server commits to a random value, the Mac sends its random value, the
-    /// server stores the request with the number, reveals its value, and says
-    /// [`Admission::Waiting`].
+    /// Ask to pair: the commit and reveal of the pairing number. The server commits to a
+    /// random value, the Mac sends its random value, the server stores the request with the
+    /// number, reveals its value, and says [`Admission::Waiting`].
     pub(super) fn ask_to_pair(
         &self,
         read: &mut impl Read,

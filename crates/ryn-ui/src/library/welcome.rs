@@ -22,16 +22,16 @@ impl LibraryWindow {
         let admin = self.state.is_admin();
         // While an add of book files runs, "Add books" lets go of the focus: otherwise the
         // file chooser gives the focus back to it as the window comes to the front, and
-        // Orca says "Add books" before the result of the add (`docs/ui/accessibility.md`, "The
-        // robots"). The focus stays on no control until the add ends: the books show and
-        // the search takes it, or "Add books" takes it back.
+        // Orca says "Add books" before the result of the add. The focus stays on no control
+        // until the add ends: the books show and the search takes it, or "Add books" takes
+        // it back.
         let add_focus = !self.state.adding_books();
         // The page names the library and that it has no books: the end of the first run
         // gives the focus to "Add books", and the button alone does not say where it is.
         // Orca says no group around the control that takes the focus from a dialog that
         // went away (its focus before is gone), so "Add books" says the place in its
         // description, and the group has no name: with a name, Orca said the place twice
-        // when Tab came into the group (`docs/ui/accessibility.md`, "The robots").
+        // when Tab came into the group.
         let spoken = self
             .state
             .library
@@ -93,7 +93,7 @@ impl LibraryWindow {
                             .flex_none()
                             // The row "Add books" around it does the same: one stop with
                             // one name. As a second stop, the button said nothing to a
-                            // screen reader (`docs/ui/accessibility.md`, "The robots").
+                            // screen reader.
                             .no_tab()
                             .a11y_hidden()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -235,8 +235,7 @@ fn way(
         .id(id)
         .debug_selector(move || selector)
         // The title is the name and the line is the description: a name of both is long,
-        // and says the formats before the role at each Tab (`docs/ui/accessibility.md`, "The
-        // robots").
+        // and says the formats before the role at each Tab.
         .a11y(
             gpui::A11y::labeled(gpui::Role::Button, title.to_owned()).description(text.to_owned()),
         )

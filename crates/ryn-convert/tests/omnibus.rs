@@ -1,4 +1,4 @@
-//! EPUB merge and split (`docs/conversion/epub-merge-split.md`): synthetic books for each rule, and
+//! EPUB merge and split: synthetic books for each rule, and
 //! the books of the corpus through `epubcheck`.
 
 mod support;

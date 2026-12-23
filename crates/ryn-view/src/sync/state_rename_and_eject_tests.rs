@@ -1,6 +1,5 @@
 //! "Rename…" of the Sync screen (`SyncRename.dc.html`) and "Eject device" in the toast
-//! after a send (`BookSentEject.dc.html`), from the decisions of the owner
-//! (`docs/ui/accessibility.md`, "The decisions of the owner").
+//! after a send (`BookSentEject.dc.html`).
 
 use super::*;
 use crate::sync::send_offers_eject;

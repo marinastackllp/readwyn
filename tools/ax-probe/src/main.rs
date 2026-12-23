@@ -1,5 +1,5 @@
-//! An accessibility client for the checks of `docs/ui/accessibility.md`. It reads the tree of
-//! a running app as a screen reader reads it, and presses its elements.
+//! An accessibility client for the accessibility checks. It reads the tree of a
+//! running app as a screen reader reads it, and presses its elements.
 //!
 //! `ryn-ax-probe [--pid PID | --name NAME] COMMAND [ARGS]`, where COMMAND is one of:
 //!

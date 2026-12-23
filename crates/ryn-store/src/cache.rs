@@ -8,8 +8,8 @@
 //!
 //! # The first read of a library
 //!
-//! The first switch to a library in a process reads its cache for the first time
-//! (`docs/storage.md`, "The first read of a library"). These rules keep it fast:
+//! The first switch to a library in a process reads its cache for the first time. These
+//! rules keep it fast:
 //!
 //! - At the open of a cache, the system reads `index.db` ahead in large reads, up to the
 //!   size of the memory map (`ryn_api::fs_read_ahead`, from `Cache::open`). The request does
@@ -97,21 +97,19 @@ pub const SCHEMA_VERSION: i64 = 44;
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record
 /// cannot move the highest book ID to the end of the range and stop the new books of the
-/// library (`docs/storage.md`, "Deletion"; `docs/security.md`). SQLite stores an integer as
-/// an `i64`, which holds every ID up to the bound.
+/// library. SQLite stores an integer as an `i64`, which holds every ID up to the bound.
 pub const MAX_BOOK_ID: u64 = 1 << 40;
 
 /// The most seconds that the cache takes from one value of a record: the time of a
 /// `reading_time_recorded` record and of its sample, a `time_spent_recorded` time, a
 /// `rest_estimate_recorded` estimate, and the total time read of a book. 100 years: no
 /// real time comes near it, and a sum of such values stays far from the overflow of an
-/// `i64` (`docs/security.md`).
+/// `i64`.
 pub const MAX_SECONDS: u64 = 100 * 365 * 24 * 60 * 60;
 
 /// The most words or pages that the cache takes from the sample of one
 /// `reading_time_recorded` record: more than 100 years of reading at 1,000 words per
-/// minute (5.3 × 10^10), the fastest sample that the reader counts
-/// (`docs/security.md`).
+/// minute (5.3 × 10^10), the fastest sample that the reader counts.
 pub const MAX_SAMPLE_AMOUNT: u64 = 100_000_000_000;
 
 /// The largest sum of samples that [`Cache::reading_speed`] and [`Cache::comic_speed`]
@@ -541,8 +539,7 @@ fn direction_from(name: &str) -> Option<ryn_api::SyncDirection> {
     }
 }
 
-/// The base of a book on a reading service (the `ServiceBaseSet` record,
-/// `docs/library/sync-services.md`, "The base").
+/// The base of a book on a reading service (the `ServiceBaseSet` record).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceBase {
     /// The account of the service that the values are of. `None` if the service or the record
@@ -589,7 +586,7 @@ pub struct GenreRow {
 }
 
 /// One book as the cache gives it to the 3D library: the stored values that the rules of
-/// the primary genre and the scene need (`docs/library/3d.md`).
+/// the primary genre and the scene need.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Library3dRow {
     pub id: BookId,
@@ -769,9 +766,8 @@ impl Cache {
     /// Begins a write of the cache and takes the write lock of SQLite at once (`BEGIN
     /// IMMEDIATE`). A cache that another connection locks, or whose files do not open for a
     /// write, fails here. [`crate::Store::append`] calls it before the records go to the
-    /// log, so that such a cache fails the step while the log is as before
-    /// (`docs/storage.md`, "Write order"). A write that is dropped without
-    /// [`CacheWrite::apply`] changes nothing.
+    /// log, so that such a cache fails the step while the log is as before. A write that
+    /// is dropped without [`CacheWrite::apply`] changes nothing.
     pub fn begin_write(&mut self) -> Result<CacheWrite<'_>, StoreError> {
         let tx = self
             .conn
@@ -822,7 +818,7 @@ impl CacheWrite<'_> {
             // real book: the record changes nothing, and the cache counts it as applied.
             let out_of_range = record.event.book().is_some_and(|b| b.0 > MAX_BOOK_ID);
             // A name of the record gets the clean text rule here, at the one place where
-            // the log becomes what the app shows (`docs/security.md`, "Clean text").
+            // the log becomes what the app shows.
             if !out_of_range && let Some(event) = shown::shown(&record.event) {
                 apply_event(&tx, &event, record.ts)?;
             }
@@ -891,7 +887,7 @@ impl Cache {
     }
 
     /// Where the cover of `book` comes from, or `None` if the book has no cover or its
-    /// record has no origin (`docs/storage.md`, "Covers").
+    /// record has no origin.
     pub fn cover_origin(&self, book: BookId) -> Result<Option<ryn_api::CoverOrigin>, StoreError> {
         let text: Option<String> = self
             .conn
@@ -907,7 +903,7 @@ impl Cache {
 
     /// The spine blob and the cover blob of each of `books`, in the same order: `None` for
     /// a book that is removed or unknown. The spine images of the 3D library come from
-    /// them (`docs/storage.md`, "The spine image of a book").
+    /// them.
     #[allow(clippy::type_complexity)]
     pub fn spine_sources(
         &self,
@@ -937,7 +933,7 @@ impl Cache {
     }
 
     /// The spine of `book` for Edit details: the blob file, its origin, and its size.
-    /// `None` if the book has no spine (`docs/storage.md`, "The spine image of a book").
+    /// `None` if the book has no spine.
     pub fn spine_info(
         &self,
         book: BookId,
@@ -1295,7 +1291,7 @@ impl Cache {
     }
 
     /// The annotation `id` of `book`, without its page. One row: a call on one highlight
-    /// costs the same however many highlights the book has (`docs/security.md`).
+    /// costs the same however many highlights the book has.
     pub fn annotation(&self, book: BookId, id: &str) -> Result<Option<Annotation>, StoreError> {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {ANNOTATION_COLUMNS}, {CAPTURE_COLUMNS}, source, color
@@ -1397,9 +1393,9 @@ impl Cache {
             .map(Timestamp))
     }
 
-    /// The value of each field of `book` that the last sync with `service` sent or took
-    /// (`docs/library/sync-services.md`, "The base"). `None` before the first sync that kept one. A
-    /// value out of its range is no value: the log can come from another device.
+    /// The value of each field of `book` that the last sync with `service` sent or took.
+    /// `None` before the first sync that kept one. A value out of its range is no value: the
+    /// log can come from another device.
     ///
     /// The base counts only for the book of the service that it is of: if the identifier of
     /// the book changed since, or went, there is no base, and the next sync merges the book
@@ -1613,8 +1609,7 @@ impl Cache {
     }
 
     /// The IDs of the books of [`Cache::list_books_scoped`], in its order. The core keeps
-    /// the rows of the books, so a new sort or filter reads only the IDs
-    /// (`docs/storage.md`, "The kept rows of the library list").
+    /// the rows of the books, so a new sort or filter reads only the IDs.
     pub fn list_book_ids_scoped(
         &self,
         query: &BookQuery,
@@ -1661,8 +1656,7 @@ impl Cache {
     /// cache reads one range of the IDs, and each of [`LIST_HELPERS`] read-only
     /// connections opens and reads another range on a thread of its own. The helpers close
     /// at the end, so their memory map does not stay in the memory of the app. If a helper
-    /// does not open, the connection of the cache reads its range (`docs/storage.md`, "The
-    /// first read of a library").
+    /// does not open, the connection of the cache reads its range.
     fn rows_in_parts(&self, ids: &[BookId], blobs: &BlobStore) -> Result<Vec<BookRow>, StoreError> {
         let mut sorted: Vec<u64> = ids.iter().map(|b| b.0).collect();
         sorted.sort_unstable();
@@ -1933,8 +1927,8 @@ impl Cache {
     /// table whose book is in a list of the books that match: a join of 60,000 books with
     /// their authors took about 170 ms in a VM, the list about 30 ms.
     ///
-    /// The genres are not in the cache (`docs/library/3d.md`, "The section of a book"), so
-    /// the core counts them.
+    /// The automatic genre of a book is not in the cache (`docs/information/3d-library.md`,
+    /// "Books: genre, spines, and paper slips"), so the core counts the genres.
     pub fn facets_for(&self, filter: &Filter) -> Result<Facets, StoreError> {
         self.facets_in(filter, &BookScope::default())
     }
@@ -2089,7 +2083,7 @@ impl Cache {
 
     /// [`Cache::book`] without the annotations and the bookmarks: it costs the same however
     /// many highlights the book has. A call on one highlight, or a call that needs only the
-    /// files of the book, reads this (`docs/security.md`).
+    /// files of the book, reads this.
     pub fn book_without_notes(
         &self,
         book: BookId,
@@ -2111,7 +2105,7 @@ impl Cache {
             return Ok(None);
         };
         // A cover that is a link, a pipe, or a device is no cover: a read of it would never
-        // end (`docs/security.md`, "Local storage").
+        // end.
         if row.cover_path.as_deref().is_some_and(is_not_regular) {
             row.cover_path = None;
         }
@@ -2328,7 +2322,7 @@ impl Cache {
     /// seconds they took, over every [`Event::ReadingTimeRecorded`].
     ///
     /// The sums use SQLite `total()`, which never fails with an overflow as `sum()` does,
-    /// and each sum is at most `MAX_SAMPLE_SUM` (`docs/security.md`).
+    /// and each sum is at most `MAX_SAMPLE_SUM`.
     pub fn reading_speed(&self) -> Result<(u64, u64), StoreError> {
         let (words, seconds): (f64, f64) = self.conn.query_row(
             "SELECT TOTAL(sample_words), TOTAL(sample_seconds)
@@ -2340,7 +2334,7 @@ impl Cache {
     }
 
     /// The reading speed of comics in the library: the pages read forward in the page
-    /// reader and the seconds they took (`docs/reading/comics.md`).
+    /// reader and the seconds they took.
     /// The sums are those of [`Cache::reading_speed`].
     pub fn comic_speed(&self) -> Result<(u64, u64), StoreError> {
         let (pages, seconds): (f64, f64) = self.conn.query_row(
@@ -2477,7 +2471,7 @@ impl Cache {
 
     /// True if `book` is on `shelf`. `None` for a book that the library does not have or
     /// removed. One row: a change of one shelf costs the same however many shelves the
-    /// book has (`docs/security.md`).
+    /// book has.
     pub fn book_on_shelf(&self, book: BookId, shelf: &str) -> Result<Option<bool>, StoreError> {
         if !self.book_exists(book)? {
             return Ok(None);
@@ -2528,8 +2522,7 @@ fn stored_word(r: &rusqlite::Row<'_>) -> rusqlite::Result<StoredWord> {
 }
 
 /// The files of the SQLite cache at `path`: the database, its write-ahead log, and its shared
-/// memory. A step of a library probes each of them for the fault of an error of SQLite
-/// (`docs/storage.md`, "The probe of a fault").
+/// memory. A step of a library probes each of them for the fault of an error of SQLite.
 pub fn cache_files(path: &Path) -> [PathBuf; 3] {
     ["", "-wal", "-shm"].map(|suffix| {
         let mut name = path.as_os_str().to_owned();
@@ -2860,7 +2853,7 @@ fn sort_title(title: &str) -> String {
     title.trim().to_lowercase()
 }
 
-/// Folds `text` for the search (`docs/library/view.md`, "The search"): each letter of every
+/// Folds `text` for the search: each letter of every
 /// script in lower case, without accents, and the final sigma as the medial sigma
 /// (`ryn_search::loose`, the fold of the search of the 3D library too). "Bronte" finds
 /// "Brontë". The search text of a book (`books.search`: the title, the authors, and the
@@ -3099,9 +3092,8 @@ fn source_from_name(name: &str) -> Option<VoiceSource> {
     })
 }
 
-/// Applies a `spine_set` record (`docs/storage.md`, "The spine image of a book"): a record
-/// without a spine removes the spine; a spine of the book file
-/// does not replace a chosen spine; any other spine replaces the spine.
+/// Applies a `spine_set` record: a record without a spine removes the spine; a spine of the
+/// book file does not replace a chosen spine; any other spine replaces the spine.
 fn apply_spine(
     tx: &Transaction,
     book: i64,
@@ -3464,9 +3456,8 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             ..
         } => {
             // A format joins the book after each format that is there already, whatever the
-            // time of the record: the time never decides the order of the records ("Log"
-            // of `docs/storage.md`), and a clock that went back must not move the reader
-            // to the file of a later format ("File groups").
+            // time of the record: the time never decides the order of the records, and a
+            // clock that went back must not move the reader to the file of a later format.
             tx.execute(
                 "INSERT OR REPLACE INTO formats (book, format, blob, size, original_name, added_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, MAX(?6, COALESCE((SELECT MIN(MAX(added_at),
@@ -3660,7 +3651,7 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
         } => {
             // Time read in the reader adds to the time read of the book. The total stays
             // at most `MAX_SECONDS`, so the sum never overflows: an overflow would store
-            // a REAL that the reads of the column refuse (`docs/security.md`).
+            // a REAL that the reads of the column refuse.
             let seconds = capped(*seconds, MAX_SECONDS);
             tx.execute(
                 "UPDATE books

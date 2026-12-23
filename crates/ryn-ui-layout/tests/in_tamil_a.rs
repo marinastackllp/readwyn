@@ -1,9 +1,9 @@
-//! The screens in Tamil, group A of the faults of the check of the screens in each language
-//! (`docs/ui/text.md`, "The check of the screens in each language"): the text fields, the
-//! fitted text, the sidebar, and the library switcher. A word of a translation that is
-//! wider than the column that English leaves it moves the button beside it to a line of its
-//! own, and the text breaks no word. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own (`tests/languages.rs`).
+//! The screens in Tamil, group A of the faults of the check of the screens in each
+//! language: the text fields, the fitted text, the sidebar, and the library switcher. A
+//! word of a translation that is wider than the column that English leaves it moves the
+//! button beside it to a line of its own, and the text breaks no word. The language of a
+//! process is set once, before its first text, so these tests have a binary of their own
+//! (`tests/languages.rs`).
 //!
 //! `NoopTextSystem` gives each character the same width (0.6 em): a Tamil word of 16
 //! characters at 12 px is 115 px wide, as wide as it draws.

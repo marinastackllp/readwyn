@@ -1,5 +1,6 @@
 +++
-# The index of the manual (docs/website/site.md, "The manual"). Help › Readwyn Help of the app opens it.
+# The index of the manual. Help › Readwyn Help of the app opens it. docs/information/website.md,
+# "The manual", gives the rules for its pages.
 title = "Readwyn Help: the manual of Readwyn"
 description = "How to do each task in Readwyn: add your books, read and listen, keep notes, send books to a Kobo or a Kindle, and share your libraries."
 template = "help.html"

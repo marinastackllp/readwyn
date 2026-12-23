@@ -68,15 +68,14 @@ fn mobi_of(
         .map(|out| out.bytes)
         .map_err(|e| match e {
             // The EPUB is a file of the library on the Mac: a fault of it (a folder that is
-            // gone, a disk that cannot read the file) gives the message of its fault
-            // (`docs/storage.md`, "Faults of the computer").
+            // gone, a disk that cannot read the file) gives the message of its fault.
             ryn_convert::ConvertError::Io(error) => ryn_api::fault::io_error(path, &error).message,
             other => ryn_host::convert::epub_error_message(&other),
         })
 }
 
 /// The MOBI 6 book of [`mobi_of`], or the reason that it failed. A panic of the
-/// converter on a bad EPUB fails that book only (`docs/security.md`).
+/// converter on a bad EPUB fails that book only.
 fn contained_mobi(
     path: &Path,
     detail: &ryn_api::BookDetail,
@@ -111,7 +110,7 @@ impl DeviceSync<'_> {
     /// the reason, which the notice of the send gives. The device gets its ID at the first
     /// send, as a Kobo does. The store is held only to plan the sends and to record the
     /// paths: the MOBI 6 conversion and the writes run without it, so that a slow or bad
-    /// EPUB does not block or poison the library (`docs/security.md`).
+    /// EPUB does not block or poison the library.
     pub(crate) fn send_to_kindle(
         &self,
         library: &LibraryId,
@@ -138,10 +137,10 @@ impl DeviceSync<'_> {
                 };
                 let recorded = store.cache().device_path(book, &key).map_err(store_error)?;
                 // A recorded path that leaves the device (a `..` part, or a symbolic link
-                // on the way) gives way to the default path (`docs/security.md`). So does
-                // a path of another form than MOBI: the sync records the path of every book
-                // that it matches, also a PDF, an AZW3, or a KFX file of the book, and the
-                // write would replace that file. That file stays on the Kindle.
+                // on the way) gives way to the default path. So does a path of another form
+                // than MOBI: the sync records the path of every book that it matches, also a
+                // PDF, an AZW3, or a KFX file of the book, and the write would replace that
+                // file. That file stays on the Kindle.
                 let usable = recorded
                     .clone()
                     .filter(|p| device.is_safe_key(p) && crate::ereader::has_form(p, ".mobi"));
@@ -175,7 +174,7 @@ impl DeviceSync<'_> {
         let mut report = SendReport::default();
         let mut events = Vec::new();
         // One finder for the writes of all the books: each folder of the Kindle is read once,
-        // and the finder learns each file that the send writes (`docs/security.md`).
+        // and the finder learns each file that the send writes.
         let mut finder = ryn_device::files::FileFinder::new();
         for step in steps {
             let planned = match step {

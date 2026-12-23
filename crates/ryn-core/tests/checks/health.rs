@@ -1,5 +1,5 @@
 //! Library health: the review of "Add books", the duplicates panel, the merge, and the
-//! fixes (`docs/library/health.md`).
+//! fixes.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -22,14 +22,14 @@
 //!   the device ends it, and the request drops at the call limit: a bound in time, not a
 //!   useful bound in memory (`crate::responder::Limits`).
 //!
-//! The mirror is `<app folder>/MTP devices/<place>/Kindle` (`docs/storage.md`): `<place>`
-//! is the place of the device on the USB bus in 16 hexadecimal digits
-//! ([`crate::Plugged::location`]), never the serial number. A device that connects at the
-//! same place reuses the mirror and its manifest, so its first refresh downloads only the
-//! files whose size or time differ. A manifest beside the mirror
-//! records, for each file, its size and its modification time on the device, the part that
-//! the mirror holds (whole, head, text, or stand-in), and the SHA-256 of the file of the mirror.
-//! The modification time that the device gives is taken as UTC.
+//! The mirror is `<app folder>/MTP devices/<place>/Kindle`: `<place>` is the place of the
+//! device on the USB bus in 16 hexadecimal digits ([`crate::Plugged::location`]), never
+//! the serial number. A device that connects at the same place reuses the mirror and its
+//! manifest, so its first refresh downloads only the files whose size or time differ. A
+//! manifest beside the mirror records, for each file, its size and its modification time on
+//! the device, the part that the mirror holds (whole, head, text, or stand-in), and the
+//! SHA-256 of the file of the mirror. The modification time that the device gives is taken
+//! as UTC.
 //!
 //! The write-back finds the changes in a scan of the mirror (`scan`): a file of the
 //! manifest that the scan does not find is a delete. So a folder or a file of the mirror
@@ -37,8 +37,6 @@
 //! before any change, with the fault of this computer: it is never a delete. A refresh
 //! stops the same way. A removal deletes the files of a `.sdr` folder first and then the
 //! folder: `mtp-rs` cannot delete a folder that is not empty.
-//!
-//! `docs/devices/kindle.md`, "Kindles that connect over MTP", gives the rules.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -147,8 +145,7 @@ fn temporary(name: &str) -> bool {
 }
 
 /// The book files: their bytes are neither backed up nor compared, because a sent book can
-/// replace a large book of the device (`docs/devices/kindle.md`, "A Kindle on a Mac that is
-/// connected to another server").
+/// replace a large book of the device.
 fn book_file(maker: Maker, path: &str) -> bool {
     match maker {
         Maker::Kindle => {
@@ -165,8 +162,8 @@ fn book_file(maker: Maker, path: &str) -> bool {
 
 /// True if the write-back never takes a change of the file `path`: the files of `vocab.db`
 /// of a Kindle, which Readwyn reads and never writes. A change of them in the mirror is a
-/// change of a read of SQLite, never of the sync (`docs/devices/kindle.md`, "My Words"),
-/// and the next refresh puts the file of the device back.
+/// change of a read of SQLite, never of the sync, and the next refresh puts the file of the
+/// device back.
 fn read_only(maker: Maker, path: &str) -> bool {
     maker == Maker::Kindle && ryn_kindle::vocab::is_vocab_file(path)
 }
@@ -322,8 +319,7 @@ impl Mirror {
             fs::remove_dir_all(&local).map_err(|e| local_error(&local, e))?;
         }
         fs::write(&local, bytes).map_err(|e| local_error(&local, e))?;
-        // A Kindle takes the time of a reading from the time of its file
-        // (`docs/devices/kindle.md`, "A Kindle on a Mac that is connected to another server").
+        // A Kindle takes the time of a reading from the time of its file.
         if let Some(time) = time_of(entry.modified) {
             fs::File::options()
                 .write(true)
@@ -783,7 +779,7 @@ const MAX_TEXT_READ: u64 = ryn_kindle::capture::MAX_TEXT_PART + (4 << 20);
 /// The parts of the MOBI book `path` of `size` bytes that its text needs
 /// (`ryn_kindle::capture::text_part_of`), at most [`MAX_TEXT_READ`] bytes. The sync reads
 /// only the text of a book with highlights, so the mirror never holds the images of the
-/// book (`docs/security.md`). The head of a book whose text part does not read or is too
+/// book. The head of a book whose text part does not read or is too
 /// large ([`head`]); a fault of the device is the error.
 ///
 /// A device with a partial read sends the parts in ranges, as the reader asks for them. A
@@ -970,7 +966,7 @@ fn read_folder(dir: &Path) -> std::io::Result<Vec<(String, Found)>> {
 /// The regular files of the mirror at `volume` with their stamps, and its folders, by their
 /// paths, through `read`. A symbolic link and a temporary file of a write are no file of
 /// the device. A folder or a file that does not read fails the scan: a write-back never
-/// takes it for a file that the sync deleted (`docs/process.md`, "The data of the user").
+/// takes it for a file that the sync deleted.
 fn scan(
     volume: &Path,
     read: ReadFolder,

@@ -1,7 +1,6 @@
-//! Peers that send what the app of a Mac never sends (`docs/security.md`, "The Readwyn
-//! server"): a Mac ID that is not plain, a device name that hides letters or breaks the
-//! line, upload names that the system cannot hold, folders without end, and a peer that
-//! never reads its answers.
+//! Peers that send what the app of a Mac never sends: a Mac ID that is not plain, a
+//! device name that hides letters or breaks the line, upload names that the system cannot
+//! hold, folders without end, and a peer that never reads its answers.
 
 use super::server_upload_space_and_cleanup_tests::{MAC, call, on_disk, pair, server};
 use super::*;

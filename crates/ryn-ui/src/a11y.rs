@@ -1,6 +1,6 @@
-//! The accessibility choices of the app (`docs/ui/accessibility.md`): Larger text, Stronger
-//! contrast, Less motion, and Shapes, not only colours. Each choice that the user did not
-//! set follows the matching setting of the system.
+//! The accessibility choices of the app: Larger text, Stronger contrast, Less motion, and
+//! Shapes, not only colours. Each choice that the user did not set follows the matching
+//! setting of the system.
 
 use gpui::{App, Window};
 use ryn_api::{Accessibility, LargerText, SystemAccessibility};
@@ -78,7 +78,7 @@ mod platform {
 #[cfg(not(target_os = "macos"))]
 mod platform {
     /// The contrast of the settings portal (`org.freedesktop.appearance` `contrast`):
-    /// GNOME sets it with High Contrast (`docs/platforms/linux.md`).
+    /// GNOME sets it with High Contrast.
     pub fn increase_contrast() -> bool {
         crate::motion::high_contrast()
     }

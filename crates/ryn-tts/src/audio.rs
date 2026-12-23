@@ -66,12 +66,11 @@ const VOICED: f32 = 0.003;
 /// The most and the least gain of [`tidy`].
 const GAIN: (f32, f32) = (0.25, 8.0);
 
-/// One unit of speech as Readwyn plays it, whatever the engine (`docs/reading/listening.md`,
-/// "The audio"): the silence before the first voiced window is cut to 0.08 s and the
-/// silence after the last one to 0.15 s, and the unit is brought to [`TARGET_RMS`] with
-/// no sample above [`PEAK`]. A unit without a voiced window stays as it is. Without the
-/// tidy, Giovanni and Jürgen are about 10 dB quieter than the other voices, and Giovanni
-/// can start with 3 s of silence.
+/// One unit of speech as Readwyn plays it, whatever the engine: the silence before the
+/// first voiced window is cut to 0.08 s and the silence after the last one to 0.15 s, and
+/// the unit is brought to [`TARGET_RMS`] with no sample above [`PEAK`]. A unit without a
+/// voiced window stays as it is. Without the tidy, Giovanni and Jürgen are about 10 dB
+/// quieter than the other voices, and Giovanni can start with 3 s of silence.
 pub fn tidy(pcm: &[f32]) -> Vec<f32> {
     let window = (RATE / 50) as usize;
     let windows: Vec<(usize, f32)> = pcm

@@ -1,6 +1,6 @@
 # The reading nook: walk, run, turn fast, jump, glide to books, take books out, crouch
-# and stand on tiptoe to take out a low and a high book, and read one at a table
-# (docs/library/3d.md, "Recorded runs"). The clock stops while a glide, a take-out, or a
+# and stand on tiptoe to take out a low and a high book, and read one at a table.
+# The clock stops while a glide, a take-out, or a
 # put-back goes on. A sweep of 1,200 points turns the view by about 150° at the default
 # look speed.
 start entrance

@@ -101,8 +101,7 @@ fn the_server_id_check_keeps_ids_of_the_device_id_form_and_refuses_the_rest() {
 
 /// A server ID is the device ID of the server's Mac: lower-case hex digits. A server that
 /// gives the ID of a paired server in upper case would share its folders in `Offline/`
-/// and `Remote/` on a volume that ignores letter case, without its pin
-/// (`docs/security.md`).
+/// and `Remote/` on a volume that ignores letter case, without its pin.
 #[core::prelude::v1::test]
 fn sec_a_server_id_with_an_upper_case_letter_is_refused_before_hello() {
     use std::sync::atomic::{AtomicBool, Ordering};

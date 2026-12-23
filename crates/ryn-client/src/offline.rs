@@ -276,7 +276,7 @@ impl Offline {
     /// `ryn_api::fs_temp::make_folders`). The app folder that holds the root is never made
     /// again: if it is gone (a disk that left, a folder that the user moved), also while
     /// this call makes the folders, the write fails with `fault-folder-gone` and the data
-    /// does not split (`docs/storage.md`, "A folder that is gone").
+    /// does not split.
     fn make_folder(&self, dir: &Path) -> ApiResult<()> {
         if self.app_folder_gone() {
             return Err(Fault::FolderGone.error());
@@ -471,7 +471,7 @@ impl Offline {
             // Not UI text: the name of a temporary file.
             let temp = dir.join(ryn_api::fs_temp::temporary_name("book.epub"));
             // The copy is durable before its rename, and the rename with its folder. On an
-            // error the temporary file goes (`docs/storage.md`, "Temporary files").
+            // error the temporary file goes.
             let copied = fs::copy(file, &temp)
                 // A sync needs a handle that can write (Windows: `FlushFileBuffers`).
                 .and_then(|_| {
@@ -973,8 +973,7 @@ impl Offline {
     /// offline", and at an open of the book on the server), so the copy opens where the
     /// reading stopped on any Mac. A page turn of this Mac that waits in the queue is
     /// newer: the copy keeps its place then. A queue that does not read can hold such a page
-    /// turn, so the copy keeps its place then too (`docs/storage.md`, "The client and the
-    /// server").
+    /// turn, so the copy keeps its place then too.
     pub fn remember_server_position(
         &self,
         library: &LibraryId,
@@ -1282,13 +1281,12 @@ impl Offline {
 
     /// Sends the queued changes to `backend` in order, and gives the changes that the
     /// server refused for good, in order. A refused change leaves the queue, and the kept
-    /// details of the book do not take it: the caller loads its book again from the server
-    /// (`docs/features.md`, row 22). Any other error (a network error, or an
-    /// error of the disk of the server) stops, and the change and the rest wait. The
-    /// changes that the server refused before the stop stay in this `Offline`: the next
-    /// flush gives them, or [`Offline::take_refused`]. A change of a newer version of the
-    /// app stops the flush too, with `client-queue-newer`: it stays in the queue, and the
-    /// changes after it wait.
+    /// details of the book do not take it: the caller loads its book again from the server.
+    /// Any other error (a network error, or an error of the disk of the server) stops, and
+    /// the change and the rest wait. The changes that the server refused before the stop
+    /// stay in this `Offline`: the next flush gives them, or [`Offline::take_refused`]. A
+    /// change of a newer version of the app stops the flush too, with `client-queue-newer`:
+    /// it stays in the queue, and the changes after it wait.
     ///
     /// A change that the server refuses for good is one with `ErrorKind::NotFound` (the book
     /// or the highlight is gone), `ErrorKind::Forbidden`, or `ErrorKind::Invalid`. Any other

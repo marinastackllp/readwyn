@@ -1,8 +1,8 @@
 //! The alerts of "Send to device again" (`BookSendAgain.dc.html`) and "Remove from device"
 //! (`BookRemoveFromDevice.dc.html`). Before an action replaces or removes the copy of a
 //! book on a device, the alert tells what the device loses, and its default button runs the
-//! sync Device → Readwyn of the book first (`docs/process.md`, "The data of the user"). The
-//! action runs only after that sync applied without an error.
+//! sync Device → Readwyn of the book first (`docs/information/storage.md`, "Never lose data
+//! of the user"). The action runs only after that sync applied without an error.
 
 use std::path::PathBuf;
 

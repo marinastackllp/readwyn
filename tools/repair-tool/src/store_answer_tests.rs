@@ -47,7 +47,6 @@ impl Repo for Stub {
         let file = if self.test { "a_tests.rs" } else { "a.rs" };
         Ok(Changes {
             files: vec![file.into()],
-            note_lines: Vec::new(),
         })
     }
 }
@@ -220,7 +219,6 @@ fn land(store: &Store, carrier: &str, commit: &str) -> Vec<String> {
     let changes = |_: &str| {
         Ok(Changes {
             files: vec!["crates/ryn-device-files/src/files_tests.rs".into()],
-            note_lines: vec![format!("- 2026-12-21: {carrier}: the fix")],
         })
     };
     let landed = store
@@ -421,7 +419,7 @@ fn a_fault_found_again_after_a_fix_that_the_owner_named_goes_back_to_the_owner()
 }
 
 #[test]
-fn an_answer_landed_of_a_finding_of_the_owner_needs_a_changed_test_and_no_note_line() {
+fn an_answer_landed_of_a_finding_of_the_owner_needs_a_changed_test() {
     let (_dir, store) = store();
     let id = "owner-site-crates-csv-not-up-to-date-any";
     escalated(&store, id, "owner", "");
@@ -620,7 +618,6 @@ fn a_landed_finding_of_the_owner_is_confirmed_by_a_pass_of_owner_on_a_commit_tha
     let both = |_: &str| {
         Ok(Changes {
             files: vec!["a_tests.rs".into()],
-            note_lines: vec![format!("- 2026-12-20: {landed}: ...")],
         })
     };
     store.landed(landed, "l1", "t2", &both).expect("landed");

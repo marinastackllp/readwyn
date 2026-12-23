@@ -1,7 +1,7 @@
 //! A word that this Mac saved to My Words while the other Mac could not be reached
 //! reaches My Words when the queue goes, also if the owner deleted its book, or merged
-//! its book into a duplicate, on the other Mac meanwhile. `docs/storage.md`, "My Words":
-//! "If the user deletes a book or a library, its terms stay without a book."
+//! its book into a duplicate, on the other Mac meanwhile. If the user deletes a
+//! book or a library, its terms stay without a book.
 
 use std::sync::Arc;
 

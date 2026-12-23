@@ -1,6 +1,6 @@
 //! Pages whose image is followed by many bytes (zeros that compress to almost nothing):
 //! the cover, a page that the reader reads, the reading copy, and the pages of a CB7 that
-//! wait for their turn keep the image only (`docs/security.md`, "Files from outside").
+//! wait for their turn keep the image only.
 //! Many `ComicInfo.xml` candidates: the reader keeps the best one so far.
 
 use super::archive::tests::make_cb7;

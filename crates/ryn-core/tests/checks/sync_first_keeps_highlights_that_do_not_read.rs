@@ -1,7 +1,7 @@
 //! "Sync first, then remove", "Sync first, then send", and "Sync first, then restore"
 //! promise that the library keeps the highlights of the e-reader. If the sync cannot read a
 //! highlight of the book, the action stops with the reason, and the copy on the e-reader
-//! stays (`docs/process.md`, "The data of the user").
+//! stays (`docs/information/storage.md`, "Never lose data of the user").
 
 #[path = "../support/mod.rs"]
 mod support;

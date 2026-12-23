@@ -1,6 +1,6 @@
 //! A kept spine image whose write stopped (a kill, a power loss, a cache folder that went
 //! away) leaves a temporary file in the folder of the kept spine images. The next start of
-//! the core removes it (`docs/storage.md`, "Temporary files").
+//! the core removes it.
 
 use std::fs;
 use std::path::Path;

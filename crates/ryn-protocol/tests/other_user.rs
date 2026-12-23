@@ -1,7 +1,6 @@
-//! A peer of another local user cannot use the server of a user (`docs/security.md`). The
-//! test runs as a second user of the machine, while the first user's server runs: it
-//! needs two accounts, so it is ignored. On Windows: `docs/platforms/vm-windows.md`, "Another local
-//! user".
+//! A peer of another local user cannot use the server of a user. The test runs
+//! as a second user of the machine, while the first user's server runs: it needs two
+//! accounts, so it is ignored.
 //!
 //! `RYN_OTHER_SOCKET` names the socket of the first user, for example
 //! `C:\Users\readwyn\AppData\Local\Temp\readwyn-sockets\…`. The test passes if the connect

@@ -256,7 +256,7 @@ pub fn preview_goodreads_import(
 /// a file that is no UTF-8 text give the reason.
 fn read_goodreads_export(path: &Path) -> Result<Arc<str>, String> {
     use std::io::Read;
-    // The words of the system go to the log (`docs/ui/text.md`, "Messages of failure").
+    // The words of the system go to the log.
     let not_read = |e: std::io::Error| match ryn_api::fault::Fault::of_io(path, &e) {
         Some(fault) => fault.message(),
         None => {

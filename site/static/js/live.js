@@ -22,7 +22,7 @@ window.ReadwynLive = (() => {
   const flag = (el, c, on) => { if (el) el.classList.toggle(c, !!on); };
   // A style is written only when its value changes: each write makes the browser compute the
   // style of the element again in the next frame, and a value that passes down also the style
-  // of each element inside it (docs/website/site.md, "Write only a change").
+  // of each element inside it.
   const put = (el, k, v) => {
     const m = el._css || (el._css = {});
     if (m[k] !== v) { m[k] = v; el.style.setProperty(k, v); }

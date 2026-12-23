@@ -1,16 +1,16 @@
-//! `docs/conversion/ebook.md` section 3.4: each candidate writer is fetched, and this
-//! test runs each one. A writer is accepted if it runs from the command line without the
-//! owner's input and writes the formats of its row. The test prints the result.
+//! This test runs each candidate writer. A writer is accepted if it runs from the command
+//! line without the owner's input and writes the formats of `Writer::outputs`. The test
+//! prints the result.
 
 mod support;
 
 use support::writers::{Output, Writer};
 
-/// The candidates that section 3.4 does not accept, and why.
+/// The candidates that are not accepted, and why.
 const REJECTED: [(&str, &str); 1] = [("Mobipocket mobigen.exe", "section 3.4 rule 6: not used")];
 
 /// The writers are macOS tools; on Linux and Windows the other tests read their outputs
-/// from the cache of the Mac (`docs/platforms/linux.md`, `docs/platforms/windows.md`).
+/// from the cache of the Mac.
 #[test]
 #[cfg_attr(
     not(target_os = "macos"),

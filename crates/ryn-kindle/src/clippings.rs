@@ -1,6 +1,5 @@
 //! `documents/My Clippings.txt`: the text file to which every Kindle adds each highlight,
-//! note, and bookmark, with the title and the author of its book (`docs/devices/kindle.md`,
-//! "Highlights from My Clippings.txt").
+//! note, and bookmark, with the title and the author of its book.
 //!
 //! Readwyn reads it only for the books that it cannot read itself (KFX books): their
 //! sidecar files give positions in a text that Readwyn does not have, but a clipping holds
@@ -44,16 +43,15 @@ pub const LOCATION_PREFIX: &str = "loc:";
 /// The most clippings of one book that [`annotations`] reads, in the order of the file.
 /// Years of reading on a real Kindle give some 4,000 clippings for all books together (a
 /// private file of the tests). Each highlight is compared with the earlier ones, so
-/// the limit bounds the work of a crafted `My Clippings.txt` (`docs/security.md`). It is
-/// the limit of the clippings that the sync looks for in the library's EPUB
+/// the limit bounds the work of a crafted `My Clippings.txt`. It is the limit of the
+/// clippings that the sync looks for in the library's EPUB
 /// ([`crate::capture::capture_by_text`]).
 const MAX_BOOK_CLIPPINGS: usize = 10_000;
 
 /// The most bytes of text that [`annotations`] compares for one book to find the older
 /// forms of highlights. A real highlight overlaps a few earlier ones, of some hundred
 /// bytes each; a crafted file of long highlights that all overlap would compare each
-/// with all others. After the limit, the highlights that are left all stay
-/// (`docs/security.md`).
+/// with all others. After the limit, the highlights that are left all stay.
 const MAX_COMPARED_BYTES: usize = 256 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

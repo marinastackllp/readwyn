@@ -1,4 +1,4 @@
-# The setup of a VM of the pool of the strangers (docs/platforms/vm-linux.md, "The strangers"). The
+# The setup of a VM of the pool of the strangers (docs/information/journeys.md, "The strangers"). The
 # driver runs it as root with bash after setup-vm.sh. Each part checks its result first,
 # so a second run continues. __USER__ is the user of the desktop session, __BIN_DIR__ the
 # folder of the binaries of the build, __PACKAGE__ the folder of the files of the package.
@@ -57,8 +57,8 @@ dconf update
 
 # The login keyring opens without a dialog, as after a login with a password. The session
 # logs in by itself, so PAM does not unlock the keyring, and the first use of the Secret
-# Service would ask for a new password (docs/platforms/vm-linux.md, "The keyring"). A keyring with an
-# empty password is a plain key file.
+# Service would ask for a new password. A keyring with an empty password is a plain
+# key file.
 keyrings="$home/.local/share/keyrings"
 mkdir -p "$keyrings"
 if ! grep -qs '^display-name=Login$' "$keyrings/login.keyring"; then

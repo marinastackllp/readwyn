@@ -2,7 +2,7 @@
 //! (AccessKit, `accesskit_unix`) serves its tree on that bus while the property
 //! `org.a11y.Status.IsEnabled` of the session bus is true ([`enable`]). Keys go through the
 //! device event controller of the registry, which sends them with XTEST on X11: the keys of
-//! a user's keyboard (`docs/ui/accessibility.md`, "Known traps").
+//! a user's keyboard.
 //!
 //! To read the tree with `gdbus`, without Orca and without this probe: turn on
 //! `org.gnome.desktop.interface toolkit-accessibility`, find the connection of the `readwyn`

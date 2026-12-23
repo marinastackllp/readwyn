@@ -16,7 +16,7 @@ ryn-knobs.workspace = true
 flate2.workspace = true
 # The shared calls of the incus client (tools/incus).
 ryn-incus.workspace = true
-# The rule that reads the log of a test binary (docs/build-and-test.md, "Checks that ran nothing").
+# The rule that reads the log of a test binary.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 tar.workspace = true

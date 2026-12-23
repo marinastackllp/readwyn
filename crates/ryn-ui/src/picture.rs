@@ -3,9 +3,8 @@
 //!
 //! GPUI draws a picture without mipmaps, and rounds the corners of the whole picture, not of
 //! the part that shows. So a picture that is much larger than its box breaks into noise, and a
-//! picture that its box clips has square corners (`docs/ui/gpui.md`, "Pictures").
-//! [`Picture`] names the file and the fit, and GPUI gets a picture with the shape of its box.
-//! The work runs off the UI thread.
+//! picture that its box clips has square corners. [`Picture`] names the file and the fit,
+//! and GPUI gets a picture with the shape of its box. The work runs off the UI thread.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};

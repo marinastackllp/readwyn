@@ -1,6 +1,5 @@
-//! The lookups of a book to merge or split take a map, not a walk of the manifest
-//! (`docs/security.md`): a book of 50,000 chapters reads and finds each item in linear
-//! time.
+//! The lookups of a book to merge or split take a map, not a walk of the manifest:
+//! a book of 50,000 chapters reads and finds each item in linear time.
 
 use super::*;
 

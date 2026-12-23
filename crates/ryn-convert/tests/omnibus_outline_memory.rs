@@ -1,7 +1,6 @@
-//! The memory of the outline of a split (`docs/security.md`, the rules of the merge and
-//! the split): the outline reads the documents of a book one at a time, so it holds about
-//! one copy of the documents of the book, not their parsed text. A book of 100,000
-//! entries in 2,000 documents took more than 1 GiB.
+//! The memory of the outline of a split: the outline reads the documents of a book one at
+//! a time, so it holds about one copy of the documents of the book, not their parsed
+//! text. A book of 100,000 entries in 2,000 documents took more than 1 GiB.
 //!
 //! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
 //! test only: another test that runs at the same time would count too.

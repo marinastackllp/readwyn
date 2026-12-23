@@ -1,5 +1,4 @@
-//! Pocket TTS: the Natural voices of German (`docs/reading/listening.md`, "1. Voices and
-//! engines").
+//! Pocket TTS: the Natural voices of German.
 //!
 //! The rules come from the clean-room specification `docs/clean-room/pocket-tts.md`. A
 //! pack holds one 6-layer language bundle of the ONNX export `KevinAHM/pocket-tts-onnx`

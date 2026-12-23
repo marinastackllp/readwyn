@@ -1,6 +1,5 @@
 //! `shaders`: the output of `fxc.exe` for `vendor/gpui/src/platform/windows/shaders_dxbc.rs`
-//! (docs/platforms/vm-windows.md, "The shaders of GPUI"; vendor/gpui/READWYN.md, "The shaders of
-//! Windows in a build on Linux").
+//! (vendor/gpui/READWYN.md, "The change: the shaders of Windows in a build on Linux").
 //!
 //! `fxc.exe` runs only on Windows, and the Windows VMs have no Windows SDK. The container
 //! downloads `fxc.exe` and the compiler that it loads, `d3dcompiler_47.dll`, from the NuGet

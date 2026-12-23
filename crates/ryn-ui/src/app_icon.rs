@@ -11,11 +11,11 @@
 //! and draws it again when the style changes.
 //!
 //! The app carries no helper. The core makes each helper in the data folder of the app
-//! (`docs/storage.md`, "Accent icons") from the icon of the accent, which it downloads from
-//! readwyn.com, and from the program `Contents/Helpers/readwyn-icon` of the app. Until the
-//! helper is ready, and on macOS 12 to 15, the app shows the flat icon of the accent
-//! ([`png`]). The download needs no question: the user chose the accent. A download that
-//! fails leaves the flat icon; the next start or change of the accent tries again.
+//! from the icon of the accent, which it downloads from readwyn.com, and from the program
+//! `Contents/Helpers/readwyn-icon` of the app. Until the helper is ready, and on macOS 12
+//! to 15, the app shows the flat icon of the accent ([`png`]). The download needs no
+//! question: the user chose the accent. A download that fails leaves the flat icon; the
+//! next start or change of the accent tries again.
 
 use std::path::{Path, PathBuf};
 

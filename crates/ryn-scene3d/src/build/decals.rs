@@ -1,6 +1,5 @@
-//! The decals of a scene (`docs/library/3d.md`, "Scene assembly"): the soft darkening
-//! where the walls meet the floor, the ceiling, and each other, and the contact shadows
-//! under the things.
+//! The decals of a scene: the soft darkening where the walls meet the floor, the
+//! ceiling, and each other, and the contact shadows under the things.
 
 use super::*;
 

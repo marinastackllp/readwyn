@@ -1,6 +1,6 @@
-//! A stranger in a Windows VM (docs/platforms/vm-linux.md, "The strangers" and
-//! "A Windows seat"). The MCP server of the strangers is `ryn-linux-box strangers mcp`
-//! (`tools/linux-driver`). This driver does the parts that need the Windows VM:
+//! A stranger in a Windows VM (`docs/information/journeys.md`, "The strangers"). The MCP
+//! server of the strangers is `ryn-linux-box strangers mcp` (`tools/linux-driver`). This
+//! driver does the parts that need the Windows VM:
 //!
 //! - `seat CODE OUT` makes the VM of the lease the seat of a stranger: a new VM (`fresh`),
 //!   the test package of the app installed for the user of the session, the books of the
@@ -59,8 +59,7 @@ pub const MARK: &str = "# readwyn strangers";
 const HOSTS: &str = r"C:\Windows\System32\drivers\etc\hosts";
 
 /// The screen of a seat: under 1.15 megapixels and 1568 px, a model sees a screenshot at
-/// its own size, so a point of the image is a point of the screen (docs/platforms/vm-linux.md, "The
-/// strangers").
+/// its own size, so a point of the image is a point of the screen.
 pub const SCREEN: (u32, u32) = (1280, 800);
 
 /// How long an action waits for its run in the session.
@@ -259,8 +258,8 @@ pub fn free_script() -> String {
 }
 
 /// The command line of the session that installs the test package of `package-test` for
-/// the user, as a user installs a package (docs/platforms/vm-windows.md, "`package-test`"). It has no
-/// `"` and no `%`, which a line of `cmd.exe` would change.
+/// the user, as a user installs a package. It has no `"` and no `%`, which a line of
+/// `cmd.exe` would change.
 pub fn install_command() -> String {
     let script = format!(
         "$ErrorActionPreference = 'Stop'; $package = Get-ChildItem -LiteralPath {dir} -Filter '*-test.msix' | Select-Object -First 1; if (-not $package) {{ exit 3 }}; Add-AppxPackage -Path $package.FullName; exit 0",

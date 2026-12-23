@@ -1,8 +1,7 @@
 //! The JSON files of the app folder keep what a newer version wrote: a rewrite of
 //! `settings.json`, `server.json`, `macs.json`, `reader-apps.json`, `connection.json`,
 //! `access.json`, and `libraries.json` keeps each key that this version does not know and
-//! each value that it does not read, until the user changes that value here
-//! (`docs/storage.md`, "Files of the app folder").
+//! each value that it does not read, until the user changes that value here.
 //!
 //! The file as it is (`held`), the file as this version read it (`read`: the value that it
 //! read, written again), and the value to write (`now`) give the value that goes into the

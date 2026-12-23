@@ -1,6 +1,6 @@
 //! High-resolution covers through the Backend API, with fake sources: the cap, the
 //! origin of a cover, the proposal of "Fetch details", "Fetch a cover", and "Find better
-//! covers" (`docs/features.md`, rows 5, 15, and 24).
+//! covers".
 
 #[path = "../support/mod.rs"]
 mod support;

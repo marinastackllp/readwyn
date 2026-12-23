@@ -1,6 +1,6 @@
-# The setup of a new Windows VM (docs/platforms/vm-windows.md). `ryn-windows fresh`
-# runs it as SYSTEM through the Incus agent: the screen does not sleep or lock, and no
-# prompt of Windows stands over the windows of a check.
+# The setup of a new Windows VM. `ryn-windows fresh` runs it as SYSTEM through the Incus
+# agent: the screen does not sleep or lock, and no prompt of Windows stands over the
+# windows of a check.
 powercfg /change standby-timeout-ac 0
 powercfg /change monitor-timeout-ac 0
 powercfg /change hibernate-timeout-ac 0

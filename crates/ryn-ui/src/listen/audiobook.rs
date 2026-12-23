@@ -120,7 +120,7 @@ impl LibraryWindow {
     /// Asks for the state of an audiobook that this window started, each [`POLL`], until
     /// the app no longer makes it. The page asks only for the book that it shows, so that
     /// the end of an audiobook is said also after the page of another book replaced its
-    /// page (`docs/ui/accessibility.md`, "The robots"). The task ends with the window.
+    /// page. The task ends with the window.
     fn follow_audiobook(&mut self, target: BookTarget, title: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(POLL).await;
@@ -235,8 +235,7 @@ impl LibraryWindow {
                     } else if this.state.book.ask_audiobook_voice(book) {
                         // More than one ready voice: the sheet asks which one reads. Over
                         // the library or Stats, it shows over that screen, so that the menu
-                        // of a book of the library does not close without a sheet
-                        // (`docs/ui/accessibility.md`, "The robots").
+                        // of a book of the library does not close without a sheet.
                         this.book.voice_in_place = in_place;
                         window.focus(&this.book.alert_focus);
                         cx.notify();
@@ -359,8 +358,7 @@ impl LibraryWindow {
                         .items_center()
                         // `margin-left: -6px` of the board: the text of the link lines up
                         // with the text above it. The margin is on the outer item, not on the
-                        // button (`docs/ui/gpui.md`, "A negative margin in a box of its
-                        // content's width").
+                        // button (`docs/information/interface.md`, "GPUI traps: size and position").
                         .child(
                             div()
                                 .debug_selector(|| "audiobook-listen".into())

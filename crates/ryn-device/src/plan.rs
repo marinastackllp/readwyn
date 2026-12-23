@@ -167,8 +167,7 @@ impl Change {
 
 /// Plans the changes that make `target` take the values of `source`. The highlights of each
 /// side are found by their IDs in a map, the first of an ID counts: a book of many
-/// highlights costs no walk of one side for each highlight of the other
-/// (`docs/security.md`).
+/// highlights costs no walk of one side for each highlight of the other.
 pub fn plan_book(source: &Side, target: &Side) -> Vec<Change> {
     let mut changes = Vec::new();
     let mut on_target: HashMap<&str, &Highlight> = HashMap::new();

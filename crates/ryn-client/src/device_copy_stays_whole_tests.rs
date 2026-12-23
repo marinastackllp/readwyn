@@ -1,8 +1,7 @@
 //! The copy of an e-reader in the cache under a fault of the computer: it never makes its
 //! root or a folder above the cache root again, an error of a path of this Mac gives the
 //! fault of the Mac and never a fault of the e-reader, a copy that is not whole goes to no
-//! server, and a copy of a second copy of the app that runs stays (`docs/storage.md`, "The
-//! client and the server").
+//! server, and a copy of a second copy of the app that runs stays.
 
 use super::device_write_back_bounds_its_downloads_tests::kobo_copy;
 use super::*;

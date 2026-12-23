@@ -1,6 +1,5 @@
 //! The pages of the reader as print on the paper of a book: the open book of the 3D
-//! library shows the spread that the reader shows (`docs/library/3d.md`, "Reading at a
-//! table").
+//! library shows the spread that the reader shows.
 //!
 //! The reader paints its pages with the page painter of the curl turns (`snapshot`), so
 //! the print has the lines, the pictures, the marks, the running head, and the page
@@ -20,7 +19,7 @@ use crate::theme::{self, Theme};
 
 /// The height of a page of the print, in pixels. A page of the open book on a table
 /// covers about 700 pixels of the seated view at 5K: the print has more, so that the
-/// text stays sharp there (docs/engine/render3d.md, "The open book").
+/// text stays sharp there.
 pub const PRINT_HEIGHT: usize = 1536;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -133,10 +132,10 @@ impl PrintJob {
 }
 
 impl ReaderView {
-    /// Prepares the reader before it shows (`docs/library/3d.md`, "Reading at a table"):
-    /// the geometry of the reader in `window`, the chapter of the place, and the layout of
-    /// the spread that shows first, with at most `budget` of layout in one call, so that a
-    /// frame of the 3D library never waits for it. True when the spread is laid out.
+    /// Prepares the reader before it shows: the geometry of the reader in `window`, the
+    /// chapter of the place, and the layout of the spread that shows first, with at most
+    /// `budget` of layout in one call, so that a frame of the 3D library never waits for
+    /// it. True when the spread is laid out.
     pub fn prepare(&mut self, window: &Window, budget: Duration, cx: &mut Context<Self>) -> bool {
         let geometry = self.area_geometry(window);
         self.model.pages.geometry = Some(geometry);

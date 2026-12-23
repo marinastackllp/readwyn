@@ -1,4 +1,4 @@
-//! Remove book and Remove books can be undone (`docs/features.md`, "Remove from library"):
+//! Remove book and Remove books can be undone:
 //! the books leave the screen at once, a held toast offers Undo for 5 seconds, and the
 //! removal goes to the backend only when the toast ends (`LibraryRemoveUndo.dc.html`).
 

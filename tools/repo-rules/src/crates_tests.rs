@@ -1,20 +1,15 @@
 use super::*;
 
 fn table(body: &str) -> String {
-    format!(
-        "# Architecture\n\n{HEADING}\n\nText.\n\n{HEADER}\n|---|---|---|---|\n{body}\n## Next\n"
-    )
+    format!("# Architecture\n\n{HEADING}\n\nText.\n\n{HEADER}\n|---|---|---|\n{body}\n## Next\n")
 }
 
 #[test]
-fn a_row_gives_the_name_the_job_and_the_two_lists_of_crates() {
-    let doc = table(
-        "| `ryn-a` | Does a. | `ryn-b`, `ryn-c` | – |\n| `ryn-b` | Does b. | – | `ryn-a` |\n",
-    );
+fn a_row_gives_the_name_and_the_two_lists_of_crates() {
+    let doc = table("| `ryn-a` | `ryn-b`, `ryn-c` | – |\n| `ryn-b` | – | `ryn-a` |\n");
     let rows = rows(&doc).unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].name, "ryn-a");
-    assert_eq!(rows[0].job, "Does a.");
     assert_eq!(rows[0].line, 9);
     assert_eq!(
         rows[0].uses,
@@ -28,16 +23,14 @@ fn a_row_gives_the_name_the_job_and_the_two_lists_of_crates() {
 #[test]
 fn a_faulty_table_names_its_line() {
     assert!(rows("# Architecture\n").unwrap_err().contains("no heading"));
-    let wrong_header = format!("{HEADING}\n\n| Crate | Job |\n|---|---|\n");
+    let wrong_header = format!("{HEADING}\n\n| Crate | Uses |\n|---|---|\n");
     assert!(rows(&wrong_header).unwrap_err().contains(":3:"));
-    let three_cells = table("| `ryn-a` | Does a. | – |\n");
-    assert!(rows(&three_cells).unwrap_err().contains("4 cells"));
-    let bare_name = table("| `ryn-a` | Does a. | ryn-b | – |\n");
+    let two_cells = table("| `ryn-a` | – |\n");
+    assert!(rows(&two_cells).unwrap_err().contains("3 cells"));
+    let bare_name = table("| `ryn-a` | ryn-b | – |\n");
     assert!(rows(&bare_name).unwrap_err().contains(":9:"));
-    let twice = table("| `ryn-a` | Does a. | `ryn-b`, `ryn-b` | – |\n");
+    let twice = table("| `ryn-a` | `ryn-b`, `ryn-b` | – |\n");
     assert!(rows(&twice).unwrap_err().contains("twice"));
-    let no_job = table("| `ryn-a` |  | – | – |\n");
-    assert!(rows(&no_job).unwrap_err().contains("no job"));
 }
 
 #[test]

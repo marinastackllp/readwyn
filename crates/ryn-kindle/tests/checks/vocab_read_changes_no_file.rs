@@ -1,5 +1,4 @@
-//! A read of `vocab.db` changes no file of the Kindle (`docs/devices/kindle.md`, "My
-//! Words"; `docs/devices/kobo.md`, "Reading the database"): no rollback of a journal, no
+//! A read of `vocab.db` changes no file of the Kindle: no rollback of a journal, no
 //! checkpoint of a WAL, no new file, and no removal of a file. Each check reads the words
 //! through the path of the sync (`KindleDevice::read_words`) and compares each file of the
 //! folder of the database, the list of the files, and the time of the folder with their

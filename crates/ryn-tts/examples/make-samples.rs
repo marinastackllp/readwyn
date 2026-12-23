@@ -1,7 +1,7 @@
-//! Makes the sample clips that ship with the app (`docs/reading/listening.md`, "Settings ›
-//! Reading › Listen"): each voice of the catalog speaks the sample text of its language,
-//! and the clip goes to `crates/ryn-tts/samples/<voice>.opus`, with the AI mark. Then it
-//! writes `crates/ryn-tts/src/clips.rs`, the list that `ryn_tts::samples::clip` reads.
+//! Makes the sample clips that ship with the app: each voice of the catalog speaks the
+//! sample text of its language, and the clip goes to `crates/ryn-tts/samples/<voice>.opus`,
+//! with the AI mark. Then it writes `crates/ryn-tts/src/clips.rs`, the list that
+//! `ryn_tts::samples::clip` reads.
 //!
 //! ```text
 //! RYN_TTS_PACKS=.tools/tts/packs cargo run --release -p ryn-tts --example make-samples

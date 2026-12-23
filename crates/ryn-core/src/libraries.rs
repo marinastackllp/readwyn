@@ -1,5 +1,5 @@
 //! The libraries of the server: the first library, renames, and the figures of each
-//! library (`docs/features.md` row 9).
+//! library.
 
 use ryn_host::library_file::{folder_size, forget_left_mark, names_library};
 use ryn_text::text;
@@ -61,9 +61,9 @@ impl Core {
         Ok(info)
     }
 
-    /// Deletes `library` for good (`docs/storage.md`, "Deletion of a library"): its entry
-    /// of the list first, then its store, its open documents, its data folder, and its
-    /// caches. The last library and a library that runs a job stay.
+    /// Deletes `library` for good: its entry of the list first, then its store, its open
+    /// documents, its data folder, and its caches. The last library and a library that runs
+    /// a job stay.
     pub(crate) fn delete(&self, library: &LibraryId) -> ApiResult<()> {
         // The list of libraries belongs to the process that holds them.
         self.refuse_if_released()?;
@@ -221,8 +221,8 @@ impl Core {
 
 /// Refuses `name` (trimmed, not empty) with `core-library-exists` if another library than
 /// `renamed` has it, without regard to case or to the form of an accented letter (NFC, lower
-/// case): two libraries never have names that look the same (`docs/features.md` row 9). A
-/// rename of a library to its own name in another case is allowed.
+/// case): two libraries never have names that look the same. A rename of a
+/// library to its own name in another case is allowed.
 pub(crate) fn check_name_free(
     registry: &Registry,
     name: &str,

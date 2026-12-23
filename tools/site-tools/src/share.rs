@@ -1,7 +1,7 @@
 //! The share images of the website: `tools/site share`.
 //!
-//! A share image is the picture that a link preview shows (Open Graph and Twitter cards,
-//! `docs/website/site.md`, "Search"). The tool makes one JPEG of 1200 × 630 for each light capture
+//! A share image is the picture that a link preview shows (Open Graph and Twitter cards).
+//! The tool makes one JPEG of 1200 × 630 for each light capture
 //! of `site/static/captures/{mac,linux}/` and writes it to
 //! `site/static/share/<system>-<screen>.jpg`. A capture that is much wider than the share
 //! image (its ratio at least 1.2 times 1200 : 630) is scaled to the width and cut at the

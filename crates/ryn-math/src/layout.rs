@@ -4,7 +4,7 @@
 //! The text measures come from a [`MathMeasure`] that the caller gives. The reader font
 //! draws each formula, and no font of the reader (Literata, Atkinson Hyperlegible, Lexend,
 //! Geist) has an OpenType MATH table, so each measure of the drawing is a constant of the
-//! board `design/quire/ReaderMaths.dc.html` (`docs/engine/maths.md`, "The drawing").
+//! board `design/quire/ReaderMaths.dc.html`.
 //! Positions are in pixels: x from the left edge of the box, y from the baseline of the
 //! formula, down positive.
 

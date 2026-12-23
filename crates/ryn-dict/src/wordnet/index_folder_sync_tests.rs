@@ -1,6 +1,6 @@
 //! The sync of the folder after the rename of a built index: if it fails, the build fails
 //! with the message of the fault. The build never says that it worked when the index may
-//! not be on the disk after a power loss (`docs/storage.md`, "Temporary files").
+//! not be on the disk after a power loss.
 
 use super::*;
 

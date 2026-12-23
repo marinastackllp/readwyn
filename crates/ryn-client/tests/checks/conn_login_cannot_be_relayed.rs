@@ -1,6 +1,6 @@
-// A relay host A cannot use the login of V at the server X (`docs/engine/server.md`, protocol
-// version 3): A cannot prove the pinned key of X for its own TLS channel, so V sends it
-// no Hello, and a login signs the exporter of its channel only.
+// A relay host A cannot use the login of V at the server X: A cannot prove the
+// pinned key of X for its own TLS channel, so V sends it no Hello, and a login signs the
+// exporter of its channel only.
 
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;

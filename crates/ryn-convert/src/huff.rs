@@ -18,7 +18,7 @@
 //!
 //! A crafted dictionary can nest compressed phrases so that a few bytes of codes ask for
 //! terabytes. The decoder keeps each phrase as a range of the copied `CDIC` records, and
-//! it refuses output and unpacked phrases past the limits below (`docs/security.md`).
+//! it refuses output and unpacked phrases past the limits below.
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -43,7 +43,7 @@ const MAX_UNPACKED_PHRASES: usize = 64 << 20;
 /// The most phrases that one dictionary names, over all its `CDIC` records. The decoder
 /// keeps an entry of some 30 bytes for each phrase, so the limit keeps the table under
 /// about 32 MiB. A real dictionary holds a few ten thousand phrases; a `CDIC` record of
-/// 128 MiB can name 2^26 phrases (`docs/security.md`).
+/// 128 MiB can name 2^26 phrases.
 const MAX_PHRASES: usize = 1 << 20;
 
 #[derive(Debug, Clone)]

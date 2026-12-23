@@ -1,6 +1,5 @@
 //! A notice of a device sync: what the user must do on the device for the changes to
-//! show. A classic Kindle loads a written collections file only at its next restart
-//! (`docs/devices/kindle.md`, "Collections").
+//! show. A classic Kindle loads a written collections file only at its next restart.
 
 use serde::{Deserialize, Serialize};
 

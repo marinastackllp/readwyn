@@ -536,8 +536,7 @@ fn the_card_of_the_library_closes_once() {
 }
 
 /// The row "Your 2026 in books" of the sidebar follows the season and the year of the card,
-/// and stays for the whole season after the card closes (`docs/reading/stats.md`, "The
-/// years").
+/// and stays for the whole season after the card closes.
 #[test]
 fn the_row_of_the_sidebar_stays_for_the_season_after_the_card_closes() {
     let mut state = StatsState::default();
@@ -596,7 +595,7 @@ fn season(finished: u32, covers: Vec<ReviewBook>) -> ReviewTeaser {
 }
 
 /// The row of the sidebar draws its covers from the back to the front: the book finished
-/// last stands in front (`docs/reading/stats.md`, "The years").
+/// last stands in front.
 #[test]
 fn the_row_of_the_sidebar_stacks_the_book_finished_last_in_front() {
     // 5 books finished: the card holds the 3 finished last, the latest first.
@@ -735,8 +734,7 @@ fn a_section_of_stats_shows_only_with_its_figures() {
     );
 }
 
-/// Previous and Next change the period, and a screen reader hears the period that shows
-/// (`docs/ui/accessibility.md`, "The robots").
+/// Previous and Next change the period, and a screen reader hears the period that shows.
 #[test]
 fn the_period_has_words_for_a_screen_reader() {
     let month = stats(
@@ -1034,8 +1032,7 @@ fn the_summary_shows_a_time_under_an_hour_in_minutes() {
 }
 
 /// The time of the top author and of the top genre is the time that an average reader
-/// takes for their books finished in the year (`docs/reading/stats.md`, "The time of the
-/// story").
+/// takes for their books finished in the year.
 #[test]
 fn the_author_and_the_genre_say_that_the_time_is_for_an_average_reader() {
     let author = |seconds: u64, books: u32| ReviewCard::TopAuthor {

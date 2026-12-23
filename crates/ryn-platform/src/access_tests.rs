@@ -288,7 +288,7 @@ fn reset_time() -> ryn_api::Timestamp {
 
 /// "Reset…" of an `access.json` that does not parse moves the file aside byte for byte. The
 /// app then forgets every folder that the user allowed, and a new selection works at once
-/// and after the next start (`docs/storage.md`, "A reset of a file that does not parse").
+/// and after the next start.
 #[test]
 fn a_reset_moves_a_file_that_does_not_parse_aside_and_starts_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -365,8 +365,7 @@ fn a_rewrite_of_access_json_keeps_the_keys_of_a_newer_version() {
 /// `FolderAccess` asks the system for a bookmark with the access that the feature gives: a
 /// read-only one for a folder that the app only reads (a calibre library), a read-write one
 /// for an e-reader and for a folder of the command-line program, where the app writes. A
-/// renewal of a stale bookmark keeps its access (`docs/security.md`, "Secrets and the
-/// sandbox").
+/// renewal of a stale bookmark keeps its access.
 #[test]
 fn each_bookmark_keeps_the_access_of_its_feature() {
     let dir = tempfile::tempdir().unwrap();

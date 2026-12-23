@@ -34,7 +34,7 @@ impl KoboDevice {
     }
 
     /// [`KoboDevice::file_of`] through `finder`: a step that looks up the files of many
-    /// books reads each folder of the device once (`docs/security.md`).
+    /// books reads each folder of the device once.
     pub fn file_of_with(&self, key: &str, finder: &mut FileFinder) -> Option<PathBuf> {
         self.device_file_with(key, finder).ok()
     }
@@ -99,7 +99,7 @@ impl KoboDevice {
     /// still adding books, only a book that it has not added yet can go; the row of the
     /// book is found by its path in the compare of the FAT volume, as a send finds it. A
     /// key that goes through a symbolic link on the device is refused: the link can point
-    /// at a file of the Mac (`docs/security.md`, "A connected Kobo or Kindle").
+    /// at a file of the Mac.
     pub fn remove_book(&self, key: &str) -> Result<bool, KoboError> {
         let file = self.device_file_of(key)?;
         if !file.is_file() {

@@ -1,5 +1,4 @@
-//! What a reader reads: a book of a library, or a book file outside every library
-//! (`docs/reading/reader.md`, "A book file from the desktop").
+//! What a reader reads: a book of a library, or a book file outside every library.
 //!
 //! A file is no library. The reader asks [`Source`] for what it reads; a change of
 //! reading data needs a library ([`Source::library`]), so that no such call exists for a
@@ -212,7 +211,7 @@ impl Notice {
 
     /// The toast of a step of the reader that stopped: a bookmark, a highlight, the place,
     /// or Listen (`ReaderError.dc.html`, `ComicReaderError.dc.html`). `message` says what
-    /// happened and what to do (`docs/ui/text.md`, "Messages of failure").
+    /// happened and what to do (`docs/information/text.md`, "Messages of failure").
     pub fn failure(message: impl Into<String>) -> Self {
         Notice {
             text: message.into(),
@@ -224,9 +223,9 @@ impl Notice {
 }
 
 /// The toast of the reader, and the toasts whose Undo waits under it. A failure never destroys
-/// data (`docs/process.md`, "The data of the user"), so each new toast goes through
-/// [`Notices::show`], which keeps the Undo that it covers. The window follows the same rule
-/// (`crate::book::BookState::undo_toast_replaced`).
+/// data (`docs/information/storage.md`, "Never lose data of the user"), so each new toast goes
+/// through [`Notices::show`], which keeps the Undo that it covers. The window follows the same
+/// rule (`crate::book::BookState::undo_toast_replaced`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Notices {
     shown: Option<Notice>,

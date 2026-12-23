@@ -1,8 +1,8 @@
-//! The bases of the bookcases (`docs/library/3d.md`, "The bay"): each bay and each
-//! bookcase, rack of magazines, and card catalogue that stands on a floor shows a solid
-//! face from the floor up to its lowest shelf across its width, set back at most 2 cm from
-//! the front of its sides. A deeper recess shows the floor between the sides from a crouch,
-//! and the piece reads as raised on two legs.
+//! The bases of the bookcases: each bay and each bookcase, rack of magazines, and card
+//! catalogue that stands on a floor shows a solid face from the floor up to its lowest
+//! shelf across its width, set back at most 2 cm from the front of its sides. A deeper
+//! recess shows the floor between the sides from a crouch, and the piece reads as raised on
+//! two legs.
 
 use ryn_api::{BookId, Genre, Library3dBook};
 use ryn_library3d::Tier;

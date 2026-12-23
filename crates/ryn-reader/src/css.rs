@@ -1,7 +1,7 @@
 //! The part of CSS that the reader reads from the style sheets of a book.
 //!
-//! The reader keeps its own typography (`docs/reading/reader.md`, "The styles of a
-//! book"): a book does not set the font, the text size of the body, the line spacing, the
+//! The reader keeps its own typography (`docs/information/reader.md`, "Decisions of the
+//! owner"): a book does not set the font, the text size of the body, the line spacing, the
 //! page colour, or the colour of the text. The reader reads the styles that carry the
 //! form of the text: the lines and indents of a poem, a table, small capitals, the
 //! alignment, the space around a block, the size of a picture, and generated text.
@@ -32,8 +32,8 @@
 //! Any other property, and a value that the reader does not know, is skipped: the text
 //! keeps the style of the reader.
 //!
-//! A book controls its style sheets, so the work of one [`Stylesheet`] is bounded
-//! (`docs/security.md`): it keeps at most [`MAX_RULES`] rules from at most
+//! A book controls its style sheets, so the work of one [`Stylesheet`] is bounded:
+//! it keeps at most [`MAX_RULES`] rules from at most
 //! [`MAX_CSS_BYTES`] of CSS, and it checks at most [`MAX_MATCH_WORK`] class rules for the
 //! elements of a chapter.
 
@@ -720,7 +720,7 @@ fn font_size(value: &str) -> Option<(f32, bool)> {
 }
 
 /// The sides of a shorthand of four sides (`margin`, `padding`): top, right, bottom, and
-/// left. A fifth value makes it invalid, so no more are read (`docs/security.md`).
+/// left. A fifth value makes it invalid, so no more are read.
 fn sides(value: &str) -> Option<[&str; 4]> {
     let values: Vec<&str> = value.split_whitespace().take(5).collect();
     Some(match values.as_slice() {

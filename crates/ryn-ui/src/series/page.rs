@@ -219,8 +219,7 @@ impl LibraryWindow {
         // The tile is a book of the cursor of the books, as the tile of a book is
         // (`library::cursor`): under the cursor it holds the focus of the books, and it is
         // no tab stop of its own. Otherwise the arrow keys move the cursor onto it, the
-        // focus falls to the window, and on it the arrow keys do nothing
-        // (`docs/ui/accessibility.md`, "The robots").
+        // focus falls to the window, and on it the arrow keys do nothing.
         let cursor = self.desk.cursor_shown == Some(id);
         div()
             .id(("tile", id.0 as usize))
@@ -270,8 +269,7 @@ impl LibraryWindow {
                     }),
             )
             // No strip on a series tile, but the slot of the row of a strip (`.sbar`,
-            // 12 px), so that the name aligns with the titles of the row
-            // (`docs/features.md`, row 3).
+            // 12 px), so that the name aligns with the titles of the row.
             .when(self.state.appearance.progress_under_covers, |d| {
                 d.child(
                     div()

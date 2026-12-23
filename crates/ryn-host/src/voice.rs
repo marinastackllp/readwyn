@@ -1,7 +1,7 @@
 //! The automatic voice of a book: the record `VoiceDetected` from what the file of the book
 //! says and its text. The add of a book, its conversion, the merge and the split of EPUB books,
 //! and `speech::detect` of `ryn-core` make the record. `ryn_speech::variety` gives the rules
-//! of the variety of English (`docs/features.md`, "The English variety").
+//! of the variety of English.
 
 use ryn_api::BookId;
 use ryn_formats::EmbeddedMetadata;

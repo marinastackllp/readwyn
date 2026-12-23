@@ -1,6 +1,5 @@
-//! The toast stack (`docs/ui/components.md`, "The toast stack"): a held toast shows over
-//! the message toast, its change goes when the toast ends, and Undo keeps it from the
-//! backend (`LibraryToastStack.dc.html`).
+//! The toast stack: a held toast shows over the message toast, its change goes when the
+//! toast ends, and Undo keeps it from the backend (`LibraryToastStack.dc.html`).
 
 use crate::common;
 

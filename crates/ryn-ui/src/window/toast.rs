@@ -43,8 +43,8 @@ impl LibraryWindow {
     }
 
     /// The name of the screen of the sidebar that shows, for a screen reader: the focus stays on
-    /// the item of the sidebar, so a live status says the new screen (`docs/ui/accessibility.md`,
-    /// "The robots"). The page of a book and of a series say their own title.
+    /// the item of the sidebar, so a live status says the new screen. The page of a book and of
+    /// a series say their own title.
     ///
     /// The status has a stable id for each screen (`A11y::key`): a screen reader says a
     /// status that appears, and a status with the id of its place under the window would
@@ -128,10 +128,10 @@ impl LibraryWindow {
     }
 
     /// F1 in the library window: a live status says the keys of the window, among them the
-    /// key of Settings, so that the reader does not have to guess Ctrl+comma
-    /// (`docs/ui/accessibility.md`, "The robots"). The words are the keys of what shows: in
-    /// the Filter dialog, on the page of a book, and in the Notebook, the keys of the
-    /// library do nothing, so F1 does not name them there.
+    /// key of Settings, so that the reader does not have to guess Ctrl+comma.
+    /// The words are the keys of what shows: in the Filter dialog, on the page of a book,
+    /// and in the Notebook, the keys of the library do nothing, so F1 does not name them
+    /// there.
     pub(crate) fn say_window_keys(&mut self, cx: &mut Context<Self>) {
         self.desk.keys_said += 1;
         self.desk.keys_words = self.window_keys_spoken();
@@ -171,8 +171,7 @@ impl LibraryWindow {
     /// The live status of a request to pair that comes while the library window shows the
     /// libraries of this computer: the name of the other device, the pairing number, and
     /// where Allow and Deny are. Without it, the request shows only in the card of the
-    /// sidebar, and the reader learns of it only in Settings (`docs/ui/accessibility.md`, "The
-    /// robots"). Each request is said once.
+    /// sidebar, and the reader learns of it only in Settings. Each request is said once.
     pub(crate) fn follow_pair_requests(&mut self) {
         let server = &self.state.server;
         let requests: &[ryn_api::PairRequest] = if server.shows_requests() {
@@ -208,10 +207,10 @@ impl LibraryWindow {
 
     /// The live status of the library that "Open" of Settings › Libraries showed: "The
     /// window now shows Comics, No books yet." The window takes the focus before Orca
-    /// handles the key, so Orca takes the new focus silently and says only "Readwyn frame"
-    /// (`docs/ui/accessibility.md`, "The robots"). The status appears once the window is
-    /// active, so that Orca says it in the window, and once the list of the books came, so
-    /// that its line counts them. It goes when the window shows another library.
+    /// handles the key, so Orca takes the new focus silently and says only "Readwyn frame".
+    /// The status appears once the window is active, so that Orca says it in the window, and
+    /// once the list of the books came, so that its line counts them. It goes when the
+    /// window shows another library.
     pub(crate) fn follow_opened_library(&mut self, window: &Window) {
         if self
             .desk
@@ -288,8 +287,7 @@ impl LibraryWindow {
     }
 
     /// The title of the window: on another computer it names that computer, so the start of
-    /// the app and each return to the window say it (`docs/ui/accessibility.md`, "The
-    /// robots").
+    /// the app and each return to the window say it.
     pub(crate) fn follow_window_title(&mut self, window: &mut Window) {
         let connection = &self.state.server.connection;
         let title = if connection.shows_another_mac() {
@@ -318,9 +316,9 @@ impl LibraryWindow {
     }
 
     /// Says that the file chooser of the system opens: on Linux the portal takes seconds to
-    /// show it, and otherwise the reader hears nothing after "Add books"
-    /// (`docs/ui/accessibility.md`, "The robots"). The status goes when the window is active
-    /// again. A site calls it as it asks the system for files.
+    /// show it, and otherwise the reader hears nothing after "Add books".
+    /// The status goes when the window is active again. A site calls it as it asks the
+    /// system for files.
     pub fn say_chooser_opens(&mut self, cx: &mut Context<Self>) {
         self.desk.announcement = Some(ryn_text::text!("window-chooser-opens"));
         cx.notify();
@@ -330,8 +328,8 @@ impl LibraryWindow {
     /// welcome, else the search of the library. A sheet that closes without a control to
     /// give the focus back to, the end of the first run, and a field that went away leave
     /// the focus there, not on the window alone: there Orca says only "Readwyn frame", and
-    /// the keys of the window do nothing (`docs/ui/accessibility.md`, "The robots"). Other
-    /// screens have no home: their focus stays where the app puts it.
+    /// the keys of the window do nothing. Other screens have no home: their focus stays where
+    /// the app puts it.
     pub(crate) fn set_focus_home(&self, window: &mut Window, cx: &App) {
         let search = self.inputs.search.focus_handle(cx);
         if self.state.shows_welcome() {
@@ -347,8 +345,7 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Shows `message` as an error toast. It stays until the user dismisses it
-    /// (`docs/ui/accessibility.md`, "The keyboard").
+    /// Shows `message` as an error toast. It stays until the user dismisses it.
     pub(crate) fn error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.state.notices.error(message);
         self.message_shown(cx);
@@ -493,9 +490,8 @@ impl LibraryWindow {
     /// "Ejecting the device…", and at the end that the device can be unplugged, with
     /// Dismiss only. The button goes in this frame, so the focus goes back at once to the
     /// control that had it before the toast: else it falls to the window ("Readwyn frame")
-    /// and stays there while the eject waits for a write (`docs/ui/accessibility.md`, "The
-    /// robots"). If the alert of a write asks first, the focus comes back at the end of the
-    /// eject (`Self::ejected`).
+    /// and stays there while the eject waits for a write. If the alert of a write asks
+    /// first, the focus comes back at the end of the eject (`Self::ejected`).
     fn eject_from_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_offer = None;
         let back = self.desk.offer_back.take();
@@ -685,10 +681,10 @@ impl LibraryWindow {
     }
 
     /// The toasts: the held toasts, oldest first, then the message toast, 8 px apart, in one column
-    /// at the spot of the toast (`LibraryToastStack.dc.html`, `docs/ui/components.md`, "The toast
-    /// stack"). A message never hides a held toast. `over_sheet` is true while a sheet or an alert
-    /// is open: the toasts then show at the top of the window, so that they never cover the buttons
-    /// at the foot of the sheet (`SyncReviewToast.dc.html`, [`toast_spot`]).
+    /// at the spot of the toast (`LibraryToastStack.dc.html`). A message never hides a held
+    /// toast. `over_sheet` is true while a sheet or an alert is open: the toasts then show at the
+    /// top of the window, so that they never cover the buttons at the foot of the sheet
+    /// (`SyncReviewToast.dc.html`, [`toast_spot`]).
     pub(crate) fn render_toast_over(
         &self,
         t: &Theme,
@@ -783,8 +779,7 @@ impl LibraryWindow {
         let marked = error && crate::a11y::shapes(cx);
         // While the tabs of the review of a sync wait for the read of the device, the busy
         // toast shows and says nothing: the tab has the focus, and otherwise Orca says
-        // "Reading the device…" in place of the tab (`docs/ui/accessibility.md`, "The
-        // robots").
+        // "Reading the device…" in place of the tab.
         let quiet = busy
             && self
                 .state

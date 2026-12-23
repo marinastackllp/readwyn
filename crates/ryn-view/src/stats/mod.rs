@@ -1,7 +1,6 @@
 //! The view state of Stats and of year in review: the range, the scope, the figures that
 //! the backend gave, and the words of each figure and card (`Stats.dc.html`,
-//! `YearReview*.dc.html`). It counts nothing: the backend gives every figure
-//! (`docs/reading/stats.md`).
+//! `YearReview*.dc.html`). It counts nothing: the backend gives every figure.
 
 pub mod actions;
 pub mod card;
@@ -581,7 +580,7 @@ pub fn day_month_long(day: Day) -> String {
 
 /// "20 November 2025". The parts of a date join with no-break spaces, and a range of days
 /// joins its dash to the day before it with a word joiner (U+2060): a line never breaks
-/// inside "19–22 Oct" (`docs/ui/text.md`, "Known traps").
+/// inside "19–22 Oct".
 pub fn day_month_year_long(day: Day) -> String {
     format!("{}\u{a0}{}", day_month_long(day), day.year)
 }
@@ -603,8 +602,7 @@ pub fn hours_minutes(seconds: u64) -> String {
     }
 }
 
-/// A time of year in review in the unit that the cards show (`docs/reading/stats.md`, "The
-/// time of the story").
+/// A time of year in review in the unit that the cards show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoryTime {
     Minutes(u64),
@@ -1134,8 +1132,8 @@ pub fn year_title(year: i32) -> String {
 }
 
 /// The covers of the row of the sidebar from the back to the front: the book finished last
-/// stands in front, the book finished third to last at the back (`docs/reading/stats.md`,
-/// "The years"). Empty for a year without a finished book: the row shows the gift.
+/// stands in front, the book finished third to last at the back. Empty for a
+/// year without a finished book: the row shows the gift.
 pub fn row_stack(card: &ReviewTeaser) -> Vec<&ReviewBook> {
     card.covers.iter().rev().collect()
 }
@@ -1530,7 +1528,7 @@ pub fn period_spoken(stats: &ReadingStats) -> String {
 /// What Stats counted in the period, for a screen reader: the time read, the books
 /// finished, and the pages of finished books ("21 hours read, 1 book finished, 880 pages of
 /// finished books"). The figures are texts that Tab does not reach, and Previous would
-/// change them in silence (`docs/ui/accessibility.md`, "The robots").
+/// change them in silence.
 pub fn summary_spoken(stats: &ReadingStats) -> String {
     ryn_text::text!(
         "stats-summary-spoken",
@@ -1597,7 +1595,7 @@ fn caption_spoken(book: &CaptionedBook<'_>) -> String {
 /// kicker, the big figure with its headline, the line, the words of the lower part, and the
 /// place of the card ("2022 in books. 1 book finished. That is 1 page. 1 of 4."). The card
 /// draws these as separate texts: Orca would read each of them, and then the whole dialog
-/// again (`docs/ui/accessibility.md`, "The robots").
+/// again.
 pub fn card_spoken(year: i32, card: &ReviewCard, index: usize, count: usize) -> String {
     let text = card_text(year, card);
     let mut parts = vec![text.kicker];

@@ -49,7 +49,7 @@ fn place(page: usize) -> ReadingPosition {
 fn add_to_that_book_keeps_the_stored_place_of_the_comic() {
     let home = LibraryId("home".into());
     // The user opens "Saga 001.cb7" from the desktop. A file outside every library starts
-    // at its first page (`docs/reading/reader.md`, "A file outside every library").
+    // at its first page.
     let file = OutsideFile::new(
         FileId(9),
         PathBuf::from("/cache/opened-files/Saga 001.cb7"),
@@ -71,8 +71,7 @@ fn add_to_that_book_keeps_the_stored_place_of_the_comic() {
     let in_place = state.attach(home, mine, false);
 
     // `ComicView::attach` stores the place at once when the reader took the book in place.
-    // Else the window opens the comic anew at its stored place (`docs/reading/reader.md`,
-    // "Adding": "Add to that book" ... "the reader opens that book anew at its saved place").
+    // Else the window opens the comic anew at its stored place.
     if in_place {
         let stored = state.begin_save_position().map(|request| request.position);
         assert!(

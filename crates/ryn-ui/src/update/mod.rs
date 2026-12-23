@@ -1,6 +1,6 @@
 //! The notice of a new version on Linux (`LinuxLibrary.dc.html`): a card in the sidebar
 //! above the device card, with "Download" and "Later". The backend checks readwyn.com at
-//! most once a day and has no notice on macOS (`docs/platforms/linux.md`, "Updates").
+//! most once a day and has no notice on macOS.
 
 use crate::window::prelude::*;
 

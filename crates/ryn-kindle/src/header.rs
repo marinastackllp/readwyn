@@ -41,8 +41,7 @@ const MAX_KEY: usize = 64;
 /// a content type 4 letters, and the ASIN of a sent book can be a UUID. The items of
 /// `system/collections.json` join the ASIN and the type with `#` and `^`, and the
 /// collections and the vocabulary match a book by them, so a value with another character
-/// could name another item: the header keeps no such value, and the book goes by its path
-/// (`docs/security.md`).
+/// could name another item: the header keeps no such value, and the book goes by its path.
 fn is_key(value: &str) -> bool {
     (1..=MAX_KEY).contains(&value.len())
         && value
@@ -59,7 +58,7 @@ pub fn read_header(path: &Path) -> Option<BookHeader> {
 
 /// As [`read_header`], but a fault of the disk is an error, not "no header"
 /// ([`crate::no_data`]): a sync that read the book without its header would plan other
-/// changes (`docs/devices/kindle.md`, "A sync that stops").
+/// changes.
 pub fn read_header_checked(path: &Path) -> io::Result<Option<BookHeader>> {
     let mut file = match File::open(path) {
         Ok(file) => file,

@@ -1,4 +1,4 @@
-//! The parts of a formula for navigation (`docs/engine/maths.md`, "The parts").
+//! The parts of a formula for navigation.
 
 use ryn_math::{Part, Role, parse};
 

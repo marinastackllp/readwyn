@@ -1,7 +1,7 @@
-//! The Sync screen in Japanese: the fault Z1 of the first review of the other languages
-//! (`docs/ui/text.md`, "The check of the screens in each language"). The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
-//! Each test sets Japanese at its start: the call is a no-op after the first.
+//! The Sync screen in Japanese: the fault Z1 of the first review of the other languages.
+//! The language of a process is set once, before its first text, so these tests have a
+//! binary of their own. Each test sets Japanese at its start: the call is a no-op after
+//! the first.
 
 mod common;
 

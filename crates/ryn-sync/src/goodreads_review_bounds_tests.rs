@@ -1,6 +1,6 @@
-//! The bounds of what a review of Goodreads brings (`docs/security.md`, "Outbound
-//! connections"): at most `MAX_BOOK_SHELVES` shelves of a book, no shelf name over
-//! `MAX_SHELF_NAME`, and no text of a field that the sync does not read in the tree of a page.
+//! The bounds of what a review of Goodreads brings: at most `MAX_BOOK_SHELVES` shelves of a
+//! book, no shelf name over `MAX_SHELF_NAME`, and no text of a field that the sync does not
+//! read in the tree of a page.
 
 use std::sync::Arc;
 

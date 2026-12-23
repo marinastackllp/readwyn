@@ -1,9 +1,8 @@
-//! What the canvas of a page gives a screen reader (`docs/ui/accessibility.md`, "Screen
-//! readers", "The structure of a page", and "Continuous reading"): the lines as text runs
-//! in the structure of the page, and the links. The canvas of the first page of the
-//! spread gives the document of the whole chapter: the pages that show at their place,
-//! and the other pages outside the window, so that the screen reader reads on past the
-//! page and the reader turns to the page that it reads.
+//! What the canvas of a page gives a screen reader: the lines as text runs in the
+//! structure of the page, and the links. The canvas of the first page of the spread gives
+//! the document of the whole chapter: the pages that show at their place, and the other
+//! pages outside the window, so that the screen reader reads on past the page and the
+//! reader turns to the page that it reads.
 //!
 //! The page of the reader is a document. Each line is a text run with the place of each
 //! character, so the screen reader reads the page by line, word, and character. While the
@@ -806,9 +805,9 @@ impl PageGift<'_> {
                 }
             }
             // A formula is a node of the role `Math` that holds the run of its words and
-            // its parts (`docs/engine/maths.md`, "The speech to a screen reader"). The node has no
-            // name: VoiceOver says the name of a group and then its text in a read-all,
-            // and the run says the words.
+            // its parts (`docs/information/reader.md`, "The page for a screen reader", says why
+            // each part is a plain group). The node has no name: VoiceOver says the name
+            // of a group and then its text in a read-all, and the run says the words.
             if let Some(formula) = piece.formula.and_then(|k| self.formulas.get(k)) {
                 let math = gpui::A11y::new(gpui::Role::Math).plain();
                 window.a11y_begin(&math, piece.bounds);

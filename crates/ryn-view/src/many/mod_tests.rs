@@ -325,7 +325,7 @@ fn the_language_choice_says_mixed_values_the_language_or_not_set() {
 }
 
 /// The selection bar is a list box with a name, and a new shelf of "Add to shelf" says that
-/// it took the books (`docs/ui/accessibility.md`, "The robots").
+/// it took the books.
 #[test]
 fn the_bar_names_the_selection_and_a_new_shelf_is_said() {
     assert_eq!(bar_spoken(2), "Actions for the 2 books selected");

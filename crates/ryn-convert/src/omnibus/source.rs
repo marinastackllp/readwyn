@@ -106,7 +106,7 @@ pub(crate) struct Source {
     paths: Paths,
     /// The index in `items` of the first item of each ID, of each full path, and of each
     /// full path in ASCII lowercase: a lookup does not read the whole manifest, so a book
-    /// of many files takes linear time (`docs/security.md`).
+    /// of many files takes linear time.
     by_id: HashMap<String, usize>,
     by_full: HashMap<String, usize>,
     by_lower: HashMap<String, usize>,
@@ -124,8 +124,7 @@ pub(crate) use ryn_formats::refs::{directory, full_href};
 /// (`ryn_formats::twin_path`). The references of the documents, the SVG files, the style
 /// sheets, the SMIL files, and the NCX, the entries of the table of contents, and the paths
 /// of the navigation document and the NCX follow. So a book that the merge or the split
-/// writes has no file name that hides letters, shows them in a false order, or breaks a line
-/// (`docs/security.md`, "Files that the app writes from a book").
+/// writes has no file name that hides letters, shows them in a false order, or breaks a line.
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
     items: &mut [SourceItem],
@@ -227,7 +226,7 @@ fn join_fragment(path: String, fragment: Option<String>) -> String {
 impl Source {
     pub fn read(bytes: &[u8]) -> Result<Source, ConvertError> {
         // Only the files that the book names: an entry that the manifest does not list
-        // is not decompressed (`docs/security.md`).
+        // is not decompressed.
         let mut files = opf::read_listed(bytes)?;
         opf::check_drm(&files)?;
         let paths = Paths::new(&files);
@@ -600,8 +599,7 @@ fn front_page_items(
     if references.is_empty() {
         return HashSet::new();
     }
-    // One map of the paths: a long guide costs one lookup for each reference
-    // (`docs/security.md`).
+    // One map of the paths: a long guide costs one lookup for each reference.
     let mut ids: HashMap<String, &str> = HashMap::with_capacity(items.len());
     for item in items {
         ids.entry(item.full.to_ascii_lowercase())
@@ -617,7 +615,7 @@ fn front_page_items(
 }
 
 /// The table of contents of a navigation document: at most `MAX_TOC_ENTRIES` entries, in
-/// document order; the later entries are left out (`docs/security.md`).
+/// document order; the later entries are left out.
 fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
     fn list(ol: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         let mut out = Vec::new();
@@ -668,7 +666,7 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
 }
 
 /// The table of contents of an NCX: at most `MAX_TOC_ENTRIES` entries, in document order;
-/// the later entries are left out (`docs/security.md`).
+/// the later entries are left out.
 fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
     fn points(e: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         let mut out = Vec::new();
@@ -705,7 +703,7 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
 }
 
 /// The label of an entry of the table of contents: on one line, and under the clean text
-/// rule (`docs/security.md`, "Clean text"), as the reader shows it.
+/// rule of `ryn_parse::clean`, as the reader shows it.
 fn words(text: &str) -> String {
     let clean = ryn_parse::clean::clean_text(text);
     clean.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -782,7 +780,7 @@ fn element_ids(html: &str) -> HashSet<String> {
 /// The fonts that `META-INF/encryption.xml` obfuscates, made plain again. Obfuscation
 /// depends on the unique identifier of the package, and a new book has a new one. The
 /// two algorithms are the IDPF algorithm of the EPUB specification (OCF, "Font
-/// obfuscation") and the older Adobe algorithm (`docs/security.md`):
+/// obfuscation") and the older Adobe algorithm:
 ///
 /// - The read of `encryption.xml` streams its tokens and stops after
 ///   `opf::MAX_ENCRYPTION_TOKENS` ([`opf::encrypted_files`]).

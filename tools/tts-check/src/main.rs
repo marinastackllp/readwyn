@@ -1,4 +1,4 @@
-//! Checks the voices of `ryn-tts` (`docs/reading/listening-checks.md`).
+//! Checks the voices of `ryn-tts`.
 //!
 //! ```text
 //! tts-check fetch [--tools DIR] [--packs ID,ID,...] [--whisper MODEL]

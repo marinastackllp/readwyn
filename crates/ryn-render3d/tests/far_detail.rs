@@ -1,7 +1,6 @@
-//! The far detail of the dense models (docs/engine/render3d.md, "The far detail of the models"): a
-//! dense mesh lit by the probes draws a part of its triangles where its cells cover less
-//! than a pixel, and it looks the same. Offscreen renders open no window, so these tests run
-//! on the host.
+//! The far detail of the dense models: a dense mesh lit by the probes draws a part of its
+//! triangles where its cells cover less than a pixel, and it looks the same. Offscreen
+//! renders open no window, so these tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
 

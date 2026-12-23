@@ -956,8 +956,7 @@ fn the_shown_file_is_the_reading_epub_else_the_first_file() {
     assert_eq!(default_app_line(None), "The default app for book files");
 }
 
-/// A screen reader hears a new status and a new shelf once they are stored
-/// (`docs/ui/accessibility.md`, "The robots").
+/// A screen reader hears a new status and a new shelf once they are stored.
 #[test]
 fn a_new_status_and_a_new_shelf_are_said() {
     assert_eq!(status_said(Some(ReadingStatus::NextUp)), "Status: Next up");

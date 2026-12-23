@@ -1,10 +1,8 @@
 //! Reading the first pages of a book (less than 1 % of its text) records progress, and
 //! the book becomes "Currently reading" with a read that starts that day.
 //!
-//! `docs/features.md` row 11: "Reading in the reader records progress: the share of the
-//! book's text before the reading position, in whole percent, and the last-read date. ...
 //! The start of the book is not progress. A book with no status, "To read", or "Next up"
-//! becomes "Currently reading" when the reader records progress."
+//! becomes "Currently reading" when the reader records progress.
 
 #[path = "../support/mod.rs"]
 mod support;

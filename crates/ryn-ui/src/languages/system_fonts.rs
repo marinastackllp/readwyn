@@ -1,9 +1,8 @@
-//! The fonts of the system for the scripts that the faces of the UI do not have
-//! (`docs/ui/components.md`, "The fonts of the scripts"). A font counts only if it has each letter
-//! of a sample of the script and it draws the forms of the language: Japanese, Chinese,
-//! and Korean share many characters, but each draws some of them in its own form. The
-//! check cannot see a form, so the families of each script are a table of fonts whose
-//! forms are the forms of that language.
+//! The fonts of the system for the scripts that the faces of the UI do not have.
+//! A font counts only if it has each letter of a sample of the script and it draws the
+//! forms of the language: Japanese, Chinese, and Korean share many characters, but each
+//! draws some of them in its own form. The check cannot see a form, so the families of each
+//! script are a table of fonts whose forms are the forms of that language.
 //!
 //! The check reads the fonts as GPUI reads them: Core Text on macOS, and the font database
 //! of cosmic-text (`fontdb`) on Linux and Windows. It runs before the app has a window.

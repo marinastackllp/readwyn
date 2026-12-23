@@ -1,6 +1,6 @@
 //! The folders of the offline files: a write makes only the folders below the app folder
 //! (`Offline/`, the folder of the server, and the folders under it), never the app folder
-//! (`docs/storage.md`, "A folder that is gone").
+//! (`docs/information/storage.md`, "Handle a fault").
 
 use super::*;
 

@@ -1,6 +1,5 @@
 //! A key of the lines of the review that does not move the cursor keeps where the cursor
-//! came from: otherwise ↓ on the last line makes the line say its book again
-//! (`docs/ui/accessibility.md`, "The robots").
+//! came from: otherwise ↓ on the last line makes the line say its book again.
 
 use super::*;
 use ryn_api::{SyncField, SyncItem};

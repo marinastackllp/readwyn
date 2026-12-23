@@ -1,7 +1,7 @@
 //! The functions of a source file and their lines, for the rule of the length of a function
-//! (`tests/functions.rs`, `docs/architecture.md`, "The length of a function") and the rule of
-//! the long functions of `ryn-core` (`tests/crates.rs`). A function counts from the line of
-//! `fn` to the line of its closing brace; an item that only a test build has does not count.
+//! (`tests/functions.rs`) and the rule of the long functions of `ryn-core`
+//! (`tests/crates.rs`). A function counts from the line of `fn` to the line of its closing
+//! brace; an item that only a test build has does not count.
 
 use syn::visit::Visit;
 

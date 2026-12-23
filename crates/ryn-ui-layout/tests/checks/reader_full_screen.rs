@@ -1,6 +1,6 @@
-//! Full screen of the reader (`docs/reading/reader.md`, "Full screen",
-//! `ReaderFullScreen.dc.html`): the bars hide, the pages grow, a bar comes back at its edge
-//! of the screen, and Escape or the close of the book gives the window back.
+//! Full screen of the reader (`ReaderFullScreen.dc.html`): the bars hide, the pages
+//! grow, a bar comes back at its edge of the screen, and Escape or the close of the book
+//! gives the window back.
 
 use crate::common;
 

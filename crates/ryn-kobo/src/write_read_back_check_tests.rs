@@ -253,7 +253,7 @@ fn mut_a_new_row_takes_the_user_of_the_user_table() {
 }
 
 /// Every database version from 51 on has the collection tables: a database without them
-/// is a layout that Readwyn does not know, and gets no write (`docs/devices/kobo.md`).
+/// is a layout that Readwyn does not know, and gets no write.
 #[test]
 fn mut_a_database_without_collection_tables_gets_no_write() {
     let (root, device) = device();

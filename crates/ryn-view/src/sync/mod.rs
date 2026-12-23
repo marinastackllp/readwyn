@@ -2,7 +2,6 @@
 //! `SyncReview.dc.html`, `SyncReviewTo.dc.html`, `SyncDone.dc.html`,
 //! `SyncNoDevice.dc.html`, `SyncAccess.dc.html`, `SyncDeviceOnly.dc.html`): pure
 //! functions that turn the backend's sync types into the text of the screen.
-//! `docs/features.md` rows 7, 8, and 10 tell what the user sees.
 
 pub mod actions;
 pub mod service_review;
@@ -569,7 +568,7 @@ pub fn device_book_facts(book: &DeviceBookInfo) -> String {
 /// A book that only the device has, as an item of its list says it to a screen reader:
 /// "Silas Marner, by George Eliot. EPUB, 2.0 MB, not opened". The facts have commas, not
 /// the middle dot of the screen. The books are items that the keyboard reaches, not loose
-/// texts (`docs/ui/accessibility.md`, "The robots").
+/// texts.
 pub fn device_book_spoken(book: &DeviceBookInfo) -> String {
     let facts = ryn_text::join_list(device_book_fact_parts(book));
     match &book.author {
@@ -823,7 +822,7 @@ pub fn recent_row(record: &SyncRecord, now: Timestamp, offset: i64) -> (String, 
 /// True if the change counts with the options `before` and `after` can differ. The backend
 /// counts with "Keep finished books" (Device → Readwyn counts no status, progress, or time
 /// of a finished book) and with the merge option (a highlight, note, or word that only the
-/// target has counts as no change), not with the KEPUB option (`docs/features.md` row 7).
+/// target has counts as no change), not with the KEPUB option.
 pub fn counts_differ(before: DeviceOptions, after: DeviceOptions) -> bool {
     before.skip_finished_when_reopened != after.skip_finished_when_reopened
         || before.merge != after.merge
@@ -854,8 +853,7 @@ pub fn device_card_line(
 /// of each direction in place of their sum, "Connected · 4 changes from the Kindle, 1
 /// change to the Kindle". The card shows the sum of both directions, while the review opens
 /// on one direction with "Apply 4 changes": the spoken line says where the fifth change
-/// goes (`docs/ui/accessibility.md`, "The robots"). `maker` is [`maker_of`] the device.
-/// `not_in_library` is as in [`device_card_line`].
+/// goes. `maker` is [`maker_of`] the device. `not_in_library` is as in [`device_card_line`].
 pub fn device_card_spoken(
     needs_access: bool,
     counts: Option<SyncCounts>,
@@ -1258,7 +1256,7 @@ pub fn writing_alert_title(maker: &str) -> String {
 
 // What a screen reader hears beside the name of a control of the Sync screen and of the
 // review. A button that says only its verb ("Review", "Show", "Eject device") says in its
-// description what it acts on (`docs/ui/accessibility.md`, "The robots").
+// description what it acts on.
 
 /// The device of the device box, for the button "Eject device": "Kobo Libra Colour,
 /// Connected over USB. 22 books on the device · 28.8 GB free · firmware 4.45."
@@ -1282,8 +1280,7 @@ pub fn device_spoken(well: &DeviceWell) -> String {
 /// What the merge option says to a screen reader after its name, on the Sync screen
 /// (`direction` is `None`) and in the review of `direction`: what On and Off do, in the
 /// words of the library and of the device (`maker`). The drawn hint says only what Off
-/// does, in the words "target" and "source", also while the option is on
-/// (`docs/ui/accessibility.md`, "The robots").
+/// does, in the words "target" and "source", also while the option is on.
 pub fn merge_spoken(direction: Option<SyncDirection>, maker: &str) -> String {
     match direction {
         None => ryn_text::text!("sync-merge-spoken", maker = maker),
@@ -1299,7 +1296,7 @@ pub fn merge_spoken(direction: Option<SyncDirection>, maker: &str) -> String {
 /// What "Keep finished books" says to a screen reader after its name, on the Sync screen
 /// and in the review: what On and Off do, in the words of the library and of the device
 /// (`maker`). The drawn hint says what the option leaves out, and not whether that is On or
-/// Off: Merge, just before it, says both (`docs/ui/accessibility.md`, "The robots").
+/// Off: Merge, just before it, says both.
 pub fn keep_finished_spoken(maker: &str) -> String {
     ryn_text::text!("sync-keep-finished-spoken", maker = maker)
 }
@@ -1315,8 +1312,7 @@ pub fn group_kinds_spoken(rows: &[&SyncRow], merge: bool) -> String {
 /// The kinds of all the changes of a review, for its tab: [`group_kinds_spoken`] of all its
 /// books, the most frequent kind first, "103 words, 92 highlights, 30 notes, …". With only
 /// "Device → Readwyn, 245 changes", the reader goes through the books one by one to learn
-/// whether the sync brings words (`docs/ui/accessibility.md`, "The robots"). Empty if the
-/// review has no change.
+/// whether the sync brings words. Empty if the review has no change.
 pub fn review_kinds_spoken(rows: &[SyncRow], merge: bool) -> String {
     let mut kinds = change_kinds(rows.iter(), merge);
     // A stable sort: kinds of the same count keep the order of their first change.
@@ -1474,11 +1470,10 @@ pub fn review_book_spoken(title: &str, summary: &str) -> String {
 /// The name of a change in the review: its field and its kind, what changes, and its hint,
 /// "Progress, changed: 18% to 22%, about page 196". The whole text of a highlight, which
 /// the sheet cuts after two lines. Stars are a count. The signs that the sheet shows short
-/// are words: "Add · Progress: None to 0% · ~p. 1" sounds like "dot" and "tilde p"
-/// (`docs/ui/accessibility.md`, "The robots"). A value that the target does not have yet
-/// ("None") is left out: the change says the new value. The kind is a word after the field,
-/// not the verb of the sheet: "Add Progress: 1%" sounds as if a progress was added, and
-/// "Progress" with its capital like a name.
+/// are words: "Add · Progress: None to 0% · ~p. 1" sounds like "dot" and "tilde p".
+/// A value that the target does not have yet ("None") is left out: the change says the new
+/// value. The kind is a word after the field, not the verb of the sheet: "Add Progress: 1%"
+/// sounds as if a progress was added, and "Progress" with its capital like a name.
 pub fn review_change_spoken(
     kind: ChangeKind,
     field: &str,

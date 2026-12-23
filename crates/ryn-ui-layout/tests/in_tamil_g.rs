@@ -1,9 +1,8 @@
-//! The line breaks of group G of the Tamil review (`docs/ui/text.md`, "The check of the
-//! screens in each language"): a Latin name with a Tamil case suffix ("calibre-இலிருந்து")
-//! is one word, and a line does not break after its hyphen (U21, `docs/ui/text.md`, "Line
-//! breaks"). The language of a process is set once, before its first text, so these tests
-//! have a binary of their own. Each test sets Tamil at its start: the call is a no-op after
-//! the first.
+//! The line breaks of group G of the Tamil review: a Latin name with a Tamil case suffix
+//! ("calibre-இலிருந்து") is one word, and a line does not break after its hyphen (U21).
+//! The language of a process is set once, before its first text, so these tests have a
+//! binary of their own. Each test sets Tamil at its start: the call is a no-op after the
+//! first.
 
 use ryn_text::line_break::{break_points, unbreakable_parts};
 use ryn_text::text;

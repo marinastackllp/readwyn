@@ -1,4 +1,4 @@
-//! The checks of this crate (`docs/fuzzing.md`, "Hardening tests"): fuzz regressions, security proofs,
+//! The checks of this crate: fuzz regressions, security proofs,
 //! and mutation gaps. One binary for the crate, so that it links once.
 
 mod client_connect_gives_no_relayable_login;

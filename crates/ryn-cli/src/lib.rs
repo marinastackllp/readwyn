@@ -1,4 +1,4 @@
-//! `readwyn-cli`: the command-line program of the Readwyn app (`docs/engine/cli.md`).
+//! `readwyn-cli`: the command-line program of the Readwyn app.
 //!
 //! A person or an agent that runs commands uses Readwyn with it, without the window: it lists
 //! and finds books, reads their text, edits their details, keeps the reading status, the
@@ -163,8 +163,8 @@ pub(crate) enum Output {
     Bytes(Vec<u8>),
 }
 
-/// True if the program runs as `readwyn-cli`: the name of the program (a link to `readwyn`,
-/// `docs/engine/cli.md`, "The program") or the first argument `--cli` (the launcher of Windows).
+/// True if the program runs as `readwyn-cli`: the name of the program (a link to `readwyn`)
+/// or the first argument `--cli` (the launcher of Windows and Linux).
 pub fn wanted(args: &[String]) -> bool {
     // The last part of the path, after `/` or the `\\` of Windows, without its extension.
     let named = args
@@ -205,8 +205,8 @@ pub fn main(args: Vec<String>, agent: Arc<dyn Agent>) -> i32 {
         return report(&mut stderr, &CliError::usage("no home folder"));
     };
     let paths = ryn_core::config::Paths::for_home(&home);
-    // The language of the messages of Readwyn (`docs/ui/text.md`, "The language of the app").
-    // A terminal draws each script, so each language draws.
+    // The language of the messages of Readwyn. A terminal draws each script, so each
+    // language draws.
     ryn_text::set_language(ryn_core::languages::decide(&paths, |_| true));
     // `host stop` starts no command host to stop it.
     if commands::stops_the_host(&args) {
@@ -377,8 +377,7 @@ fn app_command(program: &Path) -> std::process::Command {
     }
 }
 
-/// Runs one command line on `backend` and returns the exit status (`docs/engine/cli.md`,
-/// "Exit status").
+/// Runs one command line on `backend` and returns the exit status (`status_of`).
 pub fn run(
     backend: &dyn Backend,
     env: &Env,

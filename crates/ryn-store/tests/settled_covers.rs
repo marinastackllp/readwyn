@@ -1,6 +1,5 @@
 //! The record `taller_cover_not_found` in the cache: a search for a taller cover that
-//! found none settles the Small cover finding of that cover (`docs/storage.md`, "Library
-//! health").
+//! found none settles the Small cover finding of that cover.
 
 use std::sync::Arc;
 

@@ -596,8 +596,7 @@ impl TextInput {
     /// Up and Down go to the owner instead of moving the caret: in a field that passes the
     /// arrows, and in a single-line field of a menu, where they move through the items.
     /// Otherwise the field of a new shelf at the end of a menu of shelves keeps Up and
-    /// Down, and the arrow keys cannot go back to the shelves (`docs/ui/accessibility.md`,
-    /// "The robots").
+    /// Down, and the arrow keys cannot go back to the shelves.
     fn passes_arrows_in(&self, window: &Window) -> bool {
         !self.multiline
             && (self.passes_arrows
@@ -1725,9 +1724,9 @@ struct A11yRow<'a> {
 }
 
 /// Gives a screen reader a run of text for each row of the wrapped text `lines` of a
-/// multi-line field, with the caret and the selection `selected` (`docs/ui/accessibility.md`,
-/// "The robots"). Without it, Orca reads only the placeholder of the note field. The run of
-/// the last row of a hard line ends with its line break.
+/// multi-line field, with the caret and the selection `selected`. Without it,
+/// Orca reads only the placeholder of the note field. The run of the last row of a hard line
+/// ends with its line break.
 fn a11y_rows(
     lines: &[LaidLine],
     content: &str,

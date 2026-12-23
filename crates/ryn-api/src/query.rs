@@ -1,5 +1,5 @@
 //! The query of the library view: the sort keys, the filters, the facets, and the marks
-//! of a search (`docs/library/view.md`).
+//! of a search.
 
 use std::ops::Range;
 
@@ -27,7 +27,7 @@ pub enum SortKey {
     ///   comes before them.
     /// - The list has no column of its own for this sort, so no column head has the arrow.
     Recent,
-    /// The last name of the first author (`docs/library/view.md`, "Sort by author").
+    /// The last name of the first author.
     Author,
 }
 
@@ -96,9 +96,8 @@ pub struct Filter {
     /// Only ebooks, or only comics (the "Format" section of the Filter menu).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<BookKind>,
-    /// One primary genre (`docs/library/3d.md`, "Genres"), by its ID (`Genre::id`): the
-    /// Genre section of the Filter menu sets it, and a top genre of the stats opens the
-    /// library with it (`docs/reading/stats.md`).
+    /// One primary genre, by its ID (`Genre::id`): the Genre section of the Filter menu sets
+    /// it, and a top genre of the stats opens the library with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub genre: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -214,8 +213,8 @@ pub enum FacetKind {
     Language,
     /// Ebooks or comics: the value is [`BookKind::value`].
     Format,
-    /// A primary genre, by its ID (`docs/library/3d.md`, "Genres"): the Genre section of
-    /// the Filter panel and a top genre of Stats set the same filter.
+    /// A primary genre, by its ID: the Genre section of the Filter panel and a top genre of
+    /// Stats set the same filter.
     Genre,
     Tag,
 }
@@ -235,8 +234,7 @@ pub struct BookQuery {
     pub filter: Filter,
     pub sort: SortKey,
     pub descending: bool,
-    /// Each series of two or more books that match is one row (`docs/library/view.md`,
-    /// "Group series").
+    /// Each series of two or more books that match is one row.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub group_series: bool,
 }
@@ -278,7 +276,7 @@ pub struct Facets {
     /// the list.
     #[serde(default)]
     pub kinds: Vec<(BookKind, u32)>,
-    /// The primary genres (`docs/library/3d.md`, "Genres"), by their IDs (`Genre::id`).
+    /// The primary genres, by their IDs (`Genre::id`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub genres: Vec<FacetValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

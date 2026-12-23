@@ -1,5 +1,5 @@
-//! The measure of a test with a time budget (`docs/build-and-test.md`, "Tests with a time
-//! budget"): the CPU time of the work, not the time of the clock.
+//! The measure of a test with a time budget: the CPU time of the work, not the time of the
+//! clock.
 //!
 //! The gate runs while the builds and the tests of other sessions use the same server. A
 //! test that compares the time of the clock with a budget measures that load too. Other

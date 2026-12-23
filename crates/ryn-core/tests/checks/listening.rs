@@ -943,8 +943,7 @@ fn a_pack_without_a_folder_of_voices_is_removed_already() {
 }
 
 /// If the app folder is gone (a disk that left), a pack in it went away and is not removed:
-/// the removal gives the message of the fault, and makes no folder
-/// (`docs/storage.md`, "A folder that is gone").
+/// the removal gives the message of the fault, and makes no folder.
 #[test]
 fn a_pack_in_an_app_folder_that_is_gone_gives_the_message_of_the_fault() {
     let env = Env::new();

@@ -1,6 +1,6 @@
-//! The faults of the network of a request to Goodreads (`docs/storage.md`, "Faults of the
-//! network"): each failed request keeps its [`NetFault`], and a web page in place of the
-//! answer is the page of a portal, also before the parse of a token answer or of XML.
+//! The faults of the network of a request to Goodreads: each failed request keeps its
+//! [`NetFault`], and a web page in place of the answer is the page of a portal, also before
+//! the parse of a token answer or of XML.
 
 use super::*;
 use ryn_http::{FakeHttp, HttpError, NetFault};

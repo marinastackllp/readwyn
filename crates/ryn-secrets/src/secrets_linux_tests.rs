@@ -18,8 +18,7 @@ fn an_item_has_the_service_and_the_key_as_its_attributes() {
 }
 
 /// A Secret Service that does not answer (no service, a locked keyring, a dismissed prompt)
-/// gives the message of the UI, never the text of D-Bus or of the library
-/// (`docs/storage.md`, "Faults of the computer").
+/// gives the message of the UI, never the text of D-Bus or of the library.
 #[test]
 fn a_secret_service_that_does_not_answer_gives_the_message_of_the_ui() {
     let raw = std::io::Error::other("org.freedesktop.DBus.Error.ServiceUnknown");

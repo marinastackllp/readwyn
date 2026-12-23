@@ -1,6 +1,5 @@
 //! The Edit menu and a text field: Copy and Select All act on the field that has the
-//! focus, and the field undoes and redoes its edits with the keys and with the menu
-//! (`docs/features.md`, "The menu bar").
+//! focus, and the field undoes and redoes its edits with the keys and with the menu.
 
 use crate::common;
 

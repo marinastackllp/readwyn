@@ -1,9 +1,9 @@
 //! The screens in Tamil, group L of the faults of round 2 of the check of the screens in
-//! each language (`docs/ui/text.md`, "The check of the screens in each language"): the menu
-//! of a book, the device card and the guest card of the sidebar, the menu of the libraries,
-//! the list of the library, and My Words. A translation is often longer than English, and
-//! the screen changes its layout for it. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own (`tests/languages.rs`).
+//! each language: the menu of a book, the device card and the guest card of the sidebar,
+//! the menu of the libraries, the list of the library, and My Words. A translation is
+//! often longer than English, and the screen changes its layout for it. The language of a
+//! process is set once, before its first text, so these tests have a binary of their own
+//! (`tests/languages.rs`).
 //!
 //! `NoopTextSystem` gives each character the same width (0.6 em): a Tamil text is a little
 //! wider here than in Noto Sans Tamil.

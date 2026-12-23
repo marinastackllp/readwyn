@@ -1,7 +1,8 @@
 #!/bin/bash
 # The fuzz targets of the parsers (fuzz/<crate>/): tools/fuzz build|run|run-all|tmin.
-# tools/fuzz --help gives the commands. The program is tools/fuzz-tool; docs/fuzzing.md,
-# "Fuzzing", tells where the targets are and what to do with a crash.
+# tools/fuzz --help gives the commands. The program is tools/fuzz-tool.
+# docs/information/build-and-test.md, "Write a test: its file and its name", gives the test
+# that each kept crash needs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec cargo run -q --release -p ryn-fuzz -- "$@"

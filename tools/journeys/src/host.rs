@@ -29,8 +29,8 @@ use crate::guest::{JOURNEY_LIMIT, Verdict};
 use crate::journey::{Journey, Result};
 use crate::{journey_files, take_option};
 
-/// The pools of the lease tool `dc-lease`. The guide of `dc-lease` is outside this repository
-/// (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases").
+/// The pools of the lease tool `dc-lease`. The guide of `dc-lease` is outside this repository;
+/// the rules of a lease are in `docs/information/vm-rules.md`, "Leases".
 const LINUX_BUILD_POOL: &str = "readwyn-linux";
 const LINUX_DESKTOP_POOL: &str = "readwyn-linux-desktop";
 const MACOS_POOL: &str = ryn_land::lease::MACOS_POOL;
@@ -141,7 +141,7 @@ fn mac_tree_script(tree: &str, checkout: &Path, host: &str) -> String {
 /// The time of a hold of the macOS VM for one run until the guest ends: the start of the VM,
 /// the stamp, the e-reader, the job, and the guest. Each call gets what is left
 /// (`crate::batch::Deadline`). With the four calls of `CLEANUP_LIMIT` after it, one hold
-/// lasts less than 20 minutes (`docs/platforms/vm-macos.md`).
+/// lasts less than 20 minutes (`docs/information/vm-macos.md`, "Time and disk").
 const RUN_WORK_LIMIT: Duration = Duration::from_secs(17 * 60);
 
 /// The deadline of each call after the guest of a run hold: the bootout of the job, the
@@ -603,8 +603,7 @@ const APP_BUILDS: [(&str, &str); 2] = [("ryn-app", "readwyn"), ("ryn-cli-launche
 
 /// The programs that go beside the guest in the VM: the guest, and the programs of the
 /// other computer of a journey (`crate::server`). Each package builds in its own cargo
-/// run, so that no feature of the runner reaches the app (`docs/journeys.md`, "How to
-/// run a journey").
+/// run, so that no feature of the runner reaches the app.
 pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
     ("ryn-journeys", "ryn-journeys"),
     ("ryn-headless", "ryn-server"),
@@ -804,10 +803,10 @@ fn wait_session(incus: &Incus, name: &str, vm: &str, old: Option<&str>) -> Resul
 }
 
 /// Makes sure that the screen of the session in the VM `name` draws something
-/// (`ryn-journeys screen`). After the start of a VM, a session of GNOME can stay black
-/// (`docs/platforms/vm-linux.md`, "Black captures of the desktop VM"), and a new session of
-/// `gdm3` draws. `shell` is the GNOME Shell of the session. A screen that stays black after
-/// [`SESSION_RESTARTS`] new sessions is a wrong machine: the run does not run.
+/// (`ryn-journeys screen`). After the start of a VM, a session of GNOME can stay black, and
+/// a new session of `gdm3` draws. `shell` is the GNOME Shell of the session. A screen that
+/// stays black after [`SESSION_RESTARTS`] new sessions is a wrong machine: the run does not
+/// run.
 fn wake(incus: &Incus, name: &str, vm: &str, mut shell: String) -> Result<()> {
     let mut check: Vec<String> = vec![
         "exec".into(),
@@ -1574,8 +1573,8 @@ fn stale_files(repo: &Path, listed: &[u8], sums: &[(String, String)]) -> Result<
 }
 
 /// The path of `PATH` for a build in the macOS VM: cargo, Homebrew, and the tools of the
-/// first ONNX Runtime build (CMake and a Python of 3.10 or later; `docs/journeys.md`,
-/// "Settled facts").
+/// first ONNX Runtime build (CMake and a Python of 3.10 or later;
+/// `docs/information/vm-macos.md`, "Setup, start, and stop").
 const MAC_PATH: &str =
     "$HOME/journeys-venv/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 

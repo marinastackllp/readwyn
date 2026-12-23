@@ -23,11 +23,10 @@
 //! claims the VM, and the run gives the same finding.
 //!
 //! Between two parts, another session can replace `~/readwyn-check/tree`: each build through
-//! `orchard ssh` replaces the tree (`docs/platforms/vm-macos.md`, "The disk of the VM"). The
-//! clippy part sends the tree of the commit itself (`ryn_land::macos::build_script`), and
-//! each part of the tests reads the marker `.repair-commit` of the tree first, and sends the
-//! tree again if the marker is not the commit of this run. A part never tests the tree of
-//! another session.
+//! `orchard ssh` replaces the tree. The clippy part sends the tree of the commit itself
+//! (`ryn_land::macos::build_script`), and each part of the tests reads the marker
+//! `.repair-commit` of the tree first, and sends the tree again if the marker is not the
+//! commit of this run. A part never tests the tree of another session.
 
 use std::cell::Cell;
 use std::sync::LazyLock;
@@ -125,9 +124,8 @@ pub fn journeys_limit(count: usize, mac_wait: Duration) -> Duration {
 const SHORT_LIMIT: Duration = Duration::from_secs(60);
 
 /// Less free space than this, in GiB, after the build of the tests: the tests do not run.
-/// The upload tests of `ryn-server` and `ryn-client` need 5 % of the volume free
-/// (`docs/build-and-test.md`, "Free space for the upload tests"), 9 GiB of the 181 GiB of
-/// the VM, and the tests write their own files.
+/// The upload tests of `ryn-server` and `ryn-client` need 5 % of the volume free,
+/// 9 GiB of the 181 GiB of the VM, and the tests write their own files.
 const VM_TEST_FREE_GIB: u64 = 15;
 
 /// The finding of a disk that the cleanup cannot free: detector, name, and the command that
@@ -153,8 +151,8 @@ pub static CLIPPY: LazyLock<String> =
 /// reads the dependencies of the Linux targets with `cargo metadata --offline`: its module
 /// comment says that it runs where cargo runs. The conversion tests need the tools. The
 /// tests of `ryn-scene3d` need the models of the assets: without them the scene draws
-/// simple shapes, and `the_floor_is_darker_at_the_foot_of_each_thing` fails
-/// (`docs/build-and-test.md`, "Git worktrees"). A failed fetch is no tree of this run.
+/// simple shapes, and `the_floor_is_darker_at_the_foot_of_each_thing` fails.
+/// A failed fetch is no tree of this run.
 fn finish_tree(commit: &str) -> String {
     format!(
         "mkdir -p ~/readwyn-check/dot-tools \
@@ -166,7 +164,7 @@ fn finish_tree(commit: &str) -> String {
 
 /// The folder of the private files of the commit `commit` of the private repository in the
 /// VM: the folder of that commit in the store of `ryn_test_rules::private`, where the tests
-/// find it without a variable (`docs/build-and-test.md`, "The private files").
+/// find it without a variable.
 fn private_folder(commit: &str) -> String {
     format!("~/.local/share/readwyn-private/{commit}")
 }
@@ -529,8 +527,7 @@ fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome 
             let why = Why::machine(format!(
                 "after the build of the tests, the disk of the macOS VM has {free} GiB free, \
                  less than the {VM_TEST_FREE_GIB} GiB that the run of the tests needs: the \
-                 upload tests need 5 % of the volume (docs/build-and-test.md, \"Free space \
-                 for the upload tests\")"
+                 upload tests need 5 % of the volume"
             ));
             not_run(&mut outcome, &why);
             return outcome;

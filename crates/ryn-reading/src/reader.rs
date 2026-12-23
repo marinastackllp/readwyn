@@ -30,8 +30,7 @@ pub(crate) struct OpenBook {
 pub(crate) type OpenBookSlot = Mutex<Option<OpenBook>>;
 
 /// The fault of the computer that stopped the read or the write of a book file at `path`,
-/// if an error of the system stopped it (`docs/storage.md`, "Faults of the computer"). A
-/// fault of the disk is not a damaged book.
+/// if an error of the system stopped it. A fault of the disk is not a damaged book.
 pub(crate) fn format_fault(path: &Path, error: &ryn_formats::FormatError) -> Option<Fault> {
     match error {
         ryn_formats::FormatError::Io(e) => Fault::of_io(path, e),
@@ -73,9 +72,8 @@ fn open_in(
 }
 
 /// Runs a step of the reader on a book file: the open of the book, or the build of a
-/// chapter. A panic of the reader fails this step only, with an error
-/// (`docs/security.md`): a call of the server or of the app on its main thread does not
-/// end the process.
+/// chapter. A panic of the reader fails this step only, with an error: a call of the
+/// server or of the app on its main thread does not end the process.
 fn reader_step<T>(step: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
     ryn_host::contained(|| {
         #[cfg(any(test, feature = "test-support"))]
@@ -98,7 +96,6 @@ thread_local! {
 /// inside the EPUB or the name of a page inside a comic archive, and a name in a ZIP
 /// archive (and a path name of the EPUB container) has at most 65,535 bytes. A position
 /// comes from a client and goes into the append-only log, so a longer chapter is refused.
-/// `docs/security.md` gives the rule.
 pub(crate) const MAX_POSITION_CHAPTER: usize = 65_535;
 
 /// Refuses a reading position that no book can have: a chapter longer than
@@ -139,7 +136,7 @@ impl dyn ReadingHost + '_ {
         remember: bool,
     ) -> ApiResult<(Arc<Mutex<ReaderDoc>>, String)> {
         // Only the files and the title: the highlights of the book are not read here, so
-        // the cost of a call does not grow with them (`docs/security.md`).
+        // the cost of a call does not grow with them.
         let detail = self.with_store(library, |store| detail_without_notes(store, book))?;
         // The converted EPUB 3 of the file group, else the EPUB original.
         let epub = detail.reading_epub().ok_or_else(|| {
@@ -228,8 +225,7 @@ impl dyn ReadingHost + '_ {
 
     /// The open book, or the book of the last call that remembered one, or the book
     /// opened now and remembered (`ReadingFields::recent`). For the calls that make highlights: a
-    /// peer that makes thousands of highlights opens the file once
-    /// (`docs/security.md`).
+    /// peer that makes thousands of highlights opens the file once.
     pub(crate) fn open_doc_recent(
         &self,
         library: &LibraryId,
@@ -334,7 +330,7 @@ impl dyn ReadingHost + '_ {
         let doc = doc.lock();
         // A progress that came later than the stored place (a device sync, or "Set" in the
         // Details tab) moves the place to the progress. A book that only a device read has
-        // a percent and no place (a Kobo gives `___PercentRead`, `docs/devices/kobo.md`): it opens
+        // a percent and no place (a Kobo gives `___PercentRead`): it opens
         // at that share of its text, so that "Continue reading" continues. A progress of
         // the reader has the time of its own place, so a place without progress (the start
         // of the book) stays where the user left it.
@@ -439,9 +435,9 @@ impl dyn ReadingHost + '_ {
             Ok((chapter, placed.moved))
         })?;
         drop(doc);
-        // A highlight that the reader found at a new place is stored there
-        // (`docs/storage.md`, "Highlight anchors"). A failed write keeps the old anchor:
-        // the chapter shows all the same, and the next build finds the highlight again.
+        // A highlight that the reader found at a new place is stored there. A failed write
+        // keeps the old anchor: the chapter shows all the same, and the next build finds the
+        // highlight again.
         if !moved.is_empty() {
             let _ = self.store_moved_highlights(library, book, &moved);
         }

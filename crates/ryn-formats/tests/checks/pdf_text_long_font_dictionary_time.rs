@@ -1,8 +1,7 @@
 //! Each `Tf` (and `Do`) operator of a PDF content stream looks its name up in a resource
 //! dictionary of the page. A large dictionary has a map of its keys, made once in the
 //! document, and a name that the page does not have shares one default font, so a page
-//! with a long `Font` dictionary and many `Tf` operators reads in linear time
-//! (`docs/security.md`).
+//! with a long `Font` dictionary and many `Tf` operators reads in linear time.
 
 use std::fmt::Write as _;
 use std::sync::mpsc::{self, RecvTimeoutError};

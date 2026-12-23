@@ -1156,8 +1156,7 @@ fn a_line_of_the_review_says_its_values_in_words() {
 }
 
 /// An Android Tolino shows as `SyncAndroidTolino.dc.html` shows it: its maker, the facts of
-/// its storage, and the card Readwyn → Device that tells that a send puts the books on it
-/// (`docs/devices/kobo.md`, "The Android Tolinos").
+/// its storage, and the card Readwyn → Device that tells that a send puts the books on it.
 #[test]
 fn an_android_tolino_shows_its_storage_and_sends_books_only() {
     let tolino = DeviceInfo {
@@ -1210,7 +1209,7 @@ fn an_android_tolino_shows_its_storage_and_sends_books_only() {
 
 /// An MTP Kindle that Readwyn cannot read now gets the panel of `SyncMtpBusy.dc.html` and
 /// `SyncMtpHeld.dc.html`: a title for each reason, the message of the backend with the steps,
-/// and its own line in the sidebar (`docs/devices/kindle.md`, "Kindles that connect over MTP").
+/// and its own line in the sidebar.
 #[test]
 fn a_blocked_mtp_kindle_names_its_reason_in_the_panel_and_the_sidebar() {
     use ryn_api::{DeviceBlockReason, DeviceBlocked, DeviceConnection};

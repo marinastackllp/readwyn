@@ -1,9 +1,6 @@
 //! "Show in book" of a highlight in the Notebook opens the reader at the highlight. In the
 //! view Pages, the page of the highlight is not stored as the reading position before the
 //! user turns a page.
-//!
-//! `docs/features.md` row 10: "Show in book" opens "the reader at the highlight; the saved
-//! place does not change until the user turns a page".
 
 use std::sync::Arc;
 

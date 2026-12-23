@@ -1,4 +1,4 @@
-//! The pronunciation data that a download of voices takes (`docs/reading/listening.md`, "Downloads").
+//! The pronunciation data that a download of voices takes.
 //! `cargo run -p espeak-build -- site` writes this file: do not edit it.
 
 use crate::catalog::PackFile;

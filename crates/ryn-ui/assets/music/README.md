@@ -1,6 +1,6 @@
 # The music of year in review
 
-`year-in-review.mp3` is the music that plays under the story of year in review (`docs/reading/stats.md`, "The story plays").
+`year-in-review.mp3` is the music that plays under the story of year in review.
 
 | Field | Value |
 |---|---|
@@ -15,4 +15,4 @@ CC0 asks for no credit. Readwyn gives it here: "Bluebonnet by Kistol".
 
 The owner chose this track on 2026-12-06 from five CC0 candidates. Before, the track was "Chill lofi inspired [loop edit]" by omfgdude and qubodup (https://opengameart.org/content/chill-lofi-inspired-loop-edit, CC0).
 
-The file of the app is the downloaded file in MP3 at 64 kbit/s (MPEG-2 Layer III, 24 kHz, joint stereo, 869,184 bytes). `docs/ui/design-assets.md`, "The music of year in review", gives the commands.
+The file of the app is the downloaded file in MP3 at 64 kbit/s (MPEG-2 Layer III, 24 kHz, joint stereo, 869,184 bytes). `docs/information/interface.md`, "Make and publish the design assets", gives the commands.

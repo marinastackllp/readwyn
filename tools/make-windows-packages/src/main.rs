@@ -1,6 +1,6 @@
-//! Makes the MSIX package of Readwyn for Windows (docs/platforms/windows.md, "The package"). It runs
+//! Makes the MSIX package of Readwyn for Windows. It runs
 //! in the Windows VM, from the root of the tree, after the build container built the release
-//! program (`tools/readwyn-windows package`, docs/platforms/vm-windows.md):
+//! program (`tools/readwyn-windows package`):
 //!
 //! `ryn-make-windows-packages [--test] [--without-listening] [--name NAME] [--publisher CN] [--revision N]`
 //!
@@ -12,8 +12,8 @@
 //!   `CN=Readwyn Test` in the store of the user once, and exports its public part to
 //!   `target\windows-package\readwyn-test.cer` for `package-test`. The private key stays
 //!   in the store of the VM, and a VM after `fresh` makes a new one.
-//! - `--without-listening` leaves out ONNX Runtime and espeak-ng when they are not built
-//!   (`docs/platforms/windows.md`, "The package"). The Store package never uses it.
+//! - `--without-listening` leaves out ONNX Runtime and espeak-ng when they are not built.
+//!   The Store package never uses it.
 //! - `--name` and `--publisher` give the identity that Partner Center reserved for the app.
 //! - `--revision N` gives the fourth part of the version (default 0): a second build of one
 //!   release, for a check that a newer package installs over the old one.

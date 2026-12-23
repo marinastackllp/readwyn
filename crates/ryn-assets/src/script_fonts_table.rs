@@ -1,6 +1,5 @@
-//! The pinned files of the Readwyn font of each script (`docs/ui/design-assets.md`, "The fonts
-//! of the scripts"). `ryn-make-fonts scripts publish` writes this file: do not edit it by
-//! hand.
+//! The pinned files of the Readwyn font of each script. `ryn-make-fonts scripts publish`
+//! writes this file: do not edit it by hand.
 
 use ryn_api::Script;
 

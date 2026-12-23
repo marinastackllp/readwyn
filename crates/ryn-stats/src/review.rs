@@ -208,7 +208,7 @@ pub(crate) fn review(
             rating,
             others: other_books.len() as u32,
             // The other books with the rating, after `book`: the grid of the card shows
-            // them all, up to its size (`docs/reading/stats.md`, "The grid of a card").
+            // them all, up to its size.
             covers: covers(&mut rest, ryn_api::stats::CARD_GRID_COVERS - 1),
         });
     }

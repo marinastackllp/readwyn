@@ -2,13 +2,11 @@
 //!
 //! [`Client`] is the backend of the UI: the libraries of the server that the app shows
 //! (the server of this Mac, or of another Mac that this Mac paired with), and the
-//! settings, the dictionaries, the voices, and the devices of this Mac. `docs/engine/server.md`
-//! gives the rules.
+//! settings, the dictionaries, the voices, and the devices of this Mac.
 //!
 //! # Faults of the computer
 //!
-//! These rules of the client keep the promises of `docs/storage.md`, "Faults of the
-//! computer".
+//! These rules of the client apply `docs/information/storage.md`, "Handle a fault".
 //!
 //! - An offline file of the client goes through `Offline::write_json`.
 //! - `Backend::pending_changes` reads the queue file (`Offline::read_pending`). No queue file

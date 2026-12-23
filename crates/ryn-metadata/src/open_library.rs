@@ -51,7 +51,7 @@ impl OpenLibrarySource {
     }
 
     /// The JSON at `url`, or `None` for status 404. A redirect stays on openlibrary.org: an
-    /// answer of the API comes from Open Library (`docs/security.md`).
+    /// answer of the API comes from Open Library.
     fn get(&self, url: &str) -> Result<Option<Value>, MetadataError> {
         let request = Request::get(url)
             .header("User-Agent", &self.user_agent)
@@ -162,7 +162,7 @@ impl MetadataSource for OpenLibrarySource {
         // The work only adds the description and the genres: an answer that fails, or a
         // record of another type, leaves them out, and the values of the edition stay. A
         // fault of the network fails the source, so that the book never takes the values of
-        // only one source (docs/storage.md, "Faults of the computer").
+        // only one source.
         let work = match work_key.as_deref() {
             Some(key) => match self.get(&format!("{BASE}{key}.json")) {
                 Ok(work) => work.filter(is_work),
@@ -231,7 +231,7 @@ impl MetadataSource for OpenLibrarySource {
 
 /// Whether `id` is an Open Library ID of the kind `kind`: "OL", digits, and `kind` (`M` for
 /// an edition, `W` for a work). A key of an answer goes into the path of the next request,
-/// so another form, for example one with `..` or `/`, is left out (`docs/security.md`).
+/// so another form, for example one with `..` or `/`, is left out.
 fn is_key(id: &str, kind: char) -> bool {
     id.strip_prefix("OL")
         .and_then(|rest| rest.strip_suffix(kind))

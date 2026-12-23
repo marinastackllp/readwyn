@@ -1,8 +1,7 @@
 //! A device database that another party prepared: tables that compute their values,
 //! lack columns, or carry triggers, values of another type or with bytes that are not
 //! UTF-8, values past the limits, twin paths, linked files, and damaged pages. One bad
-//! table, row, or value never fails the whole read (`docs/security.md`, "A connected Kobo
-//! or Kindle").
+//! table, row, or value never fails the whole read.
 
 use super::*;
 use crate::write::{BookChange, DeviceWrite, NewWord};

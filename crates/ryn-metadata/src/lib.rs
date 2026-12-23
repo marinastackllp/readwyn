@@ -71,9 +71,9 @@ pub struct FetchedMetadata {
 }
 
 impl FetchedMetadata {
-    /// The answer under the clean text rule (`ryn_parse::clean`, `docs/security.md`,
-    /// "Clean text"): the genres and the values of the identifiers. A value of only such
-    /// characters goes. The description is text of the book, and keeps its lines.
+    /// The answer under the clean text rule (`ryn_parse::clean`): the genres and the values
+    /// of the identifiers. A value of only such characters goes. The description is text of
+    /// the book, and keeps its lines.
     ///
     /// A genre also goes if it has no letter and no digit (for example a lone combining
     /// mark, which looks empty), or if it is longer than [`MAX_GENRE_CHARS`]. Of two genres
@@ -109,7 +109,7 @@ impl FetchedMetadata {
 ///
 /// The HTML has at most `ryn_parse::markup::MAX_DESCRIPTION_BYTES` (1 MiB): a longer text
 /// is cut first (`ryn_parse::cut::cut_text`), and HTML that its escapes make longer is cut
-/// too (`ryn_parse::markup::cut_markup`). Each cut ends in "…" (`docs/security.md`).
+/// too (`ryn_parse::markup::cut_markup`). Each cut ends in "…".
 pub fn text_html(text: &str) -> Option<String> {
     use ryn_parse::markup::{MAX_DESCRIPTION_BYTES, cut_markup};
     let text = ryn_parse::cut::cut_text(text, MAX_DESCRIPTION_BYTES);
@@ -134,7 +134,7 @@ pub fn text_html(text: &str) -> Option<String> {
 }
 
 /// The longest genre of an answer that a source keeps, in characters. A longer one is left
-/// out: a genre is a short label (`docs/security.md`). The longest category of Google Books
+/// out: a genre is a short label. The longest category of Google Books
 /// that the code records, "Juvenile Fiction / Science & Technology", has 38 characters.
 pub const MAX_GENRE_CHARS: usize = 100;
 
@@ -423,7 +423,7 @@ pub fn fetch_all(
 pub const MAX_COVER_SIDE: u32 = 1200;
 
 /// The longest side of a fetched cover that [`cap_cover`] decodes, in pixels. A longer side
-/// is refused before the decode (`docs/security.md`). The largest cover image of the corpus
+/// is refused before the decode. The largest cover image of the corpus
 /// is 2560 × 4093, and its largest image of any kind is 5000 × 1826.
 pub const MAX_SOURCE_SIDE: u32 = 10_000;
 
@@ -431,7 +431,7 @@ pub const MAX_SOURCE_SIDE: u32 = 10_000;
 /// (`ryn_formats::raster::decoded_bytes`): 64 MiB, for example 4096 × 4096 pixels in RGBA.
 /// A cover over the cap that takes more decodes at a reduced size if its format allows it
 /// (a JPEG at 1/2, 1/4, or 1/8 of its size, a PNG row by row), and is refused otherwise
-/// ([`cap_cover`]). The largest cover of the corpus takes 42 MB (`docs/security.md`).
+/// ([`cap_cover`]). The largest cover of the corpus takes 42 MB.
 pub const MAX_DECODE_BYTES: u64 = 64 << 20;
 
 const CAP_QUALITY: u8 = 88;

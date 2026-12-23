@@ -2,7 +2,7 @@
 //! an author only in the sort form, "Last, First" ("Twain, Mark"). The app shows and says
 //! that name as "First Last" ("Mark Twain"). The sort by author still sorts by the last
 //! name (`ryn_store::author_sort_key` gives one key to both forms). The owner decided this
-//! on 2026-12-02 (`docs/library/view.md`, "The name of an author").
+//! on 2026-12-02.
 //!
 //! [`shown_authors`] turns such a name into "First Last" when the app reads the metadata
 //! of a file or of an answer of a metadata source (`ryn_formats::EmbeddedMetadata::cleaned`).

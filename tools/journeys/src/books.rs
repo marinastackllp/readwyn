@@ -1,5 +1,5 @@
 //! The books of a journey: synthetic files of `crates/ryn-fixtures`, written into the
-//! Downloads folder of the guest before the first step (`docs/journeys.md`, "Books").
+//! Downloads folder of the guest before the first step.
 
 use std::path::Path;
 

@@ -1,5 +1,5 @@
 //! The grand hall (5,001 books and more): a wide, tall hall with book rooms of 7 × 6 m on
-//! both sides, and more floors for a large library (`docs/library/3d.md`, "Grand hall").
+//! both sides, and more floors for a large library.
 //!
 //! The entrance is at z = 0; the hall runs along +z. Seen from the entrance, the left
 //! side is x > 0 (`side` +1). Each floor has the same plan, 4.8 m above the floor below.

@@ -1,6 +1,6 @@
-//! The dressing of the rooms (`docs/library/3d.md`, "Materials and models"): one view never
-//! shows the same thing twice with the same turn and size; the chairs, the lamps, and the
-//! things on the tables vary; everything on a floor touches it with a contact shadow.
+//! The dressing of the rooms: one view never shows the same thing twice with the same turn
+//! and size; the chairs, the lamps, and the things on the tables vary; everything on a
+//! floor touches it with a contact shadow.
 
 #[path = "support/dressing.rs"]
 mod support;

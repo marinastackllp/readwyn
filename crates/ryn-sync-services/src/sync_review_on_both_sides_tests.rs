@@ -1,6 +1,5 @@
 //! A long review that is the same in the library and on the service, which gives only its
-//! start: a sync does not cut the review of the library, and the base keeps the whole review
-//! (`docs/library/sync-services.md`, "The base").
+//! start: a sync does not cut the review of the library, and the base keeps the whole review.
 
 use super::sync_exchange_and_pull_tests::{FakeService, credentials, rated_on_both_sides};
 use super::*;

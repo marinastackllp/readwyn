@@ -1,8 +1,7 @@
 //! The rules for the book files that the app writes from a book: a KEPUB, a converted
-//! EPUB, a MOBI, and the books of a split or a merge (`docs/security.md`, "Files that the
-//! app writes from a book", names where each file takes them). A reading system that
-//! opens such a file runs no script, sends no form, loads no frame or plug-in, follows no
-//! refresh, and loads no resource from outside the book.
+//! EPUB, a MOBI, and the books of a split or a merge. A reading system that opens such
+//! a file runs no script, sends no form, loads no frame or plug-in, follows no refresh,
+//! and loads no resource from outside the book.
 //!
 //! The rules have one home each: [`element_action`] (the elements, by their local name in
 //! any case), [`clean_attribute`] (the attributes), [`safe_url`] (a link and a resource,

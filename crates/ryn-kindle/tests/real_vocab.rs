@@ -1,7 +1,6 @@
-//! The Vocabulary Builder reader on a real `vocab.db` of a Kindle of firmware 5 or later
-//! (`docs/devices/kindle.md`, "My Words"). The database is a private file
-//! (`ryn_test_rules::private`), `crates/ryn-kindle/tests/real/vocab.db`: it holds the data of
-//! a real person.
+//! The Vocabulary Builder reader on a real `vocab.db` of a Kindle of firmware 5 or later.
+//! The database is a private file (`ryn_test_rules::private`),
+//! `crates/ryn-kindle/tests/real/vocab.db`: it holds the data of a real person.
 
 use std::path::PathBuf;
 

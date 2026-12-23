@@ -3,8 +3,8 @@ title = "Features · Readwyn: library, reader, and e-reader sync"
 description = "Everything Readwyn does: the calibre import, EPUB, MOBI, AZW3, PDF, and comics, highlights, Listen, reading stats, and sync with your e-reader and Goodreads."
 template = "features.html"
 [extra]
-# The posts that each feature links to after its text (docs/website/site.md, "Links"), by the id of
-# the feature. Each is a file of content/blog/ without ".md".
+# The posts that each feature links to after its text, by the id of the feature. Each is a file
+# of content/blog/ without ".md".
 [extra.posts]
 library = ["filter-library-by-language-series-author-format", "reading-status-and-shelves", "large-ebook-library-on-mac"]
 calibre = ["import-calibre-library", "what-the-calibre-import-keeps", "how-long-calibre-import-takes"]

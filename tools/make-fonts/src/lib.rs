@@ -1,7 +1,6 @@
 //! Makes the static fonts of the UI (`crates/ryn-ui/assets/fonts/`) from the variable
 //! fonts of Google Fonts, and the fonts of the scripts (`scripts`). `src/main.rs` lists the
-//! faces; `docs/ui/design-assets.md`, "The fonts" and "The fonts of the scripts", tells how to
-//! run this tool.
+//! faces and tells how to run this tool.
 
 pub mod be;
 pub mod compact;

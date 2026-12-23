@@ -1,9 +1,9 @@
 //! The reading stats and the year in review: the figures of a range and the cards of a year,
 //! counted from the sessions that `ryn-reading` records and `ryn-store` keeps.
 //!
-//! Reading stats and year in review (`docs/reading/stats.md`): the core gathers the
-//! reading data of each library ([`figures::Facts`]), keeps it while the library does not
-//! change, and counts the figures of a range or the cards of a year.
+//! Reading stats and year in review: the core gathers the reading data of each library
+//! ([`figures::Facts`]), keeps it while the library does not change, and counts the figures
+//! of a range or the cards of a year.
 //!
 //! `ryn-core` keeps the state of this crate in one field of `Core` ([`StatsFields`]), and gives it
 //! to this crate through [`StatsHost`] (`crates/ryn-core/src/hosts/stats.rs`). No other
@@ -323,8 +323,7 @@ impl dyn StatsHost + '_ {
             .collect();
         let rows = self.fact_rows(&facts, &shown)?;
         let mut stats = stats_of(f, &facts, &rows);
-        // All libraries list the years of one library: the story is of one library
-        // (`docs/reading/stats.md`, "The years").
+        // All libraries list the years of one library: the story is of one library.
         if let (StatsScope::All, Some(library)) = (&query.scope, &query.years_of) {
             let theirs = self.library_facts(library)?;
             let days = figures::daily(zone.as_ref(), &theirs);
@@ -638,7 +637,7 @@ fn genre_counts(
 }
 
 impl dyn StatsHost + '_ {
-    /// The primary genre of each book of `library` (`docs/library/3d.md`, "Genres").
+    /// The primary genre of each book of `library`.
     pub fn book_genres(&self, library: &LibraryId) -> ApiResult<Arc<HashMap<BookId, Genre>>> {
         self.with_store(library, |store| {
             let version = store.labels_version();

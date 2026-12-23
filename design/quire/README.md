@@ -1,12 +1,12 @@
 # Quire
 
-This folder holds the design system "Quire" of Readwyn: every board (`*.dc.html`), the shared CSS `quire.css`, the tokens `tokens.json`, and the index `canvas.json`. The boards came from the claude.ai Design canvas https://claude.ai/artifact/G1VgnXReU8G6AnfkwMR7vF. This folder is the copy that the work reads and changes (`docs/process.md`, "Design system").
+This folder holds the design system "Quire" of Readwyn: every board (`*.dc.html`), the shared CSS `quire.css`, the tokens `tokens.json`, and the index `canvas.json`. The boards came from the claude.ai Design canvas https://claude.ai/artifact/G1VgnXReU8G6AnfkwMR7vF. This folder is the copy that the work reads and changes (`docs/information/interface.md`, "The boards decide").
 
 ## Files
 
 - `<Name>.dc.html`: one board, a whole HTML page of one screen or state.
 - `canvas.json`: the index of the canvas: the page, the title, and the place and size of each board. The width and height of a board are the size to render it at.
-- `covers/<id>.jpg`: the covers of the sample books. A board names a cover as `/_blob/<id>`. `ryn-make-brand covers` draws each cover (`docs/ui/design-assets.md`, "The covers of the sample books"). No cover is a picture of the cover of a publisher. Do not put another picture into this folder.
+- `covers/<id>.jpg`: the covers of the sample books. A board names a cover as `/_blob/<id>`. `ryn-make-brand covers` draws each cover. No cover is a picture of the cover of a publisher. Do not put another picture into this folder.
 
 ## What is not here
 

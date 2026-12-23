@@ -131,8 +131,7 @@ fn the_genre_bars_count_time_and_else_books() {
     );
 }
 
-/// A genre under an hour shows its minutes, not "0 h" (`docs/reading/stats.md`, "The time
-/// of the story").
+/// A genre under an hour shows its minutes, not "0 h".
 #[test]
 fn a_genre_under_an_hour_shows_its_minutes() {
     let card = ReviewCard::TopGenre {

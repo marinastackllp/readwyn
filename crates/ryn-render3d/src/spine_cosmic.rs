@@ -1,7 +1,7 @@
 //! Draws the spine titles, the plain covers, the title pages, and the engraved text on the
-//! systems other than macOS (docs/engine/render3d.md, "The spine-title atlas"). cosmic-text shapes
-//! the text and gives the outlines of the glyphs, and tiny-skia fills the outlines and the
-//! rules and marks, as `crates/ryn-ui/src/reader/snapshot/linux.rs` paints the pages.
+//! systems other than macOS. cosmic-text shapes the text and gives the outlines of the
+//! glyphs, and tiny-skia fills the outlines and the rules and marks, as
+//! `crates/ryn-ui/src/reader/snapshot/linux.rs` paints the pages.
 //!
 //! The module gives the same items as `src/spine.rs`, which draws with Core Text on macOS,
 //! with the same output. `src/spine_layout.rs` gives the sizes, the layout rules, and the

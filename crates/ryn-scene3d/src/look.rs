@@ -235,12 +235,11 @@ fn roughness(material: CoverMaterial, jacket: bool) -> f32 {
     }
 }
 
-/// True if the book gets a spine image (`docs/library/3d.md`, "Real covers and spines"): a
-/// spine made from its cover, or a printed spine. Such a book is a paperback, or a
-/// hardcover with a jacket, of paper, without bands and foil. The title takes the ink of
-/// the image (`Ink::Band`: the renderer writes the ink into `band_color` when the image
-/// comes); until then, `band_color` is off-white or near black, whichever has more
-/// contrast to the cover colour.
+/// True if the book gets a spine image: a spine made from its cover, or a printed spine.
+/// Such a book is a paperback, or a hardcover with a jacket, of paper, without bands and
+/// foil. The title takes the ink of the image (`Ink::Band`: the renderer writes the ink
+/// into `band_color` when the image comes); until then, `band_color` is off-white or near
+/// black, whichever has more contrast to the cover colour.
 pub fn has_spine_image(book: &Library3dBook) -> bool {
     book.has_cover || book.spine_ratio.is_some()
 }

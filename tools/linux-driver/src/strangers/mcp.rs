@@ -1,8 +1,8 @@
-//! The MCP server of a stranger (docs/platforms/vm-linux.md, "The strangers"): JSON-RPC 2.0 over
-//! standard input and output, one message on each line. Its tools are the only tools of
-//! the agent type `stranger` (`tools/linux-driver/strangers/stranger.md`): the screen, the mouse, the
-//! keyboard, and the writing of the chapter and the log of confusion. The texts of the
-//! tools name nothing of the app.
+//! The MCP server of a stranger: JSON-RPC 2.0 over standard input and output, one message on
+//! each line. Its tools are the only tools of the agent type `stranger`
+//! (`tools/linux-driver/strangers/stranger.md`): the screen, the mouse, the keyboard, and the
+//! writing of the chapter and the log of confusion. The texts of the tools name nothing of
+//! the app.
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ pub trait Screen {
 }
 
 /// The screen of a seat by the kind of its seat file: the X11 session of a Linux VM, or the
-/// desktop session of a Windows VM (docs/platforms/vm-linux.md, "A Windows seat").
+/// desktop session of a Windows VM.
 pub struct ByKind<L, W> {
     pub linux: L,
     pub windows: W,

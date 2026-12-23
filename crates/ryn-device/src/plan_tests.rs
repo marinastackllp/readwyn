@@ -117,8 +117,8 @@ fn a_highlight_only_on_the_target_is_kept_when_merging_and_deleted_when_replacin
 }
 
 /// A source whose highlights did not read (a Kobo whose `Bookmark` table does not read)
-/// deletes no highlight of the target when replacing (`docs/process.md`, "The data of the
-/// user"). What it read still goes to the target.
+/// deletes no highlight of the target when replacing (`docs/information/storage.md`,
+/// "Never lose data of the user"). What it read still goes to the target.
 #[test]
 fn a_source_whose_highlights_did_not_read_deletes_none_on_the_target() {
     let mut source = side(Vec::new());

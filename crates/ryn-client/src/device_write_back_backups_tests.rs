@@ -1,6 +1,6 @@
 //! The backups of a write-back through another Mac have the names of the backups of a
 //! sync on this Mac (`<time>/`, `<time>-kindle/`), so the prune keeps only the newest
-//! `KEEP_BACKUPS` of each kind (`docs/storage.md`, "kobo-backups/").
+//! `KEEP_BACKUPS` of each kind.
 
 use super::*;
 

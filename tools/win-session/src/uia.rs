@@ -1,5 +1,5 @@
 //! The words of `ryn-win-session uia [TITLE]`: the dump of the UI Automation tree of a
-//! window, as a screen reader sees it (docs/ui/accessibility.md). It takes the place of
+//! window, as a screen reader sees it. It takes the place of
 //! `tools/ax-probe tree` on Windows.
 //!
 //! Each element of the control view is one line: two spaces of indent for each level, the

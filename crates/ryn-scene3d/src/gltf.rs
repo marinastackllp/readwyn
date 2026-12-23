@@ -1,7 +1,7 @@
 //! A small reader of glTF 2.0 models (the `.gltf` JSON file with its `.bin` buffer and image
 //! files), as the Khronos specification describes them: the meshes of the default scene with
 //! their node transforms, and their metallic-roughness materials. It reads what the photo
-//! models of the 3D library use (`docs/library/3d.md`, "Assets"): triangles with positions,
+//! models of the 3D library use: triangles with positions,
 //! normals, and one set of texture coordinates, and materials with a base colour, normal,
 //! metallic-roughness, and occlusion texture, an alpha mask, and two sides.
 

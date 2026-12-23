@@ -1,5 +1,5 @@
 //! Reading time through the Backend API: the time read in the reader, the idle limit,
-//! private reading, the reading speed, and the time left (`docs/reading/time.md`).
+//! private reading, the reading speed, and the time left.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -67,8 +67,7 @@ struct AccessFile {
     #[serde(default)]
     folders: Vec<Entry>,
     /// The folders that the user allowed for the command-line program, in Settings ›
-    /// Libraries › Command line, in the order of the user (`docs/engine/cli.md`, "In the App
-    /// Sandbox").
+    /// Libraries › Command line, in the order of the user.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     command_line: Vec<Entry>,
 }
@@ -218,7 +217,7 @@ impl FolderAccess {
             .map_err(|e| ApiError::other(e.to_string()))?;
         // A temporary file and a rename, as for every other app file: a crash or a full
         // disk during the write leaves the old file, never an empty one that would drop
-        // every bookmark (`docs/security.md`).
+        // every bookmark.
         ryn_host::config::replace_file(&self.file, &json)
     }
 
@@ -388,8 +387,8 @@ mod mac {
         // A read-write bookmark only for a place that the app writes: with the entitlement
         // `com.apple.security.files.user-selected.executable`, the app can make a file
         // without `com.apple.quarantine` in each place with read-write access
-        // (`docs/security.md`, "Secrets and the sandbox"). If the system refuses a read-write
-        // bookmark, a read-only one keeps the reads of the feature.
+        // (`docs/information/security.md`, "Decisions and trust boundaries"). If the system
+        // refuses a read-write bookmark, a read-only one keeps the reads of the feature.
         let data = match with {
             FolderUse::Read => bookmark(read_only),
             FolderUse::ReadWrite => bookmark(NSURLBookmarkCreationOptions::WithSecurityScope)

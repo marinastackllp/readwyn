@@ -1,6 +1,5 @@
-//! The place where the voice starts to read (`docs/reading/listening.md`, "Listening in the
-//! reader"): the reading position of a book that opens to listen, and the top of the pages
-//! of an open book.
+//! The place where the voice starts to read: the reading position of a book that opens to
+//! listen, and the top of the pages of an open book.
 
 use crate::common;
 

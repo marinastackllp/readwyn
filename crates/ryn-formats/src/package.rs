@@ -1,6 +1,5 @@
 //! Writes the details of a book into the package document (OPF) of an EPUB: the copy of
-//! the book that "Send to device" gives a Kobo carries the details of the library
-//! (`docs/devices/kobo.md`, "The details of a sent book").
+//! the book that "Send to device" gives a Kobo carries the details of the library.
 //!
 //! The rewrite changes only the `metadata` element. It replaces the titles, the creators,
 //! the publishers, the descriptions, the series (calibre's `meta` elements and the EPUB 3

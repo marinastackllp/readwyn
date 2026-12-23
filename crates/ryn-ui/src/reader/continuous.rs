@@ -1,12 +1,12 @@
-//! Continuous reading with a screen reader (`docs/ui/accessibility.md`, "Continuous
-//! reading"): the canvas of the first page that shows gives the document of the whole
-//! chapter (`super::canvas_a11y`), and the reader shows the page of a line that the
-//! screen reader reaches (`ryn_view::reader::continuous`).
+//! Continuous reading with a screen reader: the canvas of the first page that shows gives
+//! the document of the whole chapter (`super::canvas_a11y`), and the reader shows the
+//! page of a line that the screen reader reaches (`ryn_view::reader::continuous`).
 //!
 //! While a screen reader reads the window, the document "Page" holds the text of the
 //! whole chapter, not only of the spread (`ReaderView::page_a11y`). Without a screen
 //! reader, the reader makes no document of the chapter and the canvas gives nothing
-//! (`Window::a11y_collecting`).
+//! (`Window::a11y_collecting`). `docs/information/reader.md`, "The page for a screen reader",
+//! says why the document is not split.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -113,7 +113,7 @@ impl ReaderView {
     /// search by the top of the text: if all spreads stood side by side at the top of the
     /// window, it would take every line of the chapter as a line in the window, and ask the
     /// app for each line and each word of the whole chapter. Orca then says nothing for
-    /// minutes (`docs/ui/accessibility.md`, "Continuous reading").
+    /// minutes.
     fn spread_places(&self, geometry: Geometry, width: f32, height: f32) -> Option<Places> {
         let spread = self.model.place.spread;
         if spread.page == usize::MAX {

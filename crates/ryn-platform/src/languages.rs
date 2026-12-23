@@ -1,5 +1,5 @@
-//! The language of the app on this computer (`docs/ui/text.md`, "The language of the app"):
-//! the choice of Settings › Language, and the preferred languages of the system.
+//! The language of the app on this computer: the choice of Settings › Language, and the
+//! preferred languages of the system.
 //!
 //! On macOS the choice is also the language of the app in the settings of the system
 //! (System Settings › General › Language & Region › Applications): the key `AppleLanguages`

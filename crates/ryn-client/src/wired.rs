@@ -95,7 +95,7 @@ fn not_here<T>() -> ApiResult<T> {
 /// The answer of `BeginConnect` names the page "to allow access" of a reading service, and
 /// the app opens it with the program that the system picks. A server of another Mac could
 /// name a `file:` address of an app or a script, or an address of any other scheme, so
-/// the address must be an https address of the web (`docs/security.md`).
+/// the address must be an https address of the web.
 fn check_auth_start(answer: &serde_json::Value) -> ApiResult<()> {
     let url = answer
         .get("url")
@@ -209,7 +209,7 @@ impl Wired {
     /// (an error, or over [`files::MAX_IMAGE_BYTES`]), the path of the copy in the file
     /// cache, which does not exist. The review then draws a blank cover, and the choice
     /// still works: the server applies its own file. A path of the server never reaches
-    /// the UI (`docs/security.md`).
+    /// the UI.
     fn found_cover(&self, server: &Path, local: Option<PathBuf>) -> PathBuf {
         match (local, &self.files) {
             (Some(local), _) => local,
@@ -323,8 +323,7 @@ impl Wired {
     /// takes: each with the file in `staging` that holds its new content, or `None` for a
     /// removal. A path that `wanted` refuses is not downloaded. The server names the paths and the sizes, so each path is downloaded
     /// once, one body at a time, into a file, and the bodies together have at most
-    /// `budget` bytes: a body over the rest of the budget fails before this Mac reads it
-    /// (`docs/security.md`).
+    /// `budget` bytes: a body over the rest of the budget fails before this Mac reads it.
     pub fn device_changes(
         &self,
         device: &Path,
@@ -531,8 +530,7 @@ impl BookCalls for Wired {
             }),
             _ => None,
         };
-        // The cover is a path on the other Mac: the UI gets its local copy or nothing
-        // (`docs/security.md`).
+        // The cover is a path on the other Mac: the UI gets its local copy or nothing.
         if let Some(cache) = &self.files {
             cache.keep_local(vec![&mut detail.row.cover_path]);
         }
@@ -935,7 +933,7 @@ impl Wired {
     fn reader_book_call(&self, call: Call) -> ApiResult<ReaderBook> {
         let mut reader: ReaderBook = self.call(call)?;
         // The depth of each entry is a number of the other server: the table gets the
-        // levels of the reader of a book (`docs/security.md`).
+        // levels of the reader of a book.
         ryn_api::toc::bound_depths(&mut reader.toc);
         Ok(reader)
     }
@@ -1011,7 +1009,7 @@ impl ReaderCalls for Wired {
                     // An image that did not download gets the path of its local copy,
                     // which is not there: the reader draws no image. The path of the
                     // server is a path on the other Mac, and the reader must never read
-                    // it on this Mac (`docs/security.md`).
+                    // it on this Mac.
                     let server = std::mem::take(&mut image.path);
                     image.path = local
                         .next()
@@ -1740,9 +1738,9 @@ impl Wired {
     /// Gives the paths of an add report back as the paths of this Mac, and the rows of
     /// its review their local covers. If the files of the add went as uploads, `back` maps
     /// each upload to its file, and an entry of any other path is dropped: the review would
-    /// offer it, and "Add to that book" would upload that file of this Mac to the server
-    /// (`docs/security.md`). The server of this Mac without uploads names the files of
-    /// this Mac, and keeps its paths.
+    /// offer it, and "Add to that book" would upload that file of this Mac to the server.
+    /// The server of this Mac without uploads names the files of this Mac, and keeps its
+    /// paths.
     fn local_paths(&self, report: &mut AddReport, back: &HashMap<PathBuf, PathBuf>) {
         if self.upload_books {
             report

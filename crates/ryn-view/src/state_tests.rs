@@ -587,7 +587,7 @@ fn an_apply_names_the_ticked_books_whose_progress_comes_forward() {
 }
 
 /// `NotebookWords.dc.html` shows the pronunciation between slashes; the dictionaries give
-/// it without them (`docs/reading/dictionaries.md`).
+/// it without them.
 #[test]
 fn a_word_group_shows_its_pronunciation_between_slashes() {
     assert_eq!(pronunciation_text("fəˈlɔːn"), "/fəˈlɔːn/");

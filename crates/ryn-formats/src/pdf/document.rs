@@ -17,32 +17,31 @@ use crate::FormatError;
 
 /// The largest decoded stream that the reader accepts. Each filter that can make its
 /// output larger than its input (Flate, LZW, run length, ASCII85, and the predictors)
-/// stops with an error at this size (`docs/security.md`).
+/// stops with an error at this size.
 pub(crate) const MAX_STREAM_SIZE: u64 = 256 * 1024 * 1024;
 /// The bytes that the objects of all object streams of one document may take in their
 /// decoded data, together. Each object stream also gives at most as many bytes of
 /// objects as its decoded data holds, so that entries that point at one offset do not
 /// copy one object many times. Real object streams hold small dictionaries: the largest
-/// PDF of `corpus/` is 18 MB as a whole file (`docs/security.md`).
+/// PDF of `corpus/` is 18 MB as a whole file.
 const MAX_OBJECT_STREAM_BYTES: usize = 512 * 1024 * 1024;
 /// The bytes that the filters of all object streams of one document give together, at
 /// the load: 256 MiB. An object stream that gives no object (`/N` of 0 or less) does not
 /// decode. Each decoded byte costs time also when no object reads it, so a file of many
 /// small object streams that each inflate to `MAX_STREAM_SIZE` must not inflate each of
 /// them: 400 of them took 100 GB of inflation before the first page. The object streams
-/// of a real file decode to some megabytes; the largest PDF of `corpus/` has 18 MB
-/// (`docs/security.md`).
+/// of a real file decode to some megabytes; the largest PDF of `corpus/` has 18 MB.
 const MAX_OBJECT_STREAM_DECODED: u64 = 256 * 1024 * 1024;
 /// A dictionary of more keys than this gets an index of its keys for
 /// [`Document::entry`]. A smaller dictionary is searched key by key: a real resource
-/// dictionary names a few fonts and images (`docs/security.md`).
+/// dictionary names a few fonts and images.
 const MAX_SCANNED_KEYS: usize = 32;
 /// The object scan of [`Document::load`] first parses each object only up to the next
 /// object header or `trailer` keyword. If that fails, it parses again without that end,
 /// for an object whose string holds such a keyword. The second parses that fail may
 /// read this many times the size of the file together, and at least
 /// `MIN_RETRY_SCAN` bytes: unterminated strings after many `obj` keywords then cannot
-/// make the scan quadratic (`docs/security.md`).
+/// make the scan quadratic.
 const RETRY_SCAN_FACTOR: usize = 4;
 /// The smallest budget of the second parses of the object scan: 16 MiB. Only second
 /// parses that fail take from it; a second parse that succeeds reads its object once.
@@ -51,17 +50,17 @@ const MIN_RETRY_SCAN: usize = 16 * 1024 * 1024;
 /// [`Document::load`] reads to find a comment mark on the same line: 256. A header
 /// after a `%` on its line is a part of a comment, not an object. A line of real
 /// files holds one header and a few keywords; the bound keeps the check of many
-/// headers on one long line linear (`docs/security.md`).
+/// headers on one long line linear.
 const MAX_COMMENT_LOOKBACK: usize = 256;
 /// The bytes of zeros that a PNG predictor may add to pad a short last row to a whole
 /// row, beyond twice the input: 64 KiB. Real streams lose at most a few bytes of their
 /// last row. Without this bound, a row of 256 MiB (`/Columns` of 2^24) padded from one
 /// byte of input made 256 MiB of output and 768 MiB of buffers from an object of about
-/// 100 bytes (`docs/security.md`).
+/// 100 bytes.
 const MAX_PREDICTOR_PADDING: usize = 64 * 1024;
 /// The deepest node of the page tree that the walk of the pages reads. A node below this
 /// depth is left out, with its pages. The walk is a recursion, and a recursion stays under
-/// a depth limit (`docs/security.md`, "Rules for every boundary").
+/// a depth limit (`docs/information/security.md`, "A parser: limits, memory, and time").
 const MAX_PAGE_TREE_DEPTH: usize = 64;
 
 pub struct Document {
@@ -101,7 +100,7 @@ struct Inherited<'d> {
 /// What the walk of the page tree read, by address in the document: each node and each
 /// `Kids` array is walked once. A direct dictionary has no object number, and nodes that
 /// share their `Kids` array would else double the walk at each level: 2^64 visits for a
-/// tree of three direct nodes (`docs/security.md`). Two sets, because a direct node can
+/// tree of three direct nodes. Two sets, because a direct node can
 /// have the address of the array that holds it.
 #[derive(Default)]
 struct Visited {
@@ -598,7 +597,7 @@ impl Document {
     /// of the key. `dict` must be a dictionary of this document. A dictionary of more
     /// than [`MAX_SCANNED_KEYS`] keys gets an index of its keys at its first search, so
     /// that each later search takes constant time: a content stream can name a resource
-    /// of a dictionary of 200,000 keys a million times (`docs/security.md`).
+    /// of a dictionary of 200,000 keys a million times.
     pub(super) fn entry<'d>(&'d self, dict: &'d Dict, key: &[u8]) -> Option<&'d Object> {
         if dict.0.len() <= MAX_SCANNED_KEYS {
             return dict.get(key);
@@ -817,8 +816,7 @@ impl Document {
     /// Decodes the data of a stream up to the first image filter. The result holds the
     /// data before that filter, and the filter with its parameters. The outputs of all
     /// filters of the chain together are at most [`MAX_STREAM_SIZE`] bytes, else the
-    /// result is an error: a chain of filters must not decode the limit at each step
-    /// (`docs/security.md`).
+    /// result is an error: a chain of filters must not decode the limit at each step.
     pub fn decode_stream_parts(&self, stream: &Stream) -> Result<Decoded, FormatError> {
         self.decode_chain(stream, MAX_STREAM_SIZE)
     }

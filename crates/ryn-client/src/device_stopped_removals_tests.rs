@@ -1,8 +1,7 @@
 //! The removal of a copy of an e-reader that a stop interrupted: its moved folder
 //! (`.removing-<pid>-…`, `ryn_server::removal::remove_later`) goes at the next copy when
 //! the process of the removal no longer runs, and the removal of a process that runs keeps
-//! its folder, also when the folder is old (`docs/storage.md`, "The client and the
-//! server").
+//! its folder, also when the folder is old.
 
 use super::*;
 use std::time::{Duration, SystemTime};

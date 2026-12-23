@@ -9,9 +9,8 @@
 //! Every record after the ServerHello must be encrypted: `application_data` (23), or the
 //! one `change_cipher_spec` (20) of the compatibility mode of TLS 1.3.
 //!
-//! A frame header of the protocol is JSON after a 4-byte length (`docs/engine/server.md`,
-//! "Frames"). The check looks for the field names of the handshake frames in clear in
-//! both directions.
+//! A frame header of the protocol is JSON after a 4-byte length. The check looks for the
+//! field names of the handshake frames in clear in both directions.
 
 use std::fmt;
 use std::path::Path;

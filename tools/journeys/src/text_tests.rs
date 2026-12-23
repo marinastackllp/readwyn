@@ -250,7 +250,7 @@ fn a_wrong_message_id_of_a_journey_fails_the_test_of_the_names() {
 }
 
 /// A button that drops its label in a narrow window takes its tooltip as its name, with the
-/// keys of its shortcut on this system (`docs/ui/accessibility.md`). The name of Find takes
+/// keys of its shortcut on this system. The name of Find takes
 /// either name, and no other: not the tooltip without its keys, not other keys, not none.
 #[test]
 fn a_keys_name_is_the_label_of_the_shortcut_on_this_system() {

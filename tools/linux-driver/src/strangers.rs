@@ -1,4 +1,4 @@
-//! The strangers that wrote the user manual (docs/platforms/vm-linux.md, "The strangers"):
+//! The strangers that wrote the user manual (`docs/information/journeys.md`, "The strangers"):
 //! the pool `readwyn-strangers` of desktop VMs with the app and the books of a new user, a
 //! VM of the pool for each stranger (a seat) under the lease of a holder of its own, and
 //! the MCP server of the agent type `stranger`.
@@ -485,7 +485,7 @@ pub fn holder_name(index: usize) -> String {
 
 /// The folder of a holder. A lease of `dc-lease` belongs to a git checkout and gives it one
 /// VM of a pool, so each seat that runs at one time needs a checkout of its own: the holder
-/// is a git repository without files (docs/platforms/vm-linux.md, "The pool and the holders").
+/// is a git repository without files.
 pub fn holder_dir(repo: &Path, holder: &str) -> PathBuf {
     folder(repo).join("holders").join(holder)
 }
@@ -906,8 +906,7 @@ fn seat(leases: &Leases, base: &Config, code: &str, out: &Path) -> Result<()> {
 /// drives, and writes `.strangers/seats/<CODE>.json` with the VM and the holder. It never
 /// makes or deletes a VM. Each seat starts with the first run of the app, because the seat
 /// restores the snapshot `clean`. The
-/// drives are ZFS clones of the volumes `readwyn-kobo` and `readwyn-kindle`
-/// (`docs/platforms/vm-windows.md`, "Kobo and Kindle").
+/// drives are ZFS clones of the volumes `readwyn-kobo` and `readwyn-kindle`.
 fn seat_in_slot(base: &Config, code: &str, out: &Path) -> Result<()> {
     valid_code(code)?;
     let vm = leased_slot()?;
@@ -1001,8 +1000,7 @@ fn read_seat(repo: &Path, code: &str) -> Option<SeatFile> {
 }
 
 /// The driver of the Windows VMs, relative to the repository. A Windows seat runs each step
-/// in its VM through it, under the lease of the checkout (docs/platforms/vm-linux.md, "A Windows
-/// seat").
+/// in its VM through it, under the lease of the checkout.
 const WINDOWS_DRIVER: &str = "tools/readwyn-windows";
 
 /// The program of the Windows driver: the build of `tools/readwyn-windows` (`ryn-windows`
@@ -1317,7 +1315,7 @@ fn pool_size(dir: &Path) -> usize {
 
 /// The remote of the strangers: `READWYN_INCUS_REMOTE` (the lease of a pool sets it), else
 /// `READWYN_STRANGERS_REMOTE`. The strangers never take the default remote of the client,
-/// so that no seat goes to a server by chance (docs/platforms/vm-linux.md, "The strangers").
+/// so that no seat goes to a server by chance.
 pub fn remote_of(lease: Option<String>, own: Option<String>) -> Result<String> {
     lease
         .filter(|r| !r.is_empty())
@@ -1440,7 +1438,7 @@ fn linux_capture(incus: &Incus, vm: &str, input: &str, settle_ms: u64) -> Result
     };
     let script = input::session_script(input, settle_ms);
     let mut last = String::new();
-    // The Incus API can drop a call (docs/platforms/vm-linux.md): two more tries.
+    // The Incus API can drop a call: two more tries.
     for _ in 0..3 {
         let out = incus
             .bash(vm, Some(&user), &script)
@@ -1473,7 +1471,7 @@ impl mcp::Screen for LinuxScreen {
 
 /// The arguments of the Windows driver for one action of a Windows seat: the words of
 /// `ryn-win-session do` ([`input::windows_words`]) in the VM of the seat, then a screenshot
-/// to the file `png` of this machine (docs/platforms/vm-linux.md, "A Windows seat").
+/// to the file `png` of this machine.
 pub fn windows_act_args(vm: &str, png: &Path, words: &[String]) -> Vec<String> {
     let mut args = vec![
         "strangers".to_owned(),

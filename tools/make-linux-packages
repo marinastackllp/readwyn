@@ -3,11 +3,11 @@
 # [app] [server] [ARCH...]. The packages go to target/linux-packages/.
 #
 # - app: readwyn_<version>-1_<arch>.deb and readwyn-<version>-1.<arch>.rpm, the desktop
-#   app with its icons, its command-line program readwyn-cli (docs/engine/cli.md), and its menu
-#   entry and metadata in each language of locales/ (docs/platforms/linux.md, "Packages"),
-#   and the udev rule of the MTP e-readers (linux/app/60-readwyn-mtp.rules).
+#   app with its icons, its command-line program readwyn-cli, and its menu entry and metadata in
+#   each language of locales/, and the udev rule of the MTP e-readers
+#   (linux/app/60-readwyn-mtp.rules).
 # - server: readwyn-server_<version>-1_<arch>.deb, readwyn-server-<version>-1.<arch>.rpm,
-#   and readwyn-server-<version>-<arch>.tar.gz (docs/engine/server.md, "The headless server").
+#   and readwyn-server-<version>-<arch>.tar.gz, the headless server.
 #
 # The binaries link against the C library of Ubuntu 22.04 LTS (glibc 2.35), so the
 # packages install on Ubuntu 22.04 and later, Debian 12 and later, and the Fedora
@@ -20,9 +20,8 @@
 # an update: a package of a newer version that installs over the older one. The program
 # in it is the same. PACKAGE_OUT names another folder for the packages. PACKAGE_KNOBS=1 builds
 # the app with the developer knobs (the feature knobs), for the check of the update notice
-# with READWYN_UPDATE_URL (docs/platforms/linux.md, "Checks of the packages"), and writes the
-# packages into target/linux-packages-knobs/ unless PACKAGE_OUT names a folder. A package with
-# the knobs is never published.
+# with READWYN_UPDATE_URL, and writes the packages into target/linux-packages-knobs/ unless
+# PACKAGE_OUT names a folder. A package with the knobs is never published.
 #
 # The files that go into a package are staged in target/linux-packages/ in every case: the
 # manifests of ryn-app and ryn-headless name these paths. Each build of an architecture stages
@@ -120,9 +119,8 @@ server() {
     COPYFILE_DISABLE=1 tar -C "$STAGE/stage" --no-xattrs -czf "$OUT/$name.tar.gz" "readwyn-server-$VERSION-$arch"
 }
 
-# ONNX Runtime for listening (docs/reading/listening.md, "Linux"): the library of ARCH from
-# .tools/linux-sysroot/ARCH/onnxruntime (tools/fetch-linux-sysroot), at
-# /usr/lib/readwyn/libonnxruntime.so.
+# ONNX Runtime for listening: the library of ARCH from .tools/linux-sysroot/ARCH/onnxruntime
+# (tools/fetch-linux-sysroot), at /usr/lib/readwyn/libonnxruntime.so.
 stage_onnxruntime() {
     local from="$REPO/.tools/linux-sysroot/$1/onnxruntime" stage="$STAGE/onnxruntime"
     if [[ ! -f "$from/libonnxruntime.so" ]]; then
@@ -134,9 +132,9 @@ stage_onnxruntime() {
     cp "$from/libonnxruntime.so" "$from/LICENSE" "$from/ThirdPartyNotices.txt" "$stage/"
 }
 
-# espeak-ng for listening (docs/reading/listening.md, "Text to sounds"): the program of ARCH,
-# built by tools/espeak-build with zig, at /usr/lib/readwyn/espeak-ng, with its licence and
-# the note of its source. The data comes with each download of voices.
+# espeak-ng for listening: the program of ARCH, built by tools/espeak-build with zig, at
+# /usr/lib/readwyn/espeak-ng, with its licence and the note of its source. The data comes with
+# each download of voices.
 stage_espeak() {
     local out="$REPO/.tools/espeak/out" stage="$STAGE/espeak-ng"
     (cd "$REPO" && cargo run --release -p espeak-build -- linux "$1" "$REPO/.tools" >&2)
@@ -149,8 +147,8 @@ stage_espeak() {
 }
 
 # The menu entry and the AppStream metadata, with the name, the comment, and the summary
-# of the app in each language of locales/ (docs/platforms/linux.md, "Packages"): tools/language-declarations
-# writes them from the templates of linux/app/ into target/linux-packages/app/.
+# of the app in each language of locales/: tools/language-declarations writes them from the
+# templates of linux/app/ into target/linux-packages/app/.
 stage_menu_entry() {
     local stage="$STAGE/app" file
     rm -rf "$stage"
@@ -164,7 +162,7 @@ stage_menu_entry() {
 app() {
     local arch="$1" triple="$1-unknown-linux-gnu"
     build "$arch" ryn-app readwyn
-    # The command-line program (docs/engine/cli.md, "The program"): it runs `readwyn --cli`.
+    # The command-line program: it runs `readwyn --cli`.
     build "$arch" ryn-cli-launcher readwyn-cli
     stage_onnxruntime "$arch"
     stage_espeak "$arch"

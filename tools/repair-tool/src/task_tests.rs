@@ -99,16 +99,15 @@ fn owner_finding() -> Finding {
 }
 
 #[test]
-fn the_repair_task_of_a_finding_of_the_owner_states_the_test_and_the_note_line() {
+fn the_repair_task_of_a_finding_of_the_owner_states_the_test_and_the_cause() {
     let path = Path::new("/state/open/x.json");
     let text = task("repair", &owner_finding(), path, false).expect("task");
     for words in [
         "## A fault that a person found",
-        "`docs/process.md`, \"A fault that a person finds\"",
+        "`docs/information/process.md`, \"Make a change\"",
         "Your landing commit needs a changed test file",
-        "one new line in `docs/build-and-test.md`, \"Faults that a person found\"",
-        "the id `owner-toast-covers-add-to-shelf-any`",
-        "`tools/repair landed` refuses the landing without them",
+        "`tools/repair landed` refuses the landing without it",
+        "Give the cause of the fault in the message of the commit",
     ] {
         assert!(text.contains(words), "{words}\n{text}");
     }
@@ -119,15 +118,14 @@ fn the_repair_task_of_a_finding_of_the_owner_states_the_test_and_the_note_line()
 }
 
 #[test]
-fn the_review_task_of_a_finding_of_the_owner_checks_the_test_and_the_note_line() {
+fn the_review_task_of_a_finding_of_the_owner_checks_the_test_and_the_cause() {
     let path = Path::new("/state/open/x.json");
     let text = task("review", &owner_finding(), path, false).expect("task");
     for words in [
         "## A fault that a person found",
         "Check the rule in the diff: a changed test file",
-        "one new line in `docs/build-and-test.md`, \"Faults that a person found\"",
-        "the id `owner-toast-covers-add-to-shelf-any`",
-        "If one is missing, the review fails",
+        "If it is missing, the review fails",
+        "gives the cause of the fault",
     ] {
         assert!(text.contains(words), "{words}\n{text}");
     }

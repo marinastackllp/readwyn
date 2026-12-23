@@ -267,8 +267,7 @@ fn raw_call(stream: &mut Stream, json: &str, body: &[u8]) {
 }
 
 /// A call of a newer app that this server does not know gets a typed error, and the
-/// connection goes on: the next call on the same connection works
-/// (`docs/engine/server.md`, "Versions").
+/// connection goes on: the next call on the same connection works.
 #[test]
 fn an_unknown_call_gets_an_error_and_the_connection_goes_on() {
     let (_dir, server) = server();
@@ -311,8 +310,7 @@ fn an_unknown_call_gets_an_error_and_the_connection_goes_on() {
 }
 
 /// `Hello` gives the version and the build of the app, and the greeting gives the build of
-/// the server: the app of this Mac starts a background server of another build again
-/// (`docs/engine/server.md`, "Versions").
+/// the server: the app of this Mac starts a background server of another build again.
 #[test]
 fn the_greeting_gives_the_build_of_the_server() {
     let (_dir, server) = server();

@@ -1,5 +1,4 @@
-//! The business logic of the 3D library (`docs/library/3d.md`). It has no UI and no GPU
-//! dependency.
+//! The business logic of the 3D library. It has no UI and no GPU dependency.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 

@@ -1,6 +1,6 @@
 //! One VNC connection that several commands share.
 //!
-//! A new VNC connection can stop a tart VM (docs/platforms/vm-macos.md, "VNC crashes"). `serve` keeps
+//! A new VNC connection can stop a tart VM. `serve` keeps
 //! one connection and listens on a Unix socket; `send` gives it the words of the
 //! actions of one command. A request is one line: the words, separated by U+001F. The
 //! answer is one line: `ok`, or `error: ` and the message.

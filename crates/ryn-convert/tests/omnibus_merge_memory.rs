@@ -1,7 +1,6 @@
-//! The memory of a merge (`docs/security.md`, the rules of the merge and the split): the
-//! merge moves each file of a source book into the merged book, so it holds one copy of a
-//! large image, not two. A cover of 23 MB took more than 128 MiB in a merge that copied
-//! each file of the books.
+//! The memory of a merge: the merge moves each file of a source book into the merged
+//! book, so it holds one copy of a large image, not two. A cover of 23 MB took more than
+//! 128 MiB in a merge that copied each file of the books.
 //!
 //! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
 //! test only: another test that runs at the same time would count too.

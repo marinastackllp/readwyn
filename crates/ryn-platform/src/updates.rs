@@ -1,6 +1,6 @@
-//! The check for a new version on Linux (`docs/platforms/linux.md`, "Updates"). Readwyn hosts no
-//! apt or dnf repository: the app reads a small JSON document from readwyn.com and says
-//! when a new package of the app, or of the Linux server that it is connected to, is out.
+//! The check for a new version on Linux. Readwyn hosts no apt or dnf repository: the app
+//! reads a small JSON document from readwyn.com and says when a new package of the app, or of
+//! the Linux server that it is connected to, is out.
 //!
 //! The check is a plain GET with the app version in the User-Agent. It sends no library
 //! data and no identifier. It runs at most once a day. On macOS and on Windows it makes no
@@ -29,7 +29,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// device, the inode, the size, and the modification time of the executable that the
 /// process runs: a new package replaces the file, so the identity changes. Two processes
 /// of one binary give the same build. The app of this Mac starts a background server of
-/// another build again (`docs/engine/server.md`, "Versions").
+/// another build again.
 pub fn build() -> &'static str {
     static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD.get_or_init(|| match binary_identity() {
@@ -72,9 +72,8 @@ pub(crate) const CHECK_EVERY: i64 = 24 * 60 * 60 * 1000;
 pub(crate) const RETRY_AFTER: i64 = 60 * 60 * 1000;
 /// The file of the last check, in the cache folder.
 const CHECK_FILE: &str = "update-check.json";
-/// The longest update document that the check reads (`docs/security.md`). The real document
-/// has a few hundred bytes. A longer document gives no notice, and no part of it goes into
-/// the check file.
+/// The longest update document that the check reads. The real document has a few hundred bytes.
+/// A longer document gives no notice, and no part of it goes into the check file.
 pub(crate) const DOCUMENT_BYTES: u64 = 64 * 1024;
 
 /// One check at a time: two windows that ask at once make one request.
@@ -261,7 +260,7 @@ impl Check<'_> {
 
 /// A release with a version and a web page to download it from. The page is on readwyn.com
 /// (`readwyn.com` or a host that ends with `.readwyn.com`, over https, with no user and no
-/// port), so a changed document cannot send the user to another site (`docs/security.md`).
+/// port), so a changed document cannot send the user to another site.
 /// With `any_host` (the document of the knob [`ryn_knobs::UPDATE_URL`]), any https page serves.
 /// The page is a URL in its plain form: a quote, `<`, `>`, a space, or a control character
 /// is no character of a URL, and a place that reads the address as markup would run it.
@@ -337,11 +336,10 @@ pub fn dismiss(paths: &Paths, kind: UpdateKind, version: &str) -> ApiResult<()> 
 /// The address of the document: [`LATEST_URL`], or the value of the knob
 /// [`ryn_knobs::UPDATE_URL`] (`READWYN_UPDATE_URL`) in a build that reads the knobs. Only the
 /// checks use the knob, for example a VM check that serves a test copy of the document. A
-/// package reads it only if `PACKAGE_KNOBS=1 tools/make-linux-packages` built it
-/// (`docs/build-and-test.md`, "The developer knobs"); a published package ignores it. Only
-/// this address can be plain `http` ([`notices_with`]), and only its document can name a
-/// download page on another host than `readwyn.com` (`usable`; `docs/security.md`,
-/// "Outbound connections").
+/// package reads it only if `PACKAGE_KNOBS=1 tools/make-linux-packages` built it;
+/// a published package ignores it. Only this address can be plain `http` ([`notices_with`]),
+/// and only its document can name a download page on another host than `readwyn.com`
+/// (`usable`).
 pub(crate) fn url() -> String {
     ryn_knobs::UPDATE_URL
         .var()
@@ -349,18 +347,17 @@ pub(crate) fn url() -> String {
         .unwrap_or_else(|| LATEST_URL.to_owned())
 }
 
-/// The notices of a new version, with the server that the app is connected to
-/// (`docs/platforms/linux.md`, "Updates"). `now` is the time of the clock of the app. A fault
-/// of the network or of the disk gives no notice and no message: the user learns nothing of
-/// it.
+/// The notices of a new version, with the server that the app is connected to.
+/// `now` is the time of the clock of the app. A fault of the network or of the disk gives no
+/// notice and no message: the user learns nothing of it.
 pub fn notices_with(
     host: &dyn Host,
     now: Timestamp,
     server: Option<&ServerVersion>,
 ) -> Vec<UpdateNotice> {
     let url = url();
-    // The client of the app sends https only (`docs/security.md`). The test copy of the
-    // document that a VM check serves from the host ([`ryn_knobs::UPDATE_URL`]) is on plain http.
+    // The client of the app sends https only. The test copy of the document that a VM check
+    // serves from the host ([`ryn_knobs::UPDATE_URL`]) is on plain http.
     let app_http = host.http();
     let plain;
     let http: &dyn HttpClient = if url.to_ascii_lowercase().starts_with("http://") {

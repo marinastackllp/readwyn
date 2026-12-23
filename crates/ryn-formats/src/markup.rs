@@ -25,7 +25,7 @@ pub enum Token<'a> {
 
 /// The most attributes that a start tag keeps. Later attributes of the tag are skipped.
 /// A real tag has a few attributes; the limit keeps a crafted tag with millions of
-/// attributes from taking many times its size in memory (`docs/security.md`).
+/// attributes from taking many times its size in memory.
 pub const MAX_TAG_ATTRIBUTES: usize = 1_024;
 
 pub struct Tokenizer<'a> {
@@ -188,7 +188,7 @@ impl<'a> Tokenizer<'a> {
 /// inside a comment or a processing instruction of the subset, is part of that literal,
 /// comment, or instruction, as the XML specification reads it. A quote without its
 /// closing quote is an ordinary character. A declaration without its end runs to the end
-/// of `src` (`docs/security.md`).
+/// of `src`.
 pub(crate) fn declaration_parts(src: &str) -> (usize, Option<usize>) {
     let bytes = src.as_bytes();
     let after = |from: usize, needle: &[u8]| {
@@ -321,12 +321,12 @@ pub enum Node {
 /// about 72 bytes, also for the 4 bytes of `<a/>`, so a document without a limit takes
 /// about 20 times its size in memory. The largest package file of `corpus/` has about
 /// 2,100 nodes, and a package file of a book with 50,000 chapters has about 200,000.
-/// With this limit, a tree takes at most about 20 MB (`docs/security.md`).
+/// With this limit, a tree takes at most about 20 MB.
 pub const MAX_NODES: usize = 250_000;
 
 /// The most attributes that [`parse_document`] keeps in the whole tree. An attribute
 /// takes about 48 bytes and its two strings. The largest package file of `corpus/` has
-/// about 2,500 attributes (`docs/security.md`).
+/// about 2,500 attributes.
 pub const MAX_ATTRIBUTES: usize = 1_000_000;
 
 /// Parses a document into a tree. The root is an element named `#document`.

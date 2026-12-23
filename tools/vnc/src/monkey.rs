@@ -1,6 +1,5 @@
 //! `ryn-vnc monkey`: random input to the guest over the held connection
-//! (`ryn-vnc serve`), from a seed, so that a run can be repeated (docs/platforms/vm-macos.md, "Random
-//! input").
+//! (`ryn-vnc serve`), from a seed, so that a run can be repeated.
 //!
 //! A run is a list of steps. Each step is one gesture: a pointer move, a click (left,
 //! right, double), a drag, a turn of the wheel, typed text, a key, a shortcut with
@@ -161,8 +160,8 @@ pub fn total_weight() -> u64 {
 }
 
 /// The keys of a `Key` step (`ryn_vnc::keys` names). The tart VNC server drops Home, End,
-/// Page Up, and Page Down (docs/platforms/vm-macos.md, "Keys that never arrive"); the steps send them
-/// anyway, so that a server that passes them gets them.
+/// Page Up, and Page Down; the steps send them anyway, so that a server that passes them
+/// gets them.
 pub const KEYS: &[&str] = &[
     "up",
     "down",
@@ -288,9 +287,8 @@ pub fn is_left_out(name: &str) -> bool {
 
 /// Text of 1 to `most` characters of one script: ASCII, accented Latin letters, CJK and
 /// Hangul, emoji, or a mix of them. The tart VNC server types only the keys of the US
-/// layout (docs/platforms/vm-macos.md, "Text outside the US layout"); the steps send the other characters
-/// as their keysyms anyway, and `tools/readwyn-vm monkey` puts such text on the clipboard
-/// for Cmd+V.
+/// layout; the steps send the other characters as their keysyms anyway, and
+/// `tools/readwyn-vm monkey` puts such text on the clipboard for Cmd+V.
 pub fn text(rng: &mut Rng, most: u64) -> String {
     let count = rng.between(1, most.max(1));
     let script = rng.below(5);

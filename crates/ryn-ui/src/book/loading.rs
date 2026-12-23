@@ -2,7 +2,7 @@
 //! authors of the row that a list of the window already has show at once, in the places of
 //! the loaded page (`BookLoading.dc.html`). If the detail takes longer than
 //! [`ui::SKELETON_DELAY`], a skeleton stands where the rest of the page will show
-//! (`BookLoadingSkeleton.dc.html`, `docs/ui/components.md`, "Skeletons").
+//! (`BookLoadingSkeleton.dc.html`).
 //!
 //! The parts that the loaded page shares with this one are here too: the cover column, the
 //! title, and the arrangement of the columns. So both pages put the cover, the title, and
@@ -177,7 +177,7 @@ pub(super) fn book_cover(
         .child(ui::cover_in(t, picture, cover_width, false, cache))
         // The words of a blank cover are hidden from a screen reader: the page says the
         // title and the authors. Otherwise flat review reads the title twice and joins
-        // the author to the sidebar (`docs/ui/accessibility.md`, "The robots").
+        // the author to the sidebar.
         .when(picture.is_none(), |d| {
             d.child(ui::blank_cover_words(t, cover_width, &row.title, &author).a11y_hidden())
         });

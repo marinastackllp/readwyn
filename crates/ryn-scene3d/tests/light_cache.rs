@@ -1,5 +1,4 @@
-//! The folder of the light cache of the 3D library and its pruning
-//! (`docs/storage.md`, "3D library").
+//! The folder of the light cache of the 3D library and its pruning.
 
 use std::fs;
 use std::path::PathBuf;

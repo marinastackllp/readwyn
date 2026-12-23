@@ -1,9 +1,8 @@
 //! A new rating (or "Clear rating") of a book that is no longer finished keeps the rating
 //! of its earlier finished read.
 //!
-//! `docs/features.md` row 2: "A finished read has a rating: the rating of the book when
-//! the read finished. While the book stays finished, a new rating of the book is also the
-//! rating of its last read."
+//! A finished read has a rating: the rating of the book when the read finished. While the
+//! book stays finished, a new rating of the book is also the rating of its last read.
 
 #[path = "../support/mod.rs"]
 mod support;

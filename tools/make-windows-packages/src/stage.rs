@@ -35,7 +35,7 @@ pub enum Part {
     Listening,
 }
 
-/// The console program of the command line (`crates/ryn-cli-launcher`, `docs/engine/cli.md`). It
+/// The console program of the command line (`crates/ryn-cli-launcher`). It
 /// runs `readwyn.exe --cli` in the terminal that started it, and the manifest gives it the
 /// alias `readwyn-cli.exe`.
 pub const CLI: &str = "readwyn-cli.exe";
@@ -123,7 +123,7 @@ pub fn pe_subsystem(image: &[u8]) -> Option<u16> {
 }
 
 /// True if `image` is a program of the desktop: a console program opens a console window
-/// beside the app (`docs/platforms/windows.md`, "The package").
+/// beside the app.
 pub fn is_desktop_program(image: &[u8]) -> bool {
     pe_subsystem(image) == Some(2)
 }

@@ -1,7 +1,6 @@
 //! A write to a Kobo that fails or stops at any step leaves the device files whole: the
 //! database holds the state before the write or the state after it, and a send of a book
-//! that the Kobo has added never makes the Kobo add the book again as a new book
-//! (`docs/devices/kobo.md`, "A sync that stops").
+//! that the Kobo has added never makes the Kobo add the book again as a new book.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

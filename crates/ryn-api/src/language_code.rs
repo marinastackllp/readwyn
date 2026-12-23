@@ -2,7 +2,7 @@
 //! three-letter codes of ISO 639-2. The library stores the three-letter code of ISO
 //! 639-2/T, as calibre does, so the filter by language finds a book that a file names
 //! with a two-letter code ("pl", the BCP 47 tag of EPUB) and a book that the Language menu
-//! or a calibre import names "pol" (`docs/storage.md`, "Book details and reading time").
+//! or a calibre import names "pol".
 
 /// Each ISO 639-1 code with its ISO 639-2/T code, by the two-letter code.
 const CODES: [(&str, &str); 183] = [

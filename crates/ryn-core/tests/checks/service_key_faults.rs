@@ -1,7 +1,6 @@
-//! The developer key of a reading service under a fault of the secret store
-//! (`docs/library/sync-services.md`, "The developer key"; `docs/storage.md`, "Faults of the
-//! computer"). A saved key that does not read is no missing key, and a change of the key
-//! whose first step fails changes nothing.
+//! The developer key of a reading service under a fault of the secret store. A saved key
+//! that does not read is no missing key, and a change of the key whose first step fails
+//! changes nothing.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,6 +1,5 @@
-//! The GPU work of the spine atlases and the covers on Metal (docs/engine/render3d.md, "The
-//! spine-title atlas"): shared upload buffers, and blits on the timeline of the frames. The
-//! CPU work is `src/atlas.rs`.
+//! The GPU work of the spine atlases and the covers on Metal: shared upload buffers, and
+//! blits on the timeline of the frames. The CPU work is `src/atlas.rs`.
 
 use std::ffi::c_void;
 

@@ -1,6 +1,5 @@
 //! The temporary files of a write to an e-reader hold the ID of the process, and a write
-//! that stopped leaves no temporary file after the next start (`docs/storage.md`, "Faults
-//! of the computer").
+//! that stopped leaves no temporary file after the next start.
 
 use super::*;
 

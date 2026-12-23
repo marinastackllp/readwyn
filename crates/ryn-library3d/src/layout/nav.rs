@@ -1,8 +1,7 @@
-//! The shelf navigation (`docs/library/3d.md`, "Shelf navigation"): the moves of the keys
-//! from book to book on a shelf, from shelf to shelf, from bay to bay along a row, and
-//! from place to place; where a book stands, in words that a front end can say; the book
-//! in front of the camera; the side that a sound cue comes from; and the move of the
-//! camera to a book.
+//! The shelf navigation: the moves of the keys from book to book on a shelf, from shelf
+//! to shelf, from bay to bay along a row, and from place to place; where a book stands,
+//! in words that a front end can say; the book in front of the camera; the side that a
+//! sound cue comes from; and the move of the camera to a book.
 //!
 //! A shelf is one shelf of one bay. A row is the bays of one place (a run of the gallery
 //! library or a room of the grand hall) in walking order, which is from the left to the

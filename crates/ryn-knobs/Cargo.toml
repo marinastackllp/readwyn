@@ -6,9 +6,9 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# A release build that reads the knobs, for the checks that run a release build with a knob
-# (`docs/build-and-test.md`, "The developer knobs"): `tools/make-app --knobs`, the 3D runs of
-# `tools/readwyn-vm` and `tools/readwyn-linux`, `box build --release`, and
+# A release build that reads the knobs, for the checks that run a release build with a
+# knob: `tools/make-app --knobs`, the 3D runs of `tools/readwyn-vm` and
+# `tools/readwyn-linux`, `box build --release`, and
 # `PACKAGE_KNOBS=1 tools/make-linux-packages`. A build that ships never turns it on.
 on = []
 

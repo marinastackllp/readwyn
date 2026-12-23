@@ -1,5 +1,5 @@
 //! The layouts of the Kobo device database that Readwyn knows, and the check before a
-//! write (`docs/devices/kobo.md`, "Supported database versions").
+//! write (`docs/information/kobo.md`, "Writes to the Kobo database").
 //!
 //! The firmware records the version of the database in `DbVersion.version` and upgrades
 //! the database step by step. Readwyn reads and writes the databases of versions

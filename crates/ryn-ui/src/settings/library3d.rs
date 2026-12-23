@@ -104,8 +104,8 @@ impl SettingsWindow {
         rows
     }
 
-    /// The row "Materials" (`docs/library/3d.md`, "Assets"): the kept bytes with "Remove…", the
-    /// progress with "Stop", or "Not downloaded".
+    /// The row "Materials": the kept bytes with "Remove…", the progress with "Stop", or
+    /// "Not downloaded".
     fn materials_row(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let materials = self.state.materials.clone()?;
         let remove = |size: u64, cx: &mut Context<Self>| {

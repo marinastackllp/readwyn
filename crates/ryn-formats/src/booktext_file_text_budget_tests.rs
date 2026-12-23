@@ -1,4 +1,4 @@
-// Tests of `crates/ryn-formats/src/booktext.rs` (`docs/security.md`): an open that keeps
+// Tests of `crates/ryn-formats/src/booktext.rs`: an open that keeps
 // the text as the file has it reads at most `MAX_FILE_TEXT_BYTES` of documents, so its
 // memory stays bounded.
 

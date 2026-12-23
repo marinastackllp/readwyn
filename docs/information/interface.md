@@ -1,0 +1,93 @@
+# The interface: components, GPUI, and the design system
+
+Read this file if you change what a screen draws or how it takes input, or if you change a board, a layout test, a capture, or a design asset.
+
+The screens are in `crates/ryn-ui/src/`, one module for each feature. They draw with GPUI, which `vendor/gpui` holds. The state and the actions behind a screen are in the module of the same name in `crates/ryn-view/src/`.
+
+The shared components are in `crates/ryn-ui/src/ui/`, the sheets in `crates/ryn-ui/src/sheet.rs`, the text fields in `crates/ryn-ui/src/input.rs`, and the toasts and the anchors of menus in `crates/ryn-ui/src/window/toast.rs`. The colours, type, and shadows are in `crates/ryn-ui/src/theme/`.
+
+The design system "Quire" is in `design/quire/`. Each `<Name>.dc.html` is the board of one screen or state. Read `design/quire/README.md` first. `tools/view-boards` shows the boards, and `tools/render-board` renders them.
+
+The layout tests are in `crates/ryn-ui-layout/tests/`. The tools of the design assets are `tools/make-brand` and `tools/make-fonts`. The web prototypes are in `prototypes/`.
+
+Each new control or action also needs `docs/information/accessibility.md`. A new sheet, menu, list, or toast also needs `docs/information/accessibility-dialogs.md`. A new or changed text needs `docs/information/text.md`.
+
+## Pictures, fonts, and music in a public repository
+
+- Never commit a picture of a publisher's book cover, and never let a capture show one. This applies to the whole repository, not only to `design/quire/covers/`. Draw a sample cover with `ryn-make-brand covers`.
+- Never commit a picture of a web prototype (`prototypes/`) that shows books or covers of the owner. Save it in `.design-cache/`. `.gitignore` does not name that folder: run `git check-ignore .design-cache/x` first.
+- Put the source fonts for `ryn-make-fonts scripts` in `.design-cache/script-fonts/`, and never commit them. `.gitignore` does not name `.design-cache/`, so git can offer the folder for a commit in a new clone.
+- Music that ships in the app must be CC0 or dedicated to the public domain, and the source page must say so for that exact track. Do not use a track under CC BY, the Pixabay Content License, or a "royalty free" offer.
+
+## The boards decide
+
+- The boards of `design/quire/` are the authority for the UI. If a document describes a screen differently from its board, follow the board and correct the document. The covers of year in review are the one exception (`docs/information/reader.md`, "Cards of year in review").
+- If no board shows a screen or a state that you build, draw its board first. Commit the board before the UI code or together with it. No check finds a screen without a board.
+- A shared part of `crates/ryn-ui/src` draws one element tree of a board. Each place that uses it gives it the ids and the handlers. If the boards of two places differ, make the difference a parameter of the part, or keep two separate implementations. Do not move a place away from its board to share the code.
+
+## Check a UI change
+
+- Passing tests do not prove that a UI change is right. If you change what the UI draws or how it handles input, run the new build in a VM, capture the screen, look at the PNG, and compare it with its board. If you change what a screen draws, do this in the light theme and in the dark theme. No check does this comparison.
+- Capture the affected screens before and after a UI change:
+  1. Before the change, capture the screens of `origin/main` and run `tools/capture-diff approve`. A new checkout has no approved captures, so `compare` only says `new`.
+  2. After the change, first run the layout snapshots of the changed screens: `tools/readwyn-linux box cargo nextest run -p ryn-ui-layout -E 'test(SCREEN)'`.
+  3. Run `tools/readwyn-linux box build --capture`. Without it, the next step shows the old binary, because `capture` builds nothing.
+  4. Run `SCREENS='SCREEN...' tools/readwyn-linux box capture`, then `tools/capture-diff compare`.
+  5. Look at each capture and each diff PNG that the comparison names, and compare it with its board in `design/quire/`. Approve by name only the screens whose capture is correct.
+- GPUI can measure a word up to about 2 px wider than Chrome does on a board. A button or badge sized by its text is then wider in the app, and its neighbours shift by the sum. If only such edges differ from the board, compare the ink, padding, and font size before you change a value.
+- Do not judge a capture by eye. Read its exact pixel values with ImageMagick (`magick shot.png -crop 1xH+X+0 txt:`). To prove that no pixel changed, use `magick compare -metric AE`: `ryn-capture-diff` lets small differences pass by default.
+- If `tools/capture-diff compare` reports a change of a Linux capture that starts at x=0 y=0, first check the place of the window in the PNG. GNOME sometimes puts the window at another place. Then capture that screen again before you look for a fault in the UI.
+
+## Write a layout test
+
+- In a layout test, `debug_bounds` still returns the bounds of an element that only an earlier frame drew, because GPUI does not empty that map between frames. If a test must prove that an element is gone, assert on the view state or on the accessibility tree, not on `debug_bounds` alone.
+- If a layout test adds a reader font (`add_font_files`), put the test in a test binary of its own, as `crates/ryn-ui-layout/tests/reader_fonts.rs` is. `ryn_ui::fonts` holds an added font until the process ends. The new tile shifts the Text panel in the tests that run in parallel, and their clicks miss.
+
+## Show a failure
+
+- Each type of failure has one type of place, in all features:
+  - A user step that stops, or a refused change: an error toast that stays until the user dismisses it.
+  - A condition that persists (a device out of reach): a notice in its screen, with the action that helps, until the condition ends.
+  - A long background step: its row or panel, with the reason, what the app kept, and "Try again" or "Continue".
+  - A screen or page that cannot draw: a failed state there. The rest stays usable.
+- Show each failure to the user as visible words. A line in the log, a sound, or a colour is not enough alone. For a toast, use the shared error toast (`LibraryWindow::error`, or `Notice::failure` in the reader): a screen reader speaks it immediately.
+- If a step that the user started in a sheet fails, keep the sheet open with everything that the user entered, and show the error toast over it. The user can then correct the input or try again. `toast_spot` in `crates/ryn-ui/src/window/toast.rs` gives the position of the toast.
+- If a step on many items (an import, "Add books", a sync, a send) finishes but some items fail, its final toast or summary gives the number of failed items and the reason of the first one. If the UI lists the items, each failed item shows its own reason in its row.
+- If the app started a step by itself (an update check, a sync that runs again) and the step fails, show no message while the app still tries again. If the step cannot go on, show a notice of a condition that persists, not a toast.
+
+## Fields, menus, and popovers
+
+- In a sheet, dialog, or popover, Return in a text field does the primary action: the handler of `InputEvent::Submitted` (`crates/ryn-ui/src/input.rs`) calls the action of the default button. The exception is a field that adds a name to a list (Add author, genres, tags): Return adds the name.
+- If you anchor a new menu or popover to its control, keep it 8 px inside the window. `anchor`, `anchor_below`, and `anchor_above` of `LibraryWindow` (`crates/ryn-ui/src/window/toast.rs`) do this. In another place, call `snap_to_window_with_margin(px(8.))` on the `anchored()` element: its default fit mode lets the menu touch the edge of the window.
+
+## Make room for long and larger text
+
+- If a translation is too long for a screen, change the layout, not the meaning. First write a layout test in that language that fails (the head of `crates/ryn-ui-layout/src/lib.rs` gives the way). Never give a label a fixed width without a wrap, or a labelled row or tile a fixed height: use a least height with a padding. The label wraps, its box grows, or another part gives way: a button drops to its icon, or the buttons go under the text. Give a text beside buttons a least width, so that it does not wrap at each word. A label stays with its control.
+- Expect German, Dutch, and Polish texts to need about a third more space than English, and Tamil texts still more. To check a layout for long text, use Tamil first (it also has taller glyphs), then German and Polish. Japanese and Chinese have no spaces to wrap at.
+- Each screen of the library window must work at two layout sizes and between them: 960 × 640 (the least size of the window), and a 1280 × 800 window divided by the zoom of Larger text (640 × 400 at 200 %). The size tests in `crates/ryn-ui-layout/tests/checks/accessibility.rs` cover only the screens that `walk_library_screens` and `walk_reader_and_settings` open.
+
+## GPUI traps: size and position
+
+- Make each row or card of a list a direct item of a flex column. In a plain `div()`, it takes the width of its longest line, so a long text can push its buttons out of the card.
+- If a flex layout asks a GPUI text for its size without a width, `TextLayout::layout` returns the size of the previous layout. A text that was once narrow can then hold its parent narrow, with one letter on each line. In a flex row, give the box of a text `flex_1()` and `min_w_0()`, or a fixed width.
+- GPUI text has no baseline: `items_baseline` lines up the lower edges of the boxes. If two texts of different sizes must share a baseline, use `items_start` and give both the same line height, as `ui::menu_row_aside` does.
+- If a `flex_none` child has a negative margin and its flex parent is as wide as its content, Taffy 0.9 can give the parent a width of 0, and the next box slides over it. Set the negative margin on the outermost item instead, as `crates/ryn-ui/src/reader/go_to_page.rs` does.
+- Inside an `overflow_y_scroll()` element, the layout counts the vertical padding of an `h_auto()` column twice, and a `flex_1()` spacer absorbs the surplus. Do not pad such a column at the top or bottom: use margins on its first and last child, or a last child of fixed height (`render_sidebar_over`).
+
+## GPUI traps: shadows, opacity, and edges
+
+- `theme::shadows` keeps the order of its list, and GPUI draws the last shadow on top. CSS draws the first one on top. If a board stacks shadows that overlap, reverse their order. The spread of a GPUI shadow does not enlarge its corner radius: for a ring with a gap, draw two bordered boxes, as `ui::cover_rings` does.
+- If the fill of a box is translucent, or the box has an `opacity`, give the box no shadow while it is in that state. GPUI also paints the shadow behind the box, where a browser paints none, so the fill looks grey. `Button::shadow_under` is an example.
+- Do not use `opacity` of GPUI to copy a CSS `opacity` on an element with layers (a fill with an edge, a label, or a knob). GPUI applies it to each layer alone, so the lower layers show through. Compute the faded colours (`faded_primary`, `ui::switch_inactive`), or put the ground colour over the element (`ui::away_wash`).
+- `overflow_hidden()` of GPUI cuts children at a rectangle and ignores `rounded`. If a child with a fill touches a corner of a rounded box, set the radius on the child too: the radius of the box less the width of its border. For the rows of a scrolled list, use `ui::row_wash`. For the foot of a sheet, use `sheet::foot`.
+- If two fills touch at an edge that is not on a whole pixel, GPUI shows a thin line of the colour behind them. Round the edge to a pixel (`mark_row` in `crates/ryn-ui/src/input_mark.rs`), or fill the parent with one of the two colours (`picture_frame` in `crates/ryn-ui/src/settings/appearance.rs`).
+- GPUI draws a div's own border on top of its children. If a child must cover the line of its container (a chosen tab over a hairline), do not use `border_b`: add the line as the first child, as `ui::tab_bar` does.
+
+## Make and publish the design assets
+
+- No script uploads the accent icons or the fonts of the scripts to the R2 bucket `readwyn-downloads`. `ryn-make-brand publish-icons OUT` writes the icons, whose keys are `icons/<sha256>`. `ryn-make-fonts scripts publish SOURCE_DIR OUT` writes the fonts to `OUT/fonts/`, and their keys are `fonts/<sha256>`. For each file:
+  1. `PUT` it to `https://api.cloudflare.com/client/v4/accounts/<account>/r2/buckets/readwyn-downloads/objects/<key>` with `Cache-Control: public, max-age=31536000, immutable`, and for a font also `Content-Type: font/ttf`. The API token comes from `infrastructure/pulumi -C infrastructure/landing-page config get cloudflare:apiToken`.
+  2. Download it from `https://downloads.readwyn.com/<key>` and compare its SHA-256.
+
+  Do this before a build with the new table of the icons ships, and before you commit `crates/ryn-assets/src/script_fonts_table.rs`: the app downloads exactly the files that this table pins.
+- No tool makes `crates/ryn-ui/assets/music/year-in-review.mp3`. To make it again from the Ogg file that `crates/ryn-ui/assets/music/README.md` names, run `oggdec -o loop.wav bluebonnet_in_b_major_looped_0.ogg` (package vorbis-tools), then `lame -b 64 -q 0 loop.wav year-in-review.mp3` (LAME 3.100). Use an encoder that writes the LAME tag: without its delay and padding values, the loop gets a gap.

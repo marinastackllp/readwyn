@@ -11,7 +11,7 @@ fn every_icon_loads() {
 
 /// GPUI draws an icon in the text colour of its element. GPUI keeps only the alpha
 /// of the icon, so a colour that the SVG names has no effect, and a CSS variable
-/// from a design board draws nothing (`docs/ui/gpui.md`, "Icons").
+/// from a design board draws nothing.
 #[test]
 fn every_icon_takes_the_text_colour() {
     for icon in Icon::ALL {

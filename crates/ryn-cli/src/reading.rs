@@ -35,8 +35,7 @@ impl<'a> Open<'a> {
 
     /// Match `occurrence` (from 1) of `text`, in reading order: the place of `highlight add`
     /// and `bookmark add`, the first match of `--text`, or match `--occurrence N`. It uses
-    /// the search of the reader (`search_book`, `docs/reading/search.md`), which ignores
-    /// case, not accents.
+    /// the search of the reader (`search_book`), which ignores case, not accents.
     fn find(&self, text: &str, occurrence: usize) -> CliResult<BookMatch> {
         let found = self.api.search_book(&self.library, self.book, text)?;
         let count = found.matches.len();

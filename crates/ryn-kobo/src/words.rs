@@ -1,5 +1,4 @@
-//! The Kobo's My Words list: the table `WordList` of the device database (see
-//! `docs/devices/kobo.md`).
+//! The Kobo's My Words list: the table `WordList` of the device database.
 //!
 //! - The columns are `Text`, `VolumeId`, `DictSuffix`, and `DateCreated`. The key is
 //!   `PRIMARY KEY(Text)`, which compares with case: the table can hold "Perfunctory" and
@@ -78,7 +77,7 @@ impl KoboDevice {
         let mut words: Vec<DeviceWord> = Vec::new();
         while let Some(r) = rows.next()? {
             // The word is the key of its row in a write: a word that is not UTF-8 is left
-            // out. The other values get replacement characters (`docs/security.md`).
+            // out. The other values get replacement characters.
             let Some(text) = schema::exact(r.get_ref(0)?) else {
                 continue;
             };
@@ -116,7 +115,7 @@ impl KoboDevice {
 /// The most entries of `.kobo/dict` that the app reads. A Kobo holds some dozen
 /// dictionaries, each one file. A folder of a crafted device can hold hundreds of thousands
 /// of names; the app reads the first entries only, so each sync and each copy of the device
-/// costs little (`docs/security.md`).
+/// costs little.
 pub const MAX_DICT_ENTRIES: usize = 1_000;
 
 /// The language of a translation dictionary of the file name `name`: `de` for

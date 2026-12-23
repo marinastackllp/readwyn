@@ -1,4 +1,4 @@
-//! The keyboard and the screen reader (`docs/ui/accessibility.md`), headless: the Tab order
+//! The keyboard and the screen reader, headless: the Tab order
 //! of a screen and of a sheet, and the role, the name, and the state of the shared
 //! widgets in the tree for screen readers.
 
@@ -98,8 +98,7 @@ fn tab_reaches_every_control_of_the_library_and_each_has_a_name() {
     assert_eq!(sorted, sorted_back);
 }
 
-/// "Enter the 3D library" is a Tab stop of the library, and a screen reader hears a button
-/// (`docs/ui/accessibility.md`, "The keyboard").
+/// "Enter the 3D library" is a Tab stop of the library, and a screen reader hears a button.
 #[test]
 fn tab_reaches_enter_the_library_as_a_button() {
     let mut cx = TestAppContext::single();
@@ -118,8 +117,7 @@ fn tab_reaches_enter_the_library_as_a_button() {
 }
 
 /// The 3D view is a Tab stop of its own, and its node holds no control: Full Keyboard
-/// Access goes into a node that holds controls and never stops on the node itself
-/// (`docs/ui/accessibility.md`, "Full Keyboard Access").
+/// Access goes into a node that holds controls and never stops on the node itself.
 #[test]
 fn the_3d_view_is_a_tab_stop_whose_node_holds_no_control() {
     let mut cx = TestAppContext::single();
@@ -290,8 +288,7 @@ fn assert_named(screen: &str, stops: &[(Role, String)]) {
     }
 }
 
-/// At each size of Larger text (`docs/ui/accessibility.md`, "Larger text"), in a window of
-/// 1280 × 800: at 200 % its layout is 640 × 400.
+/// At each size of Larger text, in a window of 1280 × 800: at 200 % its layout is 640 × 400.
 #[test]
 fn tab_reaches_every_screen_and_each_stop_has_a_name() {
     for larger in LargerText::ALL {
@@ -396,7 +393,7 @@ fn the_focus_stays_on_next_from_slide_to_slide() {
 }
 
 /// Larger text is one tab stop, the chosen size: Tab leaves the radio group, and the arrow
-/// keys move in it (`docs/ui/accessibility.md`, "The robots").
+/// keys move in it.
 #[test]
 fn larger_text_of_the_first_run_is_one_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -754,8 +751,7 @@ fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
 }
 
 /// The window opens with the focus on the search of the library, as the first run ends: a
-/// screen reader says a control, not the window alone (`docs/ui/accessibility.md`, "The
-/// robots").
+/// screen reader says a control, not the window alone.
 #[test]
 fn the_window_opens_with_the_focus_on_the_search() {
     let mut cx = TestAppContext::single();
@@ -770,10 +766,9 @@ fn the_window_opens_with_the_focus_on_the_search() {
 }
 
 /// A new screen of the sidebar (Notebook, Stats, Sync, …) says its name: a live status
-/// names the screen that shows, also when the focus does not move into the screen
-/// (`docs/ui/accessibility.md`, "The robots"). A place of the sidebar gives the focus to the
-/// first control of its screen (`LibraryWindow::open_place`, `library_window.rs`,
-/// `stats.rs`, `notebook.rs`).
+/// names the screen that shows, also when the focus does not move into the screen. A place
+/// of the sidebar gives the focus to the first control of its screen
+/// (`LibraryWindow::open_place`, `library_window.rs`, `stats.rs`, `notebook.rs`).
 #[test]
 fn a_new_screen_says_its_name() {
     let mut cx = TestAppContext::single();
@@ -799,7 +794,7 @@ fn a_new_screen_says_its_name() {
 
 /// The status tabs of the library (All, Reading, …) are one tab stop: the arrow keys show
 /// the tab after or before and take the focus with them, and Tab goes on to the next
-/// control (`docs/ui/accessibility.md`, "The robots").
+/// control.
 #[test]
 fn the_status_tabs_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
@@ -835,8 +830,7 @@ fn the_status_tabs_are_one_tab_stop_that_the_arrows_move() {
 
 /// A toast says its message once: the live status has the message as its name, and no part
 /// in it (the text, "Dismiss") is live as well. A part of a live region that has a name is
-/// spoken when it shows: otherwise "Dismiss" comes twice before the message
-/// (`docs/ui/accessibility.md`, "The robots").
+/// spoken when it shows: otherwise "Dismiss" comes twice before the message.
 #[test]
 fn a_toast_says_its_message_once() {
     let mut cx = TestAppContext::single();
@@ -879,8 +873,7 @@ fn a_toast_says_its_message_once() {
 }
 
 /// A text field gives its text to a screen reader as a run of text, with its caret: Orca
-/// reads the text of a field through it, also while the reader types or moves the caret
-/// (`docs/ui/accessibility.md`, "The robots").
+/// reads the text of a field through it, also while the reader types or moves the caret.
 #[test]
 fn a_text_field_gives_its_text_and_its_caret() {
     let mut cx = TestAppContext::single();
@@ -1560,8 +1553,7 @@ fn outside(vcx: &mut VisualTestContext) -> Vec<String> {
 }
 
 /// Each screen and sheet shows all its controls at each size of Larger text: no control
-/// is beyond a side of the window, and each sheet fits in it (`docs/ui/accessibility.md`,
-/// "Larger text").
+/// is beyond a side of the window, and each sheet fits in it.
 #[test]
 fn no_control_is_outside_the_window_at_each_size() {
     let mut out = Vec::new();
@@ -1952,7 +1944,7 @@ fn a_formula_is_a_math_node_with_the_run_of_its_words_and_its_parts() {
 }
 
 /// The page of the sample book with the link "see The Tide Tables" and the footnote
-/// reference "1" (`docs/ui/accessibility.md`, "Links and footnotes").
+/// reference "1".
 fn links_page() -> (RenderChapter, u32) {
     sample_chapter(0, "The keeper kept the times")
 }
@@ -2316,8 +2308,7 @@ fn open_accessibility(
     vcx
 }
 
-/// Settings opens with the focus on the tab that it shows: the reader hears where they are
-/// (`docs/ui/accessibility.md`, "The robots").
+/// Settings opens with the focus on the tab that it shows: the reader hears where they are.
 #[test]
 fn settings_opens_with_the_focus_on_its_tab() {
     let mut cx = TestAppContext::single();
@@ -2424,7 +2415,7 @@ fn the_arrow_keys_choose_the_size_of_larger_text() {
 
 /// Tab reaches only the chosen size of Larger text, so the focus is never on a size that
 /// is not chosen. Space on the chosen size keeps the focus, and the arrow keys go on
-/// from it (`docs/ui/accessibility.md`, "Larger text").
+/// from it.
 #[test]
 fn tab_reaches_only_the_chosen_size_and_space_keeps_the_focus() {
     let mut cx = TestAppContext::single();
@@ -3109,7 +3100,7 @@ fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
 
 /// Voice Control and Switch Control use a control through its node: the turn buttons
 /// beside the sheet are buttons with a click, and the progress track is a slider whose
-/// steps turn the page (`docs/ui/accessibility.md`, "Voice Control").
+/// steps turn the page.
 #[test]
 fn the_turn_buttons_and_the_track_of_the_reader_have_their_actions() {
     use gpui::accesskit::Action;

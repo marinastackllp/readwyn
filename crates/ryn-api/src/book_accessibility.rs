@@ -1,7 +1,6 @@
 //! The accessibility metadata of a book file, as the publisher wrote it in the EPUB
-//! package (`docs/ui/accessibility.md`, "The accessibility of a book"). The values are the
-//! values of the file, with their white space made single. `ryn_view::book::accessibility`
-//! turns them into the statements of the W3C display guide.
+//! package. The values are the values of the file, with their white space made single.
+//! `ryn_view::book::accessibility` turns them into the statements of the W3C display guide.
 
 use serde::{Deserialize, Serialize};
 

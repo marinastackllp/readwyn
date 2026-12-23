@@ -1,4 +1,4 @@
-//! The clean text rule (`docs/security.md`, "Clean text"): a text that the app shows of a
+//! The clean text rule: a text that the app shows of a
 //! file, a device, or an answer (a title, an author, a series, a publisher, a tag, a genre,
 //! a name of a chapter, a name of a file, a name of a shelf, a collection, or a device)
 //! holds no character that hides letters, moves them, or breaks the line.
@@ -108,11 +108,10 @@ pub fn clean_value(text: &str) -> Option<String> {
 }
 
 /// A text of several lines from a device (the text of a highlight, a note) under the
-/// clean text rule, with its lines kept (`docs/security.md`, "A connected Kobo or
-/// Kindle"). Each break of a line (a line feed, a carriage return with or without a line
-/// feed, U+0085, U+2028, U+2029, a vertical tab, a form feed) becomes one line feed. Each
-/// line then gets [`clean_text`]: a tab becomes a space, and a NUL, another control
-/// character, or a character that hides or moves letters goes.
+/// clean text rule, with its lines kept. Each break of a line (a line feed, a carriage
+/// return with or without a line feed, U+0085, U+2028, U+2029, a vertical tab, a form feed)
+/// becomes one line feed. Each line then gets [`clean_text`]: a tab becomes a space, and a
+/// NUL, another control character, or a character that hides or moves letters goes.
 pub fn clean_lines(text: &str) -> String {
     let mut lines = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();

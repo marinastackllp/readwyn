@@ -17,14 +17,14 @@ pub struct ServiceInfo {
     /// yesterday").
     #[serde(default)]
     pub last_synced: Option<Timestamp>,
-    /// Where the developer key of the service comes from (`docs/library/sync-services.md`).
+    /// Where the developer key of the service comes from.
     #[serde(default)]
     pub developer_key: DeveloperKeyState,
 }
 
 /// Where the developer key of a reading service comes from. Goodreads signs each request
 /// with a developer key, and gives no new keys: the user enters a key that they have, or
-/// the owner of the computer puts one in `config.json` (`docs/library/sync-services.md`).
+/// the owner of the computer puts one in `config.json`.
 /// It tells the front ends where the key in use comes from. No call gives a key or a
 /// secret back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -137,9 +137,8 @@ pub enum ServiceLeftReason {
 }
 
 /// The reading data of a book that a reading service keeps, as the review of a sync shows
-/// it (`docs/library/sync-services.md`, "The review"). `read_at` is a date: midnight UTC. The
-/// progress is no part of it: the sync never sends progress (`docs/library/sync-services.md`,
-/// "Progress").
+/// it. `read_at` is a date: midnight UTC. The progress is no part of it: the sync never
+/// sends progress.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ServiceBookState {
     /// The exclusive shelf.
@@ -322,12 +321,11 @@ pub fn same_review(a: Option<&str>, b: Option<&str>) -> bool {
 }
 
 /// True if `on_service`, a review as a reading service gives it, is the review `full`.
-/// Goodreads gives only the start of a long review (`docs/library/sync-services.md`, "Facts
-/// of the Goodreads API"), so the reviews compare up to the end of the shorter one: a
-/// review on the service that is the start of `full` is `full`, also if it ends inside a
-/// word. A review on the service that is longer than `full` is another review: it comes
-/// into the library. A review without a word is the start of no review. So the sync cannot
-/// see a change on Goodreads after the first 300 characters of a review.
+/// Goodreads gives only the start of a long review, so the reviews compare up to the end of
+/// the shorter one: a review on the service that is the start of `full` is `full`, also if
+/// it ends inside a word. A review on the service that is longer than `full` is another
+/// review: it comes into the library. A review without a word is the start of no review. So
+/// the sync cannot see a change on Goodreads after the first 300 characters of a review.
 pub fn same_review_on_service(full: Option<&str>, on_service: Option<&str>) -> bool {
     let (full, on_service) = (
         review_parts(full.unwrap_or_default()),
@@ -399,7 +397,7 @@ impl ServiceStateChange {
 }
 
 /// Changes of one direction of a book that tick together: the service changes one field
-/// with another (`docs/library/sync-services.md`, "Changes that tick together").
+/// with another.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceLink {
     pub direction: ServiceDirection,
@@ -423,10 +421,9 @@ pub struct ServiceChange {
     /// The changes that tick together. A change in no link ticks alone.
     #[serde(default)]
     pub links: Vec<ServiceLink>,
-    /// The changes that start without a tick (`docs/library/sync-services.md`, "Both
-    /// directions"): each field that differs stands in both directions, and the sync picks
-    /// one of them. The change of the other direction starts without a tick. Each change of
-    /// a book that left the service starts without a tick.
+    /// The changes that start without a tick: each field that differs stands in both
+    /// directions, and the sync picks one of them. The change of the other direction starts
+    /// without a tick. Each change of a book that left the service starts without a tick.
     #[serde(default)]
     pub unpicked: Vec<(ServiceDirection, ServiceField)>,
     /// The book was on the service at the last sync, and it is on no shelf there now: the
@@ -528,7 +525,7 @@ pub struct ServiceSyncPreview {
     pub changes: Vec<ServiceChange>,
     pub left_out: Vec<ServiceLeftOut>,
     /// The books on currently-reading whose progress differs from the last progress sent
-    /// to the service. The sync does not send it (`docs/library/sync-services.md`, "Progress").
+    /// to the service. The sync does not send it.
     #[serde(default)]
     pub progress: Vec<ServiceProgressNote>,
 }
@@ -570,7 +567,7 @@ pub fn progress_percent(percent_read: f32) -> u8 {
 }
 
 /// The progress of a book on a connected reading service, for "Send progress to
-/// Goodreads" (`docs/library/sync-services.md`, "Progress").
+/// Goodreads".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceProgress {
     /// The id of the service, for example "goodreads".
@@ -585,8 +582,7 @@ pub struct ServiceProgress {
 #[path = "services_tests.rs"]
 mod tests;
 
-/// How "Import from Goodreads" found the book of the library of a row of the export
-/// (`docs/library/sync-services.md`, "The library export").
+/// How "Import from Goodreads" found the book of the library of a row of the export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ImportFoundBy {
@@ -622,7 +618,7 @@ pub struct ImportNotImported {
 }
 
 /// The most bytes of a library export of Goodreads that the app reads: 64 MiB. An export
-/// of 10,000 books with long reviews is some MB (`docs/security.md`). The app reads no more
+/// of 10,000 books with long reviews is some MB. The app reads no more
 /// of the file, and the backend takes no longer text.
 pub const MAX_GOODREADS_EXPORT_BYTES: usize = 64 << 20;
 

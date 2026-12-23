@@ -401,7 +401,7 @@ pub fn applied_message(replaced: u32, ticked: usize) -> String {
 /// cover file itself. The core gives a book a thumbnail if it can decode the cover within
 /// the limits of a cover; a small cover is its own thumbnail. A cover without a thumbnail
 /// can claim gigapixels, or be a link, a pipe, or a device, so a front end does not decode
-/// it: the book draws as a book without a cover (`docs/security.md`, "Local storage").
+/// it: the book draws as a book without a cover.
 pub fn picture(row: &ryn_api::BookRow) -> Option<&std::path::PathBuf> {
     row.thumb_path.as_ref()
 }

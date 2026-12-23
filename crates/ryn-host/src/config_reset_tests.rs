@@ -1,6 +1,5 @@
 //! A reset of a file of the app that does not parse: the file goes aside byte for byte, and
-//! the fresh file takes its place (`docs/storage.md`, "A reset of a file that does not
-//! parse").
+//! the fresh file takes its place.
 
 use super::*;
 

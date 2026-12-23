@@ -1,6 +1,6 @@
 //! A synced folder can hold a log of 100,000 segments. The open lists the log folder
 //! once, reads each segment once, on several threads, and gives the cache of a read on
-//! one thread (`docs/security.md`, "Local storage").
+//! one thread.
 
 use std::cell::Cell;
 

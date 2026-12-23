@@ -1,6 +1,6 @@
-//! The end of the image in the bytes of a fetched cover, and the scans of a JPEG
-//! (`docs/security.md`, "Outbound connections"). `ryn_formats::image_end` finds the end;
-//! its own tests are in `crates/ryn-formats/src/image_end_tests.rs`.
+//! The end of the image in the bytes of a fetched cover, and the scans of a JPEG.
+//! `ryn_formats::image_end` finds the end; its own tests are in
+//! `crates/ryn-formats/src/image_end_tests.rs`.
 
 use super::*;
 

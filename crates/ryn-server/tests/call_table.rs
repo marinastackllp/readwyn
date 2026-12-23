@@ -1,6 +1,7 @@
 //! The wire form and the level of one sample of each call. `call_table.txt` holds one line
 //! for each call: its level, whether it is only for the local app, and its JSON. A change
-//! of a line is a change of the protocol (`docs/engine/server.md`, "Protocol version 3").
+//! of a line is a change of the protocol
+//! (`docs/information/server.md`, "A change of the protocol").
 
 use ryn_protocol::wire::Call;
 

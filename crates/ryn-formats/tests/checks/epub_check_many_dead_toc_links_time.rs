@@ -1,6 +1,6 @@
 //! The file checks of Library health report each missing target of a table of contents
 //! once, with a set of the targets, so an EPUB whose NCX has very many dead links checks
-//! in linear time (`docs/security.md`).
+//! in linear time.
 
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
@@ -55,7 +55,7 @@ fn sec_an_ncx_with_many_dead_links_checks_in_time() {
         move || check(&path).map(|health| health.broken.len()).ok(),
     );
     // The check keeps the first 100 problems and one line with the count of the rest
-    // (`MAX_PROBLEMS`, `docs/security.md`).
+    // (`MAX_PROBLEMS`).
     assert_eq!(
         broken,
         Some(101),

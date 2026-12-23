@@ -495,8 +495,8 @@ stats-story-not-copied = De afbeelding is niet gekopieerd. Probeer het opnieuw.
 # story: "2026". $back is Shift+Tab on Linux. The sidebar comes last in the Tab order, and
 # readers took the status tabs of the library for the sidebar.
 stats-story-see-your-year-spoken = Het verhaal van wat je las in { $year }. Elk jaar en de uitgelezen boeken staan in Statistieken, in de navigatiekolom: met { $back } vanuit het zoekveld ga je via de navigatiekolom terug naar Statistieken.
-# The framing cards of year in review: words without figures, the same for each reader
-# (docs/reading/stats.md, "The cards"). Each card shows its lines one after another.
+# The framing cards of year in review: words without figures, the same for each reader.
+# Each card shows its lines one after another.
 stats-framing-opening = Laten we terugkijken op je jaar in boeken.
 stats-framing-opening-line = Elke pagina die je omsloeg, staat hier ergens.
 stats-framing-places = Je bent op plekken geweest die niet bestaan,

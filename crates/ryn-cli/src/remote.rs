@@ -1,6 +1,5 @@
 //! The commands of another computer: the server that the app shows, the pairing, the
-//! computers that connect to this one, and the books that this computer keeps offline
-//! (`docs/engine/cli.md`, "Another computer").
+//! computers that connect to this one, and the books that this computer keeps offline.
 //!
 //! - `computers` and `computer allow|deny|level|remove` work on the server of this
 //!   computer: the computers that connect to it.

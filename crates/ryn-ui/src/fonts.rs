@@ -10,7 +10,7 @@
 //! titles of the screens and the large figures. "Geist Sentence" (Geist Medium) has the
 //! letter spacing of `.say` (-0.01 em): the sentences of the introduction.
 //!
-//! The fonts that a reader adds (`docs/reading/reader.md`, "Added fonts") come from the backend.
+//! The fonts that a reader adds come from the backend.
 //! This module keeps them for the life of the process: the text system cannot unload a
 //! font, so a removed font only stops showing.
 
@@ -62,9 +62,9 @@ bundled!(
     "Lexend-BoldItalic",
 );
 
-/// The small fonts of the names of the languages and of the offers, one for each script
-/// (`docs/ui/design-assets.md`, "The fonts of the scripts"): the fallbacks of every family
-/// before a font of the script is on the computer (`languages::fonts::names_family`).
+/// The small fonts of the names of the languages and of the offers, one for each script:
+/// the fallbacks of every family before a font of the script is on the computer
+/// (`languages::fonts::names_family`).
 pub(crate) static SCRIPT_NAMES: [&[u8]; 5] = [
     include_bytes!("../assets/fonts/script-names/tamil.ttf"),
     include_bytes!("../assets/fonts/script-names/japanese.ttf"),

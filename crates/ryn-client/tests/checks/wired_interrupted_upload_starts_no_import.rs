@@ -1,6 +1,6 @@
 // The server refuses a `PutFile` into an upload folder that the last connection of the
-// Mac removed (`docs/engine/server.md`, "Files of another server"). The client must fail the
-// whole import with that error, and never start the import on the folder.
+// Mac removed. The client must fail the whole import with that error, and never start the
+// import on the folder.
 
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};

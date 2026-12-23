@@ -1,6 +1,5 @@
 //! An appearance that did not read at the start of the app stays stored: a change of the user
-//! goes over the stored values, not over the default ones that the app showed
-//! (`docs/storage.md`, "Faults of the computer").
+//! goes over the stored values, not over the default ones that the app showed.
 
 use ryn_api::{Accent, Accessibility, LargerText, PartialBackend, Scheme};
 

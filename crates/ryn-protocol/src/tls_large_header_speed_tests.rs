@@ -1,5 +1,5 @@
 //! A header near the limit of an Admin goes through TLS at the speed of the connection,
-//! not of a slow read (`docs/security.md`). A call header of 207 MB with 69 million empty
+//! not of a slow read. A call header of 207 MB with 69 million empty
 //! terms took more than 30 s to reach the server.
 
 use super::*;

@@ -2,7 +2,7 @@
 //! texture, turned profiles (legs, pots, lamp shades), and copies of the photo models. The
 //! meshes merge by material, by the kind of baked light, by the texels per metre of the light
 //! map, and by a cell of 10 m of the floor plan ([`Key`]), so that each draw stays small
-//! enough to be culled (`docs/library/3d.md`, "Scene assembly").
+//! enough to be culled.
 
 use std::collections::HashMap;
 

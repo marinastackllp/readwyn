@@ -1,7 +1,7 @@
-//! The view Scroll of the reader (`docs/reading/reader.md`, "The view Scroll"): the column moves
-//! with the wheel, the trackpad, the keys, and the progress bar, across chapters; the
-//! place stays through a change of the view, of the text, and of the window. The guest of
-//! the VM gets no wheel events, so the wheel is checked here.
+//! The view Scroll of the reader: the column moves with the wheel, the trackpad, the keys,
+//! and the progress bar, across chapters; the place stays through a change of the view, of
+//! the text, and of the window. The guest of the VM gets no wheel events, so the wheel is
+//! checked here.
 
 use crate::common;
 

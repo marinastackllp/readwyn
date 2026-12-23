@@ -686,9 +686,8 @@ pub fn highlight_rgb(color: HighlightColor) -> u32 {
 }
 
 /// The pronunciation of a word group between slashes, as `NotebookWords.dc.html` shows it:
-/// "fəˈlɔːn" gives "/fəˈlɔːn/". The dictionaries give it without slashes
-/// (`docs/reading/dictionaries.md`). A pronunciation that has its own slashes or brackets
-/// ("[fʊt]") stays as it is.
+/// "fəˈlɔːn" gives "/fəˈlɔːn/". The dictionaries give it without slashes.
+/// A pronunciation that has its own slashes or brackets ("[fʊt]") stays as it is.
 pub fn pronunciation_text(pronunciation: &str) -> String {
     let pronunciation = pronunciation.trim();
     let marked =
@@ -711,7 +710,7 @@ pub fn remove_words_name(headword: &str, terms: usize) -> String {
 
 /// The description of a word group for a screen reader: its first sense, if it has one, and
 /// the key that reaches its Remove button. Without it, a word says only itself, and nothing
-/// says that a Remove button comes after it (`docs/ui/accessibility.md`, "The robots").
+/// says that a Remove button comes after it.
 pub fn word_group_description(sense: Option<&str>, terms: usize) -> String {
     let keys = ryn_text::text!(
         "notebook-word-remove-keys",

@@ -1,5 +1,5 @@
 //! The help, the usage errors, the form of the output, and the commands of the jobs, the
-//! stats, the devices, and the state of `readwyn-cli` (`docs/engine/cli.md`).
+//! stats, the devices, and the state of `readwyn-cli`.
 
 mod common;
 
@@ -60,15 +60,15 @@ fn the_help_of_a_command_gives_its_usage_and_options() {
 }
 
 #[test]
-fn every_command_is_in_the_document_and_in_the_manual() {
+fn every_command_is_in_the_help_and_in_the_manual() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let doc = std::fs::read_to_string(root.join("docs/engine/cli.md")).unwrap();
+    let help = Home::new().run(&["--help"]).stdout;
     let manual = std::fs::read_to_string(root.join("site/content/help/command-line.md")).unwrap();
     for command in ryn_cli::COMMANDS {
         let name = command.name();
         assert!(
-            doc.contains(&format!("`{name}")),
-            "docs/engine/cli.md does not name `{name}`"
+            help.contains(name.as_str()),
+            "`readwyn-cli --help` does not name `{name}`:\n{help}"
         );
         assert!(
             manual.contains(&format!("`{name}")),

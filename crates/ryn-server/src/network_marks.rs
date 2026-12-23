@@ -1,5 +1,4 @@
-//! The marks of the networks of this computer: what tells one network from another
-//! (`docs/engine/server.md`, "Sharing pauses on another network").
+//! The marks of the networks of this computer: what tells one network from another.
 //!
 //! The mark of a network is its router: the `NetworkSignature` of macOS (the address and
 //! the hardware address of the router), or on Linux the address and the hardware address of

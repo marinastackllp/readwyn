@@ -1,9 +1,8 @@
-//! The e-readers that connect over MTP, layer 1 of the MTP checks (`docs/devices/kindle.md`,
-//! "The test devices"): a test device
-//! of each firmware band (`ryn_fixtures::mtp`) behind a real MTP session of the virtual
-//! device of `mtp-rs` (`ryn_mtp::testing`), with the rules of the band. The core finds the
-//! device, sends, removes, syncs, and writes back through its mirror
-//! (`docs/devices/kindle.md`, "Kindles that connect over MTP").
+//! The e-readers that connect over MTP, layer 1 of the MTP checks (layer 2 is the USB
+//! gadget of `tools/mtp-gadget`): a test device of each firmware band
+//! (`ryn_fixtures::mtp`) behind a real MTP session of the virtual device of `mtp-rs`
+//! (`ryn_mtp::testing`), with the rules of the band. The core finds the device, sends,
+//! removes, syncs, and writes back through its mirror.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -484,11 +483,10 @@ fn a_kindle_that_another_program_holds_ejects() {
     assert!(env.core.detect_devices().unwrap().is_empty());
 }
 
-/// An Android Tolino of line A4 over MTP is an e-reader as over USB mass storage
-/// (`docs/devices/kobo.md`, "The Android Tolinos"). Its mirror holds the package head of each
-/// EPUB, so the book of the device that only the title of its package names takes the
-/// highlight of `notes.txt`, once. A send of a book of a shelf makes the folder of the shelf
-/// on the device, and a removal deletes the file there.
+/// An Android Tolino of line A4 over MTP is an e-reader as over USB mass storage.
+/// Its mirror holds the package head of each EPUB, so the book of the device that only the
+/// title of its package names takes the highlight of `notes.txt`, once. A send of a book of
+/// a shelf makes the folder of the shelf on the device, and a removal deletes the file there.
 #[test]
 fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt() {
     let env = Env::new();

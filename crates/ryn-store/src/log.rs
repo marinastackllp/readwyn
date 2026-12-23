@@ -11,7 +11,7 @@
 //! record (`owner_id` in `crates/ryn-core/src/config.rs`).
 //!
 //! `sum` is the CRC-32 of the exact bytes of `rec`. The log has one writer: the server of
-//! the Mac that holds the library (`docs/engine/server.md`). `seq` increases by one for each
+//! the Mac that holds the library. `seq` increases by one for each
 //! record of the library, across segments, and the order of the log is the order of
 //! `seq`. `ts` is the time of the change: it gives dates, and it never decides the order.
 //! A library that moves to another Mac continues with the next `seq`.
@@ -192,7 +192,7 @@ pub(crate) fn with_event(line: &str, event: &serde_json::Value) -> Option<String
 
 /// A line of a segment that is complete and has a good checksum, but whose record this app
 /// cannot read: a record of a newer build, of a type or a record format that this app does
-/// not know (`docs/storage.md`, "Log"). The state skips it. It holds its sequence number,
+/// not know. The state skips it. It holds its sequence number,
 /// and compaction keeps the line byte for byte.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnreadRecord {
@@ -229,8 +229,8 @@ enum ReadLine {
     Unread(UnreadRecord),
 }
 
-/// The longest line of a segment that the reader decodes, in bytes (`docs/security.md`,
-/// "Local storage"). The reader leaves out a longer line without reading it into memory,
+/// The longest line of a segment that the reader decodes, in bytes.
+/// The reader leaves out a longer line without reading it into memory,
 /// and the writer refuses it ([`SegmentWriter::append`]).
 /// The largest record of a real library (a book with a long description, a highlight with
 /// its context) has some hundred KB.
@@ -253,9 +253,9 @@ pub fn fits_in_a_record(event: &Event) -> bool {
 /// 64 KiB for each of them.
 const READ_BUFFER: usize = 64 * 1024;
 
-/// The most threads that read the segments of one log at once ([`read_each`],
-/// `docs/security.md`, "Local storage"). Each thread holds at most two lines of
-/// [`MAX_RECORD_BYTES`] beside the records that it keeps.
+/// The most threads that read the segments of one log at once ([`read_each`]).
+/// Each thread holds at most two lines of [`MAX_RECORD_BYTES`] beside the records that it
+/// keeps.
 pub const READ_THREADS: usize = 8;
 
 /// The fewest segments for each thread of [`read_each`]: a log of a few segments reads on
@@ -328,16 +328,15 @@ fn next_line(
 
 /// Reads one segment. A last record that is incomplete or fails its checksum is a
 /// partial write from a crash. The reader discards it and leaves the file unchanged. The
-/// records of an append whose last records are missing go too: a step is all or nothing
-/// (`docs/storage.md`, "Write order"). A damaged record elsewhere is an error.
+/// records of an append whose last records are missing go too: a step is all or nothing.
+/// A damaged record elsewhere is an error.
 ///
 /// A complete record with a good checksum that does not read (a record of a newer build)
 /// is not damage, at any place in the segment: it goes to [`Segment::unread`], unless it is
 /// a record of an append whose last records are missing. Its `more` counts in the check of
 /// its append.
 ///
-/// The reader takes a segment that another device wrote in a safe form
-/// (`docs/security.md`, "Local storage"):
+/// The reader takes a segment that another device wrote in a safe form:
 /// - It reads the file line by line, so it never holds the whole segment.
 /// - It leaves out a line longer than [`MAX_RECORD_BYTES`].
 /// - It skips a byte order mark at the start of the file.
@@ -657,7 +656,7 @@ fn with_more(line: &str, more: u64) -> Result<String, String> {
 
 /// Opens a segment for reading, with its length. A segment is a regular file: the app
 /// never writes anything else into the log. A FIFO would make the open wait for ever,
-/// and a device such as `/dev/zero` would make the read never end (`docs/security.md`).
+/// and a device such as `/dev/zero` would make the read never end.
 ///
 /// The open does not follow a symbolic link and does not wait for the writer of a pipe
 /// (`ryn_api::fs_open::no_follow`), and the type is checked on the open file. So the path
@@ -696,7 +695,7 @@ fn open_segment(path: &Path) -> Result<(File, u64), StoreError> {
 ///
 /// The log holds only the files that the app writes. A symbolic link can point into
 /// another library, and a FIFO or a device file never ends a read: the list leaves out
-/// every entry that is not a regular file (`docs/security.md`). It also leaves out every
+/// every entry that is not a regular file. It also leaves out every
 /// folder: the log has no folder for each device.
 pub fn list_segments(log_root: &Path) -> Result<Vec<PathBuf>, StoreError> {
     Ok(segment_files(log_root)?.0)
@@ -716,7 +715,7 @@ pub struct Listing {
 
 /// Lists the log folder `log_root`. A missing folder is an empty log. The folder must be a
 /// real folder: through a symbolic link, the store would read and write the log of another
-/// library (`docs/security.md`).
+/// library.
 pub fn list(log_root: &Path) -> Result<Listing, StoreError> {
     match fs::symlink_metadata(log_root) {
         Ok(metadata) if !metadata.file_type().is_dir() => {
@@ -830,7 +829,7 @@ pub fn read_all(log_root: &Path) -> Result<Vec<Segment>, StoreError> {
 ///
 /// The time of a small segment is mostly the wait for the file system: the open, the
 /// read, and the close. So a log of many segments reads on up to [`READ_THREADS`] threads,
-/// each with one run of consecutive segments (`docs/security.md`, "Local storage"). A log
+/// each with one run of consecutive segments. A log
 /// of fewer than 2 × [`SEGMENTS_PER_THREAD`] segments reads on the calling thread.
 pub fn read_each<P, T>(
     paths: &[P],
@@ -1051,8 +1050,7 @@ pub struct SegmentWriter {
 
 /// Makes the folder `dir` if it is missing: only `dir`, never a folder above it. If the folder
 /// above is gone, the error is the error of the system for it (a missing folder), so that a
-/// library whose folder is gone never gets a new folder under its old name
-/// (`docs/storage.md`, "Faults of the computer").
+/// library whose folder is gone never gets a new folder under its old name.
 pub(crate) fn make_folder(dir: &Path) -> Result<(), StoreError> {
     ryn_api::fs_temp::make_folders(dir, 1).map_err(|e| StoreError::io(dir, e))
 }
@@ -1077,7 +1075,7 @@ impl SegmentWriter {
     pub fn open(log_root: &Path, person: &str) -> Result<SegmentWriter, StoreError> {
         // The writer writes only into a real folder. Through a symbolic link, the records
         // of this library would go into another folder, perhaps the log of another
-        // library (`docs/security.md`).
+        // library.
         let listing = list(log_root)?;
         SegmentWriter::open_listed(log_root, person, &listing)
     }
@@ -1160,7 +1158,7 @@ impl SegmentWriter {
 
     /// Makes the next record take a number above `seq`. `open` reads only the end of the
     /// newest segment, so a record with a higher number in an older segment escapes it:
-    /// the cache would skip every later record without an error (`docs/security.md`).
+    /// the cache would skip every later record without an error.
     /// The store passes the highest number that the cache applied. A `seq` at or below
     /// the last number changes nothing. It fails if no number follows `seq`.
     pub fn continue_after(&mut self, seq: u64) -> Result<(), StoreError> {
@@ -1178,7 +1176,7 @@ impl SegmentWriter {
     /// Opens the segment again by its path, so that the next append never writes into a file
     /// that is no longer in the log. False if the file at the path is gone, or if it does not
     /// end where the records of this writer end: the folder of the library went away, or
-    /// another folder took its place (`docs/storage.md`, "A folder that is gone"). The writer
+    /// another folder took its place. The writer
     /// then stays as it was. Also false without an open segment (before the first append, and
     /// after [`Self::rotate`]): the writer then has no file that shows the log.
     pub(crate) fn reopen(&mut self) -> Result<bool, StoreError> {
@@ -1314,8 +1312,8 @@ impl SegmentWriter {
     }
 
     /// Removes the records of the last append that succeeded: the store calls it if the cache
-    /// did not take them, so that the step changes nothing (`docs/storage.md`, "Write
-    /// order"). The segment ends where it ended before that append, and the next append uses
+    /// did not take them, so that the step changes nothing.
+    /// The segment ends where it ended before that append, and the next append uses
     /// the same sequence numbers. Without such an append, nothing happens.
     ///
     /// If the bytes do not go, the records stay in the log and count: the next append goes
@@ -1371,7 +1369,7 @@ impl SegmentWriter {
         if self.file.is_none() {
             // Only the folder of the log, never the library folder above it: a library whose
             // folder is gone gives the error of the fault, not a second library under the old
-            // name (`docs/storage.md`, "Faults of the computer").
+            // name.
             make_folder(&self.dir)?;
             // Open for a write, not for an append: see [`Self::append`].
             let file = OpenOptions::new()

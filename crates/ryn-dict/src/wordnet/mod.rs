@@ -362,7 +362,7 @@ impl Dictionary for WordNet {
     }
 
     fn entry(&self, term: &str) -> Option<Entry> {
-        // Every dictionary gives no entry for a term over the cap of words (docs/security.md).
+        // Every dictionary gives no entry for a term over the cap of words.
         if crate::lookup::too_long(term) {
             return None;
         }
@@ -434,8 +434,7 @@ impl Offline for WordNet {
 
     fn install(&self, data: &mut dyn Read) -> Result<(), String> {
         // Only the folder of WordNet: the folder of the dictionaries above it is never
-        // made here. If it is gone, the install fails (`docs/storage.md`, "A folder that
-        // is gone").
+        // made here. If it is gone, the install fails.
         if !self.folder.is_dir() {
             fs::create_dir(&self.folder).map_err(|e| {
                 ryn_api::fault::Fault::of_io(&self.folder, &e).map_or_else(
@@ -514,8 +513,7 @@ impl Offline for WordNet {
 }
 
 /// Whether the folder above `dictionaries` (the app folder) is gone. Then a missing folder
-/// of WordNet is a folder that went away, not a removed one (`docs/storage.md`, "A folder
-/// that is gone").
+/// of WordNet is a folder that went away, not a removed one.
 fn above_gone(dictionaries: &Path) -> bool {
     dictionaries
         .parent()

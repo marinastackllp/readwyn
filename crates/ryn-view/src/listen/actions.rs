@@ -110,8 +110,7 @@ pub fn listen_in_voice(
 
 /// "Narration" of the voice chip: goes on with the book's own narration from the place, and
 /// sets the voice of the book to Automatic, as the Voice field of Edit details does. A voice
-/// that the user chose for the book wins over the narration (`docs/reading/reader.md`, "Read-along
-/// audio").
+/// that the user chose for the book wins over the narration.
 pub fn listen_in_narration(
     backend: &dyn Backend,
     book: Option<(&LibraryId, BookId)>,

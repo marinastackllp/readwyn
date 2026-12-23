@@ -2,8 +2,7 @@
 //! send through another Mac calls for all the books of the send) are found through one
 //! read of each folder (`ryn_device::files::FileFinder`): a large Kobo whose file names
 //! macOS wrote in NFD, on a file system that compares names byte for byte (a client on
-//! Linux or on Windows), does not make the lookup quadratic in the number of books
-//! (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+//! Linux or on Windows), does not make the lookup quadratic in the number of books.
 
 #[path = "../support/mod.rs"]
 mod support;

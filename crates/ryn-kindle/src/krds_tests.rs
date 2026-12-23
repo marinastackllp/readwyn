@@ -88,7 +88,7 @@ fn the_last_read_position_of_both_forms() {
 #[test]
 fn a_position_with_fields_after_its_number_is_a_byte_offset() {
     // Firmware 5.17 writes the `lpr` of an AZW3 book in this form: the position, two
-    // numbers, and Base64 (`docs/devices/kindle.md`, "The KRDS files").
+    // numbers, and Base64.
     assert_eq!(byte_offset("224199:224198:83:AbCdEfGh"), Some(224_199));
     assert_eq!(byte_offset(":224199"), None);
     assert_eq!(byte_offset(""), None);

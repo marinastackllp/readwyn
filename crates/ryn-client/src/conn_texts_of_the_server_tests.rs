@@ -1,6 +1,6 @@
-//! The texts of another server that the user sees get the clean text rule
-//! (`docs/security.md`, "Clean text"): the message of a refusal shows on one line, without
-//! a character that sets the direction of the text.
+//! The texts of another server that the user sees get the clean text rule:
+//! the message of a refusal shows on one line, without a character that sets the direction
+//! of the text.
 
 use super::*;
 

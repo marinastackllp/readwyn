@@ -1,8 +1,7 @@
-//! The label of the keys of a shortcut on each system (`docs/platforms/linux.md`,
-//! "Shortcuts"). The UI writes each shortcut as macOS shows it: "⌘F", "⇧⌘H". On Linux and
-//! Windows, ⌘ and ⌃ are Ctrl, ⌥ is Alt, ⇧ is Shift, Return is Enter, and Back ("⌘[") is
-//! Alt+←. The app (`ryn_ui::keys::label`) and the names of the journeys (`docs/journeys.md`,
-//! "Names") take the label from here.
+//! The label of the keys of a shortcut on each system. The UI writes each shortcut as macOS
+//! shows it: "⌘F", "⇧⌘H". On Linux and Windows, ⌘ and ⌃ are Ctrl, ⌥ is Alt, ⇧ is Shift,
+//! Return is Enter, and Back ("⌘[") is Alt+←. The app (`ryn_ui::keys::label`) and the names
+//! of the journeys take the label from here.
 
 use crate::Texts;
 

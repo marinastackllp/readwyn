@@ -2,7 +2,7 @@
 //! a PNG decodes without its colour profile and its text chunks, a GIF frame outside its
 //! logical screen is clipped, a cut or mislabelled image does not decode, a JPEG of CMYK
 //! decodes at a scale, a JPEG of too many scans is refused, and a large PNG decodes scaled
-//! down row by row (`docs/security.md`).
+//! down row by row.
 
 use std::io::Write;
 
@@ -303,8 +303,8 @@ fn a_book_image_shows_only_as_the_format_of_its_name_and_within_its_frames() {
 }
 
 /// The size of an image file: a file that does not open or whose read fails gives the error
-/// of the system, so that a caller never takes a disk error for an image without a size
-/// (`docs/storage.md`, "Faults of the computer"). A file that is no image gives no size.
+/// of the system, so that a caller never takes a disk error for an image without a size.
+/// A file that is no image gives no size.
 #[test]
 fn the_size_of_a_file_tells_a_read_error_from_no_image() {
     let dir = tempfile::tempdir().unwrap();

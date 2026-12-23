@@ -404,7 +404,7 @@ fn the_highlights_of_a_book_export_as_markdown_and_plain_text() {
             .text
             .contains("> My notes for the year filled two notebooks")
     );
-    // The note is a list item of Markdown (`docs/security.md`, the notes export).
+    // The note is a list item of Markdown.
     assert!(markdown.text.contains("\n- A note.\n"));
     let plain = env
         .core

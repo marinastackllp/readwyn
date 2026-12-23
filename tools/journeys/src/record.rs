@@ -1,6 +1,5 @@
 //! The record of a run: `steps.md` always, and at a failure `tree.txt`, `screen.png`,
-//! `app.log`, `cli-host.log`, the crash reports, and the outputs of the checks
-//! (`docs/journeys.md`, "The record").
+//! `app.log`, `cli-host.log`, the crash reports, and the outputs of the checks.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

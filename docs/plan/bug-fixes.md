@@ -28,6 +28,7 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 - **A document is a claim, not a fact.** One agent found the bug, and a second agent checked it by reading. No test proves it yet. 9 documents say "not sure".
 - **The line numbers are those of the commit `7b62e1120eb99d2de957dc6ca419a22ada72ef73`.** The code moved since then: search for the name of the function.
+- **A document of `docs/` that is gone** has the form `7b62e1120:docs/PATH.md`: read it with `git show 7b62e1120:docs/PATH.md`. `docs/information/` replaced it. If the code and an old document disagree, the document alone does not prove a bug: find the rule in `docs/information/`, in a design board, in the manual, or in a test. Else find a result that is wrong for a user.
 - **Some bugs can be fixed already**, by one of the 85 fixes or by another branch. The documents 0002, 0009 to 0012, 0015, 0017 to 0019, 0021, and 0335 waited for a branch of another session that changed the same files. Check `main` first for these.
 
 **The bugs of privacy and security** are in the folder `~/.local/state/readwyn-audit/private-bugs/` of the T3 server, with the numbers S01 to S30. This repository is public. Do not copy these documents, their steps, or their tests into a commit, an issue, or a pull request before the fix is on `main`. The test lands in the commit of its fix. Fix them after the lost data and before the wrong data.
@@ -57,7 +58,7 @@ The orchestrator uses subagents and worktrees. It does not fix the bugs one afte
    - If the bug is gone, delete its document. The commit message names the commit that fixed it.
    - If an active branch of another session changes the same files, leave the bug until that branch lands.
 3. **Write the test.** Write it before the fix, at the lowest level that shows the wrong result to a user. Run it, and see it fail for the reason of the bug. If it does not fail after an honest try, delete the document, and name the bug as "not proven" in the report.
-4. **Fix the cause.** Make the smallest correct change, in the home of the helper (`docs/architecture.md`). Look for the same cause in the sibling code. Obey `docs/process.md`, "The data of the user".
+4. **Fix the cause.** Make the smallest correct change, in the home of the helper (`docs/map.md`, "The crates"). Look for the same cause in the sibling code. Obey `docs/information/storage.md`, "Never lose data of the user".
 5. **Review.** Give the tests, their failing output, the fix, and the documents to a subagent that did not write them. For each bug, the reviewer checks that its test fails without the fix, that the cause is gone on each system, and that the fix brings no new fault. For each entry of "Reports with the same cause", the reviewer checks that the fix repairs it too. One approval for a whole group is not enough.
 6. **Commit.** One commit holds the test, the fix, and the removal of the document. Each bug of a group gets its own commit. If one change fixes several bugs, one commit holds that change, a test for each bug, and the removal of each document. The subject says what the app does now. It does not name this plan or the ID of a bug. The orchestrator then puts the reviewed commits onto the work branch.
 7. **Land.** After each 20 fixes, run `tools/land` on the work branch as a background task. If a check fails, correct or revert the commit that causes it, and land again.
@@ -68,9 +69,9 @@ The orchestrator uses subagents and worktrees. It does not fix the bugs one afte
 `tools/repo-rules` checks these limits. Run `cargo test -p ryn-repo-rules` before each landing.
 
 - `crates/ryn-core/src` cannot grow. Put new code in the crate of its area.
-- `docs/` is at its word budget. Change a sentence of `docs/` only if the fix makes it false, and keep the number of its words. The explanation goes into the doc comment of the code. The plans do not count.
-- A new text of the interface goes through each language (`docs/ui/text.md`). A new state of a screen needs its board first (`design/quire/README.md`).
-- A new dependency between two crates needs its row in `docs/architecture.md`.
+- `docs/information/` holds only what the code does not give. Change a sentence of it only if the fix makes it false. The explanation goes into the doc comment of the code.
+- A new text of the interface goes through each language (`docs/information/text.md`). A new state of a screen needs its board first (`design/quire/README.md`).
+- A new dependency between two crates needs its row in `docs/information/architecture.md`, "The crates".
 
 ## Safety
 

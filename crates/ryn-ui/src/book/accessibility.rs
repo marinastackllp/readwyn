@@ -90,8 +90,7 @@ fn render_group(t: &Theme, group: &Group, count: &mut Count) -> Div {
 /// The lines of a group as a list named `name`, a line between two lines and at the ends. A
 /// line is a tab stop with its text as its name, and the first line of the tab also says
 /// the lead. Otherwise the tab says nothing of its panel, and Tab goes from the tab to the
-/// next control of the window (`docs/ui/accessibility.md`, "The robots"). A line with a link
-/// is no tab stop: its link is.
+/// next control of the window. A line with a link is no tab stop: its link is.
 fn render_lines(t: &Theme, name: &str, lines: &[Line], count: &mut Count) -> Div {
     let total = lines.len();
     let mut list = div()

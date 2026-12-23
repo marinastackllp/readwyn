@@ -23,7 +23,7 @@ hmac.workspace = true
 # The OPDS catalogue: Basic authentication and the dates of its feeds.
 base64.workspace = true
 time.workspace = true
-# The TLS config of the protocol port (`docs/engine/server.md`, "Protocol version 3").
+# The TLS config of the protocol port.
 rustls.workspace = true
 hex.workspace = true
 parking_lot.workspace = true
@@ -44,7 +44,7 @@ windows = { workspace = true, features = ["Win32_NetworkManagement_IpHelper", "W
 [dev-dependencies]
 # The clock of the tests (`ryn_store::StepClock`).
 ryn-store = { workspace = true, features = ["test-support"] }
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing").
+# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 # The checks of the OPDS feeds parse them as XML.

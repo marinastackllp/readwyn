@@ -61,8 +61,7 @@ fn only_the_signature_of_a_book_format_makes_a_book() {
 }
 
 /// A file that does not read gives the error of the read, never "no book": the caller
-/// tells a fault of the computer from a damaged file (`docs/storage.md`, "Faults of the
-/// computer").
+/// tells a fault of the computer from a damaged file.
 #[test]
 fn a_file_that_does_not_read_gives_its_error_not_no_book() {
     let (dir, path) = write_temp("book.epub", b"");

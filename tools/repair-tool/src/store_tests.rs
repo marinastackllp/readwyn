@@ -288,7 +288,7 @@ fn a_not_run_finding_of_co_change_starts_no_repair() {
 const OWNER_ID: &str = "owner-highlight-lost-any";
 
 #[test]
-fn a_fault_that_the_owner_found_lands_only_with_a_test_and_its_note() {
+fn a_fault_that_the_owner_found_lands_only_with_a_test() {
     let (_dir, store) = store();
     let seen = Observation::new(
         "owner",
@@ -306,43 +306,27 @@ fn a_fault_that_the_owner_found_lands_only_with_a_test_and_its_note() {
     let fix_only = |_: &str| {
         Ok(Changes {
             files: vec!["crates/ryn-store/src/highlights.rs".into()],
-            note_lines: vec![],
         })
     };
     let refused = store.landed(OWNER_ID, "l1", "t", &fix_only).unwrap_err();
     assert!(refused.contains("needs a test"), "{refused}");
-    assert!(
-        refused.contains("that names owner-highlight-lost-any"),
-        "{refused}"
-    );
     assert_eq!(store.need(OWNER_ID).expect("get").state, State::InRepair);
-    let no_note = |_: &str| {
-        Ok(Changes {
-            files: vec!["crates/ryn-store/src/highlights_tests.rs".into()],
-            note_lines: vec!["- 2026-12-19 another-finding: ...".into()],
-        })
-    };
-    let refused = store.landed(OWNER_ID, "l1", "t", &no_note).unwrap_err();
-    assert!(!refused.contains("needs a test"), "{refused}");
-    assert!(refused.contains(FAULT_NOTES), "{refused}");
-    let both = |_: &str| {
+    let with_test = |_: &str| {
         Ok(Changes {
             files: vec![
                 "crates/ryn-store/src/highlights.rs".into(),
                 "crates/ryn-store/tests/notes.rs".into(),
-                FAULT_NOTES.into(),
             ],
-            note_lines: vec![format!(
-                "- 2026-12-19, {OWNER_ID}: the note of a highlight was lost. Test: ... Why: ..."
-            )],
         })
     };
-    let finding = store.landed(OWNER_ID, "l1", "t", &both).expect("landed");
+    let finding = store
+        .landed(OWNER_ID, "l1", "t", &with_test)
+        .expect("landed");
     assert_eq!(finding.state, State::Landed);
 }
 
 #[test]
-fn the_changes_of_a_landing_are_its_files_and_the_lines_it_adds_to_the_notes() {
+fn the_changes_of_a_landing_are_its_files() {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path();
     let git = |args: &[&str]| {
@@ -351,20 +335,13 @@ fn the_changes_of_a_landing_are_its_files_and_the_lines_it_adds_to_the_notes() {
         crate::detect::git(repo, &all).expect("git")
     };
     git(&["init", "-q", "-b", "main"]);
-    std::fs::create_dir_all(repo.join("docs")).expect("docs");
-    std::fs::write(repo.join(FAULT_NOTES), "# Build and test\n").expect("write");
+    std::fs::write(repo.join("a.rs"), "").expect("write");
     git(&["add", "."]);
     git(&["commit", "-q", "-m", "one"]);
-    std::fs::write(
-        repo.join(FAULT_NOTES),
-        "# Build and test\n- owner-x-any: the fault.\n",
-    )
-    .expect("write");
     std::fs::write(repo.join("a_tests.rs"), "").expect("write");
     git(&["add", "."]);
     git(&["commit", "-q", "-m", "two"]);
     let changes = changes_of(repo, "HEAD").expect("changes");
-    assert_eq!(changes.files, ["a_tests.rs", FAULT_NOTES]);
-    assert_eq!(changes.note_lines, ["- owner-x-any: the fault."]);
+    assert_eq!(changes.files, ["a_tests.rs"]);
     assert!(person_found("owner-x-any", "HEAD", &changes).is_ok());
 }

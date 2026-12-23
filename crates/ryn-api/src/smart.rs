@@ -1,9 +1,8 @@
-//! Smart shelves: a shelf that fills itself from rules (`docs/library/view.md`, "Smart
-//! shelves"). A smart shelf is a name and rules. It holds no list of books: its books are
-//! what the rules match when a query runs. So a book joins and leaves by itself, and a date
-//! rule changes with the time. This module gives the rules as data, and what a rule means
-//! without a library: the fields, their conditions, and whether a rule is complete.
-//! `ryn-store` turns rules into SQL.
+//! Smart shelves: a shelf that fills itself from rules. A smart shelf is a name and rules.
+//! It holds no list of books: its books are what the rules match when a query runs. So a
+//! book joins and leaves by itself, and a date rule changes with the time. This module
+//! gives the rules as data, and what a rule means without a library: the fields, their
+//! conditions, and whether a rule is complete. `ryn-store` turns rules into SQL.
 //!
 //! A rule can come from the log or from another Mac, also from a newer app. The fields,
 //! the conditions, and the match mode therefore keep any text: a value that this app does
@@ -27,8 +26,7 @@ pub const MAX_SMART_SHELVES: usize = 500;
 /// The covers that the sheet of a smart shelf shows.
 pub const SMART_COVERS: usize = 6;
 /// The largest number of pages of a rule of pages. A rule with a larger number is not
-/// complete (`RuleState::NotComplete`), and it matches no book (`docs/library/view.md`,
-/// "Smart shelves").
+/// complete (`RuleState::NotComplete`), and it matches no book.
 pub const MAX_RULE_PAGES: i64 = 1_000_000;
 /// The largest number of days of a rule: 100 years.
 pub const MAX_RULE_DAYS: i64 = 36_500;

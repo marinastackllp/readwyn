@@ -1,4 +1,4 @@
-//! The tables of Library health (`docs/library/health.md`): the marks "Not duplicates",
+//! The tables of Library health: the marks "Not duplicates",
 //! the merges, the ignored findings, the settled covers, and the facts that the app reads from the files (the
 //! text fingerprints, the file checks, and the cover sizes). Each list is one query over a
 //! table; no query for each book.
@@ -84,8 +84,8 @@ pub enum UncheckedFile {
 
 /// Keeps the mark of `books`: one row for each book, under a new mark number. The rows
 /// grow with the books of the mark, not with its pairs: a hostile mark of 20,000 books
-/// gives 20,000 rows, not 200 million (`docs/security.md`, "Local storage"). The caller
-/// passes only IDs of `in_range`.
+/// gives 20,000 rows, not 200 million. The caller passes only IDs
+/// of `in_range`.
 pub(super) fn apply_not_duplicates(tx: &Transaction, books: &[BookId]) -> rusqlite::Result<()> {
     // A mark of one book keeps no two books apart.
     if books.len() < 2 {
@@ -194,8 +194,7 @@ pub(super) fn apply_merge(
         )?;
     }
     // The original that the kept book reads joins it before its other originals: the
-    // reading file is the one of the original that joined first (`docs/storage.md`, "File
-    // groups").
+    // reading file is the one of the original that joined first.
     if let Some(format) = reads {
         tx.execute(
             "UPDATE formats SET added_at = (SELECT MIN(added_at) - 1 FROM formats

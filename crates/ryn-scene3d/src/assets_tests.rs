@@ -180,8 +180,8 @@ fn a_packed_file_has_the_same_name_under_every_root() {
     );
 }
 
-/// The download of the assets (`docs/library/3d.md`, "Assets"): the files that a scene
-/// needs, relative to the root. macOS reads the packed textures; Linux reads the sources.
+/// The download of the assets: the files that a scene needs, relative to the root. macOS
+/// reads the packed textures; Linux reads the sources.
 #[test]
 fn the_needed_files_are_the_packed_textures_or_the_sources_and_the_models() {
     let dir = tempfile::tempdir().expect("temp");

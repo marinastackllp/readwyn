@@ -1,7 +1,7 @@
 //! The outline of a split marks the entries that point to a front page: the cover, the
 //! title page, or the dedication, as the guide of the package or the landmarks of the
 //! navigation document name them. The split sheet never checks such an entry when it
-//! opens (`docs/conversion/epub-merge-split.md`, "Split").
+//! opens.
 
 use std::io::{Cursor, Write};
 

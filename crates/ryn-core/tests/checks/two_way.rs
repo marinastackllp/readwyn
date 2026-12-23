@@ -486,8 +486,8 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 /// A sync through another Mac reads a new copy of the device for each preview, at a new
-/// path (`docs/engine/server.md`): the preview of the other direction stays for a device with the
-/// same ID at another path.
+/// path: the preview of the other direction stays for a device with the same ID at another
+/// path.
 #[test]
 fn the_preview_of_the_other_direction_stays_for_a_copy_of_the_same_device() {
     let env = Env::new();

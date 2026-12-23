@@ -357,8 +357,7 @@ impl SmartForm {
 
     /// True while the panel waits for the answer of the last question of the count: its
     /// title is "Counting…" or the count of the rules before. A screen reader does not hear
-    /// it: otherwise "Counting…" is said between two digits of a value
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// it: otherwise "Counting…" is said between two digits of a value.
     pub fn waits(&self) -> bool {
         self.rules.counted().is_some() && !self.asked.is_latest(self.answered)
     }

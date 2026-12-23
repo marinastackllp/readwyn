@@ -1,6 +1,6 @@
-//! The recorded runs of the 3D library (`docs/library/3d.md`, "Recorded runs"): a mode for
-//! the checks of the frames, never visible to users. It is on only when the app starts
-//! with the knob `READWYN_3D_RUN` set, in a build that reads the knobs (`ryn_knobs`):
+//! The recorded runs of the 3D library: a mode for the checks of the frames, never
+//! visible to users. It is on only when the app starts with the knob `READWYN_3D_RUN`
+//! set, in a build that reads the knobs (`ryn_knobs`):
 //!
 //! - `READWYN_3D_RUN`: the run file (`ryn_library3d::movement::run`).
 //! - `READWYN_3D_LIBRARY`: the name of the library to enter (else the current library).

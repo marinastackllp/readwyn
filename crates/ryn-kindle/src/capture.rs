@@ -35,14 +35,13 @@ const MAX_DECOMPOSITION: usize = 4;
 /// clipping. A real highlight is a phrase or a sentence, found once or a few times in a
 /// book; a text found more often (one letter, one short word) gets no capture, as a text
 /// found more than once without a ratio gets none. The limit keeps a crafted
-/// `My Clippings.txt` of short texts from taking work and memory of clippings x places
-/// (`docs/security.md`).
+/// `My Clippings.txt` of short texts from taking work and memory of clippings x places.
 const MAX_PLACES: usize = 1_000;
 
 /// The most clippings of one book that the sync looks for in the library's EPUB. Years
 /// of reading on a real Kindle give some 4,000 clippings for all books together (a private
 /// file of the tests); each clipping searches the whole book, so the limit bounds the work
-/// of a crafted `My Clippings.txt` (`docs/security.md`).
+/// of a crafted `My Clippings.txt`.
 const MAX_CLIPPINGS: usize = 10_000;
 
 const DECODED_STEP: usize = 1024;
@@ -52,8 +51,7 @@ const DECODED_STEP: usize = 1024;
 /// character (the canonical text, the text as the file has it, and the offsets of both), so
 /// a section of 64 MiB without a page break would take more than 1.5 GB. A section of a
 /// real book is one chapter of some ten KB to a few hundred KB, and a long novel without a
-/// page break some MB. The annotations of a larger section get no place and no capture
-/// (`docs/security.md`).
+/// page break some MB. The annotations of a larger section get no place and no capture.
 pub const MAX_SECTION: usize = 8 << 20;
 
 /// The text of a Kindle book, cut into sections at its page breaks.
@@ -111,7 +109,7 @@ impl Cp1252 {
 
 /// The most bytes of the parts of a book that its text needs ([`text_part`]). The text of a
 /// book on a device has at most 64 MiB (`ryn_convert`, `MAX_DEVICE_TEXT`), and its records
-/// are about that size or smaller. A larger part gives no text (`docs/security.md`).
+/// are about that size or smaller. A larger part gives no text.
 pub const MAX_TEXT_PART: u64 = 128 << 20;
 
 /// The most bytes of a record that runs to the end of the file. A text record holds at
@@ -126,7 +124,7 @@ const MAX_RECORD0: u64 = 1 << 20;
 /// first records: the Palm header, the list of records, record 0, the text records, and
 /// the records of the HUFF/CDIC tables. The images and the other records after them are
 /// not read, so a book of large images, or a sparse file of a gigabyte, costs only the
-/// memory of its text (`docs/security.md`). `None` for a file that is not a Palm database
+/// memory of its text. `None` for a file that is not a Palm database
 /// of records in order, or for parts over [`MAX_TEXT_PART`].
 pub fn text_part(path: &Path) -> Option<Vec<u8>> {
     text_part_checked(path).ok().flatten()
@@ -134,7 +132,7 @@ pub fn text_part(path: &Path) -> Option<Vec<u8>> {
 
 /// As [`text_part`], but a fault of the disk is an error, not "no text part"
 /// ([`crate::no_data`]): a sync that read the book without its text would take its
-/// highlights as lost (`docs/devices/kindle.md`, "A sync that stops").
+/// highlights as lost.
 pub fn text_part_checked(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     match read_text_part(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -374,7 +372,7 @@ impl KindleText {
         } else {
             // Without an end, the text runs to the next space, at most [`SEARCH_WINDOW`]
             // characters: a section of millions of letters without a space would cost a
-            // walk and a copy of the section for each such annotation (`docs/security.md`).
+            // walk and a copy of the section for each such annotation.
             let chars = chapter.chars();
             let limit = chars.len().min(from.saturating_add(SEARCH_WINDOW));
             (from..limit).find(|&i| chars[i] == ' ').unwrap_or(limit)

@@ -1,6 +1,6 @@
 //! The Core Web Vitals of the website with Lighthouse: `ryn-site vitals BASE OUT PAGE...`.
 //!
-//! `tools/site vitals` runs it on a fresh build (`docs/website/site.md`, "Performance"). For each
+//! `tools/site vitals` runs it on a fresh build. For each
 //! page, it runs Lighthouse 12.8.2 (npx) in headless Chrome with the mobile preset (a slow
 //! 4G network and a 4 × slower CPU, simulated) and with the desktop preset, `RUNS` times
 //! each (default 3), and keeps the run with the median score: one run varies by a few

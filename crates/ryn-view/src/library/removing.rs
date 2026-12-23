@@ -1,5 +1,4 @@
-//! The removals of books that wait for the end of their held toast (`docs/features.md`,
-//! "Remove from library"; `docs/ui/components.md`, "The toast stack"). The books leave the
+//! The removals of books that wait for the end of their held toast. The books leave the
 //! screen at once. The removal goes to the backend when the toast ends, and Undo drops it.
 //! Until then, each list of the library and each page of a series leaves the books out.
 

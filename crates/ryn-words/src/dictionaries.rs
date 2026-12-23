@@ -40,13 +40,12 @@ const SPEED_AFTER_SECONDS: f64 = 2.0;
 /// it (`Offline::download_size`), plus [`BODY_MARGIN`]. The size is an estimate (the file
 /// of Open English WordNet was 11.3 MB in December 2026, the estimate is 11.4 MB), so twice
 /// the size leaves room for a file that grew. A server that sends more (a body without an end)
-/// would fill the disk: the download stops and its bytes are deleted. `docs/security.md`
-/// gives the rule.
+/// would fill the disk: the download stops and its bytes are deleted.
 const BODY_FACTOR: u64 = 2;
 /// The bytes that the body of a download may have over [`BODY_FACTOR`] times its size
-/// (1 MiB, `docs/security.md`). Twice a small size leaves little room for a file that
-/// grew, so the margin gives that room to a dictionary with a small size. The real file of
-/// Open English WordNet (11.3 MB, of an estimate of 11.4 MB) does not need it.
+/// (1 MiB). Twice a small size leaves little room for a file that grew, so the margin gives
+/// that room to a dictionary with a small size. The real file of Open English WordNet
+/// (11.3 MB, of an estimate of 11.4 MB) does not need it.
 const BODY_MARGIN: u64 = 1 << 20;
 
 /// The most bytes of the body of a download: [`BODY_FACTOR`] times the download size of the
@@ -224,13 +223,13 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
     // First only the folder of the dictionaries, where the lock is: a removal that holds the
     // lock can rename the folder of the download until the download takes the lock. Never the
     // app folder above it: a download into an app folder that is gone fails with
-    // `fault-folder-gone` and makes no folder (`docs/storage.md`, "A folder that is gone").
+    // `fault-folder-gone` and makes no folder (`docs/information/storage.md`,
+    // "Handle a fault").
     if let Some(dictionaries) = folder.and_then(Path::parent) {
         crate::config::make_folders(dictionaries, 1).map_err(|e| e.message)?;
     }
     // One download of a dictionary at a time on this computer: a second copy of the app
-    // waits here, then finds the dictionary that the first copy installed
-    // (`docs/reading/dictionaries.md`, "Two copies of the app").
+    // waits here, then finds the dictionary that the first copy installed.
     let Some(_hold) = hold(&partial, job)? else {
         return Ok(End::Stopped);
     };
@@ -270,8 +269,7 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
             kept = 0;
         }
         let answer = loop {
-            // The file comes only from the host of its address and its storage hosts
-            // (`docs/security.md`).
+            // The file comes only from the host of its address and its storage hosts.
             let mut request =
                 Request::get(url.clone()).redirects_within(crate::downloads::storage_hosts(&url));
             if kept > 0 {
@@ -290,8 +288,7 @@ fn run(http: &dyn HttpClient, offline: &dyn Offline, job: &Job) -> Result<End, S
             // The kept bytes go on only with a 206 that starts at their end. A 416 that
             // gives their length as the length of the file says that they are the whole
             // file: a build that a fault stopped kept them. Another answer to the range
-            // request (a 416, a 206 of other bytes) starts again from the first byte
-            // (`docs/security.md`).
+            // request (a 416, a 206 of other bytes) starts again from the first byte.
             if kept > 0 {
                 match crate::downloads::resume(&download, kept) {
                     Resume::Complete => break Answer::Complete,
@@ -428,7 +425,7 @@ fn remove_download_files(offline: &dyn Offline) {
 
 /// The error of a removal of the dictionary `name` that failed: the message of the fault
 /// of the computer at `folder` (the folder of the dictionary), else a message of its own. The
-/// words of the system go to the log (`docs/ui/text.md`, "Messages of failure").
+/// words of the system go to the log.
 fn not_removed(name: &str, folder: &Path, error: &io::Error) -> ApiError {
     match Fault::of_io(folder, error) {
         Some(fault) => fault.error(),

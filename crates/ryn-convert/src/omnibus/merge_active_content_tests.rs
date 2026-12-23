@@ -1,6 +1,5 @@
 //! A merge writes no markup of a source book into an attribute, and the merged book
-//! holds no script and no remote resource (`docs/security.md`, "Files that the app
-//! writes from a book").
+//! holds no script and no remote resource.
 
 use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 

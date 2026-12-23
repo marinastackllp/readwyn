@@ -1,7 +1,7 @@
 //! The sample books of the accessibility claims: two copies of the sample book of the
 //! structure of a page ([`crate::structure`]) with their own titles. One copy has the
 //! accessibility metadata of EPUB Accessibility 1.1 in each group of the W3C display
-//! guide, the other copy has none (`docs/build-and-test.md`, "The sample books").
+//! guide, the other copy has none.
 //! The claims are samples: no organization checked the book. The two copies have the same
 //! text as the sample book of the structure, so "Add books" puts a second copy in the review
 //! "Same text": add each copy to a library of its own, or choose to add it in the review.

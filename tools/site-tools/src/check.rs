@@ -1,6 +1,6 @@
 //! The check of the website in headless Chrome: `ryn-site check BASE OUT PAGE...`.
 //!
-//! `tools/site check` runs it on a fresh build (`docs/website/site.md`, "Commands"). BASE is the
+//! `tools/site check` runs it on a fresh build. BASE is the
 //! address of the local server. Each PAGE is a path under it (`/`, `/download/`). For each
 //! page, each width ([`WIDTHS`]), and each scheme ([`SCHEMES`]), the check writes a full-page
 //! screenshot `OUT/<page>-<width>-<scheme>.png` and prints one JSON line ([`line`]): whether

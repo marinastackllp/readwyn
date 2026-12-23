@@ -1,8 +1,8 @@
 //! The command-line program as a user runs it: the program `readwyn` with `--cli`, in a home
-//! of its own, as separate processes (`docs/engine/cli.md`). The tests of
+//! of its own, as separate processes. The tests of
 //! `crates/ryn-cli/tests/` run the commands without a process; these check what only the
 //! processes show: their exit, and the command host that holds the libraries for them while
-//! no app runs (`docs/engine/cli.md`, "The command host").
+//! no app runs.
 //!
 //! Linux only: the command host reads the key of the server from the secret store of the
 //! system, and on macOS that is the Keychain of the user, not of the home. The D-Bus address

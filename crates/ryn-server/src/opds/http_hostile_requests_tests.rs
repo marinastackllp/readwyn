@@ -1,5 +1,5 @@
-//! Requests of a hostile reader app (`docs/security.md`, "The Readwyn server"): each one
-//! that a proxy in front of the catalogue could read in another way is a bad request.
+//! Requests of a hostile reader app: each one that a proxy in front of the catalogue
+//! could read in another way is a bad request.
 
 use super::*;
 

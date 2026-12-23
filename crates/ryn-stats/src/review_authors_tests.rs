@@ -1,5 +1,5 @@
-//! The authors of year in review (`docs/reading/stats.md`, "The cards"): each author of each
-//! book read in the year, finished or not, once.
+//! The authors of year in review: each author of each book read in the year, finished
+//! or not, once.
 
 use super::super::figures::Facts;
 use super::super::figures::tests::{book, finish, session};

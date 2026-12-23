@@ -1,8 +1,6 @@
 //! The book of an entry of an export file that names its book by its title: a clipping of
-//! `My Clippings.txt` of a Kindle (`docs/devices/kindle.md`, "Highlights from My
-//! Clippings.txt"), or an entry of `notes.txt` of an Android Tolino (`docs/devices/kobo.md`,
-//! "The Android Tolinos"). The entry goes to the book of the device whose name its title
-//! names.
+//! `My Clippings.txt` of a Kindle, or an entry of `notes.txt` of an Android
+//! Tolino. The entry goes to the book of the device whose name its title names.
 
 use std::collections::{HashMap, HashSet};
 
@@ -55,7 +53,7 @@ const CUT_NAME: usize = 100;
 /// The longest key of a book name that an entry title can name, in bytes. A Kindle names a
 /// file in at most 255 bytes, and cuts a long name at about 100 to 160 characters. A longer
 /// name, from calibre's list, names no entry: the bound keeps the look-ups of one title few
-/// and short (`docs/security.md`).
+/// and short.
 const MAX_NAME_KEY: usize = 512;
 
 /// The entries of an export file and the books of the device ([`by_title`]).
@@ -65,8 +63,8 @@ pub struct ByTitle<'a, T> {
     pub found: HashMap<String, Vec<&'a T>>,
     /// The paths of the books that share the name that an entry names. The entry goes to
     /// none of them, so `found` is not all that the file has of such a book: a sync takes
-    /// its highlights as unread, never as deleted (`docs/process.md`, "The data of the
-    /// user").
+    /// its highlights as unread, never as deleted (`docs/information/storage.md`,
+    /// "Never lose data of the user").
     pub shared: HashSet<String>,
 }
 
@@ -78,8 +76,7 @@ pub struct ByTitle<'a, T> {
 /// A title names a name that is the same key, or the start of the key before a space, or
 /// any start of the key if the name is long (`CUT_NAME`). The names are keys of a map, and
 /// each title looks up only these starts, of the lengths that a name has. A file of many
-/// titles and many books costs no comparison of each title with each book
-/// (`docs/security.md`).
+/// titles and many books costs no comparison of each title with each book.
 pub fn by_title<'a, T>(
     entries: &'a [T],
     title: impl Fn(&T) -> &str,

@@ -1,6 +1,6 @@
 //! The converter splits the EXTH subjects (and the authors and the languages) of a MOBI
 //! book with a set of the parts, so a MOBI file with many subjects in one EXTH record
-//! converts in linear time (`docs/security.md`).
+//! converts in linear time.
 
 use std::time::Duration;
 

@@ -1,7 +1,7 @@
 #!/bin/bash
-# The setup of the Linux check container readwyn-linux-check (docs/platforms/vm-windows.md, "The
-# Linux check container"). `ryn-windows linux setup` pushes this file into the container
-# and runs it as root. A second run installs nothing again.
+# The setup of the Linux check container readwyn-linux-check. `ryn-windows linux setup`
+# pushes this file into the container and runs it as root. A second run installs nothing
+# again.
 #
 # The driver writes the version of Rust of the Mac below, so the lints of the two systems
 # are the same.

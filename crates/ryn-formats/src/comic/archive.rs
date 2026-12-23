@@ -33,7 +33,7 @@ const INFO_LIMIT: u64 = 16 * 1024 * 1024;
 
 /// The most bytes of the name of a TAR entry that a header extension (a GNU long name or
 /// a PAX record) gives. A longer name is not read: the entry keeps the name of its own
-/// header (`docs/security.md`).
+/// header.
 pub(crate) const MAX_TAR_NAME_BYTES: u64 = 64 * 1024;
 
 /// The most bytes of the pages of a 7z archive that wait in memory for their turn in a
@@ -132,8 +132,8 @@ fn malformed(what: &str, error: impl std::fmt::Display) -> FormatError {
 
 /// The error of a read or a write that failed. An error of the system (a disk error, a
 /// full disk, a missing permission) is a fault of the computer, not of the file: it stays
-/// an I/O error (`docs/storage.md`, "Faults of the computer"). Any other error, for
-/// example an entry that ends too early, is a malformed file.
+/// an I/O error. Any other error, for example an entry that ends too early, is a
+/// malformed file.
 pub(crate) fn read_failed(what: &str, error: std::io::Error) -> FormatError {
     if error.raw_os_error().is_some() {
         return FormatError::Io(error);
@@ -282,7 +282,7 @@ fn page_too_large(name: &str, limit: u64) -> FormatError {
 
 /// Checks the declared lengths against the limits: each page, and `total`, the bytes
 /// that a pass over the archive decompresses, also against `file_len`, the length of
-/// the archive file (a decompression bomb, `docs/security.md`).
+/// the archive file (a decompression bomb).
 fn check_limits(
     pages: &[Found],
     total: u64,
@@ -418,7 +418,7 @@ impl Archive {
     /// The reader of a ZIP or TAR entry ([`Archive::reader`]) up to the end of its image
     /// (`crate::image_end`). The reader of a ZIP entry reads the rest of the entry into a
     /// sink before it ends: the CRC of the entry is checked at its end, and a page that
-    /// fails its CRC is damaged (`docs/security.md`). The rest is at most the declared
+    /// fails its CRC is damaged. The rest is at most the declared
     /// length of the entry. A TAR entry has no check: its reader stops at the end of the
     /// image.
     fn cut_reader(
@@ -463,7 +463,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     }
     // The declared lengths come from the central directory and decompress nothing.
     // The limits are checked before the size probe inflates the head of each page, so
-    // that they bound the work of the probe too (`docs/security.md`).
+    // that they bound the work of the probe too.
     for page in &mut listing.pages {
         let Loc::Zip(index) = page.at else { continue };
         if let Ok(entry) = zip.by_index(index) {
@@ -820,9 +820,8 @@ impl SevenZ {
     /// of the possible cover page: the first page in natural order until
     /// `ComicInfo.xml` reads, then the cover that the scan takes by its rules
     /// ([`kept_and_cover`]), if it comes after `ComicInfo.xml`. The pass keeps at most
-    /// one page in memory, also if `ComicInfo.xml` marks every page as `FrontCover`
-    /// (`docs/security.md`). A page that does not read (a failed CRC) has no size, and
-    /// the pass goes on.
+    /// one page in memory, also if `ComicInfo.xml` marks every page as `FrontCover`.
+    /// A page that does not read (a failed CRC) has no size, and the pass goes on.
     fn probe(&mut self, pages: &mut [Found]) -> Result<Option<(String, Vec<u8>)>, FormatError> {
         let entry_index = |page: &Found| match page.at {
             Loc::SevenZ(index) => index,

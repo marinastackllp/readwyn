@@ -1,6 +1,5 @@
-//! The languages of a bundle of macOS (`docs/build-and-test.md`, "The languages of the
-//! bundle"): `CFBundleLocalizations` in `Info.plist`, and a folder `<language>.lproj` with
-//! `InfoPlist.strings` for each language.
+//! The languages of a bundle of macOS: `CFBundleLocalizations` in `Info.plist`, and a folder
+//! `<language>.lproj` with `InfoPlist.strings` for each language.
 //!
 //! The folder names are the names of macOS, for example `ta.lproj`, `zh-Hans.lproj`, and
 //! `pt-BR.lproj`. A key that a language does not translate is not in its file: macOS then

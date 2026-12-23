@@ -1,6 +1,6 @@
-//! Draws the spine titles and the plain covers with Core Text (docs/engine/render3d.md, "The
-//! spine-title atlas"). The atlas worker thread calls these functions; they never run on
-//! the thread that encodes the frames. `src/spine_layout.rs` gives the layout.
+//! Draws the spine titles and the plain covers with Core Text. The atlas worker
+//! thread calls these functions; they never run on the thread that encodes the frames.
+//! `src/spine_layout.rs` gives the layout.
 
 use std::sync::Arc;
 

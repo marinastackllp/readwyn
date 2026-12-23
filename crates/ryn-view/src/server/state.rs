@@ -261,8 +261,7 @@ impl ServerState {
 
     /// True if a change to `next` leaves the libraries of another device for the libraries
     /// of this one. A live status says it (`server-showing-this-device-libraries`): only
-    /// the name of the switcher changes, and a screen reader hears nothing of it
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// the name of the switcher changes, and a screen reader hears nothing of it.
     pub fn leaves_another_device(&self, next: &Connection) -> bool {
         self.connection.shows_another_mac() && !next.shows_another_mac()
     }

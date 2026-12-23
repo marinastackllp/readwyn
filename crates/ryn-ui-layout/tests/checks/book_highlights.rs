@@ -543,8 +543,7 @@ fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
 
 /// The live status "No highlights yet…" of an empty Highlights tab draws no frame when its
 /// time ends: the next frame takes it away. A frame for a status that draws nothing was a
-/// frame of an idle screen: "If nothing changes, the app does not redraw"
-/// (`docs/engine/performance-targets.md`, "Targets").
+/// frame of an idle screen: if nothing changes, the app does not redraw.
 #[test]
 fn the_end_of_the_status_of_an_empty_highlights_tab_draws_no_frame() {
     let mut cx = TestAppContext::single();
@@ -626,7 +625,7 @@ fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
 
 /// An Undo that fails says why and keeps Undo, in the Notebook and on the page of a book: the
 /// deleted highlight and its note come back when the user tries again. The message waits for
-/// the user (`docs/process.md`, "The data of the user").
+/// the user.
 #[test]
 fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     for screen in [Screen::Notebook, Screen::Book] {
@@ -687,7 +686,7 @@ fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, s
 
 /// The user deletes a highlight while the Undo of another one runs, and that Undo then fails:
 /// Undo brings back both highlights. The reply of the delete and the reply of the Undo come in
-/// each order (`docs/process.md`, "The data of the user").
+/// each order.
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
     for screen in [Screen::Notebook, Screen::Book] {

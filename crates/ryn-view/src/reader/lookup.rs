@@ -18,7 +18,7 @@ use crate::download_line::DownloadLine;
 use crate::settings::state::dictionary_line;
 
 /// The most words of a selection that the selection popover offers to look up: a lookup
-/// tries a phrase of two to four words (`docs/reading/dictionaries.md`, section 4).
+/// tries a phrase of two to four words.
 pub const LOOK_UP_WORDS: usize = 4;
 
 /// The text that a lookup looked up: the paragraph, the position in it, and the

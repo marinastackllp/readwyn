@@ -1,6 +1,6 @@
 //! The switch "Readwyn server" with a background server in this process: a fake agent
 //! that holds the libraries and listens on the Unix socket, as `readwyn --server` does.
-//! These tests check `docs/engine/server.md`, "Which process holds the libraries".
+//! These tests check which process holds the libraries.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -199,7 +199,7 @@ fn the_reader_apps_follow_the_libraries_to_the_background_server() {
 /// The process that holds the libraries stops while the app talks to it through the socket
 /// (a second copy of the app quit): a call of the reader apps takes the libraries back and
 /// runs in this process, as a call of the libraries does. The user never reads the path of
-/// the socket and the words of the system (`docs/storage.md`, "Faults of the computer").
+/// the socket and the words of the system.
 #[test]
 fn a_call_of_the_reader_apps_takes_the_libraries_back_after_the_server_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -395,7 +395,7 @@ fn an_import_of_the_background_server_goes_on_in_the_app_after_the_switch_back()
 
 /// After an update of the app, the background server of the build before still runs. The
 /// app starts it again: the agent runs the binary of the new build, and Readwyn server
-/// stays on (`docs/engine/server.md`, "Versions").
+/// stays on.
 #[test]
 fn the_app_starts_a_background_server_of_another_build_again() {
     let dir = tempfile::tempdir().unwrap();

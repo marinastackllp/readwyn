@@ -1,4 +1,4 @@
-//! The words of the Sync screen and of the review (`docs/ui/accessibility.md`, "The robots").
+//! The words of the Sync screen and of the review.
 
 use super::*;
 use ryn_api::{BookId, DeviceConnection, HighlightColor, HighlightVersion, SyncField};

@@ -1,8 +1,7 @@
-//! The private files of Readwyn (`docs/build-and-test.md`, "The private files"): the test
-//! books, the files of other people for the tests, and the notes of the e-readers. They are
-//! not in this repository. They are in the private repository [`REPOSITORY`], and a file
-//! there has the path that it would have in this tree, for example
-//! `corpus/comics/no-pages.cbz`.
+//! The private files of Readwyn: the test books, the files of other people for the tests,
+//! and the notes of the e-readers. They are not in this repository. They are in the private
+//! repository [`REPOSITORY`], and a file there has the path that it would have in this
+//! tree, for example `corpus/comics/no-pages.cbz`.
 //!
 //! - The file [`COMMIT_FILE`] of the tree names the commit of the private repository that
 //!   the tree needs.

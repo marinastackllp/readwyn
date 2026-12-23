@@ -1,4 +1,4 @@
-//! The material features of the realism (docs/engine/render3d.md, "Materials"): tints, the ORM map,
+//! The material features of the realism: tints, the ORM map,
 //! cut-out leaves, rounded edges, planks, the view out of a window, decals, meshes that the
 //! bake does not see, the sky of the bake, the light level of the rooms, and the grade.
 //! Offscreen renders open no window, so these tests run on the host.

@@ -1,6 +1,6 @@
 use super::*;
 
-/// The shortcuts of `docs/platforms/linux.md`, "Shortcuts": each ⌘ shortcut with Ctrl, the
+/// The shortcuts on Linux: each ⌘ shortcut with Ctrl, the
 /// text fields as on Linux, and Back with Alt+←.
 #[test]
 fn linux_has_the_shortcuts_of_the_table() {
@@ -77,7 +77,7 @@ fn macos_keeps_its_shortcuts() {
 }
 
 /// Each shortcut that a text of the UI names goes through `label`, so that Linux shows
-/// "Ctrl+Alt+G" (`docs/platforms/linux.md`, "Shortcuts"). On 2026-11-20 Orca read the tooltip of
+/// "Ctrl+Alt+G". On 2026-11-20 Orca read the tooltip of
 /// the page number of the reader on Linux as "Go to page… ⌥⌘G".
 #[test]
 fn each_shortcut_of_a_text_goes_through_label() {

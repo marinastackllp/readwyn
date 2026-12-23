@@ -1,7 +1,7 @@
-//! `linux ...`: the Linux check container `readwyn-linux-check` on the build server
-//! (docs/platforms/vm-windows.md, "The Linux check container"). A part of the Windows work changes
-//! shared code, so each part ends with the check that Linux still builds, lints, and passes
-//! its tests. The container runs it, so the Mac does not.
+//! `linux ...`: the Linux check container `readwyn-linux-check` on the build server.
+//! A part of the Windows work changes shared code, so each part ends with the check that
+//! Linux still builds, lints, and passes its tests. The container runs it, so the Mac does
+//! not.
 //!
 //! - `linux setup`: makes the container from Ubuntu 24.04 (`images:ubuntu/24.04`) and installs
 //!   the build tools, the libraries that the app links against, and Rust of the version of
@@ -35,10 +35,9 @@ pub fn removal_lines(remove: &[String]) -> String {
         .collect()
 }
 
-/// The tests that the container cannot run (`docs/platforms/vm-windows.md`, "The Linux check
-/// container"). The tests of the Secret Service (`crates/ryn-secrets/tests/secret_service.rs`)
-/// and the speech need a desktop session with D-Bus, a keyring, and speech-dispatcher: they run
-/// in the Linux VM (`docs/platforms/linux.md`). The check of a
+/// The tests that the container cannot run. The tests of the Secret Service
+/// (`crates/ryn-secrets/tests/secret_service.rs`) and the speech need a desktop session with
+/// D-Bus, a keyring, and speech-dispatcher: they run in the Linux VM. The check of a
 /// cover file without read permission needs a user other than root: the container runs as
 /// root, and root reads every file. The budget of the stats of 60,000 books is set on the
 /// Mac: the CPU of the server (2018) counts the first range in 985 ms in a debug build, the
@@ -74,8 +73,8 @@ pub fn windows_test_args() -> Vec<String> {
     args
 }
 
-/// The default arguments of each cargo command: the crates of `docs/platforms/linux.md`, "Tests of
-/// the business logic on Linux", for `test`; the whole workspace for the others.
+/// The default arguments of each cargo command: for `test`, the workspace without the desktop
+/// crates and [`GPU_CRATES`]; the whole workspace for the others.
 pub fn default_args(sub: &str) -> Vec<String> {
     let mut args: Vec<&str> = vec!["--workspace"];
     match sub {
@@ -231,8 +230,7 @@ const JOBS: &str = "/work/jobs";
 
 /// The bash command that starts `command` as the job `id`, apart from the exec: its
 /// output goes to `/work/jobs/<id>.log`, then its status to `<id>.done`. An exec of an
-/// hour breaks when the connection to the server drops; the job goes on
-/// (`docs/platforms/vm-windows.md`, "A long exec").
+/// hour breaks when the connection to the server drops; the job goes on.
 pub fn job_start(id: &str, command: &str) -> String {
     let inner = job_body(
         command,

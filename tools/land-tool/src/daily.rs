@@ -1,8 +1,9 @@
 //! The daily set: the tests of the work container that leave the gate by the rule of
-//! `docs/process.md`, "Landing on main". This file is the one home of the list. The step
-//! `nextest` of the gate runs the profile `container` with the filter [`NOT_DAILY`], and
-//! the detector `gate` of `tools/repair` runs the same profile with [`DAILY`] each day
-//! ([`DAILY_STEP`]): each test that the profile `container` runs is in one of the two.
+//! `docs/information/build-and-test.md`, "The gate or the daily set". This file is the one
+//! home of the list. The step `nextest` of the gate runs the profile `container` with the
+//! filter [`NOT_DAILY`], and the detector `gate` of `tools/repair` runs the same profile with
+//! [`DAILY`] each day ([`DAILY_STEP`]): each test that the profile `container` runs is in one
+//! of the two.
 //!
 //! Each entry names one test (`binary_id(B) & test(=PATH)`) or the tests of one module
 //! (`binary_id(B) & test(/^PATH::/)`), with its CPU time in a work container.

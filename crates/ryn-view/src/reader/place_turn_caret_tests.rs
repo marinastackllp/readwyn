@@ -1,7 +1,7 @@
-//! The caret of the screen reader at a page turn (`docs/ui/accessibility.md`, "Continuous
-//! reading"): a turn moves it to the start of the spread that comes, and a turn that the
-//! front end asks to keep it (← or → on Linux) leaves it in place. Orca says one character
-//! for the caret move after ← or →: a stray letter after each turn.
+//! The caret of the screen reader at a page turn: a turn moves it to the start of the spread
+//! that comes, and a turn that the front end asks to keep it (← or → on Linux) leaves it in
+//! place. Orca says one character for the caret move after ← or →: a stray letter after each
+//! turn.
 
 use super::*;
 use crate::reader::layout::{ChapterLayout, Page};

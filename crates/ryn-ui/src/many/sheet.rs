@@ -80,8 +80,7 @@ impl ManySheet {
     }
 
     /// The control that takes the focus when the sheet opens: the field of the authors, the
-    /// first field. With the focus on the sheet alone, a screen reader hears no control
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// first field. With the focus on the sheet alone, a screen reader hears no control.
     fn first_focus(&self, cx: &App) -> FocusHandle {
         self.names(ManyField::Authors).focus_handle(cx)
     }
@@ -97,8 +96,7 @@ pub(crate) struct ManyState {
     /// gives it the focus while two or more books are selected.
     pub(crate) bar_focus: FocusHandle,
     /// The first shelf of "Add to shelf" of the selection bar: the menu opens on it, not in
-    /// the field of a new shelf after the shelves, where Down does nothing
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// the field of a new shelf after the shelves, where Down does nothing.
     shelves_focus: FocusHandle,
     /// What a screen reader hears after a change of the selection that nothing else says:
     /// a new shelf of "Add to shelf". Each change is a node of its own, numbered by
@@ -107,15 +105,14 @@ pub(crate) struct ManyState {
     said_count: usize,
     /// The number of the last drop of the selection (Escape, Clear) while its status
     /// "Selection cleared" shows: each drop is a status of its own, so the selection does
-    /// not go in silence (`docs/ui/accessibility.md`, "The robots").
+    /// not go in silence.
     cleared: Option<usize>,
     cleared_count: usize,
     /// Takes the status of a drop away after `CLEARED_FOR`.
     cleared_timer: Task<()>,
     /// What a screen reader hears after "Status" of the bar set the status of the selected
     /// books, and its number: each change is a status of its own. It is not in the bar,
-    /// which goes away when the books leave the shown status tab (`docs/ui/accessibility.md`,
-    /// "The robots").
+    /// which goes away when the books leave the shown status tab.
     status_said: Option<(usize, String)>,
     status_said_count: usize,
     /// Takes `status_said` away after `CLEARED_FOR`.
@@ -255,7 +252,7 @@ impl LibraryWindow {
     }
 
     /// Drops the selection (Escape, Clear). If books were selected, the status "Selection
-    /// cleared" shows for `CLEARED_FOR` (`docs/ui/accessibility.md`, "The robots").
+    /// cleared" shows for `CLEARED_FOR`.
     fn drop_selection(&mut self, cx: &mut Context<Self>) {
         if self.state.selection.is_empty() {
             return;
@@ -276,8 +273,7 @@ impl LibraryWindow {
 
     /// Escape or Clear in the selection bar: the selection drops, the bar goes with it, and
     /// the book under the cursor takes the focus, not the search field at the top of the
-    /// window (`docs/ui/accessibility.md`, "The robots"). With a menu of the bar open, Escape
-    /// closes the menu only.
+    /// window. With a menu of the bar open, Escape closes the menu only.
     fn drop_selection_from_bar(&mut self, cx: &mut Context<Self>) {
         if self.desk.menu.is_some() {
             self.clear_selection(cx);
@@ -333,8 +329,7 @@ impl LibraryWindow {
     }
 
     /// Escape on the page of a book: the place before it shows again. In the library the
-    /// cursor and the focus go to the book, so that a screen reader is back where it was
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// cursor and the focus go to the book, so that a screen reader is back where it was.
     pub(crate) fn leave_book_page(&mut self, cx: &mut Context<Self>) {
         let book = self.state.book.selected;
         self.back_to_library(cx);
@@ -609,8 +604,7 @@ impl LibraryWindow {
             move |view, (), cx| {
                 view.say_status_set(ryn_view::many::status_set(count, status), cx);
                 // The books can leave the shown status tab, and the bar goes with them: the
-                // focus goes to the books, else to the status tab or the search
-                // (`docs/ui/accessibility.md`, "The robots").
+                // focus goes to the books, else to the status tab or the search.
                 view.refresh_then(cx, move |view, cx| {
                     if view.state.selection_left_the_list(count) {
                         view.book.focus_books = true;
@@ -675,7 +669,7 @@ impl LibraryWindow {
     }
 
     /// "Remove 6 books" of the alert: the books leave the screen at once, and their removal
-    /// waits in a held toast "Removed 6 books." (`docs/features.md`, "The selection bar").
+    /// waits in a held toast "Removed 6 books."
     fn remove_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.many.remove = false;
         window.focus(&self.focus.main);
@@ -759,7 +753,7 @@ impl LibraryWindow {
         let menu = self.desk.menu;
         let mut bar = ui::menu_list(t, "selection-bar")
             .debug_selector(|| "selection-bar".into())
-            // A toolbar that names the selection (`docs/ui/accessibility.md`, "The robots").
+            // A toolbar that names the selection.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Toolbar,
                 ryn_view::many::bar_spoken(count),
@@ -770,8 +764,7 @@ impl LibraryWindow {
                 cx.listener(|this, _: &ClearSelection, _, cx| this.drop_selection_from_bar(cx)),
             )
             // Orca calls the bar a tool bar: Left and Right move through its controls, and
-            // Home and End go to the first and the last (`docs/ui/accessibility.md`, "The
-            // robots").
+            // Home and End go to the first and the last.
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 if this.selection_bar_key(event, window) {
                     cx.stop_propagation();
@@ -789,8 +782,7 @@ impl LibraryWindow {
             .pr(px(8.))
             .rounded(px(12.))
             // A screen reader hears the count of the selection as it changes (⌘A, ⌘-click):
-            // each count is a node of its own, and the text in it is not spoken again
-            // (`docs/ui/accessibility.md`, "The robots").
+            // each count is a node of its own, and the text in it is not spoken again.
             .child(
                 div()
                     .id(("selection-count", count))
@@ -874,7 +866,7 @@ impl LibraryWindow {
         if admin {
             // "Find better covers…" (`CoversSelection.dc.html`). It is off while a run of
             // either fetch goes on in any library, and the tooltip names a run of another
-            // library, as the buttons of Library health (`docs/library/health.md`).
+            // library, as the buttons of Library health.
             let blocked = self.state.find_covers_target().is_none();
             let mut covers = ui::button("selection-covers", Kind::Normal)
                 .size(Size::Small)
@@ -937,7 +929,7 @@ impl LibraryWindow {
         let colors = &t.colors;
         let count = self.state.selected_rows().len();
         // The heading is the name of the menu, and is hidden: otherwise Orca counts it as
-        // an item (`docs/ui/accessibility.md`, "The robots").
+        // an item.
         let heading = ryn_view::many::status_heading(count);
         let mut menu = named_menu(t, "selection-status-menu", &heading)
             .debug_selector(|| "selection-status-menu".into())
@@ -1021,7 +1013,7 @@ impl LibraryWindow {
             let SelectionShelf { name, .. } = row;
             let shelf = name.clone();
             // The row is the check box, so that a shelf with every book or with none says
-            // its state (`docs/ui/accessibility.md`, "The robots").
+            // its state.
             let a11y = gpui::A11y::labeled(gpui::Role::MenuItemCheckBox, name.clone());
             let a11y = match check {
                 ui::Check::Off => a11y.toggled(false),
@@ -1141,7 +1133,7 @@ impl LibraryWindow {
         let sheet = self.many.sheet.as_ref()?;
         let form = &sheet.form;
         // The dialog says its title as its name and its books as its description, and the
-        // head is not read again (`docs/ui/accessibility.md`, "The robots").
+        // head is not read again.
         let head = sheet::lead_head(
             t,
             ui::sm(t).truncate().child(form.heading.clone()),
@@ -1272,7 +1264,7 @@ impl LibraryWindow {
             .text_size(px(12.5))
             .line_height(px(17.));
         // One line each, with "…" (`EditDetailsMany.dc.html`). `truncate` clips a long
-        // title in this flex column without "…" (`docs/ui/gpui.md`, "Truncation").
+        // title in this flex column without "…".
         for title in &form.titles {
             titles = titles.child(
                 div()
@@ -1286,7 +1278,7 @@ impl LibraryWindow {
         }
         // The covers, the count, and the titles are not spoken: the dialog says its books
         // as its name and its description. As loose texts, Orca reads the titles in place
-        // of the description (`docs/ui/accessibility.md`, "The robots").
+        // of the description.
         div()
             .w(px(SIDE))
             .flex_none()
@@ -1336,7 +1328,7 @@ impl LibraryWindow {
         let was = form.was(field)?;
         // The Undo says its field and what it takes back ("Undo the change of Series", "Was
         // Mixed values"), and the texts of the line are not spoken again: an Undo alone
-        // does not say what it takes back (`docs/ui/accessibility.md`, "The robots").
+        // does not say what it takes back.
         let back = match &was {
             Was::Was(old) => text!("edit-was-spoken", old = old.as_str()),
             Was::Note(note) => note.clone(),
@@ -1398,8 +1390,7 @@ impl LibraryWindow {
         let input = sheet.text(text);
         // The field says its label, and "mixed values" while it is empty for books with
         // different values. It gives no placeholder that looks like a value ("None", "–"):
-        // Orca reads it as the text of the field (`docs/ui/accessibility.md`, "The robots").
-        // The label over it is not spoken again.
+        // Orca reads it as the text of the field. The label over it is not spoken again.
         let spoken = if sheet.form.text(text).is_empty() && shows_mixed(&sheet.form, field) {
             text!("many-field-mixed-spoken", label = label)
         } else {
@@ -1425,7 +1416,7 @@ impl LibraryWindow {
         let on = sheet.form.number_in_order;
         let input = sheet.text(ManyText::From);
         // The first number says what it numbers and what an empty field gives, not its
-        // placeholder "1" (`docs/ui/accessibility.md`, "The robots").
+        // placeholder "1".
         input.update(cx, |input, _| {
             input.set_a11y_label(text!("many-from-spoken"));
             input.set_a11y_placeholder(None);
@@ -1551,8 +1542,7 @@ impl LibraryWindow {
             _ => text!("many-tags"),
         };
         // The field says what it adds, also when it shows "Mixed values": as a name and a
-        // placeholder, "Mixed values" sounds like a value of the field
-        // (`docs/ui/accessibility.md`, "The robots").
+        // placeholder, "Mixed values" sounds like a value of the field.
         let adds = match field {
             ManyField::Authors => text!("many-add-author"),
             ManyField::Genres => text!("many-add-genre"),
@@ -1633,8 +1623,7 @@ impl LibraryWindow {
         let ink = if set { t.colors.ink } else { t.colors.ink_2 };
         let label = text!("many-language");
         // The field is a button that says its label and its value, "Language: English", and
-        // whether its menu is open; the texts in it and the label over it are hidden
-        // (`docs/ui/accessibility.md`, "The robots").
+        // whether its menu is open; the texts in it and the label over it are hidden.
         let spoken = text!("edit-choice-spoken", label = label, value = text.as_str());
         let choice = ui::inp(t, changed, open)
             .id("many-language")
@@ -1780,8 +1769,7 @@ impl LibraryWindow {
 
 /// A menu of the selection or of the sheet, named for a screen reader by the field or the
 /// heading that it chooses for: "Language", "Status of 3 books". A menu without a name
-/// takes its first heading as its name, which says only a part of the menu
-/// (`docs/ui/accessibility.md`, "The robots").
+/// takes its first heading as its name, which says only a part of the menu.
 fn named_menu(t: &Theme, id: &'static str, name: &str) -> Stateful<Div> {
     ui::menu(t, id).a11y(gpui::A11y::labeled(gpui::Role::Menu, name.to_owned()))
 }
@@ -1808,7 +1796,7 @@ fn shows_mixed(form: &ManyForm, field: ManyField) -> bool {
 
 /// The books of the sheet for a screen reader, as one line with its titles apart:
 /// "Middlemarch, Walden, Emma and 7 more". As loose texts, Orca reads the titles as one run
-/// in place of the description of the dialog (`docs/ui/accessibility.md`, "The robots").
+/// in place of the description of the dialog.
 fn titles_spoken(form: &ManyForm) -> String {
     let mut titles = form.titles.iter();
     let Some(first) = titles.next() else {

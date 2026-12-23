@@ -1,6 +1,5 @@
-//! A hostile update document (`docs/security.md`, "Outbound connections"): the notice shows
-//! the version as the app reads it, a download page with markup gives no notice, and a
-//! document of another shape gives none.
+//! A hostile update document: the notice shows the version as the app reads it, a
+//! download page with markup gives no notice, and a document of another shape gives none.
 
 use super::*;
 use ryn_http::{FakeHttp, Method, Response};

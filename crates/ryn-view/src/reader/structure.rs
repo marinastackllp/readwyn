@@ -1,7 +1,6 @@
 //! The structure of a page for a screen reader: the headings with their level, the lists
 //! and their items, the tables with their rows and cells, the images with their
-//! description, and the passages in another language (`docs/ui/accessibility.md`, "Screen
-//! readers").
+//! description, and the passages in another language.
 //!
 //! A front end asks for the parts of a page only while a screen reader reads the window,
 //! so the reader builds nothing of this without one.
@@ -505,7 +504,7 @@ pub struct SpokenFormula {
 }
 
 /// The parts of a formula that a screen reader gets as nodes: the parts of its structure
-/// that hold more than one item (`docs/engine/maths.md`, "The speech to a screen reader").
+/// that hold more than one item.
 ///
 /// - A part of one token (an identifier, a number, an operator, a text) has no node: its
 ///   parent says its words.
@@ -588,7 +587,7 @@ pub fn spoken_formulas(chapter: &RenderChapter, page: &Page) -> Vec<SpokenFormul
                 (None, None) => return None,
             };
             // Only a display formula gives its parts: VoiceOver speaks each part in its
-            // read-all, after the words of the formula (`docs/engine/maths.md`).
+            // read-all, after the words of the formula.
             let parts = parsed.filter(|_| f.block).map(|formula| {
                 let mut parts = navigation_parts(formula.parts());
                 parts.words = words.clone();

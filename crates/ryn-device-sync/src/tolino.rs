@@ -1,8 +1,8 @@
 //! An Android Tolino as an e-reader of the sync: the books on its storage, the highlights
-//! and notes of its file `notes.txt`, and the parts that it lacks
-//! (`docs/devices/kobo.md`, "The Android Tolinos"). The device keeps its library and its
-//! reading data in a database inside the device, so a sync reads only `notes.txt`, and
-//! Readwyn → Device carries nothing: a send puts the books on the device.
+//! and notes of its file `notes.txt`, and the parts that it lacks. The device
+//! keeps its library and its reading data in a database inside the device, so a sync reads
+//! only `notes.txt`, and Readwyn → Device carries nothing: a send puts the books on the
+//! device.
 
 use ryn_text::text;
 use std::collections::HashSet;
@@ -113,7 +113,7 @@ pub(crate) fn list_books(tolino: &AndroidTolino, calibre: &[CalibreEntry]) -> Ve
 }
 
 /// The title and the first author of the package of the EPUB at `path`. A file that is no
-/// EPUB, that does not read, or whose parse panics gives none (`docs/security.md`).
+/// EPUB, that does not read, or whose parse panics gives none.
 fn package_names(tolino: &AndroidTolino, path: &str) -> (Option<String>, Option<String>) {
     if !path.to_ascii_lowercase().ends_with(".epub") {
         return (None, None);
@@ -141,7 +141,7 @@ fn file_stem(path: &str) -> String {
 /// ([`ryn_device::titles::by_title`]): the title of the entry names the title of the
 /// package, the title of calibre, or the name of the file. A fault of the disk at a read of
 /// `notes.txt` or of the list of calibre stops the plan with the fault: a sync never takes
-/// the entries as gone (`docs/storage.md`, "Faults of the computer").
+/// the entries as gone.
 pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
     let calibre = ryn_device::calibre::read_calibre_list_checked(&tolino.mount, false)
         .map_err(device_error)?;

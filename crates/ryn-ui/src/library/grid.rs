@@ -404,7 +404,7 @@ impl LibraryWindow {
         let placeholders = self.state.library.import_placeholders();
         let count = books + placeholders;
         // The book of a page that Escape left takes the focus back, under the cursor: the
-        // focus does not fall to the window (`docs/ui/accessibility.md`, "The robots").
+        // focus does not fall to the window.
         let asked = std::mem::take(&mut self.book.focus_books);
         if asked && books > 0 {
             window.focus(&self.focus.books);
@@ -477,8 +477,7 @@ impl LibraryWindow {
         let said = self.said_selection(window, cx);
         if asked && books > 0 {
             // The book that takes the focus back is drawn, also a book far down the list (a
-            // book just added from the reader): otherwise the focus falls to the window
-            // (`docs/ui/accessibility.md`, "The robots").
+            // book just added from the reader): otherwise the focus falls to the window.
             if let Some(line) = self.cursor_line(columns) {
                 self.reveal_books_line(line);
             }
@@ -538,8 +537,7 @@ impl LibraryWindow {
         }))
         .into_any_element();
         // The arrow keys move the cursor of the books. ⌘E edits the book under the cursor:
-        // the item "Edit details…" of its menu says so (`docs/ui/accessibility.md`, "The
-        // robots").
+        // the item "Edit details…" of its menu says so.
         div()
             .flex_1()
             .min_h_0()
@@ -560,10 +558,9 @@ impl LibraryWindow {
     /// The book under the cursor while the books have the focus, and whether it was
     /// selected when the focus came to it. A change of only its selection keeps its
     /// description: the live count of the selection ("2 books selected") says the change,
-    /// and a new description makes Orca read the whole description again
-    /// (`docs/ui/accessibility.md`, "The robots"). The book says "selected" when the focus
-    /// comes to it again. The window keeps the book while the books show
-    /// (`Window::use_keyed_state`).
+    /// and a new description makes Orca read the whole description again.
+    /// The book says "selected" when the focus comes to it again. The window keeps the
+    /// book while the books show (`Window::use_keyed_state`).
     fn said_selection(
         &self,
         window: &mut Window,
@@ -595,8 +592,8 @@ impl LibraryWindow {
     /// that should take it back left the list (it left the status tab, or no longer matches
     /// the search). The focus goes to the search field while a search is on, else to the
     /// chosen status tab, which says that it counts no book. Otherwise the focus falls to
-    /// the window, and Orca says only "Readwyn frame" (`docs/ui/accessibility.md`, "The
-    /// robots"). While the rows do not answer the query yet, a request waits for them.
+    /// the window, and Orca says only "Readwyn frame". While the rows do not answer the
+    /// query yet, a request waits for them.
     fn focus_without_books(&mut self, asked: bool, window: &mut Window, cx: &mut Context<Self>) {
         let library = &self.state.library;
         let answered =
@@ -627,8 +624,8 @@ impl LibraryWindow {
     /// Scrolls the books so that `line` shows whole. A line far from the view has no height
     /// yet: `ListState::scroll_to_reveal_item` measures it as empty and puts the view past
     /// the end of the books, so that the line is not drawn and the focus of the books falls
-    /// to the window (`docs/ui/accessibility.md`, "The robots"). Such a line goes to the top
-    /// of the view, as a dropped book does (`scroll_to_reveal`).
+    /// to the window. Such a line goes to the top of the view, as a dropped book does
+    /// (`scroll_to_reveal`).
     pub(crate) fn reveal_books_line(&self, line: usize) {
         let list = &self.lists.books_list;
         let view = list.viewport_bounds();
@@ -644,8 +641,7 @@ impl LibraryWindow {
 
     /// The books do not have the focus, and the book under the cursor is not drawn: the
     /// cursor goes to the first book of the top line of the view. Only the tile of the
-    /// cursor is the tab stop of the books, so otherwise the books have no tab stop at all
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// cursor is the tab stop of the books, so otherwise the books have no tab stop at all.
     fn cursor_to_drawn_book(&mut self, columns: usize) {
         let Some(line) = self.cursor_line(columns) else {
             return;
@@ -823,8 +819,7 @@ impl LibraryWindow {
                     let place = (places.first + k + 1, places.total);
                     // A series tile is a book of the cursor too: it names its series, says
                     // that it is a series, and its place. Without a node of its own, Orca
-                    // makes its name from its drawn texts (`docs/ui/accessibility.md`, "The
-                    // robots").
+                    // makes its name from its drawn texts.
                     let drawn = self
                         .render_tile(t, row, tile, marks.as_ref(), window, cx)
                         .a11y(book_a11y(row, &self.state, place, said));
@@ -908,8 +903,8 @@ impl LibraryWindow {
         // A book of the last add keeps an accent ring (`.tile.new .cover`). Under the
         // pointer, the cover rises 3 px and has a ring in `ctrl-line` (`.tile:hover
         // .cover`); a new book keeps its accent ring and rises too. The rise moves the
-        // layout, so it follows the hovered book of the window, not a hover style
-        // (`docs/ui/gpui.md`, "Hover colours of text": a hover style reaches only the paint).
+        // layout, so it follows the hovered book of the window, not a hover style:
+        // a hover style reaches only the paint.
         let new = self.state.row_is_new(row);
         let hovered = self.desk.hovered_book == Some(id);
         let ring = if new {
@@ -1416,9 +1411,8 @@ pub(crate) struct BookPlaces {
 /// The node of a book of the grid and of the list for a screen reader: its name with its
 /// status, the facts that the name leaves out (the rating, the language, a comic), whether
 /// it is selected, and its place among the items shown, "position 3 of 21". The books are
-/// one tab stop: the place tells that the arrow keys reach more (`docs/ui/accessibility.md`,
-/// "The robots"). The tile and the row of a series name the series, and say that it is a
-/// series.
+/// one tab stop: the place tells that the arrow keys reach more. The tile and the row
+/// of a series name the series, and say that it is a series.
 ///
 /// The description also says "selected", a kept book, its audiobook, the place, and that
 /// Return opens the page, and a row of the list its dates
@@ -1428,8 +1422,7 @@ pub(crate) struct BookPlaces {
 /// `said` is the book under the cursor while the books have the focus, and whether it was
 /// selected when the focus came to it (`LibraryWindow::render_books`): its description
 /// keeps that word while its selection changes. A new description of the focused book makes
-/// Orca read all of it again after "2 books selected" (`docs/ui/accessibility.md`, "The
-/// robots").
+/// Orca read all of it again after "2 books selected".
 fn book_a11y(
     row: &BookRow,
     state: &ViewState,
@@ -1450,8 +1443,7 @@ fn book_a11y(
     };
     let list = state.library.layout == Layout::List;
     // A kept book and its audiobook show in its description too, not only in its menu and
-    // on its page (`docs/ui/accessibility.md`, "The robots"). The window knows the audiobook
-    // of the selected book.
+    // on its page. The window knows the audiobook of the selected book.
     let book = series.is_none().then_some(row.id);
     let item = ryn_view::library::BookItem {
         place,
@@ -1472,7 +1464,7 @@ fn book_a11y(
 
 impl LibraryWindow {
     /// The send button of a book that is not on the device shows under the pointer, and
-    /// while the keyboard focus is in its tile or its row (`docs/ui/components.md`).
+    /// while the keyboard focus is in its tile or its row.
     pub(super) fn send_shown(&self, book: BookId, window: &Window) -> bool {
         self.desk.hovered_book == Some(book)
             || (self.desk.focused_book == Some(book) && window.focus_visible())

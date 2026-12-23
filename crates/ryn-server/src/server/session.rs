@@ -160,7 +160,7 @@ impl Server {
                     )
                 }
                 // A call of a newer app: the app reads the error, and the connection goes
-                // on (`docs/engine/server.md`, "Versions").
+                // on.
                 Ok(CallHead::Unknown { body }) => {
                     if Body::new(&mut read, body).drain().is_err() {
                         break;
@@ -182,9 +182,9 @@ impl Server {
             // the answers that it holds when no further call waits in its buffer. A peer
             // that sends many calls at once gets a few writes, not one for each answer, so
             // the answers take a few blocks of the socket, and the server goes on reading
-            // the calls while the peer sends (`docs/security.md`). A peer that waits for
-            // each answer gets it at once. An answer before the end of the connection, or
-            // before the rest of a call goes to nothing, goes out at once.
+            // the calls while the peer sends. A peer that waits for each answer gets it at
+            // once. An answer before the end of the connection, or before the rest of a call
+            // goes to nothing, goes out at once.
             // While the server drains, each answer goes out at once: the process may end
             // after the drain.
             let sent = written.and_then(|()| {
@@ -320,7 +320,7 @@ impl Server {
     }
 
     /// The error of a call that this server does not know: the app is newer. The call did
-    /// not run (`docs/engine/server.md`, "Versions").
+    /// not run.
     pub(super) fn unknown_call(&self) -> ApiError {
         ApiError::invalid(text!("server-call-unknown", name = self.name.as_str()))
             .marked(ryn_api::ErrorMark::UnknownCall)

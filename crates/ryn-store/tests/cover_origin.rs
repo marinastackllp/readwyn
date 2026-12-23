@@ -1,5 +1,5 @@
 //! The origin of the cover of a book in the cache: chosen by the user, the book file, or
-//! fetched (`docs/storage.md`, "Covers").
+//! fetched.
 
 use std::sync::Arc;
 

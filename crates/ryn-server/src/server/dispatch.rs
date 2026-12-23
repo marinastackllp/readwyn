@@ -11,8 +11,8 @@ impl Server {
     }
 
     /// The answer to `call` of `session`. A paired Mac names each file of this computer by
-    /// its wire name, in its calls and in the replies (`docs/security.md`, "Paths on the
-    /// wire"): only the data folder of a library goes to an Admin Mac as it is.
+    /// its wire name, in its calls and in the replies: only the data folder of a library
+    /// goes to an Admin Mac as it is.
     pub(super) fn answer(
         self: &Arc<Self>,
         session: &Session,
@@ -107,7 +107,7 @@ impl Server {
             return ok(status);
         }
         // The data folder of a library is a path of the owner's Mac: only an Admin Mac
-        // gets it (`docs/engine/server.md`, "Levels").
+        // gets it.
         if matches!(call, Call::Libraries) && session.mac.is_some() && level < Level::Admin {
             let libraries = self.core.libraries().map(|libraries| {
                 libraries
@@ -118,7 +118,7 @@ impl Server {
             return reply(libraries);
         }
         // A Guest Mac saves no reading data, and the 3D library shows it none
-        // (`docs/engine/server.md`, "Levels").
+        // (`docs/information/server.md`, "What a level can see and do").
         if let Call::Library3dBooks { library } = &call
             && level < Level::Reading
         {
@@ -172,9 +172,8 @@ impl Server {
         len: u64,
     ) -> ControlFlow<Answer, Call> {
         let owner = ryn_core::reading_time::SessionOwner::Mac(mac.to_owned());
-        // A device of a paired Mac is a copy that the Mac uploaded (`docs/engine/server.md`, "A
-        // Kobo or a Kindle on a Mac that is connected to another server"): never a device
-        // that is connected to the server.
+        // A device of a paired Mac is a copy that the Mac uploaded: never a device that is
+        // connected to the server.
         let device = match &call {
             Call::SendToDevice { device, .. }
             | Call::PreviewDeviceSync { device, .. }
@@ -192,8 +191,7 @@ impl Server {
             return ControlFlow::Break((RawReply::Err(error), None));
         }
         // The files of a book, a cover, or a calibre library of a paired Mac are files
-        // that the Mac sent with `PutFile` (`docs/engine/server.md`, "Files of another server"):
-        // never another file of the server's Mac.
+        // that the Mac sent with `PutFile`: never another file of the server's Mac.
         let sent: Vec<Option<&Path>> = match &call {
             Call::AddBooks { files, .. } => files.iter().map(|f| Some(f.as_path())).collect(),
             Call::AddReviewed { choices, .. } => {

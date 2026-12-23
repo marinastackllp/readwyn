@@ -96,9 +96,8 @@ fn rereading_starts_a_second_read() {
     );
 }
 
-/// "Reading" in the app on a book read to its end starts the new read at 0 %
-/// (`docs/features.md`, row 2): the status menu says so ("Starts a new read · progress to
-/// 0%").
+/// "Reading" in the app on a book read to its end starts the new read at 0 %: the status
+/// menu says so ("Starts a new read · progress to 0%").
 #[test]
 fn rereading_from_the_app_starts_at_zero() {
     let finished = ReadingState {

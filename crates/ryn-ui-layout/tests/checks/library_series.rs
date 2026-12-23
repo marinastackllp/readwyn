@@ -434,7 +434,7 @@ fn the_tile_of_a_series_keeps_its_width_in_the_column_of_the_grid() {
     );
 }
 
-/// `docs/features.md`, row 3: a series tile has no strip, but it keeps the slot of the
+/// A series tile has no strip, but it keeps the slot of the
 /// strip, so that its name aligns with the titles of its row (`LibraryGroupSeries.dc.html`).
 #[test]
 fn the_name_of_a_series_aligns_with_the_titles_of_its_row() {
@@ -522,7 +522,7 @@ fn the_page_of_a_series_has_the_arrow_of_add_books() {
     let arrow = bounds(vcx, "add-books-more");
     assert_eq!(f(arrow.left() - add.right()), 1., "{add:?} {arrow:?}");
     assert!(arrow.right() <= head.right(), "{arrow:?} in {head:?}");
-    // `debug_bounds` keeps the arrow of the library (docs/ui/gpui.md, "Stale debug bounds"):
+    // `debug_bounds` keeps the arrow of the library:
     // the click on the arrow of the page opens the menu.
     vcx.simulate_click(arrow.center(), gpui::Modifiers::none());
     settle(vcx);

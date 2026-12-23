@@ -59,7 +59,7 @@ impl Turn {
         let mut child = command.spawn().map_err(|e| {
             format!(
                 "{program} did not start ({e}). tools/land takes its turn with the lease tool \
-                 dc-lease (docs/process.md, \"Landing on main\")."
+                 dc-lease."
             )
         })?;
         let input = child.stdin.take();

@@ -103,8 +103,8 @@ pub fn switch(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
 /// A switch that is off and takes no click, for example while its value loads
 /// (`.sw.inactive`). A screen reader hears it as off and unavailable. A browser fades the
 /// whole switch as one picture, so the knob covers its track. The opacity of GPUI fades
-/// each layer, and the track then shows through the knob (docs/ui/gpui.md, "Opacity of a
-/// group"): the knob takes its faded colour over `win`, the ground of these switches.
+/// each layer, and the track then shows through the knob. The knob
+/// therefore takes its faded colour over `win`, the ground of these switches.
 pub fn switch_inactive(t: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
     let knob = over(faded(SWITCH_KNOB), t.colors.win);
     let shadow = faded(SWITCH_SHADOW);
@@ -396,9 +396,8 @@ pub fn switch_row(
         .child(super::sm(t).child(text.to_owned()));
     if let Some(system) = system {
         tx = tx.child(
-            // The note wraps beside its icon: a translation can be longer than its line
-            // (docs/ui/gpui.md, "Text that sizes its parent"). The icon stays at the
-            // middle of the first line.
+            // The note wraps beside its icon: a translation can be longer than its line.
+            // The icon stays at the middle of the first line.
             div()
                 .flex()
                 .items_start()

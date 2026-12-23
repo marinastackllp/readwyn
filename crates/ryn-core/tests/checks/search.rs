@@ -1,5 +1,5 @@
 //! Find in the book through the Backend API: the matches of a query in one book and the
-//! context of each match (the reader's find bar). `docs/reading/search.md` gives the rules.
+//! context of each match (the reader's find bar).
 
 #[path = "../support/mod.rs"]
 mod support;

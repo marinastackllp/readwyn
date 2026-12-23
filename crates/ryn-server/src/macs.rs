@@ -49,7 +49,7 @@ pub const MAX_REQUESTS_PER_ADDRESS: usize = 3;
 /// ([`Asked::Full`]). Each stored request has a new random pairing number: a peer in the
 /// middle that asks again and again until a number matches the number of the Mac that it
 /// holds up gets at most 50 tries of 10^6 for each answer of the owner, as with
-/// [`MAX_WRONG_CODES`] (`docs/engine/server.md`, "Ask to pair").
+/// [`MAX_WRONG_CODES`].
 pub const MAX_ASKS: u32 = 50;
 
 /// A paired Mac as `macs.json` stores it.
@@ -204,8 +204,7 @@ impl Macs {
 
     /// This process gave up the libraries (`Server::release`): the store writes the file no
     /// more. The process that takes the libraries reads the file as it is now, and a
-    /// later write would undo its changes (`docs/engine/server.md`, "Which process holds the
-    /// libraries").
+    /// later write would undo its changes.
     pub fn close(&mut self) {
         self.closed = true;
     }
@@ -310,8 +309,7 @@ impl Macs {
     /// The open code, for a CPace run of a Mac at `address`. The run counts as a wrong
     /// proof of the address from now until it ends: [`Macs::wrong_code`] makes it one,
     /// and [`Macs::release_code`] or [`Macs::pair_with_code`] ends it without one. So
-    /// runs that an address starts at once cannot send more wrong proofs than the limits
-    /// (`docs/security.md`).
+    /// runs that an address starts at once cannot send more wrong proofs than the limits.
     ///
     /// Fails if no code is open, if the wrong proofs and the runs of the address reach
     /// [`MAX_WRONG_CODES_PER_ADDRESS`], or if those of all addresses reach
@@ -593,7 +591,7 @@ impl Macs {
     /// `at` is `at`. If the request of the Mac changed since (another request of the same
     /// Mac ID replaced it, or the request left and the Mac asked again), nothing happens,
     /// and the answer is an `ErrorKind::Invalid` error: the owner did not see the request
-    /// that waits now (`docs/security.md`).
+    /// that waits now.
     pub fn answer_shown(
         &mut self,
         id: &str,
@@ -696,7 +694,7 @@ impl Macs {
     /// for `level` whose `at` is `at`. If the access request of the Mac changed since (the
     /// Mac asked again, for example for a higher level), nothing happens, and the answer
     /// is an `ErrorKind::Invalid` error: Allow never gives a level that the owner did not
-    /// see (`docs/security.md`).
+    /// see.
     pub fn answer_access_shown(
         &mut self,
         id: &str,
@@ -869,9 +867,8 @@ impl Macs {
 }
 
 /// The name of device `id` as the owner sees it in a request, a notification, the list of
-/// devices, and `macs.json`: `name` under the clean text rule (`docs/security.md`, "Clean
-/// text"), on one line, without a character that hides letters or moves them. A name of
-/// only such characters gives the ID.
+/// devices, and `macs.json`: `name` under the clean text rule, on one line, without a
+/// character that hides letters or moves them. A name of only such characters gives the ID.
 fn shown_name(name: &str, id: &str) -> String {
     ryn_parse::clean::clean_value(name).unwrap_or_else(|| id.to_owned())
 }
@@ -882,7 +879,7 @@ fn shown_name(name: &str, id: &str) -> String {
 /// `issued` keeps only the `at` values that are not earlier than `now`: an `at` of a new
 /// request is never earlier than `now`, so an older value can never be given again. The
 /// map therefore holds at most the requests of about one millisecond, however many Mac
-/// IDs ask over time (`docs/security.md`).
+/// IDs ask over time.
 fn next_at(issued: &mut HashMap<String, Timestamp>, id: &str, now: Timestamp) -> Timestamp {
     issued.retain(|_, at| at.0 >= now.0);
     let at = match issued.get(id) {

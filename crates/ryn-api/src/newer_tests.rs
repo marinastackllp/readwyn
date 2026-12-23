@@ -1,5 +1,4 @@
-//! A reply of a newer server with a value that this version does not know still reads
-//! (`docs/engine/server.md`, "Versions").
+//! A reply of a newer server with a value that this version does not know still reads.
 
 use crate::{BookRow, Format, Job, JobKind, JobState, Library3dBook, ReadingStatus};
 

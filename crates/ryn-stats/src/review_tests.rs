@@ -278,7 +278,7 @@ fn long_quotes_are_cut_at_a_word() {
 }
 
 /// The card of the top author shows up to 12 of their books, the latest first: the grid of
-/// the card (`docs/reading/stats.md`, "The grid of a card").
+/// the card.
 #[test]
 fn the_top_author_card_shows_up_to_12_of_their_books() {
     let mut facts = Facts::default();

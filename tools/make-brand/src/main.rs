@@ -306,7 +306,7 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
     )?;
 
     // The Linux icons: Cobalt, flat, for the menus of the desktop (the hicolor theme of
-    // the packages, docs/platforms/linux.md).
+    // the packages).
     let linux = out.join("linux");
     let artwork = svg::icon_svg(cobalt);
     w.write(&linux.join("readwyn.svg"), &artwork)?;
@@ -318,8 +318,7 @@ fn run(check: bool) -> Result<Vec<PathBuf>, String> {
     }
 
     // The Windows icons: Cobalt, flat. `readwyn.ico` goes into the program as its icon
-    // (`crates/ryn-app/build.rs`), and the tiles into the package (docs/platforms/windows.md,
-    // "The package").
+    // (`crates/ryn-app/build.rs`), and the tiles into the package.
     let windows = out.join("windows");
     w.write(
         &windows.join("readwyn.ico"),

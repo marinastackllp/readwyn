@@ -1,6 +1,6 @@
 //! A synthetic Kindle: a folder with `documents/` and `system/`, MOBI books with page
 //! breaks between their chapters, and the `.mbp` files of a classic Kindle (firmware 1 to
-//! 4). `docs/devices/kindle.md` and `docs/clean-room/kindle-mbp.md` describe the files.
+//! 4). `docs/clean-room/kindle-mbp.md` describes the `.mbp` files.
 
 use std::fs;
 use std::path::Path;

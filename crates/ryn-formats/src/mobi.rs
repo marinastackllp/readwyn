@@ -217,7 +217,7 @@ impl<'a> Mobi<'a> {
 ///
 /// A record that gives more than [`MAX_RECORD_OUTPUT`] bytes is an error: a record of a
 /// real book gives at most its record size, and a crafted record of back references can
-/// give 5 bytes for each byte of the file (`docs/security.md`).
+/// give 5 bytes for each byte of the file.
 pub fn palmdoc_decompress(input: &[u8]) -> Result<Vec<u8>, FormatError> {
     // Not UI text: an error of the reader of the file format, for developers.
     let truncated = || FormatError::Malformed("truncated PalmDOC data".into());

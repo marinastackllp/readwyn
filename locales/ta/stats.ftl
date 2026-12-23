@@ -495,8 +495,8 @@ stats-story-not-copied = படம் நகலெடுக்கப்படவ
 # story: "2026". $back is Shift+Tab on Linux. The sidebar comes last in the Tab order, and
 # readers took the status tabs of the library for the sidebar.
 stats-story-see-your-year-spoken = { $year }-இல் உங்கள் வாசிப்பின் கதை. பக்கப்பட்டியில் உள்ள புள்ளிவிவரங்கள் ஒவ்வோர் ஆண்டையும் முடித்த புத்தகங்களையும் காட்டுகிறது: தேடலிலிருந்து { $back } பக்கப்பட்டி வழியாகப் புள்ளிவிவரங்களுக்குத் திரும்பிச் செல்லும்.
-# The framing cards of year in review: words without figures, the same for each reader
-# (docs/reading/stats.md, "The cards"). Each card shows its lines one after another.
+# The framing cards of year in review: words without figures, the same for each reader.
+# Each card shows its lines one after another.
 stats-framing-opening = புத்தகங்களில் உங்கள் ஆண்டைத் திரும்பிப் பார்ப்போம்.
 stats-framing-opening-line = நீங்கள் புரட்டிய ஒவ்வொரு பக்கமும் இங்கே எங்கோ இருக்கிறது.
 stats-framing-places = இல்லாத இடங்களுக்குச் சென்று வந்திருக்கிறீர்கள்,

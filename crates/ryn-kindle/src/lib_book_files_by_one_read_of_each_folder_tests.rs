@@ -1,6 +1,5 @@
-// Tests of `crates/ryn-kindle/src/lib.rs` (`docs/security.md`, "A connected Kobo or
-// Kindle"): the list of the books and the read of their highlights find the file of each
-// book through one read of each folder.
+// Tests of `crates/ryn-kindle/src/lib.rs`: the list of the books and the read of their
+// highlights find the file of each book through one read of each folder.
 
 use std::time::Duration;
 

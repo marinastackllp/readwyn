@@ -1,6 +1,6 @@
-//! The GPU work of the wgpu renderer (Linux), with the shaders of `shaders/wgsl`
-//! (docs/engine/render3d.md, "Linux"): the pipelines, the passes, and the resources. The CPU work of
-//! a frame is `src/renderer/` ("Parts").
+//! The GPU work of the wgpu renderer (Linux), with the shaders of `shaders/wgsl`:
+//! the pipelines, the passes, and the resources. The CPU work of a frame is
+//! `src/renderer/`.
 
 use std::{collections::HashMap, mem::size_of, time::Duration};
 
@@ -552,8 +552,7 @@ impl Renderer {
         Vec::new()
     }
 
-    /// Measures this frame: the time from its submission to its completion
-    /// (docs/engine/render3d.md, "Linux").
+    /// Measures this frame: the time from its submission to its completion.
     fn time_frame(&self, command_buffer: &CommandBufferRef) {
         let sink = self.gpu_times.clone();
         command_buffer.after_submit(Box::new(move |gpu| {
@@ -833,7 +832,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// The metering of the view (docs/engine/render3d.md, "Exposure"): one workgroup reads a grid
+    /// The metering of the view: one workgroup reads a grid
     /// of the output and writes the centre-weighted log luminance of the scene; the read
     /// after the submission keeps it for the next frames.
     fn encode_meter(
@@ -1402,8 +1401,8 @@ impl Renderer {
         g
     }
 
-    /// The screen-space occlusion of the frame (docs/engine/render3d.md, "Screen-space
-    /// occlusion"). Gives the blurred occlusion and the size of its area.
+    /// The screen-space occlusion of the frame. Gives the blurred occlusion and the size
+    /// of its area.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn encode_ao(
         &mut self,

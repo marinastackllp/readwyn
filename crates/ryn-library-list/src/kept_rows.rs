@@ -1,5 +1,4 @@
-//! The rows of the library list that the core keeps (`docs/storage.md`, "The kept rows of
-//! the library list").
+//! The rows of the library list that the core keeps.
 //!
 //! A list of 10,000 books reads each row of `books` and of its lists: 11 ms in the VM, and
 //! two to three times more when the app shares the CPUs. The query of the IDs of the same
@@ -38,7 +37,7 @@
 //!   `ryn_api::book_rows_mut` allocates nothing. Reason: a list that grows copies itself at
 //!   each doubling, and each list after a close of the reader left freed blocks of all sizes.
 //!   In the macOS VM, these blocks raised the resident memory of the app at each visit of the
-//!   screens (`docs/engine/performance.md`, "Growth from the first to the third visit").
+//!   screens.
 //! - The test `the_kept_rows_follow_each_change_of_a_book` compares the list from the kept
 //!   rows with the list of the store after each kind of change.
 
@@ -116,8 +115,7 @@ impl KeptRows {
 
     /// Keeps a copy of `rows`, the rows of the list of `to_keep`. Two threads copy one half
     /// of the rows each. Reason: in the macOS VM, after a pause, the copy of 10,000 rows
-    /// took 7 ms of the first list of the library (`docs/storage.md`, "The kept rows of the
-    /// library list").
+    /// took 7 ms of the first list of the library.
     pub fn keep(&self, to_keep: ToKeep, rows: &[BookRow]) {
         let copy = |rows: &[BookRow]| -> Vec<(BookId, BookRow)> {
             rows.iter().map(|row| (row.id, row.clone())).collect()

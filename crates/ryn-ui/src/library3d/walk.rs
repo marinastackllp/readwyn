@@ -1,8 +1,8 @@
-//! The shelf navigation of the 3D library (`docs/library/3d.md`, "Shelf navigation"): the
-//! arrow keys, Page Up and Page Down, L, and Return; the words for a screen reader; the
-//! sound cues; the outline of the book in front; and the caption at the bottom
-//! (`Library3dKeyboard.dc.html`). `ryn_library3d::layout::nav` decides the moves, and
-//! `ryn_view::library3d::state` words them.
+//! The shelf navigation of the 3D library: the arrow keys, Page Up and Page Down, L, and
+//! Return; the words for a screen reader; the sound cues; the outline of the book in
+//! front; and the caption at the bottom (`Library3dKeyboard.dc.html`).
+//! `ryn_library3d::layout::nav` decides the moves, and `ryn_view::library3d::state` words
+//! them.
 
 use gpui::{A11y, Live, Role};
 use ryn_library3d::layout::{Edge, Move, Moved, Step, pan};

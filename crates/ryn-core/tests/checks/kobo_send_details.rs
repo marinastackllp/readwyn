@@ -1,6 +1,6 @@
 //! A second "Send to device" to a Kobo after "Edit details": the book on the Kobo gets the
-//! details of the library (`docs/devices/kobo.md`, "The details of a sent book"). The Kobo keeps
-//! the reading state and the highlights of a book that it has added.
+//! details of the library. The Kobo keeps the reading state and the highlights of a book
+//! that it has added.
 
 #[path = "../support/mod.rs"]
 mod support;

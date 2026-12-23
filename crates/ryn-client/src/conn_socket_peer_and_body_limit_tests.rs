@@ -1,5 +1,5 @@
 // The app checks the user of the process at the other end of the Unix socket of the
-// server of this Mac (`docs/security.md`). A test cannot run as a second user, so these
+// server of this Mac. A test cannot run as a second user, so these
 // tests check that the server of this user still opens, and that the peer user is read.
 
 use super::*;
@@ -120,7 +120,7 @@ fn announce(write: &mut impl Write, header: &impl Serialize, body_len: u64) {
 
 /// A server that greets before any pairing with a frame that announces a body of 1 GiB
 /// does not make this Mac wait for it: the greeting is a frame of the handshake, with no
-/// body (`docs/security.md`).
+/// body.
 #[core::prelude::v1::test]
 fn sec_a_greeting_that_announces_a_body_fails_at_once() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

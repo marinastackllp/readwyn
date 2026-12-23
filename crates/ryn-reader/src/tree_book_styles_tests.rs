@@ -1,5 +1,5 @@
-//! The styles of a book that carry a meaning reach the render tree (`docs/reading/reader.md`,
-//! "The styles of a book"): the lines of a poem, the parentheses of a stage direction, the
+//! The styles of a book that carry a meaning reach the render tree:
+//! the lines of a poem, the parentheses of a stage direction, the
 //! no-break spaces of a verse, the line breaks of `white-space: pre`, the markers of a list,
 //! and the text that a book hides.
 

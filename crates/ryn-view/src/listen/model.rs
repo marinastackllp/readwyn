@@ -1,7 +1,7 @@
-//! What the screens of listening show (`docs/reading/listening.md`): the rows of Settings ›
-//! Reading › Listen, the voice picker, the credits, the player bar, the offer of the
-//! reader, and the line of Create audiobook. The boards are `SettingsSpeak`,
-//! `SettingsSpeakPicker`, `ReaderListening`, `ReaderListenOffer`, and `BookAudiobook*`.
+//! What the screens of listening show: the rows of Settings › Reading › Listen, the voice
+//! picker, the credits, the player bar, the offer of the reader, and the line of Create
+//! audiobook. The boards are `SettingsSpeak`, `SettingsSpeakPicker`, `ReaderListening`,
+//! `ReaderListenOffer`, and `BookAudiobook*`.
 
 use ryn_api::server::size_label;
 use ryn_api::{
@@ -502,7 +502,7 @@ pub fn picker_groups(
 }
 
 /// The line of a natural voice that prepares the text ahead. `system` is the value of
-/// `$system`: "mac", "windows", or "linux" (`docs/ui/text.md`, "Arguments").
+/// `$system`: "mac", "windows", or "linux".
 pub fn prepares_ahead(system: &str) -> String {
     text!("listen-prepares-ahead", system = system)
 }
@@ -708,7 +708,7 @@ fn audiobook_left(seconds: u64) -> String {
 
 /// The note of the sheet "Create audiobook" (`BookAudiobookVoice.dc.html`). With `kept`
 /// (the percent and the name of the voice of a stopped run), it says that another voice
-/// removes that audio (`docs/reading/listening.md`, section 9).
+/// removes that audio.
 pub fn voice_sheet_note(kept: Option<(u32, &str)>) -> String {
     match kept {
         // A stopped run kept `percent` of the book in `voice`: another voice removes it.
@@ -786,9 +786,9 @@ pub fn spoken_listen_item(voice: &VoiceOption, automatic: bool) -> String {
 
 /// The second line of the item "Listen" of the menu of a book (`BookMenu.dc.html`), and the
 /// name of the item for a screen reader. A book whose reading file has a recorded narration
-/// (`narrated`) plays it, unless the user chose a voice for the book that is ready here
-/// (`docs/reading/listening.md`): the line says "Narration · From the book", and a screen reader
-/// hears "Listen, Narration, from the book". Else the voice that reads: "Heart · Natural"
+/// (`narrated`) plays it, unless the user chose a voice for the book that is ready here:
+/// the line says "Narration · From the book", and a screen reader hears "Listen, Narration,
+/// from the book". Else the voice that reads: "Heart · Natural"
 /// ([`spoken_listen_item`]). `None` without a narration before the audiobook state of the
 /// book (`state`) loads, or without a ready voice.
 pub fn listen_item_line(

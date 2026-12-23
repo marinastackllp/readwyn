@@ -1,5 +1,5 @@
 //! The pages of the OPDS catalogue: one page of a book list with the details that a
-//! catalogue entry shows (`docs/engine/server.md`, "Reader apps").
+//! catalogue entry shows.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,7 +1,7 @@
-//! The alert of a start of the app that failed (`StartFailed.dc.html`, `docs/features.md`,
-//! "A start that fails"). The app has no window yet, or the system refused the window, so
-//! the alert is an alert of the system: `NSAlert` on macOS, `MessageBoxW` on Windows, and a
-//! notification of the desktop on Linux. The reason also goes to the standard error.
+//! The alert of a start of the app that failed (`StartFailed.dc.html`). The app has no
+//! window yet, or the system refused the window, so the alert is an alert of the system:
+//! `NSAlert` on macOS, `MessageBoxW` on Windows, and a notification of the desktop on Linux.
+//! The reason also goes to the standard error.
 
 /// The title and the text of the alert of a start that failed for `reason`.
 pub fn alert_text(reason: &str) -> (&'static str, String) {

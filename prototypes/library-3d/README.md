@@ -2,7 +2,7 @@
 
 A web page that lets the user walk through a library that holds their books. It has the four tiers of the 3D library: the reading nook, the home library, the gallery library, and the grand hall. The nook and the home library show the owner's 22 books; the gallery library and the grand hall show generated books. Any tier can show generated books, and `scene=auto` chooses the tier from the number of books. It uses three.js 0.170.0 from a CDN. It needs no build step. It does not touch the Rust code.
 
-`docs/library/3d.md` gives the design of the 3D library. `REPORT.md` gives the results of the prototype.
+`docs/information/3d-library.md` gives the rules of the 3D library of the app. `REPORT.md` gives the results of the prototype.
 
 ## Run it
 
@@ -179,7 +179,7 @@ A movement key stops a glide. The user then walks on from the place, the directi
 
 ## Realism
 
-The prototype aims at an image that reads as a photograph of a real library (`docs/library/3d.md`, "Realism checks"). The heavy work happens when a scene opens: the bake of the light. Each frame then reads the bake and adds a few image passes. Each technique below works the same way in a native Metal renderer: the bake is a compute or fragment pass over a light-map atlas with a BVH, and the frame is a forward pass plus full-screen passes.
+The prototype aims at an image that reads as a photograph of a real library. The heavy work happens when a scene opens: the bake of the light. Each frame then reads the bake and adds a few image passes. Each technique below works the same way in a native Metal renderer: the bake is a compute or fragment pass over a light-map atlas with a BVH, and the frame is a forward pass plus full-screen passes.
 
 ### Assets
 
@@ -226,7 +226,7 @@ The prototype aims at an image that reads as a photograph of a real library (`do
 
 ### Realism checks
 
-The checks (`docs/library/3d.md`, "Realism checks", "The light", and "Smoothness") are of two kinds.
+The checks are of two kinds.
 
 **Scores.** `ryn-realism` (`tools/realism`) scores screenshots against `tools/realism/rubric.md` with a vision model: 8 parts from 1 to 10. `realism/views.json` lists the fixed views: 18 views of all tiers, with generated books, in the Light and the Dark scheme.
 

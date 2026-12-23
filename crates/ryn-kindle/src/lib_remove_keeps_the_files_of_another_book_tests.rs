@@ -117,7 +117,7 @@ fn removing_a_mobi_keeps_the_sdr_files_of_a_pdf_whose_extension_is_in_capitals()
     )
     .unwrap();
     // Firmware 5: one `.sdr` folder for the base name. The MOBI 7 book keeps `.mbs` and
-    // `.mbp1` there, the PDF keeps `.pdt` and `.pds` (`docs/devices/kindle.md`).
+    // `.mbp1` there, the PDF keeps `.pdt` and `.pds`.
     let sdr = mount.join(SDR);
     fs::create_dir_all(&sdr).unwrap();
     fs::write(
@@ -204,8 +204,7 @@ const SENT: &str = "documents/Caf\u{e9} - Anne Martin.mobi";
 const SENT_SDR: &str = "documents/Caf\u{e9} - Anne Martin.sdr";
 /// A book that the user copied from an archive made on a Mac: the same name in
 /// decomposed form (NFD). FAT on Linux, NTFS, and the copy of a device on a server keep
-/// the two names apart (`docs/devices/kobo.md`, "KEPUB conversion"), and the Kindle keeps one
-/// `.sdr` folder for each, named as its book.
+/// the two names apart, and the Kindle keeps one `.sdr` folder for each, named as its book.
 const COPIED: &str = "documents/Cafe\u{301} - Anne Martin.mobi";
 const COPIED_SDR: &str = "documents/Cafe\u{301} - Anne Martin.sdr";
 
@@ -308,7 +307,7 @@ fn removing_a_book_keeps_the_krds_files_of_its_format_in_a_folder_that_a_book_of
  {
     // `Dune - Frank Herbert.mobi` and `Dune - Frank Herbert.azw` are both MOBI 7 books of
     // one base name: they share one `.sdr` folder, and its `.mbs` and `.mbp1` files can be
-    // the files of either (`docs/devices/kindle.md`, "The files beside a book").
+    // the files of either.
     let azw = "documents/Dune - Frank Herbert.azw";
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

@@ -1,6 +1,5 @@
 //! "Save" of a sheet that fails: the sheet shows with what the user typed, under the toast
-//! of the error (`docs/ui/components.md`, "The place of a failure"). It closes when the save
-//! works.
+//! of the error. It closes when the save works.
 
 use crate::common;
 

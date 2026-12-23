@@ -1,5 +1,5 @@
 //! A Kindle sync that stops in the middle leaves the files of the Kindle as before the
-//! sync, or as after it (`docs/devices/kindle.md`, "A sync that stops").
+//! sync, or as after it.
 
 #[path = "../support/mod.rs"]
 mod support;

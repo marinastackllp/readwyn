@@ -26,7 +26,7 @@ pub const ID_FOLDER: &str = ".readwyn";
 
 /// The most bytes that the ID file can hold. A UUID with its line end has 38 bytes. The
 /// app checks for an ID every 2 seconds while a device is connected, so a larger file is
-/// no ID and is never read whole (`docs/security.md`).
+/// no ID and is never read whole.
 const MAX_ID_FILE: u64 = 64;
 
 fn is_uuid(text: &str) -> bool {
@@ -42,15 +42,14 @@ fn is_uuid(text: &str) -> bool {
 ///
 /// Only a regular file in a real folder `.readwyn` counts: a symbolic link, a FIFO, or a
 /// device file is no ID, and the read never blocks. A file of more than 64 bytes is no
-/// ID either (`docs/security.md`). A file that the disk cannot open or read counts as no
+/// ID either. A file that the disk cannot open or read counts as no
 /// ID too: [`read_device_id_checked`] tells it apart.
 pub fn read_device_id(mount: &Path) -> Option<String> {
     read_device_id_checked(mount).ok().flatten()
 }
 
 /// As [`read_device_id`], but an ID file that the disk cannot open or read is an error,
-/// not "no ID": an e-reader that left, or a fault of its disk (`docs/storage.md`,
-/// "Faults of the computer").
+/// not "no ID": an e-reader that left, or a fault of its disk.
 pub fn read_device_id_checked(mount: &Path) -> Result<Option<String>, DeviceError> {
     if !is_real_folder(&mount.join(ID_FOLDER)) {
         return Ok(None);
@@ -101,7 +100,7 @@ fn is_real_folder(path: &Path) -> bool {
 ///
 /// The write never follows a symbolic link out of the device: a `.readwyn` that is not a
 /// real folder fails the write, and the temporary file has a new name and is created new
-/// without following a link (`docs/security.md`). If the write fails, the temporary file
+/// without following a link. If the write fails, the temporary file
 /// goes, and the ID file stays as it was.
 ///
 /// An entry at `.readwyn/device-id` that gives no ID ([`holds_unread_id`]) stays as it is:

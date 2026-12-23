@@ -1,6 +1,5 @@
-//! The probe of an unclear error of a library step (`docs/storage.md`, "The probe of a
-//! fault"): the open of a store makes the cache folder of the library, so a cache folder
-//! that is not there yet is no folder that is gone.
+//! The probe of an unclear error of a library step: the open of a store makes the cache
+//! folder of the library, so a cache folder that is not there yet is no folder that is gone.
 
 use std::path::Path;
 use std::sync::Arc;

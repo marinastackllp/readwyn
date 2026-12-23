@@ -14,14 +14,13 @@ const FILTER_PANEL_WIDTH: f32 = 360.0;
 const CHIPS_BESIDE_PANEL: f32 = FILTER_PANEL_WIDTH - 4. + 12.;
 
 /// The focus of "Show all N shelves" and "All N" of the Filter panel: the first shelf or
-/// genre that the button showed takes it, because the focused button goes with its press
-/// (`docs/ui/accessibility.md`, "The robots"). The window keeps them while the panel shows
-/// (`Window::use_keyed_state`).
+/// genre that the button showed takes it, because the focused button goes with its press.
+/// The window keeps them while the panel shows (`Window::use_keyed_state`).
 ///
 /// The chips of the Genre, Language, and Format panels are one tab stop for each panel, as
 /// a radio group is: the chip under the cursor of the panel (its value) holds the focus of
 /// the panel, and Left and Right move the cursor. With a tab stop for every chip, the
-/// panels take about 20 presses of Tab (`docs/ui/accessibility.md`, "The robots").
+/// panels take about 20 presses of Tab.
 ///
 /// The check boxes of the Shelf, Tag, and Author sections are one tab stop for each section
 /// too ([`CheckList`]): the check box under the cursor of the section (its key) holds the
@@ -70,7 +69,7 @@ impl CheckList {
 
     /// The words of the first check box while it is checked: the checked values come first
     /// in their section, and the words say so. Otherwise a value that the reader checks
-    /// moves to the top in silence (`docs/ui/accessibility.md`, "The robots").
+    /// moves to the top in silence.
     fn checked_first(self) -> String {
         let kind = match self {
             CheckList::Shelf => "shelf",
@@ -209,8 +208,8 @@ impl LibraryWindow {
             let books = self.state.visible_books() as u32;
             let line = ryn_view::library::search_line(books, query);
             // A search that matches no book says so; otherwise the results go empty in
-            // silence after a removal (`docs/ui/accessibility.md`, "The robots"). The line
-            // waits for the books of its letters, and each line is a node of its own.
+            // silence after a removal. The line waits for the books of its letters, and
+            // each line is a node of its own.
             let none = books == 0
                 && self.state.library.loaded
                 && self.state.library.rows_answer_search()
@@ -278,8 +277,7 @@ impl LibraryWindow {
         for (index, (label, status)) in shown {
             let on = self.state.library.status_tab_on(status);
             let count = self.state.library.status_tab_shown_count(status);
-            // The tab says what its count counts: "All 1 page tab" sounds like a page
-            // (`docs/ui/accessibility.md`, "The robots").
+            // The tab says what its count counts: "All 1 page tab" sounds like a page.
             let spoken = ryn_view::library::status_tab_spoken(label, count, filtered);
             tabs = tabs.child(ui::roving(
                 ui::tab(t, ("status-tab", index), label, count, on)
@@ -322,7 +320,7 @@ impl LibraryWindow {
             .build(t)
             // The badge is a count of filters: "Filter 1" says a bare number. The
             // description names what the panel holds: the shelves and the smart shelves are
-            // only there (`docs/ui/accessibility.md`, "The robots").
+            // only there.
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
@@ -363,7 +361,7 @@ impl LibraryWindow {
         // Grid and List are one tab stop: the arrow keys choose the other layout at once.
         // The tab list holds only the two tabs: "Enter the library" sits in the same drawn
         // control, but beside the list. Otherwise Where Am I says "Grid page tab, 1 of 3"
-        // for two tabs (`docs/ui/accessibility.md`, "The robots").
+        // for two tabs.
         let layouts = div()
             .flex()
             .flex_none()
@@ -425,8 +423,7 @@ impl LibraryWindow {
         let view = ui::seg(t)
             .a11y(gpui::A11y::new(gpui::Role::GenericContainer))
             .child(layouts)
-            // A system without the 3D library has no button (`docs/platforms/linux.md`, "The 3D
-            // library").
+            // A system without the 3D library has no button.
             .children(crate::library3d::AVAILABLE.then(|| self.enter_button(t, cx)));
         div()
             .flex()
@@ -508,8 +505,7 @@ impl LibraryWindow {
             .overflow_y_scroll();
         let mut first = true;
         // Each section is a group named by its heading, so that "Science fiction 2" and
-        // "English 18" say the section that holds them, also on Where Am I
-        // (`docs/ui/accessibility.md`, "The robots").
+        // "English 18" say the section that holds them, also on Where Am I.
         let mut section = |body: Div, name: Option<&str>| {
             let d = filter_section(t, !first)
                 .when_some(name, |d, name| {
@@ -545,7 +541,7 @@ impl LibraryWindow {
         }
         ui::menu(t, "filter-menu")
             // A panel of check boxes, chips, and a search: "menu" makes a screen reader
-            // expect menu items (`docs/ui/accessibility.md`, "The robots").
+            // expect menu items.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Dialog,
                 text!("library-filter-title"),
@@ -560,8 +556,7 @@ impl LibraryWindow {
 
     /// "Clear all": every value of the Filter panel goes; the status tab stays. With
     /// `to_books`, the books take the focus: "Clear all" of the chips goes away with the
-    /// chips, and the focus would fall to the search at the top of the window
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// chips, and the focus would fall to the search at the top of the window.
     fn clear_all_button(
         &self,
         t: &Theme,
@@ -1335,7 +1330,7 @@ impl LibraryWindow {
             .child(ui::check(t, if on { ui::Check::On } else { ui::Check::Off }).a11y_hidden())
             // A name ends with "…" where its room ends: `truncate` measured another
             // width than it drew on Windows and cut the last letter of a long name
-            // ("García Márquez") without "…" (`docs/ui/gpui.md`, "Truncation").
+            // ("García Márquez") without "…".
             .child(
                 div()
                     .flex_1()
@@ -1421,7 +1416,7 @@ impl LibraryWindow {
             .find(|s| s.id == row.value)
             .cloned();
         // The pencil says what it edits: Orca reads a pencil without a name as a second
-        // button of the name of the shelf (`docs/ui/accessibility.md`, "The robots").
+        // button of the name of the shelf.
         let edit = text!("library-edit-smart-shelf", name = row.name);
         let pencil = can_edit.then(|| {
             crate::smart::sheet::plain_icon(
@@ -1444,8 +1439,7 @@ impl LibraryWindow {
             }))
         });
         // The check box says that the shelf is a smart shelf, as its icon shows (its note
-        // in `filter_shelves`), not what a plain shelf says (`docs/ui/accessibility.md`, "The
-        // robots").
+        // in `filter_shelves`), not what a plain shelf says.
         filter_row(t, SharedString::from(shelf_key(FacetKind::SmartShelf, &id)))
             .child(ui::check(t, if on { ui::Check::On } else { ui::Check::Off }).a11y_hidden())
             .child(
@@ -1485,10 +1479,9 @@ impl LibraryWindow {
         }
         let colors = &t.colors;
         // A screen reader hears how many books show after each change of the filters: each
-        // line is a node of its own, so a new count is spoken as it shows
-        // (`docs/ui/accessibility.md`, "The robots"). The text in it is not spoken again. The
-        // line names the filters after its colon: "Showing 2 of 21 books:" alone ends as if
-        // words were missing.
+        // line is a node of its own, so a new count is spoken as it shows.
+        // The text in it is not spoken again. The line names the filters after its colon:
+        // "Showing 2 of 21 books:" alone ends as if words were missing.
         let line = self.state.showing_line();
         let labels: Vec<String> = chips
             .iter()
@@ -1510,11 +1503,10 @@ impl LibraryWindow {
         // the old rows, and a new smart shelf by its ID ("Shelf: 0d144b43-…"). Words that a
         // screen reader said are not live when the line shows again: after the page of a
         // book, a menu, a sheet, or a letter of the search, the line is a new node, and
-        // Orca would say the same words again before the focused control
-        // (`docs/ui/accessibility.md`, "The robots"). While the rows wait for a new status
-        // tab, a live line stays as it was: otherwise it leaves the tree and comes back as
-        // a new node with the same words, and Orca says them again after each arrow key on
-        // the tabs.
+        // Orca would say the same words again before the focused control.
+        // While the rows wait for a new status tab, a live line stays as it was: otherwise
+        // it leaves the tree and comes back as a new node with the same words, and Orca
+        // says them again after each arrow key on the tabs.
         let speech = if self.state.library.rows_answer_filters() {
             self.state.library.showing_speech(&key, &spoken)
         } else if self.state.library.showing_live().is_some() {
@@ -1599,7 +1591,7 @@ impl LibraryWindow {
                 .description(text!("library-filter-chip-description"))
         };
         // A chip goes with its filter: the books take the focus, not the search at the top
-        // of the window (`docs/ui/accessibility.md`, "The robots").
+        // of the window.
         let to_books = |this: &mut Self| {
             this.desk.book_cursor = None;
             this.book.focus_books = true;
@@ -1742,7 +1734,7 @@ fn shelf_key(kind: FacetKind, value: &str) -> String {
 
 /// A checkbox row of the Filter panel for a screen reader: the value and its books,
 /// "Poetry, 3 books", and whether it is on. The row is the checkbox, so each row is one
-/// stop with one name (`docs/ui/accessibility.md`, "The robots").
+/// stop with one name.
 fn filter_option_a11y(name: &str, count: u32, on: bool) -> gpui::A11y {
     gpui::A11y::labeled(
         gpui::Role::CheckBox,
@@ -1758,8 +1750,7 @@ fn filter_option_a11y(name: &str, count: u32, on: bool) -> gpui::A11y {
 /// The name of the find field of the Author or the Tag section for a screen reader: its
 /// placeholder (`find`), and while the section shows only some of the values (`shown` of
 /// `total`, with no text in the field), that it does and that the field finds the others
-/// (`cut`), as "Show all" does for the Shelf section (`docs/ui/accessibility.md`, "The
-/// robots").
+/// (`cut`), as "Show all" does for the Shelf section.
 fn find_name(
     find: &str,
     text: &str,

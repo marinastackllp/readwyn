@@ -1,5 +1,4 @@
-// The full-screen passes: the tone map of the HDR render into the BGRA8 output
-// (docs/engine/render3d.md, "Tone map").
+// The full-screen passes: the tone map of the HDR render into the BGRA8 output.
 
 #include "common.h"
 
@@ -38,7 +37,7 @@ inline float3 aces(float3 x) {
   return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
 }
 
-// AgX (docs/engine/render3d.md, "Tone map"); the same as `tone_map::agx` on the CPU.
+// AgX; the same as `tone_map::agx` on the CPU.
 inline float3 agx(float3 color) {
   const float3x3 srgb_to_2020 = float3x3(float3(0.6274, 0.0691, 0.0164), float3(0.3293, 0.9195, 0.0880),
                                          float3(0.0433, 0.0113, 0.8956));
@@ -123,7 +122,7 @@ inline float3 sample_area(texture2d<float> t, float2 uv, float2 area, bool bilin
   if (bilinear) {
     // Below the render scale 0.5 (the lowest levels of the adaptive quality): one bilinear
     // sample. The cubic of five samples costs about 0.5 ms more at 5K, where a frame of
-    // these levels takes 4 to 5 ms (docs/engine/render3d.md, "The render scale").
+    // these levels takes 4 to 5 ms.
     return t.sample(s, clamp(uv * area, lo, hi)).rgb;
   }
   float2 pos = uv * area * size;
@@ -182,7 +181,7 @@ fragment TileToneMapOut tone_map_tile_fragment(FullscreenOut in [[stage_in]],
   return out;
 }
 
-// The lens (docs/engine/render3d.md, "Lens"): the glow of the bright parts (bloom), the colour
+// The lens: the glow of the bright parts (bloom), the colour
 // fringes toward the edges (lateral chromatic aberration), and a slight barrel distortion,
 // as the lens of a camera shows them.
 
@@ -299,7 +298,7 @@ fragment float4 lens_fragment(FullscreenOut in [[stage_in]],
   return float4(saturate(c), 1.0);
 }
 
-// The metering of the view (docs/engine/render3d.md, "Exposure"): the centre-weighted mean of the
+// The metering of the view: the centre-weighted mean of the
 // log luminance of the picture, over a grid of 32 × 18 samples (one threadgroup, a thread for
 // each sample), without the exposure of the frame. p.x: the exposure of the frame, p.yz:
 // the area of the picture (0 to 1).

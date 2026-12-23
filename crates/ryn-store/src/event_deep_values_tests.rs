@@ -1,6 +1,5 @@
 //! A value of a record nested deeper than [`MAX_EVENT_DEPTH`] reads as `null`, so the
-//! record still reads and does not stop the library (`docs/security.md`, "Local
-//! storage").
+//! record still reads and does not stop the library.
 
 use super::*;
 

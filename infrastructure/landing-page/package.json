@@ -1,7 +1,7 @@
 {
   "name": "landing-page",
   "private": true,
-  "description": "The Cloudflare resources of readwyn.com (docs/website/site.md, \"Hosting\").",
+  "description": "The Cloudflare resources of readwyn.com.",
   "main": "index.ts",
   "scripts": {
     "check": "tsc --noEmit"

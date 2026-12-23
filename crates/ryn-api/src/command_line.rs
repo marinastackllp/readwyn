@@ -1,6 +1,5 @@
-//! The command-line program `readwyn-cli` on the `PATH` of a Mac (`docs/engine/cli.md`, "On the
-//! PATH of a Mac"): the group "Command line" of Settings › Libraries
-//! (`SettingsLibrariesCommandLine.dc.html`).
+//! The command-line program `readwyn-cli` on the `PATH` of a Mac: the group "Command line" of
+//! Settings › Libraries (`SettingsLibrariesCommandLine.dc.html`).
 //!
 //! The program is a link in the app, `Contents/Helpers/readwyn-cli`. Terminal finds it by
 //! its name only through a second link in a folder of the `PATH`: [`LINK`]. The packages of

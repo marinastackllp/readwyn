@@ -1,5 +1,5 @@
 //! A cover that the user chooses or pastes as an SVG image becomes a PNG of its drawing,
-//! without its script and its event attributes (`docs/security.md`).
+//! without its script and its event attributes.
 
 use super::*;
 

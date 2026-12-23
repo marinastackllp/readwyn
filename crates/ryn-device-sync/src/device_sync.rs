@@ -66,7 +66,7 @@ pub struct PendingSync {
 impl PendingSync {
     /// True if `other` is a plan of the same device: the device at the same path, or a
     /// device with the same ID. A sync through another Mac reads a new copy of the device,
-    /// at a new path, for each preview (`docs/engine/server.md`).
+    /// at a new path, for each preview.
     fn same_device(&self, other: &PendingSync) -> bool {
         self.mount == other.mount || (self.device_id.is_some() && self.device_id == other.device_id)
     }
@@ -322,7 +322,7 @@ fn device_highlights(annotations: &[&DeviceAnnotation]) -> Vec<plan::Highlight> 
             color: a.color,
             modified: a.modified,
             // Only a highlight from `My Clippings.txt` keeps its ID when the reader extends
-            // or shortens it (`docs/devices/kindle.md`).
+            // or shortens it.
             text: from_clippings(a).then(|| a.text.clone()),
         })
         .collect()
@@ -378,8 +378,7 @@ pub(crate) fn model(device: &KoboDevice) -> Option<String> {
 }
 
 /// As [`model`], but a fault of the disk at the read of `.kobo/version` is an error: the
-/// registration of a Kobo must not keep "no model" for a read that failed (`docs/devices/kobo.md`,
-/// "A sync that stops").
+/// registration of a Kobo must not keep "no model" for a read that failed.
 pub(crate) fn model_checked(device: &KoboDevice) -> ApiResult<Option<String>> {
     let version = device.version_checked().map_err(device_error)?;
     Ok(version.and_then(|v| v.product_id).map(model_of_product))
@@ -563,8 +562,7 @@ impl DeviceState {
         // A table of the device database that does not read, or that takes no write (a view,
         // a table that computes its values or lacks columns, a table with a trigger), leaves
         // out its part of the sync with a note, and the rest of the sync goes on. A `content`
-        // table that does not read is an error (`docs/security.md`, "A connected Kobo or
-        // Kindle").
+        // table that does not read is an error.
         let left_out = device.left_out().map_err(device_error)?;
         let collections = device.read_collections().map_err(device_error)?.map(|all| {
             let mut by_book: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -587,10 +585,8 @@ impl DeviceState {
             .map(|part| left_out_note(*part, false).to_owned())
             .collect();
         // A `WordList` that does not read (more than `MAX_WORDS` rows, values of another
-        // type) leaves out My Words, and the rest of the sync goes on, as for a Kindle
-        // (`docs/security.md`, "A connected Kobo or Kindle"). A fault of the disk stops the
-        // plan with the fault, as for the other tables (`docs/storage.md`, "Faults of the
-        // computer").
+        // type) leaves out My Words, and the rest of the sync goes on, as for a Kindle.
+        // A fault of the disk stops the plan with the fault, as for the other tables.
         let words = match device.read_words() {
             Ok(words) => words,
             Err(e) if e.fault().is_some() => return Err(device_error(e)),
@@ -637,7 +633,7 @@ impl DeviceState {
 
     fn read_kindle(device: &ryn_kindle::KindleDevice) -> ApiResult<DeviceState> {
         // A file of the Kindle that the disk cannot read stops the plan with the fault: the
-        // plan never takes it as empty (`docs/devices/kindle.md`, "A sync that stops").
+        // plan never takes it as empty.
         let found = device.read_collections_checked().map_err(device_error)?;
         // Only a missing file is a new one: a damaged file stays as it is, and the sync
         // leaves the collections out.
@@ -654,10 +650,8 @@ impl DeviceState {
             by_book
         });
         // `vocab.db` that does not read (damaged, not SQLite, a link, values that SQLite
-        // computes) leaves out My Words, and the rest of the sync goes on
-        // (`docs/security.md`, "A connected Kobo or Kindle"). A fault of the disk stops the
-        // plan with the fault, as for the other files (`docs/devices/kindle.md`, "A sync that
-        // stops").
+        // computes) leaves out My Words, and the rest of the sync goes on.
+        // A fault of the disk stops the plan with the fault, as for the other files.
         let mut notes = Vec::new();
         let words = match device.read_words() {
             Ok(words) => words,
@@ -728,7 +722,7 @@ fn fs_entry_missing(path: &Path) -> bool {
 
 /// The device state with the text and the note of each annotation under the clean text
 /// rule, with their lines kept (`ryn_parse::clean::clean_lines`): a device can write a NUL,
-/// a carriage return, or a character that hides letters into them (`docs/security.md`).
+/// a carriage return, or a character that hides letters into them.
 ///
 /// A highlight whose text or note is longer than `ryn_device::MAX_ANNOTATION_TEXT` stays
 /// on the device: the sync leaves it out with the note `core-sync-highlight-too-long`, so
@@ -757,8 +751,7 @@ fn clean_texts(mut state: DeviceState) -> DeviceState {
 }
 
 /// The note of the review for a part of a Kobo that the sync leaves out: `unread` if its
-/// table does not read, else its table takes no write (`docs/security.md`, "A connected
-/// Kobo or Kindle").
+/// table does not read, else its table takes no write.
 fn left_out_note(part: ryn_kobo::schema::Part, unread: bool) -> &'static str {
     use ryn_kobo::schema::Part;
     match (part, unread) {
@@ -871,7 +864,7 @@ struct BookPlanner<'a> {
     /// The files of the books, and the files beside them on a Kindle, found through one
     /// read of each folder of the device for the whole plan: a read of the folder for each
     /// book made the plan of a large device quadratic in the number of books when the
-    /// names on the device are in another Unicode form or letter case (`docs/security.md`).
+    /// names on the device are in another Unicode form or letter case.
     finder: FileFinder,
     folders: FatFolders,
 }
@@ -964,11 +957,11 @@ impl BookPlanner<'_> {
             SyncDirection::FromDevice => plan::plan_book(&device, &library),
             SyncDirection::ToDevice => plan::plan_book(&library, &device),
         };
-        // What the device lacks has no rows (`docs/devices/kindle.md`).
+        // What the device lacks has no rows.
         let to_device = self.direction == SyncDirection::ToDevice;
         let lacks = |feature| self.lacks.contains(&feature);
         // A device that takes no reading values (a Kobo whose database Readwyn does not
-        // know, `docs/devices/kobo.md`) has no rows of them to it.
+        // know) has no rows of them to it.
         let takes_reading = !(to_device && lacks(DeviceFeature::ReadingToDevice));
         // A device whose highlights only grow (`notes.txt` of an Android Tolino) only adds
         // to the library: a highlight that the library has keeps its note, its colour, its
@@ -1051,7 +1044,7 @@ impl BookPlanner<'_> {
         // The library file of the version of the book on the device (case 1), else the
         // reading EPUB, whose chapters are then found by their text (case 2).
         // A book file that the disk cannot read stops the plan with the fault: the plan never
-        // takes another file of the library (`docs/devices/kobo.md`, "A sync that stops").
+        // takes another file of the library.
         let device_version = match self.device {
             Ereader::Kobo(kobo) => kobo
                 .book_version_checked_with(device_book, &mut self.finder)
@@ -1090,8 +1083,7 @@ impl BookPlanner<'_> {
                 let library_epub = epub.map(|f| (f.path.as_path(), f.content_hash.as_str()));
                 captured = match self.device {
                     // A book file that the disk cannot read stops the plan with the fault: a
-                    // highlight never comes without its anchor (`docs/devices/kobo.md`, "A sync that
-                    // stops").
+                    // highlight never comes without its anchor.
                     Ereader::Kobo(kobo) => kobo
                         .capture_checked_with(&wanted, library_epub, &mut self.finder)
                         .map_err(device_error)?,
@@ -1519,7 +1511,7 @@ impl BookPlanner<'_> {
     /// target: the collection has a form in the Kindle's file that Readwyn neither reads nor
     /// changes. Device → Readwyn does not know its books, so a book stays on the shelf. The
     /// review gets the note `kindle-collection-form` once, and the rest of the sync goes
-    /// on (`docs/security.md`, "A connected Kobo or Kindle").
+    /// on.
     fn leaves_out_collection(&mut self, name: &str) -> bool {
         let fixed = match self.direction {
             SyncDirection::FromDevice => {
@@ -1568,9 +1560,8 @@ impl BookPlanner<'_> {
         let empty = BTreeSet::new();
         let on_device = collections.get(&device_book.content_id).unwrap_or(&empty);
         let in_library: BTreeSet<String> = library_shelves.iter().cloned().collect();
-        // The two sides compare by the shelf that each name means (`docs/security.md`,
-        // "Clean text"). Readwyn → Device keeps the names of the device as they are, so
-        // it changes the exact collection.
+        // The two sides compare by the shelf that each name means. Readwyn → Device
+        // keeps the names of the device as they are, so it changes the exact collection.
         let (source, target) = match self.direction {
             SyncDirection::FromDevice => (on_device, &in_library),
             SyncDirection::ToDevice => (&in_library, on_device),
@@ -1584,7 +1575,7 @@ impl BookPlanner<'_> {
         for shelf in source_shelves.difference(&target_shelves) {
             // A device collection whose name cannot be a library shelf (blank, longer
             // than `reading::MAX_SHELF_NAME`, or a status) stays out of the review: the
-            // apply would refuse it and fail the whole sync (`docs/security.md`).
+            // apply would refuse it and fail the whole sync.
             if self.direction == SyncDirection::FromDevice
                 && reading::check_shelf_name(shelf).is_err()
             {
@@ -1685,8 +1676,7 @@ fn kindle_capture(
             texts.insert(id, text);
         }
     }
-    // A book that the disk cannot read stops the plan with the fault (`docs/devices/kindle.md`,
-    // "A sync that stops").
+    // A book that the disk cannot read stops the plan with the fault.
     let text = if positioned.is_empty() {
         None
     } else {
@@ -1699,7 +1689,7 @@ fn kindle_capture(
     };
     if let Some(text) = text {
         // Each section of the book is matched with a library chapter once, not once for
-        // each annotation: a book with many highlights stays fast (`docs/security.md`).
+        // each annotation: a book with many highlights stays fast.
         captures.extend(ryn_kindle::capture::captures(&text, library, &positioned));
     }
     Ok((captures, texts))
@@ -1774,10 +1764,10 @@ impl DeviceSync<'_> {
     /// The places of the device highlights that come without a chapter title or a chapter
     /// index (a Kindle gives neither; the same rule gives a title to a highlight of any
     /// device that gives none): the place of the anchor that the capture found in the
-    /// library EPUB (`docs/features.md` row 10). A book without an EPUB, whose EPUB is gone,
+    /// library EPUB. A book without an EPUB, whose EPUB is gone,
     /// or whose EPUB is damaged, gives no places. A fault of the disk or of the network at
     /// the open of the EPUB is the error: the sync never saves the highlights without their
-    /// chapter (`docs/devices/kindle.md`, "A sync that stops").
+    /// chapter.
     fn anchor_places(
         &self,
         library: &LibraryId,
@@ -1866,8 +1856,8 @@ impl DeviceSync<'_> {
 
     /// Finishes each write to `device` that stopped in the middle (a kill, a power loss, an
     /// e-reader that left): its files go back as before that write, or, if every file was
-    /// written, only the journal of the write goes (`ryn_device::journal::recover`,
-    /// `docs/devices/kindle.md`, "A sync that stops"). An error leaves the journal for the next try.
+    /// written, only the journal of the write goes (`ryn_device::journal::recover`).
+    /// An error leaves the journal for the next try.
     pub(crate) fn finish_stopped_writes(&self, device: &Ereader) -> ApiResult<()> {
         let backups = self.host.paths().app_support.join("kobo-backups");
         ryn_device::journal::recover(&backups, device.mount()).map_err(device_error)
@@ -1971,7 +1961,7 @@ impl DeviceSync<'_> {
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         // A sync that stopped in the middle goes back first: the plan reads the e-reader
-        // as before that sync (`docs/devices/kindle.md`, "A sync that stops").
+        // as before that sync.
         self.finish_stopped_writes(&device)?;
         // On an MTP device, the files that went back go to the device too.
         self.mtp_write_back(mount)?;
@@ -2130,7 +2120,7 @@ impl DeviceSync<'_> {
             && let Ereader::Kobo(kobo) = &device
         {
             // A database whose layout Readwyn does not know gets no write, and the sync
-            // changes nothing else either (`docs/devices/kobo.md`, "Supported database versions").
+            // changes nothing else either.
             kobo.check_layout().map_err(device_error)?;
             // The message names the files, so the user can find a file that the Kobo
             // never adds.
@@ -2157,10 +2147,11 @@ impl DeviceSync<'_> {
             left_out: pending.left_out,
             at,
         };
-        // All records of the sync go to the library in one append (`docs/storage.md`): after
+        // All records of the sync go to the library in one append: after
         // a fault, the library is as before the sync or as after it, never a part of it. A
         // sync without a write to the e-reader records itself in the same append; a sync
-        // with one records itself after the write (`docs/devices/kobo.md`, "A sync that stops").
+        // with one records itself after the write. `docs/information/kobo.md`,
+        // "Writes to the Kobo database", gives the order of the two writes.
         let writes_device = !write.is_empty();
         ryn_host::with_store(self.host, library, |store| {
             let mut states = HashMap::new();
@@ -2242,8 +2233,7 @@ impl DeviceSync<'_> {
                 Ereader::Kindle(kindle) => {
                     // A Kindle takes progress and, on a classic Kindle, collections; the
                     // plan has no other rows to it. All files go as one step: if one write
-                    // fails, the files written before it go back (`docs/devices/kindle.md`, "A
-                    // sync that stops").
+                    // fails, the files written before it go back.
                     let changes: Vec<ryn_kindle::write::ProgressChange> = write
                         .books
                         .iter()
@@ -2295,7 +2285,7 @@ impl DeviceSync<'_> {
 /// (`ryn_device::journal::tidy`). An e-reader that does not answer keeps its journal for its
 /// next sync. Then the temporary files of each write to the e-reader whose process no longer
 /// runs go (`ryn_device::files::sweep_device`): a send that stopped leaves no part of a book
-/// on the e-reader (`docs/storage.md`, "Faults of the computer").
+/// on the e-reader.
 pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
     let backups = paths.app_support.join("kobo-backups");
     let devices = crate::ereader::detect_in(&paths.mount_roots);
@@ -2368,7 +2358,7 @@ fn changed_after_review(
 /// append, and a later row (a rating after a finished read) reads the state as the rows
 /// before it left it. `shelves` holds the shelves of each book with the shelf rows before
 /// this one, read once for the apply: a book of many shelf rows costs no read and no
-/// search of its shelves for each row (`docs/security.md`). `device` is the key of the
+/// search of its shelves for each row. `device` is the key of the
 /// device of the sync: a progress records it as its source.
 fn library_events(
     (host, store): (&dyn Host, &Store),
@@ -2937,7 +2927,7 @@ fn build(
         // Remember where the device keeps the book, so the next sync matches by path. A
         // path that leaves the device (an absolute path or a `..` part from the device
         // database, or a symbolic link on the device) is never recorded: a later send or
-        // removal would write or delete outside the device (`docs/security.md`).
+        // removal would write or delete outside the device.
         let path = device_book.key();
         if recorded.get(book) != Some(&path) && device.is_safe_key(&path) {
             housekeeping.push(Event::DevicePathSet {
@@ -3055,7 +3045,7 @@ fn build(
     left_out_rows.extend(left_out_books);
     left_out_rows.extend(left_out_highlights);
     rows.sort_by(|(a, _), (b, _)| a.book_title.cmp(&b.book_title).then(a.id.cmp(&b.id)));
-    // The device gives its name: it gets the clean text rule (`docs/security.md`).
+    // The device gives its name: it gets the clean text rule.
     let device_name = snapshot
         .registered
         .as_ref()

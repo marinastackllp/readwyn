@@ -58,7 +58,7 @@ fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
         form.cover,
         Some(Some(chosen_cover())),
         "bug: \"Fetch details\" replaced the cover that the user chose in the sheet with \
-         the fetched cover (docs/features.md row 5: a fetch proposes its cover only if the \
+         the fetched cover (a fetch proposes its cover only if the \
          user did not choose the current cover)"
     );
     let edit = form.edit().expect("every field parses");

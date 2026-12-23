@@ -203,8 +203,8 @@ fn a_switch_of_library_drops_the_selection_and_the_remove_alert() {
         assert!(v.selection().is_empty());
         assert!(!v.many_remove_open());
     });
-    // `debug_bounds` can keep the bounds of an earlier frame (`docs/ui/gpui.md`, "Stale debug
-    // bounds"): the view state above is the check.
+    // `debug_bounds` can keep the bounds of an earlier frame: the view state above is the
+    // check.
 }
 
 /// The note of "Number in order" names the order of the library before the box is
@@ -235,8 +235,8 @@ fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
     });
     settle(vcx);
     assert!(vcx.debug_bounds("many-was Number").is_some());
-    // `debug_bounds` keeps the note of the frame before (docs/ui/gpui.md, "Stale debug
-    // bounds"): the note shows only while the field has no "Was" line.
+    // `debug_bounds` keeps the note of the frame before: the note shows only while the field
+    // has no "Was" line.
     update(&view, vcx, |v, _, _| {
         assert!(
             v.many_form_mut()
@@ -278,8 +278,8 @@ fn merge_with_other_books_shows_the_library_and_the_bar_with_the_hint() {
     click(vcx, fourth, Modifiers::secondary_key());
     assert_eq!(selected(&view, vcx), 2);
     assert!(vcx.debug_bounds("selection-bar").is_some());
-    // `debug_bounds` keeps the hint of the frame before (docs/ui/gpui.md, "Stale debug
-    // bounds"): the bar draws the hint only while the view state shows it.
+    // `debug_bounds` keeps the hint of the frame before: the bar draws the hint only while
+    // the view state shows it.
     assert!(!view.read_with(vcx, |v, _| v.state.selection_shows_merge_hint()));
 }
 

@@ -140,7 +140,7 @@ fn a_font_without_names_has_no_name() {
     assert_eq!(read_faces(&font), Err(FontError::NoName));
 }
 
-/// A name gets the clean text rule (`docs/security.md`, "Clean text"): a break becomes a
+/// A name gets the clean text rule (`ryn_parse::clean`): a break becomes a
 /// space, and a control character goes.
 #[test]
 fn a_name_that_the_ui_cannot_show_is_cleaned_or_no_name() {

@@ -42,10 +42,9 @@ impl Renderer {
         }
     }
 
-    /// Turns the adaptive quality on or off (docs/engine/render3d.md, "Adaptive quality"). With it,
-    /// the renderer measures the GPU time of each frame and lowers the detail of
-    /// [`Settings`], level by level, before the frames miss the display refresh; it raises
-    /// the detail again after a long run of fast frames.
+    /// Turns the adaptive quality on or off. With it, the renderer measures the GPU time of
+    /// each frame and lowers the detail of [`Settings`], level by level, before the frames
+    /// miss the display refresh; it raises the detail again after a long run of fast frames.
     /// A new budget (another display) keeps the level of detail of the last frames.
     pub fn set_adaptive_quality(&mut self, config: Option<crate::AdaptiveQuality>) {
         self.adaptive = config.map(|c| match &self.adaptive {
@@ -103,8 +102,8 @@ impl Renderer {
     }
 
     /// Gives the spine text of every book, in the order of [`Scene::books`], and starts the
-    /// spine-title atlas (docs/engine/render3d.md, "The spine-title atlas"). A book with an empty
-    /// title gets no title. Each frame then gives slots to the nearest books.
+    /// spine-title atlas. A book with an empty title gets no title. Each frame
+    /// then gives slots to the nearest books.
     pub fn set_spine_texts(
         &mut self,
         texts: Vec<SpineText>,
@@ -206,9 +205,9 @@ impl Renderer {
             .request(self.worker.as_ref().expect(WORKER_MADE), book, source, now);
     }
 
-    /// Gives the pages of the reader for the open book `book` (docs/engine/render3d.md, "The open
-    /// book"): the worker makes the texture, and the next frames show them on the book open
-    /// at [`MovedBook::share`](crate::MovedBook::share) instead of its first printed page.
+    /// Gives the pages of the reader for the open book `book`: the worker makes the
+    /// texture, and the next frames show them on the book open at
+    /// [`MovedBook::share`](crate::MovedBook::share) instead of its first printed page.
     /// `None` takes them away. The renderer keeps them only while a frame moves the book.
     pub fn set_open_pages(&mut self, book: u32, pages: Option<OpenPages>) {
         if book >= self.book_count {
@@ -256,12 +255,11 @@ impl Renderer {
     }
 
     /// Changes books in place, for example the marker after the reader, a new look, or a
-    /// new place (docs/engine/render3d.md, "Changing books"). A status or a progress change
-    /// after the reader needs no new renderer. The culling chunks of a moved book get new
-    /// bounds. A new marker kind makes a new marker list (a new buffer; the frames in flight
-    /// keep the old one). The next frame copies the changes
-    /// into the book buffer on the GPU timeline, so that a frame in flight never reads a
-    /// half-written buffer. The atlas rectangle stays the renderer's. A new style or size
+    /// new place. A status or a progress change after the reader needs no new renderer. The
+    /// culling chunks of a moved book get new bounds. A new marker kind makes a new marker
+    /// list (a new buffer; the frames in flight keep the old one). The next frame copies the
+    /// changes into the book buffer on the GPU timeline, so that a frame in flight never reads
+    /// a half-written buffer. The atlas rectangle stays the renderer's. A new style or size
     /// draws the title again; a new place, rotation, or size draws the shadow map again.
     /// The baked light of a book stays: a book that moves far needs a new renderer.
     pub fn update_books(&mut self, changes: &[(u32, BookInstance)]) -> Result<(), Error> {

@@ -1,6 +1,6 @@
 //! A disk error in the read of the old file of a book stops the send: the old file is never
-//! taken as a file that does not open as an EPUB (`docs/devices/kobo.md`, "The details of a sent book"). A
-//! folder of the Kobo that does not read stops a removal: it is never a book that is gone.
+//! taken as a file that does not open as an EPUB. A folder of the Kobo that does not read
+//! stops a removal: it is never a book that is gone.
 
 use super::*;
 use ryn_device::files::test_faults;

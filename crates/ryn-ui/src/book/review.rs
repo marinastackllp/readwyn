@@ -131,8 +131,7 @@ impl LibraryWindow {
             let mut cell = div()
                 .id(("review-star", star as usize))
                 .no_tab()
-                // The slider says the rating: five "★" say nothing more
-                // (`docs/ui/accessibility.md`, "The robots").
+                // The slider says the rating: five "★" say nothing more.
                 .a11y_hidden()
                 .debug_selector(move || format!("review-star-{star}"))
                 .relative()
@@ -204,8 +203,7 @@ impl LibraryWindow {
                     // draws "Clear rating" in the ink of a plain button (`BookReview.dc.html`).
                     .build(t)
                     // Without a rating it does nothing, and it is no Tab stop: a screen
-                    // reader does not spend a key on "Clear rating grayed"
-                    // (`docs/ui/accessibility.md`, "The robots").
+                    // reader does not spend a key on "Clear rating grayed".
                     .when(rating.is_none(), |d| d.no_tab())
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_rating(None, cx))),
             )
@@ -243,7 +241,7 @@ impl LibraryWindow {
         // A screen reader hears that the review is saved once each save ends, from the
         // status of the page (`LibraryWindow::send_review`). The line is no live status: it
         // shows with the tab, and a live status would say "Saved as you type" at each visit
-        // of the tab, without a save (`docs/ui/accessibility.md`, "The robots").
+        // of the tab, without a save.
         let saved = div()
             .id(("review-saved", usize::from(saving)))
             .flex()

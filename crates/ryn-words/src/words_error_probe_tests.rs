@@ -1,6 +1,5 @@
-//! The probe of an error of My Words (`words_error`, `docs/storage.md`, "The probe of a
-//! fault"): a cache folder of My Words that its first open did not make yet is no folder
-//! that is gone.
+//! The probe of an error of My Words (`words_error`): a cache folder of My Words that
+//! its first open did not make yet is no folder that is gone.
 
 use std::fs;
 

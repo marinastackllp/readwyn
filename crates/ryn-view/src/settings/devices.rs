@@ -428,9 +428,9 @@ pub enum AnswerFocus {
 }
 
 /// The line and the note of the row "Readwyn server" while the app shows the libraries of
-/// another device. The setting keeps its state then (`docs/engine/server.md`): a server that is on
-/// still shares the libraries of this Mac, and the line says so
-/// (`SettingsRemoteServerOn.dc.html`). `status` is `None` before the status loads.
+/// another device. The setting keeps its state then: a server that is on still shares the
+/// libraries of this Mac, and the line says so (`SettingsRemoteServerOn.dc.html`). `status`
+/// is `None` before the status loads.
 pub fn server_while_remote(status: Option<&ServerStatus>) -> (&'static str, &'static str) {
     if status.is_some_and(|s| s.enabled) {
         (
@@ -611,8 +611,7 @@ impl SettingsState {
     /// The request of the port field of the line "Network". The address stays as it is, or is
     /// this Mac while the status of the server has not come yet.
     /// What "Share on this network" sends: the address and the port of now. The server
-    /// shares on the networks of now when the user chooses an address
-    /// (`docs/engine/server.md`, "Sharing pauses on another network").
+    /// shares on the networks of now when the user chooses an address.
     pub fn share_here_request(&self) -> Option<ListenRequest> {
         let status = self.server.as_ref()?;
         Some(ListenRequest {

@@ -1128,9 +1128,10 @@ fn kobo_at(env: &Env, book: KoboBook, layout: &ryn_fixtures::kobo::KoboLayout) {
     );
 }
 
-/// `docs/devices/kobo.md`, "Supported database versions": a Kobo whose database Readwyn does not
-/// know lists each part of Readwyn → Device with the reason, the review has no rows to
-/// the device, and the apply writes nothing. Device → Readwyn still works.
+/// A Kobo whose database version Readwyn does not write (`docs/information/kobo.md`,
+/// "Writes to the Kobo database") lists each part of Readwyn → Device with the reason, the
+/// review has no rows to the device, and the apply writes nothing. Device → Readwyn still
+/// works.
 #[test]
 fn a_kobo_with_an_unknown_database_takes_nothing_and_names_the_reason() {
     use ryn_api::DeviceFeature as F;
@@ -1467,7 +1468,7 @@ fn a_shelf_with_the_name_of_a_kobo_system_collection_stays_in_readwyn() {
 }
 
 /// A Kobo-made Tolino of firmware 5.x works through the Kobo code. It has its model name,
-/// and the drawing of the Kobo with the same hardware (`docs/devices/kobo.md`).
+/// and the drawing of the Kobo with the same hardware.
 #[test]
 fn a_tolino_has_its_model_name_and_the_drawing_of_its_kobo() {
     let env = Env::new();

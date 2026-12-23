@@ -105,7 +105,7 @@ impl LibraryWindow {
             let path = file.path.clone();
             let value = file_value(t, &file, 2);
             // The button names its file: otherwise the buttons of two files say the same
-            // words one after the other (`docs/ui/accessibility.md`, "The robots").
+            // words one after the other.
             let spoken = view::file_show_spoken(&file, &all_files);
             let action = (!remote).then(|| {
                 ui::button(("show-file", index), Kind::Normal)
@@ -352,10 +352,9 @@ fn heading(t: &Theme, text: &str, first: bool) -> Div {
 
 /// A value and its note: "since 3 May 2026 · imported from calibre, book 12". If the
 /// line has no room for both, the note wraps under the value. The separator dot
-/// stays on the line of the value, so that no line starts with it (`docs/ui/text.md`,
-/// "Line breaks"): "since 3 May 2026 ·" / "imported from calibre, book 12". Its
-/// no-break space keeps the gap before the note. The dot is hidden from a screen
-/// reader, which reads the value and the note.
+/// stays on the line of the value, so that no line starts with it: "since 3 May 2026 ·" /
+/// "imported from calibre, book 12". Its no-break space keeps the gap before the note. The
+/// dot is hidden from a screen reader, which reads the value and the note.
 fn noted(t: &Theme, id: &'static str, value: String, note: Option<String>) -> Div {
     let has_note = note.is_some();
     div()
@@ -408,7 +407,7 @@ fn file_value(t: &Theme, file: &view::FileLine, lines: usize) -> Div {
         .child(ui::format_badge(t, &file.format))
         // A long name of a file wraps onto a second line, then ends with "…"; the
         // name of a device keeps the one line of its row and ends with "…". GPUI
-        // would cut a truncated name without "…" (`docs/ui/gpui.md`).
+        // would cut a truncated name without "…".
         .child(
             div()
                 .min_w_0()
@@ -473,7 +472,7 @@ fn genres_fact(t: &Theme, detail: &BookDetail) -> Fact {
 /// The list of About this edition. The rows are a list for a screen reader. A row without
 /// a button is a tab stop whose name is its label and its value in one ("Genres:
 /// Classics, Fiction"), with its drawn texts hidden. A row with a button is no tab stop:
-/// its button says the row (`docs/ui/accessibility.md`, "The robots").
+/// its button says the row.
 fn edition_list(t: &Theme, facts: Vec<Fact>) -> Div {
     let count = facts.len();
     let mut edition = div()

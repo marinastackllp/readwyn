@@ -3,7 +3,7 @@
 //! Another entry than a regular file at its path (a folder) gives `client-device-changed`, and
 //! a link gives `client-device-link`. A file that does not read gives the error of the
 //! e-reader. A file that the copy did not have is no change. A refused write-back leaves no
-//! backup (`docs/storage.md`, "Faults of the computer").
+//! backup.
 
 use super::*;
 
@@ -94,7 +94,7 @@ fn a_removal_of_a_copied_sidecar_that_is_gone_already_is_no_conflict() {
 #[test]
 fn a_copied_sidecar_that_does_not_read_stops_the_write_back() {
     use std::os::unix::fs::PermissionsExt as _;
-    // Root reads a file of mode 000 (`docs/build-and-test.md`, "Tests that a work container skips").
+    // Root reads a file of mode 000.
     // SAFETY: `geteuid` only reads the ID of the user.
     if unsafe { libc::geteuid() } == 0 {
         ryn_test_rules::skip("the test runs as the superuser, who reads a file of mode 000");

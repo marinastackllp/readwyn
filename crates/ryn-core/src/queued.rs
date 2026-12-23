@@ -8,8 +8,7 @@
 //! Mac. This holds also when the client queued another change in front of the change that goes
 //! again, for example the close of a reading in front of a page turn whose online answer was lost:
 //! the queue function of a page turn queues the close first (`Offline::queue_position`). A change
-//! that the server refused leaves no mark. The marks are in `Queue marks/` of the app folder
-//! (`docs/storage.md`, "Readwyn server").
+//! that the server refused leaves no mark. The marks are in `Queue marks/` of the app folder.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -58,8 +57,7 @@ impl Core {
                 String::new()
             }
             // A fault of the computer stops the change before it applies: the marks are
-            // not known, so the change could apply again (`docs/storage.md`, "Faults of
-            // the computer").
+            // not known, so the change could apply again.
             Err(error) => return Err(crate::config::io_error(&file, error)),
         };
         if !mark.is_empty() && kept.lines().any(|line| line == mark) {
@@ -70,7 +68,7 @@ impl Core {
         {
             // The folder of the marks is made before the change applies: a fault of the
             // folder stops the change before it changes anything. The app folder is never
-            // made again (`docs/storage.md`, "A folder that is gone").
+            // made again (`docs/information/storage.md`, "Handle a fault").
             crate::config::make_folder(folder)?;
         }
         self.apply_queued(owner, change)?;

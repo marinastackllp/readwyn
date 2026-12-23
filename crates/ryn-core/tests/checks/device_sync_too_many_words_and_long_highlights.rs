@@ -1,6 +1,5 @@
 //! A Kobo with more words of My Words than the app reads, or a highlight longer than a sync
-//! takes, leaves out only that part with a note, and syncs the rest (`docs/security.md`,
-//! "A connected Kobo or Kindle").
+//! takes, leaves out only that part with a note, and syncs the rest.
 
 use std::path::PathBuf;
 use std::sync::Arc;

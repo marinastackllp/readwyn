@@ -1,5 +1,5 @@
 //! The data of the 3D library through the Backend API: the section of a book, the
-//! owner's choice in Edit details, and the books of the scene (`docs/library/3d.md`).
+//! owner's choice in Edit details, and the books of the scene.
 
 #[path = "../support/mod.rs"]
 mod support;

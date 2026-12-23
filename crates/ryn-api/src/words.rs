@@ -77,8 +77,8 @@ pub struct MyWords {
 impl MyWords {
     /// The view narrowed to `query`: a group whose headword holds the query keeps all its
     /// terms; another group keeps the terms that hold it, and goes if none does. A query
-    /// matches as in the find in the book (`docs/reading/search.md`, "Matching rules"). A query of
-    /// spaces only keeps everything. The books and the total stay.
+    /// matches as in the find in the book. A query of spaces only keeps everything. The
+    /// books and the total stay.
     pub fn matching(&self, query: &str) -> MyWords {
         if query.trim().is_empty() {
             return self.clone();

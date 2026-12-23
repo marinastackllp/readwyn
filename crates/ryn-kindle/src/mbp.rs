@@ -1,5 +1,5 @@
 //! The `.mbp` file of a classic Kindle (firmware 1 to 4). `docs/clean-room/kindle-mbp.md`
-//! describes the file; `docs/devices/kindle.md` gives the rules of Readwyn.
+//! describes the file.
 //!
 //! The file is a Palm database of records with a 4-byte tag and a 4-byte length. The
 //! first record, `BPAR`, holds the last-read position. `DATA` records hold annotation
@@ -130,8 +130,7 @@ pub fn read(data: &[u8]) -> Option<Mbp> {
     let mut position: Option<u32> = None;
     // By header position: the indexes of the annotations of that position that no `BKMK`
     // record has moved yet. A `BKMK` record takes the list, so each annotation moves once,
-    // and many `BKMK` records of one position cost no walk of its annotations each
-    // (`docs/security.md`).
+    // and many `BKMK` records of one position cost no walk of its annotations each.
     let mut at_position: HashMap<u32, Vec<usize>> = HashMap::new();
     for record in &records[1..] {
         match record.tag {

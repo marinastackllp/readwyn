@@ -1,6 +1,5 @@
-//! The rules of a test that the gate can trust: no check that ran nothing
-//! (`docs/build-and-test.md`, "Checks that ran nothing"), and a time budget that the load of
-//! the machine does not move ("Tests with a time budget").
+//! The rules of a test that the gate can trust: no check that ran nothing,
+//! and a time budget that the load of the machine does not move.
 //!
 //! - [`skip`]: a test that cannot run because a tool or a resource is missing skips with a
 //!   skip line, or fails if `RYN_REQUIRE_ALL` is set. The Linux and Windows test runs of the
@@ -50,11 +49,11 @@ pub const SKIP_PREFIX: &str = "skipped: ";
 /// Root reads and writes a file with mode 000, so a test that expects a missing permission
 /// fails as root. Such a test calls this if it runs as root (`libc::geteuid`). The work
 /// containers start such a test as a normal user (the wrapper `normal-user` of the profile
-/// `container`), so the gate runs it (`docs/build-and-test.md`, "Tests as a normal user").
-/// A test of a read that fails takes the memory file of its process on Linux
-/// (`/proc/<pid>/mem`, or a link to it) instead: it opens, and its read fails with a disk
-/// error. A test of a folder of an e-reader that does not read takes `ryn_device::files::test_faults::fail_reads_of` (the
-/// feature `test-support` of `ryn-device`, which only `dev-dependencies` turn on).
+/// `container`), so the gate runs it. A test of a read that fails takes the memory file
+/// of its process on Linux (`/proc/<pid>/mem`, or a link to it) instead: it opens, and
+/// its read fails with a disk error. A test of a folder of an e-reader that does not read
+/// takes `ryn_device::files::test_faults::fail_reads_of` (the feature `test-support` of
+/// `ryn-device`, which only `dev-dependencies` turn on).
 pub fn skip(reason: &str) {
     if require_all() {
         panic!("{reason}, and {REQUIRE_ALL} is set: this run must run every test");

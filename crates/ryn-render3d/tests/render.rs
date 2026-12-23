@@ -1,5 +1,4 @@
-//! Offscreen renders of small scenes, checked at known pixels
-//! (docs/build-and-test.md, "Run the tests").
+//! Offscreen renders of small scenes, checked at known pixels.
 //! Offscreen Metal rendering opens no window, so these tests run on the host.
 //!
 //! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
@@ -20,7 +19,7 @@ fn render(scene: &Scene, settings: Settings, camera: Camera, name: &str) -> Imag
 }
 
 /// A render without the baked light: the direct light, the shadow map, and the probe
-/// only (docs/engine/render3d.md, "Baked light").
+/// only.
 fn render_unbaked(scene: &Scene, settings: Settings, camera: Camera, name: &str) -> Image {
     let mut renderer = Renderer::with_default_device(scene, settings).expect("renderer");
     renderer.set_light_bake(LightBake {
@@ -417,7 +416,7 @@ fn an_open_book_shows_its_first_leaf_and_its_board_beside_the_spine() {
     );
 }
 
-/// "Read" opens the book on its first printed page (docs/engine/render3d.md, "The open book"):
+/// "Read" opens the book on its first printed page:
 /// the leaf under the front board shows the title and the author in ink on paper, with wide
 /// margins, and the inside of the board shows an endpaper: plain cream for some books, a
 /// coloured or patterned paper for others.
@@ -518,7 +517,7 @@ fn an_open_book_shows_its_title_page_and_its_endpaper() {
 #[test]
 fn a_book_that_lies_on_a_table_has_a_soft_shadow_around_it() {
     // A grey table top at 0.98 m, and a book lying on it 1.5 mm over the top, as "Read"
-    // lays it down (docs/engine/render3d.md, "The open book").
+    // lays it down.
     let mut scene = Scene {
         books: colored_books(),
         sun: sun_from([0.2, 1.0, 0.3], None),

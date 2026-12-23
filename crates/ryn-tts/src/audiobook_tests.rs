@@ -283,8 +283,7 @@ fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
 
 /// `audiobook.json` marks a complete audiobook. The app reads only the voice and the
 /// revision of it: the other fields are a note. A manifest that a later version writes
-/// without them, or with fields of its own, still marks the audiobook complete
-/// (`docs/storage.md`, "Voices").
+/// without them, or with fields of its own, still marks the audiobook complete.
 #[test]
 fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() {
     let dir = tempfile::tempdir().expect("dir");
@@ -301,8 +300,7 @@ fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() 
     assert_eq!(kept(&folder), None);
 }
 
-/// The manifest holds what the app reads, and nothing else: the voice and the revision
-/// (`docs/storage.md`, "Voices").
+/// The manifest holds what the app reads, and nothing else: the voice and the revision.
 #[test]
 fn the_manifest_holds_the_voice_and_the_revision() {
     let dir = tempfile::tempdir().expect("dir");

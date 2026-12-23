@@ -1,11 +1,11 @@
 //! A request to the system to read a file ahead, in large reads, before a program reads it
 //! a page at a time.
 //!
-//! SQLite reads the cache of a library through a memory map (`docs/storage.md`, "The first
-//! read of a library"). If the file is not in the memory of the system (after a start of
-//! the computer, or after a large build), each page that a statement reads waits for its own
-//! read of the disk. The first list of a library of 10,000 books then took 100 ms in the
-//! macOS VM, against 21 ms from the memory of the system.
+//! SQLite reads the cache of a library through a memory map. If the file is not in
+//! the memory of the system (after a start of the computer, or after a large build), each
+//! page that a statement reads waits for its own read of the disk. The first list of a
+//! library of 10,000 books then took 100 ms in the macOS VM, against 21 ms from the memory
+//! of the system.
 //!
 //! The request does not wait for the reads. A failure changes nothing: the program reads
 //! the file as before.

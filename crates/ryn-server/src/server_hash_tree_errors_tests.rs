@@ -1,6 +1,6 @@
 //! The hashes of a copy of an e-reader: a folder or a file that does not read is an error,
 //! never a file that is gone. A file that looked gone would make the write-back remove the
-//! book from the e-reader (`docs/storage.md`, "The client and the server").
+//! book from the e-reader.
 
 use super::*;
 

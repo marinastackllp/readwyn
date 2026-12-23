@@ -1,5 +1,5 @@
 //! Bookmarks of the reader: a place in a book, with what the list of bookmarks shows, or a
-//! page of a comic (`docs/reading/reader.md`, "Bookmarks").
+//! page of a comic.
 
 use ryn_api::{ApiError, ApiResult, BookId, Bookmark, LibraryId, ReadingPosition};
 use ryn_store::Event;

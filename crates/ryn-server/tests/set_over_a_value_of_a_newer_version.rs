@@ -1,7 +1,6 @@
 //! The user sets the value that a value of a newer version of `server.json` reads as: the
 //! file then holds the value of the user, and a newer version no longer gives the value
-//! that the user replaced (`ryn_core::kept_json::kept`, `docs/storage.md`, "Files of the app
-//! folder").
+//! that the user replaced (`ryn_core::kept_json::kept`).
 
 use std::sync::Arc;
 

@@ -1,5 +1,5 @@
 //! The index of Open English WordNet on this computer: an SQLite file that the download
-//! builds once from the WN-LMF file. `docs/reading/dictionaries.md` gives the design.
+//! builds once from the WN-LMF file.
 //!
 //! - Each lexical entry of the file (one lemma, one part of speech) is one row of
 //!   `entries`: the key of its word ([`ryn_api::word_key`]), its class of part of speech
@@ -15,11 +15,11 @@
 //! - The index is not a log. It is derived from the download, like a cache. It is in
 //!   `Application Support`, not in `Caches`: macOS can delete `Caches`, and the build of the
 //!   index takes time.
-//! - The build reads the file with the bounds of [`super::lmf`] and `docs/security.md`.
-//!   The synsets come after the entries in the file, so the build keeps the entries, their
-//!   senses, and the `derivation` links of the senses in temporary tables of its connection,
-//!   and writes the records when the file ends. The irregular forms need no synset: the
-//!   build writes them into `forms` at once.
+//! - The build reads the file with the bounds of [`super::lmf`]. The synsets come after
+//!   the entries in the file, so the build keeps the entries, their senses, and the
+//!   `derivation` links of the senses in temporary tables of its connection, and writes
+//!   the records when the file ends. The irregular forms need no synset: the build writes
+//!   them into `forms` at once.
 
 use ryn_text::text;
 use std::collections::HashSet;
@@ -40,30 +40,29 @@ use super::lmf::{self, Item, LexEntry, Pronunciation};
 /// user downloads Open English WordNet again.
 pub const FORMAT: &str = "1";
 
-/// The most derived words that the record of one entry keeps (`docs/security.md`). The build keeps
-/// the first of them in the order of the links and leaves out the rest. So a file with many
-/// `derivation` links of one entry cannot make its record, or its lookup, long. The 2026 edition
-/// has at most 8 derived words in one entry ("propel", "ascend", "arbor"): every real entry keeps
-/// all of them.
+/// The most derived words that the record of one entry keeps. The build keeps the first
+/// of them in the order of the links and leaves out the rest. So a file with many
+/// `derivation` links of one entry cannot make its record, or its lookup, long. The 2026
+/// edition has at most 8 derived words in one entry ("propel", "ascend", "arbor"): every
+/// real entry keeps all of them.
 pub(crate) const DERIVED: usize = 20;
 
-/// The longest record, as JSON, that the index keeps (`docs/security.md`). A longer
-/// record is left out of the build, and a longer stored record is not read. The record of
-/// the longest real entry ("break", verb, 59 senses) is under 20 KB.
+/// The longest record, as JSON, that the index keeps. A longer record is left out of the build,
+/// and a longer stored record is not read. The record of the longest real entry ("break",
+/// verb, 59 senses) is under 20 KB.
 pub(crate) const RECORD_BYTES: usize = 1 << 20;
 
-/// The most lexical entries of the English lexicons of the file (`docs/security.md`). More
-/// fail the build. The 2026 edition has 136,018.
+/// The most lexical entries of the English lexicons of the file. More fail the build. The
+/// 2026 edition has 136,018.
 pub(crate) const ENTRIES: u64 = 1_000_000;
 
-/// The most synsets of the English lexicons of the file (`docs/security.md`). More fail
-/// the build. The 2026 edition has 107,535.
+/// The most synsets of the English lexicons of the file. More fail the build. The 2026
+/// edition has 107,535.
 pub(crate) const SYNSETS: u64 = 1_000_000;
 
 /// The most rows of the senses, the irregular forms, and the `derivation` links of the
-/// English lexicons of the file together, for the whole build (`docs/security.md`). More
-/// fail the build. The 2026 edition has 185,181 senses, 4,473 forms, and 73,518 links:
-/// 263,172 rows together.
+/// English lexicons of the file together, for the whole build. More fail the build. The
+/// 2026 edition has 185,181 senses, 4,473 forms, and 73,518 links: 263,172 rows together.
 pub(crate) const ROWS: u64 = 2_000_000;
 
 /// One lexical entry of Open English WordNet, as the index keeps it: what the lookup shows.
@@ -124,10 +123,9 @@ fn pronunciation(list: &[Pronunciation]) -> Option<String> {
 }
 
 /// The message of an error of SQLite: the message of the fault of the computer if the
-/// error is one (`docs/storage.md`, "Faults of the computer"), else
-/// `dict-wordnet-not-saved`, and the words of SQLite go to the log. SQLite says "disk I/O
-/// error" for a full disk, a missing permission, and a folder that is gone alike: the caller
-/// finds the cause with a probe of the folder.
+/// error is one, else `dict-wordnet-not-saved`, and the words of SQLite go to the log.
+/// SQLite says "disk I/O error" for a full disk, a missing permission, and a folder that
+/// is gone alike: the caller finds the cause with a probe of the folder.
 fn sql(error: rusqlite::Error) -> String {
     let fault = match &error {
         rusqlite::Error::SqliteFailure(failure, _) => Fault::of_sqlite(failure.extended_code),
@@ -162,9 +160,8 @@ fn file_error(path: &Path, error: &io::Error) -> String {
 /// returns the number of entries. The build reads the lexicons with `language` `en` (or
 /// `en-` and a region) and skips the others. A file without an English lexicon, or without
 /// an entry in it, fails the build with `dict-wordnet-no-english`. The folder of `path`
-/// must exist: the build never makes
-/// it (`docs/storage.md`, "A folder that is gone"). If the build fails, the file next to
-/// `path` goes, and the index that was there stays.
+/// must exist: the build never makes it. If the build fails, the file next to `path`
+/// goes, and the index that was there stays.
 ///
 /// The rename reaches the disk with a checked sync of the folder. If that sync fails (a
 /// disk error, a full disk), the build fails: after a power loss, the index could be the

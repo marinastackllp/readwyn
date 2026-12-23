@@ -86,7 +86,7 @@ pub fn prepare_reader(
     Ok((book, backend.reader_settings()?))
 }
 
-/// The materials of this computer for the scene of `tier` (`docs/library/3d.md`, "Assets").
+/// The materials of this computer for the scene of `tier`.
 pub fn materials(backend: &dyn Backend, tier: Tier) -> ApiResult<Library3dMaterials> {
     backend.library_3d_materials(Some(tier.id()))
 }

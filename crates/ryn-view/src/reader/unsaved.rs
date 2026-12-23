@@ -1,8 +1,8 @@
 //! The notes that the user typed in the reader and that no library stored yet. A store that
-//! fails never loses the text (`docs/process.md`, "The data of the user"): the text stays here
-//! until a store of the same highlight works, or the user drops it with Cancel or Escape. The
-//! next note editor of the highlight opens with it, also after the book closed. The app holds
-//! one [`UnsavedNotes`] for all its readers, in memory: it ends with the app.
+//! fails never loses the text: the text stays here until a store of the same highlight works,
+//! or the user drops it with Cancel or Escape. The next note editor of the highlight opens with
+//! it, also after the book closed. The app holds one [`UnsavedNotes`] for all its readers, in
+//! memory: it ends with the app.
 //!
 //! The stored note can change after the failure: in the Notebook, or on another computer. The
 //! kept text never replaces that newer note unseen: the editor then opens with both texts, and

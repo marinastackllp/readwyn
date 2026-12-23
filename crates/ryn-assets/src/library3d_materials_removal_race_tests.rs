@@ -1,7 +1,6 @@
 //! A start of the download of the materials while a removal holds the lock of the download:
 //! the work at the end saves the yes again under the lock, and downloads again the files that
-//! the removal took, as the user asked for them last (`docs/storage.md`, "Faults of the
-//! computer").
+//! the removal took, as the user asked for them last.
 
 use super::*;
 

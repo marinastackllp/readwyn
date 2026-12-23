@@ -1,7 +1,6 @@
-//! The furniture of the lived-in rooms (`docs/library/3d.md`, "Materials and models"): sofas,
-//! coat stands with coats, umbrella stands, notice boards with their notices, trolleys of
-//! returned books, racks of magazines, and step stools. Each goes into the record of the
-//! builder (`Placed`).
+//! The furniture of the lived-in rooms: sofas, coat stands with coats, umbrella stands,
+//! notice boards with their notices, trolleys of returned books, racks of magazines, and
+//! step stools. Each goes into the record of the builder (`Placed`).
 
 use super::*;
 

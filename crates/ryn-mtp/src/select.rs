@@ -1,7 +1,6 @@
 //! Which files of a device the mirror holds, and how much of each: the files that the sync
 //! reads, as the copy of a device for the server of another computer selects them
-//! (`ryn-client`, `DeviceCopy`; `docs/devices/kindle.md`, "A Kindle on a Mac that is connected
-//! to another server").
+//! (`ryn-client`, `DeviceCopy`).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -242,7 +241,7 @@ fn documents(responder: &mut dyn Responder, plan: &mut Plan) -> Result<(), MtpEr
                 if ryn_kindle::is_sdr(&entry.name) {
                     let stem = entry.name[..entry.name.len() - 4].to_lowercase();
                     // The sync reads the `.sdr` folder of a book only: a Kindle of many
-                    // empty `.sdr` folders took seconds to copy (`docs/security.md`).
+                    // empty `.sdr` folders took seconds to copy.
                     if stems.contains(&stem) {
                         whole_tree(responder, &path, 0, plan, Kind::Full)?;
                     }

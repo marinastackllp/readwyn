@@ -1,6 +1,6 @@
 // The answer of a typed call and the answer of `PutFile` carry no body. A server that
 // announces a body of 1 GiB there does not make this Mac read or wait for it: the call
-// fails from the announced length (`docs/security.md`).
+// fails from the announced length.
 
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};

@@ -1,6 +1,6 @@
-//! Listening: books read aloud with voices that this computer downloads
-//! (`docs/reading/listening.md`). The voices, the downloads, the Speak section of Settings, the
-//! listening of the reader, and Create audiobook.
+//! Listening: books read aloud with voices that this computer downloads. The
+//! voices, the downloads, the Speak section of Settings, the listening of the reader, and
+//! Create audiobook.
 
 use serde::{Deserialize, Serialize};
 
@@ -129,8 +129,7 @@ pub struct ListenRequest {
 pub enum ListenStart {
     /// Listening started with this voice.
     Started(VoiceOption),
-    /// The book's own narration plays (EPUB 3 media overlays): no voice reads
-    /// (`docs/reading/listening.md`, "Listening in the reader").
+    /// The book's own narration plays (EPUB 3 media overlays): no voice reads.
     Narration,
     /// No voice of the book's language is ready. `offer` is the download that would
     /// read it ("Listen with a natural English voice? 95 MB"); `None` if the language has

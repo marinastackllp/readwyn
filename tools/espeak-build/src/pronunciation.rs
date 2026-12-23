@@ -1,4 +1,4 @@
-//! The pronunciation data of the voices on readwyn.com (`docs/reading/listening.md`, "Downloads"):
+//! The pronunciation data of the voices on readwyn.com:
 //! the lexicons and the tagger of misaki-rs (Kokoro English), and the English dictionary of
 //! piper-plus-g2p. The app binary embeds none of them: a pack that phonemizes English
 //! downloads them into its folder `pronunciation/`.
@@ -74,8 +74,7 @@ pub fn publish(sources: &[(String, PathBuf)], site_static: &Path) -> Result<Vec<
 pub fn catalog_source(entries: &[Entry]) -> String {
     let base = format!("https://readwyn.com/{SITE_FOLDER}/");
     let mut s = format!(
-        "//! The pronunciation data that a download of voices takes (`docs/reading/listening.md`, \
-         \"Downloads\").\n\
+        "//! The pronunciation data that a download of voices takes.\n\
          //! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
          use crate::catalog::PackFile;\n\n\
          /// A file of the data: its name in the folder of a pack, and its address.\n\

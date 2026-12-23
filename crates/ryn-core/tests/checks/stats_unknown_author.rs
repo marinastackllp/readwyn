@@ -1,9 +1,9 @@
 //! Stats and Year in review do not count "Unknown", the stored name of a book without an
 //! author, as an author.
 //!
-//! `docs/reading/stats.md`, "Figures": the top authors add the time and the books
-//! finished "to each author of the book". `crates/ryn-api/src/details.rs`: "No author is
-//! stored as "Unknown"." A book without an author has no author to add to.
+//! The top authors add the time and the books finished to each author of the book.
+//! `crates/ryn-api/src/details.rs`: "No author is stored as "Unknown"." A book without an
+//! author has no author to add to.
 
 #[path = "../support/mod.rs"]
 mod support;

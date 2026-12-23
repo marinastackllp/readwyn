@@ -37,8 +37,7 @@ impl LibraryWindow {
         }
         let main = main
             .build(t)
-            // The name and the key of "Add books" for a screen reader
-            // (`docs/ui/accessibility.md`, "The robots").
+            // The name and the key of "Add books" for a screen reader.
             .a11y(gpui::A11y::labeled(gpui::Role::Button, label).shortcut(crate::keys::label("⌘O")))
             .debug_selector(|| "add-books".into())
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_books(cx)));

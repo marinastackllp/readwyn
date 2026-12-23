@@ -108,8 +108,8 @@ fn equal_rows_of_another_number_stay_unticked_if_one_of_them_was() {
 }
 
 /// The highlights come from the device, so a book can have very many of them: the match of
-/// the two reviews is linear (`docs/security.md`, "A lookup in a list of the data uses a map
-/// or an index"). Half of the rows are equal, and half of them have words of their own.
+/// the two reviews is linear. Half of the rows are equal, and half of them have words of
+/// their own.
 #[test]
 fn the_ticks_of_a_book_with_many_highlights_cost_a_look_up_each() {
     let rows = || -> Vec<SyncRow> {

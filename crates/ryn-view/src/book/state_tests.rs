@@ -193,7 +193,7 @@ fn the_more_menu_of_the_state_reads_the_level_and_the_device() {
 /// The progress note names the device only if the next Readwyn → Device sync takes the
 /// progress to it: a Kobo does, a Kobo whose database Readwyn does not know does not, and
 /// no Kindle does for sure (a Kindle of firmware 5 and later takes no progress, and a
-/// classic Kindle takes it only for a book that it opened, `docs/devices/kindle.md`).
+/// classic Kindle takes it only for a book that it opened).
 #[test]
 fn the_progress_note_names_only_a_device_that_takes_the_progress() {
     use ryn_api::{DeviceContents, DeviceFeature, DeviceInfo, DeviceKind, UnavailableFeature};

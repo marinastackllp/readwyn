@@ -144,8 +144,7 @@ fn a_sync_without_a_change_makes_no_backup() {
 }
 
 /// The backups of each Kindle stay apart: the writes of one Kindle keep the newest
-/// `KEEP_BACKUPS` backups of that Kindle, and never push out the backup of another Kindle
-/// (`docs/storage.md`, "kobo-backups/").
+/// `KEEP_BACKUPS` backups of that Kindle, and never push out the backup of another Kindle.
 #[test]
 fn the_writes_of_one_kindle_keep_the_backups_of_another() {
     let root = tempfile::tempdir().unwrap();

@@ -1,8 +1,7 @@
 //! The queue of changes and the offline files under a fault of the computer: a queue that
 //! does not read gives the message of its fault, never "nothing waits"; a part of a line
 //! that a stop left hides no change; and the start removes the temporary files that a
-//! stopped process left in the folders of every server (`docs/storage.md`, "The client and
-//! the server", "Temporary files").
+//! stopped process left in the folders of every server.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

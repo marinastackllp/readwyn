@@ -115,9 +115,8 @@ fn the_menu_bar_has_the_menus_of_the_plan() {
     );
 }
 
-/// Each command with a shortcut is in a menu (`docs/features.md`, "The menu bar"). The
-/// text field keys are the system's own, and a few keys repeat a command of a menu in
-/// one window or sheet.
+/// Each command with a shortcut is in a menu. The text field keys are the system's own, and
+/// a few keys repeat a command of a menu in one window or sheet.
 #[test]
 fn every_command_with_a_shortcut_is_in_a_menu() {
     let names: Vec<String> = (1..=9).map(|i| format!("Library {i}")).collect();
@@ -190,8 +189,7 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
 }
 
 /// ⌘F (Ctrl+F on Linux) goes to the search of the library, as ⌘K does: screen reader users
-/// press it first (`docs/ui/accessibility.md`, "The robots"). In the reader, ⌘F of the reader
-/// finds in the book: its context is deeper.
+/// press it first. In the reader, ⌘F of the reader finds in the book: its context is deeper.
 #[test]
 fn command_f_goes_to_the_search() {
     let keys: Vec<String> = app_bindings()

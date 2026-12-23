@@ -1,5 +1,5 @@
-//! The checks of this crate (`docs/fuzzing.md`, "Hardening tests"): fuzz regressions, security proofs,
-//! and mutation gaps. One binary for the crate, so that it links once.
+//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
+//! binary for the crate, so that it links once.
 
 mod keys_commitments_and_pairing_codes;
 mod limits_deadlines_and_full_gates;

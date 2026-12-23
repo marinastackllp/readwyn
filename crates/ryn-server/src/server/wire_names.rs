@@ -1,9 +1,9 @@
-//! The names of the files of this computer on the wire to a paired Mac (`docs/security.md`,
-//! "Paths on the wire"). A reply to a paired Mac holds no absolute path of this computer: it
-//! names a file by its wire name, the name of a root and the path of the file under the
-//! root. A call of the Mac names a file by its wire name too, and the server resolves the
-//! name under its root. A name that leaves its root, an absolute path, or a name of no
-//! root resolves to no file, and the checks of the call refuse it.
+//! The names of the files of this computer on the wire to a paired Mac. A reply to a paired
+//! Mac holds no absolute path of this computer: it names a file by its wire name, the name
+//! of a root and the path of the file under the root. A call of the Mac names a file by its
+//! wire name too, and the server resolves the name under its root. A name that leaves its
+//! root, an absolute path, or a name of no root resolves to no file, and the checks of the
+//! call refuse it.
 
 use super::*;
 use std::path::Component;

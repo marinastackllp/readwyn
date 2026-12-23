@@ -1,5 +1,4 @@
-//! Kindle sync through the Backend API, with a synthetic classic Kindle (firmware 1 to 4):
-//! `docs/devices/kindle.md`.
+//! Kindle sync through the Backend API, with a synthetic classic Kindle (firmware 1 to 4).
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -161,8 +160,8 @@ fn device_to_readwyn_brings_progress_and_annotations_and_registers_the_kindle() 
 }
 
 /// A book that only the Kindle read opens in the reader at the place of the Kindle, and the
-/// reader names the Kindle (`docs/reading/reader.md`, "The pages and the turn buttons"). A later
-/// "Set" in the Details tab moves the place too, and names no device.
+/// reader names the Kindle. A later "Set" in the Details tab moves the place too, and names
+/// no device.
 #[test]
 fn the_reader_opens_at_the_place_of_the_kindle_and_names_it() {
     let env = Env::new();
@@ -672,7 +671,7 @@ fn only_shelf(env: &Env, lib: &ryn_api::LibraryId, shelf: &str) {
     env.core.set_shelf(lib, DUNE, shelf, true).unwrap();
 }
 
-/// `*` and the SHA-1 of the full path of a book on the Kindle (`docs/devices/kindle.md`).
+/// `*` and the SHA-1 of the full path of a book on the Kindle.
 fn path_id(path: &str) -> String {
     use sha1::Digest;
     let digest = sha1::Sha1::digest(format!("/mnt/us/{path}").as_bytes());
@@ -699,8 +698,7 @@ fn shelf_rows(preview: &ryn_api::SyncPreview) -> Vec<&SyncItem> {
         .collect()
 }
 
-/// Membership of a smart shelf is no record of a book: no Kindle gets a collection of it
-/// (`docs/library/view.md`, "Smart shelves").
+/// Membership of a smart shelf is no record of a book: no Kindle gets a collection of it.
 #[test]
 fn a_smart_shelf_goes_to_no_kindle() {
     let env = Env::new();
@@ -1188,7 +1186,7 @@ fn a_kindle_highlight_extended_within_its_location_brings_its_new_text() {
 }
 
 /// A `vocab.db` that does not read stops only My Words: the review names it in a note of
-/// `locales/en/`, and the progress and the highlights still sync (`docs/security.md`).
+/// `locales/en/`, and the progress and the highlights still sync.
 #[test]
 fn a_vocabulary_that_does_not_read_leaves_out_the_words_and_syncs_the_rest() {
     let env = Env::new();
@@ -1245,7 +1243,7 @@ fn a_collection_of_another_form_is_left_out_with_a_note() {
 }
 
 /// The text and the note of a highlight from the device lose a NUL and the other
-/// controls, and keep their lines (`docs/security.md`, "Clean text").
+/// controls, and keep their lines.
 #[test]
 fn a_note_from_the_kindle_keeps_its_lines_and_loses_its_controls() {
     let env = Env::new();

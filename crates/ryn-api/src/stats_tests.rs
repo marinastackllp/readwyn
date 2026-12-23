@@ -46,7 +46,7 @@ fn the_days_of_a_month_agree_with_the_days_from_the_epoch() {
 }
 
 /// A client sends the day of a query: the count of its month must not overflow at
-/// the last year or at a month that does not exist (docs/security.md).
+/// the last year or at a month that does not exist.
 #[test]
 fn the_days_of_a_month_never_overflow() {
     assert_eq!(Day::new(i32::MAX, 12, 1).days_in_month(), 31);

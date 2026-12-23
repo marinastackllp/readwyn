@@ -1,7 +1,7 @@
-//! The furnishing of the grand hall (`docs/library/3d.md`, "Grand hall"): the reading rooms,
-//! the things beside the bays of the book rooms, the pieces along the walls of the hall and
-//! of the galleries, and the corners beside the stair. Each room is furnished as people use
-//! it: no two neighbours alike, and nothing mirrored about its middle.
+//! The furnishing of the grand hall: the reading rooms, the things beside the bays of the
+//! book rooms, the pieces along the walls of the hall and of the galleries, and the
+//! corners beside the stair. Each room is furnished as people use it: no two neighbours
+//! alike, and nothing mirrored about its middle.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 

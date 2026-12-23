@@ -1,8 +1,8 @@
 //! The port forwards of the SSH master connection to the build server.
 //!
 //! The driver never opens an SSH connection of its own: each new connection asks the
-//! owner to approve a key. It finds the control socket of the master that runs
-//! (`docs/platforms/vm-linux.md`, "The build server: the connection and the leases"), and asks that master for a forward (`ssh -O forward`).
+//! owner to approve a key. It finds the control socket of the master that runs, and asks
+//! that master for a forward (`ssh -O forward`).
 //! The socket is `READWYN_BOX_SOCKET`, or else the one socket of `~/.ssh/sockets/` whose
 //! name starts with the name of the Incus remote and a dash.
 
@@ -53,7 +53,7 @@ pub fn control_socket(remote: &str) -> Result<PathBuf> {
         .is_ok_and(|s| s.success());
     if !ok {
         return Err(format!(
-            "the SSH master connection of {} does not run; open it again (docs/platforms/vm-linux.md, \"The build server: the connection and the leases\")",
+            "the SSH master connection of {} does not run; open it again",
             socket.display()
         ));
     }
@@ -121,8 +121,8 @@ impl Drop for Forward {
 }
 
 /// The way to a TCP port of an instance of the server. From an instance on the network of
-/// the server (`docs/platforms/vm-linux.md`), the port answers directly. From the Mac it does not, and
-/// the route is a forward of the SSH master connection.
+/// the server, the port answers directly. From the Mac it does not, and the route is a
+/// forward of the SSH master connection.
 pub enum VncRoute {
     Direct(String),
     Forward(Forward),

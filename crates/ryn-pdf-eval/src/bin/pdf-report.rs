@@ -6,8 +6,8 @@
 //!
 //! Usage: `cargo run --release -p ryn-pdf-eval --bin pdf-report -- [--only N,N]
 //! [--out DIR] [--no-write] [--corpus DIR]`. Build it in release mode: the summary
-//! counts the books that convert faster than calibre, condition 8 of
-//! `docs/conversion/pdf.md` section 9.
+//! counts the books that convert faster than calibre, and each book must do so
+//! (`docs/information/conversion.md`, "Change the PDF converter").
 //!
 //! The conversions run one at a time, so the times do not disturb each other.
 
@@ -192,7 +192,7 @@ fn main() {
     md.push_str("# PDF conversion report\n\n");
     let _ = writeln!(
         md,
-        "This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline on the {} PDFs of `corpus/pdf/`. `docs/conversion/pdf.md` defines the corpus, the baseline, and the measures. `cargo run --release -p ryn-pdf-eval --bin pdf-report` makes this file. `tools/pdf-baseline` writes the baseline to `corpus/pdf/baseline.json`. The baseline comes from {calibre}.\n",
+        "This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline on the {} PDFs of `corpus/pdf/`. `cargo run --release -p ryn-pdf-eval --bin pdf-report` makes this file. `tools/pdf-baseline` writes the baseline to `corpus/pdf/baseline.json`. The baseline comes from {calibre}.\n",
         rows.len()
     );
     md.push_str("## Summary\n\n| Measure | Readwyn | Baseline | Condition |\n|---|---|---|---|\n");
@@ -262,8 +262,12 @@ fn main() {
             "not met"
         }
     );
-    md.push_str("\nThe baseline engine `none` means that calibre gave no book within the time limit (`docs/conversion/pdf.md` section 4).\n");
-    md.push_str("\nEach mean counts only the books where Readwyn and the baseline both have the measure (`docs/conversion/pdf.md` section 5).\n");
+    md.push_str(
+        "\nThe baseline engine `none` means that calibre gave no book within the time limit.\n",
+    );
+    md.push_str(
+        "\nEach mean counts only the books where Readwyn and the baseline both have the measure.\n",
+    );
     let path = root().join("docs/conversion/pdf-report.md");
     std::fs::write(&path, md).expect("write the report");
     println!("wrote {}", path.display());

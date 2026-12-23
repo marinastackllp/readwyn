@@ -1,5 +1,5 @@
-//! The writers of section 3.4: third-party tools that write MOBI 6, AZW3, or combo files
-//! from an EPUB.
+//! The writers: third-party tools that write MOBI 6, AZW3, or combo files from an EPUB
+//! (`docs/information/conversion.md`, "Add a tool that writes test files").
 
 #![allow(dead_code)]
 
@@ -50,7 +50,7 @@ impl Writer {
         }
     }
 
-    /// The formats that the writer writes, by the table of section 3.4.
+    /// The formats that the writer writes.
     pub fn outputs(self) -> &'static [Output] {
         match self {
             Writer::Calibre | Writer::Kindling => &[Output::Mobi6, Output::Azw3, Output::Combo],
@@ -60,9 +60,8 @@ impl Writer {
 
     /// The version that the writer reports, for the cache key. The cache records it. A
     /// system without the writer takes the version of the cache: the writers are macOS
-    /// tools, and on Linux the tests read their outputs from the cache of the Mac
-    /// (`docs/platforms/linux.md`): run `cargo test -p ryn-convert` on the Mac before the
-    /// Linux run.
+    /// tools, and on Linux the tests read their outputs from the cache of the Mac:
+    /// run `cargo test -p ryn-convert` on the Mac before the Linux run.
     pub fn version(self) -> String {
         let recorded = cache().join(format!("writer-version-{self:?}.txt"));
         let version = self.reported_version();

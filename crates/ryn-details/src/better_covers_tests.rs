@@ -146,8 +146,8 @@ fn a_found_cover_leaves_only_its_file_and_sweeps_a_file_that_a_stopped_process_l
 
 /// A cover that does not read for a fault of the computer stops the step with the fault: a
 /// fetch never takes a disk error for a book without a cover, and never replaces a tall
-/// cover because of it (`docs/storage.md`, "Faults of the computer"). A cover file that is
-/// gone from a folder that is there counts as no cover; a file that is no image has no size.
+/// cover because of it. A cover file that is gone from a folder that is there counts as no
+/// cover; a file that is no image has no size.
 #[test]
 fn a_cover_that_does_not_read_is_a_fault_not_no_cover() {
     let dir = tempfile::tempdir().unwrap();

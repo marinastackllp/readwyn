@@ -132,7 +132,7 @@ fn shown_extension(extension: &str) -> String {
 }
 
 /// Checks the whole file at `file` before "Add books" gets it. `name` is the file name on the
-/// e-reader. A parser that panics on a bad file gives a damaged file (`docs/security.md`).
+/// e-reader. A parser that panics on a bad file gives a damaged file.
 fn check(file: &Path, name: &str) -> Result<Format, CannotImport> {
     ryn_host::contained(|| {
         if !ryn_formats::has_book_signature(file).unwrap_or(false) {
@@ -198,8 +198,7 @@ impl DeviceSync<'_> {
     fn listed_on(&self, device: &Ereader) -> ApiResult<Vec<Listed>> {
         let entries = device.calibre_books();
         let calibre = CalibreIndex::new(&entries);
-        // One finder for the list: each folder of the e-reader is read once
-        // (`docs/security.md`).
+        // One finder for the list: each folder of the e-reader is read once.
         let mut finder = FileFinder::new();
         let mut found = Vec::new();
         for book in device.list_books()? {

@@ -170,8 +170,8 @@ impl SearchResults {
 
     /// What a screen reader says of the result at `index`: its words, its kind, and its
     /// place, for example "Middlemarch, George Eliot, book, status Reading, 28 %, result 1
-    /// of 4". A book says its status and its progress, as its button in the grid does
-    /// (`docs/ui/accessibility.md`, "The robots"). Empty if there is no result at `index`.
+    /// of 4". A book says its status and its progress, as its button in the grid does.
+    /// Empty if there is no result at `index`.
     pub fn spoken(&self, index: usize) -> String {
         let authors = self.books.len();
         let series = authors + self.authors.len();
@@ -215,7 +215,7 @@ impl SearchResults {
     /// shows ("↑ ↓ to move · Return to open"), with what Return does for that result: it
     /// opens the page of a book, and it shows only the books of an author or a series.
     /// "Result 1 of 1" alone leaves the reader to guess the way to the result, and "Return
-    /// opens" alone does not say what it opens (`docs/ui/accessibility.md`, "The robots").
+    /// opens" alone does not say what it opens.
     pub fn said(&self, index: usize) -> String {
         let spoken = self.spoken(index);
         if index != 0 || spoken.is_empty() {
@@ -394,7 +394,7 @@ pub fn list_cells(row: &BookRow) -> ListCells {
 
 /// The line of the chips of the filters for a screen reader: the line, and the filters that
 /// its colon names, "Showing 2 of 21 books: Tamil, Comics". The line alone ends in its
-/// colon, as if words were missing (`docs/ui/accessibility.md`, "The robots").
+/// colon, as if words were missing.
 pub fn showing_spoken(line: &str, filters: &[String]) -> String {
     let Some((first, rest)) = filters.split_first() else {
         return line.to_owned();
@@ -412,7 +412,7 @@ pub fn showing_spoken(line: &str, filters: &[String]) -> String {
 /// The line of the chips of the filters for a screen reader with the chosen status tab
 /// (`tab`, none for All) first among the filters: "Showing 0 of 21 books: Reading tab,
 /// Shelf: favorites". The tab also narrows the books: a line that names only the chips says
-/// that the shelf is empty (`docs/ui/accessibility.md`, "The robots").
+/// that the shelf is empty.
 pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) -> String {
     let mut all: Vec<String> = Vec::new();
     if let Some(tab) = tab {
@@ -425,8 +425,8 @@ pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) 
 /// The words of a search that matches no book for a screen reader, while a status tab other
 /// than All (`tab`) is chosen: the line, the tab, and the books that match in All (`all`).
 /// The tabs do not show during a search, but the chosen tab still narrows it: "No books
-/// match" alone is wrong for a book of the library in another tab (`docs/ui/accessibility.md`,
-/// "The robots"). With All chosen, the line alone.
+/// match" alone is wrong for a book of the library in another tab. With All chosen,
+/// the line alone.
 pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
     match tab {
         Some(tab) => text!(
@@ -446,8 +446,7 @@ pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
 /// too, so that the books of one grid sound the same. A status says the word "status":
 /// "Walden, by Henry David Thoreau, status Next up". After the authors alone, "Next up"
 /// sounds like a part of the names, and a bare "No status" like the name of another button:
-/// a book without a status says "no reading status" (`docs/ui/accessibility.md`, "The
-/// robots").
+/// a book without a status says "no reading status".
 pub fn book_name(title: &str, row: &BookRow) -> String {
     let book = crate::format::book_spoken(title, &row.authors, None, None);
     with_status(book, row.status, row.percent_read)
@@ -456,8 +455,7 @@ pub fn book_name(title: &str, row: &BookRow) -> String {
 /// The name of a series of the grid and of the list for a screen reader: the series, the
 /// word "series", and the authors of the book that gives it its place, "Dune series, by
 /// Frank Herbert". The status and the progress of that one book are not said: the series
-/// does not have the name of a book, "Dune, by Frank Herbert, status Reading, 45 %"
-/// (`docs/ui/accessibility.md`, "The robots").
+/// does not have the name of a book, "Dune, by Frank Herbert, status Reading, 45 %".
 pub fn series_name(series: &str, row: &BookRow) -> String {
     crate::format::book_spoken(
         &text!("library-series-item", series = series),
@@ -496,12 +494,11 @@ fn with_status(book: String, status: Option<ReadingStatus>, percent: Option<f32>
 /// ([`book_name`]): the facts that the name leaves out, so that the reader does not have to
 /// open the page of each book. The series and the number in it, the rating, "Comic" for a
 /// comic, and the languages: "4 of 5 stars, Comic, in Tamil". A language alone ("English")
-/// does not tell what it names (`docs/ui/accessibility.md`, "The robots").
+/// does not tell what it names.
 pub fn book_description(row: &BookRow) -> String {
     let mut facts: Vec<String> = Vec::new();
     // The number in its series names the series as a series: "Dune, book 3" sounds like the
-    // book Dune, and "book" also counts the books shown (`docs/ui/accessibility.md`, "The
-    // robots").
+    // book Dune, and "book" also counts the books shown.
     if let Some(series) = &row.series {
         facts.push(text!(
             "library-book-series",
@@ -584,13 +581,12 @@ impl BookAudiobook {
 /// what Return does: "selected, 4 of 5 stars, in English, Last read Today, Added 9 Oct,
 /// position 2 of 21, Return opens its page". The place says "position": "2 of 21 books
 /// shown" sounds like a count of the filters, and it calls a series of several books one
-/// book (`docs/ui/accessibility.md`, "The robots"). A book is a push button, and Orca 46 says
-/// neither the selected state nor the place of a push button, so the description says which
-/// books are selected and that the arrow keys reach more books. The dates that the columns
-/// of a row show, a kept book, an audiobook, and the page of the book are said here too. A
-/// book that only another computer has says so: "only on readwyn-robots". The row of a
-/// series ends with "Return opens the page of the series": "its page" does not say which
-/// page.
+/// book. A book is a push button, and Orca 46 says neither the selected state
+/// nor the place of a push button, so the description says which books are selected and that
+/// the arrow keys reach more books. The dates that the columns of a row show, a kept book, an
+/// audiobook, and the page of the book are said here too. A book that only another computer
+/// has says so: "only on readwyn-robots". The row of a series ends with "Return opens the page
+/// of the series": "its page" does not say which page.
 pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
     let mut parts: Vec<String> = Vec::new();
     if item.selected {
@@ -598,7 +594,7 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
     }
     if item.series {
         // A series says that it is a series, and what its tile counts, not only its drawn
-        // texts, "Dune 2 of 3 · 1 read" (`docs/ui/accessibility.md`, "The robots").
+        // texts, "Dune 2 of 3 · 1 read".
         if let Some(group) = row.series_group.as_deref() {
             parts.push(series_spoken(group));
         }
@@ -960,7 +956,8 @@ pub fn import_note(job: &Job) -> String {
 pub fn job_message(job: &Job, library: &str) -> (String, bool) {
     let plain = |text: &str| (text.to_owned(), false);
     match (job.kind, job.state) {
-        // The step that stopped, then its reason (`docs/ui/text.md`, "Messages of failure").
+        // The step that stopped, then its reason (`docs/information/text.md`,
+        // "Messages of failure").
         (kind, JobState::Failed) => {
             let reason = job
                 .message

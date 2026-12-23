@@ -9,10 +9,10 @@
 <p class="lede">Guides to Readwyn, and how ebooks and <span class="nw">e-readers</span> work.</p>
 </section>
 
-{#- The filter (docs/website/site.md, "The blog"): a search field and one button for each tag. The
-   script at the end shows the posts that match and keeps the tag in the address
-   (/blog/?tag=kobo), so a tag on a post links here with its filter. Without the script,
-   the filter stays hidden and the index lists every post. -#}
+{#- The filter: a search field and one button for each tag. The script at the end shows the
+   posts that match and keeps the tag in the address (/blog/?tag=kobo), so a tag on a post
+   links here with its filter. Without the script, the filter stays hidden and the index lists
+   every post. -#}
 <div class="filter" id="filter" hidden>
 <label class="vh" for="q">Search titles and descriptions</label>
 <input class="search" id="q" type="search" placeholder="Search titles and descriptions" autocomplete="off" spellcheck="false">
@@ -38,10 +38,10 @@
 <section class="blog-index" id="posts" aria-labelledby="posts-h">
 <h2 class="vh" id="posts-h">Posts</h2>
 {#- The posts by the day that they went live, the newest day first. In each day, the
-   posts by topic in the order of extra.topics, and in each topic by extra.order
-   (docs/website/site.md, "The blog"). The id of a group is <topic>-<day>: the breadcrumb of a
-   post links to the group of its own day. section.pages comes newest first (sort_by =
-   "date"), so a day starts where the day of a post changes. -#}
+   posts by topic in the order of extra.topics, and in each topic by extra.order. The id of a
+   group is <topic>-<day>: the breadcrumb of a post links to the group of its own day.
+   section.pages comes newest first (sort_by = "date"), so a day starts where the day of a
+   post changes. -#}
 {%- set_global last = "" %}
 {%- for first in section.pages %}
 {%- set day = first.date | date(format="%Y-%m-%d") %}

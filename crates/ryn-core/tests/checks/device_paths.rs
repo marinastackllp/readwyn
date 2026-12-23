@@ -314,10 +314,9 @@ fn a_file_that_no_library_knows_in_a_folder_of_another_letter_case_stays_on_the_
 }
 
 /// A folder of the Kobo that does not read is a fault of the e-reader, never a folder
-/// without files (`docs/storage.md`, "Faults of the computer"): the check whether the
-/// default path of the book is free cannot see the file that the user copied there, so the
-/// send stops and writes over no file. The fault comes from
-/// `ryn_device::files::test_faults`: root reads a folder without permission.
+/// without files: the check whether the default path of the book is free cannot see the
+/// file that the user copied there, so the send stops and writes over no file. The fault
+/// comes from `ryn_device::files::test_faults`: root reads a folder without permission.
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
 fn a_send_stops_when_the_folder_of_the_path_does_not_read() {
@@ -364,8 +363,7 @@ fn lose_the_records(env: &Env, lib: &LibraryId, book: BookId) -> String {
 
 /// A file at the default path that no library records, with the bytes that the send writes,
 /// is the file of the book that an earlier send wrote: the next send writes nothing there
-/// and records the path (`docs/devices/kobo.md`, "KEPUB conversion"). A second file of the book
-/// would stay on the e-reader for ever.
+/// and records the path. A second file of the book would stay on the e-reader for ever.
 #[test]
 fn a_file_of_the_same_bytes_without_its_record_is_the_file_of_the_book_on_the_kobo() {
     let env = Env::new();

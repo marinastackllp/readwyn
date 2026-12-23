@@ -1,5 +1,5 @@
-//! A record over the bound of a record (`docs/security.md`): the build leaves it out and
-//! keeps the other entries, and a lookup does not read a stored record over the bound.
+//! A record over the bound of a record: the build leaves it out and keeps the other entries, and a
+//! lookup does not read a stored record over the bound.
 
 use super::*;
 

@@ -1,4 +1,5 @@
-//! Measures Readwyn with one test library, for `docs/engine/performance-targets.md`.
+//! Measures Readwyn with one test library, for the targets of
+//! `docs/information/performance.md`, "Targets".
 //!
 //! Usage: `perf HOME LIBRARY OUT`. HOME holds the test libraries that
 //! `tools/make-library` made. The binary starts as the app starts, with LIBRARY as the
@@ -517,9 +518,9 @@ fn logged<T>(what: &str, call: impl FnOnce() -> T) -> T {
     result
 }
 
-/// The queries of the search measurements (`docs/reading/search.md`, "1. Goals", G2): the
-/// most frequent words and phrases, frequent words in a rare order, a long phrase, rare
-/// words, a word in no book, a Tamil word, and a CJK character.
+/// The queries of the search measurements: the most frequent words and phrases, frequent
+/// words in a rare order, a long phrase, rare words, a word in no book, a Tamil word, and a
+/// CJK character.
 const SEARCHES: [&str; 14] = [
     "the",
     "of",
@@ -1379,9 +1380,9 @@ impl Driver {
         if measure_idle {
             self.idle(cx, "Notebook").await;
         }
-        // Stats (`docs/reading/stats.md`): the screen, then each range.
+        // Stats: the screen, then each range.
         // The screen shows at once with figures: the figures that Stats kept or, if it has
-        // none, the first count; the new count comes after (`docs/reading/stats.md`, "Speed").
+        // none, the first count; the new count comes after.
         // Both times are recorded.
         let (shown, fresh) = self
             .timed_twice(

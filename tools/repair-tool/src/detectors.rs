@@ -502,11 +502,11 @@ fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-/// The detector `co-change`: the share of wide commits (`docs/process.md`, "The repair
-/// run"). It counts the newest `CO_CHANGE_WINDOW` commits of `context.commit` that are not
-/// merges, that touch `crates/`, and that have a parent: the first commit of the repository
-/// brings each file at once. A commit is wide if it touches `CO_CHANGE_CRATES` crates or
-/// more. A share over `CO_CHANGE_SHARE_PERCENT` is a finding for the owner. With fewer than
+/// The detector `co-change`: the share of wide commits. It counts the newest
+/// `CO_CHANGE_WINDOW` commits of `context.commit` that are not merges, that touch
+/// `crates/`, and that have a parent: the first commit of the repository brings each file
+/// at once. A commit is wide if it touches `CO_CHANGE_CRATES` crates or more. A share over
+/// `CO_CHANGE_SHARE_PERCENT` is a finding for the owner. With fewer than
 /// `CO_CHANGE_FEWEST` counted commits, it gives no finding.
 pub fn co_change(context: &Context) -> Outcome {
     let start = std::time::Instant::now();
@@ -709,14 +709,14 @@ pub const WINDOWS_CLIPPY: [&str; 6] = [
 const WINDOWS_CLIPPY_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// The detector `windows-clippy`: [`WINDOWS_CLIPPY`] in a work container of the pool
-/// `readwyn-linux` (`docs/platforms/windows.md`, "Builds"). Each package that does not
-/// compile is a fault `windows-clippy-<package>-windows`, and a failed build that names no
-/// member of the workspace is the fault `windows-clippy-workspace-windows` (a dependency
-/// that does not build for Windows). A run that does not end, a closed pool, a fault of the
-/// machine ([`parse::MACHINE_FAULTS`]), and a driver that does not reach the work container
-/// (a run without the line `sync:` of the driver) are `not-run`: a failed host build of the
-/// driver (a fault of the driver or of a manifest) is a cause of the repository, each other
-/// cause is of the machine.
+/// `readwyn-linux`. Each package that does not compile is a fault
+/// `windows-clippy-<package>-windows`, and a failed build that names no member of the
+/// workspace is the fault `windows-clippy-workspace-windows` (a dependency that does not
+/// build for Windows). A run that does not end, a closed pool, a fault of the machine
+/// ([`parse::MACHINE_FAULTS`]), and a driver that does not reach the work container (a run
+/// without the line `sync:` of the driver) are `not-run`: a failed host build of the
+/// driver (a fault of the driver or of a manifest) is a cause of the repository, each
+/// other cause is of the machine.
 pub fn windows_clippy(context: &Context, host_full: Option<&str>) -> Outcome {
     windows_clippy_within(context, host_full, WINDOWS_CLIPPY_LIMIT)
 }
@@ -958,7 +958,7 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
 const REQUIRE_ALL: &str = "RYN_REQUIRE_ALL=1";
 
 /// The words of a step of the gate with `RYN_REQUIRE_ALL=1`, as `tools/land` runs it: a test
-/// that skips fails (`docs/build-and-test.md`, "Checks that ran nothing").
+/// that skips fails.
 fn require_all<'a>(words: &[&'a str]) -> Vec<&'a str> {
     let mut all = vec!["env", REQUIRE_ALL];
     all.extend_from_slice(words);
@@ -1085,7 +1085,7 @@ pub(crate) fn journeys_words(system: &str) -> [&str; 8] {
 /// The detector `journeys` on `system` (`linux` or `macos`): each journey of `ryn-journeys
 /// list`, once, within `limit` of the number of journeys of the list.
 /// The runs of the journeys `ids` on `system`: one for each journey, and `old-data` once
-/// for each saved home of `system` in the tree (`docs/journeys.md`, "Old data").
+/// for each saved home of `system` in the tree.
 pub fn run_count(ids: &[String], tree: &Path, system: &str) -> usize {
     if !ids.iter().any(|id| id == "old-data") {
         return ids.len();

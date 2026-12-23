@@ -1,7 +1,7 @@
 //! A `vocab.db` that SQLite does not open because a link came into its path after the check
 //! of the links is no fault of the computer: SQLite opens no link (`SQLITE_OPEN_NOFOLLOW`),
-//! and the sync leaves out My Words (`docs/storage.md`, "Faults of the computer"). Another
-//! database that SQLite cannot open is the e-reader that left.
+//! and the sync leaves out My Words. Another database that SQLite cannot open is
+//! the e-reader that left.
 
 use super::*;
 

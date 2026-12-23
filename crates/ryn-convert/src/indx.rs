@@ -176,7 +176,7 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
 /// after them are left out. A real NCX index has some hundred entries, a Bible with an
 /// entry for each verse about 31,000, and the fragment index of a large KF8 book some
 /// thousand. An entry takes a few bytes of the file and keeps a map of its tags, so a
-/// crafted file of some MB could make the reader keep millions (`docs/security.md`).
+/// crafted file of some MB could make the reader keep millions.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
 impl<'a> Index<'a> {
@@ -246,7 +246,7 @@ impl<'a> Index<'a> {
         }
         // The CNCX records follow the data records. The count is a `u32` of the file, so
         // the reading stops at the first record that the book does not have: the records
-        // are contiguous, so no later record exists either (`docs/security.md`).
+        // are contiguous, so no later record exists either.
         let cncx = (0..cncx_records)
             .map_while(|k| section.record(first as usize + 1 + data_records + k))
             .collect();

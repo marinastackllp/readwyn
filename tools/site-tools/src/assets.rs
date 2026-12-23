@@ -2,7 +2,7 @@
 //!
 //! MAC and LINUX are the output folders of `tools/readwyn-vm capture` and
 //! `tools/readwyn-linux capture` (`<theme>-<screen>.png`, over the sample data of the design
-//! previews). `docs/website/site.md` tells when to run it. The tool writes:
+//! previews). The tool writes:
 //!
 //! - `css/tokens.css`: the colours, shadows, and radii of Quire as CSS variables, from
 //!   `crates/ryn-ui/assets/design/tokens.json`. Light is the default; dark follows
@@ -11,7 +11,7 @@
 //!   WOFF2 with the Latin characters only, and their licences. Each URL carries a hash of its
 //!   file (the host caches the fonts for a year). `fonts.css` also has a fallback face for
 //!   each family, a local font with the metrics of the web font, so that the swap to the web
-//!   font moves no text (`docs/website/site.md`, "Performance").
+//!   font moves no text.
 //! - `brand/`: the files of `design/brand/` that the pages use (`design/brand/README.md`).
 //! - `captures/{mac,linux}/<theme>-<screen>.webp`: the captures that the pages show.
 //!
@@ -61,10 +61,9 @@ const MAC_SCREENS: &[&str] = &[
 const LINUX_SCREENS: &[&str] = &["library", "update-app"];
 
 /// The screens that the pages of the manual show (`site/content/help/`, the shortcode
-/// `shot`; `docs/website/site.md`, "The screenshots of the manual"). A test checks that the list is
-/// the screens of the pages. `tools/site help` captures these screens in both themes and makes
-/// `site/static/captures/help/` again, so a change of the app makes every screenshot of the
-/// manual again with one command.
+/// `shot`). A test checks that the list is the screens of the pages. `tools/site help`
+/// captures these screens in both themes and makes `site/static/captures/help/` again, so a
+/// change of the app makes every screenshot of the manual again with one command.
 pub const HELP_SCREENS: &[&str] = &[
     "added",
     "book",
@@ -258,8 +257,8 @@ const FONTS: &[(&str, &str, u16, &str)] = &[
 
 /// The characters of the pages: ASCII, Latin-1 (for names with accents), the hair space,
 /// dashes, curly quotes, the ellipsis, and the single guillemets ("›"). A web font loads at
-/// top priority before the first paint, so each byte of it counts (`docs/website/site.md`,
-/// "Performance"). If a page uses a new character, add it here. Otherwise the browser draws
+/// top priority before the first paint, so each byte of it counts.
+/// If a page uses a new character, add it here. Otherwise the browser draws
 /// it in another font.
 const UNICODES: &str = "U+0020-007E,U+00A0-00FF,U+200A,U+2010-2027,U+2039-203A";
 

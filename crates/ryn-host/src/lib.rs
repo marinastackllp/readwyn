@@ -115,7 +115,7 @@ pub fn with_store<T>(
 }
 
 /// Runs `f`, and gives `None` if it panics. A reader or a converter that panics on a bad
-/// file then fails that file only (`docs/security.md`).
+/// file then fails that file only.
 pub fn contained<T>(f: impl FnOnce() -> T) -> Option<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
 }

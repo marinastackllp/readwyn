@@ -1,16 +1,16 @@
 //! The book screen before the detail of its book comes (`BookLoading.dc.html`,
 //! `BookLoadingSkeleton.dc.html`): the cover, the title, and the authors of the row show at
 //! once where the loaded page draws them, and the skeleton shows only after
-//! `ui::SKELETON_DELAY` (`docs/ui/components.md`, "Skeletons").
+//! `ui::SKELETON_DELAY`.
 //!
 //! The test platform of GPUI runs each backend call on the thread of the test, so a backend
 //! that blocks in `book()` would block the test too. A test holds the reply back with
 //! [`hold_reply`] instead, and lets it come with a refresh of the library.
 //!
-//! `debug_bounds` keeps the bounds of every element that an earlier frame drew
-//! (`docs/ui/gpui.md`, "Stale debug bounds"). A selector proves that an element shows only if
-//! no earlier frame of the test drew it. That the skeleton went, the tests read from the tree
-//! for screen readers: its status "Loading…" comes and goes with it ([`skeleton_shows`]).
+//! `debug_bounds` keeps the bounds of every element that an earlier frame drew. A selector
+//! proves that an element shows only if no earlier frame of the test drew it. That the
+//! skeleton went, the tests read from the tree for screen readers: its status "Loading…"
+//! comes and goes with it ([`skeleton_shows`]).
 
 use crate::common;
 

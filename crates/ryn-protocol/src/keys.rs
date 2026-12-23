@@ -1,11 +1,12 @@
 //! The keys of the servers and of the paired Macs, the pairing codes, and the messages
-//! that the keys sign in the handshake (`docs/engine/server.md`, "Protocol version 3").
+//! that the keys sign in the handshake.
 //!
 //! Each key is a hybrid key of the type [`KEY_TYPE`]: an Ed25519 key and an ML-DSA-65 key
 //! (FIPS 204). A proof holds a signature of each key, and both must be correct, so an
 //! attacker must break both. The server makes its key at its first start. Each Mac makes
 //! its own key for each server when it pairs. A server stores only the public keys of the
-//! Macs, so its files hold no secret of a Mac.
+//! Macs, so its files hold no secret of a Mac. `docs/information/server.md`,
+//! "Security of a connection and of pairing", gives the reason for the ML-DSA-65 key.
 //!
 //! The Ed25519 part is `ed25519-dalek`, and its signatures are checked with
 //! `verify_strict`. The ML-DSA-65 part is the ML-DSA of `aws-lc-rs` (AWS-LC), which the
@@ -208,8 +209,7 @@ fn verify_mldsa65(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
             .is_ok()
 }
 
-/// The message that a server signs after TLS: `ServerProof` (`docs/engine/server.md`,
-/// "Handshake").
+/// The message that a server signs after TLS: `ServerProof`.
 pub fn server_message(exporter: &Exporter, server_id: &str) -> Vec<u8> {
     // Not UI text: the label of a key of the protocol.
     format!("readwyn-server\n{}\n{server_id}", hex::encode(exporter)).into_bytes()

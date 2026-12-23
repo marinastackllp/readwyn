@@ -101,8 +101,7 @@ fn title_and_authors(metadata: &EmbeddedMetadata, path: &Path) -> (String, Vec<S
                 // Not UI text: the stored title of a book without a title, a value of the library.
                 .unwrap_or_else(|| "Untitled".to_owned())
         });
-    // "Thoreau, Henry David" of a book file is stored as "Henry David Thoreau"
-    // (`docs/features.md`, row 4).
+    // "Thoreau, Henry David" of a book file is stored as "Henry David Thoreau".
     let mut authors: Vec<String> = metadata
         .authors
         .iter()
@@ -181,7 +180,7 @@ fn match_index<'a, S: StoreAccess>(
 /// check for a duplicate, to read the rows of the match index, and to append the
 /// records. It reads, parses, converts, and checks each file without the store: a slow
 /// book file then does not block the other callers of the library, and a parser that
-/// panics cannot poison the library lock (`docs/security.md`).
+/// panics cannot poison the library lock.
 pub(crate) trait StoreAccess {
     fn with<T>(&mut self, f: impl FnOnce(&mut Store) -> ApiResult<T>) -> ApiResult<T>;
 }
@@ -236,7 +235,7 @@ struct Derived {
     /// it the ID.
     voice: Event,
     words: Option<u64>,
-    /// The text fingerprint of Library health (`docs/library/health.md`).
+    /// The text fingerprint of Library health.
     print: Option<String>,
 }
 
@@ -274,9 +273,8 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
         return Err(ApiError::invalid(text!("core-not-a-book-file")));
     }
     if format.is_comic() {
-        // A comic (`docs/reading/comics.md`) does not convert: its archive is its only file. Its
-        // metadata comes from `ComicInfo.xml`. An archive without a page image does not
-        // add.
+        // A comic does not convert: its archive is its only file. Its metadata comes from
+        // `ComicInfo.xml`. An archive without a page image does not add.
         let scan = match ryn_formats::comic::scan(path, format) {
             Ok(scan) => scan,
             Err(ryn_formats::FormatError::NoPages) => {
@@ -292,9 +290,8 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
         });
     }
     // A book file whose metadata does not read is damaged, for example cut short: the
-    // refusal is a message of `locales/en/`, not the bare error of the reader
-    // (`docs/security.md`). A fault of the computer gives the message of its
-    // fault ([`read_error`]).
+    // refusal is a message of `locales/en/`, not the bare error of the reader.
+    // A fault of the computer gives the message of its fault ([`read_error`]).
     let metadata = ryn_formats::read_metadata(path, format).map_err(|e| {
         read_error(path, e, |e| {
             log::warn!("a book file does not read: {}: {e}", path.display());
@@ -308,9 +305,8 @@ fn parse(path: &Path) -> ApiResult<Parsed> {
 }
 
 /// The error of a book file at `path` that does not read. A fault of the computer (a file
-/// that is gone, a disk error) gives the message of the fault (`docs/storage.md`, "Faults
-/// of the computer"); any other error is a file that the reader refuses, with the reason
-/// that `reason` gives.
+/// that is gone, a disk error) gives the message of the fault; any other error
+/// is a file that the reader refuses, with the reason that `reason` gives.
 fn read_error(
     path: &Path,
     error: ryn_formats::FormatError,
@@ -351,7 +347,7 @@ fn converting<T>(
 /// Converts a book file without the store. The converted EPUB 3 becomes a blob (step 1
 /// of the write order). It gives the conversion and the path of the converted EPUB 3. A
 /// MOBI book that the converter finds damaged is refused: the reader reads a MOBI book only
-/// through its conversion, so the book would have no text (`docs/security.md`).
+/// through its conversion, so the book would have no text.
 fn convert_file(
     path: &Path,
     format: Format,
@@ -445,9 +441,9 @@ fn derive(
     })
 }
 
-/// What Library health reads of a file that the library just got (`docs/library/health.md`),
-/// read without the store, so the panel does not read it again. A read that panics gives
-/// nothing: the panel reads that file later.
+/// What Library health reads of a file that the library just got, read without the store,
+/// so the panel does not read it again. A read that panics gives nothing: the panel reads
+/// that file later.
 fn health_read(file: UncheckedFile, path: &Path) -> Option<files::Read> {
     contained(|| files::read(file, path))
 }
@@ -591,8 +587,7 @@ fn add_file<S: StoreAccess>(
         ),
         None => None,
     };
-    // The spine image of a book file (`docs/storage.md`, "The spine image of a book"),
-    // read without the store. A comic has none.
+    // The spine image of a book file, read without the store. A comic has none.
     let spine = match &scan {
         Some(_) => None,
         None => (hooks.spine)(path, format),
@@ -606,8 +601,8 @@ fn add_file<S: StoreAccess>(
         None => None,
     };
     // Library health reads a book file now (not a comic), so the panel does not read it
-    // again (`docs/library/health.md`): the fingerprint of the text (of the converted
-    // EPUB 3 if there is one), the file checks of an EPUB, and the size of the cover.
+    // again: the fingerprint of the text (of the converted EPUB 3 if there is one), the
+    // file checks of an EPUB, and the size of the cover.
     let text_print = derived.as_ref().and_then(|derived| derived.print.clone());
     let mut reads = Vec::new();
     if let Some(derived) = &derived {
@@ -762,7 +757,7 @@ fn can_add_format(store: &Store, book: BookId, format: Format) -> ApiResult<()> 
 /// The metadata of a book file without the identifiers of the reading services
 /// (`service_schemes`, the identifier schemes of the sync services). A book file can
 /// name any remote book of a reading service, and the sync would then send the user's
-/// reading data to that book. "Add books" keeps no such identifier (`docs/security.md`).
+/// reading data to that book. "Add books" keeps no such identifier.
 fn without_service_identifiers(
     mut metadata: EmbeddedMetadata,
     service_schemes: &[&str],
@@ -893,9 +888,9 @@ fn metadata_events(
     events
 }
 
-/// The records of a comic archive (`docs/reading/comics.md`) after its metadata and its
-/// `FormatAdded`. A comic does not convert: its archive is its only file. Its page count
-/// comes from the archive, and it has no word count.
+/// The records of a comic archive after its metadata and its `FormatAdded`. A comic does not
+/// convert: its archive is its only file. Its page count comes from the archive, and it
+/// has no word count.
 fn comic_events(
     book: BookId,
     metadata: &EmbeddedMetadata,

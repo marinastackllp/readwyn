@@ -1,9 +1,9 @@
 //! The note of the sheet "Create audiobook" and the notes of the book details in Tamil: the
-//! faults W7 and W8 of the Windows captures (`docs/ui/text.md`, "The check of the screens
-//! in each language"). The fonts of Windows have other widths than the fonts of Linux, so
-//! each test takes the widths where the fault shows with the text of the tests. The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own. Each test sets Tamil at its start: the call is a no-op after the first.
+//! faults W7 and W8 of the Windows captures. The fonts of Windows have other widths than
+//! the fonts of Linux, so each test takes the widths where the fault shows with the text
+//! of the tests. The language of a process is set once, before its first text, so these
+//! tests have a binary of their own. Each test sets Tamil at its start: the call is a
+//! no-op after the first.
 //!
 //! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
 //! counts.
@@ -140,8 +140,7 @@ fn details_at_end(
 
 /// W8: "In the library" says "since <date> · imported from calibre, book 12". In Tamil the
 /// note does not fit beside the value and wraps under it. The separator dot stays on the
-/// line of the value, after it: no line starts with "·" (`docs/ui/text.md`, "Line
-/// breaks", "A separator dot").
+/// line of the value, after it: no line starts with "·".
 #[test]
 fn the_separator_dot_of_a_note_of_the_details_stays_on_the_line_of_the_value() {
     let mut wrapped = 0;

@@ -1,7 +1,7 @@
 //! The conversion of a book file in an older format (PalmDOC, MOBI, AZW3, combo files, OEB
 //! 1.x, EPUB 2) or in PDF to EPUB 3, without the store: the outcome of the converter for one
-//! file. `ryn-core` stores the outcome (`docs/storage.md`, "File groups"), and the open of a
-//! file outside the libraries reads it.
+//! file. `ryn-core` stores the outcome, and the open of a file outside the
+//! libraries reads it.
 
 use std::path::Path;
 
@@ -26,7 +26,7 @@ pub enum Outcome {
     /// A file that the converter finds damaged (`ryn_convert::ConvertError::Corrupt`), for
     /// example a text that decompresses past its limits. It records as
     /// [`Outcome::Failed`]; an import of a book that the reader reads only through its
-    /// conversion (a MOBI book) refuses it (`docs/security.md`).
+    /// conversion (a MOBI book) refuses it.
     Damaged(ConversionFailure),
 }
 
@@ -57,7 +57,7 @@ pub fn epub_error_message(error: &ryn_convert::ConvertError) -> String {
 /// Converts the original file at `path`. This runs without the library lock. A blob that
 /// is a link, a pipe, or a device does not read: a library folder that another device
 /// wrote can hold a link to `/dev/urandom` under the name of a blob, and a read of it
-/// would fill the memory (`docs/security.md`, "Local storage").
+/// would fill the memory.
 pub fn convert(path: &Path) -> Outcome {
     let bytes = match ryn_store::blob::read_regular(path) {
         Ok(bytes) => bytes,
@@ -72,9 +72,9 @@ pub fn convert(path: &Path) -> Outcome {
 /// Converts the original file at `path`, as [`convert`] does, without the library lock. A
 /// file that does not read is a fault of the computer (a disk error, a folder that is gone),
 /// not a file that does not convert: the error gives the message of the fault, and the
-/// caller records nothing, so that a retry converts the file (`docs/storage.md`, "Faults of
-/// the computer"). A blob that is not a regular file (a link to a device, a pipe) is not a
-/// fault: it fails as [`convert`] fails it.
+/// caller records nothing, so that a retry converts the file. A blob that is not a
+/// regular file (a link to a device, a pipe) is not a fault: it fails as [`convert`] fails
+/// it.
 pub fn convert_stored(path: &Path) -> ApiResult<Outcome> {
     let bytes = match ryn_store::blob::read_regular(path) {
         Ok(bytes) => bytes,
@@ -95,8 +95,7 @@ fn convert_bytes(
 ) -> Outcome {
     // A panic of the classifier on a bad file fails that file only: the failure is
     // recorded, so the file is not converted again at each selection of the library, and
-    // the caller's thread goes on (`docs/security.md`). `ryn_convert::convert` contains
-    // its own panics.
+    // the caller's thread goes on. `ryn_convert::convert` contains its own panics.
     let kind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| classify(bytes)));
     match kind {
         Ok(Ok(kind)) if !kind.needs_conversion() => return Outcome::NotNeeded,

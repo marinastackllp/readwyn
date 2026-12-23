@@ -3,7 +3,7 @@
 //!
 //! The world is right-handed with +y up, in metres. Clip space is Metal's: x and y in
 //! [-1, 1] with +y up, z in [0, 1]. The camera uses reverse Z: the near plane maps to
-//! z = 1 and the far plane to z = 0 (docs/engine/render3d.md, "Depth").
+//! z = 1 and the far plane to z = 0.
 
 use std::ops::{Add, Mul, Neg, Sub};
 

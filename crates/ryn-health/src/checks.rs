@@ -1,6 +1,5 @@
-//! The checks of Library health (`docs/library/health.md`, "Checks"). The checks of
-//! details are queries on the rows of the cache; the file checks read the results that
-//! the cache keeps.
+//! The checks of Library health. The checks of details are queries on the rows of the
+//! cache; the file checks read the results that the cache keeps.
 
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap, HashSet};

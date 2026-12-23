@@ -1,4 +1,4 @@
-//! The ring of pixel buffers of the output (docs/engine/render3d.md, "The pixel-buffer ring").
+//! The ring of pixel buffers of the output.
 
 use crate::{
     Error,

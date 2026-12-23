@@ -1,7 +1,7 @@
 //! Every Kindle feature on a copy of the owner's Kindle image (`~/kindle/kindle.img`, a
 //! classic Kindle of firmware 1 to 4), with a library made from the books on the image.
-//! `docs/devices/kindle.md` gives the rules. The test is ignored: it runs only on request, with
-//! the image mounted.
+//! `docs/information/kindle.md`, "Tests on the Kindle image", gives the rules of a run. The
+//! test is ignored: it runs only on request, with the image mounted.
 //!
 //! - `RYN_IMAGE_MOUNT_ROOT`: the folder that holds the mounted volume (for example
 //!   `/Volumes`). Without `RYN_IMAGE_WRITE`, the test reads only, so a read-only mount of
@@ -300,10 +300,9 @@ fn every_feature_with_the_kindle_image() {
 
     // Eject waits for a write to end, then ejects the volume. A disk of the test VM is not
     // removable: `diskutil eject` unmounts it and then reports a failure, so the test ejects
-    // with `diskutil unmount` (`docs/platforms/vm-macos.md`, "Eject of an attached image"). On Linux the test
-    // keeps the eject of the app: udisks unmounts the volume that `tools/readwyn-linux
-    // kindle` mounted through it, and the power-off that a disk of the VM refuses does not
-    // count (`ryn_device_sync::eject::udisks_eject`).
+    // with `diskutil unmount`. On Linux the test keeps the eject of the app: udisks unmounts
+    // the volume that `tools/readwyn-linux kindle` mounted through it, and the power-off that
+    // a disk of the VM refuses does not count (`ryn_device_sync::eject::udisks_eject`).
     if !cfg!(target_os = "linux") {
         env.core.set_ejector(Box::new(|mount| {
             let output = std::process::Command::new("/usr/sbin/diskutil")
@@ -341,8 +340,8 @@ fn collections_of(mount: &Path) -> serde_json::Value {
     serde_json::from_slice(&std::fs::read(mount.join("system/collections.json")).unwrap()).unwrap()
 }
 
-/// The ID of the book at `path` in the collections file (`docs/devices/kindle.md`): `#ASIN^EBOK`
-/// for a book from the Kindle store, else `*` and the SHA-1 of the full path.
+/// The ID of the book at `path` in the collections file: `#ASIN^EBOK` for a book from the
+/// Kindle store, else `*` and the SHA-1 of the full path.
 fn expected_item(mount: &Path, path: &str) -> String {
     use sha1::Digest;
     let header = ryn_kindle::header::read_header(&mount.join(path));

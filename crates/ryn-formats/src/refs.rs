@@ -7,8 +7,7 @@
 //!
 //! The merge and the split of `ryn-convert` move files to new paths, and the KEPUB writer
 //! of `ryn-kobo` gives a file with a name that is not clean a new name
-//! ([`crate::clean_archive_path`], `docs/security.md`, "Files that the app writes from a
-//! book"). Both use this one home.
+//! ([`crate::clean_archive_path`]). Both use this one home.
 
 use std::collections::{HashMap, HashSet};
 

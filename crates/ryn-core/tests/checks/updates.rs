@@ -1,5 +1,5 @@
-//! The notice of a new version through the Backend API (`docs/platforms/linux.md`, "Updates"): on
-//! Linux the app reads the latest versions from readwyn.com; on macOS it makes no check.
+//! The notice of a new version through the Backend API: on Linux the app reads
+//! the latest versions from readwyn.com; on macOS it makes no check.
 
 #[path = "../support/mod.rs"]
 mod support;

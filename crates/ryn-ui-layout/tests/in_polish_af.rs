@@ -1,9 +1,8 @@
-//! Polish: the faults AF1, AF2, and AF3 of the fourth review of the other languages
-//! (`docs/ui/text.md`, "The check of the screens in each language"). Each is a text that
-//! broke inside a word. A Polish text is longer than English: each widget changes its
-//! layout, not the text. The language of a process is set once, before its first text, so
-//! these tests have a binary of their own. Each test sets Polish at its start: the call is
-//! a no-op after the first.
+//! Polish: the faults AF1, AF2, and AF3 of the fourth review of the other languages. Each
+//! is a text that broke inside a word. A Polish text is longer than English: each widget
+//! changes its layout, not the text. The language of a process is set once, before its
+//! first text, so these tests have a binary of their own. Each test sets Polish at its
+//! start: the call is a no-op after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

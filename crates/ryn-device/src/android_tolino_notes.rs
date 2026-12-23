@@ -1,7 +1,7 @@
 //! `notes.txt` at the root of the storage of an Android Tolino: the file to which the device
 //! appends an entry for each highlight, note, bookmark, and saved change of a highlight,
 //! from firmware 1.6.0 to 16.2.2; firmware 1.2.x writes no file (the private note
-//! `tolino.md`; `docs/devices/kobo.md`, "The Android Tolinos").
+//! `tolino.md`).
 //!
 //! An entry has these lines: the title of the book with its author in parentheses, the line
 //! of facts (the kind word, the page part, and the note text), the marked text in double
@@ -26,8 +26,7 @@ mod words;
 pub const NOTES: &str = "notes.txt";
 
 /// The start of the position of a highlight from `notes.txt`: `tolino-page:12-13`. The page
-/// of the device is no place in the book: the sync never reads a place from this position
-/// (`docs/devices/kobo.md`, "The Android Tolinos").
+/// of the device is no place in the book: the sync never reads a place from this position.
 // Not UI text: the position of a highlight in the log.
 pub const POSITION_PREFIX: &str = "tolino-page:";
 

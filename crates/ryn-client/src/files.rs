@@ -25,20 +25,20 @@ const PARALLEL: usize = 8;
 /// (`<xx>`), `files`, the folder of the server, `Remote`, the cache root, and the folder of
 /// the caches of the user (`~/.cache` on Linux, which a new home may not have yet;
 /// `~/Library/Caches` on macOS is always there). A cache makes its missing folders, but
-/// the home is never made (`docs/storage.md`, "A folder that is gone").
+/// the home is never made.
 const CACHE_LEVELS: usize = 6;
 
 /// The largest image that this Mac takes from the server of another Mac for a list, a
 /// book screen, or a chapter: a thumbnail, a cover, or an image of a chapter. The largest
 /// whole book of `corpus/` is 18 MB, so no image in it comes near. A larger answer is
 /// refused from its announced length, before this Mac reads it, so a server cannot make
-/// the 8 downloads of a list hold gigabytes (`docs/security.md`).
+/// the 8 downloads of a list hold gigabytes.
 pub const MAX_IMAGE_BYTES: u64 = 32 << 20;
 
 /// The extensions that a local copy keeps: the formats of the books of a library and the
 /// formats of images. A server file of another type gets no extension, so the system
 /// handler of macOS never opens it as a type that the server chose, such as a Terminal
-/// file (`docs/security.md`).
+/// file.
 const IMAGE_EXTENSIONS: [&str; 9] = [
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "avif",
 ];
@@ -107,7 +107,7 @@ impl FileCache {
     /// the file in its place. If a step fails, the temporary file goes, and the error gives
     /// the message of a fault of the computer (`ryn_api::fault::io_error`). If the process
     /// stops, the next start removes the temporary file ([`sweep_caches`]). The cache makes
-    /// its missing folders (`docs/storage.md`, "A folder that is gone").
+    /// its missing folders.
     fn store(&self, local: &Path, bytes: &[u8]) -> ApiResult<()> {
         let _guard = self.busy.lock();
         let parent = local.parent().unwrap_or(self.dir.as_path());
@@ -187,10 +187,9 @@ impl FileCache {
 
     /// Replaces each server path with its local copy if this Mac has one, else with
     /// `None`: a path of the server is a path on the other Mac, and the UI must never
-    /// read it on this Mac (`docs/security.md`). Nothing downloads. If the thumbnail of a
-    /// book also did not download, the book then has no image on this Mac, and the UI
-    /// draws it as a book without a cover image (its title on a drawn cover), not as an
-    /// empty image.
+    /// read it on this Mac. Nothing downloads. If the thumbnail of a book also did not
+    /// download, the book then has no image on this Mac, and the UI draws it as a book
+    /// without a cover image (its title on a drawn cover), not as an empty image.
     pub fn keep_local(&self, paths: Vec<&mut Option<PathBuf>>) {
         for slot in paths {
             if let Some(server) = slot.take() {
@@ -253,7 +252,7 @@ fn put(
     modified: Option<i64>,
     folder: bool,
 ) -> ApiResult<PathBuf> {
-    // The answer is the path on the server, without a body (`docs/security.md`).
+    // The answer is the path on the server, without a body.
     let (value, _) = pool.call_raw_within(
         &Call::PutFile {
             name: name.to_owned(),
@@ -271,7 +270,7 @@ fn put(
 /// small files of a folder (the placeholders of the copy of a Kindle, the covers and the
 /// `metadata.opf` files of a calibre library) go [`PARALLEL`] at a time: one call after
 /// another for each of 100,000 placeholders took more than 30 s. A larger file goes
-/// alone, so the upload holds at most one large file in memory (`docs/security.md`).
+/// alone, so the upload holds at most one large file in memory.
 const PARALLEL_UPLOAD_BYTES: u64 = 1 << 20;
 
 /// One `PutFile` of [`upload_folder_with_empty`].
@@ -304,7 +303,7 @@ struct Upload {
 /// and a device do not go. A calibre library from an archive can hold a link to any file
 /// of this user (for example a key in `~/.ssh`), and the server of the other Mac could
 /// not tell it from a book file of the library; a pipe would make the upload wait for
-/// ever, and a link to a folder above would make the walk go round (`docs/security.md`).
+/// ever, and a link to a folder above would make the walk go round.
 /// The files up to [`PARALLEL_UPLOAD_BYTES`] go on [`PARALLEL`] connections at once; the
 /// larger files go after them, one at a time. The first error stops the upload.
 pub fn upload_folder(pool: &Pool, root: &Path) -> ApiResult<PathBuf> {

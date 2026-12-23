@@ -193,8 +193,7 @@ core-kindle-link-out = a pasta do livro no dispositivo é um link para fora do d
 # The reasons of a send to an Android Tolino that skips a book.
 core-tolino-no-comics = um Tolino não lê HQs
 core-tolino-no-file = um Tolino lê EPUB, PDF e TXT, e o livro não tem arquivo EPUB nem PDF
-# Notes of the review of a sync from an Android Tolino (docs/devices/kobo.md, "The Android
-# Tolinos").
+# Notes of the review of a sync from an Android Tolino.
 core-sync-tolino-no-place = { $count ->
     [one] O texto marcado de { $count } destaque não aparece exatamente uma vez no livro, por isso o destaque chega sem uma posição no livro.
     [many] O texto marcado de { $count } de destaques não aparece exatamente uma vez no livro, por isso os destaques chegam sem uma posição no livro.
@@ -488,7 +487,7 @@ core-accent-polish = Polonês
 core-accent-russian = Russo
 core-accent-spanish = Espanhol
 
-# Settings › Libraries › Command line (`docs/engine/cli.md`, "On the PATH of a Mac"). "Install…" did not
+# Settings › Libraries › Command line. "Install…" did not
 # make the link /usr/local/bin/readwyn-cli: macOS refused it, or the program ran into an error.
 core-command-line-install-failed = O { -brand-name } não conseguiu instalar o readwyn-cli. Tente novamente ou copie o comando e execute-⁠o no Terminal.
 # "Install…" of a copy of the app that is not an app bundle, for example a build for developers.

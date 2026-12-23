@@ -5,7 +5,7 @@
 //! features in one build, `rustls` cannot choose a provider for the process by itself,
 //! and code that asks for the process provider without a fallback panics. `ureq` and
 //! `reqwest` fall back to `ring`, so they must still connect while the protocol of
-//! `ryn-protocol` uses `aws-lc-rs` (`docs/engine/server.md`, "Known traps of the AWS-LC build").
+//! `ryn-protocol` uses `aws-lc-rs`.
 //! This test builds the TLS config of `ryn-http` in the same build as `ryn-server`.
 
 use std::io::Read;

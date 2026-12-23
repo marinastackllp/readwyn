@@ -1,7 +1,7 @@
 //! A small cover is its own thumbnail only if the window can decode it as it is: the window
 //! decodes a picture in full with the `image` crate, which inflates the colour profile of a
 //! PNG and keeps each of its text chunks. A cover of 0.5 MB with a colour profile of 500 MB
-//! took 500 MB in the window (`docs/security.md`).
+//! took 500 MB in the window.
 
 use std::io::Write;
 

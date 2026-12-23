@@ -40,8 +40,8 @@ const INSTALLED_SOURCES: [&str; 4] = [
     "/Applications/calibre.app",
 ];
 
-/// The mount points of a physical e-reader (`docs/devices/kobo.md`, `docs/devices/kindle.md`): a check uses
-/// a clone of the image of the device, never the device.
+/// The mount points of a physical e-reader: a check uses a clone of the image of the
+/// device, never the device.
 const DEVICES: [&str; 3] = ["/KOBOeReader", "/Kindle", "/tolino"];
 
 /// The crates whose tests render with the GPU: on the CPU of a container or a VM they take
@@ -189,7 +189,7 @@ fn inner_scripts(command: &str) -> Vec<&str> {
 }
 
 /// The folder of the hooks of a clone: `tools/land install` writes its `pre-push` hook
-/// there (`docs/process.md`, "Landing on main").
+/// there.
 const GIT_HOOKS: &str = ".git/hooks";
 
 /// The texts that name the hook of tools/land or its folder.
@@ -203,14 +203,14 @@ const WRITERS: [&str; 15] = [
 
 fn land_rule() -> String {
     "a push to main goes only through tools/land: run `tools/land` in the checkout of the \
-     branch (docs/process.md, \"Landing on main\")."
+     branch (docs/information/process.md, \"Land on main\")."
         .into()
 }
 
 fn merge_rule() -> String {
     "a merge into main goes only through tools/land: a merge on GitHub skips the checks and \
-     the record. Run `tools/land` in the checkout of the branch (docs/process.md, \"Landing \
-     on main\")."
+     the record. Run `tools/land` in the checkout of the branch \
+     (docs/information/process.md, \"Land on main\")."
         .into()
 }
 
@@ -332,7 +332,7 @@ fn redirects_to_hook(command: &str) -> bool {
 
 fn hook_rule() -> String {
     "the pre-push hook of tools/land and core.hooksPath stay as `tools/land install` set them: \
-     a push to main goes only through tools/land (docs/process.md, \"Landing on main\")."
+     a push to main goes only through tools/land."
         .into()
 }
 
@@ -422,11 +422,7 @@ fn git_rule(args: &[&str]) -> Option<String> {
     while let Some(word) = words.next() {
         match *word {
             "--no-verify" => {
-                return Some(
-                    "a push runs its hooks: drop --no-verify (docs/process.md, \"Landing on \
-                     main\")."
-                        .into(),
-                );
+                return Some("a push runs its hooks: drop --no-verify.".into());
             }
             "--all" | "--mirror" | "--branches" => return Some(land_rule()),
             "--repo" | "-o" | "--push-option" | "--receive-pack" | "--exec" => {
@@ -464,14 +460,15 @@ fn bash(command: &str, reader: bool) -> Option<String> {
     {
         return Some(
             "RYN_WINDOW_TESTS and RYN_CAPTURE open windows: never set them on the host. Run \
-             `tools/readwyn-vm test` or `tools/readwyn-vm capture` (docs/build-and-test.md)."
+             `tools/readwyn-vm test` or `tools/readwyn-vm capture` \
+             (docs/information/vm-rules.md, \"Rules of the owner and of the host\")."
                 .into(),
         );
     }
     if sets_land_variable(command) {
         return Some(
             "the variables RYN_LAND_* belong to tools/land and its tests: run `tools/land` \
-             without them (docs/process.md, \"Landing on main\")."
+             without them."
                 .into(),
         );
     }
@@ -508,7 +505,8 @@ fn bash(command: &str, reader: bool) -> Option<String> {
         {
             return Some(
                 "the binaries `perf` and `read_capture` of ryn-app open windows: run them in a \
-                 VM with tools/readwyn-vm (docs/build-and-test.md)."
+                 VM with tools/readwyn-vm (docs/information/vm-rules.md, \"Rules of the owner and \
+                 of the host\")."
                     .into(),
             );
         }
@@ -525,7 +523,7 @@ fn bash(command: &str, reader: bool) -> Option<String> {
             return Some(rule);
         }
         if program_name == "zola" {
-            return Some("build the website only with tools/site (docs/website/site.md).".into());
+            return Some("build the website only with tools/site.".into());
         }
         if program_name == "git"
             && args.first() == Some(&"add")
@@ -578,7 +576,7 @@ fn pulumi(program: &str, args: &[&str]) -> Option<String> {
     if !program.ends_with("infrastructure/pulumi") {
         return Some(
             "run Pulumi only through infrastructure/pulumi: it takes the token of the Readwyn \
-             account (docs/website/site.md, \"Hosting\")."
+             account."
                 .into(),
         );
     }

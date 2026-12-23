@@ -1,5 +1,5 @@
-//! A compaction whose process stopped after its commit point (`docs/storage.md`,
-//! "Compaction"): the next open finishes it.
+//! A compaction whose process stopped after its commit point: the next open
+//! finishes it.
 
 use super::*;
 use crate::StepClock;
@@ -61,8 +61,7 @@ fn an_open_removes_the_files_of_a_compaction_before_its_commit_point() {
 
 /// The folder of a library goes away while the library opens (a disk that left): the open
 /// fails and the cache keeps its books, instead of a rebuild from no log to an empty
-/// library. When the folder comes back, the library opens whole (`docs/storage.md`, "A
-/// folder that is gone").
+/// library. When the folder comes back, the library opens whole.
 #[test]
 fn an_open_without_its_log_keeps_the_cache() {
     let dir = tempfile::tempdir().unwrap();

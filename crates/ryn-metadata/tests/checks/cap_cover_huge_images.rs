@@ -1,6 +1,6 @@
 //! A fetched cover with large sides or more pixels than a cover is refused before its
 //! decode, and a cover that takes more than `MAX_DECODE_BYTES` in full decodes at a reduced
-//! size (`docs/security.md`). The PNG files are small: their pixels are zeros, which compress
+//! size. The PNG files are small: their pixels are zeros, which compress
 //! well.
 
 use std::io::Write;
