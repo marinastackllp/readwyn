@@ -240,7 +240,7 @@ impl ViewState {
             .collect();
         let mut authors: Vec<String> = Vec::new();
         for row in &rows {
-            for author in &row.authors {
+            for author in ryn_api::details::named_authors(&row.authors) {
                 if !authors.contains(author) {
                     authors.push(author.clone());
                 }

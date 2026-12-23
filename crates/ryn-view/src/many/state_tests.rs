@@ -164,6 +164,25 @@ fn the_first_shelf_of_the_menu_says_what_comes_after_the_shelves() {
     }
 }
 
+/// The stored "Unknown" of a book without an author is no author of the heading.
+#[test]
+fn the_heading_of_the_edit_names_no_author_of_books_without_one() {
+    let mut state = state_with_books();
+    for row in &mut state.library.rows[..2] {
+        row.authors = vec!["Unknown".into()];
+    }
+    state.library.rows[2].authors = vec!["Jane Austen".into()];
+    let heading = |state: &ViewState| {
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        draft.apply_open_edit_many(shared()).heading
+    };
+    state.selection.toggle(BookId(1));
+    state.selection.toggle(BookId(2));
+    assert_eq!(heading(&state), "2 books");
+    state.selection.toggle(BookId(3));
+    assert_eq!(heading(&state), "3 books · Jane Austen");
+}
+
 #[test]
 fn the_remove_alert_names_the_selected_books() {
     let mut state = state_with_books();
