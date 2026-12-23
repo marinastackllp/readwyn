@@ -98,6 +98,7 @@ mod snapshots;
 mod stats;
 mod switch_with_unsaved_details;
 mod sync;
+mod text_field_menu;
 mod text_field_undo;
 mod text_fields;
 mod timers;

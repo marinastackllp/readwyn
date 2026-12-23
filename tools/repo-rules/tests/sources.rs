@@ -337,7 +337,7 @@ fn the_count_of_fields_reads_only_the_fields() {
 /// it is under the limit.
 const LONG_UI_FILES: [(&str, usize); 2] = [
     ("crates/ryn-ui/src/edit/sheet.rs", 2061),
-    ("crates/ryn-ui/src/input.rs", 2211),
+    ("crates/ryn-ui/src/input.rs", 2151),
 ];
 
 #[test]
