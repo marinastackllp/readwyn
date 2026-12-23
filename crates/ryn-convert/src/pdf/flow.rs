@@ -1626,8 +1626,12 @@ fn may_split_word(text: &str) -> bool {
 /// stays if the book writes the hyphenated form and not the joined form elsewhere, if
 /// the next part starts with a capital letter and the book does not write the joined
 /// form, or if both parts are words of the book with at least two letters and the joined
-/// form is not. The hyphen of a number ("1914-|1918", "COVID-|19", "20th-|century") and
-/// the en dash between two numbers stay too.
+/// form is not. If the word has an earlier hyphen ("mother-in-|law"), it is enough that
+/// its last part is such a word, and "day-to-|day" keeps its hyphen beside "today". A part
+/// of one letter between two hyphens keeps both ("vis-a-|vis", "demanda-|t-il"), if the
+/// book does not write the whole word without the hyphen. The hyphen of a number
+/// ("1914-|1918", "COVID-|19", "20th-|century") and the en dash between two numbers stay
+/// too.
 fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String> {
     let trimmed = text.trim_end();
     let next = next.trim_start();
@@ -1651,21 +1655,22 @@ fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String
             .is_some_and(|w| w.starts_with(char::is_numeric));
         return (!open).then(|| trimmed.to_owned());
     }
-    let last_word: String = stem
-        .rsplit(|c: char| c.is_whitespace())
+    let last_token = stem
+        .rsplit(char::is_whitespace)
         .next()
         .unwrap_or("")
-        .chars()
-        .filter(|c| c.is_alphabetic())
-        .collect();
+        .trim_start_matches(|c: char| !c.is_alphanumeric());
+    let inner = ['-', '‐', '\u{2011}', '\u{2212}'];
+    let (start, last_part) = last_token.rsplit_once(inner).unwrap_or(("", last_token));
+    // The two hyphens of "came--with" are a dash.
+    let earlier_hyphen = start.ends_with(char::is_alphanumeric);
+    let last_word: String = last_part.chars().filter(|c| c.is_alphabetic()).collect();
     let before = stem.chars().last()?;
     if !before.is_alphabetic() || last_word.is_empty() {
         return None;
     }
-    let next_word: String = next
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
+    let next_token = next.split_whitespace().next().unwrap_or("");
+    let next_word: String = next_token
         .chars()
         .take_while(|c| c.is_alphabetic())
         .collect();
@@ -1673,26 +1678,32 @@ fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String
     if trimmed.ends_with('\u{AD}') {
         return Some(stem.to_owned());
     }
-    let joined = format!("{last_word}{next_word}").to_lowercase();
-    let hyphenated = format!("{last_word}-{next_word}").to_lowercase();
-    if dictionary.contains(&hyphenated) && !dictionary.contains(&joined) {
-        return Some(trimmed.to_owned());
-    }
-    if first.is_uppercase() && !dictionary.contains(&joined) {
-        // A compound with a capital: "Anglo-|Saxon".
-        return Some(trimmed.to_owned());
-    }
-    if !dictionary.contains(&joined)
-        && last_word.chars().count() >= 2
-        && next_word.chars().count() >= 2
-        && dictionary.contains(&last_word.to_lowercase())
-        && dictionary.contains(&next_word.to_lowercase())
-    {
-        // Two words of the book that the book never writes as one: a compound,
-        // "self-|assured".
-        return Some(trimmed.to_owned());
-    }
-    Some(stem.to_owned())
+    let next_token = next_token.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let written =
+        |a: &str, link: &str, b: &str| dictionary.contains(&format!("{a}{link}{b}").to_lowercase());
+    let is_word = |word: &str| word.chars().count() >= 2 && written(word, "", "");
+    let one_letter = |word: &str| word.chars().count() == 1;
+    let letter_between = (earlier_hyphen && one_letter(&last_word))
+        || (one_letter(&next_word)
+            && next_token[next_word.len()..]
+                .strip_prefix(inner)
+                .is_some_and(|rest| rest.starts_with(char::is_alphabetic)));
+    let compound = if written(last_token, "", next_token) {
+        false
+    } else if letter_between || written(last_token, "-", next_token) {
+        true
+    } else if written(&last_word, "", &next_word) {
+        let next_word = next_word.to_lowercase();
+        start
+            .split(inner)
+            .any(|part| part.to_lowercase() == next_word)
+    } else {
+        // "Anglo-|Saxon", "self-|assured".
+        written(&last_word, "-", &next_word)
+            || first.is_uppercase()
+            || (is_word(&last_word) && (earlier_hyphen || is_word(&next_word)))
+    };
+    Some(if compound { trimmed } else { stem }.to_owned())
 }
 
 #[cfg(test)]

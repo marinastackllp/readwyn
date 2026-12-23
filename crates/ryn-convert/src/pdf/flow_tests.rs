@@ -689,3 +689,61 @@ fn only_page_numbers_go_from_the_margin() {
         }
     }
 }
+
+#[test]
+fn a_compound_that_breaks_at_a_later_hyphen_keeps_it() {
+    let dict = Dictionary(vec![HashSet::from(["mother-in-law".to_owned()])]);
+    assert_eq!(
+        join_hyphen("his mother-in-", "law, came", &dict).as_deref(),
+        Some("his mother-in-")
+    );
+    let dict = Dictionary(vec![["day-to-day", "today"].map(str::to_owned).into()]);
+    assert_eq!(
+        join_hyphen("his day-to-", "day life", &dict).as_deref(),
+        Some("his day-to-")
+    );
+    for (lines, joined) in [
+        (
+            ["the state of the art in a state-of-", "the-art house"],
+            "the state of the art in a state-of-the-art house",
+        ),
+        (
+            ["a jack-in-the-box is a jack-", "in-the-box always"],
+            "a jack-in-the-box is a jack-in-the-box always",
+        ),
+        // The last part is the first half of a split word.
+        (
+            ["with confidence and self-confi-", "dence he went"],
+            "with confidence and self-confidence he went",
+        ),
+        (
+            ["a man of great self-confi-", "dence he was"],
+            "a man of great self-confidence he was",
+        ),
+        (
+            ["today he went day by day, his day-to-", "day to him"],
+            "today he went day by day, his day-to-day to him",
+        ),
+        (
+            ["he formed an informed man in a well-in-", "formed way"],
+            "he formed an informed man in a well-informed way",
+        ),
+        // One letter between two hyphens is no half of a split word.
+        (
+            ["une telle chose, demanda-t-", "elle encore"],
+            "une telle chose, demanda-t-elle encore",
+        ),
+        (["he sat vis-a-", "vis to her"], "he sat vis-a-vis to her"),
+        (
+            ["il se demanda-", "t-il encore"],
+            "il se demanda-t-il encore",
+        ),
+        // Two hyphens are a dash.
+        (
+            ["he left with me and came--with-", "out me"],
+            "he left with me and came--without me",
+        ),
+    ] {
+        assert_eq!(paragraph(&lines), joined);
+    }
+}
