@@ -1,12 +1,3 @@
-//! The view state of the library boards around the grid: the search results under the
-//! search field (`LibrarySearch.dc.html`), the first run (`Welcome.dc.html`), the import
-//! from calibre (`Import.dc.html`, `ImportProgress.dc.html`), the toast after books are
-//! added (`LibraryAdded.dc.html`), the library of another device that cannot be reached
-//! (`LibraryOffline.dc.html`), its switcher (`LibrarySwitcherRemote.dc.html`), and the
-//! sections of the status card (`LibraryStatusStack.dc.html`). The functions of this file
-//! are pure: the backend gives the facts, this module words them. `actions` holds the
-//! backend calls of the library.
-
 pub mod actions;
 pub mod book_menu;
 pub mod card;
@@ -37,85 +28,56 @@ use ryn_text::text;
 pub struct LibraryExtras {
     pub jobs: Vec<Job>,
     pub pending: PendingChanges,
-    /// The most changes that waited since the queue was last empty: "2 of 5 changes".
     pub pending_peak: u32,
     pub only_offline: bool,
-    /// The libraries of the server of this Mac, while the app shows another device.
     pub this_mac_libraries: Option<usize>,
     pub library_offline: HashMap<LibraryId, u32>,
     pub checked_message: Option<String>,
-    /// The last add (`LibraryAdded.dc.html`).
     pub added: Option<Added>,
-    /// The notice of the last import that ended, until the user closes it
-    /// (`ImportDone.dc.html`).
     pub import_done: Option<ImportDone>,
     pub search_open: bool,
     pub search_index: usize,
 }
 
-/// The notice of an import that ended (`ImportDone.dc.html`). It shows in the library that
-/// got the books until the user closes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportDone {
     pub library: LibraryId,
-    /// "Imported 1,204 books into Calibre Library.", or "Import stopped. …".
     pub headline: String,
-    /// "2 books had problems.", if a book had problems.
     pub problems: Option<String>,
-    /// The first [`IMPORT_DONE_WARNINGS`] warnings of the import: "Middlemarch (12): …".
     pub warnings: Vec<String>,
-    /// "3 more books had problems.", if more warnings stay hidden.
     pub more: Option<String>,
-    /// What follows an import from an e-reader (`ImportDeviceDone.dc.html`).
     pub follow_up: Option<ImportFollowUp>,
 }
 
-/// The buttons of the notice of an import from an e-reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportFollowUp {
-    /// True if a fault stopped the import: the notice is a warning.
     pub warn: bool,
-    /// "Show the new books".
     pub books: Vec<BookId>,
-    /// The folder of the e-reader whose sync brings the progress and the highlights.
     pub sync: Option<PathBuf>,
 }
 
-/// The warnings that the notice of an import that ended lists.
 pub const IMPORT_DONE_WARNINGS: usize = 5;
 
-/// The last add: the books, the query that it set, the message of its toast, and the sort
-/// that the user had before it (`LibraryAdded.dc.html`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Added {
     pub books: Vec<BookId>,
-    /// Every book, by date added, newest first.
     pub query: BookQuery,
     pub message: String,
-    /// The sort of the user before the add, and its order (true: descending). It comes
-    /// back when the added view ends, unless the user chose a sort.
+    /// True: descending.
     pub sort_before: (SortKey, bool),
 }
 
-/// The most books that the results of the search of the library show under the search
-/// field (`LibrarySearch.dc.html`).
 pub const SEARCH_BOOKS: usize = 5;
-/// The most authors, and the most series, that the results of the search show.
 pub const SEARCH_NAMES: usize = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SearchBook {
     pub id: BookId,
     pub title: String,
-    /// The parts of the title that match the search ([`ryn_api::search_marks`]).
     pub title_marks: Vec<Range<usize>>,
-    /// The first author that matches, else the first author, or the series if only the
-    /// series matches.
     pub sub: String,
     pub sub_marks: Vec<Range<usize>>,
     pub thumb: Option<PathBuf>,
-    /// The reading status and the share read of the book, which its button in the grid
-    /// says too ([`book_name`]).
     pub status: Option<ReadingStatus>,
     pub percent: Option<f32>,
 }
@@ -134,8 +96,6 @@ pub enum SearchEntry {
     Series(String),
 }
 
-/// The search results under the search field (`.menu.res`): books, then authors, then
-/// series.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SearchResults {
     pub books: Vec<SearchBook>,
@@ -168,10 +128,6 @@ impl SearchResults {
         }
     }
 
-    /// What a screen reader says of the result at `index`: its words, its kind, and its
-    /// place, for example "Middlemarch, George Eliot, book, status Reading, 28 %, result 1
-    /// of 4". A book says its status and its progress, as its button in the grid does.
-    /// Empty if there is no result at `index`.
     pub fn spoken(&self, index: usize) -> String {
         let authors = self.books.len();
         let series = authors + self.authors.len();
@@ -210,12 +166,6 @@ impl SearchResults {
         )
     }
 
-    /// What the live status of the search says of the result at `index`: [`Self::spoken`],
-    /// and after the first result also the keys of the results, which the foot of the menu
-    /// shows ("↑ ↓ to move · Return to open"), with what Return does for that result: it
-    /// opens the page of a book, and it shows only the books of an author or a series.
-    /// "Result 1 of 1" alone leaves the reader to guess the way to the result, and "Return
-    /// opens" alone does not say what it opens.
     pub fn said(&self, index: usize) -> String {
         let spoken = self.spoken(index);
         if index != 0 || spoken.is_empty() {
@@ -231,12 +181,6 @@ impl SearchResults {
     }
 }
 
-/// The search results of `query`. `rows` are the books that the search shows (the
-/// backend matched them); `facets` count the books of each author and series of the
-/// library. The line under the title of a book shows the first author with a mark, else the
-/// first author. It shows the series only if the series has a mark and the title and the
-/// authors have none. An author or a series shows if each word is in it
-/// (`ryn_api::matching_values`).
 pub fn search_results(rows: &[BookRow], facets: &Facets, query: &str) -> SearchResults {
     let books = ryn_api::book_rows(rows)
         .take(SEARCH_BOOKS)
@@ -287,8 +231,6 @@ pub fn search_results(rows: &[BookRow], facets: &Facets, query: &str) -> SearchR
     }
 }
 
-/// The line with the count of the matches while a search is on (`LibrarySearch.dc.html`): it
-/// takes the place of the status tabs and of the Filter, Sort, and view controls.
 pub fn search_line(count: u32, query: &str) -> String {
     text!(
         "library-search-line",
@@ -298,15 +240,10 @@ pub fn search_line(count: u32, query: &str) -> String {
     )
 }
 
-/// The second line of an author or a series in the search results: its books, and what a
-/// click does.
 pub fn search_name_line(books: u32) -> String {
     text!("library-search-name-line", books = books_text(books.into()))
 }
 
-/// The name of a status tab for a screen reader: "All, 21 books", or its label alone
-/// before the first list. `filtered` is true while filters of the Filter panel are on:
-/// the tab then counts only their books, "All, 5 books with the filters".
 pub fn status_tab_spoken(label: &str, count: Option<u32>, filtered: bool) -> String {
     let Some(count) = count else {
         return label.to_owned();
@@ -323,26 +260,18 @@ pub fn status_tab_spoken(label: &str, count: Option<u32>, filtered: bool) -> Str
     }
 }
 
-/// The name of the Filter button for a screen reader: "Filter, 1 filter on".
 pub fn filter_button_spoken(on: u32) -> String {
     text!("library-filter-spoken", count = on)
 }
 
-/// The count of the filters that are on, in the head of the Filter panel.
 pub fn filters_on(on: u32) -> String {
     text!("library-filters-on", count = on)
 }
 
-/// The line under the cover of a tile: every author of the book, "Mira Okafor, Tomas
-/// Lindqvist" (`ComicImportError.dc.html`). The tile cuts a long line with "…".
 pub fn tile_authors(row: &BookRow) -> String {
     ryn_text::join_list(&row.authors)
 }
 
-/// The second line of the tile of a series: "5 of 6 · 2 read": the books that match, the
-/// size of the series, and the books that match and that the reader finished
-/// (`LibraryGroupSeries.dc.html`). Without a size, it reads "2 books · 1 read". With none
-/// read, it leaves out "· 0 read".
 pub fn series_tile_line(group: &SeriesGroup) -> String {
     let books = group.rows.len() as u64;
     let count = match group.size {
@@ -356,21 +285,16 @@ pub fn series_tile_line(group: &SeriesGroup) -> String {
     with_read(count, group.read)
 }
 
-/// The progress cell of a row of the list (`LibraryList.dc.html`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProgressCell {
-    /// A bar filled to `percent`, then the text of the percent.
     Bar { percent: f32, text: String },
-    /// The text alone: the percent, or "–" without one. A book that the reader gave up
-    /// has its percent, without the bar.
     Text(String),
 }
 
-/// The progress and the rating cells of a row of the list (`LibraryList.dc.html`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListCells {
     pub progress: ProgressCell,
-    /// The rating in quarter stars, or `None`: the cell shows "–".
+    /// In quarter stars.
     pub rating: Option<u8>,
 }
 
@@ -392,9 +316,6 @@ pub fn list_cells(row: &BookRow) -> ListCells {
     }
 }
 
-/// The line of the chips of the filters for a screen reader: the line, and the filters that
-/// its colon names, "Showing 2 of 21 books: Tamil, Comics". The line alone ends in its
-/// colon, as if words were missing.
 pub fn showing_spoken(line: &str, filters: &[String]) -> String {
     let Some((first, rest)) = filters.split_first() else {
         return line.to_owned();
@@ -409,10 +330,6 @@ pub fn showing_spoken(line: &str, filters: &[String]) -> String {
     text!("library-showing-spoken", line = line, filters = filters)
 }
 
-/// The line of the chips of the filters for a screen reader with the chosen status tab
-/// (`tab`, none for All) first among the filters: "Showing 0 of 21 books: Reading tab,
-/// Shelf: favorites". The tab also narrows the books: a line that names only the chips says
-/// that the shelf is empty.
 pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) -> String {
     let mut all: Vec<String> = Vec::new();
     if let Some(tab) = tab {
@@ -422,11 +339,6 @@ pub fn showing_spoken_in_tab(line: &str, tab: Option<&str>, filters: &[String]) 
     showing_spoken(line, &all)
 }
 
-/// The words of a search that matches no book for a screen reader, while a status tab other
-/// than All (`tab`) is chosen: the line, the tab, and the books that match in All (`all`).
-/// The tabs do not show during a search, but the chosen tab still narrows it: "No books
-/// match" alone is wrong for a book of the library in another tab. With All chosen,
-/// the line alone.
 pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
     match tab {
         Some(tab) => text!(
@@ -440,22 +352,11 @@ pub fn search_none_spoken(line: &str, tab: Option<&str>, all: u32) -> String {
     }
 }
 
-/// The name of a book of the grid and of the list for a screen reader: its title (`title`:
-/// the name of its series for the row of a series), its authors, its status, and its
-/// progress (`crate::format::book_spoken`). A book without a status says so in its name
-/// too, so that the books of one grid sound the same. A status says the word "status":
-/// "Walden, by Henry David Thoreau, status Next up". After the authors alone, "Next up"
-/// sounds like a part of the names, and a bare "No status" like the name of another button:
-/// a book without a status says "no reading status".
 pub fn book_name(title: &str, row: &BookRow) -> String {
     let book = crate::format::book_spoken(title, &row.authors, None, None);
     with_status(book, row.status, row.percent_read)
 }
 
-/// The name of a series of the grid and of the list for a screen reader: the series, the
-/// word "series", and the authors of the book that gives it its place, "Dune series, by
-/// Frank Herbert". The status and the progress of that one book are not said: the series
-/// does not have the name of a book, "Dune, by Frank Herbert, status Reading, 45 %".
 pub fn series_name(series: &str, row: &BookRow) -> String {
     crate::format::book_spoken(
         &text!("library-series-item", series = series),
@@ -465,8 +366,6 @@ pub fn series_name(series: &str, row: &BookRow) -> String {
     )
 }
 
-/// The words of a book (`book`) with its status and its progress, as [`book_name`] says
-/// them: "…, status Reading, 28 %", or "…, no reading status".
 fn with_status(book: String, status: Option<ReadingStatus>, percent: Option<f32>) -> String {
     let book = match status {
         Some(status) => text!(
@@ -490,15 +389,8 @@ fn with_status(book: String, status: Option<ReadingStatus>, percent: Option<f32>
     }
 }
 
-/// What a screen reader says of a book of the grid and of the list after its name
-/// ([`book_name`]): the facts that the name leaves out, so that the reader does not have to
-/// open the page of each book. The series and the number in it, the rating, "Comic" for a
-/// comic, and the languages: "4 of 5 stars, Comic, in Tamil". A language alone ("English")
-/// does not tell what it names.
 pub fn book_description(row: &BookRow) -> String {
     let mut facts: Vec<String> = Vec::new();
-    // The number in its series names the series as a series: "Dune, book 3" sounds like the
-    // book Dune, and "book" also counts the books shown.
     if let Some(series) = &row.series {
         facts.push(text!(
             "library-book-series",
@@ -531,31 +423,18 @@ pub fn book_description(row: &BookRow) -> String {
     })
 }
 
-/// Where a book of the grid or of the list is, for [`book_item_description`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BookItem<'a> {
-    /// The place of the book among the items that show, from 1, and the count of them. A
-    /// series that shows as one tile or one row is one item.
+    /// The place, from 1, and the count of the items. A series is one item.
     pub place: (usize, usize),
-    /// The book is in the selection.
     pub selected: bool,
-    /// The row of a series: the facts of the one book that gives it its place are not
-    /// said, and the series says what it counts.
     pub series: bool,
-    /// A row of the list: the time by which its dates are worded, as its columns Last read
-    /// and Added show them. `None` for a tile of the grid.
     pub list_at: Option<ryn_api::Timestamp>,
-    /// The book of another computer is kept on this computer: its tile shows the icon of
-    /// a kept book (`LibraryOffline.dc.html`).
     pub kept: bool,
-    /// The book of another computer is not kept on this computer: the name of that
-    /// computer, where alone the book is ([`crate::state::ViewState::book_only_on`]).
     pub only_on: Option<&'a str>,
-    /// The audiobook of the book, while it is being made or once it is ready.
     pub audiobook: Option<BookAudiobook>,
 }
 
-/// The audiobook of a book of the grid or of the list, for [`book_item_description`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookAudiobook {
     Making,
@@ -563,9 +442,7 @@ pub enum BookAudiobook {
 }
 
 impl BookAudiobook {
-    /// The audiobook that a book of the list says, from the state of its audiobook. A book
-    /// without an audiobook, or whose audiobook failed, says none. The share that is done
-    /// is not said: Orca says each new description of the focused book.
+    /// The share that is done is left out: Orca says each new description of the focused book.
     pub fn of(state: &ryn_api::AudiobookState) -> Option<BookAudiobook> {
         match state {
             ryn_api::AudiobookState::Creating { .. } => Some(BookAudiobook::Making),
@@ -575,26 +452,14 @@ impl BookAudiobook {
     }
 }
 
-/// The description of a book of the grid or of the list for a screen reader: "selected" for
-/// a book in the selection, the facts of [`book_description`], "available offline" for a
-/// kept book, its audiobook, the dates of a row of the list, the place of the book, and
-/// what Return does: "selected, 4 of 5 stars, in English, Last read Today, Added 9 Oct,
-/// position 2 of 21, Return opens its page". The place says "position": "2 of 21 books
-/// shown" sounds like a count of the filters, and it calls a series of several books one
-/// book. A book is a push button, and Orca 46 says neither the selected state
-/// nor the place of a push button, so the description says which books are selected and that
-/// the arrow keys reach more books. The dates that the columns of a row show, a kept book, an
-/// audiobook, and the page of the book are said here too. A book that only another computer
-/// has says so: "only on readwyn-robots". The row of a series ends with "Return opens the page
-/// of the series": "its page" does not say which page.
+/// A book is a push button, and Orca 46 says neither the selected state nor the place of a push
+/// button. So the description says both.
 pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
     let mut parts: Vec<String> = Vec::new();
     if item.selected {
         parts.push(text!("library-book-selected").to_owned());
     }
     if item.series {
-        // A series says that it is a series, and what its tile counts, not only its drawn
-        // texts, "Dune 2 of 3 · 1 read".
         if let Some(group) = row.series_group.as_deref() {
             parts.push(series_spoken(group));
         }
@@ -647,9 +512,6 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
     })
 }
 
-/// What a screen reader says of a series of the grid and of the list, in its description:
-/// "2 of its 3 books here, 1 read". It counts the books that the list shows, as the tile
-/// does ([`series_tile_line`]). Its name says that it is a series ([`series_name`]).
 fn series_spoken(group: &SeriesGroup) -> String {
     let books = group.rows.len() as u64;
     let count = match group.size {
@@ -670,8 +532,6 @@ fn series_spoken(group: &SeriesGroup) -> String {
     }
 }
 
-/// The line under the title of the page of a series: "Anthony Trollope · 5 of 6 books
-/// here · 2 read" (`LibrarySeries.dc.html`). Without a size, it reads "2 books here".
 pub fn series_page_line(page: &SeriesPage) -> String {
     let count = match page.size {
         Some(size) if size > 1 => text!(
@@ -730,8 +590,6 @@ pub fn series_gap_labels(from: u32, to: u32) -> (String, String) {
     }
 }
 
-/// The message of an empty book list, or none. `search_line`: the line of a search shows
-/// over the list, and it already says that no book matches (`LibrarySearch.dc.html`).
 pub fn empty_books_text(
     loaded: bool,
     only_on_device: bool,
@@ -748,8 +606,6 @@ pub fn empty_books_text(
     }
 }
 
-/// The notice over the library of another device that cannot be reached
-/// (`LibraryOffline.dc.html`): the title and the text. `name` is the name of the device.
 pub fn unreachable_notice(name: &str) -> (String, String) {
     (
         text!("library-unreachable", name = name),
@@ -835,8 +691,6 @@ pub fn import_now(job: &Job) -> Option<String> {
     })
 }
 
-/// The time left of `seconds` in the words of `library-time-*` ("1 h 20 min"), or `None`
-/// under a minute.
 fn time_amount(seconds: u64) -> Option<String> {
     if seconds < 60 {
         return None;
@@ -849,7 +703,6 @@ fn time_amount(seconds: u64) -> Option<String> {
     })
 }
 
-/// The time left on a line of its own: "About 10 min left".
 pub fn time_left(seconds: u64) -> String {
     match time_amount(seconds) {
         Some(time) => text!("library-left-about", time = time),
@@ -857,11 +710,6 @@ pub fn time_left(seconds: u64) -> String {
     }
 }
 
-/// The line of an import in the status stack: "412 of 1,206 · 10 min left". The time left
-/// follows the progress in one message (`library-stack-left`), so that it goes on after "·"
-/// in small letters. Code that joins two messages with " · " or a space breaks in a
-/// translation: a message that is also a line of its own starts with a capital letter ("214
-/// van 1.206 · Nog 6 min" in Dutch). The line is one message with the parts as arguments.
 pub fn import_stack_line(job: &Job) -> String {
     let progress = done_of_total(job);
     match job.seconds_left.map(time_amount) {
@@ -894,10 +742,6 @@ pub fn finished_jobs<'a>(before: &[Job], after: &'a [Job]) -> Vec<&'a Job> {
         .collect()
 }
 
-/// The notice of the import `job` that ended into the library `library` (its name)
-/// (`ImportDone.dc.html`): what came in, how many books had problems (a book with several
-/// warnings counts once), and the first [`IMPORT_DONE_WARNINGS`] problems. The notice
-/// stays until the user closes it (`ViewState::apply_jobs_found`).
 pub fn import_done(job: &Job, library: &str) -> ImportDone {
     let books = |n: u32| books_text(n.into());
     let headline = if job.state == JobState::Stopped {
@@ -914,7 +758,6 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
             library = library
         )
     };
-    // A book can have several warnings: the line of the problems counts the books.
     let problem_books = job.problem_books;
     let hidden = job.warnings.len().saturating_sub(IMPORT_DONE_WARNINGS);
     ImportDone {
@@ -933,7 +776,6 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
     }
 }
 
-/// The title of an import that runs, in the card of the sidebar.
 pub fn import_title(job: &Job) -> String {
     match &job.device {
         Some(device) => text!("import-device-running", device = device.name.as_str()),
@@ -941,7 +783,6 @@ pub fn import_title(job: &Job) -> String {
     }
 }
 
-/// The line under the bar of an import that runs.
 pub fn import_note(job: &Job) -> String {
     match &job.device {
         Some(device) if device.here => {
@@ -951,13 +792,10 @@ pub fn import_note(job: &Job) -> String {
     }
 }
 
-/// The toast of the job `job` that ended, and true if it is an error toast: a failed job, for
-/// example a failed import, shows an error toast.
+/// True: an error toast.
 pub fn job_message(job: &Job, library: &str) -> (String, bool) {
     let plain = |text: &str| (text.to_owned(), false);
     match (job.kind, job.state) {
-        // The step that stopped, then its reason (`docs/information/text.md`,
-        // "Messages of failure").
         (kind, JobState::Failed) => {
             let reason = job
                 .message
@@ -969,8 +807,6 @@ pub fn job_message(job: &Job, library: &str) -> (String, bool) {
                 JobKind::Compact => "compact",
                 JobKind::FindCovers => "covers",
                 JobKind::FetchDetails => "details",
-                // A job of a newer server: this version has no name for its step, so the
-                // message is the reason alone.
                 JobKind::Other => return (reason, true),
             };
             (
@@ -979,7 +815,6 @@ pub fn job_message(job: &Job, library: &str) -> (String, bool) {
             )
         }
         (JobKind::Import, _) => {
-            // A book can have several warnings: the toast counts the books.
             let done = import_done(job, library);
             let mut message = done.headline;
             if let Some(problems) = done.problems {
@@ -990,15 +825,10 @@ pub fn job_message(job: &Job, library: &str) -> (String, bool) {
         }
         (JobKind::Compact, JobState::Stopped) => plain(text!("library-compact-stopped")),
         (JobKind::Compact, _) => (text!("library-compacted", library = library), false),
-        // The notice and the review of "Find better covers" tell the rest (`covers`).
         (JobKind::FindCovers, JobState::Stopped) => plain(text!("library-covers-stopped")),
         (JobKind::FindCovers, _) => plain(text!("library-covers-ended")),
-        // The notice and the review of "Fetch missing details" tell the rest
-        // (`health_fetch`).
         (JobKind::FetchDetails, JobState::Stopped) => plain(text!("library-details-stopped")),
         (JobKind::FetchDetails, _) => plain(text!("library-details-ended")),
-        // A job of a newer server that did not fail: this version has no text for its end,
-        // and shows the message of the server if it gives one.
         (JobKind::Other, _) => (job.message.clone().unwrap_or_default(), false),
     }
 }
@@ -1029,18 +859,14 @@ pub fn access_line(request: &AccessRequest) -> String {
     )
 }
 
-/// The line of a device that asks to pair with this Mac in the status card: the level that
-/// it gets.
 pub fn pair_request_line(level: Level) -> String {
     text!("library-pair-request", level = level_label(level))
 }
 
-/// The heading of the libraries menu while the app shows the device `name`.
 pub fn libraries_on(name: &str) -> String {
     text!("library-libraries-on", name = name)
 }
 
-/// The item of the libraries menu that opens the connection to the device `name`.
 pub fn connection_to(name: &str) -> String {
     text!("library-connection-to", name = name)
 }

@@ -75,7 +75,6 @@ fn the_sheet_keeps_its_length_and_stays_on_its_hinge() {
                 .windows(2)
                 .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].z - w[0].z).powi(2)).sqrt())
                 .sum();
-            // The chords of the curve are a little shorter than the curve.
             assert!(length <= W + 0.5 && length > W * 0.99, "{p}: {length}");
         }
     }
@@ -83,8 +82,6 @@ fn the_sheet_keeps_its_length_and_stays_on_its_hinge() {
 
 #[test]
 fn the_free_edge_moves_from_right_to_left() {
-    // A flip seen in perspective swings a little past its place before it lands, so
-    // only the roll moves strictly from right to left.
     for style in [CurlStyle::Roll] {
         let mut last = f32::MAX;
         for i in 0..=10 {
@@ -115,8 +112,6 @@ fn a_nearly_flat_sheet_is_one_piece_so_its_print_stays_sharp() {
     assert_eq!(start.pieces.len(), 1, "{:?}", start.pieces);
     let middle = frame(CurlStyle::Flip, 0.4, view());
     assert!(middle.pieces.len() > 4);
-    // The flat part before the roll is one piece, up to the fold or a little past
-    // it, where the roll is still straight.
     let p = 0.3;
     let r = roll_radius(W, p);
     let fold = roll_fold(W, free_edge(W, p), r);

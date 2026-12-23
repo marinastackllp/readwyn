@@ -32,8 +32,6 @@ fn row(item: SyncItem) -> SyncRow {
     }
 }
 
-/// The facts of the cards of a device of `maker` that lacks `lacks`, with the open
-/// library "the library".
 fn facts<'a>(maker: &'a str, lacks: &'a [DeviceFeature]) -> CardFacts<'a> {
     CardFacts {
         maker,
@@ -89,8 +87,6 @@ fn the_direction_cards_count_their_changes_before_a_review() {
     assert_eq!(in_books_text(3), "in 3 books");
 }
 
-/// "Review changes" of the sidebar opens the review of the first direction with changes,
-/// not the Sync screen.
 #[test]
 fn review_changes_reviews_the_first_direction_with_changes() {
     let now = at("2026-10-17T09:12:30Z");
@@ -151,7 +147,6 @@ fn after_an_apply_its_card_is_up_to_date_and_the_other_comes_next() {
     assert_eq!(from.button, "Review again");
     assert!(to.next && !to.done);
     assert_eq!(to.text, "Counted again after the last sync.");
-    // The books whose progress came forward no longer move back (`SyncDone`).
     let forward = AppliedSync {
         forward: vec!["Middlemarch".into()],
         ..applied.clone()
@@ -210,7 +205,6 @@ fn the_device_box_names_the_device_and_its_facts() {
         device_well(&clara(), None, None, 0).facts,
         "34 books on the device · 11.2 GB free · firmware 4.41"
     );
-    // In the App Sandbox, before the user gives access.
     let locked = DeviceInfo {
         needs_access: true,
         blocked: None,
@@ -281,7 +275,6 @@ fn a_sync_time_is_local_and_as_near_as_it_is() {
         sync_time(at("2026-10-12T10:00:00Z"), now, offset),
         "12\u{a0}Oct"
     );
-    // 23:30 UTC is already tomorrow two hours east.
     assert_eq!(
         sync_time(at("2026-10-16T23:30:00Z"), now, offset),
         "Today, 01:30"
@@ -380,7 +373,6 @@ fn a_device_with_books_that_the_library_lacks_is_not_up_to_date() {
         device_card_line(false, Some(counts((0, 0), (0, 0))), 1),
         "Connected · 1 book not in this library"
     );
-    // The changes come first: they wait for a review.
     assert_eq!(
         device_card_line(false, Some(counts((2, 1), (0, 0))), 22),
         "Connected · 2 changes to review"
@@ -412,7 +404,6 @@ fn review_changes_opens_the_direction_with_changes() {
         review_direction(Some(counts((0, 0), (3, 1))), None),
         Some(SyncDirection::ToDevice)
     );
-    // After Device → Readwyn, Readwyn → Device comes next.
     let applied = AppliedSync {
         library: ryn_api::LibraryId("home".into()),
         device: "/Volumes/KOBOeReader".into(),
@@ -492,7 +483,6 @@ fn readwyn_to_device_waits_while_the_kobo_adds_books() {
         to.text,
         "The Kobo adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes."
     );
-    // Without changes there is nothing to wait for.
     let [_, to] = direction_cards(Some(counts((8, 3), (0, 0))), None, &facts, now);
     assert!(to.enabled && to.done);
 }
@@ -604,7 +594,6 @@ fn merging_keeps_a_note_that_only_the_target_has() {
         row_hint(row, true, SyncDirection::FromDevice, "Kobo", now)
     };
 
-    // Only the note differs: the row is no change, unless the sync replaces.
     let mut note_only = update(HighlightColor::Blue, false);
     note_only.target_newer = true;
     assert_eq!(note_only.change(true), (ChangeKind::Keep, "Note"));
@@ -622,7 +611,6 @@ fn merging_keeps_a_note_that_only_the_target_has() {
     assert_eq!(review_kinds_spoken(&[note_only.clone()], true), "");
     assert_eq!(note_only.change(false), (ChangeKind::Delete, "Note"));
 
-    // The colour changes, and the review says nothing of the note.
     let colour = update(HighlightColor::Pink, false);
     assert_eq!(colour.change(true), (ChangeKind::Update, "Colour"));
     assert_eq!(
@@ -633,7 +621,6 @@ fn merging_keeps_a_note_that_only_the_target_has() {
             stars: false
         }
     );
-    // New words are a change too.
     let words = update(HighlightColor::Blue, true);
     assert_eq!(words.action(true), ryn_api::SyncAction::Update);
 }
@@ -702,8 +689,6 @@ fn a_change_shows_its_values_its_highlight_or_what_merging_keeps() {
         ),
         RowContent::Kept("“perfunctory” stays on the device; merging deletes nothing.".into())
     );
-    // A kept shelf is a sentence in the UI face, and it names the device
-    // (SyncKindleCollections board).
     assert_eq!(
         content(
             SyncItem::TargetOnlyShelf {
@@ -880,7 +865,6 @@ fn the_toast_after_a_sync_names_the_device_and_the_backup() {
         ..clara()
     };
     assert_eq!(maker_of(&unknown), "device");
-    // The texts that say "this { $maker }" have their own message for "this device".
     assert_eq!(named_maker(&unknown), None);
     assert_eq!(unavailable_title(&unknown), "Not available on this device");
     assert_eq!(
@@ -1002,7 +986,6 @@ fn the_kepub_option_shows_only_for_a_kobo() {
         ]
     );
     assert!(rows.iter().all(|r| r.ready));
-    // While the options of the device load, every switch is off and takes no click.
     assert!(
         device_option_rows(&kobo, None)
             .iter()
@@ -1039,7 +1022,6 @@ fn the_kepub_option_shows_only_for_a_kobo() {
         ..options
     };
     assert!(device_option_rows(&kindle, Some(personal))[0].on);
-    // A Kobo has no row of the content type of a Kindle.
     assert!(
         device_option_rows(&kobo, Some(personal))
             .iter()
@@ -1064,7 +1046,6 @@ fn a_service_row_follows_its_three_states() {
             label: "Readwyn ⇄ Readwise".to_owned(),
         }
     );
-    // A connected service ignores a connection that is still open.
     assert_eq!(
         service_row(&service, true, now, 0).label,
         "Readwyn ⇄ Readwise"
@@ -1101,8 +1082,6 @@ fn the_review_sheet_names_the_device_the_change_and_the_note() {
     assert_eq!(quote_note_line("Yes"), "Note: “Yes”");
 }
 
-/// A line of the review says its kind, what changes, and its hint: not a highlight cut
-/// after two lines, and not a rating as five star signs.
 #[test]
 fn a_line_of_the_review_says_its_change_and_its_hint() {
     let values = RowContent::Values {
@@ -1134,7 +1113,6 @@ fn a_line_of_the_review_says_its_change_and_its_hint() {
         review_change_spoken(ChangeKind::Add, "Highlight", &quote, None),
         "Highlight, new: I am no bird. Note: “Yes”"
     );
-    // A quote that ends with a full stop has one full stop before its note.
     let sentence = RowContent::Quote {
         text: "I am no bird.".into(),
         color: HighlightColor::Yellow,
@@ -1145,8 +1123,6 @@ fn a_line_of_the_review_says_its_change_and_its_hint() {
         review_change_spoken(ChangeKind::Add, "Note", &sentence, None),
         "Note, new: I am no bird. Note: “Yes”"
     );
-    // A quote that ends a sentence in another way keeps its end, and an ellipsis of the
-    // user stays three full stops.
     for (text, spoken) in [
         ("Am I a bird?", "Note, new: Am I a bird? Note: “Yes”"),
         ("I am no bird...", "Note, new: I am no bird... Note: “Yes”"),
@@ -1175,9 +1151,6 @@ fn a_line_of_the_review_says_its_change_and_its_hint() {
     assert_eq!(review_book_spoken("Middlemarch", ""), "Middlemarch");
 }
 
-/// A change of the review says its kind and field, the new value alone if the target has
-/// none, and each page in words. The middle dot, "None", and "~p." of "Add · Progress: None
-/// to 0% · ~p. 1" mean little when they are spoken.
 #[test]
 fn a_line_of_the_review_says_its_values_in_words() {
     let first = row(SyncItem::Field {
@@ -1199,7 +1172,6 @@ fn a_line_of_the_review_says_its_values_in_words() {
         review_change_spoken(ChangeKind::Update, "Progress", &printed, None),
         "Progress, changed: 18%, page 12 to 22%, page 30"
     );
-    // A value that only looks like a page stays as it is.
     let note = RowContent::Values {
         old: "p. the end".into(),
         new: "~p.".into(),
@@ -1211,8 +1183,6 @@ fn a_line_of_the_review_says_its_values_in_words() {
     );
 }
 
-/// An Android Tolino shows as `SyncAndroidTolino.dc.html` shows it: its maker, the facts of
-/// its storage, and the card Readwyn → Device that tells that a send puts the books on it.
 #[test]
 fn an_android_tolino_shows_its_storage_and_sends_books_only() {
     let tolino = DeviceInfo {
@@ -1263,9 +1233,6 @@ fn an_android_tolino_shows_its_storage_and_sends_books_only() {
     );
 }
 
-/// An MTP Kindle that Readwyn cannot read now gets the panel of `SyncMtpBusy.dc.html` and
-/// `SyncMtpHeld.dc.html`: a title for each reason, the message of the backend with the steps,
-/// and its own line in the sidebar.
 #[test]
 fn a_blocked_mtp_kindle_names_its_reason_in_the_panel_and_the_sidebar() {
     use ryn_api::{DeviceBlockReason, DeviceBlocked, DeviceConnection};
@@ -1319,9 +1286,6 @@ fn a_blocked_mtp_kindle_names_its_reason_in_the_panel_and_the_sidebar() {
     assert!(clara().readable());
 }
 
-/// A direction that carries nothing to the device says why, shows "No changes", and
-/// cannot be reviewed, also when its count is 0 (`SyncKoboUnknownDatabase.dc.html`): it is
-/// not "up to date".
 #[test]
 fn a_direction_that_carries_nothing_says_why_and_cannot_be_reviewed() {
     use DeviceFeature as F;
@@ -1350,13 +1314,10 @@ fn a_direction_that_carries_nothing_says_why_and_cannot_be_reviewed() {
         "Nothing goes from the library to this Kobo. The list below tells why."
     );
     assert_eq!(to.button, "Review");
-    // The count of the card is hidden from a screen reader: its button says "No changes",
-    // not "0 changes in 0 books".
     assert_eq!(
         direction_spoken(&to),
         "No changes. Nothing goes from the library to this Kobo. The list below tells why."
     );
-    // A Kobo without a model name is "this device".
     let unknown = CardFacts {
         maker: "device",
         known_maker: false,
@@ -1367,7 +1328,6 @@ fn a_direction_that_carries_nothing_says_why_and_cannot_be_reviewed() {
         to.text,
         "Nothing goes from the library to this device. The list below tells why."
     );
-    // A device that takes something is up to date at 0 changes.
     let [_, to] = direction_cards(Some(counts((3, 2), (0, 0))), None, &facts("Kobo", &[]), now);
     assert!(!to.carries_nothing);
     assert!(to.done);
@@ -1391,8 +1351,6 @@ fn a_service_without_a_developer_key_asks_for_one() {
     assert_eq!(service_row(&service, true, now, 0), row);
 }
 
-/// Without a shared book, a card without changes says so in place of "Up to date", and the
-/// Sync screen offers the library to send a first book.
 #[test]
 fn the_cards_say_that_no_book_is_on_both_sides() {
     let now = at("2026-10-17T09:12:00Z");
@@ -1414,7 +1372,6 @@ fn the_cards_say_that_no_book_is_on_both_sides() {
     assert!(!offers_a_first_send(&cards, 0), "an empty library has none");
     assert_eq!(direction_to_review(&cards), None);
 
-    // A shared book, or counts that did not come yet: the cards say what they said before.
     let shared = direction_cards(none, None, &facts("Kobo", &[]), now);
     assert!(shared.iter().all(|c| c.done && !c.none_shared));
     assert!(!offers_a_first_send(&shared, 1));

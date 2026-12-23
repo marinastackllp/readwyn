@@ -1,10 +1,7 @@
-//! The line breaks of Japanese, Chinese, and Korean in the layout of the reader.
-
 use super::tests::{FakeMeasure, paragraph};
 use super::*;
 
 fn config() -> LayoutConfig {
-    // 10 px text: 5 px per character, 20 characters per line.
     LayoutConfig {
         width: 100.0,
         height: 600.0,
@@ -14,7 +11,6 @@ fn config() -> LayoutConfig {
     }
 }
 
-/// The text of each line, without the spaces between its words.
 fn texts(block: &TextBlock) -> Vec<String> {
     layout_block(block, 0.0, 100.0, &config(), &FakeMeasure)
         .iter()
@@ -24,8 +20,6 @@ fn texts(block: &TextBlock) -> Vec<String> {
 
 #[test]
 fn a_japanese_line_breaks_between_characters_where_the_next_does_not_fit() {
-    // "abcdefghij" and a space take 11 characters: 9 characters of Japanese follow them
-    // on the first line, not on the next line as one word.
     let text = "abcdefghij 日本語日本語日本語日本語";
     assert_eq!(
         texts(&paragraph(text, 0)),
@@ -35,19 +29,16 @@ fn a_japanese_line_breaks_between_characters_where_the_next_does_not_fit() {
 
 #[test]
 fn an_opening_bracket_never_ends_a_line_and_a_full_stop_never_starts_one() {
-    // The 20th character is "「": it goes to the next line with "本".
     let text = format!("{}「本」です。", "あ".repeat(19));
     assert_eq!(
         texts(&paragraph(&text, 0)),
         ["あ".repeat(19), "「本」です。".to_owned()]
     );
-    // The 21st character is "。": "す" goes to the next line with it.
     let text = format!("{}す。", "あ".repeat(19));
     assert_eq!(
         texts(&paragraph(&text, 0)),
         ["あ".repeat(19), "す。".to_owned()]
     );
-    // The prolonged sound mark stays with the kana before it.
     let text = format!("{}コーヒー", "あ".repeat(19));
     assert_eq!(
         texts(&paragraph(&text, 0)),
@@ -83,7 +74,6 @@ fn the_characters_of_a_japanese_line_keep_their_offsets() {
         let expected: String = chars[at..at + fragment.chars() as usize].iter().collect();
         assert_eq!(fragment.text, expected);
     }
-    // The next line starts with "「" at its offset.
     assert_eq!(lines[1].fragments[0].text.chars().next(), Some('「'));
     assert_eq!(lines[1].fragments[0].start, 100 + 4 + 15);
 }
@@ -94,7 +84,6 @@ fn a_justified_japanese_line_spreads_its_space_between_the_characters() {
     let mut block = paragraph(&text, 0);
     block.align = TextAlignment::Justify;
     let lines = layout_block(&block, 0.0, 100.0, &config(), &FakeMeasure);
-    // 19 characters of 5 px in 100 px: 5 px spread over 18 gaps.
     let first = &lines[0].fragments;
     assert_eq!(first.len(), 19, "one fragment for each character");
     let last = first.last().expect("a character");
@@ -103,7 +92,6 @@ fn a_justified_japanese_line_spreads_its_space_between_the_characters() {
     for pair in first.windows(2) {
         assert!((pair[1].x - pair[0].x - pair[0].width - gap).abs() < 0.01);
     }
-    // The last line is not justified.
     let end = &lines[1].fragments;
     assert_eq!(end[0].x, 0.0);
     assert!(end.windows(2).all(|p| p[1].x == p[0].x + p[0].width));

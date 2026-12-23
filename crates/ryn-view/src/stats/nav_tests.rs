@@ -103,8 +103,6 @@ fn the_scope_of_stats_shows_only_with_two_libraries() {
     assert!(state.stats_scope_shows());
 }
 
-/// Escape on a book that the reader opened from Books finished goes back to Stats, not to
-/// the library, with the focus request of the tile, once.
 #[test]
 fn a_book_of_books_finished_goes_back_to_stats_and_its_tile() {
     let mut state = ViewState::default();
@@ -116,14 +114,11 @@ fn a_book_of_books_finished_goes_back_to_stats_and_its_tile() {
     assert_eq!(state.screen, Screen::Stats);
     assert_eq!(state.stats.back_tile, Some(2));
     assert_eq!(state.back_target(), Screen::Library);
-    // A book that opens from the library afterwards goes back to the library.
     state.stats.back_tile = None;
     state.open_book(BookId(12));
     assert_eq!(state.back_target(), Screen::Library);
 }
 
-/// The way back to Stats ends when the book screen goes elsewhere, and the tile does not
-/// take the focus on a later visit of Stats.
 #[test]
 fn the_way_back_to_stats_ends_when_the_book_screen_goes_elsewhere() {
     let mut state = ViewState::default();
@@ -132,11 +127,9 @@ fn the_way_back_to_stats_ends_when_the_book_screen_goes_elsewhere() {
     assert_eq!(state.stats.back_tile, None);
     state.open_book(BookId(11));
     assert_eq!(state.back_target(), Screen::Library);
-    // Another book from the book screen goes back to the library too.
     state.open_book_from_stats(BookId(11), 1);
     state.open_book(BookId(12));
     assert_eq!(state.back_target(), Screen::Library);
-    // A Guest Mac has no Stats: the way back goes to the library.
     state.open_book_from_stats(BookId(11), 1);
     guest(&mut state);
     assert_eq!(state.back_target(), Screen::Library);

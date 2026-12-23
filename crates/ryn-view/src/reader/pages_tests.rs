@@ -105,7 +105,6 @@ fn the_first_chapter_of_the_open_is_kept_and_not_read_again() {
     assert!(model.pages.chapters.contains_key(&0));
     assert!(!model.pages.is_loading());
     assert!(model.begin_chapter(0).is_none());
-    // The next read of the chapter is a later read.
     assert_eq!(*model.pages.reads.lock(), 1);
 }
 
@@ -233,10 +232,8 @@ fn the_counting_loads_chapters_without_a_count_up_to_the_loads_ahead() {
     model.pages.counts.insert(0, 2);
     model.pages.chapters.insert(1, Arc::new(chapter(1)));
     model.pages.loading.insert(2);
-    // Chapter 2 loads already: two more loads run, for chapters 3 and 4.
     assert_eq!(model.chapters_to_count(3, false), vec![3, 4]);
     assert_eq!(model.chapters_to_count(1, false), Vec::<u32>::new());
-    // While the column moves, nothing loads.
     assert_eq!(model.chapters_to_count(3, true), Vec::<u32>::new());
 }
 
@@ -246,17 +243,14 @@ fn the_counting_lays_out_the_near_chapter_first_then_a_loaded_chapter() {
     model.pages.counts.insert(0, 2);
     model.pages.chapters.insert(0, Arc::new(chapter(0)));
     model.pages.chapters.insert(4, Arc::new(chapter(4)));
-    // The view Pages has no near chapter: the first loaded chapter without a count.
     assert_eq!(model.next_count_chapter(false), Some(4));
     assert_eq!(model.next_count_chapter(true), None);
-    // The view Scroll: the chapter of the place, which is not laid out in full.
     model.doc.settings.view = ReadingView::Scroll;
     model.pages.layouts.insert(0, layout(1, false));
     assert_eq!(model.next_count_chapter(true), Some(0));
     assert_eq!(model.next_count_chapter(false), Some(0));
 }
 
-/// A chapter of `pages` pages of 8 characters each: a narrower layout.
 fn narrow_layout(pages: usize) -> Arc<ChapterLayout> {
     Arc::new(ChapterLayout {
         pages: (0..pages as u32)
@@ -266,26 +260,19 @@ fn narrow_layout(pages: usize) -> Arc<ChapterLayout> {
     })
 }
 
-/// After the contents panel narrows the page and closes, the place is where it was when the
-/// panel opened. If each new layout took the start of the spread of the layout before it,
-/// the place would move back by a page with each layout.
 #[test]
 fn a_layout_that_comes_back_keeps_the_place_of_the_first() {
     let mut model = model(1);
     model.use_layout_key(key(500.0));
     model.pages.layouts.insert(0, layout(3, true));
     model.place.spread.page = 1;
-    // The panel opens: the place is the start of the spread, offset 10.
     model.use_layout_key(key(400.0));
     assert_eq!(model.place.target, Some(10));
-    // The narrow layout shows offset 10 on its page 1, which starts at 8.
     model.place.target = None;
     model.pages.layouts.insert(0, narrow_layout(4));
     model.place.spread.page = 1;
-    // The panel closes: the place is offset 10 again, not 8.
     model.use_layout_key(key(500.0));
     assert_eq!(model.place.target, Some(10));
-    // After a turn, a new layout takes the start of the spread again.
     model.place.target = None;
     model.pages.layouts.insert(0, layout(3, true));
     model.place.spread.page = 1;

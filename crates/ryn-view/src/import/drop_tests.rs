@@ -73,7 +73,6 @@ fn the_conversion_names_each_kind_once_in_the_order_of_the_files() {
 
 #[test]
 fn a_file_in_a_format_under_another_name_shows_its_format() {
-    // The magic bytes of a MOBI file named .pdf.
     let checks = [
         check("odd.pdf", Some(Format::Mobi)),
         check("bare", Some(Format::Epub)),

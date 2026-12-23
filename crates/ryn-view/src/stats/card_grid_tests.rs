@@ -1,14 +1,8 @@
-//! The grid of the card of the top author and of the card of the highest rated books
-//! ([`super::card_grid`]).
-
 use super::*;
 
-/// The width of the covers on a card of 640 px, and the room under the words of the card
-/// of the top author with a headline and a line of two lines each.
 const WIDTH: f32 = 356.;
 const ROOM: f32 = 312.;
 
-/// The covers of each row, from the top: the covers with one y make one row.
 fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
     let mut rows: Vec<(f32, usize)> = Vec::new();
     for i in 0..grid.count {
@@ -21,8 +15,6 @@ fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
     rows.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The grid of the card of the top author for each count of covers: the covers, the rows from
-/// the top, and the width of a cover. The short row is on top.
 const TABLE: [(usize, &[usize], f32); 12] = [
     (1, &[1], 96.),
     (2, &[2], 96.),
@@ -68,8 +60,6 @@ fn one_to_three_covers_keep_the_width_of_96_px_at_the_left() {
     }
 }
 
-/// 5 covers make a row of 2 over a row of 3: the short row on top, the first book first,
-/// and every row at the left.
 #[test]
 fn five_covers_make_a_row_of_2_over_a_row_of_3_at_the_left() {
     let grid = card_grid(5, WIDTH, ROOM);

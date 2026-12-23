@@ -58,7 +58,6 @@ fn a_forward_turn_after_a_back_turn_into_an_unloaded_chapter_does_not_overflow()
     assert_eq!(back, spread(0, usize::MAX));
     model.begin_turn(back, Direction::Backward, Instant::now());
     assert!(model.finish_turn());
-    // Chapter 0 is not loaded: the place stays "the last spread" of it.
     assert_eq!(model.place.spread, spread(0, usize::MAX));
     let measure: &dyn Measure = &FakeMeasure;
     assert_eq!(

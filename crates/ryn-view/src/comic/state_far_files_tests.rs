@@ -1,6 +1,3 @@
-//! The reader forgets the files of the pages far from its spread: the backend keeps only
-//! the page files that the reader asked for last.
-
 use std::path::PathBuf;
 
 use ryn_api::{Bookmark, ComicPage, Timestamp};

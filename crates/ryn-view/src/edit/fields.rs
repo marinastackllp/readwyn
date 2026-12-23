@@ -1,59 +1,39 @@
-//! The fields of the edit sheet of one book as a front end reads and writes them: the text
-//! of a text field, the lists of names, the placeholders, the Language menu, and the Voice
-//! menu. Also the choice between the edit of one book and the edit of many books.
-
 use ryn_api::{BookDetail, VoiceQuality};
 
 use super::{EditForm, Field, LANGUAGES, voice_name};
 use crate::state::{Screen, ViewState, language_name};
 
-/// What "Edit details…" (Cmd+E) opens.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditTarget {
-    /// The sheet for the selected books of the library (`EditDetailsMany.dc.html`).
     Many,
-    /// The sheet for the book of the book screen.
     One(Box<BookDetail>),
 }
 
-/// A voice of the Voice menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceChoice {
-    /// The identity of the voice: "natural-heart".
     pub id: String,
     pub name: String,
-    /// "American".
     pub accent: String,
     pub chosen: bool,
 }
 
-/// The ready voices of one quality, under its title: "Natural", "Standard".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceGroup {
     pub title: &'static str,
     pub voices: Vec<VoiceChoice>,
 }
 
-/// The Voice menu (`EditDetailsVoice.dc.html`): "Automatic · Heart" with its second
-/// line, the ready voices of the language by quality, and "System voice", which speaks
-/// only looked-up words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceMenu {
-    /// "Automatic · Heart".
     pub automatic: String,
-    /// The second line of Automatic: "The English voice in Settings".
     pub automatic_line: String,
     pub automatic_chosen: bool,
     pub groups: Vec<VoiceGroup>,
-    /// The tag that "System voice" chooses: the tag of the language of the book.
     pub system: String,
-    /// "Only for looked-up words · English (UK)".
     pub system_line: String,
     pub system_chosen: bool,
 }
 
-/// The codes of the Language menu, by name: [`LANGUAGES`], and the current code first if
-/// the list does not have it.
 pub fn language_choices(current: Option<&str>) -> Vec<String> {
     let mut codes: Vec<&str> = LANGUAGES.to_vec();
     if let Some(code) = current
@@ -85,9 +65,6 @@ impl EditForm {
         }
     }
 
-    /// The text of a text field: the title, the series, the number, the publisher, the
-    /// published date, the pages, the description, or an identifier on the form. `None`
-    /// for another field.
     pub fn text(&self, field: &Field) -> Option<&str> {
         let values = &self.values;
         match field {
@@ -107,8 +84,6 @@ impl EditForm {
         }
     }
 
-    /// Takes the typed text of a text field. Returns false if the form has no such text
-    /// field: it changes nothing.
     pub fn set_text(&mut self, field: &Field, value: String) -> bool {
         match self.text_mut(field) {
             Some(text) => {
@@ -119,7 +94,6 @@ impl EditForm {
         }
     }
 
-    /// The list of a field of names: the authors, the genres, or the tags.
     pub fn names(&self, field: &Field) -> Option<&[String]> {
         match field {
             Field::Authors => Some(self.values.authors.as_slice()),
@@ -138,8 +112,6 @@ impl EditForm {
         }
     }
 
-    /// Adds a typed name to the list of `field`, as [`super::add_name`] does. Returns true
-    /// if the list got the name.
     pub fn add_name(&mut self, field: &Field, name: &str) -> bool {
         self.names_mut(field)
             .is_some_and(|list| super::add_name(list, name))
@@ -153,8 +125,6 @@ impl EditForm {
         }
     }
 
-    /// The placeholder of the field (`EditDetails.dc.html`). The page count asks for a
-    /// word count while the book has no page count. A list of genres has no placeholder.
     pub fn placeholder(&self, field: &Field) -> &'static str {
         match field {
             Field::Title => ryn_text::text!("edit-placeholder-title"),
@@ -176,11 +146,8 @@ impl EditForm {
         }
     }
 
-    /// The placeholder that a screen reader hears in the empty `field`: none where the
-    /// placeholder stands for "no value" ("None", "–", "No description"). Orca reads such a
-    /// placeholder as the text of the field ("Series entry None."), and the reader cannot
-    /// tell an empty field from a field that holds the word. A placeholder
-    /// that says what to type or to do ("Add author", "Count words first") stays.
+    /// `None` where the placeholder stands for "no value": Orca reads a placeholder as the text of
+    /// the field ("Series entry None.").
     pub fn spoken_placeholder(&self, field: &Field) -> Option<&'static str> {
         match field {
             Field::Series
@@ -194,12 +161,10 @@ impl EditForm {
         }
     }
 
-    /// True if Cancel or Escape asks before the sheet closes: the form has changes.
     pub fn needs_discard_confirm(&self) -> bool {
         self.changes() > 0
     }
 
-    /// The items of the Voice menu. The voices are in the order of their names.
     pub fn voice_menu(&self) -> VoiceMenu {
         let current = self.values.voice.as_deref();
         let system = self
@@ -218,7 +183,6 @@ impl EditForm {
             (Some(_), Some(listen)) if listen.chosen => {
                 ryn_text::text!("edit-voice-line-settings", language = language.as_str())
             }
-            // Without an answer of the backend, nothing says that a voice is missing.
             (Some(_), _) | (None, None) => ryn_text::text!("edit-voice-line-accent").to_owned(),
             (None, Some(_)) => {
                 ryn_text::text!("edit-voice-line-none", language = language.as_str())
@@ -258,9 +222,6 @@ impl EditForm {
 }
 
 impl ViewState {
-    /// What Cmd+E edits. On the library with the selection bar, the selected books. Else
-    /// an Admin edits the book of the book screen, or the book of the menu of a book in the
-    /// library ([`ViewState::acts_on_book`]). `None`: nothing opens.
     pub fn edit_target(&self) -> Option<EditTarget> {
         if self.screen == Screen::Library && self.selection.shows_bar() {
             return Some(EditTarget::Many);
@@ -275,8 +236,6 @@ impl ViewState {
         Some(EditTarget::One(Box::new(detail.clone())))
     }
 
-    /// True if the findings of Library health load again after the edit sheet closes: the
-    /// sheet was over the panel, and a fixed book leaves the list.
     pub fn edit_closed_reloads_health(&self) -> bool {
         self.screen == Screen::Health
     }

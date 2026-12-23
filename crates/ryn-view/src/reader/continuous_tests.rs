@@ -138,11 +138,9 @@ fn the_view_scroll_goes_to_a_line_that_does_not_show() {
 #[test]
 fn a_turn_that_the_screen_reader_asks_for_keeps_the_caret() {
     let mut model = model(2);
-    // The caret is at the start of the spread until something moves it.
     assert_eq!(model.caret_after_reach(0, 45, false), Some((0, 20)));
     model.place.a11y_caret = Some((0, 23));
     assert_eq!(model.caret_after_reach(0, 45, false), Some((0, 23)));
-    // A caret that the screen reader moves goes with it.
     assert_eq!(model.caret_after_reach(0, 45, true), Some((0, 45)));
 }
 
@@ -156,8 +154,6 @@ fn a_turn_or_a_jump_of_the_reader_puts_the_caret_at_the_start_of_the_spread() {
     };
     model.place.quiet_place = Some("Page 3 of 30, 6%".into());
     model.begin_turn(to, Direction::Forward, Instant::now());
-    // The caret goes to the start of the spread that comes at once, not first to the start
-    // of the spread that leaves.
     assert_eq!(model.place.a11y_caret, Some((0, 40)));
     assert_eq!(model.place.quiet_place, None);
     model.place.a11y_caret = Some((0, 23));
@@ -167,9 +163,6 @@ fn a_turn_or_a_jump_of_the_reader_puts_the_caret_at_the_start_of_the_spread() {
     assert_eq!(model.place.quiet_place, None);
 }
 
-/// The description of a spread names the page of the caret on the right page, stays while
-/// the page turns, and changes once to the new spread when the turn ends. A turn does not
-/// first move the caret to the start of the spread that leaves.
 #[test]
 fn the_description_of_the_page_stays_while_a_page_turns() {
     let mut model = model(2);
@@ -196,10 +189,6 @@ fn the_description_of_the_page_stays_while_a_page_turns() {
     assert!(after.starts_with("Pages 5 to 6 of 20, "), "{after}");
 }
 
-/// Say All of Orca ends at the end of the chapter and puts its caret there, after the last
-/// character of the text. The end of the chapter, and a place past it, is on the last page:
-/// otherwise the reader takes that place as one that does not show and jumps to the start
-/// of the spread.
 #[test]
 fn the_end_of_the_chapter_shows_on_its_last_page() {
     let mut model = model(2);
@@ -210,7 +199,6 @@ fn the_end_of_the_chapter_shows_on_its_last_page() {
     };
     assert_eq!(model.reach(0, 100, &shown(&model)), Reach::Shown);
     assert_eq!(model.reach(0, 103, &shown(&model)), Reach::Shown);
-    // From the spread before, the end of the chapter is on the next spread.
     model.place.spread = SpreadRef {
         chapter: 0,
         page: 6,

@@ -1,6 +1,3 @@
-//! The caret of "Go to the note" (`ReaderFootnoteEnd.dc.html`): the first character of the
-//! text of the printed note, also when its `aside` starts before it.
-
 use super::*;
 use ryn_api::{Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
 

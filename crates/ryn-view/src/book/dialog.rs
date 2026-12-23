@@ -1,13 +1,8 @@
-//! The highlights dialog: the highlights and notes of one book, in the Highlights tab of
-//! the book screen (`BookHighlights.dc.html`) and in the Notebook. The front end keeps
-//! only the text inputs of the annotations, by their index in the list.
-
 use ryn_api::{Annotation, BookDetail, BookId};
 
 use super::state::{BookState, BookTarget, NoteEdit};
 use crate::state::ViewState;
 
-/// The book of the highlights dialog, and its annotations in their order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HighlightsDialog {
     pub book: BookId,
@@ -16,18 +11,13 @@ pub struct HighlightsDialog {
     pub annotations: Vec<Annotation>,
 }
 
-/// What [`super::actions::reload_annotations`] needs. `seq` numbers the request: a reply
-/// to an older reload is stale.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationsRequest {
     pub target: BookTarget,
     pub seq: u64,
 }
 
-/// A note that the user typed in the note editor of a highlight and did not save: the text
-/// goes to the library when the highlights go for a cause that is no Cancel and no Escape in
-/// the editor ([`ViewState::typed_note`]). `target` is the book of the highlight `id`: the
-/// window can show another book, or another library, when the store ends.
+/// The window can show another book or library when the store ends, so the note keeps its `target`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypedNote {
     pub target: BookTarget,
@@ -41,9 +31,6 @@ impl TypedNote {
     }
 }
 
-/// The typed notes that the library did not store, for example because the disk is full or
-/// the other Mac cannot be reached. A text stays here until its highlight shows again: the
-/// note editor then opens with it.
 #[derive(Debug, Clone, Default)]
 pub struct UnstoredNotes(Vec<TypedNote>);
 
@@ -52,13 +39,11 @@ impl UnstoredNotes {
         self.0.is_empty()
     }
 
-    /// Keeps `note` in the place of an older text of its highlight.
     pub fn keep(&mut self, note: TypedNote) {
         self.take(&note.target, &note.id);
         self.0.push(note);
     }
 
-    /// Takes the text of the highlight `id` of the book `target` out, if there is one.
     pub fn take(&mut self, target: &BookTarget, id: &str) -> Option<String> {
         let at = self
             .0
@@ -68,29 +53,20 @@ impl UnstoredNotes {
     }
 }
 
-/// What the front end does after [`ViewState::apply_reloaded_annotations`], in the order
-/// of the fields. A stale reply gives the default: nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnnotationsReloaded {
-    /// The dialog shows the reloaded book: the front end builds the inputs of its
-    /// annotations again.
     pub rebuild: bool,
-    /// The Notebook shows the book: the front end reloads the books of the Notebook.
     pub notebook_books: bool,
-    /// For each annotation of the rebuilt dialog, its index before the reload, if it was
-    /// there ([`kept_indices`]). The front end keeps the open note editor, the open
-    /// context, and the hover of a kept annotation.
+    /// For each annotation of the rebuilt dialog, its index before the reload.
     pub kept: Vec<Option<usize>>,
 }
 
-/// For each annotation of `new`, the index of the annotation with the same id in `old`.
 pub fn kept_indices(old: &[Annotation], new: &[Annotation]) -> Vec<Option<usize>> {
     new.iter()
         .map(|annotation| old.iter().position(|o| o.id == annotation.id))
         .collect()
 }
 
-/// The new index of the annotation at `old`, after a rebuild that gave `kept`.
 pub fn moved_index(kept: &[Option<usize>], old: Option<usize>) -> Option<usize> {
     let old = old?;
     kept.iter().position(|k| *k == Some(old))
@@ -106,30 +82,25 @@ impl HighlightsDialog {
         }
     }
 
-    /// The title and the authors of a newer load of the book.
     pub fn take_row(&mut self, detail: &BookDetail) {
         self.title.clone_from(&detail.row.title);
         self.authors.clone_from(&detail.row.authors);
     }
 
-    /// The text of "Copy all": the title, the authors, and each annotation.
     pub fn copy_text(&self) -> String {
         ryn_api::notebook::annotations_copy_text(&self.title, &self.authors, &self.annotations)
     }
 }
 
 impl BookState {
-    /// The book of the highlights dialog, if it is open.
     pub fn highlights_book(&self) -> Option<BookId> {
         self.highlights.as_ref().map(|d| d.book)
     }
 
-    /// Annotation `index` of the highlights dialog.
     pub fn dialog_annotation(&self, index: usize) -> Option<&Annotation> {
         self.highlights.as_ref()?.annotations.get(index)
     }
 
-    /// The annotations of the highlights dialog, if it shows `book`.
     pub fn loaded_annotations(&self, book: BookId) -> Option<&[Annotation]> {
         self.highlights
             .as_ref()
@@ -137,13 +108,10 @@ impl BookState {
             .map(|d| d.annotations.as_slice())
     }
 
-    /// The highlights dialog closes.
     pub fn drop_highlights(&mut self) {
         self.highlights = None;
     }
 
-    /// `book` is selected: the highlights dialog of another book closes. Returns true if
-    /// it closed.
     pub fn drop_highlights_of_other(&mut self, book: BookId) -> bool {
         if self.highlights.as_ref().is_some_and(|d| d.book != book) {
             self.highlights = None;
@@ -152,7 +120,6 @@ impl BookState {
         false
     }
 
-    /// The index of the annotation `id` in the highlights dialog.
     pub fn dialog_index_of(&self, id: &str) -> Option<usize> {
         self.highlights
             .as_ref()?
@@ -161,23 +128,17 @@ impl BookState {
             .position(|a| a.id == id)
     }
 
-    /// The edit of the note of annotation `index` to `text`.
     pub fn note_edit(&self, index: usize, text: String) -> Option<NoteEdit> {
         let annotation = self.dialog_annotation(index)?;
         Some(NoteEdit::note(annotation.id.clone(), text))
     }
 
-    /// The text of "Copy all", if the highlights dialog is open.
     pub fn highlights_copy_text(&self) -> Option<String> {
         self.highlights.as_ref().map(HighlightsDialog::copy_text)
     }
 }
 
-// These methods span the book component and another component.
 impl ViewState {
-    /// The highlights of `detail` show in the dialog. The front end then builds the text
-    /// inputs of its annotations. Returns, for each annotation, its index in the dialog
-    /// before, if the dialog showed the same book ([`AnnotationsReloaded::kept`]).
     pub fn build_highlights(&mut self, detail: &BookDetail) -> Vec<Option<usize>> {
         let shown = self.book.highlights_book();
         let kept = match &self.book.highlights {
@@ -191,8 +152,6 @@ impl ViewState {
         kept
     }
 
-    /// The current library and the book of the highlights dialog: the target of the
-    /// actions of the dialog, and of the reload of its annotations.
     pub fn highlight_target(&self) -> Option<BookTarget> {
         Some(BookTarget {
             library: self.library.current.clone()?,
@@ -200,13 +159,10 @@ impl ViewState {
         })
     }
 
-    /// The note to store if the highlights go while the note editor of annotation `index`
-    /// holds `text`. `opened` is the text that the editor opened with, or `None` if that was
-    /// a typed text that was not stored. `None` if the user did not change `opened`: a reload
-    /// can bring a newer note below the open editor, and its older text does not replace that
-    /// note. `None` also for a text that is the note already, and for an empty text: only
-    /// Return and "Save note" remove a note, as in the reader
-    /// (`ReaderMarks::leave_popover`).
+    /// `opened` is the text that the editor opened with, or `None` if that was a typed text that
+    /// was not stored.
+    /// A reload can bring a newer note below the open editor, so an unchanged text gives `None`. An
+    /// empty text gives `None` too: only Return and "Save note" remove a note.
     pub fn typed_note(
         &self,
         index: usize,
@@ -225,11 +181,8 @@ impl ViewState {
         })
     }
 
-    /// The request of [`super::actions::reload_annotations`] for the book of the dialog,
-    /// after a change of its highlights. It makes the replies of the earlier reloads
-    /// stale, and the highlights in the replies of the loads and of the selections of the
-    /// Notebook that were asked before it: the backend can have read the book before the
-    /// change.
+    /// The backend can have read the book for an earlier request before the change, so the replies
+    /// to those requests are stale.
     pub fn annotations_request(&mut self) -> Option<AnnotationsRequest> {
         let target = self.highlight_target()?;
         self.book.highlights_changed(target.book);
@@ -240,11 +193,8 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`super::actions::reload_annotations`]. A reply to an older
-    /// reload changes nothing, and so does a reply of the library before a switch: book IDs
-    /// belong to one library, so its book can have the ID of another book that shows now.
-    /// A reply for a book that the dialog does not show changes only the stored details.
-    /// The dialog takes the new title and authors too.
+    /// Book IDs belong to one library: after a switch, the ID of a late reply can be that of
+    /// another book.
     pub fn apply_reloaded_annotations(
         &mut self,
         detail: BookDetail,

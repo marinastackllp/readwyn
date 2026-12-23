@@ -49,7 +49,6 @@ fn without_a_ready_dictionary_the_popover_offers_the_download() {
                 .into()
         ))
     );
-    // On macOS the line has no word on the system.
     let elsewhere = no_dictionary(&[wordnet(DictionaryState::NotDownloaded)], "mac", now);
     assert_eq!(
         elsewhere.line,
@@ -416,7 +415,6 @@ fn the_offer_is_followed_only_on_a_popover_without_a_dictionary() {
     assert_eq!(model.offer_progress(), OfferProgress::Ready);
 }
 
-/// "Try again" shows and says "Trying again…" with "Stop", also if the try fails at once.
 #[test]
 fn try_again_says_that_it_tries_again() {
     let failed = || {
@@ -443,7 +441,6 @@ fn try_again_says_that_it_tries_again() {
         "the poll finds the end of the try"
     );
 
-    // The bar of the download takes over as a server answers.
     model
         .doc
         .apply_dictionaries(vec![wordnet(DictionaryState::Downloading {
@@ -454,7 +451,6 @@ fn try_again_says_that_it_tries_again() {
     let view = model.no_dictionary("linux", Timestamp::now());
     assert_eq!(view.title, "Downloading Open English WordNet");
 
-    // "Stop" ends the try, and the first "Download" is no new try.
     model.offer_acted(Offer::TryAgain, name);
     model.offer_acted(Offer::Stop, name);
     assert!(!model.doc.retry.goes_on());
@@ -487,7 +483,6 @@ fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
     assert_eq!(model.selection_look_up(0), Some(19));
     model.doc.private = true;
     assert_eq!(model.selection_look_up(0), Some(19));
-    // Seven words, and two paragraphs: no "Look up".
     model.marks.selection = Some(0..34);
     assert_eq!(model.selection_look_up(0), None);
     model.marks.selection = Some(30..40);
@@ -585,21 +580,17 @@ fn another_form_names_the_text_that_was_looked_up_without_tabs() {
     let one = popover(vec![with_entry("wadded", "wad")]);
     assert!(!one.has_tabs());
     assert_eq!(one.looked_up_from().as_deref(), Some("wadded"));
-    // The same word in another case is no other form.
     assert_eq!(
         popover(vec![with_entry("Wad", "wad")]).looked_up_from(),
         None
     );
-    // A term without an entry names nothing.
     assert_eq!(popover(vec![reading("wadded")]).looked_up_from(), None);
-    // With tabs, the tabs name the text.
     let two = popover(vec![
         with_entry("wadded up", "wad up"),
         with_entry("wadded", "wad"),
     ]);
     assert!(two.has_tabs());
     assert_eq!(two.looked_up_from(), None);
-    // Without a ready dictionary there are no tabs.
     let mut none = popover(vec![reading("a"), reading("b")]);
     none.lookup.source = String::new();
     assert!(!none.has_tabs());
@@ -616,7 +607,6 @@ fn a_term_can_be_saved_with_an_entry_without_a_dictionary_or_once_saved_but_not_
     none.lookup.source = String::new();
     assert!(none.can_save(false));
     assert!(!none.can_save(true));
-    // A saved term without an entry keeps "In My Words", so that it can be removed.
     let saved = popover(vec![Reading {
         saved: true,
         ..reading("partickler")
@@ -727,8 +717,6 @@ fn a_word_menu_looks_up_each_reading_of_its_reply() {
     );
 }
 
-/// A selection inside a highlight has the menu of the highlight: the menu does not offer
-/// "Highlight" again and make a second highlight over the first.
 #[test]
 fn a_selection_inside_a_highlight_has_the_menu_of_the_highlight() {
     let mut model = model();

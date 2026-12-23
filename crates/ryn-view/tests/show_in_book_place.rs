@@ -1,7 +1,3 @@
-//! "Show in book" of a highlight in the Notebook opens the reader at the highlight. In the
-//! view Pages, the page of the highlight is not stored as the reading position before the
-//! user turns a page.
-
 use std::sync::Arc;
 
 use ryn_api::{
@@ -14,8 +10,6 @@ use ryn_view::reader::layout::{ChapterLayout, FragmentFont, Measure, Page};
 use ryn_view::reader::model::ReaderModel;
 use ryn_view::reader::source::Source;
 
-/// A measure of fixed widths. The layouts of the test are complete and the model has no
-/// layout key, so no layout uses it.
 struct FakeMeasure;
 
 impl Measure for FakeMeasure {
@@ -33,7 +27,6 @@ impl Measure for FakeMeasure {
     }
 }
 
-/// A complete chapter of `pages` pages of 10 characters each.
 fn layout(pages: u32) -> Arc<ChapterLayout> {
     Arc::new(ChapterLayout {
         pages: (0..pages)
@@ -52,7 +45,6 @@ fn layout(pages: u32) -> Arc<ChapterLayout> {
     })
 }
 
-/// The view Pages, one page at a time.
 fn pages_view() -> Geometry {
     Geometry {
         pages: 1,
@@ -72,7 +64,6 @@ fn pages_view() -> Geometry {
 
 #[test]
 fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position() {
-    // The user reads chapter 3 of the book: the stored position is there.
     let reading = ReadingPosition {
         chapter: "c2.xhtml".into(),
         offset: 40,
@@ -88,7 +79,6 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         language: None,
         bookmarks: vec![],
     };
-    // A highlight in the middle of the third page of chapter 1 (offsets 23 to 27).
     let highlight = Annotation {
         id: "h1".into(),
         source: "mac".into(),
@@ -114,8 +104,6 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         location: None,
         page: None,
     };
-    // "Show in book" in the Notebook: the reader opens at the highlight
-    // (`crates/ryn-ui/src/notebook/screen.rs`, `open_book_at`).
     apply_open_at(&mut book, Some(&highlight), &[]);
     let mut model = ReaderModel::open(
         Source::Library(LibraryId("lib".into())),
@@ -126,7 +114,6 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         },
         false,
     );
-    // The first frame lays out the chapter and shows the page of the highlight.
     model.pages.layouts.insert(0, layout(10));
     model.update_spread_layouts(pages_view(), &FakeMeasure);
     assert_eq!(
@@ -134,8 +121,6 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         (0, 2),
         "the reader shows the page of the highlight"
     );
-    // The frame at rest stores the position if it is new
-    // (`crates/ryn-ui/src/reader/mod.rs`: `settle`, then `save_position`).
     assert!(model.settle(false));
     let stored = model.save_position_request().map(|r| r.position);
     assert!(
@@ -143,7 +128,6 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         "\"Show in book\" stored {stored:?} as the reading position before any page turn; \
          the place where the user was reading ({reading:?}) is lost"
     );
-    // The user looks at the highlight and closes the book without a page turn.
     let closed = model.close_request().position;
     assert!(
         closed.is_none() || closed.as_ref() == Some(&reading),

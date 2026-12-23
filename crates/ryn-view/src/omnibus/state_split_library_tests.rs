@@ -1,6 +1,3 @@
-//! "Split into books…", then a switch of the library while the contents are read: the
-//! split sheet does not open over the other library.
-
 use super::*;
 use crate::state::Screen;
 use ryn_api::{BookDetail, BookOrigin, BookVoice, Format, SplitEntry, Timestamp};
@@ -69,7 +66,6 @@ fn detail(row: BookRow) -> BookDetail {
     }
 }
 
-/// The contents of the omnibus of the library "Fiction": three novels.
 fn omnibus_outline() -> SplitOutline {
     let entry = |label: &str, words_before: u64| SplitEntry {
         label: label.into(),
@@ -99,25 +95,18 @@ fn the_split_sheet_does_not_open_over_another_library() {
     state.book.selected = Some(BookId(5));
     state.book.detail = Some(detail(row(5, "The Lord of the Rings")));
 
-    // "Split into books…" of the book screen: the window reads the contents of book 5 of
-    // "Fiction" ("Reading the contents" shows).
     let asked = state
         .open_split_request()
         .expect("an Admin can split a readable EPUB");
     assert_eq!(asked.library, fiction);
     assert_eq!(asked.book, BookId(5));
 
-    // ⌘2 while the contents are read: the window shows the library "Classics".
     let _ = state.choose_library(classics.clone());
     assert_eq!(state.library.current, Some(classics));
     assert_eq!(state.screen, Screen::Library);
 
-    // The contents of book 5 of "Fiction" come back.
     let form = state.apply_open_split(omnibus_outline(), &asked);
 
-    // The adapter (`LibraryWindow::split_now`) sends the request of this form with the
-    // current library, "Classics": book 5 of "Classics" is split, and with "Remove the
-    // source book" it goes, with its highlights, progress, and reads.
     let request = form.as_ref().and_then(|f| f.request().ok());
     assert!(
         form.is_none(),

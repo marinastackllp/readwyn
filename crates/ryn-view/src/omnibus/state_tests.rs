@@ -243,9 +243,6 @@ fn the_toast_of_a_split_names_the_count_and_the_window_leaves_a_removed_book() {
     assert!(state.apply_split_now(report, "Middlemarch", true));
 }
 
-/// "Merge with other books…" of the "…" menu of a book (`EpubMergeStart.dc.html`): the
-/// library shows with this book selected, and the selection bar shows the hint while it
-/// is the only selected book. A second book gives the bar of the selection.
 #[test]
 fn merge_with_other_books_selects_the_book_and_the_bar_gives_the_hint() {
     let mut state = state_with_books();
@@ -254,7 +251,6 @@ fn merge_with_other_books_selects_the_book_and_the_bar_gives_the_hint() {
     state.book.detail = Some(detail(row(1, vec![Format::Epub])));
     assert!(state.merge_with_others());
     assert_eq!(state.selected_books(), [BookId(1)]);
-    // The window then shows the library.
     state.go(Screen::Library);
     assert_eq!(state.selection_bar_count(), Some(1));
     assert!(state.selection_shows_merge_hint());
@@ -267,22 +263,18 @@ fn merge_with_other_books_selects_the_book_and_the_bar_gives_the_hint() {
         "Ctrl+click more books, then … › Merge into one book…"
     );
 
-    // A second book: the bar of the selection, without the hint.
     state.selection.toggle(BookId(2));
     assert_eq!(state.selection_bar_count(), Some(2));
     assert!(!state.selection_shows_merge_hint());
     assert!(state.open_merge_request().is_some());
-    // Back to one book: the selection of one book has no bar again.
     state.selection.toggle(BookId(2));
     assert_eq!(state.selection_bar_count(), None);
 
-    // Clear ends it.
     assert!(state.merge_with_others());
     state.selection.clear();
     assert_eq!(state.selection_bar_count(), None);
     assert!(!state.selection_shows_merge_hint());
 
-    // A comic, a book without an EPUB, and a Guest device: nothing changes.
     state.book.detail = Some(detail(row(3, vec![Format::Cbz])));
     if let Some(detail) = &mut state.book.detail {
         detail.comic = Some(ryn_api::ComicFacts {

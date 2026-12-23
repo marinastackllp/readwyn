@@ -1,5 +1,3 @@
-//! "Fetch details" in the edit sheet keeps the cover that the user chose.
-
 use super::tests::form;
 use super::*;
 use ryn_api::CoverOrigin;
@@ -32,15 +30,9 @@ fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
     let mut form = form();
     let book = form.edit_book();
 
-    // "Change cover › Choose an image…": the backend reads the file, and the sheet takes
-    // it (`LibraryWindow::load_cover` → `EditForm::apply_cover`).
     assert!(form.apply_cover(chosen_cover(), None, &book));
     assert_eq!(form.cover, Some(Some(chosen_cover())));
 
-    // Then "Fetch details" in the sheet, to fill the description. The backend proposes a
-    // cover because the stored cover of the book is smaller (`lookup_metadata` of
-    // `ryn_details::found_details` compares only the stored cover: it does not know the
-    // image of the sheet).
     let lookup = MetadataLookup {
         sources_used: vec!["openlibrary".into()],
         description: Some("<p>A Midlands town.</p>".into()),

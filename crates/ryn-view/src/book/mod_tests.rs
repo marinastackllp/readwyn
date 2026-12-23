@@ -43,7 +43,6 @@ fn lantern_keeper() -> BookDetail {
 fn a_comic_counts_its_pages_exactly() {
     let mut comic = lantern_keeper();
     assert_eq!(facts_line(&comic), "2024 · 24 pages · English · CBZ, 18 MB");
-    // The page is the page where the reader opens, not a page made from the percent.
     assert_eq!(reading_page(&comic).as_deref(), Some("p. 12"));
     let stats = stats(&lantern_keeper());
     assert_eq!(
@@ -139,7 +138,6 @@ pub(crate) fn middlemarch() -> BookDetail {
 
 #[test]
 fn the_facts_line_names_the_year_the_pages_the_language_and_the_file_of_the_reader() {
-    // The file of the reader, and the converted copy that the app reads.
     assert_eq!(
         facts_line(&middlemarch()),
         "1871 · ~880 pages · English · MOBI, 2.1 MB · read as EPUB\u{a0}3"
@@ -150,7 +148,6 @@ fn the_facts_line_names_the_year_the_pages_the_language_and_the_file_of_the_read
         facts_line(&epub),
         "1871 · ~880 pages · English · EPUB, 1.8 MB"
     );
-    // A KF8 file keeps the name of its extension.
     let mut azw3 = middlemarch();
     azw3.files[0].original_name = Some("Dracula.azw3".into());
     assert_eq!(
@@ -181,7 +178,6 @@ fn the_well_shows_the_percent_the_page_the_time_read_and_the_time_left() {
             ("about 27 h", "left"),
         ]
     );
-    // The page of the well is an estimate of a printed book, not a page of the reader.
     let tips: Vec<Option<&str>> = stats.iter().map(|s| s.tip).collect();
     assert_eq!(
         tips,
@@ -239,9 +235,6 @@ fn the_status_menu_says_what_read_and_no_status_do() {
     assert_eq!(status_button(None), "Set status");
 }
 
-/// "Reading" on a book read to its end starts a new read at 0 %, and its line says so
-/// (`BookStatusFinished.dc.html`). A book that is not at 100 %, and a book that is already
-/// Reading, keep their progress: no line.
 #[test]
 fn reading_on_a_book_read_to_its_end_says_that_the_new_read_starts_at_zero() {
     let today = at("2026-10-17");
@@ -321,8 +314,6 @@ fn the_history_lists_the_latest_read_first_with_its_dates_and_rating() {
     );
 }
 
-/// `BookReread.dc.html`: "2 – 12 Oct 2026". The month shows once, and a read of one day
-/// has one date.
 #[test]
 fn a_read_in_one_month_names_the_month_once() {
     let read = |started, finished| ReadRecord {
@@ -355,12 +346,10 @@ fn the_rating_says_which_read_it_rates() {
         outcome: ReadOutcome::Finished,
         rating: Some(8),
     };
-    // While the book stays finished, the rating is also the rating of its last read.
     assert_eq!(
         rating_read_line(std::slice::from_ref(&finished)).as_deref(),
         Some("Also the rating of your read finished 30\u{a0}May\u{a0}2019.")
     );
-    // During a new read, the rating waits for the end of that read.
     let reading = ReadRecord {
         number: 2,
         started: Some(at("2026-10-02")),
@@ -443,8 +432,6 @@ fn the_files_show_the_original_then_the_converted_epub() {
     assert_eq!(file_lines(&one)[0].label, "File");
 }
 
-/// The controls of the page say the title before " / " or ": ", not the whole title with
-/// its subtitle again.
 #[test]
 fn the_short_title_drops_the_subtitle() {
     assert_eq!(
@@ -458,9 +445,6 @@ fn the_short_title_drops_the_subtitle() {
     assert_eq!(short_title(": Only a subtitle"), ": Only a subtitle");
 }
 
-/// A book with two originals has two converted copies. Each of the two buttons "Show in
-/// folder" names the original of its copy, not the same "For reading, EPUB 3"; a file
-/// without a twin keeps the short name.
 #[test]
 fn two_converted_copies_name_their_originals_in_show_in_folder() {
     let mut detail = middlemarch();
@@ -687,7 +671,6 @@ fn the_review_draft_saves_only_a_changed_text_and_keeps_a_waiting_edit() {
     assert!(!draft.edited("Old."));
     assert_eq!(draft.to_save("Old."), None);
     assert!(draft.edited("New."));
-    // A reload of the same book while the save waits keeps the typed text.
     assert_eq!(draft.load(Some(library()), BookId(1), "Old."), None);
     assert_eq!(draft.to_save("New.").as_deref(), Some("New."));
     draft.saved(
@@ -700,10 +683,7 @@ fn the_review_draft_saves_only_a_changed_text_and_keeps_a_waiting_edit() {
     );
     assert!(!draft.dirty);
     assert_eq!(draft.to_save("New."), None);
-    // The reload after the save brings the text that the field shows: the
-    // field keeps its text, and its caret.
     assert_eq!(draft.load(Some(library()), BookId(1), "New."), None);
-    // Another Mac changed the review: the field takes it.
     assert_eq!(
         draft.load(Some(library()), BookId(1), "Newer.").as_deref(),
         Some("Newer.")
@@ -791,7 +771,6 @@ fn the_more_menu_follows_the_level_the_other_mac_the_device_and_a_comic() {
             Remove,
         ]
     );
-    // At the Read level on another Mac (`BookMenuRemote.dc.html`).
     let remote = MoreFacts {
         remote: true,
         ..MoreFacts::default()
@@ -809,8 +788,6 @@ fn the_more_menu_follows_the_level_the_other_mac_the_device_and_a_comic() {
             ShowInFinder,
         ]
     );
-    // A comic has no copy for offline reading, no word count, no split, no listening, and
-    // no audiobook.
     let comic = lantern_keeper();
     let comic_facts = MoreFacts {
         admin: true,
@@ -956,7 +933,6 @@ fn the_shown_file_is_the_reading_epub_else_the_first_file() {
     assert_eq!(default_app_line(None), "The default app for book files");
 }
 
-/// A screen reader hears a new status and a new shelf once they are stored.
 #[test]
 fn a_new_status_and_a_new_shelf_are_said() {
     assert_eq!(status_said(Some(ReadingStatus::NextUp)), "Status: Next up");
@@ -965,15 +941,12 @@ fn a_new_status_and_a_new_shelf_are_said() {
     assert_eq!(shelf_said("Book club", false), "Removed from Book club");
 }
 
-/// "Set" of the progress said nothing: a stored progress is said with its value.
 #[test]
 fn a_stored_progress_is_said_with_its_value() {
     assert_eq!(progress_said(40.0), "Progress: 40 %");
     assert_eq!(progress_said(42.5), "Progress: 42.5 %");
 }
 
-/// The choice Read said "Finished today, 17\u{a0}Oct" as if it were a fact of the book: it
-/// says what it does.
 #[test]
 fn the_choice_read_says_what_it_does() {
     let today = at("2026-10-17");
@@ -993,8 +966,6 @@ fn the_choice_read_says_what_it_does() {
     );
 }
 
-/// Each status (To read, Next up, Reading, Did not finish) says what it means, so that a
-/// reader can tell To read from Next up.
 #[test]
 fn each_status_of_the_menu_says_what_it_means() {
     let today = at("2026-10-17");
@@ -1016,8 +987,6 @@ fn each_status_of_the_menu_says_what_it_means() {
     );
 }
 
-/// A figure of the well says its value and its label in one: otherwise flat review reads
-/// all the labels on one line and all the values on another.
 #[test]
 fn each_figure_of_the_well_says_its_value_and_its_label_in_one() {
     let spoken: Vec<String> = stats(&middlemarch()).iter().map(Stat::spoken).collect();
@@ -1032,7 +1001,6 @@ fn each_figure_of_the_well_says_its_value_and_its_label_in_one() {
     );
 }
 
-/// Without a status, the button says that the book has no status, not only "Set status".
 #[test]
 fn the_status_button_says_no_status_when_the_book_has_none() {
     assert_eq!(status_button_spoken(None), "Set status, No status");
@@ -1042,7 +1010,6 @@ fn the_status_button_says_no_status_when_the_book_has_none() {
     );
 }
 
-/// The start of "Available offline" is said, and its end says that the book is kept.
 #[test]
 fn the_end_of_available_offline_says_that_the_book_is_kept() {
     assert_eq!(
@@ -1052,8 +1019,6 @@ fn the_end_of_available_offline_says_that_the_book_is_kept() {
     assert_eq!(offline_said(false), None);
 }
 
-/// "Send to device" says whether the book goes as KEPUB or EPUB, and where that is chosen,
-/// not only the device.
 #[test]
 fn send_to_device_says_the_format_of_the_copy_and_where_it_changes() {
     let kobo = ryn_api::DeviceInfo {
@@ -1102,9 +1067,6 @@ fn send_to_device_says_the_format_of_the_copy_and_where_it_changes() {
     );
 }
 
-/// The page of a book says its status with the word "status", as the book of the library
-/// does, not as bare words after the authors ("The page of Walden, by Thoreau, Henry David,
-/// Next up").
 #[test]
 fn the_page_says_the_status_with_its_word() {
     let mut row = middlemarch().row;
@@ -1128,8 +1090,6 @@ fn the_page_says_the_status_with_its_word() {
     );
 }
 
-/// "Remove from device" and the status after it name the book first; the format is a detail
-/// after it.
 #[test]
 fn remove_from_device_names_the_book_and_then_the_format() {
     assert_eq!(
@@ -1151,7 +1111,6 @@ fn the_genres_row_names_the_genre_that_the_tags_give() {
         genres_note(&detail).as_deref(),
         Some("from the tags: Science fiction")
     );
-    // A stored genre, a chosen section, or no genre at all: no note.
     detail.section.chosen = Some(Genre::Fantasy);
     assert_eq!(genres_note(&detail), None);
     detail.section = BookSection::default();

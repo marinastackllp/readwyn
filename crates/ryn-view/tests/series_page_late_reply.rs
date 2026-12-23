@@ -1,13 +1,3 @@
-//! The page of a series of one library never shows the page of the series with the same name
-//! of another library: a late reply of the library before a switch changes nothing. Else the
-//! button of the page ("Continue: Mort") opens a book of the other library's numbers.
-//!
-//! The test drives the calls of the desktop adapters `LibraryWindow::load_series`
-//! (`crates/ryn-ui/src/series/page.rs`) and `LibraryWindow::select_library` in a fixed
-//! order, with a fake backend. The adapter runs each load on a thread of the background
-//! executor, so the reply of a large library can come after the reply of a later load of a
-//! small library.
-
 use ryn_api::{
     ApiResult, BookId, BookRow, Format, LibraryId, PartialBackend, SeriesNext, SeriesPage,
     SeriesPlace, SeriesStep, Timestamp,
@@ -64,8 +54,6 @@ fn page(next: u64, title: &str) -> SeriesPage {
     }
 }
 
-/// Two libraries with the series "Discworld". Book IDs belong to one library: "Mort" is book
-/// 4 of "home" and book 21 of "family". Book 4 of "family" is "The Gruffalo".
 struct TwoLibraries;
 
 impl PartialBackend for TwoLibraries {
@@ -84,7 +72,6 @@ fn a_late_page_of_the_library_before_does_not_show() {
     let mut state = ViewState::default();
     let _loads = state.choose_library(library("home"));
 
-    // In "home", the user clicks the series "Discworld": its page loads.
     state.open_series_page(SERIES);
     let Some(home_request) = state.series.load_request(state.library.current.clone()) else {
         panic!("the page of the series of home loads");
@@ -93,8 +80,6 @@ fn a_late_page_of_the_library_before_does_not_show() {
         panic!("the page of home");
     };
 
-    // Meanwhile the user presses ⌘2 ("family"), and opens "Discworld" there. That page
-    // comes first.
     let _loads = state.choose_library(library("family"));
     state.open_series_page(SERIES);
     let Some(family_request) = state.series.load_request(state.library.current.clone()) else {
@@ -106,11 +91,9 @@ fn a_late_page_of_the_library_before_does_not_show() {
     };
     let _shown = state.apply_series_page(&family_request, family_page);
 
-    // Then the slow page of "home" comes.
     let _shown = state.apply_series_page(&home_request, home_page);
     assert_eq!(state.screen, Screen::Series);
 
-    // The user presses "Continue: Mort".
     let Some(next) = state.series.next_request() else {
         panic!("the page has a button");
     };

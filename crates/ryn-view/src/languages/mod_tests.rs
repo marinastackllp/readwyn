@@ -16,8 +16,6 @@ fn font(script: Script, ready: bool) -> ScriptFont {
     }
 }
 
-/// A computer without a font of the system for any script, with `system` as the
-/// languages of the system and `chosen` as the choice.
 fn state(system: &[&str], chosen: Option<&str>) -> LanguagesState {
     let mut state = LanguagesState::default();
     let counter = state.load();
@@ -67,7 +65,6 @@ fn the_choice_lists_the_system_then_each_language_in_its_own_name() {
     );
     assert!(rows[0].chosen);
     assert_eq!(rows[0].line.as_deref(), Some("Now English"));
-    // Only the folders of `locales/` show.
     let few = state.choices(&["en", "ta"]);
     assert_eq!(few.len(), 3);
 }
@@ -106,7 +103,6 @@ fn a_font_of_the_system_or_of_readwyn_draws_the_language() {
         state.font_in_use(Script::Japanese),
         FontInUse::System("Hiragino Sans".to_owned())
     );
-    // Without a font of the system, the Readwyn font draws whatever the choice says.
     state.system_fonts.clear();
     assert_eq!(state.font_in_use(Script::Japanese), FontInUse::Readwyn);
 }
@@ -122,7 +118,6 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
             download: Some(Script::Tamil)
         }
     );
-    // Until the font is ready, no restart.
     assert!(!state.restart_shown("en", ALL));
     state.fonts[0] = font(Script::Tamil, true);
     assert!(state.restart_shown("en", ALL));
@@ -133,10 +128,8 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
         !state.restart_shown("de", ALL),
         "the app is in German already"
     );
-    // Back to the language that the app runs in: no restart.
     state.choose(None);
     assert!(!state.restart_shown("en", ALL));
-    // The system is in Tamil, and its font is ready now: the next start is in Tamil.
     let mut tamil = self::state(&["ta-IN"], None);
     assert!(!tamil.restart_shown("en", ALL));
     tamil.fonts[0] = font(Script::Tamil, true);
@@ -203,8 +196,6 @@ fn remove_asks_first_only_for_the_font_that_the_app_needs() {
 
 #[test]
 fn the_offer_shows_in_each_step_until_not_now() {
-    // The offer is in the language that it offers, while the app is in English: each text
-    // is the Tamil message.
     let script = script_name_in("ta", Script::Tamil);
     let mut state = state(&["ta-IN"], None);
     let offer = state.offer("en", "ta").unwrap();
@@ -238,7 +229,6 @@ fn the_offer_shows_in_each_step_until_not_now() {
         offer.not_now,
         Some(ryn_text::text_in!("ta", "languages-offer-not-now"))
     );
-    // No offer when the app is in the language, or when the user chose a language.
     assert!(state.offer("ta", "ta").is_none());
     assert!(
         self::state(&["ta-IN"], Some("de"))
@@ -263,8 +253,6 @@ fn the_offer_shows_in_each_step_until_not_now() {
         )
     );
 
-    // Before, the reason of a stopped download was in English beside buttons in Tamil
-    // (`LibraryLanguageOfferFailed.dc.html`).
     let mut failed = |message: String| {
         state.fonts[0].download = DictionaryState::Failed { message };
         state.offer("en", "ta").unwrap().text

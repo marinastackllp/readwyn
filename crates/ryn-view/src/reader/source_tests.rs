@@ -77,11 +77,9 @@ fn an_add_starts_once_and_closes_the_menu() {
     assert!(model.doc.start_add());
     let file = model.doc.file.as_ref().map(|f| (f.adding, f.menu));
     assert_eq!(file, Some((true, false)));
-    // While the add runs, another add does not start.
     assert!(!model.doc.start_add());
     model.doc.set_adding(false);
     assert_eq!(model.doc.file.as_ref().map(|f| f.adding), Some(false));
-    // A book of a library has no file to add.
     model.doc.file = None;
     assert!(!model.doc.start_add());
 }
@@ -90,8 +88,6 @@ fn an_add_starts_once_and_closes_the_menu() {
 fn an_attached_file_becomes_a_book_of_the_library_at_the_same_place() {
     let mut model = reader_of_file();
     model.place.spread.chapter = 1;
-    // A book of the library with a stored place ("Add to that book") opens anew at that
-    // place: the place of the file must not overwrite it.
     let read = ReaderBook {
         opened_from_device: None,
         book: BookId(44),
@@ -160,8 +156,6 @@ fn a_reader_shows_its_book_or_its_file() {
     assert!(!file.shows_book(&home, BookId(0)));
 }
 
-/// A book that opens at the progress of a sync of a Kindle (later than the place of the
-/// reader, or without a place) says so in the toast. A book at its own place says nothing.
 #[test]
 fn a_book_that_opens_at_the_place_of_a_device_says_so() {
     let synced = ReaderBook {
@@ -182,7 +176,6 @@ fn a_book_that_opens_at_the_place_of_a_device_says_so() {
     assert_eq!(own.doc.notices.shown(), None);
 }
 
-/// The toast of a delete of highlight `id`, with its Undo.
 fn deleted(id: &str) -> Notice {
     let undo = UndoDelete {
         target: crate::book::BookTarget {
@@ -210,7 +203,6 @@ fn deleted(id: &str) -> Notice {
     Notice::highlight_deleted(Some(undo), 0)
 }
 
-/// `notice` after the toast of an error covered it.
 fn covered(notice: Notice) -> Notice {
     Notice {
         after_error: true,

@@ -1,9 +1,3 @@
-//! The keyboard cursor of the library grid and the list: the place of the cursor after
-//! a key.
-
-/// The index of the book after `key`, from the book at `at` of `count` books in rows of
-/// `columns`: the arrow keys, Home, End, Page Up, and Page Down (four rows). Left and
-/// right move only in the grid. `None` for another key, or without books.
 pub fn cursor_step(
     at: usize,
     count: usize,

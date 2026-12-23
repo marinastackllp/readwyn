@@ -364,7 +364,6 @@ fn the_delete_alert_names_the_stored_shelf_and_counts_its_books() {
     sheet.name = "Typed".into();
     let alert = sheet.delete_alert(&facets);
     assert_eq!(alert.title, "Delete “Short reads”?");
-    // The alert names the Mac on macOS and the computer on the other systems.
     let place = if ryn_text::SYSTEM == "mac" {
         "Mac"
     } else {
@@ -416,7 +415,6 @@ fn a_reply_closes_only_the_sheet_that_asked() {
         .expect("the form can be saved");
     assert!(answers_sheet(Some(&first), request.sheet));
     assert!(!answers_sheet(None, request.sheet));
-    // The user closed the sheet and opened another one before the reply came.
     let second = library.open_smart_sheet(SmartForm::default());
     assert!(!answers_sheet(Some(&second), request.sheet));
     let delete = SmartForm::of_shelf(&facets().smart_shelves[0]);
@@ -428,8 +426,6 @@ fn a_reply_closes_only_the_sheet_that_asked() {
     assert!(!answers_sheet(Some(&second), removal.sheet));
 }
 
-/// The panel waits from a question of the count until its answer, and a screen reader hears
-/// only the answer, not "Counting…" between two digits of a value.
 #[test]
 fn the_panel_waits_from_a_question_until_its_answer() {
     let mut sheet = form("Soon", vec![to_read()]);
@@ -444,15 +440,12 @@ fn the_panel_waits_from_a_question_until_its_answer() {
     );
     sheet.answer(second, Some(preview(7)));
     assert!(!sheet.waits());
-    // A rule that is not complete asks nothing: the panel does not wait.
     let mut open = SmartForm::default();
     open.add_rule();
     assert!(open.ask().is_none());
     assert!(!open.waits());
 }
 
-/// The menu offers the half stars. A rule of the command line can hold a quarter: it shows
-/// its stars, not its number.
 #[test]
 fn a_rating_rule_of_a_quarter_shows_its_stars() {
     let one = rule(SmartField::Rating, SmartCondition::Is, "15");

@@ -14,7 +14,6 @@ fn goodreads(developer_key: DeveloperKeyState, connected: bool) -> ServiceInfo {
     }
 }
 
-/// A backend that refuses one key and keeps the other, and records each call.
 #[derive(Default)]
 struct Keys {
     calls: Mutex<Vec<String>>,
@@ -66,7 +65,6 @@ fn the_sheet_knows_a_saved_key_and_a_connected_account() {
                 .to_owned()
         )
     );
-    // The key of `config.json` is no saved key: the sheet offers no Remove key.
     state.open(&goodreads(DeveloperKeyState::Configured, false));
     assert!(!state.sheet.unwrap().saved);
 }

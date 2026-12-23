@@ -1,6 +1,3 @@
-//! The import into a library that has books (`ImportIntoLibrary.dc.html`): the books that
-//! the library does not have first and ticked, the books that it has last and not ticked.
-
 use std::path::PathBuf;
 
 use ryn_api::{ApiError, CalibreBook};
@@ -33,7 +30,6 @@ fn home() -> LibraryId {
     LibraryId("home".into())
 }
 
-/// A scan of three books, and the libraries "Home" with 412 books and "Kids" with 36.
 fn form() -> ImportForm {
     let mut form = ImportForm::new(false);
     form.scan = Some(CalibreScan {
@@ -87,7 +83,6 @@ fn a_library_with_books_lists_the_new_books_first_and_ticked() {
     assert_eq!(form.rows()[0].authors, "Frank Herbert, Brian Herbert");
     assert_eq!(form.have_count(), 1);
     assert_eq!(form.into_name(), Some("Home"));
-    // Dune and Walden: 2.7 s, rounded up.
     assert_eq!(form.taken(), (2, 3));
     assert_eq!(form.start_label(), "Import 2 books");
     assert_eq!(
@@ -123,7 +118,6 @@ fn the_user_can_import_a_book_that_the_library_has_and_leave_out_a_new_one() {
         Some(vec![BookId(1)])
     );
 
-    // Without a ticked book, the import does not start.
     form.toggle(BookId(2));
     form.toggle(BookId(3));
     assert_eq!(form.taken(), (0, 0));
@@ -144,7 +138,6 @@ fn a_stale_comparison_changes_nothing_and_a_new_choice_clears_the_ticks() {
     assert!(form.apply_compare(second.asked, Ok(vec![true, true, true])));
     assert_eq!(form.taken(), (0, 0));
 
-    // A new library compares nothing: every book of the scan comes in.
     assert_eq!(form.choose_library(None), None);
     assert!(!form.lists_books());
     assert!(form.rows().is_empty());

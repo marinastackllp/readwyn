@@ -1,9 +1,5 @@
-//! The item "Create audiobook" of the menu of a book for a screen reader.
-
 use super::*;
 
-/// The item says its voice line in its name, and names the voice: as a description, Orca
-/// said it after a pause, like another item, and "Read by Heart" sounded like "by heart".
 #[test]
 fn the_item_says_its_voice_in_its_name() {
     let item =

@@ -6,15 +6,11 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# The knob `RYN_PAGE_TURN_MS` of a page turn.
 ryn-knobs.workspace = true
 log.workspace = true
 ryn-api.workspace = true
-# The text of the UI: the messages of `locales/`.
 ryn-text.workspace = true
-# The 3D library: the tier and the search of `library3d/state.rs`.
 ryn-library3d.workspace = true
-# The chapter-read counter of the reader, and the appearance that did not read at the start.
 parking_lot.workspace = true
 unicode-segmentation.workspace = true
 hyphenation = { version = "0.8.4", default-features = false, features = ["embed_en-us"] }

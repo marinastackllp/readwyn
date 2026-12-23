@@ -1,11 +1,3 @@
-//! The words and numbers that every screen shows: dates, durations, counts, and labels.
-//! Pure functions, except that a date reads the time zone of this computer
-//! ([`ryn_api::local_offset`]). The words are messages of `locales/en/format.ftl`. The
-//! parts of one date join with no-break spaces (U+00A0), so that a line never breaks
-//! inside a date ("20 / Oct"): "20 Oct". The month of a date is joined too
-//! ("8\u{2060}月", `ryn_api::text_units::joined`). `ryn_view::stats::range_title` gives the
-//! rule of a range of dates.
-
 use ryn_api::{BookRow, DeviceInfo, Level, ReadingStatus, Timestamp};
 use ryn_text::text;
 
@@ -22,17 +14,11 @@ pub fn pages(count: Option<u32>, estimated: bool) -> Option<String> {
     })
 }
 
-/// An estimated count of pages alone, the value of a row: "~880", "約880" in Japanese.
-/// `pages` is the count with its group separator. Each estimate of pages takes it: do not
-/// write `format!("~{n}")`. A field that shows the estimate reads that form back
-/// (`ryn_api::details::parse_page_count`).
+/// `ryn_api::details::parse_page_count` reads this form back.
 pub fn page_count_estimated(pages: &str) -> String {
     text!("format-page-count-estimated", pages = pages)
 }
 
-/// The name of a language in that language, for the Filter menu and its chips: "தமிழ்",
-/// "Français".
-/// A language without one here takes its English name.
 pub fn own_language_name(code: &str) -> &str {
     match code {
         "eng" | "en" => text!("format-language-own-eng"),
@@ -81,8 +67,6 @@ pub fn time_left(seconds: Option<u64>) -> Option<String> {
     })
 }
 
-/// A whole percent in the form of the language: "22%", "22 %" in German
-/// ([`ryn_text::percent`]).
 pub fn whole_percent(value: Option<f32>) -> String {
     ryn_text::percent(format!("{:.0}", value.unwrap_or(0.0).floor()))
 }
@@ -132,8 +116,7 @@ pub fn day_month_year(at: Timestamp) -> String {
     }
 }
 
-/// A date that is a day already (midnight UTC), for example the date read of a reading
-/// service: "27 Nov 2026" by its UTC date, in each time zone.
+/// `at` is a day already (midnight UTC), so its UTC date is right in each time zone.
 pub fn date_of_day(at: Timestamp) -> String {
     match utc_date_parts(at) {
         Some((day, month, year)) => format!("{day}\u{a0}{month}\u{a0}{year}"),
@@ -141,9 +124,6 @@ pub fn date_of_day(at: Timestamp) -> String {
     }
 }
 
-/// A date in a list, as near as it is to `now`: "Today", "Yesterday", "9 Oct" this
-/// year, "2 Dec 2025" before it, "–" for none. Days are the days of this computer
-/// ([`Timestamp::local_day`]), the days that Stats counts.
 pub fn short_date(value: Option<Timestamp>, now: Timestamp) -> String {
     let Some(at) = value else {
         return "–".to_owned();
@@ -160,8 +140,6 @@ pub fn short_date(value: Option<Timestamp>, now: Timestamp) -> String {
     }
 }
 
-/// A date as a day of this computer, without the words of today and yesterday: "28 Nov"
-/// this year, "2 Dec 2025" before it.
 pub fn day_and_month(at: Timestamp, now: Timestamp) -> String {
     match (date_parts(at), date_parts(now)) {
         (Some((day, month, year)), Some((_, _, this_year))) if year == this_year => {
@@ -172,8 +150,7 @@ pub fn day_and_month(at: Timestamp, now: Timestamp) -> String {
     }
 }
 
-/// A date in a list of times that the caller already moved to the clock of a time zone:
-/// [`short_date`] by UTC days.
+/// The caller already moved both times to the clock of a time zone, so the days are UTC days.
 pub(crate) fn short_date_on_clock(value: Option<Timestamp>, now: Timestamp) -> String {
     let Some(at) = value else {
         return "–".to_owned();
@@ -191,17 +168,14 @@ pub(crate) fn short_date_on_clock(value: Option<Timestamp>, now: Timestamp) -> S
     }
 }
 
-/// The day of `at` on this computer, in days since 1970-01-01.
 fn local_day(at: Timestamp) -> i64 {
     at.local_day(ryn_api::local_offset)
 }
 
-/// The day, the short month, and the year of `at` on this computer.
 pub(crate) fn date_parts(at: Timestamp) -> Option<(u32, &'static str, String)> {
     utc_date_parts(Timestamp(local_day(at).saturating_mul(86_400_000)))
 }
 
-/// The day, the short month, and the year of the UTC date of `at`.
 fn utc_date_parts(at: Timestamp) -> Option<(u32, &'static str, String)> {
     let date = at.date_string();
     let month = date
@@ -212,8 +186,6 @@ fn utc_date_parts(at: Timestamp) -> Option<(u32, &'static str, String)> {
     Some((day, month, date.get(..4)?.to_owned()))
 }
 
-/// The short name of `month` (1 to 12): "Jan". A line never breaks inside it
-/// (`ryn_api::text_units::joined`): "8月" stays whole in a date.
 fn month_short(month: usize) -> Option<&'static str> {
     Some(ryn_api::text_units::joined(match month {
         1 => text!("format-month-short-1"),
@@ -232,8 +204,6 @@ fn month_short(month: usize) -> Option<&'static str> {
     }))
 }
 
-/// One of the five stars of a rating: the quarters of the star that are on, 0 to 4. A
-/// star in part is on from its left edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Star(pub u8);
 
@@ -245,20 +215,15 @@ impl Star {
         self.0 >= ryn_api::rating::QUARTERS
     }
 
-    /// The star is on in part: a quarter, a half, or three quarters.
     pub fn is_part(self) -> bool {
         self.0 > 0 && !self.is_full()
     }
 
-    /// The share of the width of the star that is on, from its left edge: 0.75 for three
-    /// quarters.
     pub fn share(self) -> f32 {
         f32::from(self.0.min(ryn_api::rating::QUARTERS)) / f32::from(ryn_api::rating::QUARTERS)
     }
 }
 
-/// The five stars of a rating in quarter stars: 15 is three full stars, three quarters of
-/// a star, and an empty star.
 pub fn stars(rating: Option<u8>) -> [Star; 5] {
     ryn_api::rating::fills(rating).map(Star)
 }
@@ -295,12 +260,10 @@ pub fn status_label(status: Option<ReadingStatus>) -> &'static str {
         .unwrap_or(text!("format-no-status"))
 }
 
-/// A drawn line in words: a comma for each middle dot ("21 books, 13 MB").
 pub fn spoken_line(line: &str) -> String {
     line.replace(" · ", ", ")
 }
 
-/// A count of books: "1 book", "1,204 books". Do not write another helper that adds "s".
 pub fn books_text(n: u64) -> String {
     text!("format-books", count = n, shown = grouped(n))
 }
@@ -362,8 +325,6 @@ pub fn macs_connected(count: u32) -> String {
     text!("format-macs-connected", count = count)
 }
 
-/// A rating in words, for a screen reader: "3.75 of 5 stars", "4.5 of 5 stars", or "No
-/// rating".
 pub fn rating_words(rating: Option<u8>) -> String {
     match rating
         .map(|r| r.min(ryn_api::rating::MAX))
@@ -377,9 +338,6 @@ pub fn rating_words(rating: Option<u8>) -> String {
     }
 }
 
-/// The name of a book for a screen reader: "Title, by Author, Reading, 34 %"
-/// ("Middlemarch, by George Eliot, Reading, 34 %"). A book of the grid or the list says it.
-/// The status and the share read come only if the book has them.
 pub fn book_spoken(
     title: &str,
     authors: &[String],

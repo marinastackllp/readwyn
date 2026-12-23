@@ -1,6 +1,3 @@
-//! A visit whose settings do not read uses the defaults and never stores them: the settings
-//! of the user stay in `settings.json`.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
@@ -9,7 +6,6 @@ use ryn_api::{ApiError, Level, PartialBackend};
 use super::*;
 use crate::library3d::Library3dScreen;
 
-/// The settings of this computer. The first `fails` reads of them give an error.
 struct ThisMac {
     stored: Mutex<Library3dSettings>,
     fails: AtomicUsize,
@@ -35,8 +31,6 @@ impl PartialBackend for ThisMac {
     }
 }
 
-/// The settings of a user: a look speed, the yes to the materials, the controls seen, and
-/// the space "Hall" of another library.
 fn of_the_user() -> Library3dSettings {
     let mut settings = Library3dSettings {
         look_speed: 0.004,
@@ -78,7 +72,6 @@ fn a_visit_shares_and_saves_its_settings_only_if_they_are_the_stored_ones() {
             .save_settings
     );
 
-    // A change in Settings › 3D library gives the stored settings to the visit.
     let mut stored = of_the_user();
     stored.controls_shown = false;
     screen.take_settings(stored.clone());

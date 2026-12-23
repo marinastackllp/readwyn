@@ -1,9 +1,3 @@
-//! "Reset…" of a file of the app that does not parse: Settings › Other devices offers it
-//! beside the message of `server.json` or of the stored key of the server
-//! (`SettingsMacsDamaged.dc.html`, `SettingsMacsKeyDamaged.dc.html`), and an alert says what
-//! goes before the reset (`SettingsMacsResetSettings.dc.html`,
-//! `SettingsMacsResetKey.dc.html`, `SettingsLibrariesCommandLineReset.dc.html`).
-
 use ryn_api::{DamagedFile, ListenAddress, OfflineBooks, ServerStatus};
 
 use super::*;
@@ -34,12 +28,10 @@ fn the_server_group_offers_a_reset_beside_the_message_of_a_damaged_file() {
         damaged(DamagedFile::ServerKey).server_parts().reset,
         Some(DamagedFile::ServerKey)
     );
-    // While the switch changes, the message and its button wait.
     state.begin_server_switch(true);
     assert_eq!(state.server_parts().reset, None);
 }
 
-/// A message of another failure (a port in use) offers no reset.
 #[test]
 fn another_failure_offers_no_reset() {
     let state = SettingsState {

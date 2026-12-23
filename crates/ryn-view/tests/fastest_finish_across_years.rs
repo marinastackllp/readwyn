@@ -1,12 +1,8 @@
-//! The card "Your fastest finish" of Year in review names the year of a start in the year
-//! before: a read of 370 days never reads as "from 20 to 24 November".
-
 use ryn_api::{BookId, Day, LibraryId, ReviewBook, ReviewCard};
 use ryn_view::stats::card_text;
 
 #[test]
 fn a_fastest_finish_that_started_a_year_before_names_that_year() {
-    // Started on 20 November 2025, finished on 24 November 2026: 370 days, both counted.
     let book = ReviewBook {
         library: LibraryId("l".into()),
         book: BookId(1),

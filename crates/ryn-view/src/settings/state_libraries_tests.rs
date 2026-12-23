@@ -1,6 +1,3 @@
-//! "Delete…" and the order of the libraries in Settings › Libraries
-//! (`SettingsLibraries.dc.html`, `SettingsLibrariesDelete.dc.html`).
-
 use std::path::PathBuf;
 
 use super::*;
@@ -139,7 +136,6 @@ fn the_only_library_and_a_library_with_a_running_job_cannot_be_deleted() {
         state.delete_library_confirm(&LibraryId("fiction".into())),
         None
     );
-    // A job that ended does not keep the library.
     state.jobs = vec![job("fiction", JobKind::Import, JobState::Done)];
     assert_eq!(state.delete_blocked(&LibraryId("fiction".into())), None);
     state.libraries.truncate(1);
@@ -175,7 +171,6 @@ fn a_moved_library_takes_its_new_place_at_once() {
     assert_eq!(ids(&state), ["kids", "home", "fiction"]);
     assert_eq!(state.begin_move_library(0, 1).unwrap().len(), 3);
     assert_eq!(ids(&state), ["home", "kids", "fiction"]);
-    // A move to the same place, or past the end, changes nothing.
     assert_eq!(state.begin_move_library(1, 1), None);
     assert_eq!(state.begin_move_library(0, 3), None);
     assert_eq!(state.begin_move_library(5, 0), None);

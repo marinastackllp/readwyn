@@ -20,8 +20,6 @@ pub enum Layout {
     Grid,
 }
 
-/// The place that the window shows. The rail switches between Library, Notebook and
-/// Sync; a book opens from the library. Settings is its own window (`crate::settings`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Screen {
     #[default]
@@ -29,19 +27,13 @@ pub enum Screen {
     Book,
     Notebook,
     Sync,
-    /// The 3D library: it fills the window, without the sidebar.
     Library3d,
-    /// Reading stats and the years of year in review.
     Stats,
-    /// Library health: the duplicates and the checks.
     Health,
-    /// The page of a series (`LibrarySeries.dc.html`).
     Series,
 }
 
 impl Screen {
-    /// The place that the sidebar highlights: a book, the 3D library, and the page of a
-    /// series are in Library.
     pub fn sidebar_place(self) -> Screen {
         match self {
             Screen::Book | Screen::Library3d | Screen::Series => Screen::Library,
@@ -49,8 +41,6 @@ impl Screen {
         }
     }
 
-    /// True if the 3D library stays open while the window shows this screen: the 3D
-    /// library itself, and the book screen of a book that the user took out of it.
     pub fn keeps_library_3d(self) -> bool {
         matches!(self, Screen::Library3d | Screen::Book)
     }
@@ -63,10 +53,6 @@ pub enum BookTab {
     Highlights,
     Review,
     Details,
-    /// The accessibility metadata of the book file (`BookAccessibility.dc.html`,
-    /// `BookAccessibilityNone.dc.html`): the last tab, after Details, at each level, also on a
-    /// Guest Mac ([`crate::book::tabs`]). Its first line
-    /// ([`crate::book::accessibility::lead`]) says that the publisher states the information.
     Accessibility,
 }
 
@@ -77,8 +63,6 @@ pub enum NotebookView {
     Words,
 }
 
-/// The composition of the state of the window: one component for each feature, and the
-/// few values that belong to no feature.
 #[derive(Debug, Clone, Default)]
 pub struct ViewState {
     pub library: crate::library::LibraryState,
@@ -92,57 +76,35 @@ pub struct ViewState {
     pub health: crate::health::HealthState,
     pub selection: crate::many::Selection,
     pub screen: Screen,
-    /// True while the book screen shows a book that the user took out in the 3D
-    /// library: "‹ Library" goes back to the 3D library.
     pub from_3d: bool,
-    /// True while the book screen shows a book that the user opened from Books finished of
-    /// Stats: Back and Escape go back to Stats.
     pub from_stats: bool,
     pub appearance: Appearance,
-    /// The notices of a new version on Linux, the app first.
     pub updates: Vec<ryn_api::UpdateNotice>,
-    /// The card of the last time that Readwyn closed unexpectedly.
     pub crash: crate::crash::CrashNotice,
-    /// The run of "Find better covers", and its review.
     pub find_covers: crate::covers::FindCovers,
-    /// The run of "Fetch missing details", and its review.
     pub fetch_details: crate::health::fetch::FetchDetails,
-    /// The runs of "Add books" that go on, and the progress of their busy toast.
     pub adding: crate::import::Adding,
-    /// The question of a quit while an import from calibre runs in the app.
     pub quit: crate::import::QuitQuestion,
-    /// The language and the fonts of the scripts: the offer of a language at the top of the
-    /// library and the offer of a font in the reader.
     pub languages: crate::languages::LanguagesState,
 }
 
-/// What the window tells the user about its calls: the busy line and the toast.
 #[derive(Debug, Clone, Default)]
 pub struct Notices {
     pub busy: Option<String>,
     pub message: Option<String>,
     pub is_error: bool,
-    /// The number of calls that run now.
     pub pending: usize,
-    /// The number of messages that `info` and `error` gave. The adapter of a call compares
-    /// it before and after the reply: only a reply that gave a message starts the time of a
-    /// new toast. A reply that gave none leaves the toast that shows, and its Undo, as they
-    /// are.
     pub given: u64,
-    /// The held toasts: each holds a change that has not gone to the backend yet, and
-    /// shows over the message toast.
     pub held: crate::toasts::HeldToasts,
 }
 
 impl Notices {
-    /// Shows `message` in the message toast. A new message replaces the message that shows.
     pub fn info(&mut self, message: impl Into<String>) {
         self.message = Some(message.into());
         self.is_error = false;
         self.given += 1;
     }
 
-    /// Shows `message` as an error in the message toast, in place of the message that shows.
     pub fn error(&mut self, message: impl Into<String>) {
         self.message = Some(message.into());
         self.is_error = true;
@@ -150,47 +112,33 @@ impl Notices {
     }
 }
 
-/// What the toast shows (`LibraryAdded.dc.html`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Toast {
     pub text: String,
     pub error: bool,
-    /// The text is the busy line of a call that runs: the toast has no "Dismiss".
     pub busy: bool,
-    /// The text says that something is done: the toast has a check.
     pub checked: bool,
 }
 
-/// What the window loads when it goes to a place (`ViewState::screen_loads`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ScreenLoads {
-    /// The highlights of the book that the notebook shows, if a book shows.
     pub highlights: bool,
     pub notebook_books: bool,
-    /// The words of My Words: a word saved in the reader shows, and the tab counts the
-    /// words.
     pub words: bool,
     pub device_contents: bool,
     pub stats: bool,
     pub health: bool,
-    /// The 3D library comes back: the book stands on its shelf.
     pub library_3d: bool,
     pub series: bool,
 }
 
-/// What the front end runs when the user opens a book of a list
-/// (`ViewState::book_open`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookOpen {
-    /// The book is not available offline: the front end says so
-    /// (`ServerState::note_book_away`), and the book does not open.
     Away,
-    /// The front end opens the book.
     Open,
 }
 
 impl crate::book::BookState {
-    /// Opens the Review tab with its text in edit.
     pub fn edit_review(&mut self) {
         self.book_tab = BookTab::Review;
         self.editing_review = true;
@@ -198,8 +146,6 @@ impl crate::book::BookState {
 }
 
 impl ViewState {
-    /// Takes the job of a run of "Fetch missing details" or "Find better covers" that
-    /// started: the run of its kind starts again, and the job joins the jobs.
     pub fn apply_fetch_started(&mut self, job: ryn_api::Job) {
         crate::health::fetch::apply_fetch_started(
             &mut self.fetch_details,
@@ -209,7 +155,6 @@ impl ViewState {
         );
     }
 
-    /// Marks one call as running, and shows `busy` until the call ends.
     pub fn begin_call(&mut self, busy: Option<&str>) {
         if let Some(busy) = busy {
             self.notices.busy = Some(busy.to_owned());
@@ -217,7 +162,6 @@ impl ViewState {
         self.notices.pending += 1;
     }
 
-    /// Ends one call. An error goes to the toast. Returns the value of a call that worked.
     pub fn finish_call<T>(&mut self, shows_busy: bool, result: ApiResult<T>) -> Option<T> {
         self.end_call(shows_busy);
         match result {
@@ -229,8 +173,6 @@ impl ViewState {
         }
     }
 
-    /// Ends one call and leaves its result to the caller: the apply method of an optimistic
-    /// change confirms the change or rolls it back, and gives the toast of an error.
     pub fn end_call(&mut self, shows_busy: bool) {
         self.notices.pending = self.notices.pending.saturating_sub(1);
         if shows_busy {
@@ -238,19 +180,10 @@ impl ViewState {
         }
     }
 
-    /// True while a sheet or an alert of a book or of the current library shows: the
-    /// sheet "Create audiobook", the alerts of "Remove…" of the book and of its audiobook,
-    /// the highlights dialog, the review of a device sync, the review of a sync with a reading
-    /// service, the reviews of "Find better covers" and "Fetch missing details", and the
-    /// sheets of Library health. A switch of the library closes them (the sheets of Library health with
-    /// [`crate::health::HealthState::clear`]).
     pub fn shows_library_sheet(&self) -> bool {
         self.shows_sheet_over_screen() || self.book.highlights.is_some()
     }
 
-    /// True while a sheet or an alert shows over the screen: each of
-    /// [`ViewState::shows_library_sheet`] but the highlights of a book, which are a tab of
-    /// its page and show on no other screen.
     pub fn shows_sheet_over_screen(&self) -> bool {
         self.book.audiobook_voice.is_some()
             || self.book.confirm_audiobook_removal
@@ -265,11 +198,8 @@ impl ViewState {
             || self.health.review.is_some()
     }
 
-    /// Closes each sheet and alert of [`ViewState::shows_library_sheet`]. Their buttons act
-    /// on the current library: over the library after a switch, they would act on a book
-    /// with the same ID, or with a choice that the user made for another book. A run of
-    /// "Find better covers" or "Fetch missing details" keeps what it found: its review
-    /// opens again from its library.
+    /// The buttons of an open sheet act on the current library: after a switch they would act on
+    /// another book with the same ID.
     fn close_library_sheets(&mut self) {
         self.book.audiobook_voice = None;
         self.book.confirm_audiobook_removal = false;
@@ -292,21 +222,16 @@ impl ViewState {
             self.library.facets = Facets::default();
             self.book.selected = None;
             self.book.detail = None;
-            // The files on the devices and the audiobook are of a book of the library before.
             self.book.device_files = Default::default();
             self.book.audiobook = Default::default();
             self.close_library_sheets();
-            // The counts, the recent syncs, and the device contents of the Sync screen.
             self.sync.clear_library();
             self.series.name = None;
             self.series.page = None;
             self.series.from_series = false;
-            // Book IDs belong to one library.
             self.selection.clear();
             self.health.clear();
             self.notebook.clear_library();
-            // The card of year in review is of the library before: it goes at once. The
-            // front end loads the card of this library.
             self.stats.card = None;
             if matches!(self.screen, Screen::Book | Screen::Series) {
                 self.screen = Screen::Library;
@@ -314,9 +239,7 @@ impl ViewState {
         }
     }
 
-    /// The query of the book list: the sort and the filters, with "Group series" of the
-    /// Sort menu. "Only books on" and "Available offline" apply to the rows here, not in
-    /// the backend, so they show each book.
+    /// The row filters apply to the rows in the window, not in the backend, so they need each book.
     pub fn list_query(&self) -> BookQuery {
         BookQuery {
             group_series: self.appearance.group_series && !self.row_filter_on(),
@@ -324,8 +247,6 @@ impl ViewState {
         }
     }
 
-    /// The text of the search field changed: the results under the field show while the
-    /// text has more than spaces, from the first result.
     pub fn type_search(&mut self, text: &str) {
         self.library.set_search(text);
         self.library.extras.search_open = !text.trim().is_empty();
@@ -353,8 +274,6 @@ impl ViewState {
         self.server.connection.effective_level()
     }
 
-    /// True if the sidebar shows Stats: stats are reading data, and a Guest device does not
-    /// see them.
     pub fn shows_stats(&self) -> bool {
         self.level().sees_stats()
     }
@@ -367,13 +286,10 @@ impl ViewState {
         self.level().can_save()
     }
 
-    /// True if each book opens in private reading: a Guest Mac saves nothing.
     pub fn reads_privately(&self) -> bool {
         self.level().reads_privately()
     }
 
-    /// True if the book screen shows the reading history. A Guest Mac saves no
-    /// reading data, so it shows none (`BookGuest.dc.html`).
     pub fn shows_reading_history(&self) -> bool {
         self.can_save()
     }
@@ -386,7 +302,6 @@ impl ViewState {
         self.unreachable() && !self.library.offline.contains(&book)
     }
 
-    /// The user opens `book` of a list. A book that is not available offline does not open.
     pub fn book_open(&self, book: BookId) -> BookOpen {
         if self.book_away(book) {
             BookOpen::Away
@@ -395,15 +310,11 @@ impl ViewState {
         }
     }
 
-    /// Goes to a place. A place other than the book screen and the 3D library ends the way
-    /// back to the 3D library. An open menu is desk state: the desktop closes it
-    /// (`LibraryWindow::nav`).
     pub fn go(&mut self, screen: Screen) {
         self.screen = screen;
         self.book.confirm_remove = false;
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
-        // The book of the menu of a book in a list stays picked only on that list.
         self.book.picked = None;
         if !matches!(screen, Screen::Book | Screen::Library3d) {
             self.from_3d = false;
@@ -414,8 +325,6 @@ impl ViewState {
         }
     }
 
-    /// What the window loads when it goes to `screen`, or `None` if the window does not go
-    /// there: a device that does not see stats does not go to Stats.
     pub fn screen_loads(&self, screen: Screen) -> Option<ScreenLoads> {
         if screen == Screen::Stats && !self.shows_stats() {
             return None;
@@ -457,13 +366,10 @@ impl ViewState {
         self.from_3d = true;
     }
 
-    /// The 3D library selects `book` before it opens the book screen or the reader.
     pub fn select_book_from_3d(&mut self, book: BookId) {
         self.book.selected = Some(book);
     }
 
-    /// The 3D library closes. If the window shows the 3D library or a book that came from
-    /// it, the library shows. Returns true if the place changed.
     pub fn leave_library_3d(&mut self) -> bool {
         let went = self.screen == Screen::Library3d || self.from_3d;
         if went {
@@ -473,26 +379,17 @@ impl ViewState {
         went
     }
 
-    /// A reader shows: the prepared reader of the 3D library, or the reader of an open
-    /// (`OpenReaderStart::Open`, `OpenBookStart::Open`) with the private choice of that
-    /// open. A private reading saves nothing. On a Guest Mac every reading is private.
-    /// Returns true if the reading is private.
     pub fn apply_prepared_reader(&mut self, private: bool) -> bool {
         let private = private || self.reads_privately();
         self.book.private_reading = private;
         private
     }
 
-    /// True if "Read privately" opens the book of the book screen, or the book of the menu
-    /// of a book in the library ([`Self::acts_on_book`]): the book has a file that the
-    /// reader reads.
     pub fn can_read_privately(&self) -> bool {
         let readable = self.book.detail.as_ref().is_some_and(|d| d.row.readable);
         self.acts_on_book() && readable
     }
 
-    /// The second line of the library switcher: the progress of an import into the
-    /// current library, else the books of the library or the other device.
     pub fn switcher_line(&self) -> String {
         match crate::library::running_import(
             &self.library.extras.jobs,
@@ -512,8 +409,6 @@ impl ViewState {
         }
     }
 
-    /// The lines of the row of `library` in the menu of the library switcher: the books,
-    /// and on another device the books that are available offline.
     pub fn library_menu_row(&self, library: &LibraryId) -> (String, Option<String>) {
         if !self.server.connection.shows_another_mac() {
             return (self.library.library_line(library), None);
@@ -541,8 +436,6 @@ impl ViewState {
         crate::library::remote_library_line(books, had_books, offline)
     }
 
-    /// What the toast shows, or `None` if it does not show. The busy line wins over the
-    /// message.
     pub fn toast(&self) -> Option<Toast> {
         let (text, error, busy) = match (&self.notices.busy, &self.notices.message) {
             (Some(busy), _) => (format!("{busy}…"), false, true),
@@ -596,8 +489,6 @@ impl ViewState {
             .as_ref()
             .is_some_and(|id| libraries.iter().any(|l| &l.id == id));
         self.library.libraries = libraries;
-        // The current library stays as it is: its screen, its book, and its filters. The
-        // window reloads its rows (`reload_libraries`).
         if keep {
             return;
         }
@@ -621,8 +512,6 @@ impl ViewState {
         self.go(Screen::Library);
     }
 
-    /// "Clear all" of the Filter panel and of the chips: every value of the panel and
-    /// the books on the device go. The status tab and the search stay.
     pub fn clear_panel_filters(&mut self) {
         let status = self.library.query.filter.status;
         self.library.clear_filters();
@@ -642,17 +531,12 @@ impl ViewState {
         self.can_save() && !self.unreachable()
     }
 
-    /// Shows a list of the library. The books of its pending removals stay out
-    /// (`crate::library::removing`). The selection stays after a save, a status, or a shelf:
-    /// it keeps only the books that the list still shows.
     pub fn set_rows(&mut self, rows: Vec<BookRow>, mut facets: Facets) {
         let rows = self.rows_without_removed(rows, &mut facets);
-        // The set has its size at once: a set that grows leaves freed blocks of each size
-        // at each list of a large library.
+        // A set that grows leaves freed blocks of each size at each list of a large library.
         let mut listed = std::collections::HashSet::with_capacity(rows.len());
         listed.extend(ryn_api::book_rows(&rows).map(|r| r.id));
-        // A book of the page of a series can be outside the filters of the list. So can the
-        // book of the book screen: a change of its status, or a book from the 3D library.
+        // A book of a series page or of the book screen can be outside the filters of the list.
         if let Some(selected) = self.book.selected
             && !self.series.from_series
             && self.screen != Screen::Book
@@ -663,8 +547,7 @@ impl ViewState {
         }
         self.selection.retain(|book| listed.contains(&book));
         self.library.rows = rows;
-        // A list that the library answered before a change stored it holds the value from
-        // before.
+        // A list that the library answered before it stored a change holds the old value.
         self.book
             .unconfirmed
             .show_in_rows(self.library.current.as_ref(), &mut self.library.rows);
@@ -702,8 +585,6 @@ impl ViewState {
         }
     }
 
-    /// True if "Only books on" or "Available offline" is on: these filters apply to the
-    /// rows in the window, not in the backend.
     pub fn row_filter_on(&self) -> bool {
         self.sync.only_on_device || self.library.extras.only_offline
     }
@@ -713,8 +594,6 @@ impl ViewState {
             && (!self.library.extras.only_offline || self.library.offline.contains(&book))
     }
 
-    /// The indices in `library.rows` of the rows that show. `None` if no row filter is
-    /// on: every row shows.
     pub fn visible_row_indices(&self) -> Option<Vec<usize>> {
         self.row_filter_on().then(|| {
             self.library
@@ -727,9 +606,6 @@ impl ViewState {
         })
     }
 
-    /// True if the window shows the first-run screen (`Welcome.dc.html`): there is no
-    /// library, or the library shows, the current library has no books, no search or filter
-    /// is on, and no import brings books.
     pub fn shows_welcome(&self) -> bool {
         if self.library.libraries.is_empty() {
             return true;
@@ -748,10 +624,7 @@ impl ViewState {
             .is_none()
     }
 
-    /// Books came in: the library shows every book, newest first, and the toast with a
-    /// check says what came in (`LibraryAdded.dc.html`).
     pub fn show_added(&mut self, books: Vec<BookId>, message: String) {
-        // A second add keeps the sort of the user from before the first.
         let sort_before = match &self.library.extras.added {
             Some(added) if self.library.query == added.query => added.sort_before,
             _ => (self.library.query.sort, self.library.query.descending),
@@ -769,8 +642,6 @@ impl ViewState {
         self.checked(message);
     }
 
-    /// A toast with a check: something is done (`LibraryAdded.dc.html`,
-    /// `SyncDone.dc.html`).
     pub fn checked(&mut self, message: String) {
         self.library.extras.checked_message = Some(message.clone());
         self.notices.info(message);
@@ -786,9 +657,6 @@ impl ViewState {
             .then_some(added.books.as_slice())
     }
 
-    /// Ends the added view once it no longer shows: its toast went, or the user changed
-    /// the tab, the search, a filter, or the sort. The sort of the user from before the
-    /// add comes back, unless the user chose a sort. True if the sort changed.
     pub fn end_added(&mut self) -> bool {
         if self.just_added().is_some() {
             return false;
@@ -808,8 +676,6 @@ impl ViewState {
         true
     }
 
-    /// True if a book of `row` came in with the last add: its tile keeps an accent ring
-    /// (`.tile.new`).
     pub fn row_is_new(&self, row: &BookRow) -> bool {
         self.just_added().is_some_and(|books| {
             let ids = row.book_ids();

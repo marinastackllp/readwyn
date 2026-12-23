@@ -1,7 +1,3 @@
-//! The line of the device card for a screen reader: the changes of each direction, not
-//! their sum. The review opens on one direction, so a sum ("5 changes") does not match the
-//! 4 changes from the Kindle that it shows.
-
 use super::*;
 
 fn counts(from: u32, to: u32) -> SyncCounts {

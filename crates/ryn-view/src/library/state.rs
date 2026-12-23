@@ -1,6 +1,3 @@
-//! The state of the library: the libraries, the query, the rows, the facets, and the
-//! Filter panel.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ryn_api::{
@@ -16,8 +13,6 @@ use crate::library::{LibraryExtras, SearchEntry, SearchResults, running_import, 
 use crate::state::{Layout, Screen, ViewState};
 use ryn_text::text;
 
-/// The keys of the sort menu, in the order of the design. A new window sorts by
-/// [`SortKey::Recent`].
 pub const SORT_KEYS: [SortKey; 7] = [
     SortKey::Author,
     SortKey::DateAdded,
@@ -42,9 +37,6 @@ pub fn sort_directions(key: SortKey) -> (&'static str, &'static str) {
     }
 }
 
-/// The order of `query` in words: the key and the direction of the sort button, joined as
-/// a list ("Last read, Newest first"; "最近、最新的在前"). The note of "Edit details…"
-/// shows it (`EditDetailsMany.dc.html`).
 pub fn order_words(query: &BookQuery) -> String {
     let (descending, ascending) = sort_directions(query.sort);
     ryn_text::join_list([
@@ -57,8 +49,6 @@ pub fn order_words(query: &BookQuery) -> String {
     ])
 }
 
-/// The order rows of the sort menu, from the top: the label and whether it sorts
-/// descending. Author starts with "A to Z" (`LibrarySortAuthor.dc.html`).
 pub fn sort_order_rows(key: SortKey) -> [(&'static str, bool); 2] {
     let (descending, ascending) = sort_directions(key);
     if key == SortKey::Author {
@@ -68,7 +58,6 @@ pub fn sort_order_rows(key: SortKey) -> [(&'static str, bool); 2] {
     }
 }
 
-/// The status tabs of the library, with their labels.
 pub fn status_tabs() -> [(&'static str, Option<StatusFilter>); 6] {
     [
         (text!("library-tab-all"), None),
@@ -111,28 +100,16 @@ pub const FILTER_TAGS_FOUND: usize = 8;
 pub const FILTER_AUTHORS: usize = 3;
 pub const FILTER_AUTHORS_FOUND: usize = 8;
 
-/// How long the line of the filters stays live after it shows with new words: a screen
-/// reader has said it by then ([`LibraryState::showing_speech`]).
+/// A screen reader has said the line of the filters by then.
 pub const SHOWING_SAID: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// What the line of the filters ("Showing 2 of 21 books: Shelf: favorites") does for a
-/// screen reader as it shows ([`LibraryState::showing_speech`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShowingSpeech {
-    /// Its words are new: the line is live, and the front end calls
-    /// [`LibraryState::showing_heard`] after [`SHOWING_SAID`].
     New,
-    /// Its words showed less than [`SHOWING_SAID`] ago: the line stays live.
     Saying,
-    /// A screen reader said its words: the line is not live. Otherwise the line that shows
-    /// again after the page of a book, a menu, a sheet, or a letter of the search says the
-    /// same words again before the focused control.
     Said,
 }
 
-/// The line of the filters that a screen reader heard last ([`LibraryState::showing_speech`]):
-/// its count and its filters (`key`), the words of its live node (`words`, which also name
-/// the status tab), and whether [`SHOWING_SAID`] went by since it showed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShowingSaid {
     pub key: String,
@@ -145,15 +122,11 @@ pub struct FilterChip {
     pub kind: FacetKind,
     pub value: String,
     pub label: String,
-    /// The label for a screen reader: a language says its name in the language of the app
-    /// too, "Language: Tamil, தமிழ்". The name in its own script alone does not match "in
-    /// Tamil" of the books, and a voice without the script may not say it.
+    /// A language gives its name in the language of the app too: a voice without the script may not
+    /// say "தமிழ்".
     pub spoken: String,
 }
 
-/// The name of a language for a screen reader: its name in the language of the app, then
-/// its name in its own script if that differs, "Tamil, தமிழ்". The chips show the name in
-/// its own script only.
 pub fn language_spoken(code: &str) -> String {
     let name = ryn_api::language_name(code);
     let own = own_language_name(code);
@@ -205,23 +178,15 @@ impl FilterChip {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShelfRow<'a> {
     pub kind: FacetKind,
-    /// The value of [`LibraryState::toggle_facet`]: the name of a shelf, the ID of a smart
-    /// shelf.
     pub value: &'a str,
     pub name: &'a str,
     pub count: u32,
 }
 
-/// A chip of the Filter panel: the value of its facet, and its label with the count of
-/// its books ("Poetry 3").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FacetChip {
-    /// The value of [`LibraryState::toggle_facet`]: the ID of a genre
-    /// (`ryn_api::Genre::id`), the code of a language, the value of a kind of book.
     pub value: String,
     pub label: String,
-    /// The name of the chip for a screen reader: the count says what it counts, as the
-    /// check boxes of the panel do, "Poetry, 3 books", not a bare number ("English 18").
     pub spoken: String,
 }
 
@@ -239,29 +204,20 @@ impl FacetChip {
     }
 }
 
-/// One chip of the row under the controls while filters are on (`LibraryFilter.dc.html`).
-/// A press on a chip turns its filter off.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShownFilter {
     Facet(FilterChip),
-    /// "Only books on …", with the label of its chip.
     OnDevice(String),
 }
 
-/// What the front end loads after a change of the libraries or of the current library,
-/// in the order of the fields. The list loads after the first three; the others wait
-/// for it, so they do not slow it down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LibraryLoads {
     pub device_contents: bool,
     pub review_card: bool,
     pub stats: bool,
     pub notebook_books: bool,
-    /// The check for books in an older format to convert.
     pub convert: bool,
-    /// The count of Library health in the sidebar.
     pub health: bool,
-    /// A file that the system gave the app at its start waits for the libraries.
     pub open_urls: bool,
 }
 
@@ -272,50 +228,30 @@ pub struct LibraryState {
     pub query: BookQuery,
     pub layout: Layout,
     pub rows: Vec<BookRow>,
-    /// Counts the changes of `rows`, so the list of books knows when to measure again.
+    /// Goes up with each change of `rows`: the list of books measures again only then.
     pub rows_version: u64,
     pub facets: Facets,
-    /// The facets of the current filters and search: the counts of the status control.
-    /// `None` until they are loaded.
     pub query_facets: Option<Facets>,
     pub filter_panel: FilterPanel,
     pub library_books: HashMap<LibraryId, u32>,
-    /// The libraries that had books (`LibraryStats::had_books`): without a book now, they
-    /// say "No books", not "No books yet".
     pub library_had_books: HashSet<LibraryId>,
     pub loaded: bool,
     pub offline: BTreeSet<BookId>,
     pub extras: LibraryExtras,
-    /// The list requests. Older answers are dropped.
     pub lists_asked: Asks,
-    /// The search text of the query that `rows` answer. While the answer of a new search
-    /// text has not come, the rows are those of the text before.
     pub rows_text: Option<String>,
-    /// The filters of the query that `rows` answer. While the answer of new filters has
-    /// not come, the line "Showing 21 of 21 books: Shelf: …" counted the rows before, and
-    /// a new smart shelf had its ID in place of its name.
     pub rows_filter: Option<ryn_api::Filter>,
-    /// The number of the last opened sheet of a smart shelf.
     pub smart_sheets: u64,
-    /// The line of the filters that a screen reader heard last ([`Self::showing_speech`]).
     pub showing_said: Option<ShowingSaid>,
-    /// The removals that wait for the end of their held toast. Their books stay out of
-    /// `rows` until then.
     pub removing: crate::library::removing::Removing,
 }
 
-/// What the front end runs after [`ViewState::apply_connection`], in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ConnectionLoaded {
-    /// The connection changed: the front end tells the other windows.
     pub changed: bool,
-    /// Then, if this is true, it opens the place where this device pairs
-    /// (`ServerState::must_open_pairing`).
     pub open_pairing: bool,
 }
 
-/// What [`crate::library::actions::refresh_then`] needs. `generation` is the number of this
-/// request: an older answer is dropped.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RefreshRequest {
     pub library: LibraryId,
@@ -323,34 +259,24 @@ pub struct RefreshRequest {
     pub generation: u64,
 }
 
-/// What the front end does after [`ViewState::apply_refresh`], in the order of the fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RefreshFollowUp {
-    /// A chosen smart shelf went: the list shows again.
     pub refresh_again: bool,
     pub load_detail: Option<BookId>,
     pub load_series: bool,
 }
 
-/// What [`crate::library::actions::load_library_books`] needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryBooksRequest {
     pub libraries: Vec<LibraryId>,
-    /// True while the app shows another device.
     pub remote: bool,
 }
 
-/// While an import brings books, at most this many empty tiles stand for the next ones
-/// (`ImportProgress.dc.html`).
 pub const IMPORT_PLACEHOLDERS: usize = 2;
 
-/// What the front end does after [`LibraryState::apply_search_entry`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchPicked {
-    /// A book: the front end selects it. The search stays.
     Book(BookId),
-    /// An author or a series: the search went and its filter is on. The front end empties
-    /// the search field and loads the list.
     Filter,
 }
 
@@ -399,8 +325,6 @@ impl LibraryState {
         self.query.filter.status == status
     }
 
-    /// The place of the library that the window shows, for a screen reader: its name and
-    /// its line ("Comics, No books yet"). `None` before the libraries load.
     pub fn spoken_place(&self) -> Option<String> {
         let library = self.current_library()?;
         let line = self.library_line(&library.id);
@@ -411,12 +335,9 @@ impl LibraryState {
         ))
     }
 
-    /// What a live status of the library window says when "Open" of Settings › Libraries
-    /// brought it to the front on `library`: "The window now shows Comics, No books yet."
-    /// The window takes the focus before Orca handles the key, and Orca says only "Readwyn
-    /// frame". `None` until the window shows `library` with a list of books that came after
-    /// `rows_version` (the version of the rows as the library opened), so that the line counts
-    /// its books.
+    /// The window takes the focus before Orca handles the key, and Orca says only "Readwyn frame".
+    /// `rows_version` is the version of the rows as `library` opened: the line waits for the rows
+    /// of that library.
     pub fn opened_library_spoken(&self, library: &LibraryId, rows_version: u64) -> Option<String> {
         if self.current.as_ref() != Some(library)
             || !self.loaded
@@ -448,32 +369,20 @@ impl LibraryState {
         self.facets.total
     }
 
-    /// The count that the status tab of `status` shows, or none while the first list of the
-    /// library has not come: a count of 0 then would be wrong, and a screen reader would
-    /// say it.
     pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
         (self.loaded && self.query_facets.is_some()).then(|| self.status_tab_count(status))
     }
 
-    /// True if the rows answer the search text of the query now. While a new search text
-    /// waits for its answer, the results under the search field are those of the text
-    /// before, and a screen reader must not say them.
     pub fn rows_answer_search(&self) -> bool {
         self.rows_text == self.query.filter.text
     }
 
-    /// True if the rows answer the filters of the query now: the line of the filters says
-    /// its count only then.
     pub fn rows_answer_filters(&self) -> bool {
         self.rows_filter.as_ref() == Some(&self.query.filter)
     }
 
-    /// What the line of the filters does for a screen reader as it shows with its count and
-    /// its filters (`key`), and the words of its live node (`words`: `key` and the status
-    /// tab). A new `key` is live for [`SHOWING_SAID`]; a `key` that a screen reader said is
-    /// not said again when the line shows again. A change of the status tab alone keeps the
-    /// `key`: the tab says its own count, and otherwise the line says the same count again
-    /// after each arrow key on the tabs.
+    /// `words` is `key` and the status tab. A change of the tab alone keeps the `key`: otherwise a
+    /// screen reader says the same count again after each arrow key on the tabs.
     pub fn showing_speech(&mut self, key: &str, words: &str) -> ShowingSpeech {
         match &self.showing_said {
             Some(said) if said.key == key && said.heard => ShowingSpeech::Said,
@@ -489,16 +398,12 @@ impl LibraryState {
         }
     }
 
-    /// The live line of the filters while its words are new: its key and the words that it
-    /// showed with. The live node keeps them, also while the rows wait for a new status tab
-    /// and when the tab changes its words: a live node that left the tree, or whose name
-    /// changed, was said again.
+    /// The live node keeps the words that it showed with: a live node that leaves the tree, or
+    /// whose name changes, is said again.
     pub fn showing_live(&self) -> Option<&ShowingSaid> {
         self.showing_said.as_ref().filter(|said| !said.heard)
     }
 
-    /// [`SHOWING_SAID`] went by since the line of the filters showed with `key`. A key
-    /// that changed since then stays live.
     pub fn showing_heard(&mut self, key: &str) {
         if let Some(said) = &mut self.showing_said
             && said.key == key
@@ -507,7 +412,6 @@ impl LibraryState {
         }
     }
 
-    /// The label of the chosen status tab, or none for All.
     pub fn chosen_status_tab(&self) -> Option<&'static str> {
         let status = self.query.filter.status?;
         status_tabs()
@@ -516,22 +420,16 @@ impl LibraryState {
             .map(|(label, _)| label)
     }
 
-    /// No filter is on: the line of the next filters is said, also with the same words.
     pub fn forget_showing(&mut self) {
         self.showing_said = None;
     }
 
-    /// The shelves that the Shelf section of the Filter panel shows before "Show all":
-    /// [`FILTER_SHELVES`], or every chosen shelf. After "Show all", the shelf at this place
-    /// is the first that was hidden.
     pub fn filter_shelves_shown(&self) -> usize {
         let filter = &self.query.filter;
         let chosen = filter.chosen_shelves().len() + filter.smart_shelves.len();
         FILTER_SHELVES.max(chosen)
     }
 
-    /// The count of the books of the tab of `status`. It follows the other filters and the
-    /// search ([`Self::query_facets`]).
     pub fn status_tab_count(&self, status: Option<StatusFilter>) -> u32 {
         let facets = self.query_facets.as_ref().unwrap_or(&self.facets);
         match status {
@@ -545,8 +443,6 @@ impl LibraryState {
         }
     }
 
-    /// The chips of the filters that are on (`LibraryFilter.dc.html`): "Shelf:
-    /// Victorian", "Author: George Eliot", in the order of the Filter panel.
     pub fn filter_chips(&self) -> Vec<FilterChip> {
         let f = &self.query.filter;
         let mut chips = Vec::new();
@@ -594,9 +490,6 @@ impl LibraryState {
         self.query.filter.facet_active(kind, value)
     }
 
-    /// Clicking the active sort key reverses the direction. Another key sorts with the
-    /// natural direction for that key: newest, highest, or most read first, titles and
-    /// authors A to Z.
     pub fn choose_sort(&mut self, key: SortKey) {
         if self.query.sort == key {
             self.query.descending = !self.query.descending;
@@ -617,7 +510,6 @@ impl LibraryState {
         self.query.filter.text = (!text.is_empty()).then(|| text.to_owned());
     }
 
-    /// The search turns off, and its results close. The chosen result stays.
     pub fn clear_search(&mut self) {
         self.set_search("");
         self.extras.search_open = false;
@@ -629,10 +521,6 @@ impl LibraryState {
         self.query.filter.text = text;
     }
 
-    /// The shelf rows of the Filter panel: each chosen shelf first, then the smart shelves
-    /// and the shelves, each by name. The panel shows [`FILTER_SHELVES`] rows and every
-    /// chosen shelf, or all of them after "Show all". The second value is the text of the
-    /// link, if shelves stay hidden.
     pub fn filter_shelf_rows(&self) -> (Vec<ShelfRow<'_>>, Option<String>) {
         let smart = self.facets.smart_shelves.iter().map(|s| ShelfRow {
             kind: FacetKind::SmartShelf,
@@ -668,12 +556,6 @@ impl LibraryState {
         )
     }
 
-    /// The rows of the Author section of the Filter panel. The reader can choose more than
-    /// one author. The section shows [`FILTER_AUTHORS`] rows, or one row for each chosen
-    /// author if more are chosen: the chosen authors first, then the authors with the most
-    /// books. With text in "Find an author", it shows at most [`FILTER_AUTHORS_FOUND`]
-    /// authors that hold the text. While authors stay hidden and the field is empty, a line
-    /// under the rows counts them ([`Self::filter_authors_more`]).
     pub fn filter_author_rows(&self) -> Vec<&FacetValue> {
         let find = self.filter_panel.author_find.trim().to_lowercase();
         let mut authors: Vec<&FacetValue> = self
@@ -698,18 +580,9 @@ impl LibraryState {
         authors
     }
 
-    /// The genre chips of the Filter panel: the chosen genre first, then the genres with the
-    /// most books, and Other last. The panel shows [`FILTER_GENRES`] chips, or all of them
-    /// after "All N". The second value is the text of the link, if genres stay hidden. A genre
-    /// is the primary genre of a book (`ryn_library3d::genre::primary_genre`), and a chip names
-    /// it as the list does ("Literary fiction"), not with the words of a metadata source. It is
-    /// `Filter::genre`, the filter that a top genre of Stats sets: one genre at a time, with
-    /// one chip above the books. If every book is Other and no genre filter is on, the section
-    /// does not show.
     pub fn filter_genre_rows(&self) -> (Vec<FacetChip>, Option<String>) {
         let other = ryn_api::Genre::Other.id();
         let mut genres: Vec<&FacetValue> = self.facets.genres.iter().collect();
-        // A library without any genre has only Other: the section says nothing.
         if genres.iter().all(|g| g.value == other) && self.query.filter.genre.is_none() {
             return (Vec::new(), None);
         }
@@ -741,9 +614,6 @@ impl LibraryState {
         (chips, more)
     }
 
-    /// The language chips of the Filter panel, in the order of the facets. A chip shows
-    /// the name in its own script, and says the name in the language of the app too
-    /// ([`language_spoken`]).
     pub fn filter_language_rows(&self) -> Vec<FacetChip> {
         self.facets
             .languages
@@ -759,7 +629,6 @@ impl LibraryState {
             .collect()
     }
 
-    /// The format chips of the Filter panel: each kind of book and its chip, "Comics 12".
     pub fn filter_format_rows(&self) -> Vec<(ryn_api::BookKind, FacetChip)> {
         self.facets
             .kinds
@@ -773,13 +642,6 @@ impl LibraryState {
             .collect()
     }
 
-    /// The rows of the Tag section of the Filter panel: the list `tags` of Edit details. The
-    /// reader can choose more than one tag, and a book matches if it has any of them. The
-    /// section shows [`FILTER_TAGS`] rows, or one row for each chosen tag if more are
-    /// chosen: the chosen tags first, then the tags with the most books, each part by name.
-    /// With text in "Find a tag", it shows at most [`FILTER_TAGS_FOUND`] tags that hold the
-    /// text. While tags stay hidden and the field is empty, a line under the rows counts
-    /// them ([`Self::filter_tags_more`]).
     pub fn filter_tag_rows(&self) -> Vec<&FacetValue> {
         let find = self.filter_panel.tag_find.trim().to_lowercase();
         let mut tags: Vec<&FacetValue> = self
@@ -809,8 +671,6 @@ impl LibraryState {
         tags
     }
 
-    /// The line under the rows of the Tag section while tags stay hidden and no text is in
-    /// "Find a tag": "3 of 41 tags · type to find more".
     pub fn filter_tags_more(&self) -> Option<String> {
         let total = self.facets.tags.len();
         let shown = self.filter_tag_rows().len();
@@ -824,8 +684,6 @@ impl LibraryState {
         })
     }
 
-    /// The line under the rows of the Author section while authors stay hidden and no text
-    /// is in "Find an author": "3 of 96 authors · type to find more".
     pub fn filter_authors_more(&self) -> Option<String> {
         let total = self.facets.authors.len();
         let shown = self.filter_author_rows().len();
@@ -843,9 +701,6 @@ impl LibraryState {
         self.query.filter.has_panel_filters()
     }
 
-    /// The choice of the Series section of the Filter panel. The section has one choice:
-    /// `None` ("Any series") turns the series filter off, and a series that is on stays
-    /// on. The list of the section closes.
     pub fn choose_series(&mut self, series: Option<&str>) {
         match series {
             None => {
@@ -862,14 +717,10 @@ impl LibraryState {
         self.filter_panel.series_open = false;
     }
 
-    /// True if the Format section of the Filter panel shows: the library has two or more
-    /// kinds of book, or a kind filter is on.
     pub fn shows_format_filter(&self) -> bool {
         self.facets.kinds.len() >= 2 || self.query.filter.kind.is_some()
     }
 
-    /// The count of the empty tiles that stand for the next books of the import that runs
-    /// in the current library. Only the grid without filters shows them.
     pub fn import_placeholders(&self) -> usize {
         match running_import(&self.extras.jobs, self.current.as_ref()) {
             Some(job) if self.layout == Layout::Grid && !self.has_filters() => {
@@ -884,8 +735,6 @@ impl LibraryState {
         search_results(&self.rows, &self.facets, &query)
     }
 
-    /// Moves the chosen search result by `step`, and opens the results. Returns false if
-    /// no result shows: nothing changes.
     pub fn move_search(&mut self, step: isize) -> bool {
         let count = self.search_results().len();
         if count == 0 {
@@ -898,11 +747,7 @@ impl LibraryState {
         true
     }
 
-    /// True if Down in the search field leaves it for the books: no result shows, or the
-    /// chosen result of the open results is the last one. A screen reader that hears
-    /// "result 1 of 1" expects Down to reach the book. The results close.
     pub fn search_down_leaves(&mut self) -> bool {
-        // An empty search shows no results.
         let count = if self.query.filter.text.is_some() {
             self.search_results().len()
         } else {
@@ -916,7 +761,6 @@ impl LibraryState {
         leaves
     }
 
-    /// The book of the chosen search result, if the chosen result is a book.
     pub fn chosen_search_book(&self) -> Option<BookId> {
         let results = self.search_results();
         let index = self
@@ -929,9 +773,6 @@ impl LibraryState {
         }
     }
 
-    /// Opens the search result `index`, else the chosen result. The results close. An
-    /// author or a series turns the search off and its filter on. `None` if nothing
-    /// changes: Return with the results closed keeps the search as it is.
     pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
         if index.is_none() && !self.extras.search_open {
             return None;
@@ -952,8 +793,6 @@ impl LibraryState {
         Some(SearchPicked::Filter)
     }
 
-    /// True if a status tab shows. With filters of the Filter panel on, a tab without
-    /// books goes, unless it is the chosen tab (`LibraryFilter.dc.html`).
     pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
         status.is_none()
             || self.status_tab_on(status)
@@ -988,9 +827,6 @@ impl LibraryState {
 }
 
 impl ViewState {
-    /// Starts a new list request: an answer to an older request is dropped. It first ends
-    /// an added view that no longer shows ([`ViewState::end_added`]). `None` if no
-    /// library is open.
     pub fn refresh_request(&mut self) -> Option<RefreshRequest> {
         self.end_added();
         let library = self.library.current.clone()?;
@@ -1001,18 +837,14 @@ impl ViewState {
         })
     }
 
-    /// Shows the answer of the list request `generation`. An older answer changes nothing.
     pub fn apply_refresh(&mut self, mut reply: RefreshReply, generation: u64) -> RefreshFollowUp {
         if !self.library.lists_asked.is_latest(generation) {
             return RefreshFollowUp::default();
         }
-        // The status tabs do not count the books of a pending removal.
         self.uncount_removed(&reply.rows, &mut reply.query_facets);
         self.library.offline = reply.offline.into_iter().collect();
-        // The page of a book keeps its book when a change takes the book out of the list: a
-        // new status under a status tab, a new title under a search. Otherwise the page
-        // loses its book and shows "Loading…" for good. So does the book of a menu
-        // over the library or Stats ([`ViewState::hold_book_menu`]).
+        // A change can take the open book out of the list, for example a new status under a status
+        // tab. Without this, the page shows "Loading…" for good.
         let page = (self.screen == Screen::Book || self.holds_menu_book())
             .then(|| (self.book.selected, self.book.detail.take()));
         self.set_rows(reply.rows, reply.facets);
@@ -1032,20 +864,14 @@ impl ViewState {
         }
     }
 
-    /// The message of the empty book list, or none ([`crate::library::empty_books_text`]).
-    /// The line of a search shows only while the library can be reached: else the bar
-    /// shows the tabs of the books available offline.
     pub fn empty_books_message(&self) -> Option<&'static str> {
         let search_line = self.library.query.filter.text.is_some() && !self.unreachable();
         crate::library::empty_books_text(self.library.loaded, self.sync.only_on_device, search_line)
     }
 
-    /// Takes the connection that the backend gave with the libraries. After this, the window
-    /// has seen the connection.
     pub fn apply_connection(&mut self, connection: Connection) -> ConnectionLoaded {
         let mut loaded = ConnectionLoaded::default();
         if connection != self.server.connection {
-            // The figures that Stats kept belong to the libraries of the Mac before.
             self.stats.kept.clear();
             let before = std::mem::replace(&mut self.server.connection, connection);
             loaded = ConnectionLoaded {
@@ -1059,9 +885,6 @@ impl ViewState {
         loaded
     }
 
-    /// Takes the libraries, the sync services, and the defaults of Settings › E-readers
-    /// ([`crate::sync::state::SyncState::apply_options_of`]). A change of the current
-    /// library also converts its books.
     pub fn apply_libraries(
         &mut self,
         libraries: Vec<LibraryInfo>,
@@ -1078,8 +901,6 @@ impl ViewState {
             Ok(services) => self.sync.services = services,
             Err(error) => self.notices.error(error.message),
         }
-        // The defaults of Settings › E-readers: a connected device with its own options
-        // keeps them.
         self.sync.apply_options_of(None, device_options);
         if self.library.current.is_none() {
             self.library.loaded = true;
@@ -1095,13 +916,11 @@ impl ViewState {
         }
     }
 
-    /// The user chooses the library `id`.
     pub fn choose_library(&mut self, id: LibraryId) -> LibraryLoads {
         self.select_library(id);
         self.book.drop_highlights();
         LibraryLoads {
             device_contents: true,
-            // The card of year in review is of each library.
             review_card: true,
             stats: true,
             notebook_books: true,
@@ -1111,8 +930,6 @@ impl ViewState {
         }
     }
 
-    /// The chips of the row under the controls: the filters of the Filter panel, then
-    /// "Only books on …". The row shows if a chip shows.
     pub fn shown_filters(&self) -> Vec<ShownFilter> {
         let mut shown: Vec<ShownFilter> = self
             .library
@@ -1126,21 +943,17 @@ impl ViewState {
         shown
     }
 
-    /// Turns "Only books on …" on or off. Returns true if the list loads again: the
-    /// filter turns "Group series" off and on ([`ViewState::list_query`]).
+    /// True if the list loads again: this filter turns "Group series" off and on (`list_query`).
     pub fn toggle_only_on_device(&mut self) -> bool {
         self.sync.only_on_device = !self.sync.only_on_device;
         self.appearance.group_series
     }
 
-    /// Shows only the books available offline, or all books (`LibraryOffline.dc.html`).
-    /// Returns true if the list loads again, as [`ViewState::toggle_only_on_device`].
     pub fn set_only_offline(&mut self, only: bool) -> bool {
         self.library.extras.only_offline = only;
         self.appearance.group_series
     }
 
-    /// The current library, if this device converts its books in an older format.
     pub fn convert_request(&self) -> Option<LibraryId> {
         if !self.server.connection.converts_books() {
             return None;
@@ -1148,20 +961,14 @@ impl ViewState {
         self.library.current.clone()
     }
 
-    /// Takes the report of [`crate::library::actions::convert_library`]. The state does
-    /// not keep it. Returns true if a book changed: the list loads again.
     pub fn apply_convert(&mut self, report: &ConversionReport) -> bool {
         !report.converted.is_empty()
     }
 
-    /// True if the tile of `book` shows that this Mac keeps it: the app shows another
-    /// device, and the book is available offline.
     pub fn book_kept(&self, book: BookId) -> bool {
         self.server.connection.shows_another_mac() && self.library.offline.contains(&book)
     }
 
-    /// The name of the other device, if the app shows it and this computer does not keep
-    /// `book`: the book is only there, and a screen reader hears where it is.
     pub fn book_only_on(&self, book: BookId) -> Option<&str> {
         (self.server.connection.shows_another_mac() && !self.library.offline.contains(&book))
             .then_some(self.server.connection.name.as_str())
@@ -1179,7 +986,6 @@ impl ViewState {
         }
     }
 
-    /// Takes the appearance of the app. Returns true if the accent changed.
     pub fn apply_appearance(&mut self, appearance: Appearance) -> bool {
         let accent_changed = appearance.accent != self.appearance.accent;
         self.appearance = appearance;

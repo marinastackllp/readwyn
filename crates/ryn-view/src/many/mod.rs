@@ -1,9 +1,3 @@
-//! The selection of many books in the library and the edit details sheet in its form for
-//! many books (`LibrarySelect.dc.html`, `LibrarySelectList.dc.html`,
-//! `EditDetailsMany.dc.html`, `EditDetailsManySeries.dc.html`). The values that the books
-//! share come from the backend (`Backend::books_details`); this module holds what the
-//! user picked and typed, and the text that the screens show.
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -25,26 +19,20 @@ pub use state::{
 pub struct Selection {
     books: BTreeSet<BookId>,
     anchor: Option<BookId>,
-    /// The selection started with "Merge with other books…" of the "…" menu of a book: the
-    /// bar gives the hint while that book is the only selected book
-    /// (`ViewState::selection_shows_merge_hint`). A second book or Clear ends it.
     merge_hint: bool,
 }
 
 impl Selection {
-    /// "Merge with other books…": `book` is the only selected book, with the hint.
     pub fn start_merge(&mut self, book: BookId) {
         self.books = BTreeSet::from([book]);
         self.anchor = Some(book);
         self.merge_hint = true;
     }
 
-    /// True while the selection that "Merge with other books…" started has one book.
     pub fn merge_hint(&self) -> bool {
         self.merge_hint && self.books.len() == 1
     }
 
-    /// The hint ends once the selection has two books.
     fn end_hint_at_two(&mut self) {
         if self.books.len() >= 2 {
             self.merge_hint = false;
@@ -67,8 +55,6 @@ impl Selection {
         self.books.len() >= 2
     }
 
-    /// Cmd+click: adds the book, or takes it out. The book is the start of the next
-    /// Shift+click.
     pub fn toggle(&mut self, book: BookId) {
         if !self.books.remove(&book) {
             self.books.insert(book);
@@ -77,8 +63,6 @@ impl Selection {
         self.end_hint_at_two();
     }
 
-    /// Shift+click: selects the books from the last selected book to `book`, in the
-    /// order of the list (`order`). Without a start, it selects `book`.
     pub fn extend_to(&mut self, book: BookId, order: &[BookId]) {
         let at = |id: BookId| order.iter().position(|b| *b == id);
         match (self.anchor.and_then(at), at(book)) {
@@ -121,20 +105,15 @@ impl Selection {
     }
 }
 
-/// The hint of the selection bar after "Merge with other books…" of the "…" menu of a book
-/// (`EpubMergeStart.dc.html`): "⌘-click more books, then … › Merge into one book…" on a
-/// Mac (`mac`), and "Ctrl+click" on Windows and Linux.
 pub fn merge_hint(mac: bool) -> String {
     let system = if mac { "mac" } else { "linux" };
     text!("many-merge-hint", system = system)
 }
 
-/// A count of books: "3 books".
 fn books(count: usize) -> String {
     text!("many-books", count = count, shown = grouped(count as u64))
 }
 
-/// The text of the held toast of "Remove…": "Removed 6 books.".
 pub fn removed(count: usize) -> String {
     text!("many-removed", count = count, shown = grouped(count as u64))
 }
@@ -143,19 +122,14 @@ pub fn bar_label(count: usize) -> String {
     text!("many-selected", books = books(count))
 }
 
-/// The name of the selection bar for a screen reader: "Actions for the 2 books selected".
 pub fn bar_spoken(count: usize) -> String {
     text!("many-bar-spoken", books = books(count))
 }
 
-/// What a screen reader hears after a new shelf of "Add to shelf" took the selection:
-/// "Added 2 books to Saga".
 pub fn shelf_added(count: usize, shelf: &str) -> String {
     text!("many-shelf-added", books = books(count), shelf = shelf)
 }
 
-/// What a screen reader hears after "Status" of the selection bar set the status of
-/// `count` books: "Status of 2 books set to Next up". `None` is "No status".
 pub fn status_set(count: usize, status: Option<ryn_api::ReadingStatus>) -> String {
     text!(
         "many-status-set",
@@ -176,8 +150,6 @@ pub fn shelf_share(on: usize, count: usize) -> String {
     text!("many-shelf-share", on = on, count = count)
 }
 
-/// The alert of "Remove…" (`LibrarySelectRemove.dc.html`): the title, the text, and the
-/// label of the button. It names the first three books.
 pub fn remove_alert(
     titles: &[String],
     library: &str,
@@ -242,9 +214,6 @@ impl Mode {
     }
 }
 
-/// A field of the edit details sheet for many books. A field with the same value in every
-/// book shows that value, and a field with different values shows "Mixed values"
-/// ([`ManyForm::mixed`]). A field that the user does not change stays as it is in each book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ManyField {
     Authors,
@@ -286,8 +255,6 @@ impl ManyField {
     }
 }
 
-/// A text field of the sheet for many books. `From` is the first number of "Number in
-/// order".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManyText {
     Series,
@@ -328,8 +295,6 @@ pub enum Was {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ManyForm {
-    /// The library of the books. Save goes there, also if the window shows another
-    /// library.
     pub library: LibraryId,
     pub books: Vec<BookId>,
     pub heading: String,
@@ -347,9 +312,8 @@ pub struct ManyForm {
     pub number_from: String,
     pub publisher: String,
     pub published: String,
-    /// The language that the user chose; `None` keeps the language of each book.
+    /// `None` keeps the language of each book.
     pub language: Option<Option<String>>,
-    /// The section that the user chose; `None` keeps the section of each book.
     pub section: Option<Option<Genre>>,
 }
 
@@ -378,9 +342,6 @@ fn authors_line(authors: &[String]) -> String {
 }
 
 impl ManyForm {
-    /// The form for `books` (in the order of the library), with their `titles`,
-    /// `covers`, and `authors` (each author once, in the order of the books), and the
-    /// values that they share.
     pub fn new(
         library: LibraryId,
         books: Vec<BookId>,
@@ -452,8 +413,6 @@ impl ManyForm {
         }
     }
 
-    /// Takes the typed text of a text field. A number typed in From turns on "Number in
-    /// order".
     pub fn set_text(&mut self, text: ManyText, value: String) {
         match text {
             ManyText::Series => self.series = value,
@@ -466,7 +425,6 @@ impl ManyForm {
         }
     }
 
-    /// The placeholder of a text field. From shows the first number, 1.
     pub fn text_placeholder(&self, text: ManyText) -> &'static str {
         match text {
             ManyText::From => "1",
@@ -490,8 +448,6 @@ impl ManyForm {
         }
     }
 
-    /// Adds a typed name to the list of `field`, without the spaces around it. A name
-    /// that is empty, or that the list has in any case, adds nothing.
     pub fn add_name(&mut self, field: ManyField, typed: &str) {
         let name = typed.trim().to_owned();
         if name.is_empty() {
@@ -531,8 +487,6 @@ impl ManyForm {
         }
     }
 
-    /// Sets the mode of the names of `field`. "Replace with" starts from the names that every
-    /// selected book has. "Add" and "Remove" start empty.
     pub fn set_mode(&mut self, field: ManyField, mode: Mode) {
         let start = start_list(self.shared_list(field));
         let names = self.names_mut(field);
@@ -607,9 +561,6 @@ impl ManyForm {
         ManyField::ALL.iter().filter(|f| self.changed(**f)).count()
     }
 
-    /// The note of "Number in order": the numbers that the books get and the order of
-    /// the library that they follow ("1 to 12, in the order of the library: Title, A to
-    /// Z"). It shows before the box is ticked too.
     pub fn number_note(&self) -> String {
         let from = ryn_api::details::parse_series_index(&self.number_from)
             .ok()
@@ -628,7 +579,6 @@ impl ManyForm {
         if !self.changed(field) {
             return None;
         }
-        // The key of the field in the message many-was-add.
         let plural = match field {
             ManyField::Authors => "authors",
             ManyField::Genres => "genres",
@@ -715,21 +665,16 @@ impl ManyForm {
         }
     }
 
-    /// The language that the choice shows: the chosen one, or the shared one; `None`
-    /// for mixed values.
     pub fn language_shown(&self) -> Option<Option<String>> {
         self.language
             .clone()
             .or_else(|| self.shared.language.same().cloned())
     }
 
-    /// The section that the choice shows; `None` for mixed values.
     pub fn section_shown(&self) -> Option<Option<Genre>> {
         self.section.or_else(|| self.shared.section.same().copied())
     }
 
-    /// The text of the language choice, and true if it names a language: "Mixed values",
-    /// the name of the language, or "Not set".
     pub fn language_text(&self) -> (String, bool) {
         match self.language_shown() {
             None => (text!("many-mixed").to_owned(), false),
@@ -746,8 +691,6 @@ impl ManyForm {
         }
     }
 
-    /// The footer: the count of the changes and, if some books are on the connected device,
-    /// how many, and that they keep the old details until the user sends them again.
     pub fn summary_parts(&self) -> (String, Option<String>) {
         let count = text!("many-changes", count = self.changes());
         let note = self
@@ -768,14 +711,10 @@ impl ManyForm {
         text!("many-save", books = books(self.books.len()))
     }
 
-    /// True if Cancel or Escape asks before the sheet closes: the form has changes.
     pub fn needs_discard_confirm(&self) -> bool {
         self.changes() > 0
     }
 
-    /// The items of the section menu: "Automatic", a rule, each family with its genres, a
-    /// rule, and Other. The section that the choice shows has the check. With mixed
-    /// values, no item has the check.
     pub fn section_menu(&self) -> Vec<SectionItem> {
         let shown = self.section_shown();
         let mut items = vec![
@@ -820,8 +759,6 @@ impl ManyForm {
                 others = n - 2
             ),
         };
-        // The key of the verb in the message: one field with a name in the singular, or
-        // more.
         let number = if changed.len() == 1 && !changed[0].1 {
             "one"
         } else {
@@ -880,7 +817,6 @@ impl ManyForm {
         Ok(edit)
     }
 
-    /// The request of a save of the sheet. The error is the text of the toast.
     pub fn save_request(&self) -> Result<SaveManyRequest, String> {
         Ok(SaveManyRequest {
             library: self.library.clone(),
@@ -889,8 +825,6 @@ impl ManyForm {
         })
     }
 
-    /// The request of "Save", or `None` if no field changed: the sheet closes without a
-    /// call. The error is the text of the toast.
     pub fn save(&self) -> Result<Option<SaveManyRequest>, String> {
         let request = self.save_request()?;
         Ok((!request.edit.is_empty()).then_some(request))

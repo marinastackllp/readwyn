@@ -1,6 +1,3 @@
-//! The cards of the story: their order, the lead-ins, the time of each card, the lines of a
-//! framing card, and the shelf.
-
 use std::time::Duration;
 
 use ryn_api::{BookId, Day, LibraryId, ReviewAuthors, Streak};
@@ -39,7 +36,6 @@ fn summary() -> ReviewCard {
     }
 }
 
-/// One card of each kind, in the order of the core.
 fn all_cards() -> Vec<ReviewCard> {
     vec![
         totals(),
@@ -141,7 +137,6 @@ fn full() -> YearReview {
     }
 }
 
-/// The name of each card of the story, for the order tests.
 fn names(review: &YearReview) -> Vec<&'static str> {
     story_cards(review)
         .iter()
@@ -285,7 +280,6 @@ fn each_card_has_its_time() {
         .iter()
         .find(|c| matches!(c, StoryCard::Shelf(_)))
         .expect("the shelf");
-    // 12 covers: 4 s of breath, 1.6 s for each cover, 0.8 s of fade, 6 s of last words.
     assert_eq!(
         card_time(shelf),
         Duration::from_millis(4000 + 12 * 1600 + 800 + 6000)
@@ -416,7 +410,6 @@ fn the_shelf_card_breathes_glides_and_ends() {
         shelf_phase(&shelf, ms(4000 + 12 * 1600 + 800), true),
         ShelfPhase::End { lines: [1.0, 1.0] }
     ));
-    // With less motion, the months show one after another, the last first.
     assert_eq!(shelf_month_shown(&shelf, 0.0), 1);
     assert_eq!(shelf_month_shown(&shelf, 0.99), 0);
 }

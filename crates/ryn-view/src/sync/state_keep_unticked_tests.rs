@@ -1,7 +1,3 @@
-//! "Keep finished books" in the review of a device sync asks for a new preview. The rows
-//! that the user unticked stay unticked in the new review, so the next "Apply" does not
-//! delete the highlights that the user unticked to keep.
-
 use std::path::PathBuf;
 
 use ryn_api::{HighlightColor, HighlightVersion, SyncItem};
@@ -21,8 +17,6 @@ fn row(id: u32, book: u64, title: &str, item: SyncItem) -> SyncRow {
     }
 }
 
-/// The plan of Device → Readwyn. Row 2 is a highlight with a note that only the library
-/// has: with "Merge" off, the sync deletes it from the library.
 fn preview(id: u64) -> SyncPreview {
     SyncPreview {
         id,
@@ -68,7 +62,6 @@ fn keep_finished_in_the_review_keeps_the_rows_that_the_user_unticked() {
     let device = PathBuf::from("/Volumes/KOBOeReader");
     let mut sync = SyncState::default();
 
-    // The review opens with "Merge" off: row 2 deletes a highlight of the library.
     let options = DeviceOptions {
         merge: false,
         ..DeviceOptions::default()
@@ -86,18 +79,15 @@ fn keep_finished_in_the_review_keeps_the_rows_that_the_user_unticked() {
         dialog.checkable(&dialog.preview.rows[1]),
         "row 2 is a deletion"
     );
-    // The user unticks the deletion, to keep the highlight and its note.
     dialog.toggle_row(2);
     assert!(!dialog.is_checked(2));
 
-    // The user then ticks "Keep finished books" in the review. The review asks again.
     let request = sync
         .keep_finished_preview_request(Some(library.clone()))
         .expect("the review asks for a new preview");
     let asked = request.options_over(request.options.unwrap_or_default());
     assert!(asked.skip_finished_when_reopened);
     assert!(!asked.merge, "the review keeps its merge option");
-    // The backend answers with the same changes (no book of the plan is finished).
     sync.apply_preview(
         SyncPreviewReply {
             preview: preview(2),
@@ -107,7 +97,6 @@ fn keep_finished_in_the_review_keeps_the_rows_that_the_user_unticked() {
         request.device.clone(),
     );
 
-    // The user presses "Apply".
     let (apply, _) = sync
         .apply_sync_request(Some(library))
         .expect("the review applies");

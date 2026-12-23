@@ -106,8 +106,6 @@ fn the_panel_loads_again_only_if_files_were_read_on_the_panel() {
     assert!(!state.apply_check_files(&library, 0));
     assert!(state.apply_check_files(&library, 1));
 
-    // The read of the files of the library before a switch: the panel of the library
-    // that shows reads its own files.
     state.health.checking_files = true;
     assert!(!state.apply_check_files(&LibraryId("other".into()), 1));
     assert!(state.health.checking_files);
@@ -172,7 +170,6 @@ fn a_merge_plan_of_a_book_that_is_no_longer_kept_is_dropped() {
         others: Vec::new(),
     };
     assert!(!state.apply_merge_plan(&asked(2, &library), plan(2)));
-    // The plan of book 1 of another library: the sheet keeps book 1 of this library.
     assert!(!state.apply_merge_plan(&asked(1, &LibraryId("other".into())), plan(1)));
     assert!(state.apply_merge_plan(&asked(1, &library), plan(1)));
     let health = &mut state.health;
@@ -243,7 +240,6 @@ fn a_merge_and_a_fix_close_the_sheet_and_say_what_changed() {
     state.apply_fixed(&library, 4);
     assert_eq!(state.notices.message.as_deref(), Some("Saved 4 changes."));
 
-    // The merge of the library before a switch: the sheet of the library that shows stays.
     state.health.open_fix(FixRequest::Case { book: None });
     state.apply_duplicates_merged(&LibraryId("other".into()), "Emma");
     state.apply_fixed(&LibraryId("other".into()), 1);
@@ -520,9 +516,6 @@ fn the_head_of_the_findings_shows_the_buttons_only_to_an_admin_with_findings() {
     assert!(!head.bulk);
 }
 
-/// The head of a check that reads the files gives the line with the files that are not
-/// read: a user at the level Read on another Mac sees no "Nothing to fix." for Broken EPUB
-/// while files are not read (`HealthChecksNotRead.dc.html`).
 #[test]
 fn the_head_of_a_check_of_files_counts_the_files_that_are_not_read() {
     let mut state = ViewState::default();
@@ -548,8 +541,6 @@ fn the_head_of_a_check_of_files_counts_the_files_that_are_not_read() {
     assert_eq!(head.subtitle, "Nothing to fix.");
 }
 
-/// The files that a read of this Mac read leave the count at once: the note does not show
-/// the count of before the read until the panel loads again.
 #[test]
 fn the_files_read_leave_the_count_of_the_files_that_are_not_read() {
     let library = LibraryId("books".into());
@@ -567,7 +558,6 @@ fn the_files_read_leave_the_count_of_the_files_that_are_not_read() {
     assert!(state.apply_check_files(&library, 60));
     assert_eq!(state.health.unchecked(), 0);
     assert_eq!(state.files_note(), None);
-    // The read of a library before a switch leaves the count of the library that shows.
     state.health.health = Some(LibraryHealth {
         unchecked: 66,
         ..LibraryHealth::default()

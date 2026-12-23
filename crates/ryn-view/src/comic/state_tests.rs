@@ -27,7 +27,6 @@ fn comic(pages: usize) -> ComicBook {
     }
 }
 
-/// A comic of `pages` pages of a library, one page at a time.
 fn state(pages: usize) -> ComicState {
     ComicState::new(
         Source::Library(library()),
@@ -127,18 +126,13 @@ fn a_place_is_saved_once() {
     assert_eq!(state.begin_save_position(), None);
 }
 
-/// The library is on a drive that goes away while the comic is open: the store of the last
-/// page fails. The close stores that page again. Before the fix, the page counted as stored,
-/// and the comic opened at an earlier page.
 #[test]
 fn the_close_stores_the_place_whose_store_failed() {
     let mut state = state(5);
     state.page = 2;
-    // The store of this request ends with an error.
     assert!(state.begin_save_position().is_some());
     assert_eq!(state.begin_save_position(), None, "no frame tries again");
     assert_eq!(state.close_request().position, Some(place(2)));
-    // A store that worked leaves nothing for the close.
     state.position_stored(&place(2));
     assert_eq!(state.close_request().position, None);
 }
@@ -270,12 +264,10 @@ fn an_added_file_keeps_its_place_if_the_book_reads_the_same_pages_and_has_no_sto
     state.page = 3;
     assert!(!state.attach(library(), comic(6), false));
     assert!(state.file.is_some());
-    // A comic of the library with a stored place opens anew at that place.
     let mut read = comic(5);
     read.position = Some(place(1));
     assert!(!state.attach(library(), read, false));
     assert!(state.file.is_some());
-    // A new comic of the library takes the place of the file.
     assert!(state.attach(library(), comic(5), false));
     assert_eq!(state.source, Source::Library(library()));
     assert_eq!(state.spent_file, Some(FileId(4)));
@@ -330,7 +322,6 @@ fn a_drag_on_the_track_shows_the_page_under_the_pointer() {
     assert_eq!(footer.spoken_place, "Page 6 of 10, 50%");
     assert_eq!(footer.percent, 50.0);
     assert_eq!(footer.percent_text, "50%");
-    // A comic that reads from right to left starts at the right end of the track.
     state.comic.direction = ReadingDirection::RightToLeft;
     assert_eq!(
         state.footer(None, Some(0.55)).page_line.as_deref(),
@@ -426,7 +417,6 @@ fn an_add_starts_once_and_only_for_a_file() {
     assert!(state.start_add());
 }
 
-/// A comic of 3 pages in an area where one page fits.
 fn panned(fit: Fit, zoom: f32) -> ComicState {
     let mut state = state(3);
     state.area = (900.0, 800.0);
@@ -465,9 +455,6 @@ fn a_tall_page_moves_up_and_down_and_a_swipe_to_the_side_still_turns() {
     assert_eq!(Some(state.scroll.1), max.map(|m| m.1));
 }
 
-/// A scroll with the platform key (⌘ on macOS, Ctrl on Linux and Windows) zooms, and
-/// does not pan or turn the page: one step of ⌘= for each notch of the wheel, in for a
-/// scroll up.
 #[test]
 fn a_scroll_with_the_platform_key_zooms() {
     use crate::reader::turn::SWIPE_DISTANCE;
@@ -482,7 +469,6 @@ fn a_scroll_with_the_platform_key_zooms() {
     assert_eq!(state.zoom, 1.0);
     state.scroll_pages(0.0, 100.0 * SWIPE_DISTANCE, true);
     assert_eq!(state.zoom, layout::MAX_ZOOM);
-    // A tall page at the fit does not move while it zooms out.
     let mut tall = panned(Fit::Width, 1.0);
     assert_eq!(tall.scroll_pages(0.0, -SWIPE_DISTANCE, true), Pan::Zoomed);
     assert_eq!(tall.zoom, 1.0);
@@ -533,8 +519,6 @@ fn the_scroll_stays_inside_the_frame() {
     assert_eq!(state.scroll, (0.0, frame.max_scroll.1));
 }
 
-/// One page in the middle of a wide window: the thirds are the thirds of the page that
-/// shows, so a click on its right part turns, and the ground beside it turns too.
 #[test]
 fn the_side_thirds_are_the_thirds_of_the_pages_that_show() {
     let mut state = state(3);
@@ -581,7 +565,6 @@ fn a_click_in_a_side_third_turns_to_that_side() {
     assert_eq!(state.side_click(800.0), None);
 }
 
-/// A double-click on a side turns one page at most: its second click does nothing.
 #[test]
 fn the_second_click_of_a_double_click_does_not_turn() {
     let state = panned(Fit::Page, 1.0);

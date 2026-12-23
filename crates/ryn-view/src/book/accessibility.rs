@@ -1,23 +1,12 @@
-//! The tab Accessibility of the book page (`BookAccessibility.dc.html`,
-//! `BookAccessibilityNone.dc.html`): the accessibility metadata of the book file in the
-//! groups and the statements of the W3C "Accessibility Metadata Display Guide for Digital
-//! Publications 2.1" and its EPUB techniques.
-//!
-//! - The guide is "Accessibility Metadata Display Guide for Digital Publications 2.1" (W3C
-//!   Publishing Community Group, Final Community Group Report, 22 December 2025) with its
-//!   "Display Techniques for EPUB Accessibility Metadata 2.1" of the same date. A new version
-//!   of the guide is a change of this module and of `locales/en/book.ftl`.
-//! - The statements are the compact statements of the guide, in `locales/en/book.ftl`. They
-//!   keep the wording of the guide: the guide asks implementers to change its statements only
-//!   with caution (section 2.2), and it asks for "No information is available" when the
-//!   metadata says nothing (section 2.1.5).
+//! The groups and the statements of the W3C "Accessibility Metadata Display Guide for Digital
+//! Publications 2.1" (22 December 2025) and its EPUB techniques.
+//! The guide asks to change the wording of its statements only with caution (section 2.2).
 
 use ryn_api::{BookAccessibility, Timestamp};
 use ryn_text::text;
 
 use crate::state::day_month_year;
 
-/// A group of the guide, in the order of the guide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupKind {
     WaysOfReading,
@@ -31,7 +20,6 @@ pub enum GroupKind {
 }
 
 impl GroupKind {
-    /// The title of the group, a heading of the tab.
     pub fn title(self) -> &'static str {
         match self {
             GroupKind::WaysOfReading => text!("book-accessibility-ways-of-reading"),
@@ -46,22 +34,17 @@ impl GroupKind {
     }
 }
 
-/// One line of a group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
-    /// A statement of the guide.
     Statement(String),
-    /// The accessibility summary, in the words of the publisher and in its language.
     Summary {
         text: String,
         language: Option<String>,
     },
-    /// The link to the report of the certifier: its web address.
     Report(String),
 }
 
 impl Line {
-    /// The text that the line shows.
     pub fn text(&self) -> String {
         match self {
             Line::Statement(text) | Line::Summary { text, .. } => text.clone(),
@@ -70,8 +53,6 @@ impl Line {
     }
 }
 
-/// A group with its lines. `details` holds the detailed conformance information, under
-/// its own heading, and is empty for the other groups.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub kind: GroupKind,
@@ -79,26 +60,15 @@ pub struct Group {
     pub details: Vec<Line>,
 }
 
-/// The heading of the detailed conformance information.
 pub fn details_title() -> &'static str {
     text!("book-accessibility-conformance-details")
 }
 
-/// The line at the top of the tab.
 pub fn lead() -> &'static str {
     text!("book-accessibility-lead")
 }
 
-/// The groups that the tab shows for `a`, in the order of the guide. Ways of reading and
-/// Conformance always show, with "No information …" for a missing statement. The other
-/// groups show only if the metadata gives one of their statements (the guide allows
-/// this). The values of the metadata match in any ASCII case.
-///
-/// The order is Ways of reading, Conformance, Navigation, Rich content, Hazards,
-/// Accessibility summary, Legal considerations, and Additional accessibility information. A
-/// statement of Ways of reading without metadata says "No information about appearance
-/// modifiability is available" or "No information about nonvisual reading is available";
-/// Conformance without a claim says "No information is available".
+/// The guide allows to leave out the groups after Conformance if the metadata says nothing.
 pub fn groups(a: &BookAccessibility) -> Vec<Group> {
     let meta = Meta::of(a);
     let mut out = vec![
@@ -133,8 +103,7 @@ fn says(text: &str) -> Line {
     Line::Statement(text.to_owned())
 }
 
-/// The metadata in a form for the rules: each value in ASCII lowercase, and each set of
-/// sufficient access modes as its modes. An exemption with `_` counts as with `-`.
+/// The values are in ASCII lowercase.
 struct Meta {
     modes: Vec<String>,
     sufficient: Vec<Vec<String>>,
@@ -174,7 +143,6 @@ impl Meta {
         }
     }
 
-    /// True if the file states the feature `name` (in lowercase).
     fn feature(&self, name: &str) -> bool {
         self.features.iter().any(|f| f == name)
     }
@@ -183,12 +151,10 @@ impl Meta {
         self.hazards.iter().any(|h| h == name)
     }
 
-    /// True if the only access mode is `mode`.
     fn only_mode(&self, mode: &str) -> bool {
         self.modes.len() == 1 && self.modes[0] == mode
     }
 
-    /// True if `mode` alone is a sufficient access mode.
     fn sufficient_alone(&self, mode: &str) -> bool {
         self.sufficient
             .iter()
@@ -202,8 +168,6 @@ impl Meta {
     }
 }
 
-/// The statements of Ways of reading. "Has alternative text" follows the statement of
-/// nonvisual reading, as in the steps of the techniques.
 fn ways_of_reading(m: &Meta) -> Vec<Line> {
     let mut lines = vec![says(if m.feature("displaytransformability") {
         text!("book-accessibility-visual-modifiable")
@@ -237,7 +201,6 @@ fn ways_of_reading(m: &Meta) -> Vec<Line> {
         lines.push(says(text!("book-accessibility-alt-text")));
     }
 
-    // Prerecorded audio shows only with metadata (the guide allows this).
     let audio = if m.feature("synchronizedaudiotext") {
         Some(text!("book-accessibility-audio-synchronized"))
     } else if m.sufficient_alone("auditory") {
@@ -251,21 +214,14 @@ fn ways_of_reading(m: &Meta) -> Vec<Line> {
     lines
 }
 
-/// The claim of a conformance: the versions of EPUB Accessibility and of WCAG, and the
-/// level as the file writes it.
 struct Claim {
     epub: &'static str,
     wcag: String,
     level: String,
 }
 
-/// The address of EPUB Accessibility 1.0, before the level of WCAG 2.0.
 const EPUB_A11Y_10: &str = "http://www.idpf.org/epub/a11y/accessibility-20170105.html#wcag-";
 
-/// The first claim of EPUB Accessibility 1.1, else the highest claim of EPUB
-/// Accessibility 1.0. A claim of 1.1 has the text form "EPUB Accessibility 1.1 - WCAG 2.x
-/// Level A, AA, or AAA"; a claim of 1.0 is an address of [`EPUB_A11Y_10`] with `a`, `aa`, or
-/// `aaa`.
 fn claim(conforms_to: &[String]) -> Option<Claim> {
     let eleven = conforms_to.iter().find_map(|value| {
         // Not UI text: the form of a claim of EPUB Accessibility 1.1 in the file.
@@ -295,10 +251,6 @@ fn claim(conforms_to: &[String]) -> Option<Claim> {
     })
 }
 
-/// The group Conformance. A level other than A, AA, and AAA gives "Conformance to accepted
-/// standards for accessibility of this publication cannot be determined". The heading
-/// "Detailed conformance information" holds the claim with its versions, the date of the
-/// certification ([`date_words`]), and the link to the report of the certifier.
 fn conformance(a: &BookAccessibility) -> Group {
     let Some(claim) = claim(&a.conforms_to) else {
         return group(
@@ -339,7 +291,7 @@ fn conformance(a: &BookAccessibility) -> Group {
             date = date_words(date)
         )));
     }
-    // Only a web address opens: the file chooses the address.
+    // The book file chooses the address, so only a web address opens.
     if let Some(report) = a.certifier_report.as_ref().filter(|r| is_web_address(r)) {
         details.push(Line::Report(report.clone()));
     }
@@ -350,15 +302,11 @@ fn conformance(a: &BookAccessibility) -> Group {
     }
 }
 
-/// True if `address` starts with `https://` or `http://`, in any case. The link to the
-/// report of the certifier opens only such an address, in the browser.
 pub fn is_web_address(address: &str) -> bool {
     let lower = address.trim().to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
 }
 
-/// A date of the file (`YYYY-MM-DD`, `YYYYMMDD`, or a date and time of RFC 3339) as the app
-/// writes a date, for example "15 Mar 2026". Any other text stays as the file writes it.
 fn date_words(date: &str) -> String {
     let date = date.trim();
     let dashed = match date.len() {
@@ -373,8 +321,6 @@ fn date_words(date: &str) -> String {
         .unwrap_or_else(|| date.to_owned())
 }
 
-/// The statements of the features of `rules` that the file states, in the order of
-/// `rules`.
 fn features(m: &Meta, rules: &[(&[&str], &'static str)]) -> Vec<Line> {
     rules
         .iter()
@@ -383,8 +329,6 @@ fn features(m: &Meta, rules: &[(&[&str], &'static str)]) -> Vec<Line> {
         .collect()
 }
 
-/// The statements of Navigation, in the order of the list of the guide (section 3.3.1), not
-/// the order of the steps of the techniques.
 fn navigation(m: &Meta) -> Vec<Line> {
     features(
         m,
@@ -403,8 +347,6 @@ fn navigation(m: &Meta) -> Vec<Line> {
     )
 }
 
-/// The statements of Rich content, in the order of the list of the guide (section 3.4.1),
-/// not the order of the steps of the techniques.
 fn rich_content(m: &Meta) -> Vec<Line> {
     features(
         m,
@@ -477,9 +419,6 @@ fn hazards(m: &Meta) -> Vec<Line> {
     .collect()
 }
 
-/// The summary: the text of the publisher. It keeps its language for the screen reader
-/// (`A11y::language`): the `xml:lang` of the summary, else of the package, else the first
-/// `dc:language` (`ryn_formats::read_accessibility`).
 fn summary(a: &BookAccessibility) -> Vec<Line> {
     a.summary
         .iter()

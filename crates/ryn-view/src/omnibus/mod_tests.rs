@@ -118,7 +118,6 @@ fn the_split_sheet_checks_the_entries_with_entries_under_them_and_counts_the_pag
         outline(),
     );
     assert_eq!(form.heading, "Middlemarch · George Eliot");
-    // The Prelude has no entries under it: it stays unchecked (`EpubSplit.dc.html`).
     assert_eq!(form.checked_entries(), [1, 4]);
     let rows = form.rows();
     assert_eq!(
@@ -192,7 +191,6 @@ fn flat(entries: &[(&str, u32, bool)]) -> SplitOutline {
 
 #[test]
 fn a_book_whose_entries_have_no_entries_under_them_opens_with_no_entry_checked() {
-    // `EpubSplitNone.dc.html`: the button stays off until the user checks an entry.
     let mut form = split_form(flat(&[
         ("Title page", 0, true),
         ("Prelude", 0, false),
@@ -213,7 +211,6 @@ fn a_book_whose_entries_have_no_entries_under_them_opens_with_no_entry_checked()
 
 #[test]
 fn the_cover_the_title_page_and_the_dedication_are_never_checked() {
-    // Each front page has entries under it, as the books do.
     let form = split_form(flat(&[
         ("Cover", 0, true),
         ("Cover image", 1, false),
@@ -227,7 +224,6 @@ fn the_cover_the_title_page_and_the_dedication_are_never_checked() {
         ("Chapter 2", 1, false),
     ]));
     assert_eq!(form.checked_entries(), [6, 8]);
-    // The user can still check a front page.
     let mut form = form;
     form.toggle(0);
     assert_eq!(form.checked_entries(), [0, 6, 8]);
@@ -235,7 +231,6 @@ fn the_cover_the_title_page_and_the_dedication_are_never_checked() {
 
 #[test]
 fn one_entry_with_entries_under_it_is_not_checked() {
-    // One new book from one entry is a copy of the book from that entry on: no split.
     let form = split_form(flat(&[
         ("Middlemarch", 0, false),
         ("Chapter I", 1, false),
@@ -277,9 +272,6 @@ fn the_merge_line_counts_the_books_or_asks_for_an_epub() {
     assert_eq!(merge_line(false, 3), "Each book needs an EPUB");
 }
 
-/// With fewer than two books in the list (one selected book, or a selection that the
-/// filters hide), the line says that a merge needs two books, not that a book needs an
-/// EPUB.
 #[test]
 fn the_merge_line_of_one_book_asks_for_two_or_more() {
     assert_eq!(merge_line(false, 1), "Select two or more books");

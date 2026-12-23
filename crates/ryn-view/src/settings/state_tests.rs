@@ -45,7 +45,6 @@ fn the_tabs_follow_the_level_on_another_device() {
             Tab::Devices
         ]
     );
-    // The look speed is a setting of this Mac: the 3D library tab shows at each level.
     assert_eq!(
         tabs(&remote(Level::Guest)),
         [
@@ -57,13 +56,8 @@ fn the_tabs_follow_the_level_on_another_device() {
             Tab::Devices
         ]
     );
-    // The developer key and the account of a reading service live on the computer that
-    // holds the libraries, and only Admin changes them: Reading services shows for Admin
-    // only (`SettingsRemoteGuest.dc.html`).
     assert!(tabs(&remote(Level::Admin)).contains(&Tab::Services));
     assert!(!tabs(&remote(Level::Reading)).contains(&Tab::Services));
-    // While this Mac waits for a pairing, the app shows the libraries of this Mac:
-    // every tab.
     let mut waiting = remote(Level::Guest);
     waiting.state = LinkState::Waiting;
     waiting.level = None;
@@ -231,7 +225,6 @@ fn a_library_shows_what_compaction_frees_and_when_it_ran() {
         library_compact_line(&last_year, now),
         "Nothing to free · last freed 2\u{a0}Dec\u{a0}2025"
     );
-    // Removed books with no file of their own still wait for compaction.
     let removed = LibraryStats {
         removed_books: 2,
         ..LibraryStats::default()
@@ -255,8 +248,6 @@ fn kobo(connected: bool) -> KnownDevice {
     }
 }
 
-/// The count is of the books synced, not of the books on the e-reader
-/// (`SettingsDevices.dc.html`).
 #[test]
 fn an_ereader_shows_its_books_and_its_syncs() {
     assert_eq!(
@@ -427,7 +418,6 @@ fn the_server_line_says_running_and_counts_devices() {
 fn the_note_of_the_switch_says_where_the_server_runs() {
     let mut background = status();
     background.background = true;
-    // The text names the Mac on macOS and the computer on the other systems.
     let place = if ryn_text::SYSTEM == "mac" {
         "this Mac"
     } else {
@@ -447,8 +437,6 @@ fn the_note_of_the_switch_says_where_the_server_runs() {
     );
 }
 
-/// While the server listens on this Mac only, a line says that no other device can reach
-/// it, and which choice of "Network" shares the libraries.
 #[test]
 fn the_switch_says_when_only_this_mac_can_reach_the_server() {
     let place = if ryn_text::SYSTEM == "mac" {
@@ -530,7 +518,6 @@ fn the_pairing_sheet_shows_the_open_code_or_the_closed_code() {
         addresses: vec!["192.168.1.20:7313".into()],
     };
     let mut macs = ryn_api::ConnectedMacs::default();
-    // `PairCode.dc.html`: the code works once, and the sheet waits.
     assert_eq!(
         sheet_code(&code, &macs),
         SheetCode {
@@ -539,7 +526,6 @@ fn the_pairing_sheet_shows_the_open_code_or_the_closed_code() {
             foot: "Waiting for the other device…",
         }
     );
-    // `PairCodeLocked.dc.html`: too many wrong codes closed it.
     macs.codes_closed = true;
     assert_eq!(
         sheet_code(&code, &macs),
@@ -599,9 +585,6 @@ fn the_version_line_has_the_build() {
     assert_eq!(version_line("1.0", Some("1.0")), "Version 1.0");
 }
 
-/// Each upload to App Store Connect needs a higher build number, so `tools/make-app` adds
-/// the day and the time as a third part. About Readwyn shows
-/// only the year and the month.
 #[test]
 fn the_version_line_shows_the_year_and_month_of_a_build_with_a_time() {
     assert_eq!(
@@ -745,7 +728,6 @@ fn one_escape_closes_the_innermost_item() {
 
 #[test]
 fn the_tier_menu_checks_automatic_once_the_library_grew_past_the_choice() {
-    // 412 books need the Home tier: a chosen Home or Nook shows the automatic tier.
     for chosen in [Tier::Home, Tier::Nook] {
         let stored = Library3dState {
             chosen: Some(chosen.id().into()),
@@ -772,13 +754,10 @@ fn an_arrow_key_moves_a_slider_one_step_and_stops_at_its_ends() {
     assert_eq!(stepped_share(1.0, 2, 1), 1.0);
     assert_eq!(stepped_share(0.5, 2, -1), 0.0);
     assert_eq!(stepped_share(0.0, 2, -1), 0.0);
-    // A share between two steps goes from the nearest step.
     assert_eq!(stepped_share(0.26, 4, 1), 0.5);
     assert_eq!(stepped_share(0.3, 0, 1), 0.3);
 }
 
-/// Reading services comes after E-readers and before Other devices
-/// (`SettingsReadingServices.dc.html`).
 #[test]
 fn reading_services_is_a_tab_after_e_readers() {
     let at = |tab: Tab| Tab::ALL.iter().position(|t| *t == tab);
@@ -793,9 +772,6 @@ fn the_tab_reading_says_that_it_holds_the_voices() {
     assert!(Tab::Reading.spoken().is_some_and(|s| s.contains("voices")));
 }
 
-/// Language, Libraries, E-readers, and Other devices say what they hold, not only their
-/// names, so that a reader need not walk every tab to find Rename, "Create library…", and
-/// the pairing.
 #[test]
 fn every_tab_says_what_it_holds() {
     for tab in Tab::ALL {

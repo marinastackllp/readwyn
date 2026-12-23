@@ -1,6 +1,3 @@
-//! A change in Settings › E-readers keeps the own options of the connected device on the
-//! Sync screen. The next click on an option of the device writes only that option.
-
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
@@ -11,8 +8,6 @@ use crate::sync::state::DeviceOption;
 
 const KEY: &str = "kobo:1";
 
-/// A backend that keeps the defaults of Settings › E-readers and the own options of each
-/// device, as the core does (`device_options`, `device_options_for`).
 struct Options {
     defaults: Mutex<DeviceOptions>,
     own: Mutex<HashMap<String, DeviceOptions>>,
@@ -51,8 +46,6 @@ impl PartialBackend for Options {
 
 #[test]
 fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
-    // The Kobo has its own options: no KEPUB, and "Keep finished books" on. The defaults of
-    // Settings › E-readers are the defaults of the app.
     let own = DeviceOptions {
         skip_finished_when_reopened: true,
         convert_to_kepub: false,
@@ -66,7 +59,6 @@ fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
     };
     let library = LibraryId("main".to_owned());
 
-    // The Kobo is connected, and the Sync screen loads its options.
     let mut state = ViewState::default();
     state.sync.devices = vec![DeviceInfo {
         name: "KOBOeReader".to_owned(),
@@ -84,9 +76,6 @@ fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
         "the Sync screen shows the own options of the Kobo"
     );
 
-    // In the Settings window, the user changes "When an e-reader connects". The Settings
-    // window publishes `Change::EreaderOptions`, and the library window reads the options
-    // again (`ryn-ui/src/server/mod.rs`, `Change::EreaderOptions`).
     assert!(
         crate::settings::actions::set_on_device_connect(&backend, OnDeviceConnect::Stay).is_ok()
     );
@@ -96,8 +85,6 @@ fn a_settings_change_does_not_put_the_defaults_into_the_device_options() {
     };
     state.apply_ereader_options(key.as_deref(), options);
 
-    // Back in the library window, still on the Sync screen, the user turns "Merge
-    // highlights, notes and words" off for this Kobo.
     let Some(request) = state.sync.device_options_request(DeviceOption::Merge) else {
         panic!("the options of the Kobo show");
     };

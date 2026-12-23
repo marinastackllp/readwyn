@@ -1,16 +1,3 @@
-//! A reload of the libraries (for example after "Connect" of a reading service on the Sync
-//! screen, a change of the libraries in another window, or a new version of the data of the
-//! other Mac) does not put the defaults of Settings › E-readers into the options of the
-//! connected device. Else the next click on one option of the device on the Sync screen
-//! writes the defaults over the device's own options.
-//!
-//! The test drives the calls of the desktop adapters in their order:
-//! `LibraryWindow::load_sync` (`crates/ryn-ui/src/sync/screen.rs`), then
-//! `LibraryWindow::reload_libraries` (`crates/ryn-ui/src/library/actions.rs`), whose reply
-//! runs `ViewState::apply_libraries`, then a click on an option of the Sync screen, while the
-//! `load_sync` that `run_library_loads` starts after the reload still counts the changes of
-//! the device (`sync_counts` reads the device and the library).
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -21,8 +8,6 @@ use ryn_view::sync::state::DeviceOption;
 
 const KEY: &str = "kobo:1";
 
-/// A backend that keeps the defaults of Settings › E-readers and the own options of each
-/// device, as the core does (`device_options`, `device_options_for`).
 struct Options {
     defaults: Mutex<DeviceOptions>,
     own: Mutex<HashMap<String, DeviceOptions>>,
@@ -72,8 +57,6 @@ impl PartialBackend for Options {
 
 #[test]
 fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options() {
-    // The Kobo has its own options: no KEPUB, and "Keep finished books" on. The defaults of
-    // Settings › E-readers are the defaults of the app (KEPUB on, "Keep finished books" off).
     let own = DeviceOptions {
         skip_finished_when_reopened: true,
         convert_to_kepub: false,
@@ -86,8 +69,6 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
     };
     let library = LibraryId("main".to_owned());
 
-    // The library window shows "main", the Kobo is connected, and the Sync screen loads its
-    // options.
     let mut state = ViewState::default();
     state.library.current = Some(library.clone());
     state.sync.devices = vec![DeviceInfo {
@@ -106,10 +87,6 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
         "the Sync screen shows the own options of the Kobo"
     );
 
-    // On the Sync screen, the user connects Goodreads: "Connect", then the browser, then the
-    // button again. `apply_connect_finished` asks for `reload_libraries`. Its reply carries
-    // the defaults of Settings › E-readers (`library::actions::reload_libraries`), and the
-    // window gives them to `ViewState::apply_libraries`.
     let Ok(defaults) = device_options_of(&backend, None) else {
         panic!("the defaults of Settings › E-readers");
     };
@@ -123,9 +100,6 @@ fn a_reload_of_the_libraries_does_not_put_the_defaults_into_the_device_options()
         defaults,
     );
 
-    // The window then starts `load_sync` again (`run_library_loads`, then
-    // `load_device_contents`). While it counts the changes of the Kobo, the user turns
-    // "Merge highlights, notes and words" off for this Kobo.
     let Some(request) = state.sync.device_options_request(DeviceOption::Merge) else {
         panic!("the options of the Kobo show");
     };

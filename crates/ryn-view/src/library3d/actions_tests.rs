@@ -3,8 +3,6 @@ use ryn_api::{PartialBackend, SpineKind};
 
 use super::*;
 
-/// A backend that answers only `library_3d_spines`: a printed spine for each book, and
-/// it keeps the library and the books that it was asked.
 #[derive(Default)]
 struct Asked(Mutex<Vec<(LibraryId, Vec<BookId>)>>);
 

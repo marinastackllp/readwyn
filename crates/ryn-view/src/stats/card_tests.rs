@@ -131,7 +131,6 @@ fn the_genre_bars_count_time_and_else_books() {
     );
 }
 
-/// A genre under an hour shows its minutes, not "0 h".
 #[test]
 fn a_genre_under_an_hour_shows_its_minutes() {
     let card = ReviewCard::TopGenre {
@@ -178,8 +177,6 @@ fn the_longest_book_and_the_quote_name_their_author() {
         quote: "To light a candle".into(),
         made: Day::new(2026, 8, 3),
     };
-    // "Words that stayed with you": the quote and its book are words, without a cover and
-    // without the count.
     assert!(card_visual(&quote).is_none());
     let text = super::super::card_text(2026, &quote);
     assert_eq!(text.kicker, "Words that stayed with you");

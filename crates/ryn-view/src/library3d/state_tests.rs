@@ -14,7 +14,6 @@ fn the_opening_waits_for_the_light_but_not_long() {
     assert!(!opening_ends(30, false, Some(ms(600))));
     assert!(!opening_ends(80, false, Some(OPENING_WAIT - ms(1))));
     assert!(opening_ends(90, false, Some(OPENING_WAIT)));
-    // With the layout (0.1 s for 10,000 books) the opening stays under 2 s.
     assert!(OPENING_WAIT <= ms(1500));
 }
 
@@ -39,8 +38,6 @@ fn book(id: u64, title: &str, author: &str) -> Library3dBook {
     }
 }
 
-/// The words of the keys, as the boards give them: the card of the controls
-/// (`Library3d.dc.html`) and Settings › 3D library (`Settings3d.dc.html`).
 #[test]
 fn the_keys_are_worded_as_the_boards_word_them() {
     assert_eq!(
@@ -126,7 +123,6 @@ fn a_chosen_tier_shows_if_it_is_larger_and_settings_word_it() {
             (Some(Tier::Hall), "Grand hall".into()),
         ]
     );
-    // A chosen tier that the library outgrew shows as Automatic.
     let small = Library3dState {
         chosen: Some("nook".into()),
         ..Library3dState::default()
@@ -160,7 +156,6 @@ fn the_panel_shows_the_reading_values_only_where_the_mac_saves_them() {
     assert_eq!(admin.progress, Some(0.34));
     assert_eq!(admin.primary, PrimaryAction::ContinueReading);
     assert_eq!(panel(&b, Genre::LiteraryFiction, Level::Reading), admin);
-    // A Guest Mac gets no reading values from the backend, and reads privately.
     let guest_book = b.clone().without_reading();
     let guest = panel(&guest_book, Genre::LiteraryFiction, Level::Guest);
     assert_eq!(guest.rows.len(), 3);
@@ -269,8 +264,6 @@ fn location(place: Option<(PlaceKind, usize)>, bay: Option<BayName>, families: b
     }
 }
 
-/// The caption of the shelf navigation (`Library3dKeyboard.dc.html`) and the words that a
-/// screen reader speaks.
 #[test]
 fn the_place_line_names_the_room_the_bay_the_shelf_and_the_book() {
     let b = book(1, "The Letter’s Garden", "Ulrich Kestrel");
@@ -377,8 +370,6 @@ fn an_arrival_at_a_place_names_it_and_its_genres() {
     );
 }
 
-/// The key that takes out a book is "Return" on a Mac and "Enter" on Windows and Linux, as
-/// the keyboard and the window "Keyboard shortcuts" name it.
 #[test]
 fn the_caption_shows_the_keys_of_the_board() {
     let take_out = if ryn_api::system::MAC {
@@ -402,9 +393,6 @@ fn the_caption_shows_the_keys_of_the_board() {
     );
 }
 
-/// A screen reader hears the card, so that the first Escape does not close a card that
-/// nothing said. The entry button says what it opens, so that it does not read as a step
-/// that the reader already took.
 #[test]
 fn a_screen_reader_hears_the_card_and_what_the_entry_button_opens() {
     assert_eq!(

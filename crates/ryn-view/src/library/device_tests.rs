@@ -44,10 +44,8 @@ fn the_known_device_is_the_one_with_the_key_of_the_device() {
     };
     let name = |device: &DeviceInfo| sync.known_of(device).map(|k| k.name.as_str());
     assert_eq!(name(&with_key("kobo:Here")), Some("Here"));
-    // A known device that is not connected is still the record of its device.
     assert_eq!(name(&with_key("kobo:Away")), Some("Away"));
     assert_eq!(name(&with_key("kobo:Gone")), None);
-    // A device without a device ID has no record, also at the mount point of one.
     assert_eq!(name(&device(None)), None);
 }
 
@@ -68,8 +66,6 @@ fn the_filter_names_the_first_device_by_its_model_else_its_volume() {
 
 #[test]
 fn the_library_names_a_renamed_device_by_the_name_of_rename() {
-    // M39: the mark, the switch and the chip of the filter, and the eject button name the
-    // device as the Sync screen, the device card, and "Your e-readers" do.
     let renamed = KnownDevice {
         key: "kobo:abc".into(),
         name: "Anna’s Kobo".into(),
@@ -101,7 +97,6 @@ fn the_library_names_a_renamed_device_by_the_name_of_rename() {
         sync.eject_request().map(|r| r.name).as_deref(),
         Some("Anna’s Kobo")
     );
-    // The send button and the column of the list name the maker only.
     let marks = sync.device_marks().expect("marks");
     assert_eq!(marks.send_label, "Send to Kobo");
     assert_eq!(marks.column, "On Kobo");
@@ -145,7 +140,6 @@ fn the_books_show_the_device_only_after_its_contents_load() {
         devices: vec![device(Some("Kobo Clara 2E"))],
         ..Default::default()
     };
-    // Before the contents load, the library cannot tell which books are on the device.
     assert_eq!(sync.device_marks(), None);
 
     sync.device_contents = Some(contents(&[1, 4]));
@@ -215,7 +209,6 @@ fn the_eject_button_names_the_device_that_it_ejects() {
     sync.devices = vec![device(Some("Kobo Clara 2E"))];
     assert_eq!(sync.eject_label().as_deref(), Some("Eject Kobo Clara 2E"));
 
-    // An Android Tolino adds the books that it got only after an eject.
     sync.devices = vec![DeviceInfo {
         kind: ryn_api::DeviceKind::AndroidTolino,
         ..device(None)
@@ -229,7 +222,6 @@ fn a_book_of_the_library_goes_to_the_device_that_shows_its_marks() {
     assert_eq!(state.send_target(BookId(2)), None);
 
     state.library.current = Some(ryn_api::LibraryId("home".into()));
-    // No device: nothing to send to.
     assert_eq!(state.send_target(BookId(2)), None);
 
     state.sync.devices = vec![device(Some("Kobo Clara 2E"))];

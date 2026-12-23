@@ -198,7 +198,6 @@ fn a_closed_reader_ends_the_review_of_its_file() {
 #[test]
 fn a_reader_that_shows_takes_the_private_choice_of_its_own_open() {
     let mut state = selected();
-    // "Read privately", then "Read" before the first book opened.
     let first = state.begin_open_reader(true);
     let second = state.begin_open_reader(false);
     let (
@@ -216,8 +215,6 @@ fn a_reader_that_shows_takes_the_private_choice_of_its_own_open() {
     assert!(!state.book.private_reading);
 }
 
-/// A backend with one EPUB book that is open at its third chapter. The read of a chapter
-/// fails if `fail` is true.
 struct OneBook {
     fail: bool,
 }
@@ -278,7 +275,6 @@ fn a_failed_read_of_the_first_chapter_still_opens_the_book() {
     assert!(matches!(opened, Opened::Book(_, None)));
 }
 
-/// A backend with one book, or one comic, that opens only in private reading.
 struct OnlyPrivately {
     format: Format,
 }
@@ -315,7 +311,6 @@ impl ryn_api::PartialBackend for OnlyPrivately {
     }
 }
 
-/// The server keeps no trace of a private reading only if the open says that it is private.
 #[test]
 fn a_private_reading_opens_the_book_privately() {
     for format in [Format::Epub, Format::Cbz] {

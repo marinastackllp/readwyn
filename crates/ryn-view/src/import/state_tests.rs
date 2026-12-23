@@ -14,7 +14,6 @@ fn scan(source: &str, books: u32) -> CalibreScan {
     }
 }
 
-/// Shows the library "Home", the library of the adds of the tests.
 fn home(state: &mut ViewState) -> LibraryId {
     let home = LibraryId("home".into());
     state.library.libraries = vec![LibraryInfo {
@@ -228,7 +227,6 @@ fn an_import_goes_into_the_empty_library_if_the_user_chose_it() {
     let mut form = ImportForm::new(false);
     form.scan = Some(scan("/calibre", 2));
     form.apply_libraries(vec![(info("empty", "My library"), 0)]);
-    // A library without books compares nothing: every book comes in.
     assert_eq!(form.choose_library(Some(LibraryId("empty".into()))), None);
 
     assert_eq!(
@@ -269,8 +267,6 @@ fn a_started_import_shows_the_library_of_its_job() {
     assert_eq!(state.library.extras.jobs[0].done, 7);
 }
 
-/// An import into a new library makes the window show that library. The start says it when
-/// the window shows another library than before, and says nothing when it stays.
 #[test]
 fn a_started_import_says_that_the_window_shows_another_library() {
     let mut state = ViewState::default();
@@ -280,14 +276,10 @@ fn a_started_import_says_that_the_window_shows_another_library() {
         said.is_some_and(|s| s.contains("now shows the library")),
         "{said:?}"
     );
-    // The import goes into the library that shows: the window stays on it.
     let said = state.apply_import_started(job(2, JobKind::Import, JobState::Running, 0));
     assert_eq!(said, None);
 }
 
-/// The first focus of the import waits for the scan too. If the sheet took the focus when
-/// the search for an empty library answered, while the scan still ran, Orca would say "The
-/// time shows after you choose the library."
 #[test]
 fn the_first_focus_of_the_import_waits_for_the_scan() {
     let mut form = ImportForm::new(false);
@@ -296,7 +288,6 @@ fn the_first_focus_of_the_import_waits_for_the_scan() {
     assert!(!form.takes_first_focus(), "the scan runs");
     form.apply_scan(Ok(scan("/calibre", 8)), None);
     assert!(form.takes_first_focus());
-    // A scan that failed answered too.
     let mut failed = ImportForm::new(false);
     failed.begin_scan(None);
     failed.apply_scan(Err(ApiError::other("no library")), None);
@@ -306,7 +297,6 @@ fn the_first_focus_of_the_import_waits_for_the_scan() {
     );
     failed.apply_libraries(Vec::new());
     assert!(failed.takes_first_focus());
-    // In the App Sandbox the sheet waits for the folder: it takes the focus at once.
     let sandboxed = ImportForm::new(true);
     assert!(sandboxed.takes_first_focus());
 }
@@ -338,7 +328,6 @@ fn a_finished_import_sets_the_notice_of_its_library_and_loads_the_libraries_agai
         false,
     );
 
-    // The notice stays until the user closes it: no toast that goes after 5 seconds.
     assert!(!applied.toast);
     assert!(applied.reload_libraries);
     assert!(!applied.refresh);
@@ -768,8 +757,6 @@ fn the_watch_of_the_jobs_refreshes_every_fourth_check_and_asks_often_while_a_job
     assert_eq!(jobs_wait(false), std::time::Duration::from_secs(2));
 }
 
-/// Orca read what comes over as one run of items without a pause: the line names the list
-/// and keeps its items apart.
 #[test]
 fn what_comes_over_is_one_line_with_its_items_apart() {
     assert_eq!(
@@ -779,9 +766,6 @@ fn what_comes_over_is_one_line_with_its_items_apart() {
     assert_eq!(crate::import::keeps_spoken(&[]), "What comes over");
 }
 
-/// Without a library to choose, "Import into" is no radio group of one radio button ("1 of
-/// 1"). The form says whether it offers a choice, and when the answer of the search for the
-/// libraries came.
 #[test]
 fn import_into_offers_a_choice_only_with_a_library_to_choose() {
     let mut form = ImportForm::new(false);
@@ -795,8 +779,6 @@ fn import_into_offers_a_choice_only_with_a_library_to_choose() {
     assert!(form.offers_a_choice());
 }
 
-/// The state says while an add of book files runs, so that the welcome lets go of the focus
-/// of "Add books" until the add ends.
 #[test]
 fn the_state_says_while_an_add_of_book_files_runs() {
     let mut state = ViewState::default();
@@ -827,11 +809,9 @@ fn the_sheet_proposes_a_free_name_and_import_waits_for_one() {
     form.scan = Some(scan("/Users/sid/Calibre Library", 22));
     assert!(form.can_start("Poetry", &libraries));
     assert!(!form.can_start(" calibre LIBRARY ", &libraries));
-    // An empty field names the library after its folder, and a library has that name.
     assert!(!form.can_start("", &libraries));
     assert!(form.can_start("Calibre Library 3", &libraries));
 
-    // A library of the server takes the books under its own name.
     form.apply_libraries(vec![(info("main", "My library"), 0)]);
     form.choose_library(Some(LibraryId("main".into())));
     assert!(form.can_start(" calibre LIBRARY ", &libraries));

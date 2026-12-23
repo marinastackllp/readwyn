@@ -1,35 +1,19 @@
-//! The links of a page: each link is one stop of the keyboard and one node for a screen
-//! reader, also when the lines of the page split it.
-
 use std::ops::Range;
 
 use ryn_api::LinkTarget;
 
 use super::layout::{Page, Rect};
 
-/// A link of a page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
     pub target: LinkTarget,
-    /// The text of the link, with a space where a line break took the space between two
-    /// of its words.
     pub text: String,
-    /// The canonical-text range of the link on the page.
     pub range: Range<u32>,
-    /// The box of the link on each of its lines, in the text column of the page, from the
-    /// first line to the last.
     pub rects: Vec<Rect>,
 }
 
-/// The links of `page` in reading order: the target, the text, the canonical-text range,
-/// and a box on each line. A link that the lines split is one link. Two links side by side
-/// with the same target are one link too: two links that leave the book to the same
-/// address, or two links to the same place of the book. Two links side by side with other
-/// targets (another address, another place) stay two links
-/// (`adjacent_web_links_merge_only_with_the_same_address`).
 pub fn page_links(page: &Page) -> Vec<PageLink> {
     let mut links: Vec<PageLink> = Vec::new();
-    // The link that the last fragment is a part of, and the index of its last line.
     let mut open: Option<(PageLink, usize)> = None;
     for (index, line) in page.lines.iter().enumerate() {
         for fragment in &line.fragments {
@@ -43,9 +27,8 @@ pub fn page_links(page: &Page) -> Vec<PageLink> {
                 width: fragment.width,
                 height: line.height,
             };
-            // A fragment goes on with the open link if it links to the same place and
-            // starts where the link ends, or one character later: a line break takes
-            // the space between two words.
+            // A line break takes the space between two words, so the next fragment can start one
+            // character later.
             let goes_on = open.as_ref().is_some_and(|(link, _)| {
                 link.target == **target
                     && fragment.start >= link.range.end

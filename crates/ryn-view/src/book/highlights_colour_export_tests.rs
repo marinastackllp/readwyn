@@ -1,6 +1,3 @@
-//! The colour action of a highlight row and the Export menu of the Highlights tab of a
-//! book (`BookHighlightsColour.dc.html`, `BookHighlightsExport.dc.html`).
-
 use super::*;
 use ryn_api::{AnnotationKind, HighlightChange};
 

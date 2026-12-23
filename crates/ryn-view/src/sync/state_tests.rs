@@ -13,8 +13,6 @@ fn library() -> LibraryId {
     LibraryId("main".to_owned())
 }
 
-/// M41: "Disconnect…" of a reading service on the Sync screen asks first, with the alert of
-/// Settings › Reading services (`SyncDisconnectService.dc.html`). Cancel keeps the account.
 #[test]
 fn a_disconnect_of_a_service_on_the_sync_screen_asks_as_settings_does() {
     let goodreads = ServiceInfo {
@@ -41,7 +39,6 @@ fn a_disconnect_of_a_service_on_the_sync_screen_asks_as_settings_does() {
             "Disconnect",
         ))
     );
-    // The same alert as "Disconnect…" of Settings › Reading services.
     let settings = crate::settings::state::confirm_text(
         &crate::settings::state::Confirm::DisconnectService {
             id: "goodreads".to_owned(),
@@ -52,25 +49,19 @@ fn a_disconnect_of_a_service_on_the_sync_screen_asks_as_settings_does() {
     );
     assert_eq!(shown, Some(settings));
 
-    // Cancel keeps the account: nothing to disconnect.
     sync.cancel_disconnect();
     assert_eq!(sync.disconnect_alert_text(), None);
     assert_eq!(sync.confirm_disconnect(), None);
 
-    // "Disconnect" of the alert disconnects the service, once.
     sync.ask_disconnect(&goodreads);
     assert_eq!(sync.confirm_disconnect().as_deref(), Some("goodreads"));
     assert_eq!(sync.disconnect_alert_text(), None);
     assert_eq!(sync.confirm_disconnect(), None);
 }
 
-/// M40: before its first sync or send, a device has no key, and "Options for this device"
-/// changes the defaults of Settings › E-readers. The section says so
-/// (`SyncAccess.dc.html`).
 #[test]
 fn the_options_of_a_device_before_its_first_sync_say_that_they_are_the_defaults() {
     let mut sync = SyncState::default();
-    // No device: the Sync screen shows no options.
     assert_eq!(sync.options_note(), None);
 
     sync.devices = vec![device("/Volumes/KOBOeReader")];
@@ -81,12 +72,10 @@ fn the_options_of_a_device_before_its_first_sync_say_that_they_are_the_defaults(
              of Settings › E-readers, for every e-reader without options of its own."
         )
     );
-    // A click on a switch changes the defaults.
     sync.apply_options_of(None, DeviceOptions::default());
     let request = sync.device_options_request(DeviceOption::Merge);
     assert_eq!(request.map(|r| r.key), Some(None));
 
-    // After the first sync, the device has a key and options of its own.
     sync.devices[0].key = Some("kobo:1".into());
     assert_eq!(sync.options_note(), None);
 }
@@ -405,8 +394,6 @@ fn an_applied_sync_shows_the_list_again_and_counts_the_device_again() {
     );
 }
 
-/// My Words that show load again after a sync, so that "All books" of My Words counts the
-/// words that the sync brought.
 #[test]
 fn an_applied_sync_loads_my_words_again_if_they_show() {
     let mut view = ViewState::default();
@@ -415,7 +402,6 @@ fn an_applied_sync_loads_my_words_again_if_they_show() {
     assert!(follow.load_words);
 }
 
-/// A change of the review: `id` of the book `book`.
 fn change(id: u32, book: u64, title: &str, item: ryn_api::SyncItem) -> SyncRow {
     SyncRow {
         id,
@@ -442,8 +428,6 @@ fn progress(id: u32, book: u64, title: &str) -> SyncRow {
     )
 }
 
-/// A review of two books: Middlemarch with two changes, and Silas Marner with a word that
-/// only the target has (merging keeps it).
 fn review_of_two_books() -> SyncDialog {
     let mut dialog = dialog(Some("/Volumes/A"));
     dialog.preview.rows = vec![
@@ -462,8 +446,6 @@ fn review_of_two_books() -> SyncDialog {
     dialog
 }
 
-/// The lines of the review are one Tab stop: each book, then its changes, in order. A Tab
-/// stop for each change put Apply 250 Tabs away.
 #[test]
 fn the_lines_of_the_review_are_each_book_then_its_changes() {
     let dialog = review_of_two_books();
@@ -506,9 +488,6 @@ fn the_arrow_keys_move_the_cursor_of_the_review_and_stop_at_the_ends() {
     assert!(!empty.cursor_key("down"));
 }
 
-/// Page Down goes to the next book, and Page Up to the head of the book of the cursor, else
-/// of the book before, so that the reader does not go through 245 changes one arrow press
-/// at a time.
 #[test]
 fn page_down_and_page_up_move_the_cursor_from_book_to_book() {
     let mut review = review_of_two_books();
@@ -549,7 +528,6 @@ fn a_press_on_a_line_ticks_it_and_takes_the_cursor() {
     dialog.press_line(0);
     assert_eq!(dialog.selected_count(), 0);
 
-    // A line without a checkbox only takes the cursor.
     let before = dialog.unchecked.clone();
     dialog.press_line(4);
     assert_eq!(dialog.cursor_line(), Some(4));
@@ -768,8 +746,6 @@ fn the_records_of_a_device_come_from_the_contents_and_the_known_devices() {
         ..Default::default()
     };
     assert_eq!(sync.registered(), None);
-    // The record of a device is the record with its key. A device without a device ID has
-    // none, also at the mount point of a record.
     assert_eq!(sync.known_of(&sync.devices[0]), Some(&sync.known[0]));
     assert_eq!(sync.known_of(&with_key("/Volumes/C", "kobo:2")), None);
     assert_eq!(sync.known_of(&device("/Volumes/A")), None);
@@ -785,7 +761,6 @@ fn the_records_of_a_device_come_from_the_contents_and_the_known_devices() {
         ..Default::default()
     });
     assert_eq!(sync.registered(), Some(&registered));
-    // The record of the library names only the device with its key.
     sync.devices = vec![device("/Volumes/A")];
     assert_eq!(sync.registered(), None);
 }
@@ -828,7 +803,6 @@ fn the_maker_of_the_review_comes_from_its_connected_device() {
     assert_eq!(sync.dialog_maker(), "Kobo");
     sync.dialog = Some(dialog(Some("/Volumes/K")));
     assert_eq!(sync.dialog_maker(), "Kindle");
-    // A device that went, or a review without a device.
     sync.dialog = Some(dialog(Some("/Volumes/Z")));
     assert_eq!(sync.dialog_maker(), "device");
     sync.dialog = Some(dialog(None));
@@ -857,7 +831,6 @@ fn the_other_tab_of_the_review_asks_for_a_preview_with_the_options_of_the_device
     review.merge = true;
     review.keep_finished = false;
     sync.dialog = Some(review);
-    // The tab that shows asks for nothing.
     assert_eq!(
         sync.direction_preview_request(Some(library()), SyncDirection::ToDevice),
         None
@@ -924,14 +897,12 @@ fn the_device_adds_books_while_a_file_is_not_in_its_database() {
     let mut sync = SyncState::default();
     assert!(!sync.device_adding_books());
     assert_eq!(sync.waiting_for_eject(), 0);
-    // A book of this library that went to the device before the eject.
     sync.device_contents = Some(DeviceContents {
         not_yet_added: 2,
         ..Default::default()
     });
     assert!(sync.device_adding_books());
     assert_eq!(sync.waiting_for_eject(), 2);
-    // A file of another library that the device has not added yet.
     sync.device_contents = Some(DeviceContents {
         not_in_library: vec![ryn_api::DeviceBookInfo {
             title: "Pride and Prejudice".into(),
@@ -961,9 +932,6 @@ fn the_sync_screen_names_the_open_library() {
     assert_eq!(view.sync_library_name(), "Calibre Library");
 }
 
-/// A preview of a device whose options the Sync screen has not loaded (it just connected)
-/// does not take the options that the screen holds: the action reads the options of its
-/// key first.
 #[test]
 fn a_preview_before_the_options_of_the_device_load_reads_them_first() {
     let mut sync = SyncState::default();
@@ -995,7 +963,6 @@ fn android_tolino(mount: &str) -> DeviceInfo {
     }
 }
 
-/// An Android Tolino is the device of the Sync screen, the send, and "Remove from device".
 #[test]
 fn an_android_tolino_is_the_device_of_the_sync() {
     let mut sync = SyncState::default();

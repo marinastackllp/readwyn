@@ -35,7 +35,6 @@ fn row(id: u64) -> BookRow {
     }
 }
 
-/// The row of a series: the values of its first book, and its books in their order.
 fn series_row(books: &[u64]) -> BookRow {
     let mut head = row(books[0]);
     head.series_group = Some(Box::new(SeriesGroup {
@@ -54,7 +53,6 @@ fn facets(total: u32) -> Facets {
     }
 }
 
-/// The home library with the books 1, 2, and 3 in its list.
 fn state() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(home());
@@ -127,12 +125,10 @@ fn a_pending_removal_takes_its_books_out_of_the_row_of_a_series() {
     let mut state = ViewState::default();
     state.library.current = Some(home());
     state.set_rows(vec![series_row(&[10, 11, 12]), row(4)], facets(4));
-    // The first book goes: the next book gives the row its values.
     state.pend_removal(home(), vec![BookId(10)]);
     let head = &state.library.rows[0];
     assert_eq!(head.id, BookId(11));
     assert_eq!(head.book_ids(), [BookId(11), BookId(12)]);
-    // One book is left: it shows as its own row, as a list of one book of a series does.
     state.pend_removal(home(), vec![BookId(11)]);
     assert_eq!(ids(&state), [12, 4]);
     assert!(state.library.rows[0].series_group.is_none());
@@ -167,13 +163,9 @@ fn a_pending_removal_leaves_the_page_of_a_series() {
     let page = state.series.page.as_ref().expect("the page");
     assert_eq!(page.books, 1);
     assert_eq!(page.read, Some(0));
-    // The button of the page opened the removed book: it shows no book until the page loads
-    // again.
     assert_eq!(page.next, None);
 }
 
-/// The removal of the last book of the page of a series: the window goes back to the
-/// library, as it does when a page of a series without books loads.
 #[test]
 fn the_removal_of_the_last_book_of_a_series_page_goes_back_to_the_library() {
     let mut state = state();
@@ -205,7 +197,6 @@ fn a_list_reply_during_the_removal_leaves_the_book_out() {
     state.set_rows(vec![row(1), row(2), row(3)], facets(3));
     assert_eq!(ids(&state), [2, 3]);
     assert_eq!(state.library.library_total(), 2);
-    // Also inside the row of a series.
     state.set_rows(vec![series_row(&[1, 2, 3])], facets(3));
     assert_eq!(state.library.rows[0].book_ids(), [BookId(2), BookId(3)]);
 }
@@ -268,7 +259,6 @@ fn a_pending_removal_of_another_library_hides_nothing() {
     assert_eq!(state.library.library_total(), 3);
     state.set_rows(vec![row(1), row(2), row(3)], facets(3));
     assert_eq!(ids(&state), [1, 2, 3]);
-    // Back in the library of the removal, the book stays hidden.
     state.library.current = Some(work());
     state.set_rows(vec![row(1), row(2), row(3)], facets(3));
     assert_eq!(ids(&state), [2, 3]);
@@ -280,7 +270,6 @@ fn end_of_a_removal_drops_its_entry() {
     let key = state.pend_removal(home(), vec![BookId(1)]);
     state.end_removal(key);
     assert!(state.library.removing.pending().is_empty());
-    // The backend answers for the book now: a list that still has it shows it.
     state.set_rows(vec![row(1), row(2)], facets(2));
     assert_eq!(ids(&state), [1, 2]);
 }

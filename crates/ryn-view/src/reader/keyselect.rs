@@ -1,9 +1,3 @@
-//! The selection of the keyboard: Shift with the arrow keys selects the text of the pages
-//! that show, by character (left and right), by word (with the word keys), and by line (up
-//! and down). The selection then
-//! takes the same actions as a selection of the mouse: the menu key opens its menu
-//! (Look up, Highlight, Add note, Copy, Find), and ⌘C copies it.
-
 use ryn_api::PlacedHighlight;
 use ryn_text::text;
 
@@ -11,30 +5,24 @@ use super::layout::{Line, Page};
 use super::model::{ReaderModel, SpreadRef};
 use super::structure::cell_at;
 
-/// One press of an arrow key, Home, or End, with Shift or without.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStep {
-    /// Shift+→ and Shift+←: one character, as in a text. Ctrl+Shift+→ selects a word.
     NextCharacter,
     PreviousCharacter,
     NextWord,
     PreviousWord,
     NextLine,
     PreviousLine,
-    /// Home: the start of the line.
     LineStart,
-    /// End: the end of the line.
     LineEnd,
 }
 
-/// The fixed end and the moving end of the selection of the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeySelection {
     pub anchor: u32,
     pub head: u32,
-    /// The moving end is at the end of its line because Shift+↓ put it there: it stands for
-    /// the start of the next line, as in a text, and Shift+End goes to the end of that next
-    /// line. Otherwise Shift+↓ then Shift+End selects only the first line.
+    /// Shift+↓ put the moving end at the end of its line. There it stands for the start of the next
+    /// line, so Shift+End goes to the end of that next line.
     pub after_line: bool,
 }
 
@@ -44,24 +32,14 @@ impl KeySelection {
     }
 }
 
-/// What a key of the caret of the screen reader does in the view Pages
-/// ([`ReaderModel::move_caret`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaretMove {
-    /// The caret moved in the pages that show.
     Moved,
-    /// The caret was on the last word or line of the pages that show: the next spread
-    /// shows, with the caret at its start.
     NextSpread,
-    /// The caret was at the start of the pages that show: the spread before shows.
     PreviousSpread,
-    /// Nothing moved: the pages that show have no line for Home or End.
     Stayed,
 }
 
-/// The rest of a word that the line before broke with a hyphen, at the start of `line`: the
-/// end of the word, and the start of the text after the spaces after it. `None` for a line
-/// that starts with a space or with a formula.
 fn carried_word(line: &Line) -> Option<(u32, u32)> {
     let first = line.fragments.first().filter(|f| f.math.is_none())?;
     let word = first
@@ -81,7 +59,6 @@ fn carried_word(line: &Line) -> Option<(u32, u32)> {
     let word = u32::try_from(word).ok()?;
     let spaces = u32::try_from(spaces).ok()?;
     let after = first.start + word + spaces;
-    // A word that fills its fragment ends at the gap before the next fragment.
     let next = if after >= first.end() {
         line.fragments.get(1).map_or(after, |f| f.start.max(after))
     } else {
@@ -90,8 +67,6 @@ fn carried_word(line: &Line) -> Option<(u32, u32)> {
     Some((first.start + word, next))
 }
 
-/// The page of the layout `pages` next to `page`: the page after it if `after`, else the
-/// page before it.
 fn next_to<'a>(pages: &'a [std::sync::Arc<Page>], page: &Page, after: bool) -> Option<&'a Page> {
     let at = pages.iter().position(|p| std::ptr::eq(&**p, page))?;
     let index = if after {
@@ -102,8 +77,6 @@ fn next_to<'a>(pages: &'a [std::sync::Arc<Page>], page: &Page, after: bool) -> O
     pages.get(index).map(|p| &**p)
 }
 
-/// The line of `lines` that holds `offset`: the first line whose text holds it, else the
-/// last line that starts before it, else the first line.
 fn line_of(lines: &[(u32, u32)], offset: u32) -> Option<(u32, u32)> {
     lines
         .iter()
@@ -114,8 +87,6 @@ fn line_of(lines: &[(u32, u32)], offset: u32) -> Option<(u32, u32)> {
 }
 
 impl ReaderModel {
-    /// The words of the pages that show in the chapter of the text, in order: runs of
-    /// fragments without a gap.
     fn shown_words(&self) -> Vec<(u32, u32)> {
         let chapter = self.place.text_chapter();
         let mut fragments: Vec<(u32, u32)> = self
@@ -138,10 +109,6 @@ impl ReaderModel {
         words
     }
 
-    /// The characters of the pages that show in the chapter of the text, in order: one unit
-    /// for each character of the text of each line, from the start of its first fragment to
-    /// the end of its last one. The space between two words is a unit too: it belongs to no
-    /// fragment, and without it Shift+← takes " I" off a selection in one step.
     fn shown_characters(&self) -> Vec<(u32, u32)> {
         let chapter = self.place.text_chapter();
         let mut characters: Vec<(u32, u32)> = self
@@ -161,14 +128,8 @@ impl ReaderModel {
         characters
     }
 
-    /// The lines of the pages that show in the chapter of the text, in order. A line that
-    /// the layout ends with a hyphen ends after the rest of its word, and the next line
-    /// starts after that word, as in the lines that a screen reader reads (`canvas_a11y` of
-    /// `ryn-ui`): otherwise a line selection ends inside the word ("…shows to a dis").
-    ///
-    /// A word that the last line of a page breaks goes on at the start of the next page of
-    /// the layout, also when that page does not show: otherwise the screen reader reads
-    /// "the assiduous atten-" at the end of a page of Pride and Prejudice.
+    /// A word that the layout breaks belongs to its first line, also over the end of a page, as in
+    /// the lines that a screen reader reads (`canvas_a11y` of `ryn-ui`).
     fn shown_lines(&self) -> Vec<(u32, u32)> {
         let chapter = self.place.text_chapter();
         let pages: &[std::sync::Arc<Page>] = self
@@ -182,8 +143,6 @@ impl ReaderModel {
             if shown != chapter {
                 continue;
             }
-            // The start of the line after a broken word: after the rest of that word. The
-            // first line of the page goes on with a word of the page before.
             let mut carried_to: Option<u32> = next_to(pages, page, false)
                 .and_then(|before| before.lines.last())
                 .zip(page.lines.first())
@@ -221,14 +180,6 @@ impl ReaderModel {
         lines
     }
 
-    /// Moves the selection of the keyboard one `step`. Without a selection, the first
-    /// step forward selects the first word or line of the pages, and the first step back
-    /// the last one. A selection of the mouse keeps its start as the fixed end. It
-    /// returns true if the selection changed.
-    ///
-    /// Shift with Home or End moves the moving end to the start or the end of its line;
-    /// without a selection the fixed end is the caret of the screen reader in the pages
-    /// that show, else the start of the pages.
     pub fn select_by_key(&mut self, step: KeyStep) -> bool {
         let units = match step {
             KeyStep::NextCharacter | KeyStep::PreviousCharacter => self.shown_characters(),
@@ -252,10 +203,6 @@ impl ReaderModel {
                 after_line: false,
             })
         });
-        // Without a selection, the selection starts at the caret of the screen reader if it
-        // put its caret in the pages that show (the end of Say All, its caret keys): the
-        // unit at or after the caret forward, the unit before it back. Else at the start or
-        // the end of the pages.
         let caret = self
             .place
             .a11y_caret
@@ -327,23 +274,9 @@ impl ReaderModel {
         changed
     }
 
-    /// Moves the caret of the screen reader (`ReaderPlace::a11y_caret`) one `step`: to the
-    /// start of the next or the previous word or line of the pages that show. A caret
-    /// outside these pages is at the start of their first line, where the document of the
-    /// page puts it. A step past the last word or line asks for the next spread, and a step
-    /// back from the start of the first one for the spread before. A selection of the
-    /// keyboard ends: the next Shift with an arrow key selects from the caret.
-    ///
-    /// Home and End put the caret at the start and on the last character of its line. A
-    /// move of the caret by a key ends the quiet place of Say All
-    /// (`ReaderPlace::quiet_place`): otherwise Where Am I says the place where Say All
-    /// began.
-    ///
-    /// ↑ with the caret inside a line goes to the line before, not to the start of the same
-    /// line: after Escape from Find (the caret at the match), the first ↑ does not say the
-    /// line again. A word key back from inside a word goes to its start. A caret at the end
-    /// of the chapter (where Say All ends) is at the end of the last line, when the pages
-    /// that show end the chapter.
+    /// ↑ from inside a line goes to the line before: else a screen reader says the line again after
+    /// Escape from Find.
+    /// Say All ends with the caret at the end of the chapter.
     pub fn move_caret(&mut self, step: KeyStep) -> CaretMove {
         if matches!(step, KeyStep::LineStart | KeyStep::LineEnd) {
             return self.move_caret_in_line(step == KeyStep::LineEnd);
@@ -376,7 +309,6 @@ impl ReaderModel {
             })
             .filter(|offset| *offset >= first.0 && *offset <= last.1)
             .unwrap_or(first.0);
-        // The unit of the caret: the last one that starts at it or before it.
         let at = units.iter().rposition(|u| u.0 <= caret).unwrap_or(0);
         let next = if forward {
             Some(at + 1)
@@ -401,13 +333,9 @@ impl ReaderModel {
         CaretMove::Moved
     }
 
-    /// The screen reader put its caret at `offset` of `chapter` itself: Say All of Orca
-    /// puts it where Ctrl stops it or where it ends. The reader says the place of a cell of
-    /// a table that the caret enters, and the colour of a highlight that its line enters,
-    /// as a caret key does ([`Self::move_caret`]), as a live status. Say All reads the
-    /// cells of a table as loose lines, and the caret that it leaves in a cell would
-    /// otherwise say nothing of the table. A caret that stays in its cell says nothing.
     /// Call it before the reader takes the new caret (`ReaderPlace::a11y_caret`).
+    /// Say All of Orca reads the cells of a table as loose lines, and the caret that it leaves in a
+    /// cell says nothing of the table.
     pub fn say_caret_reach(&mut self, chapter: u32, offset: u32) {
         let lines = self.shown_lines();
         let unit = |at: u32| {
@@ -415,8 +343,6 @@ impl ReaderModel {
                 .filter(|line| line.0 <= at && at < line.1.max(line.0.saturating_add(1)))
                 .unwrap_or((at, at.saturating_add(1)))
         };
-        // Where the caret was: the caret of the screen reader, else the start of the
-        // spread. A caret in another chapter is in no cell of this one.
         let nowhere = (u32::MAX, (u32::MAX, u32::MAX));
         let from = self
             .caret_after_reach(chapter, offset, false)
@@ -428,8 +354,6 @@ impl ReaderModel {
         }
     }
 
-    /// The end of the text of `chapter` ([`ReaderModel::chapter_end`]) if a page that shows
-    /// ends it.
     fn shown_chapter_end(&self, chapter: u32) -> Option<u32> {
         let end = self.chapter_end(chapter)?;
         self.shown_layout_pages()
@@ -438,12 +362,8 @@ impl ReaderModel {
             .then_some(end)
     }
 
-    /// What a screen reader hears when a caret key moves the caret of the screen reader of
-    /// `chapter` from the offset and the unit (a word or a line) of `from` to those of
-    /// `to`: the place of the cell of a table that the caret enters, and the colour of a
-    /// highlight that the unit of `to` has and the unit of `from` does not have. `None` if
-    /// the move enters neither. Orca 46 follows the caret of the document of the page and
-    /// asks no cell and no text attribute.
+    /// Orca 46 follows the caret of the document of the page and asks no cell and no text
+    /// attribute, so the reader says them.
     fn spoken_caret_entry(
         &self,
         chapter: u32,
@@ -484,8 +404,6 @@ impl ReaderModel {
         }
     }
 
-    /// Puts the caret of the screen reader at `offset` of `chapter` for a key of the reader:
-    /// a selection of the keyboard ends, and so does the quiet place of Say All.
     fn put_caret(&mut self, chapter: u32, offset: u32) {
         if self.marks.key_selection.take().is_some() {
             self.marks.selection = None;
@@ -494,9 +412,6 @@ impl ReaderModel {
         self.place.quiet_place = None;
     }
 
-    /// Home (`end` false) and End (`end` true) in the view Pages: the caret goes to the
-    /// start or to the last character of its line in the pages that show. A caret outside
-    /// these pages is at the start of their first line.
     fn move_caret_in_line(&mut self, end: bool) -> CaretMove {
         let lines = self.shown_lines();
         let (Some(first), Some(last)) = (lines.first().copied(), lines.last().copied()) else {
@@ -518,7 +433,6 @@ impl ReaderModel {
         } else {
             line.0
         };
-        // Home and End stay on the line: the units are the characters at the two carets.
         let entered = self.spoken_caret_entry(
             chapter,
             (caret, (caret, caret.saturating_add(1))),
@@ -531,9 +445,6 @@ impl ReaderModel {
         CaretMove::Moved
     }
 
-    /// The word that the menu key acts on without a selection: the word at the caret of the
-    /// screen reader in the pages that show, or the first word after it; without a caret
-    /// there, the first word of the pages. `None` if the pages show no text.
     pub fn caret_word(&self) -> Option<std::ops::Range<u32>> {
         let words = self.shown_words();
         let caret = self
@@ -548,10 +459,7 @@ impl ReaderModel {
         Some(word.0..word.1)
     }
 
-    /// The start of the last line of the pages of `spread`, or of their last word with
-    /// `by_word`: where ↑ and the word key back put the caret of the screen reader when
-    /// they turn back to `spread`. From the start of the spread, the next ↑ would turn back
-    /// one more spread. `None` if the spread is not laid out.
+    /// From the start of the spread, the next ↑ would turn back one more spread.
     pub fn last_caret_of(&self, spread: SpreadRef, by_word: bool) -> Option<u32> {
         let per = self.pages.pages_per_spread().max(1);
         let layout = self.pages.layouts.get(&spread.chapter)?;
@@ -570,15 +478,10 @@ impl ReaderModel {
         if by_word { starts.max() } else { starts.min() }
     }
 
-    /// What a screen reader says of the selection of the keyboard: its words, then
-    /// "selected" ("one two, selected"). None without a selection of the keyboard. The
-    /// words come from the text of the chapter, else from the pages that show.
     pub fn spoken_key_selection(&self) -> Option<String> {
         let key = self.marks.key_selection?;
         let range = self.marks.selection.clone().filter(|r| *r == key.range())?;
         let chapter = self.place.text_chapter();
-        // A formula says the words that the page speaks for it, not its raw text ("d equals
-        // 3.57 times the square root of h", not "d=3.57h").
         let words = self.spoken_acted_text(range.clone(), chapter).or_else(|| {
             let words: Vec<String> = self
                 .shown_layout_pages()
@@ -598,14 +501,11 @@ impl ReaderModel {
                 .collect();
             (!words.is_empty()).then(|| words.join(" "))
         })?;
-        // A comma or a semicolon at the end gives way to the comma before "selected".
         let words = words.trim().trim_end_matches([',', ';', ':']);
         Some(ryn_text::text!("reader-key-selected", words = words))
     }
 }
 
-/// The selection with its moving end one unit further. Past the fixed end the moving end
-/// stops on it, so that the next step goes on from there.
 fn step_head(k: KeySelection, units: &[(u32, u32)], forward: bool) -> Option<KeySelection> {
     let head = if forward {
         if k.head >= k.anchor {

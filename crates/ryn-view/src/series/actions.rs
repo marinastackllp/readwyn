@@ -1,5 +1,3 @@
-//! The calls of the page of a series.
-
 use ryn_api::{ApiResult, Backend, SeriesPage};
 
 use super::state::SeriesRequest;

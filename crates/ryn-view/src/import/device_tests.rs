@@ -28,7 +28,6 @@ fn empty_form() -> DeviceImportForm {
     DeviceImportForm::new(source(), LibraryId("home".into()), "Home".into())
 }
 
-/// The sheet with three books that can come in, and two that cannot.
 fn form() -> DeviceImportForm {
     let mut form = empty_form();
     form.apply_list(Ok(DeviceImportBooks {
@@ -100,22 +99,17 @@ fn a_tick_leaves_a_book_out_and_all_books_ticks_all_or_none() {
     assert_eq!(form.start_request(), None);
     assert_eq!(form.start_label(), "Import");
 
-    // A book that cannot come in, and the heading, get no tick.
     form.press(3);
     form.press(5);
     assert_eq!(form.start_request(), None);
 }
 
-/// The file of a book can show copy protection after the list is open: the row turns off in
-/// its place, and the import does not take it.
 #[test]
 fn a_look_turns_a_row_off_in_its_place() {
     let mut form = form();
     let keys = form.looks_request(0..6);
-    // The file of "Notes" is no book: nothing reads it.
     let names: Vec<&str> = keys.iter().map(|k| &k[6..k.len() - 5]).collect();
     assert_eq!(names, ["Emma", "Persuasion", "Sanditon", "Rented"]);
-    // One request at a time.
     assert!(form.looks_request(0..6).is_empty());
     let looks = vec![
         look(Some(CannotImport::Protected)),
@@ -130,12 +124,9 @@ fn a_look_turns_a_row_off_in_its_place() {
     assert_eq!(rows[0].2, None);
     assert_eq!(form.chosen(), (2, 2));
     assert_eq!(form.start_request().unwrap().keys.len(), 2);
-    // Each file is read once.
     assert!(form.looks_request(0..6).is_empty());
 }
 
-/// Only the rows that show are read, a few at a time: a reader with thousands of books
-/// stays quick.
 #[test]
 fn only_the_shown_books_are_looked_at() {
     let mut form = empty_form();
@@ -171,7 +162,6 @@ fn the_keys_move_the_cursor_over_the_heading() {
     assert!(!form.cursor_key("a", 3));
 }
 
-/// Every book cannot come in: the heading is the first item, and the cursor is under it.
 #[test]
 fn a_list_of_books_that_cannot_come_in_has_a_cursor_on_a_book() {
     let mut form = empty_form();
@@ -205,7 +195,6 @@ fn a_reader_without_a_new_book_says_so() {
     );
 }
 
-/// The window of the library "Home" with a connected Kobo.
 fn state() -> ViewState {
     let mut state = ViewState::default();
     let home = LibraryId("home".into());
@@ -274,7 +263,6 @@ fn the_end_says_what_came_in_what_did_not_and_leads_to_the_books_and_the_sync() 
     assert_eq!(notice.warnings, ["Rented: has copy protection"]);
     assert!(!notice.follow_up.as_ref().unwrap().warn);
 
-    // The sync is offered while the e-reader is connected.
     assert_eq!(state.import_sync_offer(), Some(source().mount));
     let devices = std::mem::take(&mut state.sync.devices);
     assert_eq!(state.import_sync_offer(), None);
@@ -333,8 +321,6 @@ fn job(state: JobState, here: bool) -> Job {
     }
 }
 
-/// The call of the import gives its end. The job loads the books, and sets no second notice
-/// over it.
 #[test]
 fn the_job_of_the_import_sets_no_notice_of_its_own() {
     for (here, notice) in [(true, false), (false, true)] {
@@ -350,8 +336,6 @@ fn the_job_of_the_import_sets_no_notice_of_its_own() {
     }
 }
 
-/// An import from an e-reader runs in the app, also if the background server holds the
-/// libraries. An import of another computer goes on there.
 #[test]
 fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
     let mut state = state();

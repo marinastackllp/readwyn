@@ -1,8 +1,3 @@
-//! The reader keeps the highlights of a chapter as it read them, until the book closes.
-//! A change of the colour in the popover must not store the note that the popover shows, and
-//! a save of the note must not store the colour that the popover shows: another Mac (or the
-//! Notebook) can have changed the other field meanwhile.
-
 use parking_lot::Mutex;
 use ryn_api::{
     ApiResult, BookId, HighlightChange, HighlightColor, LibraryId, PartialBackend, PlacedHighlight,
@@ -12,8 +7,6 @@ use ryn_api::{
 use super::*;
 use crate::reader::source::Source;
 
-/// The server of the library. Its `update_highlight` stores the fields that the change
-/// names, as `change_highlight` does (`crates/ryn-reading/src/highlights.rs`).
 struct Server {
     stored: Mutex<(Option<String>, HighlightColor)>,
 }
@@ -49,8 +42,6 @@ impl PartialBackend for Server {
     }
 }
 
-/// The reader of this Mac, open on the book: it read the chapter while the highlight had
-/// the note "Read this again" in yellow, and the user opened the popover of the highlight.
 fn reader_with_popover() -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -81,12 +72,10 @@ fn reader_with_popover() -> ReaderModel {
 #[test]
 fn a_new_colour_keeps_the_note_that_another_mac_wrote() {
     let mut reader = reader_with_popover();
-    // Meanwhile, on the other Mac, the user wrote a longer note in the Notebook.
     let server = Server::with(
         "Read this again: it explains the whole ending.",
         HighlightColor::Yellow,
     );
-    // Here, the user only picks pink in the popover.
     let ColorPicked::Store(edit) = reader.marks.pick_color(HighlightColor::Pink) else {
         panic!("the colour of the highlight changes");
     };
@@ -104,9 +93,7 @@ fn a_new_colour_keeps_the_note_that_another_mac_wrote() {
 #[test]
 fn a_saved_note_keeps_the_colour_that_another_mac_set() {
     let mut reader = reader_with_popover();
-    // Meanwhile, on the other Mac, the user made the highlight blue.
     let server = Server::with("Read this again", HighlightColor::Blue);
-    // Here, the user only edits the note.
     reader.marks.begin_note_edit().expect("the popover is open");
     let edit = reader
         .marks

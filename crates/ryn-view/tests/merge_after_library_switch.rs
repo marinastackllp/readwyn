@@ -1,6 +1,3 @@
-//! "Merge into one book…" for two books, then a switch of the library while the books are
-//! read: the merge sheet does not open over the other library, and no merge goes to it.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -74,8 +71,6 @@ fn detail(row: BookRow) -> BookDetail {
     }
 }
 
-/// Two libraries. Book IDs belong to one library: book 1 of "novels" is "Klara and the
-/// Sun", book 1 of "cooking" is "Salt, Fat, Acid, Heat".
 #[derive(Default)]
 struct TwoLibraries {
     merges: Mutex<Vec<(LibraryId, Vec<BookId>, bool)>>,
@@ -112,19 +107,14 @@ fn the_merge_sheet_does_not_open_over_another_library() {
     state.selection.toggle(BookId(1));
     state.selection.toggle(BookId(2));
 
-    // "…" › "Merge into one book…": the window reads the page count of each book.
     let (target, rows) = state
         .open_merge_request()
         .expect("an Admin merges two readable books");
     let pages = open_merge(&backend, &target).expect("the books read");
 
-    // While the busy line shows, the user presses ⌘2: `LibraryWindow::select_library`.
     state.selection.clear();
     state.choose_library(library("cooking"));
 
-    // The reply comes: `LibraryWindow::open_merge` opens the sheet with the form of
-    // `apply_open_merge`, if it gives one. The user ticks "Remove the 2 books" and presses
-    // "Merge": `LibraryWindow::merge_now` sends the request to the library of the form.
     if let Some(mut form) = state.apply_open_merge(&target, rows, pages) {
         form.remove_books = true;
         let request = form.request().expect("the form has a title");

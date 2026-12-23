@@ -5,7 +5,6 @@ use ryn_api::PartialBackend;
 
 use super::*;
 
-/// A backend with one pending report, which records each dismissal.
 #[derive(Default)]
 struct Reports {
     pending: Option<CrashReport>,

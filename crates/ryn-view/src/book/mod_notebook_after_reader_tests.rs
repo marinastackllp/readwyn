@@ -1,6 +1,3 @@
-//! A note that the user changes in the reader opened from the Notebook shows in the
-//! Notebook after the reader closes. The next edit of the note in the Notebook starts from it.
-
 use parking_lot::Mutex;
 use ryn_api::{
     Annotation, AnnotationKind, ApiResult, BookDetail, BookId, HighlightChange, HighlightColor,
@@ -11,8 +8,6 @@ use super::{BookTarget, DetailLoaded, NoteEdit, actions};
 use crate::notebook::state::{NotebookDetailReply, OpenBookStart};
 use crate::state::{Screen, ViewState};
 
-/// A backend that keeps one book: `book` reads it, and `update_highlight` changes the note
-/// and the colour of one of its highlights.
 struct OneBook(Mutex<BookDetail>);
 
 impl PartialBackend for OneBook {
@@ -72,7 +67,6 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
     state.library.current = Some(library);
     state.go(Screen::Notebook);
 
-    // The Notebook shows the highlights of the book (`LibraryWindow::select_notebook_book`).
     let asked = state
         .notebook
         .begin_select_book(book, state.library.current.clone())
@@ -94,8 +88,6 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
         Some("First thought.")
     );
 
-    // "Open book" (or "Show in book") in the Notebook: the reader opens
-    // (`LibraryWindow::open_book_at`).
     let OpenBookStart::Open {
         library: reader_library,
         ..
@@ -104,7 +96,6 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
         panic!("the book opens");
     };
 
-    // In the reader, the user rewrites the note of the highlight (`ReaderView::save_note`).
     let reader_target = BookTarget {
         library: reader_library,
         book,
@@ -117,8 +108,6 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
     )
     .expect("the fake saves");
 
-    // The reader closes (`LibraryWindow::reader_closed`): the details of the selected book
-    // load again, and the highlights are built again if the reply says so.
     let closed = state.close_reader();
     if let Some(selected) = closed.detail {
         let asked = state.detail_request(selected).expect("a library is open");
@@ -129,9 +118,6 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
         }
     }
 
-    // Back in the Notebook, the user opens the note editor of the highlight
-    // (`LibraryWindow::edit_annotation`: the editor starts with the note of the dialog),
-    // adds a sentence, and presses Return (`LibraryWindow::save_annotation`).
     let shown = state
         .book
         .dialog_annotation(0)

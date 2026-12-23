@@ -1,14 +1,3 @@
-//! The backups of the e-readers under "Backups" of Settings › E-readers
-//! (`SettingsDevicesBackups.dc.html`): the backups of each e-reader, the newest first, with
-//! "Restore…" for each. The alert of a restore tells what the e-reader loses, and its
-//! default button runs the sync Device → Readwyn first (`SettingsDevicesRestore.dc.html`,
-//! `docs/information/storage.md`, "Never lose data of the user"). Without an open library, no
-//! sync can run first (`SettingsDevicesRestoreNoLibrary.dc.html`). After the restore, a note
-//! names the new backup that undoes it (`SettingsDevicesRestored.dc.html`).
-//!
-//! The backups and the e-reader are on this computer: the client runs the two calls in the
-//! core of this computer, also while the window shows the libraries of another Mac.
-
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -17,109 +6,71 @@ use ryn_api::{
     RestoreReport, Timestamp,
 };
 
-/// The backups that the list of an e-reader shows before "Show all N backups".
 pub const SHOWN_BACKUPS: usize = 3;
 
-/// The names of files that the line of a backup gives before "and N more".
 const NAMED_FILES: usize = 3;
 
-/// The state of the backups under "Backups".
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BackupsState {
-    /// The backups of the last load, the newest first. Empty before the first load and
-    /// after a load that failed.
     list: Vec<DeviceBackup>,
-    /// The lists that show all their backups ([`BackupGroup::key`]).
     expanded: HashSet<String>,
-    /// The alert of "Restore…".
     asked: Option<RestoreAsk>,
-    /// The name of the backup whose restore runs.
     running: Option<String>,
-    /// The note after the last restore.
     done: Option<String>,
 }
 
-/// The backup of the alert, and the e-reader that it goes back to.
 #[derive(Debug, Clone, PartialEq)]
 struct RestoreAsk {
     backup: DeviceBackup,
     target: RestoreTarget,
 }
 
-/// The connected e-reader that a backup goes back to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreTarget {
-    /// The name of the e-reader, as "Your e-readers" shows it.
     pub name: String,
     pub mount: PathBuf,
-    /// The key of the e-reader ([`DeviceInfo::key`]): its options for the sync first, and
-    /// the check that the restore goes to this e-reader.
     pub key: Option<String>,
 }
 
-/// The list of the backups of one e-reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupGroup {
-    /// The kind and the device of the backups: `Kobo.1a2b3c4d`, or `other.Kobo` for the
-    /// backups of an e-reader that Readwyn does not know.
     pub key: String,
-    /// The name of the e-reader, or "Other Kobo backups".
     pub name: String,
-    /// The e-reader is connected: the head shows "Connected" after a green dot.
     pub connected: bool,
-    /// The muted line of the head of an e-reader that is not connected.
     pub line: Option<String>,
     pub rows: Vec<BackupRow>,
-    /// "Show all 7 backups", while the list shows only the newest backups.
     pub show_all: Option<String>,
 }
 
-/// A backup of a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupRow {
-    /// The name of the backup ([`DeviceBackup::name`]).
     pub name: String,
-    /// The time of the backup: "Today, 14:02", "3 Dec, 20:19".
     pub time: String,
-    /// What the backup holds: "The Kobo database", "2 files: Emma.mbp, collections.json".
     pub what: String,
-    /// The name of "Restore…" for a screen reader.
     pub spoken: String,
-    /// Why "Restore…" is dimmed. `None` if it restores.
     pub blocked: Option<String>,
-    /// The restore of this backup runs: the button says "Restoring…".
     pub running: bool,
 }
 
-/// The text of the alert of a restore.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreAlert {
     pub title: String,
     pub text: String,
-    /// The alert offers "Sync first, then restore": a library is open.
     pub sync_first: bool,
 }
 
-/// A restore that a button of the alert gives ([`restore`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreRequest {
-    /// The name of the backup.
     pub backup: String,
-    /// The time of the backup in a line, for the note after the restore.
     pub time: String,
     pub target: RestoreTarget,
-    /// The library of the sync Device → Readwyn that runs first, if any.
     pub sync_first: Option<LibraryId>,
 }
 
 impl BackupsState {
-    /// The backups of a load of the tab. A load that failed shows no list: the message of
-    /// the error goes to the message line of the window, and the rest of the tab shows.
     pub fn apply_list(&mut self, reply: ApiResult<Vec<DeviceBackup>>) -> Option<String> {
         match reply {
             Ok(mut list) => {
-                // The newest first, also if the backend gives another order. The name starts
-                // with the time, so a name of the same second keeps its place.
                 list.sort_by(|a, b| b.time.cmp(&a.time));
                 self.list = list;
                 None
@@ -131,9 +82,6 @@ impl BackupsState {
         }
     }
 
-    /// The lists of the backups: the lists of the connected e-readers first, then the
-    /// others, each in the order of its newest backup. `ereaders` are the e-readers of
-    /// "Your e-readers", `connected` the devices of the last check.
     pub fn groups(
         &self,
         ereaders: &[KnownDevice],
@@ -162,20 +110,16 @@ impl BackupsState {
             };
             let group = &mut groups[index];
             if group.rows.len() >= SHOWN_BACKUPS && !self.expanded.contains(&group.key) {
-                // Counted below: the list shows "Show all N backups".
                 group.show_all = Some(String::new());
                 continue;
             }
             let target = target(backup, ereaders, connected, &owner);
-            // The e-reader that the button names: the e-reader that the backup goes back
-            // to, else the e-reader of the list, else the kind ("Other Kobo backups").
             let device = match (&target, owner.is_other()) {
                 (Ok(target), _) => target.name.clone(),
                 (Err(_), false) => owner.name.clone(),
                 (Err(_), true) => backup.kind.maker().to_owned(),
             };
             let blocked = if self.running.is_some() {
-                // One restore at a time: the row of the restore says "Restoring…".
                 Some(ryn_text::text!("settings-ereaders-restoring").to_owned())
             } else {
                 target.err()
@@ -202,13 +146,10 @@ impl BackupsState {
                 ));
             }
         }
-        // The lists of the connected e-readers first; `sort_by_key` keeps the order of the
-        // newest backup within each part.
         groups.sort_by_key(|g| !g.connected);
         groups
     }
 
-    /// The count of the backups of the list `key`.
     fn list_of(&self, key: &str, ereaders: &[KnownDevice], connected: &[DeviceInfo]) -> usize {
         self.list
             .iter()
@@ -216,13 +157,10 @@ impl BackupsState {
             .count()
     }
 
-    /// "Show all N backups" of the list `key`.
     pub fn show_all(&mut self, key: &str) {
         self.expanded.insert(key.to_owned());
     }
 
-    /// "Restore…" of the backup `name`: the alert asks first. False if the backup has no
-    /// connected e-reader that Readwyn can read, or a restore runs.
     pub fn ask_restore(
         &mut self,
         name: &str,
@@ -247,8 +185,6 @@ impl BackupsState {
         true
     }
 
-    /// The text of the alert, or `None` if it does not show. `library` is the library of the
-    /// library window: without one, no sync can run first.
     pub fn restore_alert(
         &self,
         library: Option<&LibraryId>,
@@ -287,9 +223,6 @@ impl BackupsState {
         })
     }
 
-    /// A button of the alert that restores: the alert closes, and gives the restore, with
-    /// the sync Device → Readwyn into `library` first if `sync_first`. A second press gives
-    /// nothing. The row of the backup says "Restoring…" until [`Self::apply_restore`].
     pub fn take_restore(
         &mut self,
         library: Option<LibraryId>,
@@ -307,19 +240,14 @@ impl BackupsState {
         })
     }
 
-    /// True while the alert of a restore shows.
     pub fn asking(&self) -> bool {
         self.asked.is_some()
     }
 
-    /// Cancel or Escape of the alert: the e-reader stays as it is.
     pub fn cancel_restore(&mut self) {
         self.asked = None;
     }
 
-    /// The reply of [`restore`]: the note names the new backup that undoes the restore. An
-    /// error gives its message for the message line of the window. The front end loads the
-    /// list again in both cases.
     pub fn apply_restore(
         &mut self,
         request: &RestoreRequest,
@@ -353,39 +281,30 @@ impl BackupsState {
         }
     }
 
-    /// The note after the last restore.
     pub fn note(&self) -> Option<&str> {
         self.done.as_deref()
     }
 }
 
-/// The e-reader of a backup, as its list names it.
 struct Owner {
-    /// [`BackupGroup::key`].
     key: String,
     name: String,
-    /// "Your e-readers" lists the e-reader.
     known: bool,
     connected: bool,
 }
 
 impl Owner {
-    /// The list "Other Kobo backups": no e-reader that Readwyn knows or sees.
     fn is_other(&self) -> bool {
         self.key.starts_with(OTHER)
     }
 }
 
-/// The start of the key of a list "Other Kobo backups".
 const OTHER: &str = "other.";
 
-/// The ID of the e-reader of the key `key` (`kobo:<id>`).
 fn id_of_key(key: &str) -> Option<&str> {
     key.split_once(':').map(|(_, id)| id)
 }
 
-/// The e-reader of `backup`: an e-reader of "Your e-readers", or a connected e-reader, whose
-/// ID the backup names. Else the list "Other Kobo backups" of its kind.
 fn owner(backup: &DeviceBackup, ereaders: &[KnownDevice], connected: &[DeviceInfo]) -> Owner {
     let named = |kind: DeviceKind, id: Option<&str>| id.is_some_and(|id| backup.is_of(kind, id));
     let known = ereaders
@@ -414,10 +333,7 @@ fn owner(backup: &DeviceBackup, ereaders: &[KnownDevice], connected: &[DeviceInf
     }
 }
 
-/// The connected e-reader that `backup` goes back to, or why it cannot go back. A backup
-/// that names a device goes back to that e-reader only. A backup that names none goes back
-/// to the one connected e-reader of its kind, as the core allows
-/// (`DeviceSync::restore_device_backup_at`).
+/// The same rule as `DeviceSync::restore_device_backup_at` of the core.
 fn target(
     backup: &DeviceBackup,
     ereaders: &[KnownDevice],
@@ -471,7 +387,6 @@ fn target(
     })
 }
 
-/// The time of a backup ([`crate::sync::day_and_time`]): its name if it gives none.
 fn time_of(backup: &DeviceBackup, now: Timestamp, offset: i64, in_line: bool) -> String {
     match backup.at() {
         Some(at) => crate::sync::day_and_time(at, now, offset, in_line),
@@ -479,7 +394,6 @@ fn time_of(backup: &DeviceBackup, now: Timestamp, offset: i64, in_line: bool) ->
     }
 }
 
-/// What a backup holds: "The Kobo database", or its files.
 fn what_of(backup: &DeviceBackup) -> String {
     match backup.kind {
         DeviceKind::Kobo => ryn_text::text!("settings-ereaders-backup-kobo-database").to_owned(),
@@ -491,8 +405,6 @@ fn what_of(backup: &DeviceBackup) -> String {
     }
 }
 
-/// The names of the files of a backup, without their folders: at most [`NAMED_FILES`], and
-/// the count of the others.
 fn file_names(backup: &DeviceBackup) -> String {
     let names: Vec<&str> = backup
         .files
@@ -511,11 +423,6 @@ fn file_names(backup: &DeviceBackup) -> String {
     }
 }
 
-/// The restore of a backup: the sync Device → Readwyn of every book of the e-reader first
-/// if the request says so (`crate::sync::actions::sync_from_device`), then the restore. An
-/// error of the sync stops the restore, and says that the e-reader did not change. The
-/// restore writes only to the e-reader that the alert named
-/// (`crate::sync::actions::check_device`).
 pub fn restore(backend: &dyn Backend, request: &RestoreRequest) -> ApiResult<RestoreReport> {
     let target = &request.target;
     if let Some(library) = &request.sync_first {

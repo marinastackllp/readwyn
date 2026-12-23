@@ -1,8 +1,3 @@
-//! "Find better covers" on a selection of books, and the sizes of a fetched cover: the
-//! texts and the state that the window draws (`CoversFindBetterRunning.dc.html`,
-//! `CoversFindBetterDone.dc.html`, `CoversFindBetter.dc.html`, `CoversFetch.dc.html`,
-//! `CoversFetchSmaller.dc.html`).
-
 pub mod actions;
 
 use std::collections::HashSet;
@@ -17,18 +12,11 @@ use crate::many::SelectionTarget;
 use crate::state::{Notices, ViewState, grouped};
 use ryn_text::text;
 
-/// The label of the button that starts a run.
 pub fn button() -> &'static str {
     text!("covers-button")
 }
 
 impl ViewState {
-    /// The request of "Find better covers…" of the selection bar (`CoversSelection.dc.html`):
-    /// the selected books and their library. `None` while a run of "Find better covers" or
-    /// of "Fetch missing details" goes on in any library (`health::fetch::bulk_blocked`):
-    /// the window keeps one run of each fetch, and a second run would take the notice and
-    /// the review of the first. The button is then off, and its tooltip is
-    /// `ViewState::bulk_blocked_tip`, as on the buttons of Library health.
     pub fn find_covers_target(&self) -> Option<SelectionTarget> {
         if crate::health::fetch::bulk_blocked(&self.library.extras.jobs) {
             return None;
@@ -37,31 +25,21 @@ impl ViewState {
     }
 }
 
-/// The request of "Replace": the finished run and the ticked books.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplyCoversRequest {
     pub job: JobId,
     pub books: Vec<BookId>,
 }
 
-/// What the front end does after one finished job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoversJobEnd {
-    /// The job is not the job of the run: nothing changes.
     Other,
-    /// The run failed, and the toast holds the error. The front end shows the toast, and
-    /// then loads what the job found before the fault
-    /// ([`FindCovers::apply_found_of_failed`]).
     Failed(JobId),
-    /// The run ended: the front end loads what the job found.
     Ended(JobId),
 }
 
-/// What the front end does after [`FindCovers::apply_found`] or
-/// [`FindCovers::apply_found_of_failed`], in the order of the fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoversFound {
-    /// The run settled the Small cover findings that no source beats.
     pub load_health: bool,
     pub toast: Option<String>,
 }
@@ -90,8 +68,6 @@ impl FindCovers {
             .find(|j| j.id == id && j.runs(JobKind::FindCovers))
     }
 
-    /// The running job of this run, if it belongs to the library `current`: the notice
-    /// of the library shows it.
     pub fn running_in<'a>(&self, jobs: &'a [Job], current: Option<&LibraryId>) -> Option<&'a Job> {
         self.running(jobs)
             .filter(|job| Some(&job.library) == current)
@@ -121,16 +97,12 @@ impl FindCovers {
         !self.unticked.contains(&book)
     }
 
-    /// The run of `job` started: the run replaces the run before it, and `job` replaces its
-    /// old entry at the end of `jobs`.
     pub fn apply_started(&mut self, job: Job, jobs: &mut Vec<Job>) {
         *self = FindCovers::started(&job);
         jobs.retain(|j| j.id != job.id);
         jobs.push(job);
     }
 
-    /// Applies the end of `job`. The error of a run that failed goes to `notices`. The run
-    /// stays: it keeps what it found before the fault, for the review.
     pub fn apply_finished_job(&mut self, job: Job, notices: &mut Notices) -> CoversJobEnd {
         if self.job != Some(job.id) {
             return CoversJobEnd::Other;
@@ -145,14 +117,10 @@ impl FindCovers {
         CoversJobEnd::Ended(job.id)
     }
 
-    /// True while the run of `job` is the current run. The reply of an older run is stale.
     pub fn waits_for(&self, job: JobId) -> bool {
         self.job == Some(job)
     }
 
-    /// Takes the reply of [`actions::covers_jobs_finished`] for the run `job`. A reply of
-    /// an older run changes nothing. If the run found no better cover, the run is over, and
-    /// the follow-up holds the text of the toast.
     pub fn apply_found(&mut self, job: JobId, found: FoundCovers) -> CoversFound {
         if !self.waits_for(job) {
             return CoversFound::default();
@@ -171,10 +139,8 @@ impl FindCovers {
         }
     }
 
-    /// [`Self::apply_found`] for a run that failed: its error shows already, and stays the
-    /// only message. If the run found no better cover before the fault, or if `reply` is an
-    /// error, for example of a server that started again and has no such run, the run is
-    /// over. A failed run settles findings too, so Library health loads again.
+    /// No toast: the error of the run shows already. A failed run settles findings too, so Library
+    /// health loads again.
     pub fn apply_found_of_failed(
         &mut self,
         job: JobId,
@@ -193,7 +159,6 @@ impl FindCovers {
         }
     }
 
-    /// The request of "Replace". Without a run or a ticked book, the action does nothing.
     pub fn apply_covers_request(&self) -> Option<ApplyCoversRequest> {
         let job = self.job?;
         let books = self.ticked();
@@ -203,8 +168,6 @@ impl FindCovers {
         Some(ApplyCoversRequest { job, books })
     }
 
-    /// The covers are replaced: the run is over. `ticked` is the number of books of the
-    /// request.
     pub fn apply_replaced(&mut self, replaced: u32, ticked: usize) -> ReviewSaved {
         *self = FindCovers::default();
         ReviewSaved::new(applied_message(replaced, ticked))
@@ -230,9 +193,6 @@ pub fn size_text(size: CoverSize) -> String {
     )
 }
 
-/// The sizes of a fetched cover, as "Fetch a cover" shows them under the cover
-/// (`CoversFetch.dc.html`): the size of the fetched cover, then ", now 320 × 500" or
-/// ", now no cover".
 pub fn sizes(found: CoverSize, now: Option<CoverSize>) -> (String, String) {
     let now = match now {
         Some(size) => size_text(size),
@@ -241,8 +201,6 @@ pub fn sizes(found: CoverSize, now: Option<CoverSize>) -> (String, String) {
     (size_text(found), text!("covers-now", size = now))
 }
 
-/// The warning under the sizes of a fetched cover that is not taller than the current
-/// cover (`CoversFetchSmaller.dc.html`).
 pub fn smaller_warning(found: CoverSize, now: Option<CoverSize>) -> Option<&'static str> {
     now.filter(|now| found.is_shorter_than(*now))
         .map(|_| text!("covers-smaller"))
@@ -257,14 +215,12 @@ pub fn running_headline(job: &Job) -> String {
     )
 }
 
-/// The book that a running bulk fetch looks up now: "· now: Persuasion".
 pub fn running_now(job: &Job) -> Option<String> {
     job.current
         .as_ref()
         .map(|now| text!("covers-running-now", title = now.as_str()))
 }
 
-/// The note under the headline of a run.
 pub fn running_note() -> &'static str {
     text!("covers-running-note")
 }
@@ -397,11 +353,8 @@ pub fn applied_message(replaced: u32, ticked: usize) -> String {
     }
 }
 
-/// The picture of the cover of `row` that a front end draws: its thumbnail, never the
-/// cover file itself. The core gives a book a thumbnail if it can decode the cover within
-/// the limits of a cover; a small cover is its own thumbnail. A cover without a thumbnail
-/// can claim gigapixels, or be a link, a pipe, or a device, so a front end does not decode
-/// it: the book draws as a book without a cover.
+/// Never the cover file: a cover without a thumbnail can claim gigapixels, or be a link, a pipe, or
+/// a device.
 pub fn picture(row: &ryn_api::BookRow) -> Option<&std::path::PathBuf> {
     row.thumb_path.as_ref()
 }

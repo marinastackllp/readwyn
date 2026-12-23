@@ -1,6 +1,3 @@
-//! The replies of the Sync screen that come after a later request change nothing: the load
-//! of the screen, the options of a device, and the contents of the device.
-
 use super::*;
 
 fn library(name: &str) -> LibraryId {
@@ -37,7 +34,6 @@ fn the_load_of_the_sync_screen_before_a_later_load_changes_nothing() {
         merge: true,
         kindle_content_type: ryn_api::KindleContentType::Ebok,
     };
-    // The load before a click on an option reads the options before the click.
     let before = sync.load_request(Some(library("main")));
     let after = sync.load_request(Some(library("main")));
     sync.apply_load(
@@ -75,8 +71,6 @@ fn the_options_of_another_device_do_not_show() {
         merge: true,
         kindle_content_type: ryn_api::KindleContentType::Ebok,
     };
-    // The load of the Kobo before, and a click on an option of the Kobo before: the Sync
-    // screen shows another Kobo now, whose options have not loaded.
     let load = sync.load_request(Some(library("main")));
     let Some(click) = sync.device_options_request(DeviceOption::Merge) else {
         panic!("the options of kobo:1 show");
@@ -89,7 +83,6 @@ fn the_options_of_another_device_do_not_show() {
     let _ = sync.apply_device_options(&click, own);
     assert_eq!(sync.shown_options(), None);
 
-    // The defaults of Settings › E-readers do not show for a device with its own options.
     assert!(!sync.apply_options_of(None, own));
     assert_eq!(sync.shown_options(), None);
     assert!(sync.apply_options_of(Some("kobo:2"), own));

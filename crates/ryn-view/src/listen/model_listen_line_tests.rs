@@ -1,6 +1,3 @@
-//! The second line of "Listen" in the menu of a book (`BookMenu.dc.html`): the recorded
-//! narration of the book, else the voice that reads.
-
 use ryn_api::{AudiobookState, VoiceOption, VoiceQuality};
 
 use super::*;
@@ -27,8 +24,6 @@ fn no_audiobook(automatic: bool) -> AudiobookState {
     }
 }
 
-/// A book with a recorded narration plays it in place of the automatic voice: the line says
-/// so, as the voice menu of the reader does.
 #[test]
 fn a_narrated_book_says_narration_from_the_book() {
     let line = listen_item_line(true, Some(&no_audiobook(true)));
@@ -41,8 +36,6 @@ fn a_narrated_book_says_narration_from_the_book() {
     );
 }
 
-/// The narration needs no voice, and no audiobook state: the line shows before the state
-/// loads, and without a ready voice.
 #[test]
 fn a_narrated_book_says_its_narration_without_a_voice() {
     let line = Some((
@@ -59,8 +52,6 @@ fn a_narrated_book_says_its_narration_without_a_voice() {
     assert_eq!(listen_item_line(true, Some(&none)), line);
 }
 
-/// A voice that the user chose for the book reads in place of the narration: the
-/// line names the voice.
 #[test]
 fn a_voice_chosen_for_a_narrated_book_wins_over_the_narration() {
     let line = listen_item_line(true, Some(&no_audiobook(false)));
@@ -73,7 +64,6 @@ fn a_voice_chosen_for_a_narrated_book_wins_over_the_narration() {
     );
 }
 
-/// Without a narration, the line is the voice that reads, as before.
 #[test]
 fn a_book_without_a_narration_names_its_voice() {
     assert_eq!(

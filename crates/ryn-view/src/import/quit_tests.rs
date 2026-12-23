@@ -23,7 +23,6 @@ fn import(id: u64, state: JobState) -> Job {
     }
 }
 
-/// The window of this Mac with the server in the app, and `jobs`.
 fn state_with(jobs: Vec<Job>) -> ViewState {
     let mut state = ViewState::default();
     state.library.extras.jobs = jobs;
@@ -52,18 +51,15 @@ fn a_quit_asks_while_an_import_runs_in_the_app() {
          “Calibre Library”."
     );
 
-    // "Keep importing" closes the alert.
     state.cancel_quit();
     assert_eq!(state.quit_alert(), None);
 
-    // "Stop and Quit" gives the import to stop, and a second quit waits for it.
     assert_eq!(state.ask_quit(), QuitStep::Ask);
     assert_eq!(state.confirm_quit(), Some(JobId(2)));
     assert_eq!(state.quit_alert(), None);
     assert_eq!(state.ask_quit(), QuitStep::Wait);
 }
 
-/// A restart asks as a quit does. The last request decides what the app does after the stop.
 #[test]
 fn a_restart_asks_while_an_import_runs_in_the_app() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
@@ -71,7 +67,6 @@ fn a_restart_asks_while_an_import_runs_in_the_app() {
     assert_eq!(state.confirm_quit(), Some(JobId(2)));
     assert!(state.quit.restart);
 
-    // A quit while the import stops: the app does not start again.
     assert_eq!(state.ask_quit(), QuitStep::Wait);
     assert!(!state.quit.restart);
 
@@ -81,11 +76,9 @@ fn a_restart_asks_while_an_import_runs_in_the_app() {
 
 #[test]
 fn a_quit_without_an_import_of_the_app_quits_at_once() {
-    // No import runs.
     let mut state = state_with(vec![import(1, JobState::Stopped)]);
     assert_eq!(state.ask_quit(), QuitStep::Now);
 
-    // The background server keeps its import when the app quits.
     let mut state = state_with(vec![import(2, JobState::Running)]);
     state.server.status = Some(ServerStatus {
         background: true,
@@ -93,7 +86,6 @@ fn a_quit_without_an_import_of_the_app_quits_at_once() {
     });
     assert_eq!(state.ask_quit(), QuitStep::Now);
 
-    // The import of another Mac runs on that Mac.
     let mut state = state_with(vec![import(2, JobState::Running)]);
     state.server.connection = Connection {
         target: Target::AnotherMac {
@@ -104,8 +96,6 @@ fn a_quit_without_an_import_of_the_app_quits_at_once() {
     assert_eq!(state.ask_quit(), QuitStep::Now);
 }
 
-/// The import ended while the window did not watch the jobs: the jobs of now decide, and the
-/// alert of the earlier quit goes.
 #[test]
 fn a_quit_reads_the_jobs_again() {
     let mut state = state_with(vec![import(2, JobState::Running)]);
@@ -120,7 +110,6 @@ fn a_quit_reads_the_jobs_again() {
     assert_eq!(state.ask_quit(), QuitStep::Now);
     assert_eq!(state.quit.asked, None);
 
-    // "Stop and Quit" waits already, and the background server keeps its import.
     state.quit.stopping = true;
     assert!(!state.quit_needs_jobs());
     state.quit.stopping = false;
@@ -131,7 +120,6 @@ fn a_quit_reads_the_jobs_again() {
     assert!(!state.quit_needs_jobs());
 }
 
-/// A backend whose import ends after the second look at the jobs.
 struct Stopping {
     stopped: Mutex<Vec<JobId>>,
     looks: Mutex<u32>,
@@ -172,7 +160,6 @@ fn stop_and_quit_stops_the_import_and_waits_for_its_end() {
     assert_eq!(*pauses.lock().unwrap(), 1);
 }
 
-/// A backend that refuses the stop.
 struct Refusing;
 
 impl PartialBackend for Refusing {

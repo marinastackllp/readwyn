@@ -142,7 +142,6 @@ fn the_highlights_section_without_a_book_waits_for_the_library() {
     );
 }
 
-/// A highlight says the colour, the page, and the note after the text.
 #[test]
 fn a_highlight_says_its_colour_its_page_and_its_note() {
     let mut yellow = highlight("a", HighlightColor::Yellow);
@@ -157,8 +156,6 @@ fn a_highlight_says_its_colour_its_page_and_its_note() {
     assert_eq!(highlight_description(&green), "Green highlight");
 }
 
-/// The page is in words: "Yellow highlight, ~p. 1" makes a screen reader read the "~" and
-/// the "p." as signs.
 #[test]
 fn a_highlight_says_its_page_in_words() {
     assert_eq!(spoken_page(&PageNumber::Print("xiv".into())), "page xiv");
@@ -175,9 +172,6 @@ fn a_highlight_says_its_page_in_words() {
     );
 }
 
-/// Each highlight has five actions in the Tab order, so the first row of a list of more
-/// than one says that ↓ goes to the next highlight. The other rows and a list of one do
-/// not.
 #[test]
 fn the_first_highlight_of_a_list_says_the_keys_of_the_list() {
     let yellow = highlight("a", HighlightColor::Yellow);
@@ -196,8 +190,6 @@ fn the_first_highlight_of_a_list_says_the_keys_of_the_list() {
     );
 }
 
-/// The name of an action of a highlight starts with the label and says the start of its
-/// highlight, not only "Copy" or "Add note".
 #[test]
 fn the_name_of_an_action_of_a_highlight_says_the_start_of_the_highlight() {
     assert_eq!(
@@ -213,8 +205,6 @@ fn the_name_of_an_action_of_a_highlight_says_the_start_of_the_highlight() {
     );
 }
 
-/// After an export, a screen reader hears the name of the file and its folder, not only
-/// "Exported.".
 #[test]
 fn after_an_export_a_screen_reader_hears_the_file_and_its_folder() {
     assert_eq!(

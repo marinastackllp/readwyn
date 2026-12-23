@@ -1,15 +1,10 @@
 use super::*;
 
-/// The width of the card for the covers, and the room of the covers on the summary card of
-/// 640 px with six figures of one line and a headline of one line, and on the lowest card
-/// of 480 px. A figure on two lines, as the top genre "Historical fiction" of the boards,
-/// takes 28 px of the room. The values copy the layout of `summary_covers`
-/// (`crates/ryn-ui/src/stats/story.rs`), which gives them.
+/// The values copy the layout of `summary_covers` (`crates/ryn-ui/src/stats/story.rs`).
 const WIDTH: f32 = 356.;
 const ROOM_640: f32 = 222.;
 const ROOM_480: f32 = 62.;
 
-/// The covers of each row, from the top: the covers with one y make one row.
 fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
     let mut rows: Vec<(f32, usize)> = Vec::new();
     for i in 0..grid.count {
@@ -22,7 +17,6 @@ fn row_lengths(grid: &CoverGrid) -> Vec<usize> {
     rows.into_iter().map(|(_, n)| n).collect()
 }
 
-/// The x of each cover of a row, from the left of the grid.
 fn row_xs(grid: &CoverGrid, row: usize) -> Vec<f32> {
     let y = row as f32 * (grid.cover_h + grid.gap);
     (0..grid.count)
@@ -32,8 +26,6 @@ fn row_xs(grid: &CoverGrid, row: usize) -> Vec<f32> {
         .collect()
 }
 
-/// The grid of the summary card for each count of covers: the covers, the rows from the top,
-/// and the width of a cover.
 const TABLE: [(usize, &[usize], f32); 27] = [
     (1, &[1], 64.),
     (2, &[2], 64.),
@@ -83,14 +75,12 @@ fn each_count_takes_the_shape_with_the_largest_covers() {
     }
 }
 
-/// If two shapes give the same covers, the grid takes the one with fewer rows.
 #[test]
 fn five_covers_make_one_row_not_two() {
     let grid = summary_grid(5, WIDTH, ROOM_640);
     assert_eq!(grid.rows, 1);
 }
 
-/// The lowest card keeps one row as long as one row gives the largest covers.
 #[test]
 fn the_lowest_card_keeps_one_row_up_to_9_covers() {
     let nine = summary_grid(9, WIDTH, ROOM_480);
@@ -111,8 +101,6 @@ fn five_covers_make_one_row_of_64_px_centred_on_the_card() {
     assert_eq!(grid.left, 2., "(356 - 352) / 2: the grid is centred");
 }
 
-/// 9 covers make rows of 5 and 4: the full row first, the latest book first, and the row
-/// of 4 centred under it.
 #[test]
 fn nine_covers_make_a_row_of_5_and_a_row_of_4_centred_under_it() {
     let grid = summary_grid(9, WIDTH, ROOM_640);
@@ -135,7 +123,6 @@ fn nine_covers_make_a_row_of_5_and_a_row_of_4_centred_under_it() {
 fn twenty_five_covers_make_rows_of_9_9_and_7_and_the_row_of_7_is_centred() {
     let grid = summary_grid(25, WIDTH, ROOM_640);
     assert_eq!((grid.columns, grid.rows), (9, 3));
-    // 9 columns of 35 px and 8 gaps of 35 / 8 fit 356 px; 3 rows fit 222 px.
     assert_eq!((grid.cover_w, grid.cover_h), (35., 52.5));
     assert_eq!(grid.gap, grid.cover_w / 8., "the gap is 1/8 of a cover");
     assert_eq!(grid.width(), 9. * 35. + 8. * 35. / 8.);
@@ -173,19 +160,15 @@ fn more_than_27_covers_take_the_first_27() {
     assert_eq!(summary_grid(0, WIDTH, ROOM_640).height(), 0.);
 }
 
-/// A cover without a picture shows its title only, at a size at which its widest word
-/// fits the cover: a title never breaks inside a word.
 #[test]
 fn the_title_of_a_blank_cover_fits_its_widest_word() {
     let grid = summary_grid(5, WIDTH, ROOM_640);
-    // A short word fits at the largest size: 11 px, lines of 14 px, 8 px from the edges.
     let title = grid.title(30.).unwrap();
     assert_eq!(
         (title.size, title.line_height, title.padding),
         (11., 14., 8.)
     );
     assert_eq!(title.lines, 5, "(96 - 16) / 14");
-    // "Middlemarch" is 66 px wide at 11 px: 8 px makes it 48 px, the room of the cover.
     let title = grid.title(66.).unwrap();
     assert_eq!((title.size, title.line_height), (8., 10.));
     assert!(66. * title.size / GRID_TITLE_MAX <= 64. - 2. * title.padding);

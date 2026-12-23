@@ -2,7 +2,6 @@ use ryn_api::{ApiError, BookAccessibility, ErrorKind, LibraryId, PartialBackend}
 
 use super::*;
 
-/// A backend whose call `book_accessibility` gives `answer`.
 struct Claims {
     answer: fn() -> ApiResult<BookAccessibility>,
 }
@@ -56,7 +55,6 @@ fn a_changed_field_of_a_fetch_shows_in_words() {
     assert_eq!(field_words("title"), "title");
     assert_eq!(field_words("page count"), "page count");
     assert_eq!(field_words("isbn identifier"), "isbn identifier");
-    // A field that the view does not know shows as the core names it.
     assert_eq!(field_words("rating"), "rating");
 }
 
@@ -77,7 +75,6 @@ fn the_toast_of_a_fetch_names_each_changed_field_in_words() {
     );
 }
 
-/// A backend that removes the book "Middlemarch" and records the order of the calls.
 #[derive(Default)]
 struct Removes {
     calls: std::sync::Mutex<Vec<&'static str>>,
@@ -153,8 +150,6 @@ fn titled(book: BookId, title: &str) -> BookDetail {
     }
 }
 
-/// The removal is the change of a held toast: it only removes. The toast took the title
-/// from the state when it showed, so the removal reads nothing first.
 #[test]
 fn the_removal_of_a_held_toast_only_removes_the_book() {
     let removes = Removes::default();
@@ -163,7 +158,6 @@ fn the_removal_of_a_held_toast_only_removes_the_book() {
     assert_eq!(calls, vec!["remove_book"]);
 }
 
-/// A backend whose call `reader_page_starts` gives `answer`.
 struct Kept {
     answer: fn() -> ApiResult<Option<ryn_api::PageStarts>>,
 }
@@ -178,8 +172,6 @@ impl PartialBackend for Kept {
     }
 }
 
-/// The Highlights tab reads the pages that the reader kept. An error gives none, so that
-/// the tab says no error.
 #[test]
 fn the_kept_pages_load_and_an_error_gives_none() {
     let kept = || {

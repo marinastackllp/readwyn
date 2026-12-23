@@ -1,10 +1,3 @@
-//! A page that holds only a picture is reached by its place. The canonical text gives an
-//! image the position of the text after it: for `<p>Before the picture.</p><img/><p>After
-//! the picture.</p>` the image is at 20, and "After" starts at 20 (19 characters, then the
-//! space of the block boundary at 19). The page of the picture starts where the page
-//! before it ended, so the stored place of the picture page, and "Go to page" of its
-//! number, show the picture and not the page after it.
-
 use std::sync::Arc;
 
 use ryn_api::{
@@ -32,7 +25,6 @@ fn book(position: Option<ReadingPosition>) -> ReaderBook {
     }
 }
 
-/// A paragraph, a picture that takes a page, and a paragraph.
 fn chapter() -> RenderChapter {
     RenderChapter {
         index: 0,
@@ -55,8 +47,6 @@ fn chapter() -> RenderChapter {
     }
 }
 
-/// 10 px text with the fake measure: 20 characters a line, 4 lines a page. The picture
-/// fits as 68 x 51 px, so it takes a page of its own.
 fn key() -> LayoutKey {
     LayoutKey {
         width: 100.0,
@@ -69,7 +59,6 @@ fn key() -> LayoutKey {
     }
 }
 
-/// One page in a spread.
 fn geometry() -> Geometry {
     Geometry {
         pages: 1,
@@ -87,7 +76,6 @@ fn geometry() -> Geometry {
     }
 }
 
-/// The reader of the book, opened at `position`, with the chapter laid out.
 fn opened(position: Option<ReadingPosition>) -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -101,7 +89,6 @@ fn opened(position: Option<ReadingPosition>) -> ReaderModel {
     model
 }
 
-/// The index of the page of the picture.
 fn picture_page(model: &ReaderModel) -> usize {
     let layout = model.pages.layout(0).expect("the chapter is laid out");
     assert!(layout.complete);
@@ -122,7 +109,6 @@ fn picture_page(model: &ReaderModel) -> usize {
 fn a_book_closed_on_a_picture_page_opens_on_that_page() {
     let mut reading = opened(None);
     let picture = picture_page(&reading);
-    // The user turns to the page of the picture, and the reader stores the place.
     reading.place.spread.page = picture;
     let saved = reading
         .save_position_request()
@@ -154,7 +140,6 @@ fn go_to_page_of_a_picture_page_shows_that_page() {
     );
 }
 
-/// The reader of the book with `chapter` laid out, opened at its start.
 fn opened_with(chapter: RenderChapter) -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -168,7 +153,6 @@ fn opened_with(chapter: RenderChapter) -> ReaderModel {
     model
 }
 
-/// "Go to page" of each page of the chapter shows that page.
 fn each_page_is_reached_by_go_to_page(mut model: ReaderModel) {
     let pages = model
         .pages
@@ -197,7 +181,6 @@ fn go_to_page_of_each_page_around_a_picture_shows_that_page() {
 
 #[test]
 fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
-    // `<body><img/><p>After the picture.</p></body>`: the picture and "After" are at 0.
     let opens_with_a_picture = RenderChapter {
         index: 0,
         path: "c0.xhtml".into(),
@@ -219,7 +202,6 @@ fn the_start_of_a_chapter_that_opens_with_a_picture_shows_the_picture() {
     let mut model = opened_with(opens_with_a_picture);
     let picture = picture_page(&model);
     assert_eq!(picture, 0, "the picture is the first page of the chapter");
-    // A contents entry or a bookmark at the start of the chapter.
     model.go_to(0, 0);
     model.update_spread_layouts(geometry(), &FakeMeasure);
     assert_eq!(

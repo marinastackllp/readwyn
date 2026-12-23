@@ -1,47 +1,23 @@
-//! The menu of a book in the library (`LibraryBookMenu.dc.html`): a right click on a book
-//! of the grid, the list, or the page of a series, or ⌃Return, ⇧F10, or the Menu key on the
-//! book under the keyboard cursor. The menu opens over the library, at the pointer or at the
-//! book. It has "Open" (the page of the book), the main action of the page, and the items
-//! of the "…" menu of the page ([`crate::book::more_actions`]). A right click on a selected
-//! book of a selection of two or more books opens the "…" menu of the selection bar
-//! instead, at the pointer, and the selection stays.
-
 use ryn_api::{BookDetail, BookId, PrimaryAction};
 
 use crate::book::MoreAction;
 use crate::state::{Screen, ViewState};
 
-/// What a right click on a book of the library opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookMenuOf {
-    /// The menu of one book. The book is the selected book of the book component, so the
-    /// actions of the menu act on it; the front end loads its details.
     Book(BookId),
-    /// The "…" menu of the selection bar: the book is one of two or more selected books.
     Selection,
-    /// The book is not available offline: the front end says so, as a click does
-    /// ([`ViewState::book_open`]), and no menu opens.
     Away,
 }
 
-/// One line of the menu of one book, in its order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BookMenuItem {
-    /// "Open": the page of the book.
     Open,
-    /// The main button of the page: "Read", "Continue reading", "Read again", or "Read
-    /// privately" on a Guest device.
     Primary(PrimaryAction),
-    /// An item of the "…" menu of the page, with the same action.
     More(MoreAction),
 }
 
-// These methods span the library, selection, book, and server components.
 impl ViewState {
-    /// A right click on `book` (or the key of the menu on the book under the cursor). On the
-    /// library, a book that is not selected becomes the only selected book, as in a file
-    /// manager. The page of a series shows no selection, and keeps it as it is. The screen
-    /// stays.
     pub fn book_menu_of(&mut self, book: BookId) -> BookMenuOf {
         let list = self.screen != Screen::Series;
         if list && self.selection.shows_bar() && self.selection.contains(book) {
@@ -62,10 +38,6 @@ impl ViewState {
         BookMenuOf::Book(book)
     }
 
-    /// The lines of the menu of the book of `detail`: "Open", the main action, then the
-    /// items of the "…" menu that the level shows. A book without an EPUB has no main
-    /// action here: "Open in …" of the "…" items opens its file, as the main button of its
-    /// page does. A Guest device has no "…" menu.
     pub fn book_menu_items(&self, detail: &BookDetail) -> Vec<BookMenuItem> {
         let row = &detail.row;
         let mut items = vec![BookMenuItem::Open];
@@ -77,7 +49,6 @@ impl ViewState {
             return items;
         }
         let more = self.book_more_actions(detail);
-        // "Read privately" joins the reads; any other first item starts a group.
         if more.first() != Some(&MoreAction::ReadPrivately) {
             items.push(BookMenuItem::More(MoreAction::Rule));
         }
@@ -85,10 +56,6 @@ impl ViewState {
         items
     }
 
-    /// True if the actions of a book (Edit details, Remove, the alerts of the "…" menu) act
-    /// on the selected book of the book component on this screen: on the page of the book,
-    /// and on the library or the page of a series while the book of the menu of a book is
-    /// picked. On the library it stays picked while it is the one selected book.
     pub fn acts_on_book(&self) -> bool {
         let picked = self.book.picked.filter(|b| self.book.selected == Some(*b));
         match self.screen {

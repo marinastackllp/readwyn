@@ -1,8 +1,3 @@
-//! The reader keeps the page starts of a book for a later session when its count of the
-//! whole book ends (a decision of the owner of 2026-12-02): if only the book page gives
-//! them to the backend, a session that quits from the reader keeps none, and the Highlights
-//! tab of the next session gives an estimate.
-
 use super::*;
 use crate::reader::layout::Spacing;
 use crate::reader::layout::tests::{FakeMeasure, paragraph};
@@ -94,8 +89,6 @@ fn the_reader_keeps_the_page_starts_once_the_whole_book_is_counted() {
         "the same starts go once"
     );
 
-    // A narrower window: one word on each line, more pages. The new layout counts again,
-    // and its starts go too.
     reader.use_layout_key(key(25.0));
     assert_eq!(reader.page_starts_to_keep(), None, "the new layout counts");
     count(&mut reader, CHAPTERS);

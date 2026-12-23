@@ -1,13 +1,3 @@
-//! The text page after two pages of pictures in a row is reached by its place.
-//!
-//! For `<p>Before the picture.</p><img/><img/><p>After the picture.</p><p>The keeper…</p>`
-//! the canonical text gives both pictures the offset of the text after them (20). Each
-//! picture takes a page of its own (`page_holding` in `crates/ryn-view/src/reader/layout.rs`):
-//! the stored place of that page, and "Go to Page…" of its number, show the picture, and the
-//! text page after it keeps its own start. With two pictures in a row, the second
-//! picture page starts at 20, where the first picture page ended, and the text page after
-//! it starts at 20 too: the place of the text page (20) shows the second picture.
-
 use std::sync::Arc;
 
 use ryn_api::{
@@ -21,8 +11,6 @@ use crate::reader::layout::{Need, Spacing};
 use crate::reader::model::{LayoutKey, ReaderModel};
 use crate::reader::source::Source;
 
-/// "Before the picture." (0..19), a space, "After the picture." (20..38), a space, and
-/// a paragraph of 86 characters (39..125).
 const LENGTH: u32 = 125;
 const LAST: &str =
     "The keeper went down the stairs and out into the cold grey morning to look at the sea.";
@@ -52,7 +40,6 @@ fn picture(path: &str) -> RenderBlock {
     })
 }
 
-/// A paragraph, two pictures that take a page each, and two paragraphs.
 fn chapter() -> RenderChapter {
     RenderChapter {
         index: 0,
@@ -70,8 +57,6 @@ fn chapter() -> RenderChapter {
     }
 }
 
-/// 10 px text with the fake measure: 20 characters a line, 4 lines a page. A picture
-/// fits as 68 x 51 px, so each picture takes a page of its own.
 fn key() -> LayoutKey {
     LayoutKey {
         width: 100.0,
@@ -84,7 +69,6 @@ fn key() -> LayoutKey {
     }
 }
 
-/// One page in a spread.
 fn geometry() -> Geometry {
     Geometry {
         pages: 1,
@@ -102,7 +86,6 @@ fn geometry() -> Geometry {
     }
 }
 
-/// The reader of the book, opened at `position`, with the chapter laid out.
 fn opened(position: Option<ReadingPosition>) -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),
@@ -116,7 +99,6 @@ fn opened(position: Option<ReadingPosition>) -> ReaderModel {
     model
 }
 
-/// The index of the text page right after the two picture pages.
 fn text_page_after_the_pictures(model: &ReaderModel) -> usize {
     let layout = model.pages.layout(0).expect("the chapter is laid out");
     assert!(layout.complete);
@@ -150,7 +132,6 @@ fn text_page_after_the_pictures(model: &ReaderModel) -> usize {
 fn a_book_closed_on_the_text_page_after_two_pictures_opens_on_that_page() {
     let mut reading = opened(None);
     let text = text_page_after_the_pictures(&reading);
-    // The user turns to the text page after the pictures and closes the book there.
     reading.place.spread.page = text;
     let saved = reading
         .save_position_request()
@@ -186,7 +167,6 @@ fn go_to_page_of_the_text_page_after_two_pictures_shows_that_page() {
 
 #[test]
 fn a_place_on_the_first_word_after_two_pictures_shows_its_text_page() {
-    // A Find match, a highlight ("Show in book"), or a bookmark on "After" (offset 20).
     let mut model = opened(None);
     let text = text_page_after_the_pictures(&model);
     model.go_to(0, 20);

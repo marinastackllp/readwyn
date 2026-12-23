@@ -1,8 +1,3 @@
-//! The view state of Library health (`HealthDuplicates.dc.html`, `HealthChecks.dc.html`,
-//! `HealthMerge.dc.html`, `HealthFixCase.dc.html`, `HealthOneName.dc.html`) and of the
-//! review of "Add books" (`ImportDuplicates.dc.html`). It holds what the backend gave and
-//! what the user chose; the texts of the screens come from here.
-
 pub mod actions;
 pub mod fetch;
 mod panel;
@@ -36,29 +31,17 @@ pub struct HealthState {
     pub findings: Option<Findings>,
     pub sheet: Option<HealthSheet>,
     pub checking_files: bool,
-    /// The review of matching files that shows.
     pub review: Option<AddReview>,
-    /// The reviews of later adds that ended while a review showed, in the order of their
-    /// ends. The first shows when the review that shows ends.
     pub waiting_reviews: Vec<AddReview>,
-    /// The loads of the panel ([`HealthRequest::seq`]).
     pub asked: Asks,
-    /// The loads of the findings of a check ([`FindingsRequest::seq`]).
     pub(crate) findings_asked: Asks,
-    /// "Show N ignored" opened the ignored findings of the check that shows
-    /// (`HealthChecksIgnored.dc.html`). Another check starts closed.
     pub show_ignored: bool,
-    /// The Undo that the toast after "Not duplicates" offers.
     pub undo: Option<PendingNotDuplicates>,
 }
 
-/// The Undo of "Not duplicates" that a toast offers (`HealthNotDuplicatesUndo.dc.html`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingNotDuplicates {
-    /// The library and the books of the mark. Undo acts on this library, also after a
-    /// switch of the library.
     pub request: NotDuplicatesRequest,
-    /// The number of the toast that offers the Undo. A later toast hides it.
     pub message: u64,
 }
 
@@ -73,7 +56,6 @@ pub struct MergeSheet {
     pub group: DuplicateGroup,
     pub keep: BookId,
     pub plan: Option<MergePlan>,
-    /// The file that the user chose for each format that two books have.
     pub files: Vec<(Format, BookId)>,
 }
 
@@ -81,38 +63,28 @@ pub struct MergeSheet {
 pub struct FixSheet {
     pub request: FixRequest,
     pub preview: Option<FixPreview>,
-    /// The changes that the user unticked, by index in the preview.
     pub unticked: BTreeSet<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddReview {
     pub matches: Vec<AddMatch>,
-    /// The choice for each match, in the same order.
     pub actions: Vec<AddAction>,
-    /// The files of the same "Add books" that came in.
     pub added: usize,
-    /// The library of the add. The book IDs of the matches belong to it, so the choices go
-    /// to it, whatever library the window shows.
+    /// The library of the add, which can differ from the library that the window shows. The book
+    /// IDs of the matches belong to it.
     pub library: LibraryId,
-    /// True for the review of the add of the file that a reader shows: that review ends
-    /// when the reader closes, because the file goes.
+    /// The review is for the file that a reader shows. It ends when the reader closes, because the
+    /// file goes.
     pub file: bool,
 }
 
-/// What [`actions::load_health`] needs. `seq` numbers the load: the reply of an earlier
-/// load is stale, and so is the reply of a load before a switch of the library. Book IDs
-/// belong to one library, so the slow reply of a large library must not fill the panel of
-/// the next library, where "Combine copies…" would merge other books with the same IDs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HealthRequest {
     pub library: LibraryId,
     pub seq: u64,
 }
 
-/// What [`actions::load_findings`] needs. `seq` numbers the load: the apply method takes
-/// only the reply of the last load, of the library and the check that show. So "Fetch a
-/// cover", "Edit details", and "Ignore" of a finding never act on a book of another library.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FindingsRequest {
     pub library: LibraryId,
@@ -120,14 +92,12 @@ pub struct FindingsRequest {
     pub seq: u64,
 }
 
-/// What [`actions::mark_not_duplicates`] needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotDuplicatesRequest {
     pub library: LibraryId,
     pub books: Vec<BookId>,
 }
 
-/// What [`actions::load_merge_plan`] needs. The apply method compares `library` and `keep`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergePlanRequest {
     pub library: LibraryId,
@@ -135,7 +105,6 @@ pub struct MergePlanRequest {
     pub others: Vec<BookId>,
 }
 
-/// What [`actions::apply_merge`] needs, and the title that its toast names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DuplicateMergeRequest {
     pub library: LibraryId,
@@ -143,31 +112,24 @@ pub struct DuplicateMergeRequest {
     pub title: String,
 }
 
-/// What [`actions::load_fix_preview`] needs. The apply method compares `library` and
-/// `request`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FixPreviewRequest {
     pub library: LibraryId,
     pub request: FixRequest,
 }
 
-/// What [`actions::apply_fix`] needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApplyFixRequest {
     pub library: LibraryId,
     pub changes: Vec<FixChange>,
 }
 
-/// What the front end does after a merge or a fix of the panel changed books, in the order
-/// of the fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HealthChanged {
     pub load_health: bool,
     pub refresh: bool,
 }
 
-/// What the front end does after the save of a review of a bulk fetch ("Fetch missing
-/// details", "Find better covers"), in the order of the fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewSaved {
     pub toast: String,
@@ -185,35 +147,25 @@ impl ReviewSaved {
     }
 }
 
-/// What the front end does after [`ViewState::apply_add_review`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddReviewApplied {
-    /// The library loads again.
     pub refresh: bool,
 }
 
-/// What the front end does after [`ViewState::apply_taller_cover`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum TallerCover {
-    /// Edit details opens with `image`, and its note names `from`.
     Edit {
         image: CoverImage,
         from: Option<String>,
     },
-    /// No source had a taller cover: the toast says so, and the panel loads again.
     LoadHealth,
-    /// The window shows another library now: nothing happens.
     Stale,
 }
 
-/// The head of the findings of a check (`HealthChecks.dc.html`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FindingsHead {
-    /// The line of the findings once they loaded, else the description of the check.
     pub subtitle: String,
-    /// The label and the request of the button that fixes every finding.
     pub fix_all: Option<(&'static str, FixRequest)>,
-    /// The button of the bulk fetch of the check shows, if the check has one.
     pub bulk: bool,
 }
 
@@ -234,7 +186,6 @@ impl HealthState {
         })
     }
 
-    /// Empties the panel. Every load that was asked before is stale.
     pub fn clear(&mut self) {
         let tab = self.tab;
         let (mut asked, mut findings_asked) = (self.asked, self.findings_asked);
@@ -250,13 +201,11 @@ impl HealthState {
         self.health
             .as_ref()
             .and_then(|h| h.duplicates.get(index))
-            // A merge keeps the first book of the group: a group of a paired server with
-            // fewer than 2 books has nothing to merge.
+            // A paired server can give a group with fewer than 2 books. It has nothing to merge.
             .filter(|group| group.books.len() >= 2)
             .cloned()
     }
 
-    /// Selects `check`. True if the check changed: its findings then load.
     pub fn select_check(&mut self, check: Check) -> bool {
         if self.shown_check() == check {
             return false;
@@ -267,24 +216,18 @@ impl HealthState {
         true
     }
 
-    /// "Show N ignored" and "Hide ignored": opens or closes the ignored findings of the
-    /// check that shows.
     pub fn toggle_ignored(&mut self) {
         self.show_ignored = !self.show_ignored;
     }
 
-    /// The toast `message` offers the Undo of the mark `request`.
     pub fn offer_undo(&mut self, request: NotDuplicatesRequest, message: u64) {
         self.undo = Some(PendingNotDuplicates { request, message });
     }
 
-    /// The press of Undo: takes the mark to undo. It is offered once.
     pub fn take_undo(&mut self) -> Option<NotDuplicatesRequest> {
         self.undo.take().map(|pending| pending.request)
     }
 
-    /// Opens the merge sheet of the group at `index`. True if the group exists: its plan
-    /// then loads.
     pub fn open_duplicate_merge(&mut self, index: usize) -> bool {
         let Some(group) = self.group(index) else {
             return false;
@@ -293,13 +236,10 @@ impl HealthState {
         true
     }
 
-    /// Opens the preview of a fix. Its changes then load.
     pub fn open_fix(&mut self, request: FixRequest) {
         self.sheet = Some(HealthSheet::Fix(FixSheet::new(request)));
     }
 
-    /// Chooses the book to keep in the merge sheet. True if the book changed: the choices
-    /// of files go, and the plan loads again.
     pub fn choose_keep(&mut self, book: BookId) -> bool {
         if let Some(HealthSheet::Merge(sheet)) = &mut self.sheet
             && sheet.keep != book
@@ -312,7 +252,6 @@ impl HealthState {
         false
     }
 
-    /// Chooses the file of `format` in the merge sheet. True if the merge sheet shows.
     pub fn choose_merge_file(&mut self, format: Format, book: BookId) -> bool {
         if let Some(HealthSheet::Merge(sheet)) = &mut self.sheet {
             sheet.choose(format, book);
@@ -321,9 +260,6 @@ impl HealthState {
         false
     }
 
-    /// Chooses the spelling of "Use one name". True if the sheet shows that fix: its
-    /// preview then loads again. The preview of the spelling before goes, so "Save" has
-    /// nothing to send until the preview of the chosen spelling comes.
     pub fn choose_spelling(&mut self, name: String) -> bool {
         if let Some(HealthSheet::Fix(sheet)) = &mut self.sheet
             && let FixRequest::OneName { book, .. } = sheet.request
@@ -339,7 +275,6 @@ impl HealthState {
         false
     }
 
-    /// Ticks or unticks a change of the preview. True if the preview of a fix shows.
     pub fn toggle_fix_change(&mut self, index: usize) -> bool {
         if let Some(HealthSheet::Fix(sheet)) = &mut self.sheet {
             sheet.toggle(index);
@@ -348,28 +283,19 @@ impl HealthState {
         false
     }
 
-    /// The fields that count after a click on the chip of `field`, if the panel has loaded.
     pub fn toggled_fields(&self, field: DetailField) -> Option<Vec<DetailField>> {
         let health = self.health.as_ref()?;
         Some(toggle_field(&health.fields, field))
     }
 
-    /// Marks the reading of the files as running. A failed read leaves the mark.
     pub fn begin_check_files(&mut self) {
         self.checking_files = true;
     }
 
-    /// The loaded findings of `check`. `None` while they load: the findings of another
-    /// check can still be there.
     pub fn findings_of(&self, check: Check) -> Option<&Findings> {
         self.findings.as_ref().filter(|f| f.check == check)
     }
 
-    /// Opens the review of the matches of `report`, the reply of an add to `library`.
-    /// `file` marks the review of the add of the file that a reader shows. If a review
-    /// shows, the new review waits after it: a review never takes the place of another,
-    /// because the choices of each go to the library of its own add. True if the review
-    /// shows now.
     pub fn open_add_review(&mut self, report: &AddReport, library: LibraryId, file: bool) -> bool {
         if report.review.is_empty() {
             return false;
@@ -383,7 +309,6 @@ impl HealthState {
         true
     }
 
-    /// Ends the review that shows and returns it. The first waiting review shows next.
     pub(crate) fn end_review(&mut self) -> Option<AddReview> {
         let ended = self.review.take();
         if !self.waiting_reviews.is_empty() {
@@ -392,8 +317,6 @@ impl HealthState {
         ended
     }
 
-    /// Ends every review of the file of a reader, shown or waiting: the reader closed, and
-    /// its file goes.
     pub fn end_file_reviews(&mut self) {
         self.waiting_reviews.retain(|r| !r.file);
         if self.review.as_ref().is_some_and(|r| r.file) {
@@ -401,8 +324,6 @@ impl HealthState {
         }
     }
 
-    /// Sets the choice of the file at `index` of the review. True if the review shows
-    /// that file.
     pub fn choose_add_action(&mut self, index: usize, action: AddAction) -> bool {
         if let Some(review) = &mut self.review
             && let Some(slot) = review.actions.get_mut(index)
@@ -415,8 +336,6 @@ impl HealthState {
 }
 
 impl ViewState {
-    /// A new load of the panel of the current library. Every earlier load is stale. It is
-    /// `None` if the Mac cannot save.
     pub fn health_load_request(&mut self) -> Option<HealthRequest> {
         let library = self.library.current.clone()?;
         if !self.can_save() {
@@ -428,10 +347,8 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`actions::load_health`] to `asked`. `None` if the reply is stale:
-    /// a later load was asked, or the user switched the library. Else true if the files must
-    /// be read. The files are read only while the panel shows: a large library takes
-    /// minutes the first time.
+    /// True if the files must be read. They are read only while the panel shows: a large library
+    /// takes minutes the first time.
     pub fn apply_health(&mut self, asked: &HealthRequest, health: LibraryHealth) -> Option<bool> {
         if !self.health.asked.is_latest(asked.seq)
             || self.library.current.as_ref() != Some(&asked.library)
@@ -447,11 +364,6 @@ impl ViewState {
         Some(unchecked > 0 && may_read)
     }
 
-    /// Takes the reply of [`actions::check_files`] of `asked`. True if the panel loads
-    /// again. The reply of a library before a switch changes nothing: the panel of the
-    /// library that shows can read its own files meanwhile. The `read` files leave the
-    /// count of the files that are not read at once, so that the note of
-    /// [`ViewState::files_note`] does not show the old count until the panel loads again.
     pub fn apply_check_files(&mut self, asked: &LibraryId, read: u32) -> bool {
         if !self.shows_library(asked) {
             return false;
@@ -463,13 +375,12 @@ impl ViewState {
         read > 0 && self.screen == Screen::Health
     }
 
-    /// True if the window shows `library`. A reply of the panel for another library is
-    /// stale: book IDs belong to one library.
+    /// A reply for another library is stale: book IDs belong to one library, so its buttons would
+    /// act on other books.
     fn shows_library(&self, library: &LibraryId) -> bool {
         self.library.current.as_ref() == Some(library)
     }
 
-    /// A new load of the findings of the check that shows. Every earlier load is stale.
     pub fn findings_request(&mut self) -> Option<FindingsRequest> {
         let library = self.library.current.clone()?;
         Some(FindingsRequest {
@@ -479,10 +390,6 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`actions::load_findings`] to `asked`. True if the findings show:
-    /// `asked` is the last load, of the library and the check that show. Else the late
-    /// findings of a large library would fill the panel of the next library, and the
-    /// buttons of a finding would act on the book with the same ID there.
     pub fn apply_findings(&mut self, asked: &FindingsRequest, findings: Findings) -> bool {
         if !self.health.findings_asked.is_latest(asked.seq)
             || !self.shows_library(&asked.library)
@@ -494,8 +401,6 @@ impl ViewState {
         true
     }
 
-    /// Takes the reply of [`actions::load_merge_plan`] to `asked`. True if the sheet still
-    /// keeps the book of `asked`, in the library of `asked`.
     pub fn apply_merge_plan(&mut self, asked: &MergePlanRequest, plan: MergePlan) -> bool {
         if !self.shows_library(&asked.library) {
             return false;
@@ -509,8 +414,6 @@ impl ViewState {
         false
     }
 
-    /// Takes the reply of [`actions::load_fix_preview`] to `asked`. True if the sheet still
-    /// shows the fix of `asked`, in the library of `asked`.
     pub fn apply_fix_preview(&mut self, asked: &FixPreviewRequest, preview: FixPreview) -> bool {
         if !self.shows_library(&asked.library) {
             return false;
@@ -534,15 +437,11 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`actions::mark_not_duplicates`]: the toast says so. The front
-    /// end then offers its Undo ([`HealthState::offer_undo`]).
     pub fn apply_marked_not_duplicates(&mut self) {
         self.notices
             .info(ryn_text::text!("health-rules-marked-not-duplicates"));
     }
 
-    /// True if the toast offers the Undo of "Not duplicates": the toast `message` offered
-    /// it, and it still shows.
     pub fn health_undo_offered(&self, message: u64) -> bool {
         self.health
             .undo
@@ -551,9 +450,6 @@ impl ViewState {
             && self.notices.message.is_some()
     }
 
-    /// The label of the button under the findings of `check` that opens or closes its
-    /// ignored findings: "Show 2 ignored" or "Hide ignored". `None` while the findings
-    /// load, and for a check without ignored findings.
     pub fn ignored_toggle(&self, check: Check) -> Option<String> {
         let findings = self.health.findings_of(check)?;
         if findings.ignored_findings.is_empty() {
@@ -569,8 +465,6 @@ impl ViewState {
         })
     }
 
-    /// The ignored findings of `check` that show under "Show N ignored": none while the
-    /// list is closed.
     pub fn shown_ignored(&self, check: Check) -> &[ryn_api::health::Finding] {
         match self.health.findings_of(check) {
             Some(findings) if self.health.show_ignored => findings.ignored_findings.as_slice(),
@@ -602,9 +496,6 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`actions::apply_merge`] in `asked`: the sheet closes, and the
-    /// toast names the book. After a switch of the library, the sheet of the library that
-    /// shows stays.
     pub fn apply_duplicates_merged(&mut self, asked: &LibraryId, title: &str) -> HealthChanged {
         if self.shows_library(asked) {
             self.health.sheet = None;
@@ -628,8 +519,6 @@ impl ViewState {
         })
     }
 
-    /// The request of "Save" of the shown fix: the ticked changes. `None` while the
-    /// preview loads.
     pub fn apply_fix_request(&self) -> Option<ApplyFixRequest> {
         let library = self.library.current.clone()?;
         let Some(HealthSheet::Fix(sheet)) = &self.health.sheet else {
@@ -642,9 +531,6 @@ impl ViewState {
         })
     }
 
-    /// Takes the reply of [`actions::apply_fix`] in `asked`: the sheet closes, and the
-    /// toast counts the changes. After a switch of the library, the sheet of the library
-    /// that shows stays.
     pub fn apply_fixed(&mut self, asked: &LibraryId, count: usize) -> HealthChanged {
         if self.shows_library(asked) {
             self.health.sheet = None;
@@ -657,13 +543,10 @@ impl ViewState {
         }
     }
 
-    /// No source had a taller cover: the toast says so.
     pub fn apply_no_taller_cover(&mut self) {
         self.notices.info(no_taller_cover());
     }
 
-    /// Takes the reply of [`actions::fetch_taller_cover`] for a book of `asked`. Stale if
-    /// the window shows another library now: the book number names another book there.
     pub fn apply_taller_cover(
         &mut self,
         asked: &LibraryId,
@@ -684,14 +567,10 @@ impl ViewState {
         }
     }
 
-    /// Takes the reply of [`actions::open_edit_for`] for a book of `asked`. True if Edit
-    /// details opens: the user did not leave the panel, switch the library, or open another
-    /// sheet meanwhile. `edit_open` is true while Edit details shows.
     pub fn apply_edit_for(&self, asked: &LibraryId, edit_open: bool) -> bool {
         self.screen == Screen::Health && !edit_open && self.library.current.as_ref() == Some(asked)
     }
 
-    /// The head of the findings of `check`.
     pub fn findings_head(&self, check: Check) -> FindingsHead {
         let shown = self.health.findings_of(check);
         let subtitle = match shown {
@@ -710,8 +589,6 @@ impl ViewState {
         }
     }
 
-    /// Takes the reply of [`actions::apply_add_review`]: the toast says what came in. The
-    /// first file that failed is the error.
     pub fn apply_add_review(&mut self, report: &AddReport) -> AddReviewApplied {
         let joined = report.added_to.len();
         let added = report.added.len();
@@ -747,7 +624,6 @@ impl ViewState {
     }
 }
 
-/// The name of the source of a taller cover, for the note of Edit details.
 pub fn taller_cover_source(image: &CoverImage) -> Option<String> {
     match &image.origin {
         CoverOrigin::Fetched(id) => Some(ryn_api::edit_form::identifier_label(id)),
@@ -755,7 +631,6 @@ pub fn taller_cover_source(image: &CoverImage) -> Option<String> {
     }
 }
 
-/// True if the review of "Add books" adds nothing.
 pub fn only_skips(choices: &[AddChoice]) -> bool {
     choices.iter().all(|c| c.action == AddAction::Skip)
 }
@@ -771,7 +646,6 @@ pub fn check_groups() -> Vec<(CheckGroup, Vec<Check>)> {
     groups
 }
 
-/// The facts of a book of a duplicate group (`.facts`).
 pub fn book_facts(book: &DuplicateBook) -> Vec<(&'static str, String)> {
     let row = &book.row;
     let formats = ryn_text::join_list(row.formats.iter().map(Format::to_string));
@@ -825,12 +699,6 @@ pub fn duplicates_intro(health: &LibraryHealth) -> String {
     }
 }
 
-/// The line under the name of a check once its findings loaded. `unchecked` is the number
-/// of files that are not read yet ([`LibraryHealth::unchecked`]): while it is more than 0, a
-/// check that reads the files ([`Check::reads_files`]) with no finding says "Nothing found
-/// in the files read so far." instead of "Nothing to fix.". A check that reads no files, for
-/// example Did not convert, says "Nothing to fix.". The line counts the ignored findings,
-/// then the books that a search for a taller cover settled.
 pub fn findings_line(check: Check, findings: &Findings, unchecked: u32) -> String {
     let count = |n: u32| crate::state::grouped(u64::from(n));
     let mut line = match (findings.total, check) {
@@ -843,8 +711,6 @@ pub fn findings_line(check: Check, findings: &Findings, unchecked: u32) -> Strin
         }
         (n, _) => ryn_text::text!("health-rules-findings", count = n, shown = count(n)),
     };
-    // Each sentence after the first follows the separator of the language: a space in
-    // English, none in Japanese.
     let mut add = |sentence: String| {
         line.push_str(ryn_text::sentence_separator());
         line.push_str(&sentence);
@@ -1169,21 +1035,16 @@ impl AddReview {
     }
 }
 
-/// The authors of a book of the panel and of its sheets: "Jane Austen, Ann Radcliffe".
 pub fn authors_text(authors: &[String]) -> String {
     ryn_text::join_list(authors)
 }
 
-/// The title that a file of the review gives, in the title marks of the language
-/// (`many-quoted-title`): "“Persuasion”", "„Persuasion“", "《Persuasion》".
 pub fn match_title(m: &AddMatch) -> String {
     ryn_text::text!("many-quoted-title", title = m.title.as_str())
 }
 
-/// True if the title of a file of the review ends with a full-width closing mark of
-/// Japanese or Chinese ("《Persuasion》", "「Persuasion」"). The mark sits at the left of its
-/// cell, and the blank right half of the cell is the space before "· EPUB": the line adds
-/// no gap after it.
+/// A full-width closing mark ("》", "」") sits at the left of its cell. The blank right half of the
+/// cell is the space before "· EPUB", so the line adds no gap.
 pub fn match_title_ends_with_its_space(m: &AddMatch) -> bool {
     use ryn_text::line_break::{breaks_between_characters, may_not_start_line};
     match_title(m)
@@ -1192,13 +1053,10 @@ pub fn match_title_ends_with_its_space(m: &AddMatch) -> bool {
         .is_some_and(|c| may_not_start_line(c) && breaks_between_characters(c))
 }
 
-/// The line after the title of a file of the review: "· EPUB · looks like a book you
-/// have:".
 pub fn match_format(m: &AddMatch) -> String {
     ryn_text::text!("health-rules-match-format", format = m.format.to_string())
 }
 
-/// The authors of the book that a file of the review matches: "by Jane Austen".
 pub fn match_authors(m: &AddMatch) -> String {
     ryn_text::text!(
         "health-rules-match-authors",
@@ -1215,8 +1073,6 @@ pub fn match_line(m: &AddMatch) -> String {
     )
 }
 
-/// The choices of a file, in the order of the board: "Add to that book" only if the book
-/// has no file of the format.
 pub fn add_actions(m: &AddMatch) -> Vec<(AddAction, &'static str)> {
     let mut actions = Vec::new();
     if m.can_add_to {

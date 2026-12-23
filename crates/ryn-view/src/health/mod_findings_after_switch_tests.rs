@@ -1,10 +1,3 @@
-//! The late findings of a check of Library health of one library never fill the panel of
-//! another library after a switch of the library. The load of the panel has its number
-//! (`HealthRequest::seq`), and the findings of a check load with their own call. A finding
-//! names a book by its number: "Fetch a cover", "Edit details", "Fix case", "Use one name",
-//! and "Ignore" of that finding would act on the book with the same number in the other
-//! library.
-
 use super::*;
 use ryn_api::health::{CheckCount, Finding};
 use ryn_api::{BookRow, Timestamp};
@@ -32,7 +25,6 @@ fn row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// A panel whose first check with findings is Small cover.
 fn health_with_small_covers() -> LibraryHealth {
     LibraryHealth {
         checks: vec![CheckCount {
@@ -44,7 +36,6 @@ fn health_with_small_covers() -> LibraryHealth {
     }
 }
 
-/// The findings of Small cover: one book, by its number in its library.
 fn small_cover(book: u64, title: &str) -> Findings {
     Findings {
         check: Check::SmallCover,
@@ -67,9 +58,6 @@ fn findings_of_the_library_before_do_not_show_after_a_switch() {
     state.select_library(fiction.clone());
     state.go(Screen::Health);
 
-    // The panel of "Fiction" loads; its first check with findings is Small cover, and the
-    // findings of that check start to load (`LibraryWindow::load_findings`). "Fiction" is
-    // a large library: the findings take a while.
     let fiction_load = state
         .health_load_request()
         .expect("the panel of Fiction loads");
@@ -80,8 +68,6 @@ fn findings_of_the_library_before_do_not_show_after_a_switch() {
     assert_eq!(fiction_findings.library, fiction);
     assert_eq!(fiction_findings.check, Check::SmallCover);
 
-    // ⌘2: the window shows Library health of "Classics", a small library. Its panel and
-    // its findings of Small cover come back first: book 3, "The Warden".
     state.select_library(classics.clone());
     let classics_load = state
         .health_load_request()
@@ -93,7 +79,6 @@ fn findings_of_the_library_before_do_not_show_after_a_switch() {
     assert_eq!(classics_findings.library, classics);
     state.apply_findings(&classics_findings, small_cover(3, "The Warden"));
 
-    // Then the reply of "Fiction" comes: book 5 of Fiction, "Piranesi".
     state.apply_findings(&fiction_findings, small_cover(5, "Piranesi"));
 
     let shown: Vec<(BookId, String)> = state

@@ -1,17 +1,5 @@
-//! The geometry of the curl and the flip page turns.
-//!
-//! A turn moves one sheet of paper. The sheet is hinged at `x = 0` and is `width` wide.
-//! At progress 0 it lies flat to the right of the hinge with its front up. At progress 1
-//! it lies flat to the left of the hinge with its back up. In between:
-//!
-//! - [`CurlStyle::Roll`] (the curl): the sheet rolls over a cylinder whose axis is
-//!   vertical.
-//! - [`CurlStyle::Flip`] (the flip): the sheet turns on the hinge as a stiff card.
-//!
-//! GPUI draws no transformed images, so the frame is a list of [`Piece`]s: each piece is
-//! a narrow band of the sheet that is drawn as a scaled, clipped image. The pieces come
-//! with a light value from a simple light model, and with the shadows that the sheet
-//! casts. Everything here is plain geometry, without GPUI types.
+//! GPUI draws no transformed images, so a frame is a list of narrow bands of the sheet, each a
+//! scaled and clipped image.
 
 use std::f32::consts::PI;
 
@@ -35,38 +23,27 @@ impl CurlStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Piece {
-    /// The sheet columns of the band: the distance from the hinge, `u0 < u1`.
     pub u0: f32,
     pub u1: f32,
-    /// The page rows of the band, before the perspective.
     pub y0: f32,
     pub y1: f32,
-    /// Where `u0` and `u1` show on the screen, from the hinge. If the back of the sheet
-    /// faces the viewer, `x1 < x0`.
     pub x0: f32,
     pub x1: f32,
-    /// The vertical scale of the band about the middle of the page (the perspective).
     pub scale: f32,
-    /// The height of the band above the page, for the drawing order.
     pub z: f32,
     pub back: bool,
-    /// How much darker the band is than paper in full light, 0 to 1.
     pub shade: f32,
-    /// How much light the band reflects toward the viewer, 0 to 1.
     pub gloss: f32,
 }
 
-/// A soft shadow: a band that is darkest at `x` and fades out over `width` (to the right
-/// if `width > 0`, to the left if it is negative).
+/// Darkest at `x`, and fades out over `width`: to the left if `width` is negative.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shadow {
     pub x: f32,
     pub width: f32,
     pub y0: f32,
     pub y1: f32,
-    /// The opacity of black at `x`.
     pub alpha: f32,
-    /// The drawing order: the shadow is drawn before the pieces above this height.
     pub z: f32,
 }
 
@@ -80,16 +57,11 @@ pub struct SheetFrame {
 pub struct View {
     pub width: f32,
     pub height: f32,
-    /// The x of the eye, from the hinge. Two pages have the eye over the hinge; one page
-    /// has it over the middle of the page.
     pub eye_x: f32,
 }
 
-/// The light comes from the upper left, in front of the page: (x, z).
 const LIGHT: (f32, f32) = (-0.35, 0.94);
 
-/// A point of the sheet's profile: the sheet column, the place (x, z), and the angle of
-/// the sheet there (0 is flat with the front up; PI is flat with the back up).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Sample {
     u: f32,
@@ -98,8 +70,6 @@ struct Sample {
     angle: f32,
 }
 
-/// The profile of a sheet that lies flat to `fold`, rolls over a cylinder of radius `r`,
-/// and lies flat on top of itself after that.
 fn roll_profile(width: f32, fold: f32, r: f32) -> Vec<Sample> {
     let fold = fold.clamp(0.0, width);
     let mut out = vec![Sample {
@@ -117,7 +87,6 @@ fn roll_profile(width: f32, fold: f32, r: f32) -> Vec<Sample> {
         });
     }
     if r <= 0.01 {
-        // A crease: the rest of the sheet lies flat on top, turned over.
         if fold < width {
             out.push(Sample {
                 u: fold,
@@ -168,7 +137,6 @@ fn turn_profile(width: f32, angle: impl Fn(f32) -> f32) -> Vec<Sample> {
     }];
     let (mut x, mut z) = (0.0, 0.0);
     for i in 1..=steps {
-        // The angle in the middle of the step gives the step's direction.
         let mid = angle((i as f32 - 0.5) * du);
         x += du * mid.cos();
         z += du * mid.sin();
@@ -182,8 +150,6 @@ fn turn_profile(width: f32, angle: impl Fn(f32) -> f32) -> Vec<Sample> {
     out
 }
 
-/// The free edge of a rolled sheet at progress `p`: it moves at an even pace from the
-/// right edge of the page to the left edge of the other page.
 fn free_edge(width: f32, p: f32) -> f32 {
     width * (1.0 - 2.0 * p)
 }
@@ -193,17 +159,11 @@ fn roll_radius(width: f32, p: f32) -> f32 {
 }
 
 fn roll_fold(width: f32, edge: f32, r: f32) -> f32 {
-    // Flat to the fold, half a turn of the cylinder, and flat back to the edge.
     ((edge + width - PI * r) / 2.0).clamp(0.0, width)
 }
 
-/// The light of a band at `angle`: (shade, gloss). Paper is matte. It is lit by soft
-/// room light and by a lamp at [`LIGHT`]; flat paper is the reference. A band that turns
-/// away from the lamp gets darker, down to the room light alone. A band that turns
-/// toward the lamp gets a little lighter.
 fn light(angle: f32) -> (f32, f32) {
     const ROOM: f32 = 0.62;
-    // The normal that faces the viewer.
     let (mut nx, mut nz) = (-angle.sin(), angle.cos());
     if nz < 0.0 {
         (nx, nz) = (-nx, -nz);
@@ -215,12 +175,8 @@ fn light(angle: f32) -> (f32, f32) {
     (shade, gloss)
 }
 
-/// The pieces between the samples of a profile, for the rows `y0..y1`.
-///
-/// GPUI puts each piece's picture on whole device pixels, so two neighbouring pieces
-/// can be a fraction of a pixel apart, and print that crosses them looks broken. So
-/// samples merge into one piece wherever one straight mapping fits them within a third
-/// of a pixel, with the same light. Only a bent sheet is cut into narrow pieces.
+/// GPUI puts the picture of each piece on whole device pixels, so print that crosses two pieces
+/// looks broken. So samples merge into one piece wherever one straight mapping fits them.
 fn pieces(samples: &[Sample], y0: f32, y1: f32, view: View, perspective: f32) -> Vec<Piece> {
     struct Point {
         u: f32,
@@ -298,9 +254,6 @@ fn pieces(samples: &[Sample], y0: f32, y1: f32, view: View, perspective: f32) ->
     out
 }
 
-/// The distance of the eye for a sheet `width` wide, at progress `p`. The perspective
-/// fades in over the first and the last part of the turn: a sheet that has hardly
-/// risen shows flat, and its print stays sharp.
 fn eye_distance(width: f32, p: f32, distance: f32) -> f32 {
     let strength = ((PI * p).sin() / (PI * 0.15).sin()).min(1.0);
     if strength < 1e-3 {
@@ -347,7 +300,6 @@ fn roll_shadows(
         return;
     }
     let lift = (PI * p).sin();
-    // The rim of the roll (or the crease) shades the page that it uncovers.
     let rim = if fold + PI * r / 2.0 <= w {
         fold + r
     } else {
@@ -361,7 +313,6 @@ fn roll_shadows(
         alpha: 0.18 + 0.22 * lift,
         z: 0.0,
     });
-    // The turned-over part shades what lies under its edge.
     if edge < fold {
         shadows.push(Shadow {
             x: edge,
@@ -377,7 +328,6 @@ fn roll_shadows(
 fn flip_shadows(shadows: &mut Vec<Shadow>, w: f32, h: f32, theta: f32) {
     let lift = theta.sin();
     if theta < PI / 2.0 {
-        // Over the page that it uncovers: dark near the hinge, under the sheet.
         let reach = w * theta.cos();
         shadows.push(Shadow {
             x: reach,
@@ -388,7 +338,6 @@ fn flip_shadows(shadows: &mut Vec<Shadow>, w: f32, h: f32, theta: f32) {
             z: 0.0,
         });
     } else {
-        // Over the page that it comes down on.
         let reach = w * theta.cos();
         shadows.push(Shadow {
             x: reach,

@@ -11,7 +11,6 @@ fn library() -> LibraryId {
     LibraryId("a".into())
 }
 
-/// A row of library "a" with a title, authors, and a cover.
 fn row(id: u64, title: &str) -> BookRow {
     BookRow {
         id: BookId(id),
@@ -23,14 +22,12 @@ fn row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// The detail of the book of `row`.
 fn detail_of(row: &BookRow) -> BookDetail {
     let mut detail = middlemarch();
     detail.row = row.clone();
     detail
 }
 
-/// A state of library "a" whose list holds `rows`.
 fn listing(rows: Vec<BookRow>) -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
@@ -38,7 +35,6 @@ fn listing(rows: Vec<BookRow>) -> ViewState {
     state
 }
 
-/// Loads the detail of `book` through a request, as the front end does.
 fn load(state: &mut ViewState, book: BookId, detail: BookDetail) {
     let asked = state.detail_request(book).expect("a library is open");
     state.apply_book_detail(&asked, Some(detail));
@@ -116,7 +112,6 @@ fn the_detail_of_the_book_before_does_not_hide_the_row_of_the_next_book() {
     assert_eq!(state.opening_row(), None);
 
     state.open_book(BookId(2));
-    // Also with the detail of book 1 still stored, the screen of book 2 shows book 2.
     state.book.detail = Some(detail_of(&first));
     assert_eq!(
         state.opening_row().map(|r| (r.id, r.title.as_str())),

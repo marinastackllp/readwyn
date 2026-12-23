@@ -172,8 +172,6 @@ fn number_in_order_names_the_numbers_and_the_order() {
     assert!(form.edit().is_err());
 }
 
-/// The note of "Number in order" shows before the box is ticked too: it says which
-/// order the numbers follow. Only the ticked box is a change with Undo.
 #[test]
 fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
     let form = form();
@@ -324,16 +322,12 @@ fn the_language_choice_says_mixed_values_the_language_or_not_set() {
     assert_eq!(form.language_text(), ("French".to_owned(), true));
 }
 
-/// The selection bar is a list box with a name, and a new shelf of "Add to shelf" says that
-/// it took the books.
 #[test]
 fn the_bar_names_the_selection_and_a_new_shelf_is_said() {
     assert_eq!(bar_spoken(2), "Actions for the 2 books selected");
     assert_eq!(shelf_added(2, "Saga"), "Added 2 books to Saga");
 }
 
-/// "Status" of the selection bar sets the status of the books, and a screen reader hears
-/// the change with its count.
 #[test]
 fn a_status_of_the_selection_says_the_books_and_the_status() {
     assert_eq!(

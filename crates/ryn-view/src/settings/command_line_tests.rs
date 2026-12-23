@@ -19,7 +19,6 @@ fn group(state: CommandLineState, can_install: bool) -> CommandLineGroup {
     group
 }
 
-/// Linux and Windows have no group: their packages put the program on the `PATH`.
 #[test]
 fn without_a_program_the_group_does_not_show() {
     assert_eq!(CommandLineGroup::default().shown(), None);
@@ -48,7 +47,6 @@ fn an_installed_link_offers_nothing() {
     assert!(shown.note.contains("readwyn-cli help"), "{}", shown.note);
 }
 
-/// The App Store build cannot ask for the password: it shows the command to copy.
 #[test]
 fn in_the_sandbox_the_group_offers_the_command_to_copy() {
     let mut group = group(CommandLineState::Missing, false);
@@ -61,7 +59,6 @@ fn in_the_sandbox_the_group_offers_the_command_to_copy() {
     );
     assert_eq!(group.copy(), Some(command));
     assert!(group.shown().unwrap().copied);
-    // A load of the tab again shows "Copy command" again.
     group.apply(Some(program(CommandLineState::Missing, false)));
     assert!(!group.shown().unwrap().copied);
 }
@@ -100,8 +97,6 @@ fn the_sandbox_and_an_installed_link_never_start_an_install() {
     assert!(!CommandLineGroup::default().begin_install());
 }
 
-/// The App Sandbox: the folders that readwyn-cli can use, in the order of the user
-/// (`SettingsLibrariesCommandLineFolders.dc.html`).
 #[test]
 fn in_the_sandbox_the_folders_of_the_program_show_by_name_and_path() {
     let mut group = group(CommandLineState::Installed, false);
@@ -134,7 +129,6 @@ fn without_folders_the_note_and_the_button_stay() {
     assert!(!folders.intro.is_empty());
 }
 
-/// Outside the App Sandbox the program reads every folder of the user: no list.
 #[test]
 fn outside_the_sandbox_no_folders_show() {
     let mut group = group(CommandLineState::Installed, true);
@@ -169,9 +163,6 @@ fn damaged_file() -> ApiError {
         .marked(ryn_api::ErrorMark::FileDoesNotParse)
 }
 
-/// An `access.json` that does not parse shows its message and "Reset…" in place of the list
-/// and of "Add Folder…" (`SettingsLibrariesCommandLineDamaged.dc.html`). Another error of the
-/// load shows the empty list, as before.
 #[test]
 fn a_damaged_access_file_shows_its_message_and_the_reset_in_place_of_the_list() {
     let mut group = group(CommandLineState::Installed, false);
@@ -195,8 +186,6 @@ fn a_damaged_access_file_shows_its_message_and_the_reset_in_place_of_the_list() 
     assert_eq!(folders.rows[0].folder, books);
 }
 
-/// "Add Folder…" or "Remove" that finds a damaged file shows the reset in the group, not a
-/// second copy of the message in the message line.
 #[test]
 fn an_add_that_finds_a_damaged_file_shows_the_reset() {
     let mut group = group(CommandLineState::Installed, false);

@@ -1,6 +1,3 @@
-//! "Save" of "Use one name" right after a click on another spelling sends only the
-//! changes to the chosen spelling.
-
 use super::*;
 use ryn_api::health::{FixField, NameSpelling};
 
@@ -34,7 +31,6 @@ fn save_never_applies_the_preview_of_another_spelling() {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("books".into()));
 
-    // "Use one name" of a finding opens with the spelling of the most books.
     let first = FixRequest::OneName {
         book: BookId(1),
         keep: None,
@@ -54,9 +50,6 @@ fn save_never_applies_the_preview_of_another_spelling() {
     assert_eq!(asked.request, first);
     assert!(state.apply_fix_preview(&asked, to_most));
 
-    // The user clicks the other spelling: the front end asks for its preview
-    // (`LibraryWindow::choose_spelling` → `load_fix_preview`) and presses "Save" before
-    // the reply comes (`LibraryWindow::apply_fix`).
     assert!(state.health.choose_spelling("Fyodor Dostoevsky".into()));
     let save = state.apply_fix_request();
 

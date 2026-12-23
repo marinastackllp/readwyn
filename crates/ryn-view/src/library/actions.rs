@@ -1,5 +1,3 @@
-//! The actions of the library.
-
 use ryn_api::{
     ApiResult, Appearance, Backend, BookId, BookRow, Connection, ConversionReport, DeviceOptions,
     Facets, Filter, LibraryId, LibraryInfo, NotebookCounts, ServiceInfo,
@@ -8,7 +6,6 @@ use ryn_api::{
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
 use crate::reader::place::BookClose;
 
-/// The reply of [`reload_libraries`]. `services` keeps its own result: see the function.
 pub struct LibrariesReply {
     pub connection: Connection,
     pub libraries: Vec<LibraryInfo>,
@@ -16,8 +13,8 @@ pub struct LibrariesReply {
     pub device_options: DeviceOptions,
 }
 
-/// The sync services read the keychain. If it cannot be read (for example with no default
-/// keychain), the libraries still show, with the error.
+/// The sync services read the keychain. If it cannot be read, the libraries still show, with the
+/// error.
 pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     Ok(LibrariesReply {
         connection: backend.connection()?,
@@ -27,7 +24,6 @@ pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     })
 }
 
-/// The reply of [`refresh_then`].
 pub struct RefreshReply {
     pub rows: Vec<BookRow>,
     pub facets: Facets,
@@ -55,10 +51,8 @@ pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResul
     })
 }
 
-/// Ends the reading of a book ([`crate::reader::place::finish_close`]), then lists the
-/// library again ([`refresh_then`]). The list comes after the writes of the close: it reads
-/// the version that the close left, so the facets come with the list (`Core::list_books`)
-/// and are not counted again.
+/// The list comes after the writes of the close. A write changes the version of the library, and
+/// then the facets are counted again.
 pub fn refresh_after_close(
     backend: &dyn Backend,
     close: &BookClose,
@@ -68,19 +62,13 @@ pub fn refresh_after_close(
     refresh_then(backend, request)
 }
 
-/// Gives each book in an older format of `library` its converted EPUB 3.
 pub fn convert_library(backend: &dyn Backend, library: &LibraryId) -> ApiResult<ConversionReport> {
     backend.convert_library(library)
 }
 
-/// The reply of [`load_library_books`].
 pub struct LibraryBooksReply {
-    /// Each library, its books, and whether it had books.
     pub counts: Vec<(LibraryId, u32, bool)>,
-    /// The number of books available offline in each library, while the app shows another
-    /// device.
     pub offline: Vec<(LibraryId, u32)>,
-    /// The number of libraries of this Mac, while the app shows another device.
     pub this_mac: Option<usize>,
 }
 

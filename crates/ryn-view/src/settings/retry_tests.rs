@@ -36,7 +36,6 @@ fn tried(kept: u64) -> Retry {
     retry
 }
 
-/// Without a network the new try fails at once: "Trying again…" still shows for a moment.
 #[test]
 fn a_try_that_fails_at_once_shows_for_a_moment() {
     let mut retry = tried(0);
@@ -48,7 +47,6 @@ fn a_try_that_fails_at_once_shows_for_a_moment() {
     assert!(!retry.goes_on(), "the reason shows again");
 }
 
-/// The try shows until a server answers, however long that takes, then the bar takes over.
 #[test]
 fn a_try_shows_until_a_server_answers() {
     let mut retry = tried(5_000);
@@ -57,14 +55,11 @@ fn a_try_shows_until_a_server_answers() {
     retry.follow(&downloading(5_000, Some(11_306_835)), Timestamp(60_500));
     assert!(!retry.goes_on());
 
-    // A server that gives no length answers with its first bytes.
     let mut retry = tried(5_000);
     retry.follow(&downloading(6_000, None), Timestamp(10_500));
     assert!(!retry.goes_on());
 }
 
-/// "Stop", and a dictionary that got ready or went, end the try. Another dictionary does
-/// not show it.
 #[test]
 fn a_try_ends_with_its_download() {
     let mut retry = tried(0);

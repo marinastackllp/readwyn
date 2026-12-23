@@ -1,7 +1,3 @@
-//! The forms of Traditional Chinese that the code makes, the fault W15 of the second
-//! Windows review: the name of a direction in a sentence never breaks. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
-
 mod directions_in_sentences;
 
 use directions_in_sentences::{stays_whole, texts};
@@ -16,9 +12,6 @@ fn traditional_chinese() {
     assert_eq!(ryn_text::language(), "zh-Hant");
 }
 
-/// W15: each message that names a direction in a sentence keeps the whole name on one line.
-/// The alert of a restore broke "請先同步「裝" / "置 → Readwyn」。" (settings-ereaders-restore,
-/// Linux p6).
 #[test]
 fn each_direction_in_a_sentence_stays_whole() {
     traditional_chinese();
