@@ -205,6 +205,85 @@ fn an_edition_id_is_used_before_the_isbn() {
     assert_eq!(metadata.page_count, Some(535));
 }
 
+const REDIRECT: &str =
+    r#"{"key":"/books/OL1M","type":{"key":"/type/redirect"},"location":"/books/OL22597282M"}"#;
+
+#[test]
+fn a_merged_or_deleted_edition_id_goes_on_with_the_isbn() {
+    for merged in [true, false] {
+        let http = Arc::new(FakeHttp::new());
+        if merged {
+            let url = "https://openlibrary.org/books/OL1M.json";
+            http.on(Method::Get, url, Response::ok(REDIRECT));
+        }
+        http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+        http.on(Method::Get, WORK_URL, Response::ok(WORK));
+
+        let metadata = source(&http)
+            .fetch(&query(
+                "Dune",
+                &[],
+                &[("openlibrary", "OL1M"), ("isbn", "9780441172719")],
+            ))
+            .unwrap()
+            .unwrap_or_default();
+
+        assert_eq!(metadata.page_count, Some(535), "merged: {merged}");
+        assert!(metadata.description.is_some(), "merged: {merged}");
+        assert_eq!(metadata.identifiers["openlibrary"], "OL22597282M");
+    }
+}
+
+#[test]
+fn a_deleted_edition_id_without_an_isbn_goes_on_with_the_title() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, SEARCH_URL, Response::ok(SEARCH));
+    http.on(Method::Get, EDITION_URL, Response::ok(EDITION));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[("openlibrary", "OL1M")]))
+        .unwrap()
+        .unwrap_or_default();
+
+    assert_eq!(metadata.page_count, Some(535));
+}
+
+#[test]
+fn a_server_error_for_the_edition_id_is_an_error() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, EDITION_URL, Response::new(503, "busy"));
+    http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+    let result = source(&http).fetch(&query(
+        "Dune",
+        &[],
+        &[("openlibrary", "OL22597282M"), ("isbn", "9780441172719")],
+    ));
+    assert!(
+        matches!(result, Err(MetadataError::Status(503))),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_search_result_with_a_merged_edition_gives_the_cover_of_the_result() {
+    let http = Arc::new(FakeHttp::new());
+    let search = r#"{"docs":[{"key":"/works/OL893414W","title":"Dune","cover_edition_key":"OL1M","cover_i":11481354}]}"#;
+    http.on(Method::Get, SEARCH_URL, Response::ok(search));
+    let url = "https://openlibrary.org/books/OL1M.json";
+    http.on(Method::Get, url, Response::ok(REDIRECT));
+
+    let metadata = source(&http)
+        .fetch(&query("Dune", &[], &[]))
+        .unwrap()
+        .unwrap();
+
+    assert!(!metadata.identifiers.contains_key("openlibrary"));
+    assert_eq!(
+        metadata.cover_urls.first().map(String::as_str),
+        Some("https://covers.openlibrary.org/b/id/11481354.jpg?default=false")
+    );
+}
+
 #[test]
 fn an_unknown_isbn_is_no_book() {
     let http = Arc::new(FakeHttp::new());

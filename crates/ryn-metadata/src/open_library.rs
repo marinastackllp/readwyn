@@ -46,21 +46,20 @@ impl OpenLibrarySource {
         }
     }
 
+    fn edition(&self, path: &str) -> Result<Option<Value>, MetadataError> {
+        let record = self.get(&format!("{BASE}{path}.json"))?;
+        Ok(record.filter(|record| is_kind(record, "/type/edition")))
+    }
+
     fn find(&self, query: &LookupQuery) -> Result<Option<Found>, MetadataError> {
-        let edition_url =
-            if let Some(id) = identifier(query, "openlibrary").filter(|id| is_key(id, 'M')) {
-                Some(format!("{BASE}/books/{id}.json"))
-            } else {
-                identifier(query, "isbn")
-                    .as_deref()
-                    .and_then(checked_isbn)
-                    .map(|isbn| format!("{BASE}/isbn/{isbn}.json"))
-            };
-        if let Some(url) = edition_url {
-            return Ok(self.get(&url)?.map(|edition| {
-                let work = work_key(&edition["works"][0]["key"]);
-                (Some(edition), work)
-            }));
+        let edition_id = identifier(query, "openlibrary").filter(|id| is_key(id, 'M'));
+        if let Some(id) = edition_id
+            && let Some(edition) = self.edition(&format!("/books/{id}"))?
+        {
+            return Ok(Some(with_its_work(edition)));
+        }
+        if let Some(isbn) = identifier(query, "isbn").as_deref().and_then(checked_isbn) {
+            return Ok(self.edition(&format!("/isbn/{isbn}"))?.map(with_its_work));
         }
         let Some(result) = self.search(query)? else {
             return Ok(None);
@@ -68,7 +67,7 @@ impl OpenLibrarySource {
         let work = work_key(&result["key"]);
         let edition = match non_empty_str(&result["cover_edition_key"]).filter(|id| is_key(id, 'M'))
         {
-            Some(id) => self.get(&format!("{BASE}/books/{id}.json"))?,
+            Some(id) => self.edition(&format!("/books/{id}"))?,
             None => None,
         };
         if edition.is_none() && work.is_none() {
@@ -137,7 +136,7 @@ impl MetadataSource for OpenLibrarySource {
         };
         let work = match work_key.as_deref() {
             Some(key) => match self.get(&format!("{BASE}{key}.json")) {
-                Ok(work) => work.filter(is_work),
+                Ok(work) => work.filter(|record| is_kind(record, "/type/work")),
                 Err(error) if error.net_fault().is_some() => return Err(error),
                 Err(_) => None,
             },
@@ -213,10 +212,15 @@ fn work_key(value: &Value) -> Option<String> {
     })
 }
 
-fn is_work(record: &Value) -> bool {
+fn with_its_work(edition: Value) -> Found {
+    let work = work_key(&edition["works"][0]["key"]);
+    (Some(edition), work)
+}
+
+fn is_kind(record: &Value, kind: &str) -> bool {
     match &record["type"]["key"] {
         Value::Null => true,
-        kind => *kind == "/type/work",
+        key => *key == kind,
     }
 }
 
