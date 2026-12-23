@@ -7,8 +7,9 @@ use super::content::{
 };
 use super::document::Document;
 use super::encoding::{macroman_char, winansi_char};
-use super::font::apply_differences;
+use super::font::{apply_differences, base_font, is_named_encoding};
 use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
+use super::symbol::own_encoding;
 
 /// The nesting of form XObjects, which run by recursion. The text of a deeper form is left out.
 const MAX_FORM_DEPTH: usize = 8;
@@ -305,7 +306,16 @@ impl Font {
         if base == Some(b"MacRomanEncoding") {
             font.encoding = (0..=255u8).map(|b| simple_char(macroman_char(b))).collect();
         }
-        apply_differences(doc, differences.unwrap_or_default(), &mut font.encoding);
+        let own = own_encoding(&base_font(doc, dict)).filter(|_| !is_named_encoding(base));
+        if let Some(own) = own {
+            font.encoding = (0..=255u8).map(|b| simple_char(own(b))).collect();
+        }
+        apply_differences(
+            doc,
+            differences.unwrap_or_default(),
+            own.is_some(),
+            &mut font.encoding,
+        );
         font
     }
 

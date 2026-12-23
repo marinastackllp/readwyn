@@ -7,6 +7,7 @@ use super::cmap::CMap;
 use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, standard_text, winansi_char};
 use super::object::{Dict, Lexer, Object, Stream, Token};
+use super::symbol::own_encoding;
 
 /// The largest CID that the PDF reference allows. The `W` array gives no width for a larger one.
 const MAX_CID: i64 = 65_535;
@@ -97,6 +98,23 @@ fn strip_subset(name: &str) -> &str {
         }
         _ => name,
     }
+}
+
+pub(super) fn base_font(doc: &Document, dict: &Dict) -> String {
+    doc.get(dict, b"BaseFont")
+        .and_then(Object::as_name)
+        .map(|n| {
+            let n = &n[..n.len().min(MAX_FONT_NAME)];
+            strip_subset(&String::from_utf8_lossy(n)).to_owned()
+        })
+        .unwrap_or_default()
+}
+
+pub(super) fn is_named_encoding(name: Option<&[u8]>) -> bool {
+    matches!(
+        name,
+        Some(b"WinAnsiEncoding" | b"MacRomanEncoding" | b"StandardEncoding")
+    )
 }
 
 fn style_from_name(name: &str) -> (bool, bool, bool) {
@@ -249,7 +267,14 @@ fn names_code(name: &[u8], code: usize) -> bool {
             == Some(code)
 }
 
-pub(super) fn apply_differences(doc: &Document, differences: &[Object], text: &mut [String]) {
+/// `own`: the font has an encoding of its own. `glyph_text` does not know all of its glyph names,
+/// such as `a71`, and they almost always stand at their own codes.
+pub(super) fn apply_differences(
+    doc: &Document,
+    differences: &[Object],
+    own: bool,
+    text: &mut [String],
+) {
     let mut code: Option<usize> = None;
     for item in differences.iter().take(MAX_DIFFERENCES) {
         match doc.resolve(item) {
@@ -260,7 +285,7 @@ pub(super) fn apply_differences(doc: &Document, differences: &[Object], text: &m
                 {
                     match glyph_text(name) {
                         Some(text) => *slot = text,
-                        None if names_code(name, c) => {}
+                        None if names_code(name, c) || (own && name != b".notdef") => {}
                         None => slot.clear(),
                     }
                 }
@@ -334,14 +359,7 @@ impl Font {
             .get(b"Subtype")
             .and_then(Object::as_name)
             .unwrap_or_default();
-        let base = doc
-            .get(dict, b"BaseFont")
-            .and_then(Object::as_name)
-            .map(|n| {
-                let n = &n[..n.len().min(MAX_FONT_NAME)];
-                strip_subset(&String::from_utf8_lossy(n)).to_owned()
-            })
-            .unwrap_or_default();
+        let base = base_font(doc, dict);
         let descendant = if subtype == b"Type0" {
             doc.get(dict, b"DescendantFonts")
                 .and_then(Object::as_array)
@@ -469,10 +487,7 @@ impl Font {
         };
         // A named base encoding wins over the encoding of the font program, so the program is not
         // decoded: it can inflate to hundreds of megabytes.
-        let named = matches!(
-            encoding_name,
-            Some(b"WinAnsiEncoding" | b"MacRomanEncoding" | b"StandardEncoding")
-        );
+        let named = is_named_encoding(encoding_name);
         let builtin = descriptor
             .filter(|_| !named)
             .and_then(|d| doc.get(d, b"FontFile"))
@@ -480,16 +495,20 @@ impl Font {
                 Object::Stream(s) => streams.builtin_encoding(doc, s),
                 _ => None,
             });
-        let mut text: Vec<String> = match (encoding_name, &builtin) {
-            (Some(b"WinAnsiEncoding"), _) => (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
-            (Some(b"MacRomanEncoding"), _) => {
+        let own = own_encoding(&base).filter(|_| !named);
+        let mut text: Vec<String> = match (encoding_name, &builtin, own) {
+            (Some(b"WinAnsiEncoding"), ..) => {
+                (0..=255u8).map(|b| simple(winansi_char(b))).collect()
+            }
+            (Some(b"MacRomanEncoding"), ..) => {
                 (0..=255u8).map(|b| simple(macroman_char(b))).collect()
             }
-            (Some(b"StandardEncoding"), _) => (0..=255u8).map(standard_text).collect(),
-            (_, Some(table)) => table
+            (Some(b"StandardEncoding"), ..) => (0..=255u8).map(standard_text).collect(),
+            (_, Some(table), _) => table
                 .iter()
                 .map(|name| name.as_deref().and_then(glyph_text).unwrap_or_default())
                 .collect(),
+            (_, None, Some(own)) => (0..=255u8).map(|b| simple(own(b))).collect(),
             _ if subtype == b"TrueType" => (0..=255u8).map(|b| simple(winansi_char(b))).collect(),
             _ => (0..=255u8).map(standard_text).collect(),
         };
@@ -511,7 +530,12 @@ impl Font {
                 }
             }
         }
-        apply_differences(doc, differences.unwrap_or_default(), &mut text);
+        apply_differences(
+            doc,
+            differences.unwrap_or_default(),
+            own.is_some(),
+            &mut text,
+        );
         let first = doc
             .get(dict, b"FirstChar")
             .and_then(Object::as_int)

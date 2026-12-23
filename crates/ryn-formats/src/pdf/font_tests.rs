@@ -105,3 +105,29 @@ fn a_glyph_name_that_holds_its_code_keeps_the_text_of_the_code() {
     let texts: Vec<&str> = chars.iter().map(|c| c.text.as_ref()).collect();
     assert_eq!(texts, ["A", "B", ""]);
 }
+
+#[test]
+fn a_symbol_font_without_an_encoding_has_its_own_letters() {
+    let texts = |font_dict: &str, bytes: &[u8]| -> String {
+        let f = font(&format!(
+            "%PDF-1.4\n1 0 obj << /Type /Font /Subtype /Type1 {font_dict} >> endobj"
+        ));
+        f.decode(bytes).iter().map(|c| c.text.as_ref()).collect()
+    };
+    assert_eq!(texts("/BaseFont /Symbol", b"abm W \xA3\xE5"), "αβμ Ω ≤∑");
+    assert_eq!(texts("/BaseFont /Symbol,Bold", b"p"), "π");
+    assert_eq!(texts("/BaseFont /ABCDEF+SymbolMT", b"p"), "π");
+    assert_eq!(texts("/BaseFont /ZapfDingbats", b"ln4\xAC\xD5"), "●■✔①→");
+    assert_eq!(
+        texts(
+            "/BaseFont /Symbol /Encoding << /Differences [34 /universal 97 /beta 109 /.notdef] >>",
+            b"\"abm"
+        ),
+        "∀ββ"
+    );
+    assert_eq!(
+        texts("/BaseFont /Symbol /Encoding /WinAnsiEncoding", b"abm"),
+        "abm"
+    );
+    assert_eq!(texts("/BaseFont /SymbolicSans", b"abm"), "abm");
+}

@@ -88,3 +88,15 @@ fn the_text_goes_on_after_ascii_image_data_without_white_space_before_ei() {
         assert_eq!(page_text(&doc, content.as_bytes(), None), "after");
     }
 }
+
+#[test]
+fn a_symbol_font_without_an_encoding_has_its_own_letters() {
+    let doc_bytes = b"%PDF-1.4\n1 0 obj << /Font << \
+            /S << /Subtype /Type1 /BaseFont /Symbol >> \
+            /Z << /Subtype /Type1 /BaseFont /ZapfDingbats \
+            /Encoding << /Differences [108 /a71] >> >> >> >> endobj";
+    let doc = Document::load(doc_bytes).unwrap();
+    let resources = doc.resolve(&Object::Ref(1, 0)).as_dict();
+    let text = page_text(&doc, b"BT /Z 9 Tf (l) Tj /S 9 Tf (m) Tj ET", resources);
+    assert_eq!(text, "●μ");
+}

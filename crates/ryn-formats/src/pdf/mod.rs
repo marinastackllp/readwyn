@@ -7,6 +7,7 @@ pub(crate) mod font;
 mod image;
 mod nav;
 pub(crate) mod object;
+mod symbol;
 mod text;
 pub(crate) mod truetype;
 
