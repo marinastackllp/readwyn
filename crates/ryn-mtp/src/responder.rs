@@ -99,8 +99,9 @@ pub trait Responder: Send {
     fn model(&mut self) -> Option<String>;
     /// The free and total space of the storage.
     fn space(&mut self) -> Result<Space, MtpError>;
-    /// The entries of the folder `folder`. [`MtpError::NotFound`] if it is not there. A
-    /// folder with an object that the device does not describe gives a fault.
+    /// The entries of the folder `folder`. [`MtpError::NotFound`] only if the listing of its
+    /// parent does not name it. A folder that does not read, or with an object that the
+    /// device does not describe, gives another fault.
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError>;
     /// Forgets each folder that the responder listed: the next list asks the device.
     fn forget(&mut self);
@@ -247,6 +248,20 @@ fn list_bounded(
     Ok(Ok(objects))
 }
 
+/// The storage of a device that shows `storages`. An MTP Kindle and an Android Tolino show
+/// one: the user storage. A device that shows none (its file transfer is off) is busy: it is
+/// not a device without files.
+fn user_storage(storages: Vec<Storage>) -> Result<Storage, MtpError> {
+    storages.into_iter().next().ok_or(MtpError::Busy)
+}
+
+/// True if the device no longer knows the handle or the storage of the request. Android
+/// gives its objects new handles after a media scan: a new listing of the parent gives the
+/// new handle, or shows that the object left.
+fn stale(error: &mtp_rs::Error) -> bool {
+    matches!(error, mtp_rs::Error::StaleHandle | mtp_rs::Error::NotFound)
+}
+
 /// Opens the session of a device: the future runs on the thread of the device, and drops
 /// at the deadline of the job.
 pub type Opener =
@@ -358,7 +373,7 @@ impl Session {
                 self.settle = false;
                 Ok(())
             }
-            Err(e) => Err(self.fail(MtpError::of(e, ""))),
+            Err(e) => Err(self.fail(MtpError::unread(e, ""))),
         }
     }
 
@@ -368,16 +383,12 @@ impl Session {
             let device = self
                 .bound
                 .transfer((self.opener)())?
-                .map_err(|e| MtpError::of(e, ""))?;
+                .map_err(|e| MtpError::unread(e, ""))?;
             let storages = self
                 .bound
                 .ask(device.storages())?
-                .map_err(|e| MtpError::of(e, ""))?;
-            // An MTP Kindle and an Android Tolino show one storage: the user storage.
-            let storage = storages
-                .into_iter()
-                .next()
-                .ok_or_else(|| MtpError::NotFound(String::new()))?;
+                .map_err(|e| MtpError::unread(e, ""))?;
+            let storage = user_storage(storages)?;
             self.listings.clear();
             // The edits of an earlier session went with it.
             self.settle = false;
@@ -398,10 +409,33 @@ impl Session {
         error
     }
 
+    /// The objects of the folder `folder`, from its last listing or from the device. If the
+    /// device no longer knows the folder that the listing of its parent named ([`stale`]),
+    /// the parent lists again, and the folder once more. [`MtpError::NotFound`] only if the
+    /// listing of the parent does not name the folder: a second failure is a fault that
+    /// stops the caller ([`MtpError::unread`]).
     fn objects(&mut self, folder: &str) -> Result<Vec<ObjectInfo>, MtpError> {
         if let Some(objects) = self.listings.get(folder) {
             return Ok(objects.clone());
         }
+        let listed = match self.list_objects(folder)? {
+            Err(e) if stale(&e) => {
+                self.listings.remove(split(folder).0);
+                self.list_objects(folder)?
+            }
+            listed => listed,
+        };
+        let objects = listed.map_err(|e| self.fail(MtpError::unread(e, folder)))?;
+        self.listings.insert(folder.to_owned(), objects.clone());
+        Ok(objects)
+    }
+
+    /// One listing of `folder` by the device. The inner error is the answer to this listing;
+    /// the outer error is a fault of a folder above it, or a drop at the limit.
+    fn list_objects(
+        &mut self,
+        folder: &str,
+    ) -> Result<Result<Vec<ObjectInfo>, mtp_rs::Error>, MtpError> {
         let parent = if folder.is_empty() {
             None
         } else {
@@ -412,13 +446,7 @@ impl Session {
             Some(object.handle)
         };
         let bound = self.bound;
-        let storage = self.storage()?;
-        let objects = match list_bounded(storage, parent, bound)? {
-            Ok(objects) => objects,
-            Err(e) => return Err(self.fail(MtpError::of(e, folder))),
-        };
-        self.listings.insert(folder.to_owned(), objects.clone());
-        Ok(objects)
+        list_bounded(self.storage()?, parent, bound)
     }
 
     fn object(&mut self, path: &str) -> Result<ObjectInfo, MtpError> {
@@ -487,14 +515,25 @@ impl Session {
         }
     }
 
+    /// Deletes the object at `path`. If the device no longer knows the handle of the last
+    /// listing ([`stale`]), the folder lists again, and the delete runs once more.
+    /// [`MtpError::NotFound`] only if the folder does not name the object.
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
+        let deleted = match self.delete_object(path)? {
+            Err(e) if stale(&e) => self.delete_object(path)?,
+            deleted => deleted,
+        };
+        deleted.map_err(|e| self.fail(MtpError::unread(e, path)))
+    }
+
+    /// One delete of the object at `path` by the device; the next use of its folder lists
+    /// it again. The inner error is the answer to the delete.
+    fn delete_object(&mut self, path: &str) -> Result<Result<(), mtp_rs::Error>, MtpError> {
         let object = self.object(path)?;
-        let storage = self.storage()?;
-        let deleted = block_on(storage.delete(object.handle));
-        let (folder, _) = split(path);
-        self.listings.remove(folder);
+        let deleted = block_on(self.storage()?.delete(object.handle));
+        self.listings.remove(split(path).0);
         self.listings.remove(path);
-        deleted.map_err(|e| self.fail(MtpError::of(e, path)))
+        Ok(deleted)
     }
 }
 
@@ -636,7 +675,7 @@ impl Responder for MtpResponder {
                     return Err(MtpError::Gone);
                 };
                 if let Err(e) = bound.ask(storage.refresh())? {
-                    return Err(session.fail(MtpError::of(e, "")));
+                    return Err(session.fail(MtpError::unread(e, "")));
                 }
                 let info = storage.info();
                 Ok(Space {
@@ -755,3 +794,7 @@ mod tests;
 #[cfg(test)]
 #[path = "responder_undescribed_tests.rs"]
 mod undescribed_tests;
+
+#[cfg(test)]
+#[path = "responder_moved_folder_tests.rs"]
+mod moved_folder_tests;
