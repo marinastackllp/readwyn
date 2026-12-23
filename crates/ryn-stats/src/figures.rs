@@ -1,6 +1,3 @@
-//! The figures of reading stats from the reading data: pure functions over [`Facts`], so
-//! the tests give fixed records and check each figure.
-
 use std::collections::{BTreeMap, HashMap};
 
 use ryn_api::reading_time::{average_reader_seconds, words_per_minute};
@@ -11,8 +8,6 @@ use ryn_api::{
 
 use super::zone::{Zone, day_of, read_day};
 
-/// The reading data of the libraries of a scope. Stats stores nothing new in a library: the
-/// figures come from these records of the log.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
     pub books: Vec<FactBook>,
@@ -20,7 +15,6 @@ pub struct Facts {
     pub reads: Vec<FactRead>,
 }
 
-/// A book with reading data. Its index in [`Facts::books`] is its key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FactBook {
     pub library: LibraryId,
@@ -28,22 +22,14 @@ pub struct FactBook {
     pub title: String,
     pub authors: Vec<String>,
     pub series: Option<String>,
-    /// The primary genre. `None` for Other.
+    /// `None` for Other.
     pub genre: Option<Genre>,
     pub pages: Option<u32>,
     pub words: Option<u64>,
-    /// The book is a comic: it has a comic archive (`ryn_api::BookKind::of`). The
-    /// estimate of a comic counts its pages, not its words.
     pub comic: bool,
-    /// The time read of the book (`books.time_spent`), with the time that a Kobo set. A Kobo
-    /// sync sets it without dates. The undated part of a book is this time minus its time
-    /// with a date.
     pub time_spent: u64,
 }
 
-/// One `reading_time_recorded` record: the time read in the reader of Readwyn, with its
-/// start, and the samples of the reading speed. Only this time has a day and an hour.
-/// Private reading records no time, so it counts nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FactSession {
     pub book: usize,
@@ -51,13 +37,9 @@ pub struct FactSession {
     pub seconds: u64,
     pub sample_words: u64,
     pub sample_seconds: u64,
-    /// The pages read forward in the page reader of a comic. A record with pages has no
-    /// words, and the speed in words leaves it out.
     pub sample_pages: u64,
 }
 
-/// A finished read (`read_set` with a finish date), with its rating. The calibre importer and
-/// Goodreads also give reads, so the books finished go back many years.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FactRead {
     pub book: usize,
@@ -66,7 +48,6 @@ pub struct FactRead {
     pub rating: Option<u8>,
 }
 
-/// A highlight with its date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FactHighlight {
     pub book: usize,
@@ -74,7 +55,6 @@ pub(crate) struct FactHighlight {
     pub text: String,
 }
 
-/// A term of My Words in the scope, with its date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FactWord {
     pub term: String,
@@ -113,7 +93,6 @@ pub struct Finish {
     pub rating: Option<u8>,
 }
 
-/// The figures of one range, with the books as indices of [`Facts::books`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Figures {
     pub range: StatsRange,
@@ -126,7 +105,6 @@ pub struct Figures {
     pub seconds: u64,
     pub undated_seconds: u64,
     pub bars: Vec<StatsBar>,
-    /// Every finished read of the range, the latest first.
     pub finished: Vec<Finish>,
     pub finished_before: Option<u32>,
     pub pages: u64,
@@ -138,13 +116,9 @@ pub struct Figures {
     pub words_per_minute: Option<u32>,
     pub by_hour: Vec<u64>,
     pub by_weekday: Vec<u64>,
-    /// The time read with the time without a date (All time only).
     pub total_seconds: u64,
-    /// The average time read for each day (Week, Month) or each month (Year, All time) up
-    /// to today. `None` without time read.
     pub average_seconds: Option<u64>,
-    /// The hour and the weekday (Monday = 0) with the most time; the first on a tie.
-    /// `None` without time read.
+    /// The weekday counts from Monday = 0.
     pub busiest_hour: Option<u8>,
     pub busiest_weekday: Option<u8>,
     pub authors: TopLists,
@@ -155,7 +129,6 @@ pub struct Figures {
     pub review_years: Vec<i32>,
 }
 
-/// A part of a session inside one hour of one local day.
 #[derive(Debug, Clone, Copy)]
 struct Piece {
     day: i64,
@@ -163,13 +136,6 @@ struct Piece {
     seconds: u64,
 }
 
-/// The parts of a session: its seconds from its start, cut at each local hour and at each
-/// change of the clock. The time read is taken as one stretch from the start of the
-/// record, so a record across midnight or across an hour splits into the two days or the
-/// two hours. A part after a change of the clock takes the new offset, so no part falls into
-/// an hour that the clock skips (02:00 to 03:00 in Berlin on the last Sunday of March). An
-/// hour that comes twice gets both parts: in Santiago, the clock goes back from 24:00 to
-/// 23:00, and the time stays on the Saturday.
 fn pieces(zone: &dyn Zone, session: &FactSession, out: &mut Vec<Piece>) {
     out.clear();
     let mut utc = session.started.0.div_euclid(1000);
@@ -196,13 +162,11 @@ fn pieces(zone: &dyn Zone, session: &FactSession, out: &mut Vec<Piece>) {
     }
 }
 
-/// The index of the largest value, the first on a tie; `None` if all are 0.
 pub(crate) fn busiest(values: &[u64]) -> Option<u8> {
     let max = *values.iter().max()?;
     if max == 0 {
         return None;
     }
-    // The lists have one value for each hour or weekday.
     values.iter().position(|v| *v == max).map(|i| i as u8)
 }
 
@@ -210,16 +174,11 @@ pub(crate) fn day_count(days: i64) -> u32 {
     u32::try_from(days.max(0)).unwrap_or(u32::MAX)
 }
 
-/// The first and the last year that the figures count. The day of a range comes from a
-/// client (`StatsQuery::day`, the year of `Backend::year_review`). A day outside these
-/// years is clamped to them: the calendar arithmetic of `Day` overflows near the ends of
-/// `i32`, and the bars of a range must stay few.
+/// A day can come from a client: the calendar arithmetic of `Day` overflows near the ends of `i32`,
+/// and the bars of a range must stay few.
 pub(crate) const FIRST_YEAR: i32 = 1;
-/// See [`FIRST_YEAR`].
 pub(crate) const LAST_YEAR: i32 = 9999;
 
-/// `day` with its year clamped to [`FIRST_YEAR`]..=[`LAST_YEAR`], its month to 1..=12,
-/// and its day to 1..=31 (the ranges of [`Day`]). A day in range stays as it is.
 pub(crate) fn plausible(day: Day) -> Day {
     if day.year < FIRST_YEAR {
         return Day::new(FIRST_YEAR, 1, 1);
@@ -230,7 +189,6 @@ pub(crate) fn plausible(day: Day) -> Day {
     Day::new(day.year, day.month.clamp(1, 12), day.day.clamp(1, 31))
 }
 
-/// The first and last day of the range of `kind` that holds `day`.
 pub(crate) fn span(kind: StatsRange, day: Day) -> (Day, Day) {
     match kind {
         StatsRange::Week => {
@@ -246,7 +204,6 @@ pub(crate) fn span(kind: StatsRange, day: Day) -> (Day, Day) {
     }
 }
 
-/// The time read on each local day, by epoch day, over every session.
 pub(crate) fn daily(zone: &dyn Zone, facts: &Facts) -> BTreeMap<i64, u64> {
     let mut days = BTreeMap::new();
     let mut parts = Vec::new();
@@ -259,8 +216,6 @@ pub(crate) fn daily(zone: &dyn Zone, facts: &Facts) -> BTreeMap<i64, u64> {
     days
 }
 
-/// The years with a review: a finished read or time read in the year. Past years, and
-/// the year of today in December.
 pub(crate) fn review_years(
     zone: &dyn Zone,
     facts: &Facts,
@@ -313,7 +268,6 @@ fn current_streak(days: &BTreeMap<i64, u64>, today: i64) -> u32 {
     n
 }
 
-/// An author, a genre, or a series with its time and its books.
 #[derive(Default)]
 struct Tally {
     name: String,
@@ -321,7 +275,6 @@ struct Tally {
     books: u32,
 }
 
-/// The tallies of the authors, the genres, and the series of the books of a range.
 #[derive(Default)]
 struct Tallies {
     authors: HashMap<String, Tally>,
@@ -330,10 +283,6 @@ struct Tallies {
 }
 
 impl Tallies {
-    /// Adds `seconds` and `finished` reads of `book` to each of its authors, its primary
-    /// genre (Other is left out: [`FactBook::genre`]), and its series. In the figures,
-    /// `seconds` is the time of the book with a date in the range; All time takes the book
-    /// total.
     fn add(&mut self, book: &FactBook, seconds: u64, finished: u32) {
         let add = |map: &mut HashMap<String, Tally>, key: &str, name: &str| {
             let t = map.entry(key.to_owned()).or_insert_with(|| Tally {
@@ -343,7 +292,6 @@ impl Tallies {
             t.seconds = t.seconds.saturating_add(seconds);
             t.books = t.books.saturating_add(finished);
         };
-        // "Unknown" is the stored name of a book without an author: no author to add to.
         for author in book
             .authors
             .iter()
@@ -360,13 +308,8 @@ impl Tallies {
     }
 }
 
-/// The time that an average reader takes for the finished reads of a range, and the
-/// authors and the genres by that time: the time of the story of year in review. Reason: a
-/// user who reads on a Kobo or on paper reads little time in the reader of Readwyn, and a
-/// story of "5 minutes" for 8 books says nothing about the year. The totals, the top author,
-/// the top genre, the summary, and the card of the library use this time. The top author
-/// and the top genre rank by it, then by the books finished, so only the authors and the
-/// genres of the books finished take part.
+/// An estimate, because a user who reads on a Kobo or on paper reads little time in the reader of
+/// Readwyn.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Estimate {
     pub seconds: u64,
@@ -374,8 +317,6 @@ pub(crate) struct Estimate {
     pub genres: TopLists,
 }
 
-/// The estimate of `finished`: each read adds the time of an average reader for its book
-/// (`average_reader_seconds`), so a book finished twice counts twice.
 pub(crate) fn estimate(facts: &Facts, finished: &[Finish]) -> Estimate {
     let mut seconds: u64 = 0;
     let mut per_book: BTreeMap<usize, (u64, u32)> = BTreeMap::new();
@@ -428,7 +369,6 @@ fn top_lists(tallies: HashMap<String, Tally>) -> TopLists {
     TopLists { by_time, by_books }
 }
 
-/// The finished reads whose day is in `first..=last`, the latest first.
 fn finishes(zone: &dyn Zone, facts: &Facts, first: Day, last: Day) -> Vec<Finish> {
     let mut out: Vec<Finish> = facts
         .reads
@@ -455,7 +395,6 @@ fn finishes(zone: &dyn Zone, facts: &Facts, first: Day, last: Day) -> Vec<Finish
     out
 }
 
-/// The figures of the range of `kind` that holds `day`, with `today` the day of now.
 pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today: Day) -> Figures {
     let day = plausible(day);
     let days = daily(zone, facts);
@@ -466,10 +405,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
         .into_iter()
         .chain(facts.reads.iter().map(|r| read_day(zone, r.finished)))
         .min();
-    // All time runs from the first day with reading data, which comes from the log (also
-    // records of another device or a sync service). Its ends are clamped to the years of
-    // `plausible`, as the day of the other ranges is, so that the loops over its days and
-    // its months stay bounded.
     let (first, last) = match kind {
         StatsRange::AllTime => (
             plausible(first_data.unwrap_or(today).min(today)),
@@ -488,7 +423,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
     let (lo, hi) = (first.days_from_epoch(), last.days_from_epoch());
     let elapsed_days = day_count(hi.min(today.days_from_epoch()) - lo + 1);
 
-    // The time read of the range: the bars, the hours, the weekdays, and the books.
     let mut by_hour = vec![0u64; 24];
     let mut by_weekday = vec![0u64; 7];
     let mut book_seconds: HashMap<usize, u64> = HashMap::new();
@@ -523,7 +457,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
             })
             .collect(),
         StatsRange::Year | StatsRange::AllTime => {
-            // All time: from the month of the first time read to the month of today.
             let start = match kind {
                 StatsRange::Year => first,
                 _ => plausible(
@@ -547,7 +480,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
                     seconds: total,
                 });
                 if m == 12 {
-                    // The year after the last one that `i32` holds ends the bars.
                     let Some(next) = y.checked_add(1) else {
                         break;
                     };
@@ -561,9 +493,7 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
         }
     };
 
-    // The time of the books without a date: a Kobo sets the time read of a book, not the
-    // days. All time adds it; the other ranges only give it, so that the screen can say
-    // that only All time counts it (`ryn_view::stats::undated_note`).
+    // A Kobo sets the time read of a book, not the days.
     let undated_seconds = facts
         .books
         .iter()
@@ -611,7 +541,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
         }
         *finished_per_book.entry(finish.book).or_insert(0) += 1;
     }
-    // The reads count quarter stars; the figure counts stars.
     let average_rating = (!ratings.is_empty()).then(|| {
         ratings.iter().sum::<f32>() / ratings.len() as f32 / f32::from(ryn_api::rating::QUARTERS)
     });
@@ -629,9 +558,6 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
     }
 
     let today_n = today.days_from_epoch();
-    // The average divides the time of the headline: All time adds the undated time, and
-    // its months run from the month of the first day with reading data to the month of
-    // today, not from the first bar.
     let total_seconds = if kind == StatsRange::AllTime {
         seconds.saturating_add(undated_seconds)
     } else {
