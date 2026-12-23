@@ -132,3 +132,19 @@ fn the_manifest_declares_each_language_of_the_app() {
         .collect();
     assert_eq!(languages, ["en", "de", "pt-BR", "zh-Hans"]);
 }
+
+#[test]
+fn the_package_opens_the_same_book_files_as_the_linux_app() {
+    let mime = include_str!("../../../linux/app/com.readwyn.Readwyn.xml");
+    let doc = roxmltree::Document::parse(mime).unwrap();
+    let mut linux: Vec<&str> = doc
+        .descendants()
+        .filter_map(|n| n.attribute("pattern"))
+        .map(|glob| glob.trim_start_matches('*'))
+        .chain([".epub", ".pdf"])
+        .collect();
+    linux.sort_unstable();
+    let mut windows = FILE_TYPES.to_vec();
+    windows.sort_unstable();
+    assert_eq!(windows, linux);
+}

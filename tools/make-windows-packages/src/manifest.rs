@@ -1,7 +1,7 @@
 use ryn_parse::escape::xml;
 
-pub const FILE_TYPES: [&str; 10] = [
-    ".epub", ".mobi", ".azw", ".azw3", ".pdf", ".cbz", ".cb7", ".cbt", ".pdb", ".oeb",
+pub const FILE_TYPES: [&str; 11] = [
+    ".epub", ".mobi", ".azw", ".azw3", ".prc", ".pdf", ".cbz", ".cb7", ".cbt", ".pdb", ".oeb",
 ];
 
 /// The same ID as in `crates/ryn-app/src/login_item.rs`.
