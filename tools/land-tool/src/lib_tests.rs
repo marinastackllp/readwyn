@@ -347,9 +347,8 @@ fn the_macos_check_runs_clippy_of_the_workspace_with_denied_warnings_in_the_fold
         "{script}"
     );
     assert!(script.contains("cargo +1.97.0 "), "{script}");
-    // One folder for the builds through `orchard ssh` (`docs/platforms/vm-macos.md`, "The
-    // disk of the VM"): the tree is new at each check, and each file is newer than the
-    // target folder, so cargo checks it again.
+    // One folder for the builds through `orchard ssh`: the tree is new at each check, and
+    // each file is newer than the target folder, so cargo checks it again.
     assert!(
         script.contains("CARGO_TARGET_DIR=$HOME/readwyn-check/target"),
         "{script}"

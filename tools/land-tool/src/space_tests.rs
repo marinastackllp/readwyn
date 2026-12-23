@@ -244,7 +244,7 @@ fn the_probe_gives_the_free_space_each_tree_with_its_marker_and_the_plan() {
 
 #[test]
 fn a_tree_is_stale_without_a_marker_after_24_hours_or_without_its_checkout_here() {
-    // The 24 hours are a fixed value of the rule (`docs/platforms/vm-macos.md`).
+    // The 24 hours are a fixed value of the rule.
     assert_eq!(STALE_AFTER, 86_400);
     let checkout = live();
     let mark = |time: u64, host: &str, checkout: &str| {

@@ -3,8 +3,9 @@
 //! This module builds on each system: the drivers of the build server read it too.
 //!
 //! The owner closes a pool with `dc-lease close POOL --now REASON`, and opens it with
-//! `dc-lease open POOL` (`docs/platforms/vm-linux.md`, "The build server: the connection and
-//! the leases"). The closed state of the pool is the one mark: each claim of a closed pool,
+//! `dc-lease open POOL`
+//! (`docs/information/vm-rules.md`, "Rules of the owner and of the host").
+//! The closed state of the pool is the one mark: each claim of a closed pool,
 //! each `dc-lease run`, and each waiter ends at once with [`CLOSED`]. Rule: a tool that gets
 //! [`CLOSED`] makes no other claim of that pool and does not wait, and says
 //! [`owner_closed`] for each part that did not run. A release after it is no claim: the

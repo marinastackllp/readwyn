@@ -325,7 +325,7 @@ for g in $groups; do kill -KILL -\"$g\" 2>/dev/null; done
 /// own cleanup: a SIGKILL or an abort runs no drop, so no SIGTERM of [`end_child`] and no
 /// release of a lease comes. Without it, a `dc-lease claim` would wait in the queue of the
 /// pool as an orphan, and could take the slot, until its idle limit. The owner found that
-/// fault (`docs/build-and-test.md`, "Faults that a person found").
+/// fault.
 ///
 /// The watch reads a pipe whose only writer is this process: the pipe is close-on-exec, so
 /// no other child holds it open after its `exec`. Limit: on Linux std makes the pipe

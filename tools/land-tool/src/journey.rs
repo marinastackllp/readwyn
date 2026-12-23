@@ -106,9 +106,8 @@ pub struct JourneyLine {
 /// and the run folder are gone.
 const ERROR_CHARS: usize = 1000;
 
-/// The lines of the runs of the journeys in the output of `ryn-journeys run`
-/// (`docs/journeys.md`, "How to run a journey"): the one reader of that output
-/// (`tools/repair` uses it too).
+/// The lines of the runs of the journeys in the output of `ryn-journeys run`: the one
+/// reader of that output (`tools/repair` uses it too).
 pub fn journey_lines(output: &str) -> Vec<JourneyLine> {
     let mut lines: Vec<JourneyLine> = Vec::new();
     // The last line was a verdict line or a line under it.

@@ -1,5 +1,5 @@
 //! The free space of the macOS VM before a build: the one cleanup of `tools/land`,
-//! `ryn-journeys`, and `tools/repair` (`docs/platforms/vm-macos.md`, "The disk of the VM").
+//! `ryn-journeys`, and `tools/repair`.
 //!
 //! A tool that is about to build in the VM calls [`make_space`] under its lease. If the data
 //! volume has less than [`MIN_FREE_GIB`] free, the cleanup removes the folders of a ladder,
@@ -174,7 +174,7 @@ pub fn vm_guard() -> String {
          [ -z \"${{CARGO_MANIFEST_DIR:-}}\" ] || refuse \"a cargo process runs the script: a test with a stand-in orchard\"\n\
          [ \"$(uname -s)\" = Darwin ] || refuse \"the system is not macOS\"\n\
          [ \"$(/usr/sbin/sysctl -n kern.hv_vmm_present 2>/dev/null)\" = 1 ] || refuse \"the machine is not a VM\"\n\
-         [ -f {VM_MARKER} ] || refuse \"{VM_MARKER} is not there: the machine is no Readwyn VM; docs/platforms/vm-macos.md, The disk of the VM, gives the step that writes it\"\n\
+         [ -f {VM_MARKER} ] || refuse \"{VM_MARKER} is not there: the machine is no Readwyn VM; docs/information/vm-macos.md (Setup, start, and stop) gives the step that writes it\"\n\
          [ \"$(id -un)\" = {VM_USER} ] || refuse \"the user is not {VM_USER}\"\n\
          [ \"${{HOME:-}}\" = {VM_HOME} ] || refuse \"HOME is not {VM_HOME}\"\n"
     )

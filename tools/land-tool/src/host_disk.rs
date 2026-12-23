@@ -1,5 +1,5 @@
 //! The free space of the disk of the host, and the cleanup that makes it: the one cleanup of
-//! `tools/land` and `tools/repair` (`docs/process.md`, "The disk of the host").
+//! `tools/land` and `tools/repair`.
 //!
 //! Many sessions share the host, so each removal holds to these rules:
 //!

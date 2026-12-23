@@ -3,10 +3,10 @@
 //! `aarch64-apple-darwin` on Linux does not work: the C code of `aws-lc-sys` needs the
 //! compiler of Apple, and the build script of GPUI needs `xcrun metal` and the macOS SDK.
 //!
-//! The check uses the one folder of the builds through `orchard ssh`
-//! (`docs/platforms/vm-macos.md`, "The disk of the VM"): it replaces `~/readwyn-check/tree`
-//! with the tree of the commit, without `site/` and `prototypes/`, which no build reads,
-//! and builds with `CARGO_TARGET_DIR=~/readwyn-check/target` (`build_script`).
+//! The check uses the one folder of the builds through `orchard ssh`: it replaces
+//! `~/readwyn-check/tree` with the tree of the commit, without `site/` and `prototypes/`,
+//! which no build reads, and builds with `CARGO_TARGET_DIR=~/readwyn-check/target`
+//! (`build_script`).
 //! `tar -xm` gives each file the time of the unpack, so cargo checks each crate of the tree
 //! again. The dependencies stay warm only while each build of the folder uses the same
 //! cargo variables: a build with other variables (another profile, other `RUSTFLAGS`)

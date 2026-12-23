@@ -207,8 +207,7 @@ pub fn check(range: Option<&str>, options: &Options) -> Result<bool, String> {
     for line in &journey_unchecked {
         println!("journey not checked: {line}");
     }
-    // The owner lands with the tool of the checkout when the tool of origin/main is broken
-    // (docs/process.md, "Landing on main").
+    // The owner lands with the tool of the checkout when the tool of origin/main is broken.
     for line in &of_checkout {
         println!("tool of the checkout: {line}");
     }

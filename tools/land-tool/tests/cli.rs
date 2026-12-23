@@ -236,8 +236,7 @@ fn a_failed_quick_check_prints_its_output_and_leaves_main() {
     assert_eq!(f.main(), before);
 }
 
-/// A check that skips a test fails the landing (`docs/build-and-test.md`, "Checks that
-/// ran nothing"): each check runs with `RYN_REQUIRE_ALL=1`.
+/// A check that skips a test fails the landing: each check runs with `RYN_REQUIRE_ALL=1`.
 #[test]
 fn each_check_runs_with_require_all() {
     let f = Fixture::new();
