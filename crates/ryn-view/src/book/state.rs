@@ -441,7 +441,8 @@ impl BookState {
         self.pending_undo = Some(PendingUndo { undo, message });
     }
 
-    /// The press of Undo: takes what the Undo restores. It is offered once.
+    /// The press of Undo: takes what the Undo restores. If the Undo fails, the front end
+    /// offers it again with the toast of the error ([`Self::offer_undo`]).
     pub fn take_undo(&mut self) -> Option<UndoDelete> {
         self.pending_undo.take().map(|pending| pending.undo)
     }
