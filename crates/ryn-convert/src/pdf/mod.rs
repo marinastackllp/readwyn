@@ -93,13 +93,13 @@ const IMAGE_BYTES_PER_BYTE: u64 = 8;
 /// pixel. The data above that counts in the byte budget.
 const DATA_BYTES_PER_PIXEL: u64 = 4;
 
-/// The most rectangle tests that the search for the links of the pieces of one page
-/// makes. A piece tests only the links at its height, in the order
+/// The most rectangle tests that the search for the links of the words of one page
+/// makes. A word tests only the links at its height, in the order
 /// of the page, and stops at the first link that covers it. On a real page a few links
-/// share a height, so even an index page of thousands of pieces and links needs some
+/// share a height, so even an index page of thousands of words and links needs some
 /// tens of thousands of tests. A hostile page can hold up to 500,000 link annotations
-/// (the limit of the PDF reader) at one height that cover no piece, and spans without a
-/// limit; after this many tests the rest of the pieces of the page get no link.
+/// (the limit of the PDF reader) at one height that cover no word, and spans without a
+/// limit; after this many tests the rest of the words of the page get no link.
 const MAX_LINK_CHECKS: usize = 20_000_000;
 
 pub(crate) struct Converted {
@@ -620,32 +620,27 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     Ok(Converted { book, notes })
 }
 
-/// Finds the link annotation of each piece of the lines of a page: the first link of the
-/// page whose rectangle, made larger by 1 point on the left and right and 2 points on
-/// the top and bottom, covers the middle of the piece. `first` is the index of the first
-/// link of the page in the link list of the document.
+/// Finds the words of the lines of a page that each link annotation covers. A word, or a
+/// punctuation mark, gets the first link of the page whose rectangle covers its middle.
+/// For a word, the rectangle is larger by 1 point on the left and right. For both, it is
+/// larger by 2 points on the top and bottom. `first` is the index of the first link of the
+/// page in the link list of the document.
 ///
 /// The pieces go in the order of their height, and a sweep keeps the set of the links at
-/// that height, so that a piece does not test every link of the page. False if the page
-/// went over [`MAX_LINK_CHECKS`]: then the pieces after the limit get no link.
+/// that height, so that a word does not test every link of the page. False if the page
+/// went over [`MAX_LINK_CHECKS`]: then the words after the limit get no link.
 fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
-    if links.is_empty() {
-        return true;
+    // The pieces with their height. A piece whose height is not a number is in no
+    // rectangle.
+    let mut points: Vec<(f64, Vec<f32>, &mut Piece)> = Vec::new();
+    for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
+        let starts = std::mem::take(&mut piece.starts);
+        let cy = piece.baseline - piece.size * 0.3;
+        if !links.is_empty() && !cy.is_nan() {
+            points.push((cy, starts, piece));
+        }
     }
-    // The middle of each piece, by its height. A piece whose height is not a number is in
-    // no rectangle.
-    let mut points: Vec<(f64, f64, &mut Piece)> = lines
-        .iter_mut()
-        .flat_map(|line| line.pieces.iter_mut())
-        .filter_map(|piece| {
-            let (cx, cy) = (
-                (piece.x0 + piece.x1) / 2.0,
-                piece.baseline - piece.size * 0.3,
-            );
-            (!cy.is_nan()).then_some((cx, cy, piece))
-        })
-        .collect();
-    points.sort_by(|a, b| a.1.total_cmp(&b.1));
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
     // The lower and the upper edge of the larger rectangle of each link. A link with an
     // edge that is not a number covers no piece.
     let usable: Vec<usize> = (0..links.len())
@@ -662,7 +657,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     let mut active: BTreeSet<usize> = BTreeSet::new();
     let (mut next_start, mut next_end) = (0, 0);
     let mut checks = 0usize;
-    for (cx, cy, piece) in points {
+    for (cy, letters, piece) in points {
         while next_start < starts.len() && starts[next_start].0 <= cy {
             let k = starts[next_start].1;
             if cy <= links[k].y1 + 2.0 {
@@ -674,21 +669,66 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
             active.remove(&ends[next_end].1);
             next_end += 1;
         }
-        let mut found = None;
-        for &k in &active {
-            checks += 1;
-            if checks > MAX_LINK_CHECKS {
-                return false;
+        if active.is_empty() {
+            continue;
+        }
+        let mut chars = piece.text.char_indices().zip(&letters).peekable();
+        while let Some(((start, c), &x0)) = chars.next() {
+            if c.is_whitespace() {
+                continue;
             }
-            let l = &links[k];
-            if cx >= l.x0 - 1.0 && cx <= l.x1 + 1.0 && cy >= l.y0 - 2.0 && cy <= l.y1 + 2.0 {
-                found = Some(first + k);
-                break;
+            let alone = stands_alone(c);
+            let mut end = start + c.len_utf8();
+            while !alone
+                && let Some(((at, c), _)) =
+                    chars.next_if(|((_, c), _)| !c.is_whitespace() && !stands_alone(*c))
+            {
+                end = at + c.len_utf8();
+            }
+            let x1 = chars.peek().map_or(piece.x1, |(_, x)| f64::from(**x));
+            let cx = (f64::from(x0) + x1) / 2.0;
+            // A rectangle often has a border of 1 point: with the margin, it would reach
+            // the middle of a comma beside it.
+            let margin = if alone { 0.0 } else { 1.0 };
+            let mut found = None;
+            for &k in &active {
+                checks += 1;
+                if checks > MAX_LINK_CHECKS {
+                    return false;
+                }
+                let l = &links[k];
+                if cx >= l.x0 - margin
+                    && cx <= l.x1 + margin
+                    && cy >= l.y0 - 2.0
+                    && cy <= l.y1 + 2.0
+                {
+                    found = Some(first + k);
+                    break;
+                }
+            }
+            let Some(link) = found else {
+                continue;
+            };
+            match piece.links.last_mut() {
+                Some((part, last))
+                    if *last == link && piece.text[part.end..start].trim().is_empty() =>
+                {
+                    part.end = end;
+                }
+                _ => piece.links.push((start..end, link)),
             }
         }
-        piece.link = found;
     }
     true
+}
+
+/// True for a character that a link can cover without the characters beside it: a
+/// punctuation mark ("[12,13]" can hold two links), and a character of a script that
+/// writes no spaces.
+fn stands_alone(c: char) -> bool {
+    c.is_ascii_punctuation()
+        || ('\u{2010}'..='\u{2027}').contains(&c)
+        || ryn_text::line_break::breaks_between_characters(c)
 }
 
 /// An image after its decoding: its file, or the reason that it has none, and the

@@ -159,6 +159,21 @@ fn spaced_japanese_and_chinese_characters_join_beside_a_number() {
 }
 
 #[test]
+fn a_letter_keeps_its_place_if_the_spaces_of_its_word_go() {
+    let page = run(
+        DOC,
+        "BT /F1 10 Tf 72 700 Td [(d) -250 (e) -250 (m) -700 (d)] TJ ET",
+    );
+    let span = &page.spans[0];
+    assert_eq!(span.text, "dem d");
+    let places = [72.0, 79.5, 86.44, 94.22, 101.22];
+    assert_eq!(span.starts.len(), places.len());
+    for (start, place) in span.starts.iter().zip(places) {
+        assert!((start - place).abs() < 0.01, "{:?}", span.starts);
+    }
+}
+
+#[test]
 fn composes_accents_drawn_over_letters() {
     let widths = vec!["500"; 256].join(" ");
     let doc = DOC
@@ -176,7 +191,11 @@ fn composes_accents_drawn_over_letters() {
         &doc,
         "BT /F3 10 Tf 72 700 Td [(d\\264) 500 (ea) 500 (\\250) (\\210) 500 (o) -2000 (\\250)] TJ ET",
     );
-    assert_eq!(page.spans[0].text, "déäô \u{a8}");
+    let span = &page.spans[0];
+    assert_eq!(span.text, "déäô \u{a8}");
+    // Each letter starts at its own place, not at that of its accent. The last start is
+    // that of the accent over nothing.
+    assert_eq!(span.starts, [72.0, 77.0, 82.0, 87.0, 92.0, 112.0]);
     assert_eq!(compose('\u{131}', '\u{302}'), "î");
     assert_eq!(compose('c', '\u{327}'), "ç");
 }

@@ -802,7 +802,7 @@ pub fn blocks(
                 piece.text = marker.clone();
                 piece.space_before = true;
                 piece.script = Script::Normal;
-                piece.link = None;
+                piece.links = Vec::new();
                 piece.x0 = last.x1;
                 line.pieces.push(piece);
             }
@@ -1334,24 +1334,49 @@ fn part_words(blocks: &[Block]) -> HashSet<String> {
 /// The runs of a block: its lines joined with spaces, hyphenated words joined.
 pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    let push = |out: &mut Vec<Run>, text: &str, piece: &Piece| match out.last_mut() {
-        Some(last)
-            if last.bold == piece.face.bold
-                && last.italic == piece.face.italic
-                && last.mono == piece.face.monospace
-                && last.script == piece.script
-                && last.link == piece.link =>
-        {
-            last.text.push_str(text)
+    let push = |out: &mut Vec<Run>, text: &str, piece: &Piece, link: Option<usize>| {
+        if text.is_empty() {
+            return;
         }
-        _ => out.push(Run {
-            text: text.to_owned(),
-            bold: piece.face.bold,
-            italic: piece.face.italic,
-            mono: piece.face.monospace,
-            script: piece.script,
-            link: piece.link,
-        }),
+        match out.last_mut() {
+            Some(last)
+                if last.bold == piece.face.bold
+                    && last.italic == piece.face.italic
+                    && last.mono == piece.face.monospace
+                    && last.script == piece.script
+                    && last.link == link =>
+            {
+                last.text.push_str(text)
+            }
+            _ => out.push(Run {
+                text: text.to_owned(),
+                bold: piece.face.bold,
+                italic: piece.face.italic,
+                mono: piece.face.monospace,
+                script: piece.script,
+                link,
+            }),
+        }
+    };
+    // `text` is the text of the piece, or the start of it.
+    let push_piece = |out: &mut Vec<Run>, text: &str, piece: &Piece| {
+        let mut at = 0;
+        for (part, link) in &piece.links {
+            let (start, end) = (part.start.min(text.len()), part.end.min(text.len()));
+            push(out, &text[at..start], piece, None);
+            push(out, &text[start..end], piece, Some(*link));
+            at = end;
+        }
+        push(out, &text[at..], piece, None);
+    };
+    // A space between two pieces is in a link only if the link goes on after it.
+    let push_space = |out: &mut Vec<Run>, piece: &Piece, next: Option<&Piece>| {
+        let goes_on = next
+            .and_then(|next| next.links.first())
+            .filter(|(part, _)| part.start == 0)
+            .map(|(_, link)| *link);
+        let link = out.last().and_then(|run| run.link);
+        push(out, " ", piece, link.filter(|_| link == goes_on));
     };
     for (i, line) in block.lines.iter().enumerate() {
         let next = block.lines.get(i + 1);
@@ -1359,7 +1384,7 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
         let line_start = out.last().map_or(0, |run| run.text.len());
         for (k, piece) in line.pieces.iter().enumerate() {
             if piece.space_before && k > 0 {
-                push(&mut out, " ", piece);
+                push_space(&mut out, piece, Some(piece));
             }
             let text = piece.text.as_str();
             let last_piece = k + 1 == line.pieces.len();
@@ -1371,17 +1396,17 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
                     None
                 };
                 match joined {
-                    Some(joined) => push(&mut out, &joined, piece),
+                    Some(joined) => push_piece(&mut out, &joined, piece),
                     None => {
-                        push(&mut out, text, piece);
+                        push_piece(&mut out, text, piece);
                         if !text.ends_with(['—', '\u{AD}']) {
-                            push(&mut out, " ", piece);
+                            push_space(&mut out, piece, next.pieces.first());
                         }
                     }
                 }
                 continue;
             }
-            push(&mut out, text, piece);
+            push_piece(&mut out, text, piece);
         }
         if is_leader_line(&line.text()) {
             for (k, run) in out.iter_mut().enumerate().skip(last_run) {

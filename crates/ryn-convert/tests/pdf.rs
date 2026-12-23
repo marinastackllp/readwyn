@@ -363,3 +363,84 @@ fn an_outline_entry_without_a_destination_keeps_its_place_above_its_children() {
         "{text}"
     );
 }
+
+/// The address and the text of each link in the chapters of a converted PDF.
+fn web_links(epub: &[u8]) -> Vec<(String, String)> {
+    read_zip(epub, ".xhtml")
+        .iter()
+        .filter(|(name, _)| name.contains("part"))
+        .flat_map(|(_, data)| {
+            let chapter = std::str::from_utf8(data).unwrap();
+            chapter
+                .split("<a href=\"https://example.com/")
+                .skip(1)
+                .map(|rest| {
+                    let (address, rest) = rest.split_once("\">").unwrap();
+                    let text = rest.split_once("</a>").unwrap().0;
+                    (address.to_owned(), text.to_owned())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn a_link_covers_only_the_words_under_its_rectangle() {
+    // Each character is 5 points wide. The lines start at x = 40.
+    let mut page = String::new();
+    let mut annots = String::new();
+    let mut expected = Vec::new();
+    let mut add = |y: f64, text: &str, operators: &str, links: &[(&str, f64, f64)]| {
+        page.push_str(&format!(
+            "BT /F1 10 Tf {operators} 40 {y} Td ({text}) Tj ET\n"
+        ));
+        for (linked, x0, x1) in links {
+            let address = expected.len().to_string();
+            annots.push_str(&format!(
+                "<< /Type /Annot /Subtype /Link /Rect [{x0} {} {x1} {}] \
+                 /A << /S /URI /URI (https://example.com/{address}) >> >> ",
+                y - 3.0,
+                y + 9.0
+            ));
+            expected.push((address, (*linked).to_owned()));
+        }
+    };
+    add(
+        520.0,
+        "See chapter one for the details of this method.",
+        "",
+        &[("chapter one", 60.0, 115.0)],
+    );
+    add(
+        480.0,
+        "Abbey, 23, 45, 67",
+        "",
+        &[
+            ("23", 75.0, 85.0),
+            ("45", 95.0, 105.0),
+            ("67", 115.0, 125.0),
+        ],
+    );
+    add(
+        440.0,
+        "It is in two notes [12,13].",
+        "",
+        &[("12", 140.0, 150.0), ("13", 155.0, 165.0)],
+    );
+    add(
+        400.0,
+        "Wide spaces stand apart",
+        "10 Tw",
+        &[("stand", 120.0, 145.0)],
+    );
+    // A rectangle with a border of 1 point, in a line of another font.
+    page.push_str(&line("F1", 10.0, 40.0, 360.0, "The"));
+    page.push_str(&line("F2", 10.0, 60.0, 360.0, "last chapter, too"));
+    annots.push_str(
+        "<< /Type /Annot /Subtype /Link /Rect [84 357 121 369] \
+         /A << /S /URI /URI (https://example.com/last) >> >>",
+    );
+    expected.push(("last".to_owned(), "<i>chapter</i>".to_owned()));
+    let conversion = convert(&pdf(&[page], &[&annots], None)).unwrap();
+    assert_eq!(web_links(&conversion.epub), expected);
+}

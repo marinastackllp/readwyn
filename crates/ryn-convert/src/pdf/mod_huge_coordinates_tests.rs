@@ -65,7 +65,8 @@ fn line(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> Line {
             face: Arc::new(FontFace::default()),
             script: Script::Normal,
             space_before: false,
-            link: None,
+            starts: Vec::new(),
+            links: Vec::new(),
         }],
         column: 0,
         column_x0: 0.0,
@@ -82,6 +83,7 @@ fn span(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> TextSpan {
         size,
         face: Arc::new(FontFace::default()),
         invisible: false,
+        starts: Vec::new(),
         rotation: 0,
     }
 }

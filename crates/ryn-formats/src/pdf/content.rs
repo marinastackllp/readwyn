@@ -121,6 +121,8 @@ impl Matrix {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextSpan {
     pub text: String,
+    /// The start of each character of `text` along the baseline, in the frame of `x0`.
+    pub starts: Vec<f32>,
     /// The start and the end of the run along its baseline, and the baseline, in the
     /// frame where the text is upright (see [`TextSpan::rotation`]).
     pub x0: f64,
@@ -136,6 +138,18 @@ pub struct TextSpan {
     /// angle is 1. For 90, the frame x is the page y and the frame y is the page width
     /// minus the page x; the other rotations follow the same pattern.
     pub rotation: u16,
+}
+
+impl TextSpan {
+    fn push(&mut self, text: &str, x: f64) {
+        self.text.push_str(text);
+        self.starts.extend(starts_at(text, x));
+    }
+}
+
+/// One start for each character of `text`, the text of one glyph at `x`.
+fn starts_at(text: &str, x: f64) -> impl Iterator<Item = f32> + use<> {
+    std::iter::repeat_n(x as f32, text.chars().count())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -591,16 +605,27 @@ impl<'d> Interpreter<'d> {
         let gaps = std::mem::take(&mut self.gaps);
         if let Some(mut span) = self.current.take() {
             if gaps.len() >= 2 {
-                span.text = join_letter_spacing(&span.text, &gaps);
+                let joined = join_letter_spacing(&span.text, &gaps);
+                // `joined` is the text without some of its spaces.
+                let (mut old, mut kept) = (span.text.chars(), joined.chars().peekable());
+                span.starts
+                    .retain(|_| old.next().is_some_and(|c| kept.next_if_eq(&c).is_some()));
+                span.text = joined;
             }
             let trimmed = span.text.trim_end().len();
+            let spaces = span.text[trimmed..].chars().count();
             span.text.truncate(trimmed);
             span.text.shrink_to_fit();
+            span.starts
+                .truncate(span.starts.len().saturating_sub(spaces));
+            span.starts.shrink_to_fit();
             if !span.text.is_empty()
                 && self.out.spans.len() < MAX_SPANS
-                && self
-                    .cache
-                    .hold(std::mem::size_of::<TextSpan>() + span.text.capacity())
+                && self.cache.hold(
+                    std::mem::size_of::<TextSpan>()
+                        + span.text.capacity()
+                        + span.starts.capacity() * std::mem::size_of::<f32>(),
+                )
             {
                 self.out.spans.push(span);
             }
@@ -675,7 +700,8 @@ impl<'d> Interpreter<'d> {
                 && y0 >= gb - 1.2 * size
                 && let Some(letter) = span.text.pop()
             {
-                span.text.push_str(&compose(letter, mark));
+                let start = span.starts.pop().map_or(gx0, f64::from);
+                span.push(&compose(letter, mark), start);
                 return;
             }
             self.flush_accent(state);
@@ -722,9 +748,9 @@ impl<'d> Interpreter<'d> {
             if same_line && gap > -0.3 * size && gap < 2.5 * size {
                 if gap > WORD_GAP * size && !span.text.ends_with(' ') && !text.starts_with(' ') {
                     self.gaps.push((span.text.len(), gap / size));
-                    span.text.push(' ');
+                    span.push(" ", span.x1);
                 }
-                span.text.push_str(&text);
+                span.push(&text, x0);
                 // A space does not extend the span: the gap to the next span shows it.
                 if !text.trim().is_empty() {
                     span.x1 = span.x1.max(x1);
@@ -741,6 +767,7 @@ impl<'d> Interpreter<'d> {
             text = text.trim_start().to_owned().into();
         }
         self.current = Some(TextSpan {
+            starts: starts_at(&text, x0).collect(),
             text: text.into_owned(),
             x0,
             x1: x1.max(x0),
@@ -780,14 +807,15 @@ impl<'d> Interpreter<'d> {
             && x0 - span.x1 < 2.5 * size
         {
             if x0 - span.x1 > WORD_GAP * size && !span.text.ends_with(' ') {
-                span.text.push(' ');
+                span.push(" ", span.x1);
             }
-            span.text.push_str(text);
+            span.push(text, x0);
             span.x1 = span.x1.max(x1);
             return;
         }
         self.flush();
         self.current = Some(TextSpan {
+            starts: starts_at(text, x0).collect(),
             text: text.to_owned(),
             x0,
             x1: x1.max(x0),

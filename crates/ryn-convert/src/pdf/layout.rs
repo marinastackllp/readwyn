@@ -8,6 +8,7 @@
 //! crosses the gutter (for example a title over two columns) ends a band.
 
 use ryn_formats::pdf::{FontFace, PageContent, TextSpan};
+use std::ops::Range;
 use std::sync::Arc;
 
 /// A horizontal gap of at least this share of the font size splits a row of spans into
@@ -59,9 +60,12 @@ pub struct Piece {
     pub script: Script,
     /// A word gap separates this piece from the previous one.
     pub space_before: bool,
-    /// The link annotation that covers the piece: an index in the link list of the
-    /// document.
-    pub link: Option<usize>,
+    /// The start of each character of `text`, until the search for the links
+    /// (`link_pieces`) takes them.
+    pub starts: Vec<f32>,
+    /// The parts of `text` that a link annotation covers, in order: the bytes, and an
+    /// index in the link list of the document.
+    pub links: Vec<(Range<usize>, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -173,8 +177,21 @@ pub fn expand_ligatures(text: &str) -> String {
 }
 
 fn piece(span: &TextSpan) -> Piece {
+    let text = expand_ligatures(&span.text);
+    let starts = if text == span.text {
+        span.starts.clone()
+    } else {
+        span.text
+            .chars()
+            .zip(&span.starts)
+            .flat_map(|(c, &x)| {
+                let letters = expand_ligatures(c.encode_utf8(&mut [0; 4]));
+                std::iter::repeat_n(x, letters.chars().count())
+            })
+            .collect()
+    };
     Piece {
-        text: expand_ligatures(&span.text),
+        text,
         x0: span.x0,
         x1: span.x1,
         size: span.size,
@@ -182,7 +199,8 @@ fn piece(span: &TextSpan) -> Piece {
         face: span.face.clone(),
         script: Script::Normal,
         space_before: false,
-        link: None,
+        starts,
+        links: Vec::new(),
     }
 }
 
