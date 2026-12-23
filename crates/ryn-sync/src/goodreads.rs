@@ -4,13 +4,12 @@
 //! developer keys in 2020, so the user enters a key that they have in the app
 //! ([`SyncService::use_saved_key`]), or puts one in `config.json`. Without a key (the
 //! placeholder), every network method returns [`SyncError::NotConfigured`] and sends no
-//! request (`docs/library/sync-services.md`).
+//! request.
 //!
 //! # Facts of the Goodreads API
 //!
 //! The archived documentation of the API (`https://www.goodreads.com/api/index`, 2020)
-//! gives the methods and their fields. The live checks (`docs/library/sync-services.md`,
-//! "The live check") gave these facts of the API.
+//! gives the methods and their fields. The live checks gave these facts of the API.
 //!
 //! - Goodreads checks the signature of a PUT without the fields of its form. A PUT signed
 //!   with them gets 401 "Invalid OAuth Request". A POST is signed with the fields of its
@@ -63,7 +62,7 @@
 //!   "Invalid API permissions.". The documentation says that the method needs an extra
 //!   permission. So the sync cannot list the editions of a work and their formats, and a
 //!   book whose work is on no shelf keeps the edition of the ISBN search
-//!   (`docs/library/sync-services.md`, "The work of a book").
+//!   (`docs/information/conversion.md`, "Decisions of the owner").
 //! - `book.isbn_to_id` answers the book id as text, with the type `application/xml`. An
 //!   ISBN that Goodreads does not know gets 404 with an empty body.
 //! - `book.show` (`/book/show/<id>.xml`) gives the work of the book too (`<work><id>`, with
@@ -137,8 +136,7 @@ const MAX_PAGES: u32 = 500;
 const WORK_IDS_PER_REQUEST: usize = 50;
 const ERROR_BODY_LIMIT: usize = 200;
 /// The longest token or token secret of a token answer, in bytes. A token of Goodreads has
-/// some dozens of characters; a longer one would grow each request and the secret store
-/// (`docs/security.md`).
+/// some dozens of characters; a longer one would grow each request and the secret store.
 pub(crate) const MAX_TOKEN: usize = 1024;
 
 pub struct GoodreadsService {
@@ -215,8 +213,8 @@ impl GoodreadsService {
             token_secret: token.map(|(_, s)| s).unwrap_or(""),
         };
         // Goodreads checks the signature of a PUT without the fields of its form, and refuses a
-        // PUT signed with them (401 "Invalid OAuth Request", `docs/library/sync-services.md`). A POST is
-        // signed with them (RFC 5849, section 3.4.1.3).
+        // PUT signed with them (401 "Invalid OAuth Request"). A POST is signed with them (RFC
+        // 5849, section 3.4.1.3).
         let signed_form = if method == Method::Put { &[][..] } else { form };
         let header = authorization_header(method, &url, signed_form, &keys, self.clock.as_ref());
         let request = match method {
@@ -224,7 +222,7 @@ impl GoodreadsService {
             Method::Get | Method::Delete => Request::new(method, url),
         };
         // A signed request follows no redirect: another address, also on the host, would
-        // get the signature and give an answer of another call (`docs/security.md`).
+        // get the signature and give an answer of another call.
         // Not UI text: a header of HTTP.
         request.header("Authorization", &header).no_redirects()
     }
@@ -246,8 +244,7 @@ impl GoodreadsService {
 
     /// Sends a request. Returns the response for any status. A fault of the network keeps
     /// its [`NetFault`]. The web page of a portal in place of the answer is the fault
-    /// [`NetFault::Portal`], before any parse of the answer (`docs/storage.md`, "Faults of
-    /// the network").
+    /// [`NetFault::Portal`], before any parse of the answer.
     fn send_raw(&self, request: &Request, secrets: &[&str]) -> Result<Response, SyncError> {
         let response = self.http.send(request).map_err(|e| {
             let detail = self.redact(&e.to_string(), secrets);
@@ -408,7 +405,7 @@ impl GoodreadsService {
                 .ok_or_else(|| SyncError::Parse("the review list has no reviews".to_owned()))?;
             // A page holds at most the `per_page` reviews that the request asks for. More
             // would let the service grow the library without a bound: at most
-            // `PAGE_SIZE` x `MAX_PAGES` books come in (`docs/security.md`).
+            // `PAGE_SIZE` x `MAX_PAGES` books come in.
             let mut count: u32 = 0;
             for review in reviews.children("review") {
                 count += 1;
@@ -430,7 +427,7 @@ impl GoodreadsService {
                     return Ok(books);
                 }
                 // The service controls the text: a review over `MAX_REVIEW` and a library
-                // over `MAX_LIBRARY_BYTES` fail the fetch (`docs/security.md`).
+                // over `MAX_LIBRARY_BYTES` fail the fetch.
                 if book
                     .state
                     .review
@@ -592,7 +589,7 @@ pub fn parse_goodreads_date(text: &str) -> Option<Timestamp> {
 /// the rating and its quarter stars, the ISBN, the title, the names of the authors, the review, its spoiler flag,
 /// and the dates. The tree of a page keeps the text of no other element, so a field that
 /// the sync does not read (the description of a book, of up to `BODY_LIMIT`) costs no
-/// memory (`docs/security.md`).
+/// memory.
 const REVIEW_TEXTS: [&str; 11] = [
     "id",
     "rating",
@@ -617,7 +614,7 @@ fn status_for_shelf(name: &str) -> Option<ReadingStatus> {
 
 /// The rating of `text`, a number of stars with a fraction ("3.75", "4.0", "0.0"), in quarter
 /// stars: `precise_rating` of the review list and "My Rating" of the library export. 0 is no
-/// rating (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+/// rating.
 pub(crate) fn precise_rating(text: &str) -> Option<u8> {
     text.trim()
         .parse::<f64>()
@@ -629,8 +626,7 @@ pub(crate) fn precise_rating(text: &str) -> Option<u8> {
 
 /// The status and the other shelves of a book from its Goodreads shelves: each shelf by its
 /// name and its exclusive flag (`"true"`, `"false"`, or none). The review list and the
-/// library export give the shelves of a book (`docs/library/sync-services.md`, "Facts of
-/// the Goodreads API").
+/// library export give the shelves of a book.
 pub(crate) fn shelf_state<'a>(
     shelves_of_book: impl Iterator<Item = (&'a str, Option<&'a str>)>,
 ) -> (Option<ReadingStatus>, Vec<String>) {
@@ -666,7 +662,7 @@ pub(crate) fn shelf_state<'a>(
     shelves.dedup();
     // A book keeps at most `MAX_BOOK_SHELVES` shelves, the first in the order of their
     // names, as in the calibre import. The others are no shelves of the remote book, so a
-    // push never removes the book from them (`docs/security.md`).
+    // push never removes the book from them.
     shelves.truncate(MAX_BOOK_SHELVES);
     (status, shelves)
 }
@@ -677,8 +673,7 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
         // Not UI text: an error of the protocol of Goodreads, for developers.
         .ok_or_else(|| SyncError::Parse("a review has no book id".to_owned()))?;
     // `precise_rating` gives the quarter stars ("3.75"); `rating` gives them rounded to
-    // a whole star ("4"). 0 is no rating (`docs/library/sync-services.md`, "Facts of the
-    // Goodreads API").
+    // a whole star ("4"). 0 is no rating.
     let rating = review
         .text_at("precise_rating")
         .and_then(|r| precise_rating(&r))
@@ -872,7 +867,7 @@ impl SyncService for GoodreadsService {
     /// ids, and an empty `<item>` for a book that Goodreads does not know (with the status 207
     /// if the request has a known book too). The order is the only key of the answer, so an
     /// answer with another count of items is a fault. A book id that is not an id of digits is
-    /// left out (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+    /// left out.
     fn work_ids(
         &self,
         _credentials: &Credentials,
@@ -1064,8 +1059,8 @@ impl SyncService for GoodreadsService {
             Some(_) => {}
             None => {
                 // A new review takes the rating and the text. Goodreads ignores the date
-                // read of a new review (`docs/library/sync-services.md`), so the date read and the
-                // spoiler flag go with a PUT to the id of the answer.
+                // read of a new review, so the date read and the spoiler flag go with a PUT to
+                // the id of the answer.
                 let mut fields = vec![book_id()];
                 if let Some(rating) = local.rating {
                     fields.push(field("review[rating]", &stars(rating)));
@@ -1121,8 +1116,7 @@ impl SyncService for GoodreadsService {
 }
 
 /// Whether `id` is an id of the service: 1 to 20 ASCII digits. An id of an answer goes into
-/// the path or the form of a later request, so another form (`..`, `/`, `&`) is no id
-/// (`docs/security.md`, "Outbound connections").
+/// the path or the form of a later request, so another form (`..`, `/`, `&`) is no id.
 pub(crate) fn is_id(id: &str) -> bool {
     (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }

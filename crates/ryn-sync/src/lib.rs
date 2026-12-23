@@ -35,7 +35,7 @@ pub use ryn_http::NetFault;
 
 /// The most bytes of text that one fetch of a library keeps: 128 MiB. A library of 100,000
 /// books (the most that a fetch takes) with a title, authors, and shelves of 300 bytes is
-/// 30 MB; real reviews add a few MB. Over the limit, the fetch fails (`docs/security.md`).
+/// 30 MB; real reviews add a few MB. Over the limit, the fetch fails.
 pub const MAX_LIBRARY_BYTES: usize = 128 << 20;
 
 /// The user tokens for one service account. The caller stores them in the Keychain.
@@ -117,7 +117,7 @@ pub enum SyncError {
     Network(String),
     /// A fault of the network ([`NetFault`]) stopped the request, or the web page of a
     /// portal came in place of the answer. The caller gives the user the message of the
-    /// fault (`docs/storage.md`, "Faults of the network"). `detail` is for developers.
+    /// fault. `detail` is for developers.
     #[error("network error: {detail}")]
     Net { fault: NetFault, detail: String },
     #[error("the service answered with status {0}: {1}")]
@@ -130,8 +130,7 @@ impl SyncError {
     /// True if the error is of the account or of the connection, not of one book: a
     /// refusal of the access (401, 403), too many requests (429), no account or no key, and
     /// a fault of the network (a lost connection, a time limit, no network, a portal). The
-    /// next request of a sync would fail in the same way, so the sync stops
-    /// (`docs/library/sync-services.md`, "When the sync stops").
+    /// next request of a sync would fail in the same way, so the sync stops.
     pub fn stops_the_sync(&self) -> bool {
         matches!(
             self,
@@ -159,7 +158,7 @@ pub struct BookState {
     /// The non-exclusive shelves, sorted and without duplicates.
     pub shelves: Vec<String>,
     /// The rating in quarter stars, 1 to 20 (`ryn_api::rating`). Goodreads keeps quarter
-    /// stars too (`docs/library/sync-services.md`, "Facts of the Goodreads API").
+    /// stars too.
     pub rating: Option<u8>,
     pub review: Option<String>,
     /// The review contains spoilers. It goes with the review.
@@ -215,10 +214,9 @@ pub struct RemoteBook {
 impl RemoteBook {
     /// The book without each time after `now`: the time of its last change, of the start,
     /// and of the finish of its read. The service sets these times, and a time after now is
-    /// no time (`docs/security.md`, "Outbound connections"). A change of the year 9999 would
-    /// count as newer than each later sync (rule 4 of [`plan`]), so the remote state would
-    /// win over each change of the user for good; and a read of that year would reach a
-    /// device as a date that it cannot read.
+    /// no time. A change of the year 9999 would count as newer than each later sync (rule 4
+    /// of [`plan`]), so the remote state would win over each change of the user for good; and
+    /// a read of that year would reach a device as a date that it cannot read.
     pub fn without_future_times(mut self, now: Timestamp) -> RemoteBook {
         // The clock of the service and the clock of this computer can differ a little.
         let latest = Timestamp(now.0.saturating_add(CLOCK_SKEW_MILLIS));
@@ -265,8 +263,7 @@ pub trait SyncService: Send + Sync {
         isbn: &str,
     ) -> Result<Option<String>, SyncError>;
     /// The work of each of `book_ids` that the service knows, by book id. All editions of one
-    /// book share their work (`docs/library/sync-services.md`, "The work of a book"). A book id that
-    /// the service does not know has no entry.
+    /// book share their work. A book id that the service does not know has no entry.
     fn work_ids(
         &self,
         credentials: &Credentials,
@@ -326,7 +323,7 @@ pub trait SyncService: Send + Sync {
         local: &BookState,
     ) -> Result<(), SyncError>;
     /// Sends the progress of a book, in percent. The service posts it in the feed of the
-    /// user (`docs/library/sync-services.md`, "Progress").
+    /// user.
     fn send_progress(
         &self,
         credentials: &Credentials,
@@ -348,7 +345,7 @@ pub(crate) fn dates_differ(a: Option<Timestamp>, b: Option<Timestamp>) -> bool {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call (`docs/fuzzing.md`, "Fuzzing"). Not an API.
+/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::goodreads::parse_goodreads_date;

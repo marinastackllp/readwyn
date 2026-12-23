@@ -1,4 +1,4 @@
-//! A time of a service after now is no time (`docs/security.md`, "Outbound connections").
+//! A time of a service after now is no time.
 
 use super::*;
 

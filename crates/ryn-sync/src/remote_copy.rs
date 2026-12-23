@@ -1,8 +1,7 @@
 //! The copy of the shelves of an account that the app keeps between two syncs, and the read
-//! that brings it up to date with few requests (`docs/library/sync-services.md`, "The read of
-//! the shelves"). With few changes, a read of a library of any size takes about three
-//! requests: the list of the shelves, one page of changes, and the user ID once for each
-//! run of the app.
+//! that brings it up to date with few requests. With few changes, a read of a library of
+//! any size takes about three requests: the list of the shelves, one page of changes, and
+//! the user ID once for each run of the app.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -169,9 +168,8 @@ impl RemoteCopy {
     }
 }
 
-/// Reads the shelves of the account of `credentials` and returns the copy of them
-/// (`docs/library/sync-services.md`, "The read of the shelves"). With `saved`, the copy of
-/// the last read, it reads only what changed since:
+/// Reads the shelves of the account of `credentials` and returns the copy of them.
+/// With `saved`, the copy of the last read, it reads only what changed since:
 ///
 /// 1. The list of the shelves with the number of books on each.
 /// 2. The review list sorted by the time of the last change, newest first, down to the

@@ -1,7 +1,5 @@
 //! The library export of Goodreads: the CSV file that "My Books › Import and export ›
-//! Export Library" gives (`goodreads_library_export.csv`). "Import from Goodreads" reads it
-//! (`docs/features.md`, "Import from Goodreads"; `docs/library/sync-services.md`, "The
-//! library export").
+//! Export Library" gives (`goodreads_library_export.csv`). "Import from Goodreads" reads it.
 //!
 //! Each row is one book on a shelf of the account. [`read_export`] gives each row as a
 //! [`RemoteBook`], as the review list of the API gives a book, with the whole review: the API
@@ -86,7 +84,7 @@ pub enum ExportError {
 /// is no export ([`ExportError::NoColumn`], which the core shows as
 /// `core-goodreads-export-no-column`). The review loses its `<br/>` marks as line breaks
 /// (`review_text`). The read takes up to [`MAX_EXPORT_BYTES`] (64 MiB) and
-/// [`MAX_EXPORT_BOOKS`] books (`docs/security.md`).
+/// [`MAX_EXPORT_BOOKS`] books.
 pub fn read_export(text: &str) -> Result<Vec<RemoteBook>, ExportError> {
     if text.len() > MAX_EXPORT_BYTES {
         return Err(ExportError::TooLarge);
@@ -162,8 +160,8 @@ impl Columns {
                 .filter(|(name, _)| !name.is_empty())
                 .chain(others.map(|name| (name, Some("false")))),
         );
-        // The title and the authors show in the review ("Not imported"): the clean text rule
-        // (`docs/security.md`, "Clean text").
+        // The title and the authors show in the review ("Not imported"), so they get
+        // the clean text rule.
         let mut authors: Vec<String> = Some(field(self.author))
             .into_iter()
             .chain(field(self.additional).split(','))
@@ -214,11 +212,11 @@ fn isbn_of(cell: &str) -> Option<String> {
 
 /// The review of a cell of `My Review`. The export of 2026-12-10 gives a review as its
 /// text, with `<br/>` for each line break and every other character as it was written:
-/// "&", "<3", and ">20" stay (`docs/library/sync-services.md`, "The library export"). So
-/// each `<br>`, `<br/>`, and `<br />` is one line break, and a blank line stays. A review
-/// with other markup after that (a tag of a review written with formatting) is HTML: it
-/// reads as a review of the API does (`ryn_api::details::description_text`). A review
-/// over [`MAX_REVIEW`] or without a word is no review.
+/// "&", "<3", and ">20" stay. So each `<br>`, `<br/>`, and `<br />` is one line break, and
+/// a blank line stays. A review with other markup after that (a tag of a review written
+/// with formatting) is HTML: it reads as a review of the API does
+/// (`ryn_api::details::description_text`). A review over [`MAX_REVIEW`] or without a word
+/// is no review.
 fn review_text(cell: &str) -> Option<String> {
     let mut text = String::with_capacity(cell.len());
     let mut rest = cell;

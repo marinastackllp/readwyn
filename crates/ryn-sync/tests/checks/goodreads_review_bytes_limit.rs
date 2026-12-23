@@ -1,6 +1,6 @@
 //! The service controls the text of each review. `GoodreadsService::fetch_library` refuses a
 //! review longer than `MAX_REVIEW`, and stops when the text that it keeps passes
-//! `MAX_LIBRARY_BYTES` (`docs/security.md`). Both give an error and no partial list.
+//! `MAX_LIBRARY_BYTES`. Both give an error and no partial list.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

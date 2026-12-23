@@ -1,7 +1,7 @@
 //! The live check of Goodreads: the real service, with a real developer key and a real
 //! account. Every test here is `#[ignore]`: a plain `cargo test` sends no request.
-//! `docs/library/sync-services.md`, "The live check", gives the rules of the check. This
-//! comment gives the steps.
+//! `docs/information/conversion.md`, "Keys and tokens", gives the rules for the key and the
+//! tokens. This comment gives the steps.
 //!
 //! The check runs in steps, because the user allows the access in a browser between the
 //! first two. Set `RYN_GOODREADS_KEY_FILE` and `RYN_GOODREADS_SECRET_FILE` (a file with the
@@ -305,11 +305,10 @@ fn live_5_new_review_of_a_book_on_no_shelf() {
     );
 }
 
-/// Step 6: the works of the editions (`docs/library/sync-services.md`, "The work of a book"). It
-/// changes nothing. It prints how many books of the review list name their work, compares
-/// the work of the first three books with the answer of `book.id_to_work_id` for the three
-/// at once, and prints the status of `work.editions` for one work: the documentation says
-/// that this method needs an extra permission.
+/// Step 6: the works of the editions. It changes nothing. It prints how many books of the
+/// review list name their work, compares the work of the first three books with the answer
+/// of `book.id_to_work_id` for the three at once, and prints the status of `work.editions`
+/// for one work: the documentation says that this method needs an extra permission.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads"]
 fn live_6_works_of_the_editions() {

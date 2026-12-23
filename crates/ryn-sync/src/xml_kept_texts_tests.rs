@@ -1,6 +1,5 @@
-//! The memory of an XML answer (`docs/security.md`, "Outbound connections"): the text of an
-//! answer in UTF-8 is borrowed, not copied, and the tree keeps the text of only the
-//! elements that the caller reads.
+//! The memory of an XML answer: the text of an answer in UTF-8 is borrowed, not copied, and
+//! the tree keeps the text of only the elements that the caller reads.
 
 use std::borrow::Cow;
 

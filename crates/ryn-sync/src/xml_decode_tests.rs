@@ -1,4 +1,4 @@
-//! The text of an XML answer by its encoding (`docs/security.md`, "Outbound connections").
+//! The text of an XML answer by its encoding.
 
 use super::decode;
 
