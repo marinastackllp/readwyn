@@ -1,5 +1,5 @@
-// The resources of readwyn.exe (docs/platforms/windows.md, "Builds"): the icon of the program, as
-// resource 1, which GPUI loads for its windows, and the manifest of the program.
+// The resources of readwyn.exe: the icon of the program, as resource 1, which GPUI loads
+// for its windows, and the manifest of the program.
 // crates/ryn-app/build.rs compiles it with embed-resource. The paths are relative to
 // crates/ryn-app, the folder of the build script.
 #define RT_MANIFEST 24

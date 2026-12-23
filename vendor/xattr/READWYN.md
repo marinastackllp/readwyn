@@ -4,7 +4,7 @@ This folder is xattr 0.2.3 from crates.io (MIT OR Apache-2.0, see `LICENSE-MIT` 
 
 ## The change: the error of a missing attribute on Linux
 
-xattr 0.2.3 takes `ENOATTR` from libc on Linux, Android, and macOS. Linux has no `ENOATTR`: the error of a missing attribute is `ENODATA`. libc 0.2.190 has no alias of `ENOATTR` for Linux, so xattr 0.2.3 does not build for Linux (`docs/platforms/linux.md`).
+xattr 0.2.3 takes `ENOATTR` from libc on Linux, Android, and macOS. Linux has no `ENOATTR`: the error of a missing attribute is `ENODATA`. libc 0.2.190 has no alias of `ENOATTR` for Linux, so xattr 0.2.3 does not build for Linux.
 
 The patch takes `ENODATA` on Linux and Android, and `ENOATTR` on the other systems. macOS builds the same code as before.
 

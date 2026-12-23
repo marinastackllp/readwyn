@@ -10,10 +10,9 @@
 //   The plug-in shows that accent, so the Dock keeps it after the app quits.
 // - Cobalt is the bundle icon of the app. Each other accent is the bundle icon of its
 //   accent icon helper, ~/Library/Application Support/readwyn/Accent Icons/Readwyn
-//   <Accent>.app, which the app makes on macOS 26 and later (docs/storage.md, "Accent
-//   icons"). The system draws both in the current icon style (Default, Dark, Clear,
-//   Tinted). The plug-in reads the folder of the app outside the App Sandbox: the build
-//   for the Mac App Store has no plug-in.
+//   <Accent>.app, which the app makes on macOS 26 and later. The system draws both in
+//   the current icon style (Default, Dark, Clear, Tinted). The plug-in reads the folder of
+//   the app outside the App Sandbox: the build for the Mac App Store has no plug-in.
 // - The Dock tile is a picture: the plug-in draws the icon into a bitmap, and draws it
 //   again when the icon style or the dark mode changes. It reads these global
 //   preferences every 2 seconds: key-value observing missed the change back to the

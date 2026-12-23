@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The book formats of Readwyn that a system can lack. shared-mime-info of Ubuntu 22.04
-     knows only a part of them (docs/platforms/linux.md, "A book file from the file manager").
-     Each type has its glob. The last two types are of Readwyn: the system has none for a
-     .pdb book and for .oeb. The deb and rpm packages put this file in
-     /usr/share/mime/packages/. The triggers of shared-mime-info and of desktop-file-utils
+     knows only a part of them. Each type has its glob. The last two types are of Readwyn:
+     the system has none for a .pdb book and for .oeb. The deb and rpm packages put this file
+     in /usr/share/mime/packages/. The triggers of shared-mime-info and of desktop-file-utils
      run update-mime-database and update-desktop-database, so the packages need no script
      for them. The deb package recommends shared-mime-info. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">

@@ -10,5 +10,5 @@
 /vendor/gpui/target/
 /site/config.live.toml
 
-# The seats and the records of the strangers (docs/platforms/vm-linux.md, "The strangers").
+# The seats and the records of the strangers (docs/information/journeys.md, "The strangers").
 /.strangers/

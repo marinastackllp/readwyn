@@ -1,6 +1,5 @@
-# The fuzz crates of the parsers, one workspace with one Cargo.lock (docs/fuzzing.md,
-# "Fuzzing"). The workspace is not a member of the root workspace: cargo-fuzz builds it
-# with nightly and sanitizer flags.
+# The fuzz crates of the parsers, one workspace with one Cargo.lock. The workspace is not
+# a member of the root workspace: cargo-fuzz builds it with nightly and sanitizer flags.
 #
 # - The fuzz crate of crates/<crate> is fuzz/<crate>/. A fuzz target is
 #   fuzz/<crate>/fuzz_targets/<target>.rs, named <module group>_<entry>, for example

@@ -7,7 +7,7 @@
 
 ## Expected but missing
 
-The strangers are test agents that use Readwyn for the first time (`docs/platforms/vm-linux.md`, "The strangers"). From 2026-11 to 2026-12-03, they expected these features, and Readwyn does not have them. The owner decides about each one.
+The strangers are test agents that use Readwyn for the first time (`docs/information/journeys.md`, "The strangers"). From 2026-11 to 2026-12-03, they expected these features, and Readwyn does not have them. The owner decides about each one.
 
 | Feature | Strangers | Personas | Area |
 |---|---|---|---|

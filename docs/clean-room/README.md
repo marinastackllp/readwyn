@@ -2,7 +2,7 @@
 
 This document gives the whole clean-room rule: the roles, the licences, what the implementer can use, the form of a specification, and the delegation. `tools/repo-rules/tests/documents.rs` checks the form of each specification of this folder.
 
-The notes of the e-readers are private files (`docs/build-and-test.md`, "The private files"): `kobo-database.md`, `kobo-rows.md`, `kobo-import-and-files.md`, `kindle-databases.md`, `kindle-files-and-connection.md`, `kindle-clippings.md`, `kindle-annotation-files.md`, and `tolino.md`.
+The notes of the e-readers are private files (`docs/information/process.md`, "Data, processes, and secrets"): `kobo-database.md`, `kobo-rows.md`, `kobo-import-and-files.md`, `kindle-databases.md`, `kindle-files-and-connection.md`, `kindle-clippings.md`, `kindle-annotation-files.md`, and `tolino.md`.
 
 If Readwyn re-implements something that another project already does, use clean-room methods only. The implementer never reads the source code of that project, whatever its licence. Examples of such projects: calibre (`kovidgoyal/calibre`), calibre plugin repositories (`kiwidude68/calibre_plugins`), and poppler. The rule does not apply to the libraries that Readwyn uses, for example GPUI and the crates in `Cargo.toml`. You can read their source code. Exception: if Readwyn re-implements a behavior of one of these libraries, the rule applies to that library.
 

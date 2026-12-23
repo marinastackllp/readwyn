@@ -1,6 +1,6 @@
-# The e-readers that connect over MTP (docs/platforms/linux.md, "E-readers that connect over
-# MTP"). The tag uaccess gives the user at the seat access to the USB device, so Readwyn opens
-# a session without root. The rule must come before 73-seat-late.rules of systemd.
+# The e-readers that connect over MTP. The tag uaccess gives the user at the seat access to
+# the USB device, so Readwyn opens a session without root. The rule must come before
+# 73-seat-late.rules of systemd.
 # The rule acts when the device connects: a device that was connected during the install
 # needs a new connection. Without the rule, the Sync screen says "This user cannot open the
 # Kindle" with the steps (mtp-no-permission).

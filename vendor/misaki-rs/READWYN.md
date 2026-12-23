@@ -4,7 +4,7 @@ This folder is misaki-rs 0.9.0 from crates.io (MIT, see `LICENSE`) with one chan
 
 ## The change: the data is files of a folder
 
-misaki-rs 0.9.0 embeds its data in the binary: the lexicons `us_gold.json`, `us_silver.json`, `gb_gold.json`, and `gb_silver.json` (12.6 MB), and the weights of the tagger `tagger.bin` (6.3 MB). The app ships with no voice, so the binary carried 19 MB that only a download of the Natural voices uses (`docs/reading/listening.md`, "Downloads").
+misaki-rs 0.9.0 embeds its data in the binary: the lexicons `us_gold.json`, `us_silver.json`, `gb_gold.json`, and `gb_silver.json` (12.6 MB), and the weights of the tagger `tagger.bin` (6.3 MB). The app ships with no voice, so the binary carried 19 MB that only a download of the Natural voices uses.
 
 The patch reads these files from a folder that the caller gives:
 

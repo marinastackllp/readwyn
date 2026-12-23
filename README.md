@@ -1,6 +1,8 @@
 # Readwyn
 
-A personal ebook management suite in Rust. `docs/features.md` describes what it does, and `docs/storage.md` defines the storage design. `docs/process.md` defines the development process, and `docs/architecture.md` the rules of the crates.
+A personal ebook management suite in Rust.
+
+`docs/map.md` names the job of each crate and the places of each feature in the code. `docs/README.md` is the index of the other documents. They hold what the code does not give: decisions, rules, reasons, and facts about other systems. For example, `docs/information/architecture.md` gives the rules of the crates, `docs/information/storage.md` the rules for the data of a user, and `docs/information/process.md` the development process.
 
 ## Licence
 
@@ -15,7 +17,7 @@ The licence covers the code and the documents of Readwyn: the files of this repo
 | The fonts: `crates/ryn-ui/assets/fonts/` and `site/static/fonts/` | The SIL Open Font License 1.1: the files `OFL-*.txt` of each folder. |
 | The pronunciation data: `vendor/misaki-rs/data/` and `site/static/voices/pronunciation/` | `vendor/misaki-rs/data/NOTICE.md`, and the files `NOTICE.md` and `LICENSE-*` beside the data on the site. |
 | The data of espeak-ng: `site/static/voices/espeak-ng/` | GPL-3.0, the licence of espeak-ng: the files `COPYING` and `SOURCE.txt` of `espeak-ng-data/`. |
-| The sample clips of the voices: `crates/ryn-tts/samples/` | `crates/ryn-tts/samples/NOTICE.md`: the voice, the model, and the licence of each clip. The app downloads the voices themselves from their sources (`docs/reading/listening.md`, "Voices and engines"). |
+| The sample clips of the voices: `crates/ryn-tts/samples/` | `crates/ryn-tts/samples/NOTICE.md`: the voice, the model, and the licence of each clip. The app downloads the voices themselves from their sources (`crates/ryn-tts/src/catalog.rs`). |
 | The music: `crates/ryn-ui/assets/music/` | CC0 1.0: `crates/ryn-ui/assets/music/README.md`. |
 | `vendor/`: crates of other projects, with the patches of Readwyn | The licence of each crate, also for its patch: the licence files and the `Cargo.toml` of each folder. `READWYN.md` of each folder gives the patch. |
 | The files of other projects in test folders | The licence file or the `README.md` beside the files, for example `crates/ryn-kindle/tests/real/README.md`. |
@@ -59,7 +61,7 @@ The project does not take pull requests at this time. If you have a fix in mind,
 - Run the host tests: `cargo test`.
 - Run the window-opening tests in the VM: `tools/readwyn-vm setup` once, then `tools/readwyn-vm test`.
 - Measure the app with large libraries in the VM: `tools/readwyn-vm perf-libraries` once, then `tools/readwyn-vm perf OUT` and `cargo run --release -p ryn-perf-table -- OUT`. `docs/engine/performance.md` holds the latest results.
-- `docs/build-and-test.md`, "Run the tests", gives the other test runs and their conditions.
+- `docs/information/build-and-test.md`, "Build and test a change", gives the test runs of a change and their conditions.
 
 ## Design
 

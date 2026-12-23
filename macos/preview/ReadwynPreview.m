@@ -1,6 +1,6 @@
-// The Quick Look extension of Readwyn (docs/reading/reader.md, "Quick Look"). It draws what
-// crates/ryn-quicklook reads from a book file: the body of FinderQuickLook.dc.html. The bar
-// above the view belongs to the system. All book logic is in the crate.
+// The Quick Look extension of Readwyn. It draws what crates/ryn-quicklook reads from
+// a book file: the body of FinderQuickLook.dc.html. The bar above the view belongs to the
+// system. All book logic is in the crate.
 //
 // The extension is a view (QLPreviewingController), not a data reply (QLPreviewProvider). A
 // view draws the body of the board with the measures of the board and the bundled fonts,
@@ -145,8 +145,7 @@ static CGImageRef decode(const uint8_t *bytes, size_t length) {
     return image;
 }
 
-// Gives the crate the preferred languages of the extension once, before its first text
-// (docs/ui/text.md, "The language of the app").
+// Gives the crate the preferred languages of the extension once, before its first text.
 static void setLanguages(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
