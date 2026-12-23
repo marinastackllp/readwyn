@@ -40,9 +40,14 @@ pub fn chapter_ticks(toc: &[TocEntry], lengths: &[u32]) -> Vec<f32> {
     if lengths.iter().all(|l| *l == 0) {
         return Vec::new();
     }
+    let mut shares: Vec<f32> = toc
+        .iter()
+        .filter(|e| e.depth == 0)
+        .map(|e| share_at(lengths, e.chapter, e.offset))
+        .collect();
+    shares.sort_by(f32::total_cmp);
     let mut ticks: Vec<f32> = Vec::new();
-    for entry in toc.iter().filter(|e| e.depth == 0) {
-        let share = share_at(lengths, entry.chapter, entry.offset);
+    for share in shares {
         let last = ticks.last().copied().unwrap_or(0.0);
         if share >= last + 0.005 && share < 1.0 {
             // Whole hundredths of a percent: the ticks do not move with rounding.
