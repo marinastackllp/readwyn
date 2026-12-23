@@ -1,6 +1,3 @@
-//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
-//! binary for the crate, so that it links once.
-
 mod cache_lists_pages_and_counts;
 mod cache_queries_and_applied_segments;
 mod cache_reading_speed_of_huge_samples;

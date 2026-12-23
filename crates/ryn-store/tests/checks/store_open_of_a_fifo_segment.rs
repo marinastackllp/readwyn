@@ -36,12 +36,8 @@ fn sec_store_open_does_not_hang_on_fifo_segment() {
     });
 
     match rx.recv_timeout(Duration::from_secs(10)) {
-        // Either a skip of the entry or an error for this library is safe: the call
-        // returns, so the global lock of the stores is released.
         Ok(_) => {}
         Err(_) => {
-            // Release the blocked reader so that the thread ends: an open for writing
-            // completes at once while a reader waits.
             let writer_path = fifo.clone();
             std::thread::spawn(move || {
                 let _ = std::fs::OpenOptions::new().write(true).open(&writer_path);

@@ -151,8 +151,6 @@ fn mut_all_book_ids_leave_out_removed_books() {
     assert_eq!(lib.cache().all_book_ids().unwrap(), [BookId(1), BookId(3)]);
 }
 
-/// A page of the date-added order walks the index: books with the same date added follow
-/// their IDs, newest ID first. The total counts every book of the query.
 #[test]
 fn mut_a_page_by_date_added_follows_the_ids_on_a_tie() {
     let mut lib = Library::new();
@@ -177,8 +175,6 @@ fn mut_a_page_by_date_added_follows_the_ids_on_a_tie() {
     assert_eq!(rows[0].authors, ["Ann"]);
 }
 
-/// A page of one series follows the numbers of the series, also in the date-added
-/// order that otherwise walks the index.
 #[test]
 fn mut_a_page_of_one_series_follows_the_series_numbers() {
     let mut lib = Library::new();
@@ -259,8 +255,6 @@ fn mut_names_list_authors_series_and_shelves_with_counts() {
     ));
 }
 
-/// `comic_speed` sums the pages and the seconds of the records with pages; the records of
-/// an ebook count for `reading_speed` only.
 #[test]
 fn mut_comic_speed_sums_the_pages_and_seconds_of_comics() {
     let mut lib = Library::new();
@@ -339,8 +333,6 @@ fn mut_each_voice_source_reads_back() {
     }
 }
 
-/// Only a record of reading data dates the reading data of a book: adding the book or
-/// changing its title does not.
 #[test]
 fn mut_only_reading_records_change_the_reading_date() {
     let mut lib = Library::new();
@@ -371,12 +363,8 @@ fn mut_only_reading_records_change_the_reading_date() {
     assert_eq!(changed(&lib), Some(Timestamp(2_000)));
 }
 
-/// A cache file of another schema version is replaced. A cache that gives an I/O error
-/// (here a folder in the way of its WAL file) is no cache of another schema: the open
-/// fails, and the cache file stays.
 #[test]
 fn mut_an_old_cache_that_cannot_be_removed_is_an_io_error() {
-    // Without a WAL file, the old cache gives way to a fresh one.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache/index.db");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -385,7 +373,6 @@ fn mut_an_old_cache_that_cannot_be_removed_is_an_io_error() {
     assert!(fresh);
     drop(cache);
 
-    // A folder where the WAL file goes cannot be removed as a file.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache/index.db");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();

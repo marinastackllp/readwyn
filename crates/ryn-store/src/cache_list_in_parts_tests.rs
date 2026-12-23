@@ -1,4 +1,3 @@
-//! The list of a large library in parts (`Cache::rows_in_parts`).
 use std::sync::Arc;
 
 use ryn_api::{BookId, BookQuery, Filter, Format, ReadingStatus, SortKey, StatusFilter, Timestamp};
@@ -6,8 +5,6 @@ use ryn_api::{BookId, BookQuery, Filter, Format, ReadingStatus, SortKey, StatusF
 use super::*;
 use crate::{Event, Store, SystemClock};
 
-/// A library of more than `PARALLEL_ROWS` books, with lists, formats, a conversion,
-/// highlights, and removed books on books of each part.
 fn large_store(dir: &std::path::Path) -> Store {
     let mut store = Store::open(
         &dir.join("data"),
@@ -20,8 +17,6 @@ fn large_store(dir: &std::path::Path) -> Store {
     let mobi = store.put_blob_bytes(b"a mobi", "mobi").unwrap();
     let converted = store.put_blob_bytes(b"a converted epub", "epub").unwrap();
     let count = PARALLEL_ROWS as u64 + 300;
-    // A few IDs far from the others: the parts split the IDs by their count, not by
-    // their values.
     let ids = (1..=count).chain([(1 << 40) - 7, 1 << 40]);
     let mut events = Vec::new();
     for book in ids {
@@ -104,15 +99,13 @@ fn large_store(dir: &std::path::Path) -> Store {
     store
 }
 
-/// The list in parts gives the rows of the list on one connection, with their lists and
-/// counts, in the same order.
 #[test]
 fn a_list_in_parts_gives_the_rows_of_the_list_on_one_connection() {
     let dir = tempfile::tempdir().unwrap();
     let store = large_store(dir.path());
     let cache = store.cache();
-    // A helper that does not open makes the list read on one connection: the test would
-    // then compare one connection with itself.
+    // If no helper opens, the list reads on one connection, and the test compares one connection
+    // with itself.
     let helper = list_helper(cache.path()).unwrap();
     let books: i64 = helper
         .query_row("SELECT COUNT(*) FROM books", [], |r| r.get(0))
@@ -145,7 +138,6 @@ fn a_list_in_parts_gives_the_rows_of_the_list_on_one_connection() {
             .list_books_scoped(&query, &BookScope::default(), store.blobs())
             .unwrap();
         assert!(in_parts.len() >= PARALLEL_ROWS, "{sort:?}: a list in parts");
-        // `book_rows` reads on the connection of the cache alone.
         let ids = cache
             .list_book_ids_scoped(&query, &BookScope::default())
             .unwrap();

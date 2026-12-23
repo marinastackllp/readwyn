@@ -1,6 +1,3 @@
-//! A compaction after a chain of merges: the log keeps the way from each removed
-//! book to the book that has its data.
-
 use super::*;
 use crate::StepClock;
 
@@ -14,7 +11,6 @@ fn open(dir: &Path) -> Store {
     .unwrap()
 }
 
-/// A store with the books 1 to `last`.
 fn with_books(dir: &Path, last: u64) -> Store {
     let mut store = open(dir);
     let books = (1..=last)
@@ -44,7 +40,6 @@ fn merge(store: &mut Store, removed: u64, kept: u64) {
         .unwrap();
 }
 
-/// The books that the merges give for `book`, one after the other.
 fn way(store: &Store, book: u64) -> Vec<u64> {
     let mut way = Vec::new();
     let mut current = BookId(book);
@@ -55,7 +50,6 @@ fn way(store: &Store, book: u64) -> Vec<u64> {
     way
 }
 
-/// The count of the merges in the log.
 fn merges_in_the_log(store: &Store) -> usize {
     store
         .segments()
@@ -78,8 +72,6 @@ fn a_compaction_keeps_each_merge_of_a_chain() {
     assert_eq!(way(&store, 1), [2, 3], "after the compaction");
     assert_eq!(way(&store, 2), [3], "after the compaction");
 
-    // The books 1 and 2 left the cache with the first compaction. The chain grows, and a
-    // second compaction keeps it too.
     merge(&mut store, 3, 4);
     assert_eq!(store.compact().unwrap().books_purged, 1);
     assert_eq!(way(&store, 1), [2, 3, 4], "after the second compaction");
@@ -87,8 +79,6 @@ fn a_compaction_keeps_each_merge_of_a_chain() {
     assert_eq!(way(&open(dir.path()), 1), [2, 3, 4], "after an open");
 }
 
-/// The user removed the book at the end of the chain: no book has the data of the books of
-/// the chain, so their merges go with it.
 #[test]
 fn a_compaction_deletes_the_merges_that_lead_to_a_removed_book() {
     let dir = tempfile::tempdir().unwrap();

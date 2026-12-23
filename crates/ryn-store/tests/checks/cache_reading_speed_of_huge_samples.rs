@@ -15,8 +15,6 @@ fn sec_reading_speed_survives_huge_sample_from_another_device() {
     let root = temp_root("sec_s43_0");
     let data = root.join("data");
 
-    // Another device of the shared library folder writes a well-formed record with a
-    // sample of i64::MAX words.
     {
         let mut other = Store::open(
             &data,
@@ -45,7 +43,6 @@ fn sec_reading_speed_survives_huge_sample_from_another_device() {
             .unwrap();
     }
 
-    // The owner opens the library and reads a little: one more sample of 1 word.
     let mut mine = Store::open(
         &data,
         &root.join("mine-cache/index.db"),
@@ -63,7 +60,6 @@ fn sec_reading_speed_survives_huge_sample_from_another_device() {
     }])
     .unwrap();
 
-    // The reading speed feeds the book screen of every ebook. It must still answer.
     let speed = mine.cache().reading_speed();
     assert!(
         speed.is_ok(),
@@ -72,9 +68,6 @@ fn sec_reading_speed_survives_huge_sample_from_another_device() {
     );
 }
 
-/// The same for the pages of a comic: a sample of u64::MAX pages and seconds is capped,
-/// and the sums of the comic speed still answer with values that a caller can turn
-/// into milliseconds.
 #[test]
 fn sec_comic_speed_survives_huge_sample_from_another_device() {
     let root = temp_root("sec_s43_0_comic");

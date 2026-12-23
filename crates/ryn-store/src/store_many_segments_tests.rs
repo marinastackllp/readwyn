@@ -1,7 +1,3 @@
-//! A synced folder can hold a log of 100,000 segments. The open lists the log folder
-//! once, reads each segment once, on several threads, and gives the cache of a read on
-//! one thread.
-
 use std::cell::Cell;
 
 use ryn_api::BookQuery;
@@ -89,19 +85,14 @@ fn an_open_lists_the_log_folder_once() {
     assert_eq!(titles(&store).len(), 3);
 }
 
-/// The segments read on several threads. The cache equals a rebuild: the numbers apply in
-/// their order across the segments, and a number that a later segment repeats keeps the
-/// record of the first segment.
 #[test]
 fn a_log_of_many_segments_gives_the_cache_of_its_order() {
     let d = dirs();
     write_segment(&d, 1, &line(1, &added(1, "Start")));
-    // Segment 2 holds number MANY, the last segment number 2: the numbers fall.
     for n in 2..=MANY {
         let seq = MANY + 2 - n;
         write_segment(&d, n, &line(seq, &title(1, &format!("T{seq}"))));
     }
-    // A later copy of the highest number: the cache keeps the first.
     write_segment(&d, MANY + 1, &line(MANY, &title(1, "Copy")));
     let mut store = open(&d).unwrap();
     assert_eq!(titles(&store), [format!("T{MANY}")]);
@@ -115,13 +106,10 @@ fn a_log_of_many_segments_gives_the_cache_of_its_order() {
     assert_eq!(titles(&store), ["Next"]);
     assert_eq!(store.cache().applied().unwrap(), MANY + 1);
     drop(store);
-    // The marks hold every segment: the next open reads none again.
     let store = open(&d).unwrap();
     assert_eq!(titles(&store), ["Next"]);
 }
 
-/// Of two damaged segments, the error names the first in the order of the log, as a read
-/// on one thread does.
 #[test]
 fn the_error_of_many_segments_is_the_first_in_their_order() {
     let d = dirs();

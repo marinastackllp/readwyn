@@ -1,12 +1,7 @@
-//! A record that another device wrote holds names that never passed the clean text rule
-//! of "Add books". The cache keeps each name in its shown form, and it
-//! keeps a mark "Not duplicates" in rows that grow with its books.
-
 use tempfile::TempDir;
 
 use super::*;
 
-/// The SHA-256 hash of `hello`.
 const HASH: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
 fn open() -> (TempDir, Cache) {
@@ -64,7 +59,6 @@ fn highlight(chapter_title: &str, note: &str) -> Event {
     }
 }
 
-/// One text column of the cache, for each row of `sql`.
 fn texts(cache: &Cache, sql: &str) -> Vec<String> {
     let mut stmt = cache.connection().prepare(sql).unwrap();
     let rows = stmt.query_map([], |r| r.get(0)).unwrap();
@@ -143,7 +137,6 @@ fn a_line_break_and_a_forged_record_in_a_title_stay_on_one_line() {
     );
     let annotation = &book.annotations[0];
     assert_eq!(annotation.chapter_title.as_deref(), Some("Chapter Two"));
-    // A note is a text of the user: it keeps its lines.
     assert_eq!(annotation.note.as_deref(), Some(note));
 }
 
@@ -171,7 +164,6 @@ fn invisible_characters_and_noncharacters_go_and_an_empty_name_is_missing() {
         ],
     );
     let book = detail(&dir, &cache);
-    // The NUL goes, and the spaces on each side of it stay.
     assert_eq!(book.row.title, "Zoo  Synced Book \u{1f600}");
     assert_eq!(book.row.authors, vec!["Zoo Author".to_owned()]);
     assert_eq!(book.publisher, None);
@@ -223,7 +215,6 @@ fn a_device_and_a_smart_shelf_of_a_synced_record_show_clean_names() {
         ],
     );
     let devices = cache.registered_devices().unwrap();
-    // The key stays as it is: other records name the device by it.
     assert_eq!(devices[0].key, "kobo:zoo");
     assert_eq!(devices[0].model.as_deref(), Some("Kobo"));
     assert_eq!(devices[0].volume, "KOBO eReader");
@@ -248,8 +239,6 @@ fn a_description_keeps_its_controls_of_the_direction() {
 #[test]
 fn a_huge_name_is_cut_and_ends_in_an_ellipsis() {
     let (dir, mut cache) = open();
-    // U+FDFA folds into 18 characters: a title of millions of them would give a sort key
-    // and a search text of tens of millions of characters.
     let title = "\u{fdfa}".repeat(MAX_NAME_CHARS * 10);
     apply(&mut cache, vec![added(&title, &["Zoo Author"])]);
     let book = detail(&dir, &cache);
@@ -263,7 +252,6 @@ fn a_huge_name_is_cut_and_ends_in_an_ellipsis() {
 #[test]
 fn a_name_in_its_shown_form_is_kept_as_it_is() {
     let (dir, mut cache) = open();
-    // A joiner between two letters shapes a Persian word; it stays.
     let title = "می\u{200c}خواهم";
     apply(&mut cache, vec![added(title, &["Zoë Café"])]);
     let book = detail(&dir, &cache);
@@ -315,11 +303,9 @@ fn an_undone_mark_goes_and_the_other_marks_stay() {
         Event::NotDuplicates {
             books: ids(&[4, 5]),
         },
-        // The books of the first mark, in another order and twice.
         Event::NotDuplicatesUndone {
             books: ids(&[2, 1, 2]),
         },
-        // No mark has exactly these books: nothing changes.
         Event::NotDuplicatesUndone {
             books: ids(&[4, 6]),
         },
@@ -328,7 +314,6 @@ fn an_undone_mark_goes_and_the_other_marks_stay() {
     let marks = cache.not_duplicates().unwrap();
     assert!(marks.contains(1, 2), "the mark of 1, 2, and 3 stays");
     assert!(marks.contains(4, 5));
-    // The next record of the log: the cache skips a record whose number it applied.
     let undo = LogRecord {
         seq: 6,
         ts: Timestamp(1),
@@ -344,9 +329,6 @@ fn an_undone_mark_goes_and_the_other_marks_stay() {
     assert!(marks.contains(4, 5));
 }
 
-/// A blob that is a link, a pipe, or a device is no file and no cover of the book: a read
-/// of it would never end. A missing blob stays a file of the book, which the app reports
-/// as missing.
 #[cfg(unix)]
 #[test]
 fn a_blob_that_is_a_link_to_a_device_is_no_file_and_no_cover() {
@@ -386,9 +368,6 @@ fn a_blob_that_is_a_link_to_a_device_is_no_file_and_no_cover() {
     assert_eq!(book.row.cover_path, None);
 }
 
-/// The origins of a cover and of a spine in the columns `cover_origin` and `spine_origin`
-/// are in kebab-case, as in the log (`docs/information/storage.md`,
-/// "Change the log or its records").
 #[test]
 fn the_origins_of_a_cover_and_a_spine_are_in_kebab_case() {
     use ryn_api::{CoverOrigin, SpineOrigin};

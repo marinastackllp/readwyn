@@ -1,7 +1,3 @@
-//! Settings › Libraries says how much "Compact" frees (`LibraryStats::reclaimable_bytes`,
-//! from `Cache::blobs_of_removed_books`). The figure counts each blob that compaction
-//! deletes, also an earlier cover of a removed book.
-
 use std::sync::Arc;
 
 use ryn_api::{BookId, CoverOrigin, Format, Timestamp};
@@ -26,7 +22,6 @@ fn the_size_to_free_is_the_size_that_compaction_frees() {
     )
     .unwrap();
 
-    // A book with its file and the cover of the book file.
     let file = store.put_blob_bytes(&[b'e'; 4_000], "epub").unwrap();
     let file_cover = store.put_blob_bytes(&[1u8; 30_000], "jpg").unwrap();
     store
@@ -51,7 +46,6 @@ fn the_size_to_free_is_the_size_that_compaction_frees() {
             },
         ])
         .unwrap();
-    // The reader chooses another cover in Edit details, then removes the book.
     let chosen_cover = store.put_blob_bytes(&[2u8; 50_000], "jpg").unwrap();
     store
         .append(vec![Event::CoverSet {
@@ -64,7 +58,6 @@ fn the_size_to_free_is_the_size_that_compaction_frees() {
         .append(vec![Event::BookRemoved { book: BOOK }])
         .unwrap();
 
-    // What Settings › Libraries shows as "… to free".
     let shown: u64 = store
         .cache()
         .blobs_of_removed_books()
@@ -73,7 +66,6 @@ fn the_size_to_free_is_the_size_that_compaction_frees() {
         .map(|blob| size_of(&store, blob))
         .sum();
 
-    // What "Compact" frees.
     let blobs = [file, file_cover, chosen_cover];
     let sizes: Vec<u64> = blobs.iter().map(|blob| size_of(&store, blob)).collect();
     store.compact().unwrap();
@@ -92,9 +84,6 @@ fn the_size_to_free_is_the_size_that_compaction_frees() {
     );
 }
 
-/// The other way round: a book that stays had a cover that a removed book still uses.
-/// Compaction keeps that cover, because a record of the book that stays names it, so the
-/// figure does not count it.
 #[test]
 fn the_size_to_free_leaves_out_an_earlier_cover_of_a_book_that_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -131,7 +120,6 @@ fn the_size_to_free_leaves_out_an_earlier_cover_of_a_book_that_stays() {
         original_name: Some("middlemarch.epub".into()),
     });
     store.append(events).unwrap();
-    // The book that stays takes another cover; then the copy goes.
     store
         .append(vec![Event::CoverSet {
             book: BOOK,

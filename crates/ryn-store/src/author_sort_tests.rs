@@ -105,7 +105,6 @@ fn a_name_in_another_alphabet_sorts_by_its_last_word() {
 fn a_name_in_chinese_japanese_or_korean_sorts_as_it_is_written() {
     assert_eq!(author_sort_key("村上春樹").unwrap(), "村上春樹");
     assert_eq!(author_sort_key("村上 春樹").unwrap(), "村上 春樹");
-    // NFKD writes a Hangul syllable as its letters, in the same order.
     assert!(author_sort_key("한강") < author_sort_key("한나"));
 }
 

@@ -75,8 +75,6 @@ fn titles(store: &Store) -> Vec<String> {
         .collect()
 }
 
-/// The context after a highlight reads back from its own column, not from the column of
-/// the context before.
 #[test]
 fn mut_annotation_capture_reads_the_context_after_apart_from_before() {
     let d = dirs();
@@ -152,8 +150,6 @@ fn mut_a_sync_to_the_device_keeps_its_direction() {
     assert_eq!(recent[0].direction, Some(SyncDirection::ToDevice));
 }
 
-/// A segment that the cache applied in full is not read again at the next open: a
-/// change inside it, at the same length, does not stop the open.
 #[test]
 fn mut_an_applied_segment_is_not_read_again() {
     let d = dirs();
@@ -162,7 +158,6 @@ fn mut_an_applied_segment_is_not_read_again() {
         .append(vec![added(1, "Dune"), added(2, "Emma")])
         .unwrap();
     drop(store);
-    // This open reads the segment and marks it as applied.
     drop(open(&d));
     let segment: PathBuf = d.data.join("log/000001.jsonl");
     let mut bytes = std::fs::read(&segment).unwrap();

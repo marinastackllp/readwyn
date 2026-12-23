@@ -1,8 +1,3 @@
-//! The tables of Library health: the marks "Not duplicates",
-//! the merges, the ignored findings, the settled covers, and the facts that the app reads from the files (the
-//! text fingerprints, the file checks, and the cover sizes). Each list is one query over a
-//! table; no query for each book.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rusqlite::{Transaction, params};
@@ -14,8 +9,6 @@ use super::{Cache, book_id, book_key, clamp_u32, clamp_u64};
 use crate::StoreError;
 use crate::blob::BlobRef;
 
-/// One book that is not removed, with the values that the duplicates and the checks of
-/// details read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HealthRow {
     pub id: BookId,
@@ -24,35 +17,23 @@ pub struct HealthRow {
     pub series: Option<SeriesRef>,
     pub pubdate: Option<String>,
     pub languages: Vec<String>,
-    /// The values of the identifiers, by scheme.
     pub identifiers: HashMap<String, String>,
-    /// The file name of the cover blob.
     pub cover: Option<String>,
     pub description: bool,
     pub publisher: bool,
     pub genre: bool,
     pub page_count: Option<u32>,
     pub formats: Vec<Format>,
-    /// The size of the original files.
     pub size: u64,
-    /// The extra field `volume` of a comic.
     pub volume: Option<String>,
-    /// The text fingerprint of the text file of the book, if the app read it.
     pub print: Option<String>,
-    /// The height of the cover in pixels, if the app read it.
     pub cover_height: Option<u32>,
-    /// True if the user chose the cover (`CoverOrigin::Chosen`).
     pub cover_chosen: bool,
-    /// True if a search for a taller cover found none for the current cover (the record
-    /// `taller_cover_not_found`). A record holds only for the cover that it names: if the
-    /// book gets another cover, the check applies again.
     pub cover_settled: bool,
     pub added_at: Timestamp,
 }
 
 impl HealthRow {
-    /// True if the book of the row has no value in `field`: Library health counts the field as
-    /// missing, and "Fetch missing details" fills only such a field.
     pub fn is_missing(&self, field: DetailField) -> bool {
         match field {
             DetailField::Cover => self.cover.is_none(),
@@ -67,27 +48,23 @@ impl HealthRow {
     }
 }
 
-/// A file that Library health has not read yet with the current rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UncheckedFile {
-    /// The text file of a book: the converted EPUB 3, else the first original with text.
     Text {
         book: BookId,
         blob: BlobRef,
         format: Format,
     },
-    /// An EPUB original, for the file checks.
-    Epub { blob: BlobRef },
-    /// A cover, for its size.
-    Cover { blob: BlobRef },
+    Epub {
+        blob: BlobRef,
+    },
+    Cover {
+        blob: BlobRef,
+    },
 }
 
-/// Keeps the mark of `books`: one row for each book, under a new mark number. The rows
-/// grow with the books of the mark, not with its pairs: a hostile mark of 20,000 books
-/// gives 20,000 rows, not 200 million. The caller passes only IDs
-/// of `in_range`.
+/// One row for each book, not for each pair: a hostile mark of 20,000 books has 200 million pairs.
 pub(super) fn apply_not_duplicates(tx: &Transaction, books: &[BookId]) -> rusqlite::Result<()> {
-    // A mark of one book keeps no two books apart.
     if books.len() < 2 {
         return Ok(());
     }
@@ -104,9 +81,6 @@ pub(super) fn apply_not_duplicates(tx: &Transaction, books: &[BookId]) -> rusqli
     Ok(())
 }
 
-/// Removes each mark whose books are exactly the set `books` (the Undo of "Not
-/// duplicates"). A mark with more or fewer books stays. The caller passes only IDs of
-/// `in_range`.
 pub(super) fn apply_not_duplicates_undone(
     tx: &Transaction,
     books: &[BookId],
@@ -115,7 +89,6 @@ pub(super) fn apply_not_duplicates_undone(
     let Some(first) = wanted.first().copied() else {
         return Ok(());
     };
-    // Only a mark that names the first book can be the mark of the set.
     let marks: Vec<i64> = {
         let mut stmt = tx.prepare_cached("SELECT mark FROM not_duplicates WHERE book = ?1")?;
         stmt.query_map([first], |r| r.get(0))?
@@ -134,16 +107,13 @@ pub(super) fn apply_not_duplicates_undone(
     Ok(())
 }
 
-/// The marks "Not duplicates" of a library: for each book, the marks that name it. Two
-/// books of one mark never match again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NotDuplicateMarks {
-    /// The numbers of the marks of each book, in ascending order.
+    /// In ascending order: `contains` walks two lists at once.
     marks: HashMap<u64, Vec<u64>>,
 }
 
 impl NotDuplicateMarks {
-    /// The marks `marks`, each a list of book IDs, numbered in their order.
     pub fn from_marks(marks: &[&[u64]]) -> NotDuplicateMarks {
         let mut out = NotDuplicateMarks::default();
         for (number, books) in marks.iter().enumerate() {
@@ -161,12 +131,10 @@ impl NotDuplicateMarks {
         }
     }
 
-    /// True if one mark names the books `a` and `b`.
     pub fn contains(&self, a: u64, b: u64) -> bool {
         let (Some(of_a), Some(of_b)) = (self.marks.get(&a), self.marks.get(&b)) else {
             return false;
         };
-        // Both lists are in ascending order: one walk finds a common mark.
         let (mut i, mut j) = (0, 0);
         while let (Some(x), Some(y)) = (of_a.get(i), of_b.get(j)) {
             match x.cmp(y) {
@@ -179,7 +147,6 @@ impl NotDuplicateMarks {
     }
 }
 
-/// Keeps the merges of `removed` into `kept`. The caller passes only IDs of `in_range`.
 pub(super) fn apply_merge(
     tx: &Transaction,
     kept: i64,
@@ -193,8 +160,8 @@ pub(super) fn apply_merge(
             params![book.0 as i64, kept, ts.0],
         )?;
     }
-    // The original that the kept book reads joins it before its other originals: the
-    // reading file is the one of the original that joined first.
+    // The original that joined first is the one that the book reads, so this original joins before
+    // the others.
     if let Some(format) = reads {
         tx.execute(
             "UPDATE formats SET added_at = (SELECT MIN(added_at) - 1 FROM formats
@@ -227,8 +194,6 @@ pub(super) fn apply_ignored(
     Ok(())
 }
 
-/// The search for a taller cover of `book` found none for `cover`: the last record of a
-/// book replaces the one before.
 pub(super) fn apply_settled(
     tx: &Transaction,
     book: i64,
@@ -242,11 +207,9 @@ pub(super) fn apply_settled(
     Ok(())
 }
 
-/// The text formats in the order of the text file of a book.
 const TEXT_FORMATS: [Format; 4] = [Format::Epub, Format::Mobi, Format::Pdf, Format::Oeb];
 
 impl Cache {
-    /// Every book that is not removed, by ID, in a few passes over the tables.
     pub fn health_rows(&self) -> Result<Vec<HealthRow>, StoreError> {
         let conn = &self.conn;
         let mut rows = Vec::new();
@@ -376,8 +339,6 @@ impl Cache {
         Ok(rows)
     }
 
-    /// The text blob of each book that is not removed: the converted EPUB 3, else the
-    /// first original with text.
     fn text_blobs(&self) -> Result<HashMap<u64, (String, Format)>, StoreError> {
         let mut blobs: HashMap<u64, (String, Format)> = HashMap::new();
         let mut stmt = self.conn.prepare(
@@ -440,7 +401,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The marks "Not duplicates" that the user made.
     pub fn not_duplicates(&self) -> Result<NotDuplicateMarks, StoreError> {
         let mut stmt = self
             .conn
@@ -454,8 +414,6 @@ impl Cache {
         Ok(out)
     }
 
-    /// The book that a merge kept when it removed `book` (`books_merged`), or `None` if no
-    /// merge removed `book`.
     pub fn merged_into(&self, book: BookId) -> Result<Option<BookId>, StoreError> {
         use rusqlite::OptionalExtension;
         Ok(self
@@ -468,12 +426,9 @@ impl Cache {
             .optional()?)
     }
 
-    /// The end of the merges of `book`: the walk follows [`Cache::merged_into`] from `book` to
-    /// the first book that the library has, or to a book that no merge removed. If no merge
-    /// removed `book`, the end is `book`. The end can be a book that the library does not have.
+    /// The end can be a book that the library does not have.
     pub fn end_of_merges(&self, book: BookId) -> Result<BookId, StoreError> {
-        /// The most merges that the walk follows. A chain of merges is short; the limit ends
-        /// a loop of a damaged cache.
+        /// The most merges that the walk follows: the limit ends a loop of a damaged cache.
         const MAX_MERGES: usize = 64;
         let mut current = book;
         for _ in 0..MAX_MERGES {
@@ -488,7 +443,6 @@ impl Cache {
         Ok(current)
     }
 
-    /// The findings that the user ignored: the book and the check ID.
     pub fn ignored_findings(&self) -> Result<HashSet<(u64, String)>, StoreError> {
         let mut stmt = self
             .conn
@@ -497,8 +451,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The files that did not convert, with the recorded reason, of the books that are
-    /// not removed.
     pub fn conversion_failures(&self) -> Result<Vec<(BookId, ConversionFailure)>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT c.book, c.failure FROM conversions c JOIN books b ON b.id = c.book
@@ -510,8 +462,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The files that converted in part, with the notes of the converter, of the books
-    /// that are not removed.
     pub fn partial_conversions(&self) -> Result<Vec<(BookId, Vec<ConversionNote>)>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT c.book, c.notes FROM conversions c JOIN books b ON b.id = c.book
@@ -526,8 +476,6 @@ impl Cache {
             .collect())
     }
 
-    /// The results of the file checks of the EPUB originals of the books that are not
-    /// removed: the book, the reason that the EPUB is broken, and whether it has DRM.
     pub fn file_check_results(
         &self,
         rules: u32,
@@ -546,9 +494,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The number of [`Cache::unchecked_files`], without the files: the EPUBs and the
-    /// covers are counted in SQL against the primary keys of `file_checks` and
-    /// `cover_sizes`.
     pub fn unchecked_count(&self, print_rules: u32, check_rules: u32) -> Result<u32, StoreError> {
         let mut stmt = self
             .conn
@@ -582,9 +527,6 @@ impl Cache {
             .saturating_add(clamp_u32(covers)))
     }
 
-    /// The files that Library health did not read yet with the rules `print_rules` (the
-    /// text fingerprint) and `check_rules` (the file checks), and the covers without a
-    /// size.
     pub fn unchecked_files(
         &self,
         print_rules: u32,
@@ -655,12 +597,7 @@ impl Cache {
         Ok(todo)
     }
 
-    /// Keeps the text fingerprints of text files in the table `text_prints`, with the
-    /// version of their rules (`rules`): `None` for a text too short to have one.
-    ///
-    /// `text_prints`, `file_checks`, and `cover_sizes` are not derived from the log: they
-    /// hold facts of the files, by blob, like `cover_colors`. A rebuild of the cache drops
-    /// them, and the app reads the files again.
+    /// `None` for a text that is too short to have one.
     pub fn set_text_prints(
         &self,
         rules: u32,
@@ -677,8 +614,6 @@ impl Cache {
         Ok(())
     }
 
-    /// Keeps the file checks of EPUB files in the table `file_checks`, with the version of
-    /// their rules (`rules`): the reasons that an EPUB is broken, one per line, and DRM.
     pub fn set_file_checks(
         &self,
         rules: u32,
@@ -696,8 +631,7 @@ impl Cache {
         Ok(())
     }
 
-    /// Keeps the width and the height of covers in the table `cover_sizes`: `None` for a
-    /// cover that does not decode.
+    /// `None` for a cover that does not decode.
     pub fn set_cover_sizes(
         &self,
         sizes: &[(BlobRef, Option<(u32, u32)>)],
@@ -729,12 +663,9 @@ pub struct StoredFormat {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredConversion {
     pub source: BlobRef,
-    /// The converted EPUB 3 and its size; none for a file that needs no conversion or
-    /// that did not convert.
     pub converted: Option<(BlobRef, u64)>,
     pub converter: u32,
     pub failure: Option<ConversionFailure>,
-    /// What the converter could not keep: not empty for a conversion in part.
     pub notes: Vec<ConversionNote>,
 }
 
@@ -819,17 +750,12 @@ impl Cache {
     }
 }
 
-/// The notes of a conversion from the column `notes` of `conversions`: a JSON list. A value
-/// that does not parse gives one note of its text, so a conversion in part stays one.
-/// The notes of a conversion in part: the JSON list of the cache (`ryn_api::conversion`).
 fn notes(column: Option<String>) -> Vec<ConversionNote> {
     column
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
-/// The reason of a conversion that failed: its JSON code in the cache. A column that does
-/// not read is a code that this version does not know.
 pub(crate) fn failure(column: &str) -> ConversionFailure {
     serde_json::from_str(column).unwrap_or(ConversionFailure::Other)
 }

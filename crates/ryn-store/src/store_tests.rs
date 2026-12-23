@@ -79,9 +79,6 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
     map
 }
 
-/// The core keeps results of a library while its version stays the same. A store
-/// that opens again (after the library was removed or compacted) must not give the
-/// version of the store before it.
 #[test]
 fn each_change_and_each_open_gives_a_new_version() {
     let d = dirs();
@@ -144,8 +141,6 @@ fn the_voice_of_a_book_reads_back_with_its_rules_and_the_choice() {
         }
     );
     assert_eq!(store.cache().voice_rules(BookId(1)).unwrap(), Some(1));
-    // A choice wins; a choice of `None` returns to automatic. A new detection
-    // replaces the automatic voice and keeps the choice.
     store
         .append(vec![
             Event::VoiceChosen {
@@ -172,7 +167,6 @@ fn the_voice_of_a_book_reads_back_with_its_rules_and_the_choice() {
         .unwrap();
     let detail = store.cache().book(BookId(1), &blobs).unwrap().unwrap();
     assert_eq!(detail.voice.chosen, None);
-    // A book never detected has no rules.
     store
         .append(vec![added(2, "Emma", "Jane Austen", 20)])
         .unwrap();
@@ -207,7 +201,6 @@ fn the_section_that_the_owner_chose_reads_back_until_automatic() {
         store.cache().section_chosen(BookId(1)).unwrap(),
         Some(ryn_api::Genre::Fantasy)
     );
-    // A genre ID that this version does not know reads as no choice.
     store
         .append(vec![Event::SectionChosen {
             book: BookId(1),
@@ -332,7 +325,6 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
     assert!(emma.genres.is_empty() && emma.tags.is_empty());
     assert_eq!(emma.cover, None);
     assert!(!emma.readable);
-    // The colour of a cover is kept by the file name of its blob.
     store
         .cache()
         .set_cover_colors(&[(cover.file_name(), Some(ryn_api::Rgb(20, 30, 80)))])
@@ -347,8 +339,6 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
     assert_eq!(rows[0].cover_color, Some(None));
 }
 
-/// The spine of a book: the cache keeps the blob, the origin, and the size; a rebuild
-/// gives the same values.
 #[test]
 fn the_cache_keeps_the_spine_of_a_book_and_a_rebuild_gives_it_again() {
     let d = dirs();
@@ -409,8 +399,6 @@ fn the_cache_keeps_the_spine_of_a_book_and_a_rebuild_gives_it_again() {
     check(&store);
 }
 
-/// A spine of the book file never replaces a chosen spine; a chosen spine replaces any
-/// spine; a record without a spine removes it.
 #[test]
 fn a_spine_of_the_book_file_does_not_replace_a_chosen_spine() {
     let d = dirs();
@@ -461,8 +449,6 @@ fn a_spine_of_the_book_file_does_not_replace_a_chosen_spine() {
     assert_eq!(current(&store), chosen_now);
 }
 
-/// The spine blob is a blob of the book: compaction deletes it with a removed book,
-/// and keeps it while another book uses it.
 #[test]
 fn the_spine_blob_goes_with_its_removed_book() {
     let d = dirs();
@@ -514,9 +500,7 @@ fn my_words_keep_the_first_save_and_match_without_case() {
         .append(vec![
             saved("Perfunctory", 1, 100),
             saved("forlornness", 2, 300),
-            // The same word in another case and another book: the first save stays.
             saved("perfunctory", 2, 200),
-            // An earlier save of the same word wins with its case, book, and date.
             saved("FORLORNNESS", 3, 50),
             saved("ephemeral", 4, 400),
         ])
@@ -530,7 +514,6 @@ fn my_words_keep_the_first_save_and_match_without_case() {
     let found = store.cache().word("PERFUNCTORY").unwrap().unwrap();
     assert_eq!(found.term, "Perfunctory");
     assert_eq!(found.library, Some(ryn_api::LibraryId("lib".into())));
-    // A removal in any case removes the word; a new save starts again.
     store
         .append(vec![
             Event::WordRemoved {
@@ -642,7 +625,6 @@ fn schema_change_rebuilds_the_cache() {
         .append(vec![added(1, "Dune", "Frank Herbert", 5)])
         .unwrap();
     drop(store);
-    // The cache has another schema version.
     let conn = rusqlite::Connection::open(&d.cache).unwrap();
     conn.execute("DELETE FROM books", []).unwrap();
     conn.pragma_update(None, "user_version", 0).unwrap();
@@ -659,8 +641,6 @@ fn startup_applies_records_that_the_cache_has_not_applied() {
         .append(vec![added(1, "Dune", "Frank Herbert", 5)])
         .unwrap();
     drop(store);
-    // The app crashed after the flush and before the cache apply: the record is only in
-    // the log.
     let mut writer = SegmentWriter::open(&d.data.join("log"), "owner-1").unwrap();
     let records = writer
         .append(Timestamp(6), &[added(2, "Emma", "Jane Austen", 6)])
@@ -746,9 +726,6 @@ fn a_launch_without_changes_writes_no_file() {
     assert_eq!(snapshot(&d.data), before);
 }
 
-/// The library moves to another Mac, whose clock is behind. That Mac continues with
-/// the next sequence number, and its change wins: the order of the log is the order
-/// of `seq`, not of `ts`.
 #[test]
 fn a_library_on_another_mac_continues_the_sequence_and_its_change_wins() {
     let d = dirs();
@@ -759,7 +736,7 @@ fn a_library_on_another_mac_continues_the_sequence_and_its_change_wins() {
         book: BookId(1),
         title: "Dune (Mac A)".into(),
     }])
-    .unwrap(); // ts 11,000
+    .unwrap();
     drop(mac);
     let other_cache = d.cache.with_file_name("other.db");
     let mut other = Store::open(&d.data, &other_cache, clock(10_500), "owner-1").unwrap();
@@ -787,19 +764,16 @@ fn a_library_on_another_mac_continues_the_sequence_and_its_change_wins() {
     assert_eq!(all_titles(&mac), ["Dune (Mac B)"]);
 }
 
-/// The log changes under the cache: a new segment holds a record whose number the
-/// cache applied, and a record below it. The cache then equals a rebuild, which
-/// applies the records in the order of `seq`.
 #[test]
 fn a_new_record_with_an_applied_number_rebuilds_the_cache() {
     let d = dirs();
     let mut store = open(&d);
     store
         .append(vec![added(1, "Dune", "Frank Herbert", 5)])
-        .unwrap(); // seq 1
+        .unwrap();
     store
         .append(vec![added(2, "Emma", "Jane Austen", 6)])
-        .unwrap(); // seq 2
+        .unwrap();
     drop(store);
     fs::write(
         d.data.join("log/000005.jsonl"),
@@ -828,14 +802,10 @@ fn a_new_record_with_an_applied_number_rebuilds_the_cache() {
     .unwrap();
     let store = open(&d);
     assert_cache_equals_rebuild(&d, &store);
-    // The first record with the number 1 wins; the late one is a second record with
-    // that number. The record of number 3 is new.
     assert_eq!(all_titles(&store), ["Dune", "Emma (late)"]);
     assert_eq!(store.cache().applied().unwrap(), 3);
 }
 
-/// A segment that is shorter than the part that the cache applied (a restore of an
-/// older copy) rebuilds the cache.
 #[test]
 fn a_segment_shorter_than_its_applied_part_rebuilds_the_cache() {
     let d = dirs();
@@ -865,8 +835,7 @@ fn a_segment_shorter_than_its_applied_part_rebuilds_the_cache() {
     assert_cache_equals_rebuild(&d, &store);
 }
 
-/// A catch-up that finds only new records applies them without a rebuild: the cover
-/// colours, which a rebuild drops, stay.
+/// A rebuild drops the cover colours, so a colour that stays shows that no rebuild ran.
 #[test]
 fn a_catch_up_of_new_records_does_not_rebuild_the_cache() {
     let d = dirs();
@@ -888,7 +857,6 @@ fn a_catch_up_of_new_records_does_not_rebuild_the_cache() {
         .set_cover_colors(&[(cover.file_name(), Some(blue))])
         .unwrap();
     drop(store);
-    // Another Mac held the library and added a book.
     let other_cache = d.cache.with_file_name("other.db");
     let mut other = Store::open(&d.data, &other_cache, clock(2_000_000), "owner-1").unwrap();
     other
@@ -901,8 +869,6 @@ fn a_catch_up_of_new_records_does_not_rebuild_the_cache() {
     assert_eq!(dune.cover_color, Some(Some(blue)));
 }
 
-/// A segment that is not the newest one becomes shorter than the part that the cache
-/// applied (a restore of an older copy of that file). The cache then equals a rebuild.
 #[test]
 fn an_older_segment_shorter_than_its_applied_part_rebuilds_the_cache() {
     let d = dirs();
@@ -927,8 +893,6 @@ fn an_older_segment_shorter_than_its_applied_part_rebuilds_the_cache() {
     assert_cache_equals_rebuild(&d, &store);
 }
 
-/// An append records in the same transaction how far the cache holds the segment, so
-/// that the next launch reads no record that it applied.
 #[test]
 fn an_append_records_the_applied_length_of_its_segment() {
     let d = dirs();
@@ -971,7 +935,6 @@ fn a_folder_in_the_log_is_not_read() {
     assert_eq!(store.current_segment(), d.data.join("log/000001.jsonl"));
 }
 
-/// A store with three books in three segments, and Dune removed.
 fn store_with_a_removed_book(d: &Dirs) -> (Store, BlobRef) {
     let dune_file = {
         let store = open(d);
@@ -1028,7 +991,6 @@ fn a_compaction_stopped_before_its_commit_changes_nothing() {
     let d = dirs();
     let (mut store, dune_file) = store_with_a_removed_book(&d);
     let before = snapshot(&d.data);
-    // Stop at the first report of progress.
     let result = store.compact_with(&mut |_| false).unwrap();
     assert_eq!(result, None);
     assert_eq!(snapshot(&d.data), before);
@@ -1087,7 +1049,6 @@ fn removal_hides_a_book_and_only_compaction_deletes_it() {
     let report = store.compact().unwrap();
     assert_eq!(report.books_purged, 1);
     assert_eq!(report.blobs_deleted, 1);
-    // Segments 1 and 3 held records of the removed book.
     assert_eq!(report.segments_rewritten, 2);
     for (path, (bytes, _)) in snapshot(&d.data) {
         assert!(
@@ -1105,7 +1066,6 @@ fn removal_hides_a_book_and_only_compaction_deletes_it() {
     );
     assert_eq!(all_titles(&store), ["Emma"]);
 
-    // The next record continues the sequence of the log.
     let records = store
         .append(vec![Event::TitleSet {
             book: BookId(2),
@@ -1121,7 +1081,6 @@ fn removal_hides_a_book_and_only_compaction_deletes_it() {
 
 #[test]
 fn a_change_only_appends_to_one_file() {
-    // Kopia backups stay incremental: a change touches one small region of one file.
     let d = dirs();
     let mut store = open(&d);
     let blob = store.put_blob_bytes(b"epub bytes", "epub").unwrap();
@@ -1274,7 +1233,6 @@ fn a_bookmark_keeps_its_place_and_goes_with_its_record() {
             added(1, "Dune", "Frank Herbert", 5),
             bookmark(1, "b", 90, 2000),
             bookmark(1, "a", 10, 1000),
-            // A record with the same ID replaces the bookmark.
             bookmark(1, "b", 91, 2000),
             bookmark(1, "c", 5, 3000),
             Event::BookmarkRemoved {
@@ -1316,7 +1274,6 @@ fn a_bookmark_keeps_its_place_and_goes_with_its_record() {
     );
 }
 
-/// The log holds the bookmarks: the cache can go at any time.
 #[test]
 fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
     let d = dirs();
@@ -1348,8 +1305,6 @@ fn bookmarks_survive_a_restart_a_rebuild_and_a_compaction() {
     assert_eq!(bookmark_ids(&store, 1), ["kept"]);
 }
 
-/// The page of a comic is a place of the same record: the name of the page and its index,
-/// without a chapter path and without a text.
 #[test]
 fn a_page_of_a_comic_keeps_its_bookmark_through_a_restart_and_a_rebuild() {
     let d = dirs();
@@ -1440,7 +1395,6 @@ fn annotations_are_kept_in_reading_order_and_can_change_or_go() {
     assert_eq!(location.print_page.as_deref(), Some("xii"));
     assert_eq!(notes[1].context, None);
     assert_eq!(notes[1].anchor, None);
-    // The colour and the source come back; a record without a colour is yellow.
     assert_eq!(notes[1].color, ryn_api::HighlightColor::Green);
     assert_eq!(notes[0].color, ryn_api::HighlightColor::Yellow);
     assert_eq!(notes[0].source, "kobo");
@@ -1515,8 +1469,6 @@ fn annotations_are_kept_in_reading_order_and_can_change_or_go() {
     );
 }
 
-/// A device record changes no book. Compaction of a removed book in the same segment
-/// keeps it.
 #[test]
 fn compaction_keeps_device_records() {
     let d = dirs();
@@ -1546,8 +1498,6 @@ fn compaction_keeps_device_records() {
     assert_eq!(store.cache().device_paths(key).unwrap(), []);
 }
 
-/// The devices of a library: their names, their book counts, and their syncs. A
-/// forgotten device leaves the cache, and its next sync registers it again.
 #[test]
 fn devices_have_names_book_counts_and_syncs_until_they_are_forgotten() {
     let d = dirs();
@@ -1687,7 +1637,6 @@ fn a_comic_is_readable_filters_as_a_comic_and_never_converts() {
     };
     assert_eq!(with(BookKind::Comic), ["Akira", "Saga"]);
     assert_eq!(with(BookKind::Ebook), ["Dune"]);
-    // Each kind counts the books of the other filters, not of its own filter.
     let facets = store
         .cache()
         .facets_for(&Filter {
@@ -1774,7 +1723,6 @@ fn a_converted_epub_joins_the_file_group_of_its_original() {
         store.cache().files_to_convert(1).unwrap(),
         vec![(BookId(1), Format::Pdf, pdf.clone())]
     );
-    // A file equal to the converted EPUB is a duplicate of the book.
     assert_eq!(
         store.cache().book_with_blob(&epub).unwrap(),
         Some(BookId(1))
@@ -1788,7 +1736,6 @@ fn a_converted_epub_joins_the_file_group_of_its_original() {
         .unwrap()
         .unwrap();
     assert_eq!(detail.files.len(), 3);
-    // Removing the original removes its conversion from the group.
     store
         .append(vec![Event::FormatRemoved {
             book: BookId(1),
@@ -1938,7 +1885,6 @@ fn sorted(store: &Store, sort: SortKey, descending: bool) -> Vec<String> {
     )
 }
 
-/// Books by the authors of `LibrarySortAuthor.dc.html`, and books without an author.
 fn authors_library(store: &mut Store) {
     let mut events = Vec::new();
     for (id, (title, author)) in [
@@ -2076,7 +2022,6 @@ fn tags_filter_by_any_of_the_chosen_tags_and_their_counts_follow_the_other_filte
     let all = store.cache().facets().unwrap();
     assert_eq!(count(&all, "Reread"), 2);
     assert_eq!(store.cache().tag_facets().unwrap(), all.tags);
-    // The status filter narrows the counts of the tags; the chosen tags do not.
     let read = store
         .cache()
         .facets_for(&Filter {
@@ -2153,8 +2098,6 @@ fn sorts_put_books_without_a_value_last() {
     );
 }
 
-/// "Recent" sorts by the later of the date added and the last read: a new book that was
-/// never read stands between the books read before and after it came in.
 #[test]
 fn the_recent_sort_takes_the_later_of_added_and_last_read() {
     let d = dirs();
@@ -2171,7 +2114,6 @@ fn the_recent_sort_takes_the_later_of_added_and_last_read() {
         sorted(&store, SortKey::Recent, false),
         ["Emma", "Children of Dune", "Dune", "Middlemarch", "அறம்"]
     );
-    // Under "Last read", the book that was never read comes last.
     assert_eq!(
         sorted(&store, SortKey::LastRead, true)
             .last()
@@ -2336,7 +2278,6 @@ fn shelves_and_authors_filter_by_any_of_the_chosen_values() {
         }),
         ["Emma", "அறம்"]
     );
-    // The single value joins the chosen values.
     assert_eq!(
         with(Filter {
             author: Some("Frank Herbert".into()),
@@ -2345,7 +2286,6 @@ fn shelves_and_authors_filter_by_any_of_the_chosen_values() {
         }),
         ["Children of Dune", "Dune", "Emma"]
     );
-    // Shelves and authors narrow each other.
     assert_eq!(
         with(Filter {
             shelves: vec!["favorites".into(), "owned".into()],
@@ -2361,7 +2301,6 @@ fn the_facets_of_a_query_count_each_value_under_the_other_filters() {
     let d = dirs();
     let mut store = open(&d);
     library(&mut store);
-    // Frank Herbert: Dune (read, favorites) and Children of Dune (no status).
     let facets = store
         .cache()
         .facets_for(&Filter {
@@ -2370,10 +2309,8 @@ fn the_facets_of_a_query_count_each_value_under_the_other_filters() {
             ..Filter::default()
         })
         .unwrap();
-    // The status counts follow the author, not the status.
     assert_eq!(facets.total, 2);
     assert_eq!(facets.statuses, [(ReadingStatus::Read, 1)]);
-    // The author counts follow the status, not the author.
     assert_eq!(
         facets.authors,
         [FacetValue {
@@ -2392,7 +2329,6 @@ fn the_facets_of_a_query_count_each_value_under_the_other_filters() {
         store.cache().facets_for(&Filter::default()).unwrap(),
         store.cache().facets().unwrap()
     );
-    // The text and "only highlighted" narrow every count.
     let facets = store
         .cache()
         .facets_for(&Filter {
@@ -2428,8 +2364,6 @@ fn sorted_and_filtered_queries_on_a_large_library_are_fast() {
         });
     }
     store.append(events).unwrap();
-    // The CPU time (`ryn_test_rules::cpu::measure`): the load of other processes does not
-    // move it, and it counts the helper threads of a list of 2,000 books or more.
     let ((), elapsed) = ryn_test_rules::cpu::measure(|| {
         for sort in SortKey::ALL {
             let rows = store
@@ -2455,7 +2389,6 @@ fn sorted_and_filtered_queries_on_a_large_library_are_fast() {
     assert!(elapsed.as_millis() < 1000, "five queries took {elapsed:?}");
 }
 
-/// The 3D library reads a library without a query for each book.
 #[test]
 fn the_3d_library_of_a_large_library_is_fast() {
     let d = dirs();
@@ -2479,9 +2412,6 @@ fn the_3d_library_of_a_large_library_is_fast() {
         });
     }
     store.append(events).unwrap();
-    // The CPU time (`ryn_test_rules::cpu::measure`): the time of the clock took 318 ms and
-    // 352 ms in 2 of 4 gates of 2026-12-18 under the load of the build server. 20 runs
-    // beside a cold release build took 74 to 121 ms of CPU time.
     let (rows, elapsed) = ryn_test_rules::cpu::measure(|| store.cache().library_3d_rows().unwrap());
     eprintln!("the 3D rows of 10,000 books took {elapsed:?}");
     assert_eq!(rows.len(), 10_000);
@@ -2490,8 +2420,6 @@ fn the_3d_library_of_a_large_library_is_fast() {
     assert!(elapsed.as_millis() < 250, "the query took {elapsed:?}");
 }
 
-/// A filter by language, author, or shelf reads the books of that value once. A
-/// correlated scan of the value's index for each book took 300 ms with 10,000 books.
 #[test]
 fn a_filter_of_a_large_library_reads_each_value_once() {
     let d = dirs();
@@ -2523,8 +2451,6 @@ fn a_filter_of_a_large_library_reads_each_value_once() {
             filter,
             ..BookQuery::default()
         };
-        // The CPU time (`ryn_test_rules::cpu::measure`): the load of other processes does
-        // not move it.
         let (rows, took) = ryn_test_rules::cpu::measure(|| {
             store.cache().list_books(&query, store.blobs()).unwrap()
         });
@@ -2588,15 +2514,12 @@ fn the_search_ignores_case_in_every_script() {
     for text in ["ВОЙНА", "война", "ТОЛСТОЙ", "эпопея", "ЭПОПЕЯ"] {
         assert_eq!(search(&store, text), ["Война и мир"], "{text}");
     }
-    // A final sigma matches a capital sigma and a medial sigma.
     for text in ["οδυσσευς", "ΟΔΥΣΣΕΥΣ", "Οδυσσευσ", "όμηρος", "ΌΜΗΡΟΣ"]
     {
         assert_eq!(search(&store, text), ["ΟΔΥΣΣΕΥΣ"], "{text}");
     }
 }
 
-/// A cache of another schema version can hold another search text. The open
-/// rebuilds it, so the library finds its books without an action of the user.
 #[test]
 fn a_cache_of_another_version_gets_the_search_text_again() {
     let d = dirs();
@@ -2605,7 +2528,6 @@ fn a_cache_of_another_version_gets_the_search_text_again() {
         .append(vec![added(1, "Éloge de l'ombre", "Tanizaki", 1)])
         .unwrap();
     drop(store);
-    // A search text of SQLite `lower()`, which folds only ASCII letters.
     let conn = rusqlite::Connection::open(&d.cache).unwrap();
     conn.execute("UPDATE books SET search = lower(title)", [])
         .unwrap();
@@ -2615,8 +2537,6 @@ fn a_cache_of_another_version_gets_the_search_text_again() {
     assert_eq!(search(&store, "éloge"), ["Éloge de l'ombre"]);
 }
 
-/// The library search ignores accents: "Bronte" finds "Brontë", and "Brontë" finds
-/// "Bronte".
 #[test]
 fn the_search_ignores_accents() {
     let d = dirs();
@@ -2639,15 +2559,12 @@ fn the_search_ignores_accents() {
     for text in ["eloge", "ELOGE", "jun'ichiro", "Jun’ichiro"] {
         assert_eq!(search(&store, text), ["Éloge de l'ombre"], "{text}");
     }
-    // Punctuation still counts.
     assert!(search(&store, "junichiro").is_empty());
     for text in ["strasse", "soren", "angstrom"] {
         assert_eq!(search(&store, text), ["Die Straße"], "{text}");
     }
 }
 
-/// Each word of the search must be in the title, an author, or the series, in any order:
-/// "herbert dune" finds "Dune" by Frank Herbert.
 #[test]
 fn each_word_of_the_search_matches_in_any_order() {
     let d = dirs();
@@ -2678,10 +2595,8 @@ fn each_word_of_the_search_matches_in_any_order() {
     assert!(search(&store, "herbert emma").is_empty());
     assert_eq!(search(&store, "Bronte"), ["Jane Eyre"]);
     assert_eq!(search(&store, "eyre bronte"), ["Jane Eyre"]);
-    // Each word can match in another field: a word of the series counts.
     assert_eq!(search(&store, "galactic asimov"), ["Foundation and Empire"]);
     assert_eq!(search(&store, "jane"), ["Emma", "Jane Eyre"]);
-    // The counts follow the same rule.
     let facets = store
         .cache()
         .facets_for(&Filter {
@@ -2693,8 +2608,6 @@ fn each_word_of_the_search_matches_in_any_order() {
     assert_eq!(facets.authors.len(), 1);
 }
 
-/// A cache of the version before the search ignored accents keeps the search text
-/// with its accents. The open rebuilds it, so "bronte" finds "Brontë" at once.
 #[test]
 fn a_cache_with_the_accents_in_its_search_text_gets_it_again() {
     let d = dirs();
@@ -2703,7 +2616,6 @@ fn a_cache_with_the_accents_in_its_search_text_gets_it_again() {
         .append(vec![added(1, "Jane Eyre", "Charlotte Brontë", 1)])
         .unwrap();
     drop(store);
-    // The search text of version 34: lower case, with the accents.
     let conn = rusqlite::Connection::open(&d.cache).unwrap();
     conn.execute(
         "UPDATE books SET search = 'jane eyre charlotte brontë '",
@@ -2716,8 +2628,6 @@ fn a_cache_with_the_accents_in_its_search_text_gets_it_again() {
     assert_eq!(search(&store, "bronte"), ["Jane Eyre"]);
 }
 
-/// Compaction and a rebuild of the cache keep the highest book ID, so a new
-/// book never takes the ID of a removed book.
 #[test]
 fn a_new_book_never_takes_the_id_of_a_compacted_book() {
     let d = dirs();
@@ -2764,7 +2674,6 @@ fn a_compacted_empty_library_still_had_books() {
             Event::BookRemoved { book: BookId(2) },
         ])
         .unwrap();
-    // A record of another kind is the last of the log.
     store
         .append(vec![Event::DeviceRegistered {
             key: "kobo:1".into(),
@@ -2782,7 +2691,6 @@ fn a_compacted_empty_library_still_had_books() {
     assert_eq!(store.cache().max_book_id().unwrap(), 2);
 }
 
-/// A write that fails partway leaves no broken line inside a segment.
 #[test]
 fn a_failed_log_write_leaves_the_log_readable() {
     let d = dirs();
@@ -2849,8 +2757,6 @@ fn a_failed_flush_does_not_reuse_sequence_numbers() {
     assert_eq!(seqs, unique);
 }
 
-/// If the bytes of a failed write cannot be removed, the next append goes to a
-/// new segment, and the broken line stays the partial last line of the old one.
 #[test]
 fn a_failed_write_that_cannot_be_undone_starts_a_new_segment() {
     let d = dirs();
@@ -2885,8 +2791,6 @@ fn a_failed_write_that_cannot_be_undone_starts_a_new_segment() {
     assert_eq!(records[0].seq, 4);
 }
 
-/// A record whose cache apply failed leaves the log again: the step that failed changes
-/// nothing, the next append works, and a restart keeps it.
 #[test]
 fn a_failed_cache_apply_changes_nothing_and_the_next_append_works() {
     let d = dirs();
@@ -2923,8 +2827,6 @@ fn assert_cache_equals_rebuild(d: &Dirs, store: &Store) {
     assert_eq!(live, all_titles(&other));
 }
 
-/// A flush fails and its bytes cannot be removed. The records can be in
-/// the log, so the error says so, and the next append reads them from the log.
 #[test]
 fn records_of_a_failed_flush_that_stay_in_the_log_reach_the_cache() {
     let d = dirs();
@@ -2951,9 +2853,6 @@ fn records_of_a_failed_flush_that_stay_in_the_log_reach_the_cache() {
     assert_cache_equals_rebuild(&d, &store);
 }
 
-/// A write of two records stops after the first, and its bytes cannot be
-/// removed. An append is all or nothing: the reader drops the first record, and
-/// the cache equals a rebuild.
 #[test]
 fn half_of_a_failed_append_that_stays_in_the_log_is_dropped() {
     let d = dirs();
@@ -2983,8 +2882,6 @@ fn half_of_a_failed_append_that_stays_in_the_log_is_dropped() {
     assert_eq!(all_titles(&store), ["Dune", "Frankenstein"]);
 }
 
-/// After a failed append that may be in the log, the live cache reads
-/// those records at once, without a further append.
 #[test]
 fn records_of_an_unsure_append_reach_the_cache_at_once() {
     let d = dirs();
@@ -3011,8 +2908,6 @@ fn records_of_an_unsure_append_reach_the_cache_at_once() {
     assert_cache_equals_rebuild(&d, &store);
 }
 
-/// The reading state names the Kobo or the Kindle whose sync brought the last progress.
-/// A later progress without a source, and a source that is no Kobo or Kindle, name none.
 #[test]
 fn the_cache_keeps_the_device_that_brought_the_progress() {
     let d = dirs();

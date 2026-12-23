@@ -1,7 +1,3 @@
-//! An append is all or nothing also when the cache does not take it: a cache that
-//! another connection locks fails the step before the log changes, and records that the
-//! cache did not take leave the log again.
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -57,7 +53,6 @@ fn titles(store: &Store) -> Vec<String> {
         .collect()
 }
 
-/// The bytes of each file of the log.
 fn log_files(d: &Dirs) -> BTreeMap<PathBuf, Vec<u8>> {
     fs::read_dir(d.data.join("log"))
         .unwrap()
@@ -69,16 +64,12 @@ fn log_files(d: &Dirs) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
-/// The cache of `store` equals a cache that a rebuild from the log gives.
 fn assert_cache_equals_rebuild(d: &Dirs, store: &Store) {
     let rebuilt = tempfile::tempdir().unwrap();
     let other = open_at(d, &rebuilt.path().join("index.db"));
     assert_eq!(titles(store), titles(&other));
 }
 
-/// Another program holds the write lock of the cache (a second connection in `BEGIN
-/// EXCLUSIVE`). The append fails with the fault of a file in use, and the log is as before.
-/// When the lock goes, the next append takes the same sequence number.
 #[test]
 fn a_cache_that_another_connection_locks_fails_the_append_before_the_log() {
     let d = dirs();
@@ -107,8 +98,6 @@ fn a_cache_that_another_connection_locks_fails_the_append_before_the_log() {
     assert_eq!(titles(&store), ["Dune", "Frankenstein"]);
 }
 
-/// The apply of the cache fails after the records reached the log. The records leave the
-/// log again: the step that says that it failed changes nothing.
 #[test]
 fn a_failed_cache_apply_takes_its_records_out_of_the_log() {
     let d = dirs();
@@ -137,8 +126,6 @@ fn a_failed_cache_apply_takes_its_records_out_of_the_log() {
     assert_eq!(titles(&store), ["Dune", "Frankenstein"]);
 }
 
-/// The apply of the cache fails, and the records cannot leave the log. They count: the error
-/// says that the change may have been saved, and the cache reads them from the log at once.
 #[test]
 fn records_that_the_cache_did_not_take_and_that_stay_in_the_log_reach_the_cache() {
     let d = dirs();
@@ -164,9 +151,6 @@ fn records_that_the_cache_did_not_take_and_that_stay_in_the_log_reach_the_cache(
     assert_cache_equals_rebuild(&d, &store);
 }
 
-/// A compaction gives the time of its commit. If the caller cannot record it, the next open
-/// gives the same time: the time of the compaction does not depend on the moment of its
-/// record.
 #[test]
 fn a_compaction_gives_the_time_of_its_commit_now_and_at_the_next_open() {
     let d = dirs();
@@ -182,7 +166,6 @@ fn a_compaction_gives_the_time_of_its_commit_now_and_at_the_next_open() {
     let at = store.take_finished_compaction();
     assert!(at.is_some());
     assert_eq!(store.take_finished_compaction(), None);
-    // The caller did not record the time: no `end_compaction`.
     drop(store);
     let mut store = open(&d);
     assert_eq!(store.take_finished_compaction(), at);

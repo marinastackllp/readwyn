@@ -1,6 +1,5 @@
 use super::*;
 
-/// The SHA-256 hash of `hello`.
 const HELLO: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
 fn temp_root(name: &str) -> PathBuf {
@@ -29,15 +28,12 @@ fn mut_display_is_the_file_name() {
 
 #[test]
 fn mut_a_short_or_non_hex_hash_is_not_a_blob_reference() {
-    // A hash of hex digits that is too short.
     assert!("abc123.epub".parse::<BlobRef>().is_err());
-    // A hash of 64 characters that are not hex digits.
     assert!(
         format!("{}.epub", "g".repeat(64))
             .parse::<BlobRef>()
             .is_err()
     );
-    // A hash of 63 hex digits.
     assert!(
         format!("{}.epub", "0".repeat(63))
             .parse::<BlobRef>()
@@ -80,8 +76,6 @@ fn mut_a_delete_that_fails_for_another_reason_is_an_error() {
     let root = temp_root("folder");
     let store = BlobStore::new(&root);
     let blob = hello();
-    // A folder at the place of the blob: the removal fails, and not because the blob
-    // is missing.
     fs::create_dir_all(store.path(&blob)).unwrap();
     assert!(store.delete(&blob).is_err());
     assert!(store.path(&blob).is_dir());
@@ -103,8 +97,7 @@ fn mut_a_temporary_file_skips_names_that_exist() {
     let first = tempfile_in(&root).unwrap();
     let n = temp_number(&first);
     drop(first);
-    // Take the next names. Other tests of the binary can take numbers in between, but
-    // not this many.
+    // Other tests of the binary can take numbers in between, but not this many.
     let prefix = format!(".tmp-{}-", std::process::id());
     for k in n + 1..=n + 2000 {
         File::create(root.join(format!("{prefix}{k}"))).unwrap();

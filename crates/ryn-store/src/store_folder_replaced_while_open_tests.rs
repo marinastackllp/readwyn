@@ -1,7 +1,3 @@
-//! The folder of a library goes to another disk, or a restore from a backup replaces it, while
-//! the library is open, before or after its first change. A change then never goes into the
-//! deleted segment, and never on top of the cache of the log that is gone.
-
 use ryn_api::fault::Fault;
 
 use super::*;
@@ -52,8 +48,6 @@ fn rating(store: &Store) -> Option<u8> {
     state.expect("the library holds the book").rating
 }
 
-/// Copies the library folder, which holds only a log, as the file manager does before it
-/// deletes the original.
 fn copy(d: &Dirs) -> PathBuf {
     let copy = d.root.path().join("copy");
     fs::create_dir_all(copy.join("log")).unwrap();
@@ -64,14 +58,11 @@ fn copy(d: &Dirs) -> PathBuf {
     copy
 }
 
-/// Puts the folder `copy` in the place of the library folder.
 fn replace(d: &Dirs, copy: &Path) {
     fs::remove_dir_all(&d.data).unwrap();
     fs::rename(copy, &d.data).unwrap();
 }
 
-/// The folder went to another disk. The change fails with the message of the fault, and the
-/// app makes no folder under the old name. When the folder is back, a change works.
 #[test]
 fn a_change_after_the_folder_went_fails() {
     let d = dirs();
@@ -94,7 +85,6 @@ fn a_change_after_the_folder_went_fails() {
     assert_eq!(rating(&open(&d)), Some(12));
 }
 
-/// A copy with the same records takes the place of the folder: the next change is in it.
 #[test]
 fn a_change_after_a_copy_replaced_the_folder_stays() {
     let d = dirs();
@@ -108,8 +98,6 @@ fn a_change_after_a_copy_replaced_the_folder_stays() {
     assert_eq!(rating(&open(&d)), Some(12));
 }
 
-/// An older backup takes the place of the folder: the library shows the books of the backup
-/// and the next change, and the next open shows the same.
 #[test]
 fn a_change_after_an_older_backup_replaced_the_folder_stays() {
     let d = dirs();
@@ -130,8 +118,6 @@ fn a_change_after_an_older_backup_replaced_the_folder_stays() {
     assert!(!store.cache().book_exists(BookId(2)).unwrap());
 }
 
-/// A backup brings a removed book back. "Delete removed books" does not delete it for good:
-/// the log does not say any more that the book is removed.
 #[test]
 fn a_compaction_after_a_backup_replaced_the_folder_keeps_the_book() {
     let d = dirs();
@@ -146,8 +132,6 @@ fn a_compaction_after_a_backup_replaced_the_folder_keeps_the_book() {
     assert_eq!(rating(&open(&d)), Some(4));
 }
 
-/// A library whose book 1 was removed in an earlier launch, open again without a change, and an
-/// older backup in the place of its folder: the backup holds book 1.
 fn open_over_a_backup(d: &Dirs) -> Store {
     let mut store = open(d);
     store.append(vec![added(1), rated(4)]).unwrap();
@@ -159,8 +143,6 @@ fn open_over_a_backup(d: &Dirs) -> Store {
     store
 }
 
-/// The backup comes before the first change of the launch: "Delete removed books" keeps the
-/// book that it brought back.
 #[test]
 fn a_compaction_before_the_first_change_keeps_the_book_of_a_backup() {
     let d = dirs();
@@ -172,8 +154,6 @@ fn a_compaction_before_the_first_change_keeps_the_book_of_a_backup() {
     assert_eq!(rating(&open(&d)), Some(4));
 }
 
-/// The backup comes before the first change of the launch: the library shows the books of the
-/// backup and the change, and the next open shows the same.
 #[test]
 fn the_first_change_after_a_backup_replaced_the_folder_stays() {
     let d = dirs();
@@ -189,8 +169,6 @@ fn the_first_change_after_a_backup_replaced_the_folder_stays() {
     assert!(!store.cache().book_exists(BookId(2)).unwrap());
 }
 
-/// The backup comes before the first change of the launch: a new book does not take the ID of
-/// a book that only the backup holds.
 #[test]
 fn a_new_book_id_after_a_backup_replaced_the_folder_is_free() {
     let d = dirs();
@@ -205,9 +183,8 @@ fn a_new_book_id_after_a_backup_replaced_the_folder_is_free() {
     assert_eq!(store.next_book_id().unwrap(), BookId(3));
 }
 
-/// A backup from before a compaction takes the place of the folder after the compaction. The
-/// `book_removed` record of the highest book ID stayed in the log, so the cache still names
-/// the book as removed. The next compaction keeps the book, and a change works.
+/// The `book_removed` record of the highest book ID stays in the log after a compaction, so the
+/// cache still names the book as removed.
 #[test]
 fn a_second_compaction_keeps_the_book_of_a_backup() {
     let d = dirs();
@@ -225,8 +202,6 @@ fn a_second_compaction_keeps_the_book_of_a_backup() {
     assert_eq!(rating(&open(&d)), Some(8));
 }
 
-/// The log that takes the place of the folder has a segment with the number of the next
-/// segment of the writer: the change goes into a segment after it.
 #[test]
 fn a_change_goes_after_the_segments_of_a_newer_log() {
     let d = dirs();
@@ -244,8 +219,6 @@ fn a_change_goes_after_the_segments_of_a_newer_log() {
     assert_eq!(rating(&open(&d)), Some(8));
 }
 
-/// The folder goes away before the first change of the launch: a compaction and a new book ID
-/// fail with the message of the fault, and the cache keeps the books.
 #[test]
 fn a_step_before_the_first_change_fails_without_the_folder() {
     let d = dirs();
@@ -261,8 +234,6 @@ fn a_step_before_the_first_change_fails_without_the_folder() {
     assert_eq!(rating(&store), Some(4));
 }
 
-/// A new library has no log folder before its first change: a book ID and a compaction work.
-/// If the folder of the library goes away, they fail.
 #[test]
 fn a_new_library_works_until_its_folder_goes() {
     let d = dirs();

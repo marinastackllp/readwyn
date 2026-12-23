@@ -41,7 +41,6 @@ fn mut_a_conversion_refers_to_its_converted_blob() {
 #[test]
 fn mut_an_unknown_or_broken_record_does_not_read() {
     assert!(event::decode(1, r#"{"type":"no_such_event","book":1}"#).is_err());
-    // A known type with a missing field.
     assert!(event::decode(1, r#"{"type":"title_set","book":1}"#).is_err());
 }
 

@@ -1,8 +1,5 @@
 use super::*;
 
-/// Another connection holds the cache in the locking mode EXCLUSIVE, so no other connection
-/// reads it. The open fails with the fault of a file in use, and the cache keeps its files
-/// and its rows: an error of the read is no other schema version.
 #[test]
 fn an_open_of_a_cache_that_another_connection_locks_fails_and_keeps_the_cache() {
     let dir = tempfile::tempdir().unwrap();

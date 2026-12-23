@@ -1,6 +1,3 @@
-//! The books that each version changed (`Store::books_changed_since`): the core keeps the
-//! rows of the library list and reads again only the rows of these books.
-
 use super::*;
 
 fn open(dir: &Path) -> Store {
@@ -88,9 +85,6 @@ fn a_record_without_a_book_names_no_book() {
     assert_eq!(store.books_changed_since(start), Some(books(&[2])));
 }
 
-/// A reading writes many changes of one book: the place, the progress, the time. Each
-/// version of the reading still names its book: the core reads one row again, not the
-/// whole list.
 #[test]
 fn the_many_changes_of_one_reading_name_its_book() {
     let dir = tempfile::tempdir().unwrap();
@@ -108,8 +102,6 @@ fn the_many_changes_of_one_reading_name_its_book() {
     assert_eq!(store.books_changed_since(middle), Some(books(&[1])));
 }
 
-/// Only the changes of the same books merge: a version before another book changed
-/// names that book, and a version after it does not.
 #[test]
 fn a_change_of_other_books_does_not_merge() {
     let dir = tempfile::tempdir().unwrap();
@@ -131,12 +123,10 @@ fn a_version_that_the_store_no_longer_keeps_names_no_books() {
     let mut store = open(dir.path());
     store.append(vec![added(1), added(2)]).unwrap();
     let start = store.version();
-    // Each change names another book than the change before it: no change merges.
     for turn in 0..=KEPT_CHANGES as u64 {
         store.append(vec![status(1 + turn % 2)]).unwrap();
     }
     assert_eq!(store.books_changed_since(start), None);
-    // A version of another store, or one before the open, is not known.
     assert_eq!(store.books_changed_since(0), None);
 }
 

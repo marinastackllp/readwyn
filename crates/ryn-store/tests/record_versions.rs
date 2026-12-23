@@ -1,14 +1,11 @@
-//! The log must stay readable forever. `tests/fixtures/log-v1` holds at least one record
-//! of each event type in record format version 1, the format of the first release. The
-//! files are frozen: never regenerate them. If a later version changes an event, this
-//! test proves that the shape of version 1 still reads.
+//! The files of `tests/fixtures/log-v1` are frozen: never write them again. The shape of version 1
+//! must always read.
 
 use std::path::Path;
 
 use ryn_api::{BookId, Format, LibraryId, ReadOutcome, ReadingStatus, SeriesRef, Timestamp};
 use ryn_store::{BlobRef, Event, log};
 
-/// The person of the records of the frozen segments.
 const OWNER: &str = "5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60";
 const DEVICE_KEY: &str = "kobo:6f1d2c3a-8b4e-4f5a-9c7d-0e1f2a3b4c5d";
 
@@ -80,7 +77,6 @@ fn expected() -> Vec<Event> {
             book,
             words: Some(90_000),
         },
-        // A cover of the calibre import has no origin: it counts as not chosen.
         Event::CoverSet {
             book,
             cover: Some(blob('c', "jpg")),
@@ -203,7 +199,6 @@ fn expected_annotations() -> Vec<Event> {
     ]
 }
 
-/// A highlight that the sync could not place, and the removal of a highlight.
 const ANNOTATION_FIXTURE: &str = "tests/fixtures/log-v1/000002.jsonl";
 
 #[test]
@@ -215,7 +210,6 @@ fn version_1_annotation_records_still_read() {
     assert_eq!(events, expected_annotations());
 }
 
-/// A highlight with a context, without an anchor.
 const CONTEXT_FIXTURE: &str = "tests/fixtures/log-v1/000003.jsonl";
 
 fn expected_context() -> Vec<Event> {
@@ -252,7 +246,6 @@ fn version_1_annotation_records_with_context_still_read() {
     assert_eq!(events, expected_context());
 }
 
-/// A highlight with footnotes, an anchor, and a location with a printed page.
 const ANCHOR_FIXTURE: &str = "tests/fixtures/log-v1/000004.jsonl";
 
 fn expected_anchor() -> Vec<Event> {
@@ -303,7 +296,6 @@ fn version_1_annotation_records_with_an_anchor_still_read() {
     assert_eq!(events, expected_anchor());
 }
 
-/// A highlight whose anchor holds text in another script.
 const DURABLE_ANCHOR_FIXTURE: &str = "tests/fixtures/log-v1/000005.jsonl";
 
 fn expected_durable_anchor() -> Vec<Event> {
@@ -352,8 +344,6 @@ fn version_1_annotation_records_with_a_durable_anchor_still_read() {
     assert_eq!(events, expected_durable_anchor());
 }
 
-/// The reader stores the reading position as a chapter and an offset in its canonical
-/// text.
 const READING_POSITION_FIXTURE: &str = "tests/fixtures/log-v1/000006.jsonl";
 
 #[test]
@@ -373,7 +363,6 @@ fn version_1_reading_position_records_still_read() {
     );
 }
 
-/// A highlight made in the reader has the source `mac`.
 const MAC_HIGHLIGHT_FIXTURE: &str = "tests/fixtures/log-v1/000007.jsonl";
 
 fn expected_mac_highlight() -> Vec<Event> {
@@ -422,8 +411,6 @@ fn version_1_mac_highlight_records_with_a_colour_still_read() {
     assert_eq!(events, expected_mac_highlight());
 }
 
-/// Device identity: the `DeviceRegistered` record, and a device path under the key
-/// `kobo:<uuid>`.
 const DEVICE_FIXTURE: &str = "tests/fixtures/log-v1/000009.jsonl";
 
 fn expected_device() -> Vec<Event> {
@@ -534,8 +521,6 @@ fn version_1_my_words_records_still_read() {
     assert_eq!(written.concat(), std::fs::read_to_string(&path).unwrap());
 }
 
-/// Each record of the frozen segments has its own sequence number: a library of every
-/// segment loads each record, and a record of a test is never the duplicate of another.
 #[test]
 fn each_record_of_the_frozen_segments_has_its_own_sequence_number() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/log-v1");
@@ -554,8 +539,6 @@ fn each_record_of_the_frozen_segments_has_its_own_sequence_number() {
     }
 }
 
-/// A library whose log holds every frozen segment opens. The registered device and its
-/// device path read back from the cache.
 #[test]
 fn a_log_of_every_frozen_segment_loads_and_devices_read_back() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/log-v1");
@@ -647,8 +630,6 @@ fn version_1_voice_records_still_read() {
 
 const BOOK_FACTS_FIXTURE: &str = "tests/fixtures/log-v1/000014.jsonl";
 
-/// The records of the rating of a read, the spoiler flag, the review on a reading
-/// service, the metadata fetch, and the time read in the reader.
 fn book_facts_events() -> Vec<Event> {
     let book = BookId(42);
     vec![
@@ -738,8 +719,6 @@ fn version_1_section_records_still_read() {
 
 const DEVICE_SYNC_FIXTURE: &str = "tests/fixtures/log-v1/000020.jsonl";
 
-/// The records of the devices and syncs of the Sync screen: a name, a forgotten device,
-/// and the applied syncs with a device and with a reading service.
 fn device_sync_events() -> Vec<Event> {
     vec![
         Event::DeviceRenamed {
@@ -934,8 +913,6 @@ fn version_1_taller_cover_not_found_records_still_read() {
 
 const BOOKMARK_FIXTURE: &str = "tests/fixtures/log-v1/000044.jsonl";
 
-/// A bookmark with a chapter title, one before the first entry of the table of contents,
-/// and a removed bookmark.
 fn bookmark_events() -> Vec<Event> {
     vec![
         Event::BookmarkSet {
@@ -965,7 +942,6 @@ fn bookmark_events() -> Vec<Event> {
 
 const SMART_SHELF_FIXTURE: &str = "tests/fixtures/log-v1/000045.jsonl";
 
-/// A smart shelf with a rule of a newer app, and a removed smart shelf.
 fn smart_shelf_events() -> Vec<Event> {
     use ryn_api::{SmartCondition, SmartField, SmartMatch, SmartRule, SmartRules};
     vec![
@@ -1024,7 +1000,6 @@ fn version_1_bookmark_records_still_read() {
 
 const NOT_DUPLICATES_UNDONE_FIXTURE: &str = "tests/fixtures/log-v1/000048.jsonl";
 
-/// The Undo of "Not duplicates".
 fn not_duplicates_undone_events() -> Vec<Event> {
     vec![Event::NotDuplicatesUndone {
         books: vec![BookId(3), BookId(7)],
@@ -1048,8 +1023,6 @@ fn version_1_not_duplicates_undone_records_still_read() {
 
 const SERVICE_FIXTURE: &str = "tests/fixtures/log-v1/000049.jsonl";
 
-/// The base of a sync with a reading service, with each field and with none, and the
-/// progress that the app sent to the service.
 fn service_events() -> Vec<Event> {
     vec![
         Event::ServiceBaseSet {
@@ -1104,9 +1077,6 @@ fn version_1_reading_service_records_still_read() {
 
 const OPTIONAL_FIELDS_FIXTURE: &str = "tests/fixtures/log-v1/000050.jsonl";
 
-/// The optional fields of known records that a record can be without: the source of a
-/// progress, the notes of a conversion in part, the pages of time read in a comic, a rating
-/// of quarter stars (15 is 3¾ stars), and the format that a merged book reads.
 fn optional_field_events() -> Vec<Event> {
     vec![
         Event::ProgressRecorded {

@@ -1,10 +1,5 @@
-//! The smart shelves of the cache, and the evaluator of their rules. The
-//! evaluator is SQL over the cached tables: the count of the sheet, the count of the Filter
-//! menu, and the list of the library all use [`smart_sql`], so the number and the shelf
-//! cannot disagree.
-//!
-//! A rule is untrusted input. Its field and its condition choose a fixed piece of
-//! SQL, and every value of a rule is a bound argument.
+//! A rule is untrusted input: its field and its condition choose a fixed piece of SQL, and each
+//! value is a bound argument.
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, Transaction, params, params_from_iter};
@@ -18,16 +13,12 @@ use super::{BOOK_COLUMNS, Cache, book_row, clamp_u32, id_list, search_fold};
 use crate::StoreError;
 use crate::blob::BlobStore;
 
-/// The shelves of one pass of [`Cache::smart_counts`]. A hostile log can hold many shelves:
-/// this keeps a statement far under the limits of SQLite (columns and arguments).
+/// A hostile log can hold many shelves: this keeps a statement far under the limits of SQLite for
+/// columns and arguments.
 const COUNTS_AT_ONCE: usize = 32;
-/// The name of the SQL function of [`search_fold`].
 const FOLD: &str = "ryn_fold";
-/// One day in the unit of a [`Timestamp`].
 const DAY: i64 = 86_400_000;
 
-/// The SQL condition of the rules of a shelf on the books table `b`, with its bound
-/// arguments in the order of their marks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmartSql {
     pub sql: String,
@@ -35,7 +26,6 @@ pub struct SmartSql {
 }
 
 impl SmartSql {
-    /// The condition that no book meets.
     fn nothing() -> SmartSql {
         SmartSql {
             sql: "0".to_owned(),
@@ -43,7 +33,6 @@ impl SmartSql {
         }
     }
 
-    /// A book matches if it meets any of `shelves`. Without a shelf, no book matches.
     pub fn any_of(shelves: Vec<SmartSql>) -> SmartSql {
         if shelves.is_empty() {
             return SmartSql::nothing();
@@ -56,12 +45,8 @@ impl SmartSql {
     }
 }
 
-/// What a query of the core adds to a [`ryn_api::Filter`]: what the fields of the filter
-/// cannot say by themselves.
 #[derive(Debug, Clone, Default)]
 pub struct BookScope {
-    /// A list of [`id_list`]: the query looks only at these books. The core gives the
-    /// books of a genre this way, because the genres are not in the cache.
     pub(super) among: Option<String>,
     pub(super) smart: Option<SmartSql>,
 }
@@ -74,14 +59,11 @@ impl BookScope {
         }
     }
 
-    /// True if the scope adds nothing to the filter of the query.
     pub fn is_empty(&self) -> bool {
         self.among.is_none() && self.smart.is_none()
     }
 }
 
-/// Gives SQL the fold of the library search, for a rule with words: SQLite `lower()` folds
-/// only ASCII letters.
 pub(super) fn add_fold_function(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function(
         FOLD,
@@ -109,14 +91,6 @@ pub(super) fn apply_set(
     Ok(())
 }
 
-/// The condition of `rules` at the time `now`. `genre_books` gives the books of a genre
-/// as a list of `id_list`: the primary genre is not in the cache.
-///
-/// "all" needs every rule, and "any" needs one rule. A rule that a newer app made, or a
-/// rule that is not complete, is the condition `0` (`rule_sql`): with "all", the shelf is
-/// then empty, and with "any", the other rules still count. No such rule can match every
-/// book. A shelf without a rule, with more than [`MAX_SMART_RULES`] rules, or with an
-/// unknown "all/any" matches no book.
 pub fn smart_sql(
     rules: &SmartRules,
     now: Timestamp,
@@ -161,8 +135,6 @@ fn fixed(sql: &str) -> Option<SmartSql> {
     })
 }
 
-/// The book has a value of the list `select` that is `value` (`is`), or none (`is not`).
-/// A book without a value of the list is not on it, so it meets "is not".
 fn in_list(select: &str, condition: &SmartCondition, value: String) -> Option<SmartSql> {
     match condition {
         // Not UI text: a part of a statement of SQL.
@@ -173,7 +145,6 @@ fn in_list(select: &str, condition: &SmartCondition, value: String) -> Option<Sm
     }
 }
 
-/// The condition of a rule with words on the list `column` of `table`.
 fn words_in_list(
     table: &str,
     column: &str,
@@ -191,13 +162,10 @@ fn words_in_list(
     }
 }
 
-/// The time `days` before `now`, in the unit of the cache.
 fn days_before(now: Timestamp, days: i64) -> String {
     now.0.saturating_sub(days.saturating_mul(DAY)).to_string()
 }
 
-/// The condition of a rule on a date column: `in the last` and `not in the last`. A book
-/// without a date meets neither.
 fn date_sql(column: &str, rule: &SmartRule, now: Timestamp) -> Option<SmartSql> {
     if rule.condition == SmartCondition::Never {
         // Not UI text: a part of a statement of SQL.
@@ -213,37 +181,6 @@ fn date_sql(column: &str, rule: &SmartRule, now: Timestamp) -> Option<SmartSql> 
     }
 }
 
-/// The condition of one rule, or `None` for a rule that matches no book: a rule that is
-/// not complete or that a newer app made.
-///
-/// | Field | Conditions | Value | A book without a value |
-/// |---|---|---|---|
-/// | Status | is, is not | A status, or "No status" | Has "No status": it fails "is To read" and meets "is not To read". |
-/// | Pages | is under, is over | 0 to `MAX_RULE_PAGES` | Meets neither. |
-/// | Language | is, is not | A language of the library | Fails "is", meets "is not". |
-/// | Author | is, is not, contains | Words | The stored name "Unknown" is its author: it meets "is not", as each book without that author does. |
-/// | Genre | is, is not | A genre of the list | Every book has a primary genre, at least Other. |
-/// | Rating | is, is over, is under, is not rated | Half stars, ½ to 5 | Meets only "is not rated". |
-/// | Last read | in the last N days, not in the last N days, never | 1 to `MAX_RULE_DAYS` days | Meets only "never". |
-/// | Date added | in the last N days, not in the last N days | 1 to `MAX_RULE_DAYS` days | Every book has one. |
-/// | Tag | is, is not, contains | Words | Fails "is" and "contains", meets "is not". |
-/// | Shelf | is, is not | A shelf by hand | Fails "is", meets "is not". |
-/// | Series | is, is not, contains | Words | Fails "is" and "contains", meets "is not". |
-/// | Format | is, is not | EPUB, MOBI, PDF, OEB, CBZ, CB7, CBT | Meets "is" if it has an original file of that format; a converted EPUB does not count. |
-///
-/// - A rating rule stores quarter stars, 1 to 20; the menu offers the half stars, and a
-///   quarter of the command line shows as "3¾ stars" (`ryn_api::smart::rating_words`). A
-///   book of 3¾ stars is over 3½ stars and under 4 stars.
-/// - "Last read not in the last N days" asks for a book that was read before that: a book
-///   not read at all needs "never" with "any".
-/// - Words: a match ignores case, in every script, and accents, and trims the spaces around
-///   the value ([`search_fold`], the SQL function `ryn_fold`), as the search of the library
-///   does: "Author contains bronte" finds Charlotte Brontë. "is" asks for the whole name,
-///   and "contains" for a part of it.
-/// - A shelf rule names a shelf by hand (the table `shelves`). A smart shelf cannot stand in
-///   the rules of another, so rules never loop.
-/// - A rule keeps a shelf or a language that the library no longer has, and it shows as it
-///   is. "is" then matches no book.
 fn rule_sql(
     rule: &SmartRule,
     now: Timestamp,
@@ -311,7 +248,6 @@ fn rule_sql(
                 // Not UI text: a part of a statement of SQL.
                 return fixed("b.rating IS NULL");
             }
-            // The rule and the cache count quarter stars (`ryn_api::rating`).
             let quarters = rule.number()?.to_string();
             match condition {
                 // Not UI text: a part of a statement of SQL.
@@ -330,7 +266,6 @@ fn rule_sql(
 }
 
 impl Cache {
-    /// The smart shelves of the library by name, without their counts.
     pub fn smart_shelves(&self) -> Result<Vec<SmartShelf>, StoreError> {
         let mut stmt = self
             .conn
@@ -339,7 +274,6 @@ impl Cache {
             Ok(SmartShelf {
                 id: r.get(0)?,
                 name: r.get(1)?,
-                // The cache holds what the log gave, and a change of the form rebuilds it.
                 rules: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
                 count: 0,
             })
@@ -347,8 +281,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The books that each of `shelves` matches, in one pass over the books for each
-    /// group of [`COUNTS_AT_ONCE`] shelves.
     pub fn smart_counts(&self, shelves: &[SmartSql]) -> Result<Vec<u32>, StoreError> {
         let mut counts = Vec::with_capacity(shelves.len());
         for group in shelves.chunks(COUNTS_AT_ONCE) {
@@ -373,8 +305,6 @@ impl Cache {
         Ok(counts)
     }
 
-    /// The count of `shelf` and its first [`SMART_COVERS`] books: the books with a cover
-    /// first, the newest first.
     pub fn smart_preview(
         &self,
         shelf: &SmartSql,

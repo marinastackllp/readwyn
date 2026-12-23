@@ -1,10 +1,4 @@
 //! Library storage.
-//!
-//! The log is the source of truth. SQLite is a derived cache. See
-//! `docs/information/storage.md`, "Never lose data of the user".
-//!
-//! A [`Store`] holds one library, or My Words: My Words has a log and a cache of the same
-//! design, in its own folder.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -60,16 +54,12 @@ impl StoreError {
         }
     }
 
-    /// The fault of the computer that gave this error, if one did: an error of a
-    /// file, or an error of SQLite that a full disk, a disk error, a missing permission, or
-    /// low memory gave.
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         use ryn_api::fault::Fault;
         match self {
             StoreError::Io { path, source } => Fault::of_io(path, source),
-            // SQLite names no cause for a file that it cannot open, and it says "read-only"
-            // also after one failed write of its journal. The core finds the cause with a
-            // probe of the folders (`ryn_host::fault_probe`).
+            // SQLite names no cause for a file that it cannot open, and it says "read-only" also
+            // after one failed write of its journal: `ryn_host::fault_probe` finds the cause.
             StoreError::Cache(rusqlite::Error::SqliteFailure(error, _)) => {
                 Fault::of_sqlite(error.extended_code)
             }

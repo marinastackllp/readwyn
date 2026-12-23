@@ -19,8 +19,6 @@ fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
     let root = temp_root("sec_s43_2");
     let data = root.join("data");
 
-    // The attacker's device writes well-formed records: a total time of i64::MAX
-    // seconds, then one second read in the reader. The sum overflows in SQLite.
     {
         let mut attacker = Store::open(
             &data,
@@ -37,7 +35,6 @@ fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
                 added_at: Timestamp(5),
             }])
             .unwrap();
-        // A refusal of these records is safe too; the rest of the test still applies.
         let _ = attacker.append(vec![
             Event::TimeSpentRecorded {
                 book: BookId(1),
@@ -55,7 +52,6 @@ fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
         ]);
     }
 
-    // The owner's Mac opens the shared library folder.
     let opened = Store::open(
         &data,
         &root.join("owner-cache/index.db"),
