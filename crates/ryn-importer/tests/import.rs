@@ -127,7 +127,7 @@ fn keeps_core_metadata_identifiers_and_unicode() {
 #[test]
 fn an_author_name_last_first_comes_in_first_name_first() {
     // calibre keeps "Miller, Madeline" as "Miller| Madeline" in `authors.name`. The
-    // import stores "Last, First" as "First Last" (`docs/features.md`, row 1).
+    // import stores "Last, First" as "First Last".
     let imported = import_with(Vec::new(), |books| {
         books[0].spec.authors = vec!["Miller, Madeline".to_owned(), "Frank Herbert".to_owned()];
     });

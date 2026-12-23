@@ -1,7 +1,7 @@
-//! A column that SQLite computes (a generated column) is not read (`docs/security.md`). A
-//! generated column has no stored value: SQLite computes it at each read, and an expression
-//! of a few bytes can cost tens of milliseconds for each row. The importer reads it as
-//! NULL and gives one warning for each such column that a query names.
+//! A column that SQLite computes (a generated column) is not read. A generated column has
+//! no stored value: SQLite computes it at each read, and an expression of a few bytes can
+//! cost tens of milliseconds for each row. The importer reads it as NULL and gives one
+//! warning for each such column that a query names.
 
 use super::*;
 

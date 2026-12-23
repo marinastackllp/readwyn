@@ -1,7 +1,6 @@
-//! "Import from calibre" stores an author "Last, First" as "First Last"
-//! (`docs/features.md`, row 1). calibre keeps the comma of "Miller, Madeline" as "|" in
-//! `authors.name` of `metadata.db` ("Miller| Madeline"); the library shows "Madeline
-//! Miller", the form of the other authors.
+//! "Import from calibre" stores an author "Last, First" as "First Last". calibre keeps the
+//! comma of "Miller, Madeline" as "|" in `authors.name` of `metadata.db` ("Miller|
+//! Madeline"); the library shows "Madeline Miller", the form of the other authors.
 
 use std::sync::Arc;
 

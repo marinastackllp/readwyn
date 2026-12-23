@@ -1,7 +1,7 @@
-//! A calibre library from outside (`docs/security.md`): a table that cannot be read, a
-//! value of another type, a text that is not UTF-8, a long name, a table without its
-//! index, an ID or a number out of range, and a name of a file with a separator. Each
-//! library imports, with a warning where a part of it is lost.
+//! A calibre library from outside: a table that cannot be read, a value of another type, a
+//! text that is not UTF-8, a long name, a table without its index, an ID or a number out of
+//! range, and a name of a file with a separator. Each library imports, with a warning where
+//! a part of it is lost.
 
 use super::*;
 

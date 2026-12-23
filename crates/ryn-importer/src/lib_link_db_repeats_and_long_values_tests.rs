@@ -1,6 +1,6 @@
-//! A calibre library from outside (`docs/security.md`): a `metadata.db` that links out of
-//! the folder, a description of many MB, rows of `data` that repeat one file, a book on
-//! thousands of shelves, and a `cover.jpg` that only starts like an image.
+//! A calibre library from outside: a `metadata.db` that links out of the folder, a
+//! description of many MB, rows of `data` that repeat one file, a book on thousands of
+//! shelves, and a `cover.jpg` that only starts like an image.
 
 use super::*;
 
