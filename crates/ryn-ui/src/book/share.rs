@@ -13,7 +13,7 @@ pub(crate) struct ShareSheet {
     card: ReviewCard,
     pictures: Vec<(ReviewShape, Arc<gpui::Image>)>,
     in_place: bool,
-    serial: u64,
+    _painting: Task<()>,
 }
 
 fn shape(cx: &App) -> ReviewShape {
@@ -78,17 +78,9 @@ impl LibraryWindow {
         let Some(text) = view::review_card(detail) else {
             return;
         };
-        let serial = self.book.share.as_ref().map_or(0, |s| s.serial) + 1;
         let card = card(detail, text, cx);
         let painted = card.clone();
-        self.book.share = Some(ShareSheet {
-            card,
-            pictures: Vec::new(),
-            in_place,
-            serial,
-        });
-        window.focus(&self.book.alert_focus);
-        cx.spawn(async move |this, cx| {
+        let painting = cx.spawn(async move |this, cx| {
             let pngs = cx
                 .background_executor()
                 .spawn(async move {
@@ -96,7 +88,7 @@ impl LibraryWindow {
                 })
                 .await;
             let _ = this.update(cx, |view, cx| {
-                let Some(sheet) = view.book.share.as_mut().filter(|s| s.serial == serial) else {
+                let Some(sheet) = view.book.share.as_mut() else {
                     return;
                 };
                 for (shape, png) in pngs {
@@ -107,8 +99,14 @@ impl LibraryWindow {
                 }
                 cx.notify();
             });
-        })
-        .detach();
+        });
+        self.book.share = Some(ShareSheet {
+            card,
+            pictures: Vec::new(),
+            in_place,
+            _painting: painting,
+        });
+        window.focus(&self.book.alert_focus);
         cx.notify();
     }
 

@@ -196,6 +196,7 @@ impl LibraryWindow {
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
+        self.book.share = None;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if self.library3d.is_some() {
@@ -206,9 +207,10 @@ impl LibraryWindow {
         }
     }
 
-    fn shows_window_sheet(&self) -> bool {
+    pub(crate) fn shows_window_sheet(&self) -> bool {
         self.edit.is_some()
             || self.smart.is_some()
+            || self.book.share.is_some()
             || self.many.sheet.is_some()
             || self.many.remove
             || self.omnibus.merge.is_some()

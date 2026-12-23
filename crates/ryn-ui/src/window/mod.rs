@@ -1006,12 +1006,7 @@ impl LibraryWindow {
             || self.desk.sidebar_open
             || self.state.shows_sheet_over_screen()
             || self.state.sync.eject_alert
-            || self.edit.is_some()
-            || self.smart.is_some()
-            || self.many.sheet.is_some()
-            || self.many.remove
-            || self.omnibus.merge.is_some()
-            || self.omnibus.split.is_some();
+            || self.shows_window_sheet();
         if !place || open {
             return false;
         }

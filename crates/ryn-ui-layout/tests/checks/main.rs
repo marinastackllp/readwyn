@@ -38,6 +38,7 @@ mod library_filters;
 mod library_remove_undo;
 mod library_search;
 mod library_series;
+mod library_switch_share_sheet;
 mod library_toolbar;
 mod library_window;
 mod listen;
