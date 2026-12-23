@@ -32,7 +32,8 @@ const RUNS_ALONE: usize = 3;
 const MOST_RUNS_ALONE: usize = 10;
 /// Less free space than this, in GiB, on the host: no build runs.
 pub const HOST_FREE_GIB: u64 = 20;
-/// The commits of `main` that `tools/land check` reads.
+/// The fewest commits of `main` that `tools/land check` reads, and the window of the counts
+/// of `land-check`.
 const LAND_CHECK_COMMITS: usize = 20;
 /// The days of the log of the landings that the detector `landings` reads.
 const LANDING_DAYS: i64 = 7;
@@ -82,6 +83,8 @@ pub struct Outcome {
     pub passed: Vec<Pass>,
     /// One line for each detector: `<detector> <system>: ran in N s` or `did not run: why`.
     pub lines: Vec<String>,
+    /// The head of `main` that `land-check` read, for [`keep_land_check_head`].
+    pub land_check_head: Option<String>,
 }
 
 impl Outcome {
@@ -108,6 +111,7 @@ impl Outcome {
         self.found.extend(other.found);
         self.passed.extend(other.passed);
         self.lines.extend(other.lines);
+        self.land_check_head = other.land_check_head.or(self.land_check_head.take());
     }
 }
 
@@ -340,30 +344,64 @@ fn no_verdict_line(what: &str, name: &str, landing: &str) -> String {
 
 /// The range of the last `LAND_CHECK_COMMITS` landings of `origin/main` in `tree`. A younger
 /// repository has fewer: the range then starts after its first commit, which no landing made.
-fn land_check_range(tree: &Path) -> String {
+/// The range starts at the oldest commit of `starts` that is older.
+fn land_check_range(tree: &Path, starts: &[String]) -> String {
     let newest = format!("--max-count={}", LAND_CHECK_COMMITS + 1);
     let line = crate::detect::git(
         tree,
         &["rev-list", "--first-parent", &newest, "origin/main"],
     )
     .unwrap_or_default();
-    match line.lines().last() {
-        Some(first) if line.lines().count() <= LAND_CHECK_COMMITS => {
-            format!("{first}..origin/main")
+    let newest = match line.lines().last() {
+        Some(first) if line.lines().count() <= LAND_CHECK_COMMITS => first.to_owned(),
+        _ => format!("origin/main~{LAND_CHECK_COMMITS}"),
+    };
+    let start = starts.iter().fold(newest, |start, commit| {
+        if holds(tree, commit, &start) {
+            commit.clone()
+        } else {
+            start
         }
-        _ => format!("origin/main~{LAND_CHECK_COMMITS}..origin/main"),
-    }
+    });
+    format!("{start}..origin/main")
 }
 
-/// The detector `land-check`: `tools/land check` of the last 20 commits of `main`. A commit
-/// without a good record is a finding. Three landings or more without a macOS check are a
+/// The file of the state folder with the head of `main` that the last `land-check` read.
+const LAND_CHECK_HEAD: &str = "land-check.head";
+
+/// Keeps the `head` that a run of `land-check` read, in the state folder `state`. Call it
+/// only after the record of the findings of that run: the next run does not read them again.
+pub fn keep_land_check_head(state: &Path, head: &str) -> std::io::Result<()> {
+    std::fs::write(state.join(LAND_CHECK_HEAD), format!("{head}\n"))
+}
+
+/// The detector `land-check`: `tools/land check` of the commits of `main` after the last run
+/// ([`LAND_CHECK_HEAD`]), of each commit whose finding is landed, and of the last 20 at
+/// least. A commit without a good record is a finding, and only a commit that the check read
+/// passes. In the last 20, three landings or more without a macOS check are a
 /// finding of the kind `not-run`, and so are three without the journey, and three in a row
 /// whose macOS VM did not answer. For each of these three findings with a landing that
 /// `origin/main` holds ([`landing_of`]), it counts only the landings after the landing
 /// ([`window_after`]); with none yet, it gives no verdict on that finding.
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
-    let range = land_check_range(&context.tree);
+    let store = crate::store::Store {
+        dir: context.state.clone(),
+    };
+    let last = std::fs::read_to_string(context.state.join(LAND_CHECK_HEAD)).unwrap_or_default();
+    let mut starts = vec![last.trim().to_owned()];
+    starts.extend(
+        store
+            .all()
+            .unwrap_or_default()
+            .iter()
+            .filter(|f| f.detector == "land-check" && f.kind == Kind::Fault)
+            .filter(|f| f.state == State::Landed)
+            .map(|f| format!("{}^1", f.name)),
+    );
+    // Before the check, which fetches: a commit that comes now is in the next range too.
+    let head = crate::detect::git(&context.tree, &["rev-parse", "origin/main"]).ok();
+    let range = land_check_range(&context.tree, &starts);
     let words = ["tools/land", "check", range.as_str()];
     let command = words.join(" ");
     let ended = run::run(
@@ -389,10 +427,13 @@ pub fn land_check(context: &Context) -> Outcome {
                 .with_output(vec![line]),
         );
     }
-    outcome.passed.push(Pass::all("land-check", "any"));
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    outcome.land_check_head = head;
+    let mut passed = vec!["run".to_owned()];
+    passed.extend(landed_commits(&ended.text));
+    outcome
+        .passed
+        .push(Pass::these("land-check", "any", passed));
+    let text = newest_landings(&ended.text);
     // The window of the finding `name` of `system`: the output, or its landings after the
     // landing of the finding. None: no verdict.
     let mut window = |system: &str, name: &str| -> Option<(String, String)> {
@@ -401,9 +442,9 @@ pub fn land_check(context: &Context) -> Outcome {
         let cut = |f| landing_of(&context.tree, f, "origin/main");
         let Some(landing) = finding.as_ref().and_then(cut) else {
             let what = format!("of the last {LAND_CHECK_COMMITS} landings");
-            return Some((ended.text.clone(), what));
+            return Some((text.clone(), what));
         };
-        match window_after(&context.tree, &ended.text, landing) {
+        match window_after(&context.tree, &text, landing) {
             Some(text) => Some((text, format!("of the landings after {}", short(landing)))),
             None => {
                 let line = no_verdict_line(&format!("land-check {system}"), name, landing);
@@ -498,38 +539,63 @@ pub fn land_check(context: &Context) -> Outcome {
     outcome
 }
 
-/// The output of `tools/land check` with only the lines of the landings after the commit
-/// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
-/// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
-/// after it yet.
-fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
-    let commit_of = |line: &str| -> Option<String> {
-        let rest = line
-            .strip_prefix("macOS not checked: ")
-            .or_else(|| line.strip_prefix("journey not checked: "))
-            .unwrap_or(line);
-        let (commit, _) = rest.split_once(' ')?;
-        let hex = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
-        hex.then(|| commit.to_owned())
-    };
-    let landed: Vec<String> = text
-        .lines()
+/// The commit of a line of `tools/land check`: `COMMIT VERDICT ...`, `macOS not checked:
+/// COMMIT ...`, or `journey not checked: COMMIT ...`.
+fn commit_of(line: &str) -> Option<&str> {
+    let rest = line
+        .strip_prefix("macOS not checked: ")
+        .or_else(|| line.strip_prefix("journey not checked: "))
+        .unwrap_or(line);
+    let (commit, _) = rest.split_once(' ')?;
+    let hex = !commit.is_empty() && commit.chars().all(|c| c.is_ascii_hexdigit());
+    hex.then_some(commit)
+}
+
+/// The commits of the lines `COMMIT landed ...` of `text`.
+fn landed_commits(text: &str) -> Vec<String> {
+    text.lines()
         .filter(|l| {
             l.split_once(' ')
                 .is_some_and(|(_, rest)| rest.starts_with("landed"))
         })
         .filter_map(commit_of)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The lines of `text` whose commit ([`commit_of`]) is one of `commits`.
+fn lines_of(text: &str, commits: &BTreeSet<&str>) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| commit_of(l).is_some_and(|c| commits.contains(c)))
         .collect();
+    lines.join("\n")
+}
+
+/// The output of `tools/land check` with only the lines of its last `LAND_CHECK_COMMITS`
+/// commits. The output names the newest commit first.
+fn newest_landings(text: &str) -> String {
+    let mut newest = BTreeSet::new();
+    for commit in text.lines().filter_map(commit_of) {
+        if newest.len() < LAND_CHECK_COMMITS {
+            newest.insert(commit);
+        }
+    }
+    lines_of(text, &newest)
+}
+
+/// The output of `tools/land check` with only the lines of the landings after the commit
+/// `landing` ([`after_landing`]): each line `COMMIT landed ...`, `macOS not checked: COMMIT
+/// ...`, and `journey not checked: COMMIT ...` of such a landing. None if no landing came
+/// after it yet.
+fn window_after(tree: &Path, text: &str, landing: &str) -> Option<String> {
+    let landed = landed_commits(text);
     let landed: Vec<&str> = landed.iter().map(String::as_str).collect();
     let after = after_landing(tree, landing, &landed);
     if after.is_empty() {
         return None;
     }
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| commit_of(l).is_some_and(|c| after.contains(c.as_str())))
-        .collect();
-    Some(lines.join("\n"))
+    Some(lines_of(text, &after))
 }
 
 /// The detector `co-change`: the share of wide commits. It counts the newest

@@ -276,6 +276,17 @@ fn a_landing_of_documents_only_does_not_end_the_row_of_a_vm_that_does_not_answer
     assert!(!ids.contains(&VM_FINDING.to_owned()), "{ids:?}");
 }
 
+#[test]
+fn a_landing_before_the_last_20_is_not_in_the_window_of_the_macos_check() {
+    let commits: Vec<String> = (0..23).map(|n| format!("aaaa{n:06}")).collect();
+    let landings: Vec<(&str, &str)> = commits
+        .iter()
+        .enumerate()
+        .map(|(n, commit)| (commit.as_str(), if n < 20 { "landed" } else { NOT_CHECKED }))
+        .collect();
+    assert_eq!(land_check_ids(&landings), Vec::<String>::new());
+}
+
 const JOURNEY_NOT_CHECKED: &str = "journey-not-checked";
 
 /// [`land_check_ids`] with the line `journey not checked` of each landing whose line is
@@ -1305,7 +1316,7 @@ fn range_after(landings: usize) -> (String, String) {
     let repo = history.write(dir.path());
     crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", "main"]).expect("ref");
     let first = crate::detect::git(&repo, &["rev-list", "--max-parents=0", "main"]).expect("first");
-    (land_check_range(&repo), first)
+    (land_check_range(&repo, &[]), first)
 }
 
 #[test]
@@ -1905,7 +1916,9 @@ fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
     let outcome = land_check_after(&[3, 4, 5], Some(5));
     let (found, passed) = found_and_passed(&outcome, "land-check");
     assert!(found.is_empty(), "{found:?}");
-    assert_eq!(passed, ["all"], "only the faults of the records pass");
+    // The faults of the records pass: the run and the 6 commits that the check read.
+    assert_eq!(passed.len(), 7, "{passed:?}");
+    assert_eq!(passed[0], "run");
     let no_verdict: Vec<&String> = outcome
         .lines
         .iter()
@@ -1916,14 +1929,14 @@ fn land_check_counts_only_the_landings_after_the_landing_of_a_finding() {
     let (found, passed) = found_and_passed(&land_check_after(&[1, 2, 3], Some(3)), "land-check");
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(
-        passed,
-        ["all", "vm-does-not-answer", "macos-check", "journey-check"]
+        passed[7..],
+        ["vm-does-not-answer", "macos-check", "journey-check"]
     );
     // The fault came back after the fix: 3 landings after it give the 3 findings again.
     let outcome = land_check_after(&[0, 1, 3, 4, 5], Some(2));
     let (found, passed) = found_and_passed(&outcome, "land-check");
     assert_eq!(found, WINDOW_IDS);
-    assert_eq!(passed, ["all"]);
+    assert_eq!(passed.len(), 7, "{passed:?}");
     let macos = &outcome.found[1].output;
     assert!(
         macos[0].starts_with("3 of the landings after "),

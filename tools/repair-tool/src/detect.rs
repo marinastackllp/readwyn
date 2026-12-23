@@ -400,7 +400,15 @@ impl Recorder<'_> {
         }
         let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
         match result {
-            Ok(tally) => sums.0.extend(tally),
+            Ok(tally) => {
+                sums.0.extend(tally);
+                if let Some(head) = &outcome.land_check_head
+                    && let Err(e) = detectors::keep_land_check_head(&self.store.dir, head)
+                {
+                    sums.1
+                        .push(format!("the head of land-check was not kept: {e}"));
+                }
+            }
             Err(e) => sums.1.push(format!("the record failed: {e}")),
         }
     }
