@@ -62,3 +62,33 @@ fn a_comment_hides_no_url_of_an_import_or_an_image_set() {
     let safe = "/* \"http://zoo.invalid/\" */@import/**/\"b.css\";p{background:image-set(/*'*/\"b.png\" 1x)}";
     assert_eq!(clean_css(safe, "a.css"), safe);
 }
+
+#[test]
+fn a_style_attribute_splits_as_css_does() {
+    for style in [
+        "quotes:'\\'; y:';background:url(http://zoo.invalid/x.png)",
+        "/*'*/quotes:'; y:';background:url(http://zoo.invalid/x.png)",
+        "background:url(a'b);background:url(http://zoo.invalid/x.png)",
+        // An XML parser reads a line break of an attribute as a space.
+        "a:'x\n';background:url(http://zoo.invalid/x.png);b:'y'",
+        "a:'x\r\n';background:url(http://zoo.invalid/x.png);b:'y'",
+        "a:'x\r';background:url(http://zoo.invalid/x.png);b:'y'",
+    ] {
+        let out = clean_document(&format!("<p style=\"{style}\">T</p>"), "ch1.xhtml");
+        assert!(!out.contains("zoo.invalid"), "{style:?} gives {out:?}");
+    }
+    assert_eq!(
+        clean_declarations(
+            "quotes: '\\'; y:'; background: url(http://zoo.invalid/x.png); color: red",
+            None
+        ),
+        "quotes: '\\'; y:'; color: red"
+    );
+    // The declarations that stay must not join to other tokens.
+    let joined = "a:'x\n;behavior:x;b:';background:url(http://zoo.invalid/x.png)";
+    assert_eq!(clean_declarations(joined, None), "");
+    let fill = "<rect fill=\"'x\n' url(http://zoo.invalid/x.png) 'y'\"/>";
+    assert_eq!(clean_document(fill, "a.svg"), "<rect/>");
+    let lines = "<p style=\"margin: 0;\n  color: red\">T</p>";
+    assert_eq!(clean_document(lines, "ch1.xhtml"), lines);
+}

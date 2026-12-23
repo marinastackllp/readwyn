@@ -279,8 +279,16 @@ pub fn clean_attribute<'v>(
         return None;
     }
     if local == "style" {
-        let css = clean_declarations(value, folder);
+        let css = match one_line_css(value) {
+            Cow::Borrowed(css) => clean_declarations(css, folder),
+            Cow::Owned(css) => Cow::Owned(clean_declarations(&css, folder).into_owned()),
+        };
         return (!css.trim().is_empty()).then_some(css);
+    }
+    if URL_VALUES.contains(&local.as_str()) {
+        let css = one_line_css(value);
+        let safe = !names_a_script(value) && matches!(clean_css_in(&css, folder), Cow::Borrowed(_));
+        return safe.then_some(css);
     }
     let kind = match local.as_str() {
         "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
@@ -293,35 +301,43 @@ pub fn clean_attribute<'v>(
     };
     let safe = match kind {
         Some(kind) => safe_url(value, folder, kind),
-        None if URL_VALUES.contains(&local.as_str()) => {
-            !names_a_script(value) && matches!(clean_css_in(value, folder), Cow::Borrowed(_))
-        }
         None => !names_a_script(value),
     };
     safe.then_some(Cow::Borrowed(value))
 }
 
-/// Splits the declarations of a `style` attribute at `;` outside strings and brackets.
-fn split_declarations(css: &str) -> Vec<&str> {
+/// The CSS of an attribute as an XML parser reads it: a line break is a space. An HTML
+/// parser keeps the break, which ends a string, so a value with a break and a string or an
+/// escape is written with spaces, and both read the same.
+fn one_line_css(css: &str) -> Cow<'_, str> {
+    if css.contains(['\n', '\r']) && css.contains(['"', '\'', '\\']) {
+        Cow::Owned(css.replace("\r\n", " ").replace(['\n', '\r'], " "))
+    } else {
+        Cow::Borrowed(css)
+    }
+}
+
+/// Splits the declarations of a `style` attribute or a rule at each `;` outside brackets.
+pub fn split_declarations(css: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
     let mut depth = 0usize;
-    let mut quote: Option<char> = None;
-    for (i, c) in css.char_indices() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '"' | '\'') => quote = Some(c),
-            (None, '(') => depth += 1,
-            (None, ')') => depth = depth.saturating_sub(1),
-            (None, ';') if depth == 0 => {
-                parts.push(&css[start..i]);
-                start = i + 1;
+    let mut end = 0;
+    while end < css.len() {
+        let at = end;
+        let token;
+        (token, end) = css_token(css, at);
+        match token {
+            CssToken::Function(_) | CssToken::Other(b'(') => depth += 1,
+            CssToken::Other(b')') => depth = depth.saturating_sub(1),
+            CssToken::Other(b';') if depth == 0 => {
+                parts.push(css.get(start..at).unwrap_or_default());
+                start = end;
             }
             _ => {}
         }
     }
-    parts.push(&css[start..]);
+    parts.push(css.get(start..).unwrap_or_default());
     parts
 }
 
@@ -337,7 +353,8 @@ pub fn safe_declaration(declaration: &str, folder: Option<&str>) -> bool {
 }
 
 /// The declarations of a `style` attribute without the unsafe ones
-/// ([`safe_declaration`]). A value with only safe declarations stays as it is.
+/// ([`safe_declaration`]). A value with only safe declarations stays as it is. If the
+/// declarations that stay are not safe side by side, none stays.
 pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let parts = split_declarations(css);
     if parts.iter().all(|d| safe_declaration(d, folder)) {
@@ -349,7 +366,9 @@ pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str
         .map(str::trim)
         .filter(|d| !d.is_empty())
         .collect();
-    Cow::Owned(kept.join("; "))
+    let kept = kept.join("; ");
+    let safe = matches!(clean_css_in(&kept, folder), Cow::Borrowed(_));
+    Cow::Owned(if safe { kept } else { String::new() })
 }
 
 /// The CSS escape whose `\` is at `at`: up to six hexadecimal digits and one white space,
