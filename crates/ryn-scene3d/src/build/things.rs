@@ -1,6 +1,6 @@
-//! The record of the things of a scene, for the realism checks (`docs/library/3d.md`,
-//! "Realism checks"): each piece of furniture, each plant, and each object with its own
-//! triangles, and whether it stands on what is under it or hangs from a wall or a ceiling.
+//! The record of the things of a scene, for the realism checks: each piece of furniture,
+//! each plant, and each object with its own triangles, and whether it stands on what is
+//! under it or hangs from a wall or a ceiling.
 //! The meshes merge the triangles of many things by material; the record keeps which
 //! triangles each thing added. The builder keeps it only for [`traced`].
 

@@ -1,9 +1,8 @@
-//! "Read" in the 3D library (`docs/library/3d.md`, "Reading at a table"): the user carries
-//! the book in the hand to the nearest place to read (`Library3d::route_to_read` of the
-//! layout), sits down, lays the book on the top, and opens its front cover (in an
-//! armchair, opens it in the hands); then the colour of the reader washes over the frame
-//! and the reader opens. Without a place near, the book opens in the hand. With Reduce
-//! Motion, a fade replaces the walk and the opening.
+//! "Read" in the 3D library: the user carries the book in the hand to the nearest place to
+//! read (`Library3d::route_to_read` of the layout), sits down, lays the book on the top,
+//! and opens its front cover (in an armchair, opens it in the hands); then the colour of
+//! the reader washes over the frame and the reader opens. Without a place near, the book
+//! opens in the hand. With Reduce Motion, a fade replaces the walk and the opening.
 //!
 //! "‹ Back" from the reader plays the read in reverse ([`Return`]): the colour goes away,
 //! the cover closes, the user picks the book up, stands up, walks back the same way, and
@@ -656,7 +655,7 @@ pub enum ReturnPhase {
 }
 
 /// "‹ Back" from the reader after a read: the read in reverse, to the pose of the click
-/// with the book on its shelf (`docs/library/3d.md`, "Reading at a table").
+/// with the book on its shelf.
 #[derive(Debug, Clone)]
 pub struct Return {
     pub slot: usize,

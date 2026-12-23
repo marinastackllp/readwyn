@@ -1,4 +1,4 @@
-//! The scene of the 3D library (`docs/library/3d.md`, "Scene assembly").
+//! The scene of the 3D library.
 //!
 //! The layout of a tier (`ryn_library3d::Library3d`: the bays, the place of each book, the
 //! labels, the signs, the directories, the objects, the architecture, and the solids)
@@ -31,7 +31,7 @@ use ryn_library3d::search::SearchIndex;
 use ryn_render3d::{BookInstance, MovedBook, Scene, SpineText};
 
 /// The size of a leaf of a book in millimetres: the shape of the pages of the reader on
-/// the open book (docs/engine/render3d.md, "The open book").
+/// the open book.
 pub use ryn_render3d::book_mesh::leaf_size;
 
 /// The light of the scene: daylight in the Light scheme, dusk in the Dark scheme.
@@ -66,7 +66,7 @@ pub const ROOM_METERING_DUSK: f32 = 0.3;
 pub const PLAIN_EXPOSURE: f32 = 1.0;
 pub const MIN_EXPOSURE: f32 = 0.25;
 /// The largest exposure of the scene. A larger exposure that [`exposure`] gives for a low
-/// light level clamps to it (`docs/library/3d.md`, "The light").
+/// light level clamps to it.
 pub const MAX_EXPOSURE: f32 = 64.0;
 
 /// The exposure of the scene in `light` with the light level `level` of the bake
@@ -176,12 +176,12 @@ fn knob_f32(knob: ryn_knobs::Knob, default: f32) -> f32 {
 /// under a lamp is soft. With 4 cm the shadows were hard blotches of the texels.
 pub const LAMP_RADIUS: f32 = 0.2;
 
-/// The configuration of the light bake of the scenes (`docs/library/3d.md`, "The
-/// light"), with the cache folder `cache_dir`. The probes stand 0.3 m apart: the furniture
-/// and the plants on the floor (the models of chairs, tables, plants) take their light,
-/// because a light map of a detailed model is blotchy. A grid 0.5 m apart let the light of
-/// a sun patch leak onto a chair beside it. The filter of the bake has 3 steps
-/// (`denoise_steps`): with fewer, the large plaster walls are mottled.
+/// The configuration of the light bake of the scenes, with the cache folder `cache_dir`.
+/// The probes stand 0.3 m apart: the furniture and the plants on the floor (the models of
+/// chairs, tables, plants) take their light, because a light map of a detailed model is
+/// blotchy. A grid 0.5 m apart let the light of a sun patch leak onto a chair beside it.
+/// The filter of the bake has 3 steps (`denoise_steps`): with fewer, the large plaster
+/// walls are mottled.
 pub fn light_bake(cache_dir: Option<std::path::PathBuf>) -> ryn_render3d::LightBake {
     ryn_render3d::LightBake {
         cache_dir,
@@ -458,8 +458,7 @@ impl Library3d {
     /// The book at `slot` as the renderer moves it while the user takes it out: the
     /// instance of [`Library3d::taken_out`], in the hand as it comes to the hand, so that
     /// it draws in front of the room (a cupboard or a bay next to the eye does not hide it),
-    /// and lit by the light on the way from the eye in front of the first solid
-    /// (docs/engine/render3d.md, "Moved books").
+    /// and lit by the light on the way from the eye in front of the first solid.
     pub fn moved_book(&self, slot: usize, eye: &Pose, t: f64) -> MovedBook {
         let instance = self.taken_out(slot, eye, t);
         let hand = smooth((t - SLIDE_TIME) / BRING_TIME);
@@ -504,7 +503,7 @@ pub fn hold_pose(eye: &Pose) -> (Vec3, Quat) {
 /// The seed of the look of each book in the shelf order (`SpineStyle::seed`): the seed of
 /// its ID, or another one if the book before it on its shelf has that seed. The seed places
 /// the noise of the book (its grain, the tone of its pages, its wear): two books side by
-/// side with one seed showed the same grain (`docs/library/3d.md`, "Realism checks").
+/// side with one seed showed the same grain.
 fn seeds(books: &[Library3dBook], layout: &layout::Library3d) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(layout.books.len());
     for (slot, p) in layout.books.iter().enumerate() {

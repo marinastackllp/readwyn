@@ -1,5 +1,5 @@
-//! The recorded runs of the 3D library offscreen (`docs/library/3d.md`, "Recorded runs"):
-//! the sizes and the refresh rates that the VM cannot show (a 5K display, 120 Hz).
+//! The recorded runs of the 3D library offscreen: the sizes and the refresh rates
+//! that the VM cannot show (a 5K display, 120 Hz).
 //!
 //! ```text
 //! cargo run --release -p ryn-scene3d --example runbench -- RUN COUNT WIDTH HEIGHT HZ [dusk] [passes] [scale=S]
@@ -44,8 +44,8 @@ fn fonts_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts")
 }
 
-/// The time from the submission of a frame to its completion on Linux (docs/engine/render3d.md,
-/// "Linux"): wgpu gives no GPU times of a command buffer.
+/// The time from the submission of a frame to its completion on Linux: wgpu gives no GPU
+/// times of a command buffer.
 #[cfg(not(target_os = "macos"))]
 fn gpu_time_ms(command_buffer: &ryn_render3d::CommandBufferRef) -> f64 {
     command_buffer.gpu_ms()

@@ -1,8 +1,7 @@
-//! The photo assets of the 3D library (`docs/library/3d.md`, "Assets"): CC0 textures, sky
-//! panoramas, and glTF models. `tools/fetch-library3d-assets` puts them into
-//! `.tools/library3d/` and checks each file. The app downloads the files that a library needs
-//! ([`use_folder`]). Without them the scene uses plain materials and simple shapes, and the
-//! log says so.
+//! The photo assets of the 3D library: CC0 textures, sky panoramas, and glTF models.
+//! `tools/fetch-library3d-assets` puts them into `.tools/library3d/` and checks each file.
+//! The app downloads the files that a library needs ([`use_folder`]). Without them the
+//! scene uses plain materials and simple shapes, and the log says so.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,10 +42,9 @@ pub fn root() -> Option<PathBuf> {
         .clone()
 }
 
-/// The app chooses the folder of the downloaded assets (`docs/library/3d.md`, "Assets"):
-/// `Some` when every file that the library needs is there, `None` for plain materials. After
-/// the first call, [`root`] no longer looks in the checkout. The knob
-/// `READWYN_LIBRARY3D_ASSETS` still wins.
+/// The app chooses the folder of the downloaded assets: `Some` when every file that the
+/// library needs is there, `None` for plain materials. After the first call, [`root`] no
+/// longer looks in the checkout. The knob `READWYN_LIBRARY3D_ASSETS` still wins.
 pub fn use_folder(folder: Option<PathBuf>) {
     *CHOSEN.lock() = Some(folder);
 }
@@ -540,7 +538,7 @@ pub fn model(name: &str) -> Option<&'static crate::gltf::Model> {
 }
 
 /// What the scenes ask for while [`record`] is on: the textures (the input of [`pack`]) and
-/// the models (`docs/library/3d.md`, "Assets").
+/// the models.
 #[derive(Default)]
 struct Recorded {
     textures: Vec<(PathBuf, Kind, u32)>,
@@ -581,10 +579,10 @@ pub fn recorded() -> Vec<(PathBuf, Kind, u32)> {
     list
 }
 
-/// The files under `root` that a scene needs (`docs/library/3d.md`, "Assets"), as paths relative
-/// to `root` with `/`, sorted: for each texture of `textures`, its packed file (`packed`,
-/// macOS) or its source images (Linux); for each of `models`, its glTF file and its buffers.
-/// The glTF files must be under `root`: a model names its buffers there.
+/// The files under `root` that a scene needs, as paths relative to `root` with `/`, sorted:
+/// for each texture of `textures`, its packed file (`packed`, macOS) or its source images
+/// (Linux); for each of `models`, its glTF file and its buffers. The glTF files must be
+/// under `root`: a model names its buffers there.
 pub fn needed_files(
     root: &Path,
     textures: &[(PathBuf, Kind, u32)],
@@ -674,7 +672,7 @@ const PACK_VERSION: u32 = 3;
 /// and its ASTC 4 × 4 blocks. All numbers little-endian 32 bits.
 ///
 /// On Linux it reads nothing: most GPUs of Linux have no ASTC, so the scene decodes the
-/// source images (docs/engine/render3d.md, "Linux").
+/// source images.
 fn read_packed(path: &Path, kind: &Kind, max: u32) -> Option<Texture> {
     if cfg!(not(target_os = "macos")) {
         return None;

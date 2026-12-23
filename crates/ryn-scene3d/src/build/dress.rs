@@ -1,8 +1,7 @@
-//! The dressing of the rooms (`docs/library/3d.md`, "Materials and models"): chairs of
-//! several designs, left as people leave them; table lamps of several designs; benches; and
-//! the things on the reading tables. Each thing goes into the record of the builder
-//! (`Placed`), so that the tests can check that one view never shows the same thing twice
-//! with the same turn and size.
+//! The dressing of the rooms: chairs of several designs, left as people leave them; table
+//! lamps of several designs; benches; and the things on the reading tables. Each thing goes
+//! into the record of the builder (`Placed`), so that the tests can check that one view
+//! never shows the same thing twice with the same turn and size.
 
 use super::*;
 
@@ -1012,7 +1011,7 @@ impl Builder<'_> {
             });
         }
         // What a reader leaves on it; nothing on a place to read: the book that the user
-        // reads takes the top (docs/library/3d.md, "Reading at a table").
+        // reads takes the top.
         let top = p + Vec3::new(0.0, height + 0.002, 0.0);
         if self.on_reading_spot(top, 0.0) {
             return;

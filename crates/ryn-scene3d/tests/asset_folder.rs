@@ -1,5 +1,5 @@
-//! The folder of the assets that the app chooses (`docs/library/3d.md`, "Assets"). A test
-//! binary of its own: the choice holds for the whole process.
+//! The folder of the assets that the app chooses. A test binary of its own: the choice
+//! holds for the whole process.
 
 use ryn_scene3d::assets::{root, use_folder};
 

@@ -1,5 +1,4 @@
-//! The plants and the vessels of a scene (`docs/library/3d.md`, "Materials and models"):
-//! plants in their pots, and vases and bowls.
+//! The plants and the vessels of a scene: plants in their pots, and vases and bowls.
 
 use super::*;
 

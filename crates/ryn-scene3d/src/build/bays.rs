@@ -1,6 +1,5 @@
-//! The bays of a scene (`docs/library/3d.md`, "Materials and models"): the shelves, the
-//! objects on them (stacks, storage boxes, bookends, open books, cups), the lights of the
-//! bays, and the brass plates.
+//! The bays of a scene: the shelves, the objects on them (stacks, storage boxes,
+//! bookends, open books, cups), the lights of the bays, and the brass plates.
 
 use super::*;
 
@@ -80,7 +79,7 @@ impl Builder<'_> {
         let size = v(o.size);
         let on_shelf = matches!(o.spot, Spot::Shelf { .. });
         // In a bay the probes are wider than a shelf and leak the light of the room onto it:
-        // the objects there take a light map (docs/library/3d.md, "The light").
+        // the objects there take a light map.
         let lighting = if on_shelf {
             MeshLighting::LightMap
         } else {

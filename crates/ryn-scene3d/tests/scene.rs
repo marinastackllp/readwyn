@@ -308,8 +308,7 @@ fn the_corners_of_a_room_darken() {
 }
 
 /// The layout, the search index, and the scene of 10,000 books stay in their budget of CPU
-/// time: a step that grows with the square of the books takes many times that
-/// (`docs/library/3d.md`).
+/// time: a step that grows with the square of the books takes many times that.
 #[test]
 fn ten_thousand_books_build_quickly() {
     let list = books(10_000);
@@ -371,8 +370,7 @@ fn the_books_of_a_change_of_status_update_in_place() {
 
 /// The rooms, the bays, the furniture, and the objects on the shelves get a light map; the
 /// brass, the bulbs, the steel bookends, and the glass take the probes or no baked light; the
-/// glass, the contact shadows, and the brass plates on the walls are hidden from the bake (`docs/library/3d.md`, "The
-/// light").
+/// glass, the contact shadows, and the brass plates on the walls are hidden from the bake.
 #[test]
 fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
     use ryn_render3d::MeshLighting;

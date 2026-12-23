@@ -1,8 +1,7 @@
-//! The automated realism checks of the scene (`docs/library/3d.md`, "Realism checks")
-//! besides the score of the vision model: no object floats, and the floor is darker at its
-//! foot; no two neighbouring boards, planks, or books have the same texture placement; the
-//! edges do not shimmer in a slow camera move. Offscreen renders open no window, so these
-//! tests run on the host.
+//! The automated realism checks of the scene besides the score of the vision model: no
+//! object floats, and the floor is darker at its foot; no two neighbouring boards, planks,
+//! or books have the same texture placement; the edges do not shimmer in a slow camera
+//! move. Offscreen renders open no window, so these tests run on the host.
 //!
 //! Set `RYN_REALISM_OUT` to a folder to keep the images of the tests as PNG files.
 

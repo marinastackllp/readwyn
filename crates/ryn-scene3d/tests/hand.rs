@@ -1,5 +1,4 @@
-//! The book in the hand near a solid (docs/library/3d.md, "Camera and movement", and
-//! docs/engine/render3d.md, "Moved books"): the user stands against a bay and takes a book out.
+//! The book in the hand near a solid: the user stands against a bay and takes a book out.
 //! The hold pose of the book is inside the bay, and the book must still show in front of
 //! it, lit as the light in front of the bay.
 

@@ -1,8 +1,8 @@
-//! "Read" in the 3D library (docs/library/3d.md, "Reading at a table"): the user carries
-//! the book to the nearest place to read, sits down, lays it down, and opens its cover (in
-//! an armchair, opens it in the hands); then the reader opens. Without a place near, the
-//! book opens in the hand. "‹ Back" from the reader plays the read in reverse: the user
-//! closes the book, stands up, walks back, and puts the book back on its shelf.
+//! "Read" in the 3D library: the user carries the book to the nearest place to read, sits
+//! down, lays it down, and opens its cover (in an armchair, opens it in the hands); then
+//! the reader opens. Without a place near, the book opens in the hand. "‹ Back" from the
+//! reader plays the read in reverse: the user closes the book, stands up, walks back, and
+//! puts the book back on its shelf.
 
 use std::f64::consts::PI;
 

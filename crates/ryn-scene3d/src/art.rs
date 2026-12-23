@@ -1,7 +1,7 @@
 //! The prints on the walls and the shelves: original artworks of the kinds that hang in a
-//! real library, drawn from a seed (`docs/library/3d.md`, "Materials and models"): oil
-//! landscapes on canvas, etchings with a plate mark, botanical plates in watercolour,
-//! photographs, old maps, colour-field paintings, and linocuts. They copy no real artwork.
+//! real library, drawn from a seed: oil landscapes on canvas, etchings with a plate mark,
+//! botanical plates in watercolour, photographs, old maps, colour-field paintings, and
+//! linocuts. They copy no real artwork.
 //!
 //! [`catalogue`] lists the artworks. [`assign`] gives each print of a scene an artwork, so
 //! that two prints that show the same artwork stand as far apart as the catalogue allows.
