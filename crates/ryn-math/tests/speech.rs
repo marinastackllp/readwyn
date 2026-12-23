@@ -379,6 +379,15 @@ fn multiscripts_say_the_left_scripts_and_the_right_scripts() {
         "<mmultiscripts><mi>X</mi><mi>i</mi><mi>j</mi><mprescripts/><mi>a</mi><mi>b</mi></mmultiscripts>",
         "capital X left sub a left super b sub i to the j",
     );
+    let long = "<mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow>";
+    check(
+        &format!("<mmultiscripts><mi>X</mi><mprescripts/>{long}<none/></mmultiscripts>"),
+        "capital X left sub a plus b, end subscript",
+    );
+    check(
+        &format!("<mmultiscripts><mi>X</mi><mprescripts/><none/>{long}</mmultiscripts>"),
+        "capital X left super a plus b, end superscript",
+    );
     check(
         "<mmultiscripts><mi>R</mi><mi>i</mi><none/><none/><mi>j</mi></mmultiscripts>",
         "capital R sub i to the j",

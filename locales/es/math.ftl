@@ -42,6 +42,7 @@ math-end-power = fin de la potencia
 math-sub = subíndice
 math-with-subscript = con subíndice
 math-end-subscript = fin del subíndice
+math-end-superscript = fin del superíndice
 math-left-sub = subíndice izquierdo
 math-left-super = superíndice izquierdo
 math-prime = prima

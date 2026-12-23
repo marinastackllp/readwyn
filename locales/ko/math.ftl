@@ -42,6 +42,7 @@ math-end-power = 지수 끝
 math-sub = 아래첨자
 math-with-subscript = 아래첨자
 math-end-subscript = 아래첨자 끝
+math-end-superscript = 위첨자 끝
 math-left-sub = 왼쪽 아래첨자
 math-left-super = 왼쪽 위첨자
 math-prime = 프라임

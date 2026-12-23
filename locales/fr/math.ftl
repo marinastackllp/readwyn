@@ -42,6 +42,7 @@ math-end-power = fin de la puissance
 math-sub = indice
 math-with-subscript = avec l’indice
 math-end-subscript = fin de l’indice
+math-end-superscript = fin de l’exposant
 math-left-sub = indice à gauche
 math-left-super = exposant à gauche
 math-prime = prime

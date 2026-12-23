@@ -824,14 +824,15 @@ fn multiscript_words(node: &Node, ctx: Ctx, out: &mut Out) {
         if script.kind == Kind::NoScript {
             continue;
         }
-        out.word(if index % 2 == 0 {
-            Word::LeftSub
+        let (start, end) = if index % 2 == 0 {
+            (Word::LeftSub, Word::EndSubscript)
         } else {
-            Word::LeftSuper
-        });
+            (Word::LeftSuper, Word::EndSuperscript)
+        };
+        out.word(start);
         node_words(script, ctx, out);
         if !is_simple(script) {
-            out.pause(Pause::Comma);
+            out.end(end);
         }
     }
     for (index, script) in post.iter().enumerate() {

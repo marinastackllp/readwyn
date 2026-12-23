@@ -42,6 +42,7 @@ math-end-power = end power
 math-sub = sub
 math-with-subscript = with subscript
 math-end-subscript = end subscript
+math-end-superscript = end superscript
 math-left-sub = left sub
 math-left-super = left super
 math-prime = prime

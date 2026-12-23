@@ -42,6 +42,7 @@ math-end-power = அடுக்கு முடிவு
 math-sub = கீழொட்டு
 math-with-subscript = கீழொட்டுடன்
 math-end-subscript = கீழொட்டு முடிவு
+math-end-superscript = மேலொட்டு முடிவு
 math-left-sub = இடது கீழொட்டு
 math-left-super = இடது மேலொட்டு
 math-prime = டேஷ்

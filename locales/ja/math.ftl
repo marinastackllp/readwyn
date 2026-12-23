@@ -42,6 +42,7 @@ math-end-power = 累乗終わり
 math-sub = 下付き
 math-with-subscript = の添字
 math-end-subscript = 添字終わり
+math-end-superscript = 上付き終わり
 math-left-sub = 左下付き
 math-left-super = 左上付き
 math-prime = プライム

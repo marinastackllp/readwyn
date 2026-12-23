@@ -42,6 +42,7 @@ math-end-power = fim da potência
 math-sub = índice
 math-with-subscript = com índice
 math-end-subscript = fim do índice
+math-end-superscript = fim do expoente
 math-left-sub = índice à esquerda
 math-left-super = expoente à esquerda
 math-prime = linha

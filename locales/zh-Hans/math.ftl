@@ -42,6 +42,7 @@ math-end-power = 指数结束
 math-sub = 下标
 math-with-subscript = 下标为
 math-end-subscript = 下标结束
+math-end-superscript = 上标结束
 math-left-sub = 左下标
 math-left-super = 左上标
 math-prime = 撇

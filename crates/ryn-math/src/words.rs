@@ -69,6 +69,7 @@ words! {
     Sub => text!("math-sub"),
     WithSubscript => text!("math-with-subscript"),
     EndSubscript => text!("math-end-subscript"),
+    EndSuperscript => text!("math-end-superscript"),
     LeftSub => text!("math-left-sub"),
     LeftSuper => text!("math-left-super"),
     Prime => text!("math-prime"),

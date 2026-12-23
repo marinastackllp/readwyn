@@ -42,6 +42,7 @@ math-end-power = Ende Exponent
 math-sub = tiefgestellt
 math-with-subscript = mit Tiefstellung
 math-end-subscript = Ende Tiefstellung
+math-end-superscript = Ende Hochstellung
 math-left-sub = links tiefgestellt
 math-left-super = links hochgestellt
 math-prime = Strich

@@ -42,6 +42,7 @@ math-end-power = fine potenza
 math-sub = pedice
 math-with-subscript = con pedice
 math-end-subscript = fine pedice
+math-end-superscript = fine apice
 math-left-sub = pedice sinistro
 math-left-super = apice sinistro
 math-prime = primo

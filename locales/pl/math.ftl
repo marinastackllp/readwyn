@@ -42,6 +42,7 @@ math-end-power = koniec potęgi
 math-sub = indeks dolny
 math-with-subscript = z indeksem dolnym
 math-end-subscript = koniec indeksu dolnego
+math-end-superscript = koniec indeksu górnego
 math-left-sub = lewy indeks dolny
 math-left-super = lewy indeks górny
 math-prime = prim

@@ -42,6 +42,7 @@ math-end-power = einde macht
 math-sub = sub
 math-with-subscript = met subscript
 math-end-subscript = einde subscript
+math-end-superscript = einde superscript
 math-left-sub = linksonder
 math-left-super = linksboven
 math-prime = accent
