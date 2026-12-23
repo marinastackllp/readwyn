@@ -1,25 +1,15 @@
-//! The `icon.json` of the Icon Composer `.icon` of each accent. The Cobalt one is the
-//! bundle icon of Readwyn.app; the others are the icons of its accent icon helpers
-//! (`tools/make-app`).
-//!
-//! - The background is a two-stop fill, so it cannot hold the three stops of the lit
-//!   gradient. The bottom stop (`icon_bottom`) is the one whose render by ictool matches
-//!   the flat icon best, measured at four heights.
-//! - The mark is the colour on the accent, without translucency.
-//! - In the Dark appearance, the ground is dark and the mark is the light stop.
-//! - In the Tinted appearances, the mark is white and the system tints it.
-//! - The black edge is not in the `.icon`: the system draws the edge of every icon.
+//! The background is a two-stop fill, so it cannot hold the three stops of the lit gradient: with
+//! `icon_bottom`, the render by ictool matches the flat icon best.
+//! The black edge is not in the `.icon`: the system draws the edge of every icon.
 
 use serde_json::{Value, json};
 
 use crate::theme::Theme;
 
-/// The dark ground: the colours of the "system-dark" fill, written out. With the preset,
-/// actool of Xcode 27 names the gradient "system-dark", and macOS 26 then draws the mark
-/// white instead of in its dark fill.
+/// The colours of the "system-dark" fill, written out. With the preset, actool of Xcode 27 names
+/// the gradient "system-dark", and macOS 26 then draws the mark white instead of in its dark fill.
 const DARK: [&str; 2] = ["#2d2d2d", "#0c0c0c"];
 
-/// An Icon Composer colour: `srgb:r,g,b,a` with five decimals.
 pub fn icon_color(hex: &str) -> String {
     let channel = |i: usize| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0)) / 255.0;
     format!(
@@ -30,8 +20,6 @@ pub fn icon_color(hex: &str) -> String {
     )
 }
 
-/// The JSON text of `value` as the `.icon` files keep it: keys in order, an indent of
-/// two spaces, and a newline at the end.
 fn text(value: &Value) -> String {
     fn sorted(v: &Value) -> Value {
         match v {
@@ -54,7 +42,7 @@ fn text(value: &Value) -> String {
 }
 
 pub fn icon_json(theme: &Theme) -> String {
-    // The orientation runs at the 165 degrees of the lit gradient, in unit coordinates.
+    // The 165 degrees of the lit gradient, in unit coordinates.
     let gradient = json!({
         "linear-gradient": [icon_color(theme.light), icon_color(theme.icon_bottom)],
         "orientation": {"start": {"x": 0.34, "y": 0}, "stop": {"x": 0.66, "y": 1}},

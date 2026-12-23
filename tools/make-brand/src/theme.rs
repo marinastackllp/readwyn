@@ -1,10 +1,7 @@
-//! The accents of the design system Quire (`crates/ryn-ui/assets/design/tokens.json`) as
-//! the brand uses them.
+//! The accents of `crates/ryn-ui/assets/design/tokens.json`, as the brand uses them.
 
-/// One accent: the icon gradient (light, accent, dark), the colour of the mark on the
-/// accent, the colour of the mark and of the word on a light ground, whether
-/// the icon has a black edge, and the bottom stop of the gradient in the `.icon`. On a
-/// light ground the mark takes the accent-line colour, which keeps 3:1 on white.
+/// `on` is the mark on the accent. `mark` and `ink` are the mark and the word on a light ground:
+/// `mark` is the accent-line colour, which keeps 3:1 on white.
 pub struct Theme {
     pub light: &'static str,
     pub accent: &'static str,

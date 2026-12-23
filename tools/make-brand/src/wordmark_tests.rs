@@ -8,8 +8,6 @@ fn word() -> Wordmark {
 #[test]
 fn the_word_sits_on_the_baseline_with_the_tails_of_y_below_it() {
     let w = word();
-    // "r" starts at its side bearing; the ascender of "d" rises to the cap height of
-    // Manrope (0.72 em); the tails of "y" drop below the baseline.
     assert!(w.bounds.0 > 0.0 && w.bounds.0 < 20.0, "{:?}", w.bounds);
     assert!((w.bounds.1 + 72.0).abs() < 4.0, "{:?}", w.bounds);
     assert!(w.bounds.3 > 15.0, "{:?}", w.bounds);
@@ -31,8 +29,6 @@ fn the_tracking_narrows_the_word_by_its_share_of_each_advance() {
         .iter()
         .map(|p| f64::from(p.x_advance) * s + TRACKING_EM * EM)
         .sum::<f64>();
-    // The last glyph ("n") starts where the tracked advances end; its right edge is
-    // less than one advance beyond.
     let n_advance = f64::from(shaped.glyph_positions()[n - 1].x_advance) * s;
     assert!(
         w.bounds.2 > last && w.bounds.2 < last + n_advance,

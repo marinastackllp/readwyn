@@ -1,7 +1,5 @@
 use super::*;
 
-/// The icon that the app downloads is the icon that `tools/make-app` would put into a helper:
-/// both compile it with the same options.
 #[test]
 fn make_app_compiles_the_bundle_icon_with_the_same_options() {
     let make_app = std::fs::read_to_string(crate::repo().join("tools/make-app")).expect("make-app");
@@ -45,7 +43,6 @@ fn the_table_is_rust_that_rustfmt_keeps() {
     assert!(text.ends_with("];\n"));
 }
 
-/// The checked-in table names every accent of the brand but Cobalt, once.
 #[test]
 fn the_table_has_each_accent_but_cobalt() {
     let text = std::fs::read_to_string(crate::repo().join(TABLE)).expect("the table");

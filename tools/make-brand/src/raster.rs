@@ -3,8 +3,6 @@ use resvg::{tiny_skia, usvg};
 
 use crate::svg::CANVAS;
 
-/// The drop shadow of the macOS icon grid under the body: its opacity, its offset down,
-/// and its blur (the standard deviation), on the 1024 grid.
 pub const SHADOW_OPACITY: f64 = 0.3;
 pub const SHADOW_OFFSET: f64 = 10.0;
 pub const SHADOW_BLUR: f64 = 10.0;
@@ -37,7 +35,6 @@ pub fn render_width(svg: &str, width: u32) -> Result<RgbaImage, String> {
     render_size(svg, width, height as u32)
 }
 
-/// A Gaussian blur of one channel, with the standard deviation `sigma` in pixels.
 pub fn blur(values: &[f64], width: usize, height: usize, sigma: f64) -> Vec<f64> {
     if sigma <= 0.0 {
         return values.to_vec();
@@ -72,8 +69,6 @@ pub fn blur(values: &[f64], width: usize, height: usize, sigma: f64) -> Vec<f64>
     pass(&pass(values, true), false)
 }
 
-/// `image` over the macOS drop shadow: the alpha of the body at `SHADOW_OPACITY`,
-/// blurred, in black, moved down.
 pub fn with_shadow(image: &RgbaImage) -> RgbaImage {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let k = image.width() as f64 / f64::from(CANVAS);
@@ -123,7 +118,6 @@ pub fn png(image: &RgbaImage) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// `image` as a JPEG of `quality` (1 to 100), without its alpha channel.
 pub fn jpeg(image: &RgbaImage, quality: u8) -> Result<Vec<u8>, String> {
     let rgb = image::DynamicImage::ImageRgba8(image.clone()).into_rgb8();
     let mut out = Vec::new();
@@ -138,7 +132,6 @@ pub fn jpeg(image: &RgbaImage, quality: u8) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// `image` in the middle of a transparent image of `width` × `height`.
 pub fn padded(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let mut out = RgbaImage::new(width, height);
     let x = i64::from(width.saturating_sub(image.width()) / 2);
@@ -147,7 +140,6 @@ pub fn padded(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     out
 }
 
-/// An `.ico` with one PNG image of `image` for each of `sizes`, each resized from it.
 pub fn ico(image: &RgbaImage, sizes: &[u32]) -> Result<Vec<u8>, String> {
     let pngs: Vec<(u32, Vec<u8>)> = sizes
         .iter()
