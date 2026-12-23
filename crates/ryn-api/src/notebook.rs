@@ -329,10 +329,14 @@ pub fn export_highlights(detail: &BookDetail, format: ExportFormat) -> Highlight
             }
         }
     }
+    let mut file_title = crate::file_name::of_title(title, '-');
+    if file_title.is_empty() {
+        file_title = ryn_text::text!("notebook-untitled").to_owned();
+    }
     HighlightExport {
         file_name: ryn_text::text!(
             "notebook-export-file",
-            title = file_safe(title),
+            title = file_title,
             extension = format.extension()
         ),
         text,
@@ -366,26 +370,6 @@ fn markdown_line(line: &str) -> String {
         out.push(c);
     }
     out
-}
-
-/// A title without the characters that a file name cannot hold on macOS (`/` and `:`).
-fn file_safe(title: &str) -> String {
-    let name: String = title
-        .trim()
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | ':') || c.is_control() {
-                '-'
-            } else {
-                c
-            }
-        })
-        .collect();
-    if name.is_empty() {
-        ryn_text::text!("notebook-untitled").to_owned()
-    } else {
-        name
-    }
 }
 
 /// The counts of the Notebook: the highlights and notes of one library, and My Words.

@@ -419,3 +419,15 @@ fn plain_text_indents_each_line_of_a_note_and_the_later_lines_of_a_highlight() {
         assert!(text.contains(part), "{part:?} is not in:\n{text}");
     }
 }
+
+#[test]
+fn the_file_name_of_an_export_holds_only_characters_that_every_system_allows() {
+    let mut book = middlemarch();
+    book.row.title = r#"What If? "A" <B> | C\D*"#.into();
+    let name = export_highlights(&book, ExportFormat::Markdown).file_name;
+    assert!(
+        !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']),
+        "{name}"
+    );
+    assert!(name.starts_with("What If"), "{name}");
+}
