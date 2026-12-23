@@ -120,11 +120,7 @@ fn a_save_that_fails_opens_the_editor_again_with_the_text() {
 fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
     let ways: [(&str, Way); 6] = [
-        ("press beside", |_, vcx| {
-            let spread = bounds(vcx, "reader-spread");
-            let at = gpui::point(spread.right() - px(4.), spread.center().y);
-            vcx.simulate_click(at, gpui::Modifiers::none());
-        }),
+        ("press beside", |_, vcx| press_beside(vcx)),
         ("jump and back", |view, vcx| {
             update_reader(view, vcx, |r, _, cx| r.go_to(0, 11000, cx));
             update_reader(view, vcx, |r, _, cx| r.go_to(0, 0, cx));
@@ -196,5 +192,116 @@ fn cancel_and_escape_drop_a_note_whose_store_failed() {
         assert_eq!(editor(&view, vcx), None);
         edit(&view, vcx);
         assert_eq!(editor(&view, vcx).as_deref(), Some(""), "escape: {escape}");
+    }
+}
+
+/// Presses on the page beside the note editor.
+fn press_beside(vcx: &mut VisualTestContext) {
+    let spread = bounds(vcx, "reader-spread");
+    let at = gpui::point(spread.right() - px(4.), spread.center().y);
+    vcx.simulate_click(at, gpui::Modifiers::none());
+    settle(vcx);
+}
+
+/// A note that the Notebook stored after the failure is newer than the kept text. The editor
+/// of the reader has both, and no end without a change of the user stores them. "Save note"
+/// stores what the editor shows, and Cancel and Escape drop only the kept text.
+#[test]
+fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
+    const BOTH: &str = "Newer\n\nRead this again";
+    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let ways: [(&str, Way, &str, &str); 6] = [
+        ("press beside", |_, vcx| press_beside(vcx), "Newer", BOTH),
+        (
+            "panel",
+            |view, vcx| {
+                update_reader(view, vcx, |r, _, cx| {
+                    r.toggle_panel(ReaderPanel::Settings, cx)
+                })
+            },
+            "Newer",
+            BOTH,
+        ),
+        (
+            "Back",
+            |view, vcx| update_reader(view, vcx, |r, _, cx| r.close(cx)),
+            "Newer",
+            BOTH,
+        ),
+        ("Escape", |_, vcx| press(vcx, "escape"), "Newer", "Newer"),
+        (
+            "Cancel",
+            |view, vcx| update_reader(view, vcx, |r, _, cx| r.cancel_note(cx)),
+            "Newer",
+            "Newer",
+        ),
+        ("Save note", |_, vcx| click_on(vcx, "save-note"), BOTH, BOTH),
+    ];
+    for (way, end, stored, next) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx, offline) = Offline::open(&mut cx, left());
+        edit(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+        assert_eq!(offline.note(), None);
+        offline.fail(false);
+        update(&view, vcx, |v, _, cx| {
+            v.go(ryn_view::state::Screen::Notebook, cx)
+        });
+        settle(vcx);
+        update(&view, vcx, |v, window, cx| {
+            v.edit_annotation(0, window, cx);
+            let editor = v.annotation_editor(0).expect("the note editor");
+            editor.update(cx, |input, cx| input.set_text("Newer", cx));
+            v.save_annotation(0, window, cx);
+        });
+        settle(vcx);
+        assert_eq!(offline.note().as_deref(), Some("Newer"));
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        settle(vcx);
+        // The chapter of the fake has fixed notes: the core gives the stored note.
+        let open = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+            let mut highlight = read_reader(view, vcx, |r| {
+                r.model.pages.chapters[&0].highlights[0].clone()
+            });
+            highlight.note = offline.note();
+            update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
+            update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
+            editor(view, vcx)
+        };
+        assert_eq!(open(&view, vcx).as_deref(), Some(BOTH), "{way}");
+        end(&view, vcx);
+        assert_eq!(editor(&view, vcx), None, "{way}");
+        assert_eq!(offline.note().as_deref(), Some(stored), "{way}");
+        assert_eq!(open(&view, vcx).as_deref(), Some(next), "{way}");
+    }
+}
+
+/// The editor that opens again after a failure is still the editor of the first note: Cancel
+/// and Escape remove the highlight that "Add note" made, but not a highlight that was there.
+#[test]
+fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
+    for escape in [false, true] {
+        for new in [false, true] {
+            let mut cx = TestAppContext::single();
+            let (view, vcx, offline) = Offline::open(&mut cx, if new { vec![] } else { left() });
+            if new {
+                update_reader(&view, vcx, |r, _, cx| r.select(5..19, cx));
+                update_reader(&view, vcx, |r, window, cx| r.edit_note(window, cx));
+            } else {
+                edit(&view, vcx);
+            }
+            type_note(&view, vcx, TYPED);
+            click_on(vcx, "save-note");
+            assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED));
+            if escape {
+                press(vcx, "escape");
+            } else {
+                update_reader(&view, vcx, |r, _, cx| r.cancel_note(cx));
+            }
+            settle(vcx);
+            let left = offline.details.lock().unwrap()[0].annotations.len();
+            assert_eq!(left, usize::from(!new), "escape: {escape}, new: {new}");
+        }
     }
 }

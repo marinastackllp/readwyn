@@ -245,6 +245,10 @@ pub struct ReaderMarks {
     /// The typed notes that no library stored yet. The front end gives each reader the list of
     /// the app.
     pub unsaved: super::unsaved::UnsavedNotes,
+    /// The text that the open note editor started with, if the stored note changed after the
+    /// store of a typed text failed: both texts (`ReaderModel::begin_note_edit`). Until the
+    /// user changes it, it is no typed text.
+    pub both_texts: Option<String>,
     /// The lookup popover. Only one popover is open at a time.
     pub lookup: Option<LookupPopover>,
     /// The speeches. A speech that ends after a newer one started, or after a stop, changes
@@ -387,6 +391,7 @@ impl ReaderModel {
                 popover: None,
                 made_for_note: None,
                 unsaved: super::unsaved::UnsavedNotes::default(),
+                both_texts: None,
                 lookup: None,
                 speeches_asked: Asks::default(),
                 bookmark_busy: false,

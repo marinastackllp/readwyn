@@ -504,6 +504,7 @@ impl ReaderMarks {
     /// `edit`.
     pub fn show_new_highlight(&mut self, made: Annotation, edit: bool) -> NewHighlightApplied {
         self.selection = None;
+        self.both_texts = None;
         // "Add note" made the highlight for its note: Cancel of the note removes it.
         self.made_for_note = edit.then(|| made.id.clone());
         self.popover = Some(HighlightPopover {
@@ -548,12 +549,13 @@ impl ReaderMarks {
 
     /// The text `typed` of an open note editor that ends without Cancel and without Escape,
     /// for example at a press beside it: the popover closes, the front end stores the returned
-    /// edit, and a highlight that "Add note" made stays. A blank text and the text of the
-    /// stored note give no edit, and the popover stays open.
+    /// edit, and a highlight that "Add note" made stays. A blank text, the text of the stored
+    /// note, and the unchanged [`Self::both_texts`] give no edit, and the popover stays open.
     pub fn take_typed_note(&mut self, typed: &str) -> Option<NoteEdit> {
         let popover = self.popover.as_ref()?;
         let changed = popover.editing
             && !typed.trim().is_empty()
+            && self.both_texts.as_deref() != Some(typed)
             && popover.note.as_deref().unwrap_or_default() != typed;
         if !changed {
             return None;

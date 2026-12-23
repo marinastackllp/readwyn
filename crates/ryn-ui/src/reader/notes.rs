@@ -152,7 +152,10 @@ impl ReaderView {
     /// highlight that "Add note" made removes that highlight, as Escape does
     /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
-        if let Some(id) = self.model.cancel_note() {
+        if let Some(id) = self.model.edited_highlight() {
+            self.model.forget_unsaved_note(&id);
+        }
+        if let Some(id) = self.model.marks.cancel_note() {
             self.delete_highlight_id(id, cx);
         }
         cx.notify();
@@ -170,14 +173,14 @@ impl ReaderView {
         } else {
             text!("reader-note-saved")
         };
-        let Some(edit) = self.model.marks.save_note(text) else {
+        let Some(note) = self.model.save_note(text) else {
             return;
         };
         let beside = |view: &Self| (view.panels.panel, view.model.find.is_some());
         let before = beside(self);
-        self.store_note(edit, said, cx, move |view, note, cx| {
+        self.store_note(note, said, cx, move |view, note, cx| {
             if beside(view) == before {
-                view.reopen_note(&note.edit.id, cx);
+                view.reopen_note(note, cx);
             }
         });
         cx.notify();
@@ -188,14 +191,11 @@ impl ReaderView {
     /// (`ryn_view::reader::unsaved`), and `failed` runs.
     pub(super) fn store_note(
         &mut self,
-        edit: NoteEdit,
+        note: NoteStore,
         said: &'static str,
         cx: &mut Context<Self>,
         failed: impl FnOnce(&mut Self, &NoteStore, &mut Context<Self>) + 'static,
     ) {
-        let Some(note) = self.model.begin_note_store(edit) else {
-            return;
-        };
         let chapter = self.chapter_of(&note.edit.id);
         let (store, kept) = (note.clone(), note.clone());
         let backend = self.backend.clone();
@@ -227,9 +227,9 @@ impl ReaderView {
         .detach();
     }
 
-    /// Opens the note editor of highlight `id` again with the text that was not stored, unless
-    /// the user does something else by now: then the text waits for the next "Edit note".
-    fn reopen_note(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// Opens the note editor of `note` again with the text that was not stored, unless the user
+    /// does something else by now: then the text waits for the next "Edit note".
+    fn reopen_note(&mut self, note: &NoteStore, cx: &mut Context<Self>) {
         let busy = self.pointer.press.is_some()
             || self.model.place.turn.is_some()
             || self.popovers.word_menu.is_some()
@@ -237,10 +237,10 @@ impl ReaderView {
             || self.popovers.listen_menu.is_some()
             || self.popovers.voice_picker.is_some()
             || self.popovers.go_to_page.is_some();
-        if busy || !self.shows_highlight(id) {
+        if busy || !self.shows_highlight(&note.edit.id) {
             return;
         }
-        if let Some(text) = self.model.reopen_note(id) {
+        if let Some(text) = self.model.reopen_note(note) {
             self.set_note_text(&text, cx);
             self.note.focus_note = true;
         }

@@ -1,8 +1,8 @@
 //! The mouse and the trackpad on the pages: the press, the hold, the drag of a selection,
 //! the release, and the scroll.
 
-use ryn_view::book::NoteEdit;
 use ryn_view::reader::click::{ClickHits, ClickTarget, LinkHit};
+use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
 
@@ -60,25 +60,25 @@ impl ReaderView {
     }
 
     /// Stores the text of the note editor and closes it, if the user typed one
-    /// (`ReaderMarks::take_typed_note`). It returns false if there is nothing to store.
+    /// (`ReaderModel::take_typed_note`). It returns false if there is nothing to store.
     pub(super) fn store_typed_note(&mut self, cx: &mut Context<Self>) -> bool {
         let typed = self.note_text(cx);
-        let Some(edit) = self.model.marks.take_typed_note(&typed) else {
+        let Some(note) = self.model.take_typed_note(&typed) else {
             return false;
         };
-        self.store_kept_note(edit, cx);
+        self.store_kept_note(note, cx);
         true
     }
 
-    fn store_kept_note(&mut self, edit: NoteEdit, cx: &mut Context<Self>) {
-        self.store_note(edit, text!("reader-note-saved"), cx, |_, _, _| {});
+    fn store_kept_note(&mut self, note: NoteStore, cx: &mut Context<Self>) {
+        self.store_note(note, text!("reader-note-saved"), cx, |_, _, _| {});
     }
 
-    /// Escape closes the popovers as [`Self::close_popovers`] does, but it drops the text of
-    /// the note editor, as Cancel does.
+    /// Closes the popovers as [`Self::close_popovers`] does, but does not store the text of the
+    /// note editor. Escape also drops a text whose store failed (`Self::escape_open`).
     pub(super) fn drop_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let popover = self.model.marks.popover.is_some();
-        if let Some(id) = self.model.close_popover() {
+        if let Some(id) = self.model.marks.close_popover() {
             self.delete_highlight_id(id, cx);
         }
         let lookup = self.take_lookup(cx).is_some();
@@ -92,12 +92,12 @@ impl ReaderView {
 
     /// Closes the popovers as [`Self::close_popovers`] does, for a cause that is no end of
     /// the note by the user: a highlight that "Add note" made stays also without a text
-    /// (`ReaderMarks::leave_popover`).
+    /// (`ReaderModel::leave_popover`).
     pub(super) fn leave_popovers(&mut self, cx: &mut Context<Self>) -> bool {
         let popover = self.model.marks.popover.is_some();
         let typed = self.note_text(cx);
-        if let Some(edit) = self.model.marks.leave_popover(&typed) {
-            self.store_kept_note(edit, cx);
+        if let Some(note) = self.model.leave_popover(&typed) {
+            self.store_kept_note(note, cx);
         }
         self.drop_popovers(cx) || popover
     }

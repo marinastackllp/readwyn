@@ -432,7 +432,7 @@ A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.d
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text. If the store of a typed text fails, the toast says why, and the text stays for the next note editor of the highlight until the app ends (`crates/ryn-view/src/reader/unsaved.rs`).
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text. If the store of a typed text fails, the toast says why, and the next note editor of the highlight has the text, until the app ends (`crates/ryn-view/src/reader/unsaved.rs`).
 
 ### What the log stores
 

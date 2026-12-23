@@ -761,8 +761,7 @@ impl ReaderModel {
     /// more, and a turn that runs ends. It gives the position that the end of the turn
     /// stores, and then the request that ends the reading.
     pub fn begin_close(&mut self, typed: &str) -> BookClose {
-        let edit = self.marks.leave_popover(typed);
-        let note = edit.and_then(|edit| self.begin_note_store(edit));
+        let note = self.leave_popover(typed);
         self.marks.selection = None;
         self.pages.closed = true;
         let save = if self.finish_turn() {

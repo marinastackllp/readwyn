@@ -332,7 +332,18 @@ impl ReaderView {
     /// Escape while the note editor is open (`super::LeaveNote`): it closes what is open and
     /// drops the typed text, as Cancel does.
     pub(super) fn leave_note(&mut self, cx: &mut Context<Self>) {
-        self.close_open(cx);
+        self.escape_open(cx);
+    }
+
+    /// [`Self::close_open`] for Escape: if it closes the note editor, a text whose store failed
+    /// goes too.
+    fn escape_open(&mut self, cx: &mut Context<Self>) -> bool {
+        let edited = self.model.edited_highlight();
+        let closed = self.close_open(cx);
+        if let Some(id) = edited.filter(|_| self.model.marks.popover.is_none()) {
+            self.model.forget_unsaved_note(&id);
+        }
+        closed
     }
 
     /// Escape on a control of a bar (`super::LeaveBar`): it closes what is open, as
@@ -340,7 +351,7 @@ impl ReaderView {
     /// Escape on the page closes it, so that Escape on a button of the bar does not close
     /// the book without a word.
     pub fn leave_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.close_open(cx) {
+        if !self.escape_open(cx) {
             self.note.focus_pages = true;
             cx.notify();
         }

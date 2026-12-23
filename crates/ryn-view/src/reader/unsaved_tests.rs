@@ -68,8 +68,7 @@ fn reader(unsaved: &UnsavedNotes) -> ReaderModel {
 fn save(model: &mut ReaderModel, text: &str) -> NoteStore {
     model.open_highlight(&highlight());
     model.begin_note_edit().expect("the popover is open");
-    let edit = model.marks.save_note(text.into()).expect("an edit");
-    model.begin_note_store(edit).expect("a book of a library")
+    model.save_note(text.into()).expect("a book of a library")
 }
 
 fn next_editor(model: &mut ReaderModel) -> Option<String> {
@@ -87,7 +86,7 @@ fn a_failed_store_keeps_the_text_also_for_the_next_reader() {
         note.failure().as_deref(),
         Some("The other computer is offline.")
     );
-    assert_eq!(model.reopen_note("h").as_deref(), Some("typed"));
+    assert_eq!(model.reopen_note(&note).as_deref(), Some("typed"));
     drop(model);
     let mut next = reader(&unsaved);
     assert_eq!(next_editor(&mut next).as_deref(), Some("typed"));
@@ -122,37 +121,32 @@ fn only_the_same_highlight_of_the_same_book_has_the_text() {
     assert_eq!(next_editor(&mut other).as_deref(), Some("stored"));
 }
 
-/// Cancel and Escape drop the text of the editor. Escape on the bar without its editor, and
-/// Cancel while the saved text is on its way to the library, drop nothing.
+/// The user drops only a text whose store failed: a text on its way to the library stays.
 #[test]
-fn only_cancel_and_escape_in_the_editor_drop_a_failed_text() {
-    for end in [ReaderModel::cancel_note, ReaderModel::close_popover] {
-        let mut model = reader(&UnsavedNotes::default());
-        let note = save(&mut model, "typed");
-        next_editor(&mut model);
-        end(&mut model);
-        assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
-        let _ = note.run(&library(true));
-        model.marks.popover = None;
-        model.open_highlight(&highlight());
-        model.close_popover();
-        assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
-        end(&mut model);
-        assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
-    }
+fn only_a_failed_text_is_forgotten() {
+    let mut model = reader(&UnsavedNotes::default());
+    let note = save(&mut model, "typed");
+    model.forget_unsaved_note("h");
+    assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
+    let _ = note.run(&library(true));
+    model.forget_unsaved_note("another");
+    assert_eq!(next_editor(&mut model).as_deref(), Some("typed"));
+    model.forget_unsaved_note("h");
+    assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
 }
 
 #[test]
 fn the_editor_does_not_open_again_over_something_else() {
     let mut model = reader(&UnsavedNotes::default());
-    let _ = save(&mut model, "typed").run(&library(true));
+    let note = save(&mut model, "typed");
+    let _ = note.run(&library(true));
     model.marks.selection = Some(1..3);
-    assert_eq!(model.reopen_note("h"), None);
+    assert_eq!(model.reopen_note(&note), None);
     model.marks.selection = None;
     model.open_highlight(&highlight());
-    assert_eq!(model.reopen_note("h"), None);
+    assert_eq!(model.reopen_note(&note), None);
     model.marks.popover = None;
-    assert_eq!(model.reopen_note("h").as_deref(), Some("typed"));
+    assert_eq!(model.reopen_note(&note).as_deref(), Some("typed"));
 }
 
 /// A save without a text removes the note: there is no text to keep.
@@ -160,7 +154,68 @@ fn the_editor_does_not_open_again_over_something_else() {
 fn an_empty_note_keeps_no_text() {
     let mut model = reader(&UnsavedNotes::default());
     let _ = save(&mut model, "typed").run(&library(true));
-    let _ = save(&mut model, " ").run(&library(true));
+    let empty = save(&mut model, " ");
+    let _ = empty.run(&library(true));
     assert_eq!(next_editor(&mut model).as_deref(), Some("stored"));
-    assert_eq!(model.reopen_note("h"), None);
+    model.marks.popover = None;
+    assert_eq!(model.reopen_note(&empty), None);
+}
+
+/// Opens the note editor of the highlight, whose stored note is now `note`.
+fn editor_over(model: &mut ReaderModel, note: Option<&str>) -> Option<String> {
+    let changed = PlacedHighlight {
+        note: note.map(str::to_owned),
+        ..highlight()
+    };
+    model.open_highlight(&changed);
+    model.begin_note_edit()
+}
+
+/// The stored note changed after the failure: no text goes unseen, and the text that the
+/// editor puts together is stored only if the user changes it or saves it.
+#[test]
+fn a_kept_text_never_replaces_a_newer_note_unseen() {
+    let cases = [
+        (Some("newer"), "newer\n\ntyped"),
+        // The note was removed: the editor has the typed text, and does not store it alone.
+        (None, "typed"),
+    ];
+    for (newer, shown) in cases {
+        let mut model = reader(&UnsavedNotes::default());
+        let _ = save(&mut model, "typed").run(&library(true));
+        assert_eq!(editor_over(&mut model, newer).as_deref(), Some(shown));
+        assert!(model.take_typed_note(shown).is_none(), "{newer:?}");
+        assert!(model.leave_popover(shown).is_none(), "{newer:?}");
+        assert_eq!(editor_over(&mut model, newer).as_deref(), Some(shown));
+        let changed = model.take_typed_note("changed").expect("a typed text");
+        assert_eq!(changed.edit.change.note, Some(Some("changed".into())));
+
+        // A failed store of the changed text starts from the newer note.
+        let _ = changed.run(&library(true));
+        assert_eq!(editor_over(&mut model, newer).as_deref(), Some("changed"));
+        assert!(model.take_typed_note("changed").is_some());
+    }
+}
+
+/// The stored note is the kept text: the library stored it, and only its answer was lost.
+#[test]
+fn a_text_that_was_stored_in_spite_of_an_error_shows_once() {
+    let mut model = reader(&UnsavedNotes::default());
+    let _ = save(&mut model, "typed").run(&library(true));
+    let shown = editor_over(&mut model, Some("typed"));
+    assert_eq!(shown.as_deref(), Some("typed"));
+    assert!(model.take_typed_note("typed").is_none());
+}
+
+/// The second text was typed over the first one while the first one was on its way: the first
+/// one is no newer note of someone else.
+#[test]
+fn a_text_typed_over_a_text_on_its_way_starts_from_it() {
+    let mut model = reader(&UnsavedNotes::default());
+    let first = save(&mut model, "first");
+    let second = save(&mut model, "second");
+    first.run(&library(false)).unwrap();
+    assert!(second.run(&library(true)).is_err());
+    let shown = editor_over(&mut model, Some("first"));
+    assert_eq!(shown.as_deref(), Some("second"));
 }
