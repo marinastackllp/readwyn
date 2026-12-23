@@ -67,6 +67,10 @@ const REFLEXIVES: &[&str] = &[
     "themselves",
 ];
 
+/// The "'s" of these words is "is" or "has". The dictionary has nouns of the same letters: "He" is
+/// helium, and "IT" is information technology.
+const NO_POSSESSIVE: &[&str] = &["he", "she", "it", "that", "what", "who"];
+
 pub struct WordNet {
     folder: PathBuf,
     index: Mutex<Slot>,
@@ -185,13 +189,23 @@ fn bases(index: &Index, word: &str) -> Vec<String> {
     found
 }
 
+fn possessor(word: &str) -> Option<&str> {
+    word.strip_suffix(['s', 'S'])?
+        .strip_suffix(['\'', '’', '‘'])
+        .filter(|before| !before.is_empty() && !NO_POSSESSIVE.contains(&word_key(before).as_str()))
+}
+
 fn own_entry(index: &Index, term: &str) -> Option<Entry> {
     entry::entry(&chosen(index, term), NAME)
 }
 
 fn base_entries(index: &Index, word: &str) -> impl Iterator<Item = Entry> {
+    let of_possessor = possessor(word)
+        .into_iter()
+        .flat_map(|word| std::iter::once(word.to_owned()).chain(bases(index, word)));
     bases(index, word)
         .into_iter()
+        .chain(of_possessor)
         .filter_map(|base| own_entry(index, &base))
 }
 
@@ -241,9 +255,18 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
 }
 
 fn phrase_entry(index: &Index, words: &[String]) -> Option<Entry> {
+    let of_possessor = || {
+        let (last, before) = words.split_last()?;
+        let mut words = before.to_vec();
+        words.push(possessor(last)?.to_owned());
+        phrase_forms(index, &words)
+            .into_iter()
+            .find(|form| index.has_in(&word_key(form), "n"))
+    };
     phrase_forms(index, words)
         .into_iter()
         .find(|form| index.has(&word_key(form)))
+        .or_else(of_possessor)
         .and_then(|form| entry_of(index, &form))
 }
 
@@ -478,3 +501,7 @@ mod wordnet_phrase_case_tests;
 #[cfg(test)]
 #[path = "wordnet_two_bases_tests.rs"]
 mod wordnet_two_bases_tests;
+
+#[cfg(test)]
+#[path = "wordnet_possessive_tests.rs"]
+mod wordnet_possessive_tests;
