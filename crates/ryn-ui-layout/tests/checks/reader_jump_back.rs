@@ -121,3 +121,32 @@ fn a_jump_to_the_page_that_shows_offers_no_way_back() {
     settle(vcx);
     assert_eq!(way_back(vcx), None);
 }
+
+/// The role of the page of the footer ("p. 1 of 30"): the button of "Go to page", or text.
+fn page_role(vcx: &mut VisualTestContext) -> Option<Role> {
+    let nodes = tree(vcx);
+    let shows = |role| {
+        with_role(&nodes, role)
+            .iter()
+            .any(|(_, name)| name.starts_with("p. ") && name.contains(" of "))
+    };
+    [Role::Button, Role::Label].into_iter().find(|r| shows(*r))
+}
+
+/// The page of the footer is text while the way back shows, and "Stay here" gives the
+/// button of "Go to page" back. The journey `navigate` reads the footer in both states: a
+/// change here changes `tools/journeys/journeys/navigate.json` too.
+#[test]
+fn the_page_of_the_footer_is_text_while_the_way_back_shows() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_book(&mut cx);
+    assert_eq!(page_role(vcx), Some(Role::Button));
+    update_reader(&view, vcx, |r, _, cx| r.open_entry(1, cx));
+    settle(vcx);
+    assert!(way_back(vcx).is_some());
+    assert_eq!(page_role(vcx), Some(Role::Label));
+    update_reader(&view, vcx, |r, _, cx| r.stay_here(cx));
+    settle(vcx);
+    assert_eq!(way_back(vcx), None);
+    assert_eq!(page_role(vcx), Some(Role::Button));
+}

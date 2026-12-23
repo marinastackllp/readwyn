@@ -35,19 +35,32 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 ## Terms
 
-- The **work branch**: the branch of this work.
-- A **worker**: one agent with its own worktree and its own slot of the pool `readwyn-linux`.
+- The **orchestrator**: the agent that runs this plan. It gives the bugs to the workers, checks their results, and lands.
+- The **work branch**: the branch of this work. Only the orchestrator changes it.
+- A **worker**: one subagent with its own worktree, its own branch, and its own slot of the pool `readwyn-linux`.
+- A **group**: closely related bugs that one worker fixes together.
+
+## The work in parallel
+
+The orchestrator uses subagents and worktrees. It does not fix the bugs one after the other by itself.
+
+- Give each worker its own worktree, made with `git cow add` from the head of the work branch. Two workers never share a worktree. Use a worktree again for the next group: put it at the new head of the work branch first. A worktree without a build on the T3 server uses about 250 MB. If less than 30 GiB is free on the disk, make no new worktree, and go on with those that exist.
+- Start the next group when a worker ends. Do not wait for the other workers.
+- Give two workers no bugs in the same file at the same time.
+- Put closely related bugs into one group: the same cause, the same file, or the same part of one feature. Bugs that share only the crate or the kind of harm are not a group. Keep a group so small that one reviewer can check each of its bugs, about 5 bugs at most.
+- A group saves reading and builds, not checks. Each bug of a group has its own failing test, its own answer from the reviewer, and its own line in the report. If one bug of a group is not proven or its fix is refused, the others go on without it.
+- The report of a subagent is a claim. Before the orchestrator takes a fix, it sees the output of each test from before the fix and from after it, reads the change, and has the approval of a reviewer.
 
 ## The steps
 
-1. **Take a bug.** Take the document with the lowest number that no other worker has. If the document names other open bugs in the same file, one worker takes these too, one after the other: two workers in one file give conflicts.
+1. **Take a bug or a group.** Take the document with the lowest number that no other worker has. Add the closely related bugs, also those with a higher number: the document names the other open bugs in the same file. Steps 2 to 4 apply to each bug of the group.
 2. **Check the code.** Read the code at the head of the work branch.
    - If the bug is gone, delete its document. The commit message names the commit that fixed it.
    - If an active branch of another session changes the same files, leave the bug until that branch lands.
 3. **Write the test.** Write it before the fix, at the lowest level that shows the wrong result to a user. Run it, and see it fail for the reason of the bug. If it does not fail after an honest try, delete the document, and name the bug as "not proven" in the report.
 4. **Fix the cause.** Make the smallest correct change, in the home of the helper (`docs/map.md`, "The crates"). Look for the same cause in the sibling code. Obey `docs/information/storage.md`, "Never lose data of the user".
-5. **Review.** Give the test, its failing output, the fix, and the document to an agent that did not write them. The reviewer checks that the test fails without the fix, that the cause is gone on each system, and that the fix brings no new fault.
-6. **Commit.** One commit holds the test, the fix, and the removal of the document. The subject says what the app does now. It does not name this plan or the ID of the bug.
+5. **Review.** Give the tests, their failing output, the fix, and the documents to a subagent that did not write them. For each bug, the reviewer checks that its test fails without the fix, that the cause is gone on each system, and that the fix brings no new fault. For each entry of "Reports with the same cause", the reviewer checks that the fix repairs it too. One approval for a whole group is not enough.
+6. **Commit.** One commit holds the test, the fix, and the removal of the document. Each bug of a group gets its own commit. If one change fixes several bugs, one commit holds that change, a test for each bug, and the removal of each document. The subject says what the app does now. It does not name this plan or the ID of a bug. The orchestrator then puts the reviewed commits onto the work branch.
 7. **Land.** After each 20 fixes, run `tools/land` on the work branch as a background task. If a check fails, correct or revert the commit that causes it, and land again.
 8. **End.** When only the bugs with a question are left, ask the questions. When `docs/plan/bugs/` and the private folder are empty, delete this plan in the last commit.
 
@@ -62,7 +75,7 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 ## Safety
 
-- Build and test in a work container with `tools/readwyn-linux box cargo`, not on the T3 server. Use at most 4 workers: the pool has 10 slots, and other sessions need them.
+- Build and test in a work container with `tools/readwyn-linux box cargo`, not on the T3 server. Use at most 7 workers, thus at most 7 leases of the pool `readwyn-linux` (the owner, 2026-12-23): the pool has 10 slots, and other sessions need the rest. Release the lease of a worker that has no work.
 - Do not run the GPU tests in a container or a VM. If only a GPU test can prove a bug of a 3D crate, leave its document and name it in the report.
 - Never set `RYN_WINDOW_TESTS` or `RYN_CAPTURE` on the host.
 - The clean-room rule (`docs/clean-room/README.md`) applies to each worker and each reviewer.
@@ -70,13 +83,13 @@ Each document gives what the user does, what goes wrong, the evidence in the cod
 
 ## How long it takes
 
-4 workers fixed 9 to 15 bugs in an hour. At that speed, the lost data and the bugs of privacy and security take about 6 hours. The wrong data and the crashes take about 2 days more. All the bugs take about 5 to 6 days.
+4 workers fixed 9 to 15 bugs in an hour, and all the bugs take about 5 to 6 days at that speed. If the speed grows with the number of workers, 7 workers fix 16 to 26 bugs in an hour, and all the bugs take about 2 to 3.5 days. Nobody measured 7 workers: the landings and two workers in the same files make the gain smaller.
 
 ## Completion checks
 
 1. `docs/plan/bugs/` holds only bugs with an open question for the owner, bugs that only a GPU test can prove, and bugs that wait for a branch of another session.
 2. The same holds for the private folder.
-3. Each fix has a test in the workspace that failed before the fix.
-4. An agent that did not write the fix reviewed it.
+3. Each fixed bug has its own test in the workspace that failed before the fix, also a bug of a group.
+4. A subagent that did not write the fix approved it for each bug.
 5. `origin/main` holds the work branch, and `tools/land check` gives each landing a good record.
-6. `dc-lease status` names no worktree of this work.
+6. `dc-lease status` names no worktree of this work, and `git worktree list` shows only the worktree of the work branch.
