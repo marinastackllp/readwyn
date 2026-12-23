@@ -1,7 +1,7 @@
-//! Builds espeak-ng from the pinned source (`docs/reading/listening.md`, "Text to sounds"). TOOLS
-//! is `.tools` by default; the build is in `TOOLS/espeak/out`. Every build sets
-//! `N_PATH_HOME=1024` (`espeak_build::defines`). The compiler of espeak-ng does not give the
-//! same bytes twice, so the app reads the published data of readwyn.com, not a local build.
+//! Builds espeak-ng from the pinned source. TOOLS is `.tools` by default; the build is in
+//! `TOOLS/espeak/out`. Every build sets `N_PATH_HOME=1024` (`espeak_build::defines`). The
+//! compiler of espeak-ng does not give the same bytes twice, so the app reads the published
+//! data of readwyn.com, not a local build.
 //!
 //! - `espeak-build [TOOLS]`: the program of the macOS app (`out/espeak-ng`), and the data
 //!   (`out/espeak-ng-data`, `out/COPYING`, `out/SOURCE.txt`). `tools/make-app` copies the
@@ -15,8 +15,7 @@
 //!   `out/SOURCE.txt`. `tools/make-windows-packages` stages them.
 //! - `espeak-build container [TOOLS]`: in a Linux work container, the program of the tests
 //!   in `out/container/espeak-ng`, with the `cc` of the container, and the data, as the first
-//!   form. `tools/readwyn-linux box setup build` runs it (`docs/platforms/vm-linux.md`, "The tools of
-//!   the work container").
+//!   form. `tools/readwyn-linux box setup build` runs it.
 //! - `espeak-build site [TOOLS]`: after the first form, copies the data that the
 //!   downloads of voices take into `site/static/voices/espeak-ng/<version>/` and writes
 //!   `crates/ryn-tts/src/espeak_data.rs`. It also copies the pronunciation data into

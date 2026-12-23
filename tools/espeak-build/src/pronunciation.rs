@@ -1,4 +1,4 @@
-//! The pronunciation data of the voices on readwyn.com (`docs/reading/listening.md`, "Downloads"):
+//! The pronunciation data of the voices on readwyn.com:
 //! the lexicons and the tagger of misaki-rs (Kokoro English), and the English dictionary of
 //! piper-plus-g2p. The app binary embeds none of them: a pack that phonemizes English
 //! downloads them into its folder `pronunciation/`.
