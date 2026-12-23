@@ -333,7 +333,7 @@ fn pos_targets(html: &[u8]) -> Vec<(usize, usize)> {
 
 #[derive(Debug, Clone)]
 pub struct Kf8Entry {
-    pub position: usize,
+    pub position: Option<usize>,
     pub label: String,
     pub depth: u64,
     pub parent: Option<usize>,
@@ -654,7 +654,7 @@ pub fn targets(
     ncx: &[Kf8Entry],
     guide: &[(String, String, usize)],
 ) -> BTreeSet<usize> {
-    let mut out: BTreeSet<usize> = ncx.iter().map(|e| e.position).collect();
+    let mut out: BTreeSet<usize> = ncx.iter().filter_map(|e| e.position).collect();
     out.extend(guide.iter().map(|g| g.2));
     for part in &assembled.parts {
         for (fid, off) in pos_targets(&part.html) {
@@ -858,7 +858,7 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let toc = nest(
         ncx.iter()
             .map(|e| {
-                let entry = href(e.position).map(|href| TocEntry {
+                let entry = e.position.and_then(href).map(|href| TocEntry {
                     label: e.label.clone(),
                     href,
                     children: Vec::new(),
@@ -1011,3 +1011,7 @@ mod kf8_toc_entries_without_a_place_tests;
 #[cfg(test)]
 #[path = "kf8_guide_titles_tests.rs"]
 mod kf8_guide_titles_tests;
+
+#[cfg(test)]
+#[path = "kf8_lost_toc_entries_tests.rs"]
+mod kf8_lost_toc_entries_tests;

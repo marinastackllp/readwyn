@@ -39,7 +39,8 @@ pub(crate) const MAX_PARTS: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NcxEntry {
-    pub offset: usize,
+    /// `None` for an entry without a place in the text: only its level counts.
+    pub offset: Option<usize>,
     pub label: String,
     pub depth: u64,
     pub parent: Option<usize>,
@@ -114,8 +115,8 @@ pub fn read_ncx(section: &Section) -> Result<Vec<NcxEntry>, ConvertError> {
 }
 
 /// The entries of the NCX index `index` of a MOBI 6 or a KF8 book. `place` gives the
-/// offset of an entry in the text, or `None` for an entry without a place, which is left
-/// out. At most [`MAX_TOC_ENTRIES`] entries, and labels within [`TocLabels`].
+/// offset of an entry in the text, or `None` for an entry without a place. Such an entry
+/// stays without a label, because [`nest`] needs its level. At most [`MAX_TOC_ENTRIES`] entries, and labels within [`TocLabels`].
 ///
 /// An entry with the offset and the label of an earlier entry is left out, and a child of
 /// it becomes a child of the earlier entry. An entry that names the CNCX string of an
@@ -140,8 +141,19 @@ pub(crate) fn ncx_entries(
         if out.len() >= MAX_TOC_ENTRIES {
             break;
         }
+        let parent = entry
+            .tag(21)
+            .and_then(|p| usize::try_from(p).ok())
+            .and_then(|p| places.get(p).copied().flatten());
+        let depth = entry.tag(4).unwrap_or(0);
         let Some(offset) = place(entry) else {
-            places.push(None);
+            places.push(Some(out.len()));
+            out.push(NcxEntry {
+                offset: None,
+                label: String::new(),
+                depth,
+                parent,
+            });
             continue;
         };
         let string = entry.tag(3);
@@ -159,19 +171,15 @@ pub(crate) fn ncx_entries(
             places.push(Some(earlier));
             continue;
         }
-        let parent = entry
-            .tag(21)
-            .and_then(|p| usize::try_from(p).ok())
-            .and_then(|p| places.get(p).copied().flatten());
         let (offset, label) = key;
         labels.keep(&label);
         seen_strings.insert((offset, string), out.len());
         seen.insert((offset, label.clone()), out.len());
         places.push(Some(out.len()));
         out.push(NcxEntry {
-            offset,
+            offset: Some(offset),
             label,
-            depth: entry.tag(4).unwrap_or(0),
+            depth,
             parent,
         });
     }
@@ -781,7 +789,7 @@ pub(crate) fn convert_with(
 ) -> Result<Book, ConvertError> {
     let text = section.text()?;
     let mut targets = filepos_targets(&text);
-    targets.extend(ncx.iter().map(|e| e.offset));
+    targets.extend(ncx.iter().filter_map(|e| e.offset));
     let marked = insert_anchors(&text, &targets);
     let source = section.decode(&marked);
     convert_html(section, file, &source, &ncx)
@@ -849,16 +857,18 @@ pub(crate) fn convert_html(
     link_parts(&mut parts, &image_paths.values().cloned().collect());
 
     let mut toc = Vec::new();
-    if !ncx.is_empty() {
+    if ncx.iter().any(|e| e.offset.is_some()) {
         let entries = ncx
             .iter()
             .map(|e| {
-                let entry =
-                    href_of(&parts, &format!("{ANCHOR}{}", e.offset)).map(|href| TocEntry {
-                        label: e.label.clone(),
-                        href,
-                        children: Vec::new(),
-                    });
+                let href = e
+                    .offset
+                    .and_then(|o| href_of(&parts, &format!("{ANCHOR}{o}")));
+                let entry = href.map(|href| TocEntry {
+                    label: e.label.clone(),
+                    href,
+                    children: Vec::new(),
+                });
                 (entry, e.depth, e.parent)
             })
             .collect();

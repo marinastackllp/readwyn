@@ -77,7 +77,10 @@ fn sec_an_entry_that_repeats_the_label_and_the_place_of_an_earlier_one_is_droppe
     entries.push(("", vec![(1, vec![4]), (3, vec![offsets[1]])]));
     entries.push(("", vec![(1, vec![4]), (3, vec![offsets[1]])]));
     let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, &str)> = ncx.iter().map(|e| (e.offset, e.label.as_str())).collect();
+    let kept: Vec<(usize, &str)> = ncx
+        .iter()
+        .filter_map(|e| Some((e.offset?, e.label.as_str())))
+        .collect();
     assert_eq!(kept, vec![(0, ""), (0, "One"), (4, "One"), (4, "Two")]);
 }
 
@@ -115,7 +118,10 @@ fn sec_repeats_of_one_long_label_at_one_place_give_one_entry() {
         .map(|_| ("", vec![(1, vec![0]), (3, vec![offsets[0]])]))
         .collect();
     let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, usize)> = ncx.iter().map(|e| (e.offset, e.label.len())).collect();
+    let kept: Vec<(usize, usize)> = ncx
+        .iter()
+        .filter_map(|e| Some((e.offset?, e.label.len())))
+        .collect();
     assert_eq!(kept, vec![(0, MAX_TOC_LABEL)]);
 }
 
@@ -132,6 +138,9 @@ fn sec_a_repeat_that_is_left_out_uses_no_budget_of_the_labels() {
         .collect();
     entries.push(("", vec![(1, vec![4]), (3, vec![offsets[1]])]));
     let ncx = ncx_of(&book(&entries, &[&cncx]));
-    let kept: Vec<(usize, &str)> = ncx.iter().map(|e| (e.offset, e.label.as_str())).collect();
+    let kept: Vec<(usize, &str)> = ncx
+        .iter()
+        .filter_map(|e| Some((e.offset?, e.label.as_str())))
+        .collect();
     assert_eq!(kept, vec![(0, long.as_str()), (4, last.as_str())]);
 }
