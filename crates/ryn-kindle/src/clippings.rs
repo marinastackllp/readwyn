@@ -433,12 +433,7 @@ pub fn by_book<'a>(
 
 /// The author of a clipping as a name to show: `Martin, Felix` becomes `Felix Martin`.
 pub fn author_name(author: &str) -> String {
-    match author.split_once(", ") {
-        Some((last, first)) if !first.contains(',') && !first.contains(';') => {
-            format!("{first} {last}")
-        }
-        _ => author.to_owned(),
-    }
+    ryn_parse::names::first_last(author).unwrap_or_else(|| author.to_owned())
 }
 
 /// The highlights of one book from its clippings, in the order of the file:

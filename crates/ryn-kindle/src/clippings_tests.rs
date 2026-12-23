@@ -140,3 +140,11 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
     // "Dunes of Arrakis" names no book: "Dune" ends inside a word.
     assert_eq!(found.values().map(Vec::len).sum::<usize>(), 4);
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_stay() {
+    assert_eq!(
+        author_name("Terry Pratchett, Neil Gaiman"),
+        "Terry Pratchett, Neil Gaiman"
+    );
+}

@@ -77,3 +77,26 @@ fn the_authors_of_a_book_show_as_first_last_once_each() {
     );
     assert_eq!(shown_authors(Vec::new()), Vec::<String>::new());
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_stay() {
+    for name in [
+        "Terry Pratchett, Neil Gaiman",
+        "Ann Lee, Martin Luther King",
+        "Terry Pratchett, Ursula K. Le Guin",
+        "Viet Le, Neil Gaiman",
+        "Terry Pratchett, Van Morrison",
+    ] {
+        assert_eq!(first_last(name), None, "{name}");
+    }
+    for (name, shown) in [
+        ("García Márquez, Gabriel", "Gabriel García Márquez"),
+        ("Conan Doyle, Arthur I.", "Arthur I. Conan Doyle"),
+        ("Saint Exupéry, Antoine de", "Antoine de Saint Exupéry"),
+        ("de la Mare, Walter John", "Walter John de la Mare"),
+        ("St. John, Emily Ann", "Emily Ann St. John"),
+        ("King Jr., Martin Luther", "Martin Luther King Jr."),
+    ] {
+        assert_eq!(first_last(name).as_deref(), Some(shown));
+    }
+}
