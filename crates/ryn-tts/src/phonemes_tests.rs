@@ -714,6 +714,21 @@ fn a_latin_abbreviation_of_numeral_letters_in_russian_stays() {
 }
 
 #[test]
+fn the_digit_of_a_unit_in_russian_is_no_note_mark() {
+    for text in [
+        "Площадь участка 50 м2, объём 5 м3.",
+        "100 км2 и 30 см2, 9,8 м/с2",
+        "файл mp3",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
+    assert_eq!(
+        book_text("длиной 50 м5, по географии2", "ru-RU"),
+        "длиной 50 м, по географии"
+    );
+}
+
+#[test]
 fn russian_roman_numerals_money_and_abbreviations_are_read_as_words() {
     // Московия в представлении иностранцев XVI-XVII в., Project Gutenberg #30774: the
     // first "Х" of each numeral is a Cyrillic letter.

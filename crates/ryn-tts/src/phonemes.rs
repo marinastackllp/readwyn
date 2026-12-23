@@ -539,13 +539,20 @@ fn russian_words(text: &str) -> String {
         }
         out.push_str(&word);
         // A note mark: one or two digits glued to a word in lower case, before a space, a
-        // mark, or the end.
-        if word.chars().last().is_some_and(char::is_lowercase) {
+        // mark, or the end. The digit of a Latin word ("mp3") or of a unit ("м2") is none.
+        let latin_word = word.chars().all(|c| c.is_ascii_alphabetic());
+        if word.chars().last().is_some_and(char::is_lowercase) && !latin_word {
             let mut end = i;
             while chars.get(end).is_some_and(char::is_ascii_digit) {
                 end += 1;
             }
-            if (1..=2).contains(&(end - i)) && chars.get(end).is_none_or(|c| !c.is_alphanumeric()) {
+            // Not UI text: the Russian units that have a square or a cube.
+            let unit = ["м", "км", "дм", "см", "мм", "с", "сек"].contains(&word.as_str())
+                && matches!(chars[i..end], ['2' | '3']);
+            if (1..=2).contains(&(end - i))
+                && !unit
+                && chars.get(end).is_none_or(|c| !c.is_alphanumeric())
+            {
                 i = end;
             }
         }
