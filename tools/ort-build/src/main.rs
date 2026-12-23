@@ -1,5 +1,5 @@
-//! Builds ONNX Runtime with only the operators of the voices (`docs/build-and-test.md`, "ONNX
-//! Runtime"). Run it from the root of the repository.
+//! Builds ONNX Runtime with only the operators of the voices. Run it from
+//! the root of the repository.
 //!
 //! - `ort-build ops PACKS OUT [SAVED]`: loads each model (`*.onnx`) under PACKS (the
 //!   downloaded packs of the voices, for example `.tools/tts/packs`) as listening does, and
