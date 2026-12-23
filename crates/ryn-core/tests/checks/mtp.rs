@@ -284,6 +284,47 @@ fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
 }
 
 #[test]
+fn a_kindle_whose_first_refreshes_fail_stays_blocked_with_the_reason_until_one_works() {
+    use ryn_mtp::MtpError;
+    for fault in [MtpError::Busy, MtpError::Other("a general error".into())] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug(&env, Band::Kindle5_17_1);
+        plugged.bus.fail_lists(PLACE, 3, fault.clone());
+        let checks = [(); 3].map(|()| env.core.detect_devices().unwrap());
+        let shown = checks.map(|devices| {
+            let blocked = devices.into_iter().filter_map(|d| d.blocked);
+            blocked.map(|b| b.message).collect::<Vec<_>>()
+        });
+        assert_eq!(shown, [(); 3].map(|()| [fault.message("Kindle")]));
+        let device = found(&env);
+        assert!(device.blocked.is_none(), "{fault:?}: {:?}", device.blocked);
+        let contents = env.core.device_books(&lib).unwrap();
+        assert_eq!(contents.in_library, [DUNE], "{fault:?}");
+    }
+}
+
+#[test]
+fn a_kindle_that_fails_after_another_program_lets_go_does_not_name_that_program() {
+    let env = Env::new();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    plugged.bus.hold(PLACE, true);
+    let mount = found(&env).mount_point;
+    fs::create_dir_all(mount.parent().unwrap()).unwrap();
+    fs::write(&mount, b"x").unwrap();
+    plugged.bus.hold(PLACE, false);
+    for check in 1..=2 {
+        let blocked = found(&env).blocked.expect("blocked");
+        assert_eq!(blocked.reason, DeviceBlockReason::Failed, "check {check}");
+        let message = ryn_api::fault::Fault::DiskError.message();
+        assert_eq!(blocked.message, message, "check {check}");
+    }
+    fs::remove_file(&mount).unwrap();
+    let device = found(&env);
+    assert!(device.blocked.is_none(), "{:?}", device.blocked);
+}
+
+#[test]
 fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
     let env = Env::new();
     let plugged = plug(&env, Band::Kindle5_17_1);

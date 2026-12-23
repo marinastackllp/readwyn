@@ -1265,6 +1265,11 @@ fn a_blocked_mtp_kindle_names_its_reason_in_the_panel_and_the_sidebar() {
             "Readwyn cannot open the Kindle",
             "Connected · no permission",
         ),
+        (
+            DeviceBlockReason::Failed,
+            "Readwyn cannot open the Kindle",
+            "Connected",
+        ),
     ];
     for (reason, title, line) in cases {
         let device = kindle(reason);

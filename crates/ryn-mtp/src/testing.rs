@@ -105,6 +105,7 @@ struct Faults {
     unplug_at_write: bool,
     delete_fault: Option<MtpError>,
     busy_opens: usize,
+    list_fault: Option<(usize, MtpError)>,
 }
 
 #[derive(Default)]
@@ -166,6 +167,15 @@ impl VirtualBus {
             .entry(location)
             .or_default()
             .delete_fault = Some(fault);
+    }
+
+    pub fn fail_lists(&self, location: u64, lists: usize, fault: MtpError) {
+        self.shared
+            .lock()
+            .faults
+            .entry(location)
+            .or_default()
+            .list_fault = Some((lists, fault));
     }
 
     pub fn wedge(&self, location: u64) -> bool {
@@ -285,6 +295,13 @@ impl Responder for BandResponder {
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError> {
         if self.rules.hides(folder) {
             return Err(MtpError::NotFound(folder.to_owned()));
+        }
+        if let Some(faults) = self.bus.shared.lock().faults.get_mut(&self.location)
+            && let Some((left, fault)) = &mut faults.list_fault
+            && *left > 0
+        {
+            *left -= 1;
+            return Err(fault.clone());
         }
         let prefix = if folder.is_empty() {
             String::new()

@@ -106,7 +106,7 @@ pub fn blocked_message(device: &DeviceInfo) -> Option<(String, String)> {
         ryn_api::DeviceBlockReason::HeldByAnotherProgram => {
             ryn_text::text!("sync-blocked-held", maker = maker)
         }
-        ryn_api::DeviceBlockReason::NoPermission => {
+        ryn_api::DeviceBlockReason::NoPermission | ryn_api::DeviceBlockReason::Failed => {
             ryn_text::text!("sync-blocked-no-permission", maker = maker)
         }
     };
@@ -122,6 +122,7 @@ pub fn blocked_card_line(blocked: &ryn_api::DeviceBlocked) -> String {
         ryn_api::DeviceBlockReason::NoPermission => {
             ryn_text::text!("sync-rules-connected-no-permission")
         }
+        ryn_api::DeviceBlockReason::Failed => ryn_text::text!("sync-rules-connected"),
     }
     .to_owned()
 }

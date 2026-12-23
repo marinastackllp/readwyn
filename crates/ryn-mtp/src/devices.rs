@@ -9,12 +9,13 @@ use crate::mirror::{Mirror, WriteReport};
 use crate::responder::{Limits, Responder};
 use crate::{Bus, Maker, MtpError, Plugged};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
     Ready,
     Busy,
     HeldByAnotherProgram,
     NoPermission,
+    Failed(MtpError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,12 +61,12 @@ impl Slot {
     }
 }
 
-fn state_of(error: &MtpError) -> Option<State> {
+fn state_of(error: &MtpError) -> State {
     match error {
-        MtpError::Busy => Some(State::Busy),
-        MtpError::HeldByAnotherProgram => Some(State::HeldByAnotherProgram),
-        MtpError::NoPermission => Some(State::NoPermission),
-        _ => None,
+        MtpError::Busy => State::Busy,
+        MtpError::HeldByAnotherProgram => State::HeldByAnotherProgram,
+        MtpError::NoPermission => State::NoPermission,
+        other => State::Failed(other.clone()),
     }
 }
 
@@ -151,7 +152,8 @@ impl Devices {
             {
                 continue;
             }
-            let state = slot.status.lock().0;
+            let state = slot.status.lock().0.clone();
+            let failed = matches!(state, State::Busy | State::Failed(_));
             let no_session = slot
                 .inner
                 .try_lock()
@@ -163,16 +165,13 @@ impl Devices {
             };
             let retry = new.iter().any(|n| Arc::ptr_eq(n, &slot))
                 || matches!(state, State::HeldByAnotherProgram | State::NoPermission)
-                || (state == State::Busy && no_session);
+                || (failed && no_session);
             if retry {
                 let _ = self.refresh_slot(&slot, bus.as_ref());
-            } else if state == State::Busy
-                && let Some(stale) = answers()
-            {
-                let fault = stale
-                    .then(|| self.refresh_slot(&slot, bus.as_ref()).err())
-                    .flatten();
-                if fault.as_ref().and_then(state_of).is_none() {
+            } else if failed && let Some(stale) = answers() {
+                if stale {
+                    let _ = self.refresh_slot(&slot, bus.as_ref());
+                } else {
                     slot.set_state(State::Ready);
                 }
             }
@@ -293,7 +292,9 @@ impl Devices {
         match result {
             Ok(_) => slot.set_state(State::Ready),
             Err(error) => {
-                if let Some(state) = state_of(error) {
+                let state = state_of(error);
+                let ready = slot.status.lock().0 == State::Ready;
+                if !(ready && matches!(state, State::Failed(_))) {
                     slot.set_state(state);
                 }
                 // Not for `Busy`: a late call keeps its thread, and the next call waits for it.

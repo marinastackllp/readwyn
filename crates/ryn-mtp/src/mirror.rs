@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ryn_api::fault::Fault;
 use ryn_hash::sha256_hex;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +56,9 @@ enum Change {
 }
 
 fn local_error(path: &Path, error: std::io::Error) -> MtpError {
-    MtpError::Local(format!("{}: {error}", path.display()))
+    log::warn!("{}: {error}", path.display());
+    let fault = Fault::of_io(path, &error).unwrap_or(Fault::DiskError);
+    MtpError::Local(fault.message())
 }
 
 type Stamp = (u64, Option<u64>);

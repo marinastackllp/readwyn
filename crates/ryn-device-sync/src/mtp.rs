@@ -37,6 +37,19 @@ fn mtp_error(error: MtpError, maker: Maker) -> ApiError {
     }
 }
 
+fn block(connected: &Connected) -> Option<(DeviceBlockReason, MtpError)> {
+    match &connected.state {
+        State::Ready => None,
+        State::Busy => Some((DeviceBlockReason::Busy, MtpError::Busy)),
+        State::HeldByAnotherProgram => Some((
+            DeviceBlockReason::HeldByAnotherProgram,
+            MtpError::HeldByAnotherProgram,
+        )),
+        State::NoPermission => Some((DeviceBlockReason::NoPermission, MtpError::NoPermission)),
+        State::Failed(fault) => Some((DeviceBlockReason::Failed, fault.clone())),
+    }
+}
+
 impl DeviceSync<'_> {
     pub fn use_mtp_bus(&self, bus: Arc<dyn ryn_mtp::Bus>) {
         self.host.device_sync_fields().mtp.use_bus(bus);
@@ -84,17 +97,7 @@ impl DeviceSync<'_> {
             .known()
             .into_iter()
             .filter_map(|c| {
-                let (reason, error) = match c.state {
-                    State::Ready => return None,
-                    State::Busy => (DeviceBlockReason::Busy, MtpError::Busy),
-                    State::HeldByAnotherProgram => (
-                        DeviceBlockReason::HeldByAnotherProgram,
-                        MtpError::HeldByAnotherProgram,
-                    ),
-                    State::NoPermission => {
-                        (DeviceBlockReason::NoPermission, MtpError::NoPermission)
-                    }
-                };
+                let (reason, error) = block(&c)?;
                 let kind = match c.maker {
                     Maker::Kindle => ryn_api::DeviceKind::Kindle,
                     Maker::Tolino => ryn_api::DeviceKind::AndroidTolino,
@@ -276,13 +279,9 @@ impl DeviceSync<'_> {
             .mtp
             .connected(mount)
             .ok_or_else(|| ryn_api::fault::Fault::DeviceGone.error())?;
-        match connected.state {
-            State::Ready => Ok(connected.maker),
-            State::Busy => Err(mtp_error(MtpError::Busy, connected.maker)),
-            State::HeldByAnotherProgram => {
-                Err(mtp_error(MtpError::HeldByAnotherProgram, connected.maker))
-            }
-            State::NoPermission => Err(mtp_error(MtpError::NoPermission, connected.maker)),
+        match block(&connected) {
+            None => Ok(connected.maker),
+            Some((_, error)) => Err(mtp_error(error, connected.maker)),
         }
     }
 }

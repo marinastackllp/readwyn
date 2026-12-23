@@ -37,7 +37,7 @@ impl<S: Send + 'static> Worker<S> {
                     flag.store(false, Ordering::SeqCst);
                 }
             })
-            .map_err(|e| MtpError::Local(e.to_string()))?;
+            .map_err(|_| MtpError::Local(ryn_api::fault::Fault::LowMemory.message()))?;
         Ok(Worker {
             jobs: Mutex::new(Some(sender)),
             running,
