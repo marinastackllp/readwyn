@@ -581,7 +581,9 @@ fn bare_url(css: &str, start: usize) -> (String, usize) {
 
 /// Whether the strings in the CSS function `name` (in lowercase) are URLs.
 fn holds_urls(name: &str) -> bool {
-    matches!(name, "url" | "image") || name.ends_with("image-set") || name.ends_with("cross-fade")
+    matches!(name, "url" | "src" | "image")
+        || name.ends_with("image-set")
+        || name.ends_with("cross-fade")
 }
 
 /// Whether the CSS function `name` (in lowercase) gives a value that stands in another place.
@@ -608,6 +610,8 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let mut open: Option<UrlFunction> = None;
     // Only white space, comments, and cuts stand between an `@import` and the token.
     let mut import = false;
+    // The end of the last word without quotes, so that no text is read twice.
+    let mut word_end = 0;
     let mut end = 0;
     while end < css.len() {
         let start = end;
@@ -654,6 +658,20 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
                     function.depth -= 1;
                 }
             }
+            // A browser that looks for sheets to load early also takes a word without quotes.
+            CssToken::Other(_) if imported && start >= word_end => {
+                let rest = css.get(start..).unwrap_or_default();
+                let word = rest
+                    .split(|c: char| c == ';' || c.is_ascii_whitespace())
+                    .next()
+                    .unwrap_or_default();
+                word_end = start + word.len();
+                if unsafe_url(word) {
+                    end = word_end;
+                    cuts.push((start, end));
+                    import = true;
+                }
+            }
             CssToken::Other(_) => {}
         }
         // A function without its last `)` ends with the text.
@@ -682,11 +700,11 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
 }
 
 /// A style sheet of the book file `path` without its unsafe URLs: each `url(...)`,
-/// `image(...)`, `image-set(...)`, or `cross-fade(...)` with a URL that [`safe_url`]
-/// does not allow as a resource, or with a value from another place (`var(...)`), goes,
-/// and so does the string of an `@import`. The declaration or the rule that held it then
-/// no longer parses, so the reading system skips it. A sheet with only safe URLs stays as
-/// it is.
+/// `src(...)`, `image(...)`, `image-set(...)`, or `cross-fade(...)` with a URL that
+/// [`safe_url`] does not allow as a resource, or with a value from another place
+/// (`var(...)`), goes, and so does the string or the word of an `@import`. The declaration
+/// or the rule that held it then no longer parses, so the reading system skips it. A sheet
+/// with only safe URLs stays as it is.
 pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
 }
@@ -808,6 +826,12 @@ fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out
     out.push_str(if self_closing { "/>" } else { ">" });
 }
 
+/// Whether the markup `raw` holds a `<` after its first character. An HTML parser that reads
+/// `raw` as text, or ends it early, can start or end an element there.
+fn holds_a_tag(raw: &str) -> bool {
+    raw.get(1..).is_some_and(|rest| rest.contains('<'))
+}
+
 /// A comment that every parser reads as a comment: it ends with `-->`, and it holds no
 /// `<`, `>`, or `--!`, so an HTML parser cannot end it early (`<!-->`, `--!>`).
 fn safe_comment(comment: &str) -> bool {
@@ -820,7 +844,8 @@ fn safe_comment(comment: &str) -> bool {
 /// Writes the markup between two tokens of the tokenizer: comments, declarations,
 /// processing instructions, end tags without a name, and a start tag that does not end.
 /// The XML declaration, a `DOCTYPE` without its internal subset (whose entities could
-/// hold markup), safe comments, and end tags without a name stay; the rest goes.
+/// hold markup), safe comments, and end tags without a name stay; the rest goes. A
+/// declaration with a `<` in it ([`holds_a_tag`]) goes too.
 fn clean_gap(gap: &str, out: &mut String) {
     let mut rest = gap;
     while !rest.is_empty() {
@@ -841,13 +866,13 @@ fn clean_gap(gap: &str, out: &mut String) {
             let doctype = declaration
                 .get(..9)
                 .is_some_and(|d| d.eq_ignore_ascii_case("<!doctype"));
-            if doctype {
-                match subset {
-                    Some(subset) => {
-                        out.push_str(declaration[..subset].trim_end());
-                        out.push('>');
-                    }
-                    None => out.push_str(declaration),
+            let head = declaration
+                .get(..subset.unwrap_or(end))
+                .unwrap_or(declaration);
+            if doctype && !holds_a_tag(head) {
+                out.push_str(head.trim_end());
+                if subset.is_some() {
+                    out.push('>');
                 }
             }
             end
@@ -860,7 +885,7 @@ fn clean_gap(gap: &str, out: &mut String) {
             let declaration = instruction.strip_prefix("<?xml").is_some_and(|after| {
                 after.starts_with(|c: char| c.is_ascii_whitespace() || c == '?')
             });
-            if declaration {
+            if declaration && !holds_a_tag(instruction) {
                 out.push_str(instruction);
             }
             end
@@ -937,12 +962,17 @@ fn style_text(content: &str) -> Option<String> {
 /// Writes the content of a `style` element, which must be safe with its markup decoded (XML)
 /// and as it is (HTML). `prefixed`: an HTML parser reads the content as markup (`svg:style`).
 fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
+    // Some HTML parsers drop a NUL, others replace it.
+    let content = content.replace('\0', "");
+    let content = content.as_str();
     let safe = |css: &str| matches!(clean_css_in(css, Some(folder)), Cow::Borrowed(_));
     let text = style_text(content);
     // An HTML parser ends a CDATA section at its first `>`, so a `<` in it can start a tag.
     let markup_in_cdata =
         |text: &str| prefixed && content.contains("<![CDATA[") && text.contains('<');
+    // In an element such as `title`, an HTML parser looks for the end tag in a comment too.
     if let Some(text) = &text
+        && !content.contains("</")
         && !markup_in_cdata(text)
         && safe(content)
         && safe(text)
@@ -1015,7 +1045,7 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 let prefixed_style = local == "style" && name.contains(':');
                 let action = if removing.is_some() {
                     Action::Remove
-                } else if prefixed_style && style.is_some() {
+                } else if (prefixed_style && style.is_some()) || name.contains('<') {
                     Action::Unwrap
                 } else {
                     element_action(&local, attrs.iter().map(|(n, v)| (*n, v.as_str())))
@@ -1035,7 +1065,7 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     continue;
                 }
                 // The tokenizer drops the later attributes, so nothing checked them.
-                let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES;
+                let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES || holds_a_tag(raw);
                 let mut tag = format!("<{name}");
                 let mut has_href = false;
                 // Each name of an attribute is a part of `raw`.
@@ -1058,7 +1088,7 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     } else if let Some(source) = quoted_attribute(source, n) {
                         // The source keeps the names of letters that the app does not know.
                         tag.push(' ');
-                        tag.push_str(source);
+                        tag.push_str(&source.replace('<', "&lt;"));
                     } else {
                         write_attribute(n, &value, &mut tag);
                     }
@@ -1129,7 +1159,10 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if removing.is_some() {
                     continue;
                 }
-                if raw.starts_with("<![CDATA[") && text.contains('<') {
+                if !raw.starts_with("<![CDATA[") {
+                    // The markup after a lone `<` can go, and the `<` must not join the text.
+                    out.push_str(&raw.replace('<', "&lt;"));
+                } else if text.contains('<') {
                     escape::write_text(&text, &mut out);
                 } else {
                     out.push_str(raw);
@@ -1282,3 +1315,7 @@ mod css_syntax_tests;
 #[cfg(test)]
 #[path = "safe_markup_style_text_tests.rs"]
 mod style_text_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_html_text_tests.rs"]
+mod html_text_tests;

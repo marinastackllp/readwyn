@@ -180,3 +180,23 @@ fn a_safe_style_element_keeps_its_bytes() {
     ));
     assert!(out.contains("b{color:red}q{background:/**/}"), "{out}");
 }
+
+#[test]
+fn a_nul_hides_no_url_of_a_style_element() {
+    for css in [
+        "@im\0port url(https://zoo.invalid/a.css);",
+        "@import u\0rl(https://zoo.invalid/a.css);",
+        "@import \"ht\0tps://zoo.invalid/a.css\";",
+        "@import ht\0tps://zoo.invalid/a.css;",
+        "p{background:u\0rl(https://zoo.invalid/a.png)}",
+    ] {
+        for name in ["style", "svg:style"] {
+            assert_no_remote_url(&format!("<{name}>{css}</{name}>"));
+            assert_no_remote_url(&format!("<svg><{name}>{css}</{name}></svg>"));
+        }
+    }
+    assert_eq!(
+        clean("<style>p{co\0lor:red}</style><p>T</p>"),
+        "<style>p{color:red}</style><p>T</p>"
+    );
+}
