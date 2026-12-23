@@ -230,3 +230,14 @@ fn the_markup_of_a_mobi_keeps_its_tags_and_its_text() {
         assert!(markup.contains(first), "the markup holds the text");
     }
 }
+
+#[test]
+fn a_plain_palm_book_with_a_far_reading_position_gives_its_text() {
+    let mut record0 = vec![0u8; 16];
+    record0[..2].copy_from_slice(&1u16.to_be_bytes());
+    record0[4..8].copy_from_slice(&9u32.to_be_bytes());
+    record0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    record0[12..16].copy_from_slice(&0x0001_2345u32.to_be_bytes());
+    let (_dir, path) = write_temp("book.pdb", &palm(b"TEXtREAd", &[&record0, b"Zoo text."]));
+    assert_eq!(extract_text(&path, Format::Mobi).unwrap(), "Zoo text.");
+}

@@ -364,14 +364,16 @@ impl Header {
             text_length: be_u32(record0, 4).unwrap_or(0) as usize,
             text_records: usize::from(be_u16(record0, 8).unwrap_or(0)),
             record_size: usize::from(be_u16(record0, 10).unwrap_or(0)),
-            encryption: be_u16(record0, 12).unwrap_or(0),
+            encryption: 0,
             mobi: None,
             exth: Vec::new(),
         };
         let whole = Record0::new(record0);
         if !whole.is_mobi() {
+            // A plain PalmDOC book keeps its reading position in the bytes of the encryption field.
             return Ok(header);
         }
+        header.encryption = be_u16(record0, 12).unwrap_or(0);
         let length = whole
             .header_length()
             .ok_or(PalmError::TruncatedMobiHeader)? as usize;
