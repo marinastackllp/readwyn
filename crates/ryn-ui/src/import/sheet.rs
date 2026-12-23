@@ -319,7 +319,7 @@ impl LibraryWindow {
                     view.close_library_sheets(cx);
                 }
                 let mut switched = None;
-                view.nav(|s| switched = s.apply_import_started(job));
+                view.nav(cx, |s| switched = s.apply_import_started(job));
                 if let Some(words) = switched {
                     view.say_import_library(words, cx);
                 }

@@ -180,7 +180,7 @@ impl LibraryWindow {
     /// (`ViewState::shows_library_sheet`); the window closes the sheets that it holds (the
     /// edit sheet, the sheets of many books, the smart shelf sheet, and the highlights
     /// dialog), stops the sample of the sheet "Create audiobook", and takes the keyboard
-    /// focus back from a sheet that closed.
+    /// focus back from a sheet that closed. The window also leaves the 3D library.
     pub(crate) fn close_library_sheets(&mut self, cx: &mut Context<Self>) {
         let open = self.state.shows_library_sheet()
             || self.annotations.is_some()
@@ -190,6 +190,9 @@ impl LibraryWindow {
         self.smart = None;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
+        if self.library3d.is_some() {
+            self.leave_library_3d(cx);
+        }
         if open {
             self.focus.focus_window = true;
         }
