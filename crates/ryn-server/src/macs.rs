@@ -548,10 +548,10 @@ impl Macs {
         let Some(index) = self.access.iter().position(|r| r.id == id) else {
             return Err(ApiError::not_found(text!("server-request-not-open")));
         };
-        let ask = self.access.remove(index);
         if allow {
-            self.set_level(id, ask.level)
+            self.set_level(id, self.access[index].level)
         } else {
+            let ask = self.access.remove(index);
             self.access_denied.insert(ask.id, ask.level);
             Ok(())
         }

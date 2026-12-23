@@ -93,3 +93,26 @@ fn a_removal_that_the_file_cannot_keep_leaves_the_mac_paired() {
     assert_eq!(macs.level("b"), Some(Level::Reading));
     assert!(!folder.exists());
 }
+
+#[test]
+fn an_allowed_access_that_the_file_cannot_keep_leaves_the_request_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("readwyn");
+    fs::create_dir_all(&folder).unwrap();
+    let mut macs = Macs::load(&folder.join("macs.json")).unwrap();
+    let key = HybridKey::generate();
+    macs.ask("b", "Mac B", B, &key.public(), "123456", at(1));
+    macs.answer("b", true, Level::Reading, at(2)).unwrap();
+    macs.ask_access("b", Level::Admin, at(3)).unwrap();
+    let asked = macs.list(at(4)).access_requests[0].at;
+    let moved = dir.path().join("moved");
+    fs::rename(&folder, &moved).unwrap();
+    let allow =
+        |macs: &mut Macs, now| macs.answer_access_shown("b", true, Level::Admin, asked, now);
+    assert!(allow(&mut macs, at(5)).is_err());
+    assert_eq!(macs.access_request_count(at(5)), 1);
+    fs::rename(&moved, &folder).unwrap();
+    allow(&mut macs, at(6)).unwrap();
+    assert_eq!(macs.level("b"), Some(Level::Admin));
+    assert_eq!(macs.access_request_count(at(7)), 0);
+}
