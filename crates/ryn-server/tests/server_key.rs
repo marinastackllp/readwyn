@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use ryn_core::config::Paths;
-use ryn_core::{Core, SecretStore, Services};
+use ryn_core::{Core, MemorySecrets, SecretStore, Services};
 use ryn_protocol::keys::HybridKey;
 use ryn_server::server::SERVER_KEY_SECRET;
 use ryn_server::{LibraryLock, Server, ServerConfig};
@@ -76,7 +76,37 @@ impl SecretStore for GatedSecrets {
     }
 }
 
-fn start(secrets: Arc<GatedSecrets>) -> (tempfile::TempDir, mpsc::Receiver<Arc<Server>>) {
+/// Secrets of a locked collection that does not show its items (KeePassXC with a locked
+/// database): a read finds nothing, and a store asks for the password first.
+struct HiddenSecrets {
+    locked: Mutex<bool>,
+    values: MemorySecrets,
+}
+
+impl SecretStore for HiddenSecrets {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if *self.locked.lock().unwrap() {
+            return Ok(None);
+        }
+        self.values.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        *self.locked.lock().unwrap() = false;
+        self.values.set(key, value)
+    }
+
+    fn set_if_none(&self, key: &str, value: &str) -> Result<String, String> {
+        *self.locked.lock().unwrap() = false;
+        self.values.set_if_none(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.values.delete(key)
+    }
+}
+
+fn start(secrets: Arc<dyn SecretStore>) -> (tempfile::TempDir, mpsc::Receiver<Arc<Server>>) {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(&dir.path().join("home"));
     ServerConfig {
@@ -210,4 +240,34 @@ fn a_stored_key_that_does_not_parse_stays() {
     );
     server.release();
     assert_eq!(secrets.stored().as_deref(), Some(damaged));
+}
+
+/// A stored key that a locked collection hides stays, and the server uses it once the
+/// collection is unlocked: the devices that paired with it still connect.
+#[test]
+fn a_stored_key_that_a_locked_collection_hides_stays_and_is_used() {
+    let key = HybridKey::generate();
+    let values = MemorySecrets::default();
+    values.set(SERVER_KEY_SECRET, &key.secret()).unwrap();
+    let secrets = Arc::new(HiddenSecrets {
+        locked: Mutex::new(true),
+        values,
+    });
+    let (_dir, started) = start(secrets.clone());
+    let server = started.recv_timeout(Duration::from_secs(10)).unwrap();
+    server.wait_for_key();
+    assert_eq!(
+        secrets.values.get(SERVER_KEY_SECRET).unwrap(),
+        Some(key.secret())
+    );
+
+    server.save_enabled(true).unwrap();
+    server.restart_tcp();
+    let address = server
+        .tcp_address()
+        .expect("the server listens on this computer");
+    let stream = std::net::TcpStream::connect(address).unwrap();
+    let channel = ryn_server::client_side::open(stream).expect("a device connects");
+    assert_eq!(channel.proof.public_key, key.public());
+    server.release();
 }
