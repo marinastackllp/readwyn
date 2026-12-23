@@ -1,5 +1,5 @@
-//! A Kindle position counts bytes of the uncompressed text of the book: the HTML of the whole book,
-//! with `<mbp:pagebreak/>` between its parts.
+//! A Kindle position counts bytes of the uncompressed text of the book: the HTML of the whole book.
+//! MOBI 6 has `<mbp:pagebreak/>` between its parts, and in KF8 each part is an HTML document.
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -33,10 +33,14 @@ const DECODED_STEP: usize = 1024;
 /// long novel without a page break has some MB.
 pub const MAX_SECTION: usize = 8 << 20;
 
+/// The most sections that one highlight joins. A crafted book has a section for each six bytes.
+const MAX_JOINED_SECTIONS: usize = 8;
+
 pub struct KindleText {
     text: ryn_convert::MobiText,
     sections: Vec<Range<usize>>,
-    parsed: Vec<OnceCell<ChapterText>>,
+    /// In boxes: a crafted text can have millions of sections.
+    parsed: Vec<OnceCell<Box<ChapterText>>>,
     cp1252: Option<Cp1252>,
 }
 
@@ -176,16 +180,28 @@ pub fn text_part_of(mut file: impl Read + Seek, length: u64) -> std::io::Result<
     Ok(bytes)
 }
 
-fn page_breaks(text: &[u8]) -> Vec<usize> {
-    const TAG: &[u8] = b"<mbp:pagebreak";
+fn section_breaks(text: &[u8]) -> Vec<usize> {
+    const PAGE_BREAK: &[u8] = b"<mbp:pagebreak";
+    const DOCUMENT: &[u8] = b"<html";
+    let starts = |rest: &[u8], tag: &[u8]| {
+        rest.get(..tag.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(tag))
+    };
     let mut out = Vec::new();
-    let mut at = 0;
-    while at + TAG.len() <= text.len() {
-        if text[at] == b'<' && text[at..at + TAG.len()].eq_ignore_ascii_case(TAG) {
+    let mut in_document = false;
+    for (at, _) in text.iter().enumerate().filter(|(_, b)| **b == b'<') {
+        let rest = &text[at..];
+        if starts(rest, PAGE_BREAK) {
             out.push(at);
-            at += TAG.len();
-        } else {
-            at += 1;
+        } else if starts(rest, DOCUMENT)
+            && rest
+                .get(DOCUMENT.len())
+                .is_some_and(|&b| b == b'>' || b.is_ascii_whitespace())
+        {
+            if in_document {
+                out.push(at);
+            }
+            in_document = true;
         }
     }
     out
@@ -205,7 +221,7 @@ impl KindleText {
 
     pub fn new(text: ryn_convert::MobiText) -> KindleText {
         let mut bounds = vec![0];
-        bounds.extend(page_breaks(&text.text));
+        bounds.extend(section_breaks(&text.text));
         bounds.push(text.text.len());
         bounds.dedup();
         let sections: Vec<Range<usize>> = bounds.windows(2).map(|w| w[0]..w[1]).collect();
@@ -245,7 +261,7 @@ impl KindleText {
         }
         let chapter = self.parsed.get(index)?.get_or_init(|| {
             let html = self.text.decode(&self.text.text[range.clone()]);
-            ChapterText::parse_with_bytes(&html)
+            Box::new(ChapterText::parse_with_bytes(&html))
         });
         Some((chapter, range))
     }
@@ -259,6 +275,11 @@ impl KindleText {
         cp1252.decoded_before(bytes, end) - cp1252.decoded_before(bytes, range.start)
     }
 
+    fn position(&self, chapter: &ChapterText, range: &Range<usize>, at: u64) -> Option<usize> {
+        let local = usize::try_from(at).ok()?.checked_sub(range.start)?;
+        chapter.position_at_byte(self.local_offset(range, local))
+    }
+
     /// An end one byte short (an inclusive end) also matches.
     pub fn locate(
         &self,
@@ -268,13 +289,9 @@ impl KindleText {
         end: Option<u64>,
         quote: &str,
     ) -> Option<Range<usize>> {
-        let local = |p: u64| {
-            let p = usize::try_from(p).ok()?.checked_sub(range.start)?;
-            chapter.position_at_byte(self.local_offset(range, p))
-        };
-        let from = local(start)?;
+        let from = self.position(chapter, range, start)?;
         if let Some(end) = end {
-            let to = local(end).unwrap_or(chapter.len());
+            let to = self.position(chapter, range, end).unwrap_or(chapter.len());
             for to in [to, to + 1] {
                 if to <= chapter.len()
                     && let Some(found) = chapter.quote(from..to, quote)
@@ -287,23 +304,50 @@ impl KindleText {
     }
 
     pub fn text_at(&self, start: u64, end: Option<u64>) -> Option<String> {
-        let index = self.section_of(start)?;
-        let (chapter, range) = self.section(index)?;
-        let local = |p: u64| {
-            let p = usize::try_from(p).ok()?.checked_sub(range.start)?;
-            chapter.position_at_byte(self.local_offset(&range, p))
-        };
-        let from = local(start)?;
-        let to = end.and_then(local).unwrap_or(from);
-        let to = if to > from {
-            to
-        } else {
-            let chars = chapter.chars();
-            let limit = chars.len().min(from.saturating_add(SEARCH_WINDOW));
-            (from..limit).find(|&i| chars[i] == ' ').unwrap_or(limit)
-        };
+        end.and_then(|end| self.text_between(start, end))
+            .or_else(|| self.word_at(start))
+    }
+
+    fn text_between(&self, start: u64, end: u64) -> Option<String> {
+        let end = end.min(start.saturating_add(MAX_SECTION as u64));
+        let first = self.section_of(start)?;
+        let last = self.section_of(end).unwrap_or(first);
+        let texts: Vec<String> = (first..=last)
+            .take(MAX_JOINED_SECTIONS)
+            .map_while(|index| self.section(index))
+            .map(|(chapter, range)| {
+                let from = self.position(chapter, &range, start).unwrap_or(0);
+                let to = self.position(chapter, &range, end);
+                let to = to.unwrap_or(chapter.len()).max(from);
+                chapter.slice(from..to).trim().to_owned()
+            })
+            .filter(|text| !text.is_empty())
+            .collect();
+        (!texts.is_empty()).then(|| texts.join(" "))
+    }
+
+    fn word_at(&self, start: u64) -> Option<String> {
+        let (chapter, range) = self.section(self.section_of(start)?)?;
+        let from = self.position(chapter, &range, start)?;
+        let chars = chapter.chars();
+        let limit = chars.len().min(from.saturating_add(SEARCH_WINDOW));
+        let to = (from..limit).find(|&i| chars[i] == ' ').unwrap_or(limit);
         let text = chapter.slice(from..to).trim().to_owned();
         (!text.is_empty()).then_some(text)
+    }
+
+    fn part_before_section_end(
+        &self,
+        chapter: &ChapterText,
+        range: &Range<usize>,
+        (start, end): (u64, Option<u64>),
+        quote: &str,
+    ) -> Option<Range<usize>> {
+        let end = end.filter(|&end| end > range.end as u64)?;
+        let text = self.text_between(start, end)?;
+        let same = ryn_device::squeeze(&text) == ryn_device::squeeze(quote);
+        let from = self.position(chapter, range, start)?;
+        (same && from < chapter.len()).then(|| from..chapter.len())
     }
 }
 
@@ -465,7 +509,10 @@ fn capture_with<'l>(
     let (start, end) = range_of(annotation)?;
     let index = book.section_of(start)?;
     let (chapter, range) = book.section(index)?;
-    let found = book.locate(chapter, &range, start, end, &annotation.text)?;
+    let quote = &annotation.text;
+    let found = book
+        .locate(chapter, &range, start, end, quote)
+        .or_else(|| book.part_before_section_end(chapter, &range, (start, end), quote))?;
     let anchored = library.and_then(|(library, hash)| {
         let target = targets
             .entry(index)
@@ -480,7 +527,7 @@ fn capture_with<'l>(
             })
             .as_ref()?;
         let carried = target.carry.range(found.clone())?;
-        let exact = target.chapter.quote(carried, &annotation.text)?;
+        let exact = target.chapter.quote(carried, quote)?;
         let anchor = make_anchor(target.path, target.chapter, exact.clone(), hash);
         Some((library, target.path, exact, anchor))
     });
