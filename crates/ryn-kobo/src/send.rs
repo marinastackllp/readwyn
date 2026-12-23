@@ -287,6 +287,7 @@ pub struct SentFiles {
 struct Listed {
     rows: HashMap<String, Vec<String>>,
     without_row: Vec<String>,
+    stopped: HashSet<String>,
 }
 
 impl SentFiles {
@@ -318,7 +319,11 @@ impl SentFiles {
                     without_row.push(book.key());
                 }
             }
-            self.listed = Some(Listed { rows, without_row });
+            self.listed = Some(Listed {
+                rows,
+                without_row,
+                stopped: device.stopped_sends()?,
+            });
         }
         let Some(rows) = self
             .listed
@@ -351,6 +356,12 @@ impl SentFiles {
             }
         }
         Ok(None)
+    }
+
+    fn stopped(&self, content_id: &str) -> bool {
+        self.listed
+            .as_ref()
+            .is_some_and(|listed| listed.stopped.contains(content_id))
     }
 
     fn still_adding(&self) -> Vec<String> {
@@ -398,19 +409,31 @@ impl KoboDevice {
         let unchanged = size == bytes.len() as u64
             && ryn_device::files::read_whole_device_file(&target).map_err(io_error(&target))?
                 == bytes;
-        if unchanged {
-            return Ok(false);
-        }
-        let Some(content_id) = sent.row_of(self, relative, &target)? else {
+        let row = sent.row_of(self, relative, &target)?;
+        let only_package = !unchanged && row.is_some() && only_package_differs(&target, bytes)?;
+        let Some(content_id) = row.filter(|id| only_package || sent.stopped(id)) else {
+            if unchanged {
+                return Ok(false);
+            }
             return self.write_book_with(bytes, relative, &mut sent.finder);
         };
-        if !only_package_differs(&target, bytes)? {
-            return self.write_book_with(bytes, relative, &mut sent.finder);
-        }
         self.check_layout()?;
         let adding = sent.still_adding();
         if !adding.is_empty() {
             return Err(crate::write::still_adding(&adding, false));
+        }
+        let write = |file_size: u64| DeviceWrite {
+            details: vec![DetailsChange {
+                content_id: content_id.clone(),
+                details: details.clone(),
+                file_size,
+            }],
+            ..DeviceWrite::default()
+        };
+        if !only_package {
+            // With the size of the file that is there, the Kobo sees that other content came.
+            self.write_after_checks(&write(size), backup_root, now)?;
+            return self.write_book_with(bytes, relative, &mut sent.finder);
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         let temp = ryn_device::files::temp_file_of(&target);
@@ -431,14 +454,6 @@ impl KoboDevice {
         // The file and the row cannot change in one step. With `___FileSize` 0, the Kobo compares
         // no size and keeps the book with the old or the new file. After the rename, a second write
         // gives the row the new size.
-        let write = |file_size: u64| DeviceWrite {
-            details: vec![DetailsChange {
-                content_id: content_id.clone(),
-                details: details.clone(),
-                file_size,
-            }],
-            ..DeviceWrite::default()
-        };
         let report = match self.write_after_checks(&write(0), backup_root, now) {
             Ok(report) => report,
             Err(error) => {
@@ -458,6 +473,24 @@ impl KoboDevice {
         ryn_device::files::sync_renamed(&target)?;
         self.write_after_checks(&write(bytes.len() as u64), backup_root, now)?;
         Ok(true)
+    }
+
+    /// The rows with `___FileSize` 0, the mark of a send that stopped between its two writes.
+    fn stopped_sends(&self) -> Result<HashSet<String>, KoboError> {
+        let (conn, _) = self.open_checked()?;
+        if !Layout::read(&conn)?.has("content", "___FileSize") {
+            return Ok(HashSet::new());
+        }
+        let mut rows = conn.prepare(
+            "SELECT ContentID FROM content
+             WHERE ContentType = 6 AND ___FileSize = 0 AND octet_length(ContentID) <= ?1",
+        )?;
+        let mut rows = rows.query([crate::MAX_TEXT_BYTES])?;
+        let mut ids = HashSet::new();
+        while let Some(row) = rows.next()? {
+            ids.extend(crate::schema::exact(row.get_ref(0)?));
+        }
+        Ok(ids)
     }
 
     pub fn send_file(

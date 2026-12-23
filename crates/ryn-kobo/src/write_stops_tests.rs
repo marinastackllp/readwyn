@@ -286,3 +286,57 @@ fn each_fault_of_a_send_keeps_the_book_whole_and_its_row() {
         ("B: A Novel".to_owned(), new.len() as i64, new.clone())
     );
 }
+
+fn named(title: &str) -> PackageDetails {
+    PackageDetails {
+        title: title.into(),
+        authors: vec!["A".into()],
+        ..PackageDetails::default()
+    }
+}
+
+fn send(device: &KoboDevice, bytes: &[u8], title: &str, backups: &Path) -> Result<bool, KoboError> {
+    let sent = &mut SentFiles::default();
+    device.send_book(bytes, BOOK, &named(title), backups, NOW, sent)
+}
+
+#[test]
+fn the_same_send_again_completes_the_row_of_a_stopped_send() {
+    let (_root, model, old, new) = device_with_book_file();
+    for (fault, bytes, title) in [
+        ((Step::SendRenamed, Fault::Fail), &new, "B: A Novel"),
+        ((Step::SendRowWritten, Fault::Stop), &old, "B"),
+    ] {
+        let (root, device) = twin(&model);
+        let backups = root.path().join("backups");
+        run(&[fault], || send(&device, &new, "B: A Novel", &backups));
+        let (_, size, file) = book_state(&device);
+        assert_eq!((size, &file), (0, bytes), "{fault:?}");
+        assert!(!send(&device, bytes, title, &backups).unwrap());
+        assert_eq!(
+            book_state(&device),
+            (title.to_owned(), bytes.len() as i64, bytes.clone()),
+            "{fault:?}"
+        );
+    }
+}
+
+#[test]
+fn other_content_after_a_stopped_send_gives_the_row_the_size_of_the_replaced_file() {
+    let (_root, model, _, new) = device_with_book_file();
+    let (root, device) = twin(&model);
+    let backups = root.path().join("backups");
+    run(&[(Step::SendRenamed, Fault::Fail)], || {
+        send(&device, &new, "B: A Novel", &backups)
+    });
+    assert_eq!(book_state(&device).1, 0);
+    let mut spec = BookSpec::new("B", "A");
+    spec.chapters = vec![vec!["Another chapter of a new edition.".to_owned()]];
+    let epub = root.path().join("edition.epub");
+    fs::write(&epub, books::epub(&spec)).unwrap();
+    let edition = crate::kepubify::device_book(&epub, true, &named("B: A Novel")).unwrap();
+    assert_ne!(edition.len(), new.len());
+    assert!(send(&device, &edition, "B: A Novel", &backups).unwrap());
+    let (_, size, file) = book_state(&device);
+    assert_eq!((size, file), (new.len() as i64, edition));
+}
