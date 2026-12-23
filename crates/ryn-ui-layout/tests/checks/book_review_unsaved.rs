@@ -1,5 +1,6 @@
 //! A review whose save fails goes to the library again by itself, also after the user opened
-//! another book. The first failure gives a toast, and the tries after it give none.
+//! another book. The first failure gives a toast, and the tries after it give none. A quit
+//! and a close of the window save the text that still waits.
 
 use crate::common;
 
@@ -8,7 +9,7 @@ use std::time::Duration;
 
 use common::Shared;
 use common::*;
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
@@ -60,10 +61,10 @@ impl PartialBackend for TwoBooks {
     }
 }
 
-#[test]
-fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
-    let mut cx = TestAppContext::single();
-    let library = TwoBooks::default();
+fn open_library<'a>(
+    cx: &'a mut TestAppContext,
+    library: &TwoBooks,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
     let backend: Arc<dyn Backend> = Arc::new(library.clone());
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -72,6 +73,20 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
     vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
     settle(vcx);
+    (view, vcx)
+}
+
+fn type_review(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, book: u64, text: &str) {
+    update(view, vcx, |v, _, cx| v.select_book(BookId(book), cx));
+    update(view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input(text);
+}
+
+#[test]
+fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
+    let mut cx = TestAppContext::single();
+    let library = TwoBooks::default();
+    let (view, vcx) = open_library(&mut cx, &library);
     let wait = |vcx: &mut gpui::VisualTestContext, seconds: u64| {
         for _ in 0..seconds {
             vcx.executor().advance_clock(Duration::from_secs(1));
@@ -83,9 +98,7 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     };
 
     *library.away.lock().unwrap() = true;
-    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
-    vcx.simulate_input("A calm book.");
+    type_review(&view, vcx, 1, "A calm book.");
     update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
     settle(vcx);
     assert_eq!(message(vcx).as_deref(), Some(AWAY), "the toast says why");
@@ -110,4 +123,46 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     let tries = *library.tries.lock().unwrap();
     wait(vcx, 40);
     assert_eq!(*library.tries.lock().unwrap(), tries, "nothing goes again");
+}
+
+/// The app quits less than a second after the last letter: the library gets the review, once.
+#[test]
+fn a_quit_saves_the_review_that_waits() {
+    let mut cx = TestAppContext::single();
+    let library = TwoBooks::default();
+    let (view, vcx) = open_library(&mut cx, &library);
+    type_review(&view, vcx, 1, "A calm book.");
+    assert_eq!(*library.tries.lock().unwrap(), 0, "the save waits");
+    // The app context, not `vcx`: the quit frees the test context of the window.
+    cx.quit();
+    assert_eq!(
+        *library.reviews.lock().unwrap(),
+        vec![(BookId(1), Some("A calm book.".to_owned()))]
+    );
+}
+
+/// The window closes less than a second after the last letter. The review of the book before,
+/// whose save failed, goes too.
+#[test]
+fn a_close_of_the_window_saves_each_review_that_waits() {
+    let mut cx = TestAppContext::single();
+    let library = TwoBooks::default();
+    let (view, vcx) = open_library(&mut cx, &library);
+    *library.away.lock().unwrap() = true;
+    type_review(&view, vcx, 1, "A calm book.");
+    type_review(&view, vcx, 2, "A cold pond.");
+    *library.away.lock().unwrap() = false;
+    assert!(library.reviews.lock().unwrap().is_empty());
+    drop(view);
+    vcx.update(|window, _| window.remove_window());
+    vcx.run_until_parked();
+    let mut saved = library.reviews.lock().unwrap().clone();
+    saved.sort_by_key(|(book, _)| book.0);
+    assert_eq!(
+        saved,
+        vec![
+            (BookId(1), Some("A calm book.".to_owned())),
+            (BookId(2), Some("A cold pond.".to_owned())),
+        ]
+    );
 }

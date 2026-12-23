@@ -249,6 +249,7 @@ core-service-unreachable = { -brand-name } could not reach { $service }. Check t
 core-service-busy = { $service } is busy. Try again in a few minutes.
 core-service-failed = { $service } could not answer now. Try again later.
 core-service-unreadable = { $service } gave an answer that { -brand-name } could not read. Try again later.
+core-service-another-book = Another book in this library already syncs with this book on { $service }.
 core-service-access-refused = { $service } refused the access. Connect your { $service } account again.
 core-service-needs-key = Add a developer key for { $service } in Settings › Reading services first.
 core-service-key-blank = Enter the key and the secret.

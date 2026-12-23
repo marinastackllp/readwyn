@@ -32,11 +32,14 @@ pub enum Queued {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<Timestamp>,
     },
-    /// The reading status; `None` clears it.
+    /// The reading status; `None` clears it. `at` is the time of the change as for
+    /// [`Queued::Position`].
     Status {
         library: LibraryId,
         book: BookId,
         status: Option<ReadingStatus>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Timestamp>,
     },
     Highlight {
         library: LibraryId,
@@ -104,11 +107,14 @@ impl Queued {
         }
     }
 
-    /// The time of the change on the Mac that queued it: a page turn or a progress of a
-    /// queue line. `None` for another change, and for a change that the client sends online.
+    /// The time of the change on the Mac that queued it: a page turn, a progress, or a
+    /// status of a queue line. `None` for another change, and for a change that the client
+    /// sends online.
     pub fn at(&self) -> Option<Timestamp> {
         match self {
-            Queued::Position { at, .. } | Queued::Progress { at, .. } => *at,
+            Queued::Position { at, .. }
+            | Queued::Progress { at, .. }
+            | Queued::Status { at, .. } => *at,
             _ => None,
         }
     }
@@ -118,7 +124,10 @@ impl Queued {
     pub fn same_change(&self, other: &Queued) -> bool {
         let undated = |change: &Queued| {
             let mut change = change.clone();
-            if let Queued::Position { at, .. } | Queued::Progress { at, .. } = &mut change {
+            if let Queued::Position { at, .. }
+            | Queued::Progress { at, .. }
+            | Queued::Status { at, .. } = &mut change
+            {
                 *at = None;
             }
             change

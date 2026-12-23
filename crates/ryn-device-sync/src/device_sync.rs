@@ -33,8 +33,9 @@ use ryn_device::Membership;
 use ryn_device::files::{FatFolders, FileFinder};
 use ryn_device::plan::{self, Change, Progress, ReadState, Reading, Side};
 use ryn_device::{DeviceAnnotation, DeviceBook};
+use ryn_formats::BookText;
 use ryn_kobo::KoboDevice;
-use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark};
+use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark, NoteChange};
 use ryn_parse::clean::{clean_lines, clean_text, clean_value};
 use ryn_store::{AnnotationCapture, Event, Store};
 
@@ -115,7 +116,12 @@ enum Action {
     },
     // To the device.
     Insert(NewBookmark),
-    UpdateOnDevice(BookmarkChange),
+    UpdateOnDevice {
+        change: BookmarkChange,
+        /// Only the device has a note: it stays if the sync merges
+        /// ([`ryn_api::keeps_note`]).
+        only_note: bool,
+    },
     DeleteOnDevice(String),
     DeviceValues(BookChange),
     CollectionAdd(Membership),
@@ -299,12 +305,15 @@ fn device_reading(book: &DeviceBook, target: bool) -> Reading {
     }
 }
 
+/// The highlights of the library for the plan. The library has a note as the user wrote it,
+/// and a note of a device comes under the clean text rule ([`clean_texts`]): the plan
+/// compares both under that rule.
 fn library_highlights(annotations: &[Annotation]) -> Vec<plan::Highlight> {
     annotations
         .iter()
         .map(|a| plan::Highlight {
             id: a.id.clone(),
-            note: a.note.clone(),
+            note: a.note.as_deref().map(clean_lines),
             color: Some(a.color),
             // The time that a write gives the device row.
             modified: a.modified.or(a.created),
@@ -326,6 +335,17 @@ fn device_highlights(annotations: &[&DeviceAnnotation]) -> Vec<plan::Highlight> 
             text: from_clippings(a).then(|| a.text.clone()),
         })
         .collect()
+}
+
+/// The note `device` of a device, or the note `library` as the user wrote it if the clean
+/// text rule ([`clean_texts`]) makes them equal: such a note did not change.
+fn note_as_written(library: &Option<String>, device: &Option<String>) -> Option<String> {
+    let clean = library.as_deref().map(clean_lines).unwrap_or_default();
+    if clean.trim() == device.as_deref().unwrap_or_default().trim() {
+        library.clone()
+    } else {
+        device.clone()
+    }
 }
 
 /// True if the device highlight comes from `My Clippings.txt`.
@@ -392,36 +412,52 @@ fn model_of_product(product: u32) -> String {
 }
 
 /// A library annotation as a record with the device's note, colour, position, and
-/// modification time.
+/// modification time. A note that only the library has stays if the sync merges (`merge`).
 fn updated_event(
     book: BookId,
     current: &Annotation,
     device: &DeviceAnnotation,
     capture: Option<AnnotationCapture>,
     place: Option<&AnchorPlace>,
-    now: Timestamp,
+    (now, merge): (Timestamp, bool),
 ) -> Event {
+    let note = if ryn_api::keeps_note(&current.note, &device.note, merge) {
+        &current.note
+    } else {
+        &device.note
+    };
     let (chapter_index, chapter_progress) =
         AnchorPlace::chapter(place, current.chapter_index, current.chapter_progress);
-    let capture = capture.unwrap_or(AnnotationCapture {
-        context: current.context.clone(),
-        anchor: current.anchor.clone(),
-        location: current.location.clone(),
+    let placed = capture.is_some();
+    let new_words = new_words(current, device);
+    let capture = capture.unwrap_or_else(|| {
+        if new_words {
+            // The stored capture is of the old words. Without one, a later sync looks for
+            // the place of the new words again.
+            return AnnotationCapture::default();
+        }
+        AnnotationCapture {
+            context: current.context.clone(),
+            anchor: current.anchor.clone(),
+            location: current.location.clone(),
+        }
     });
     Event::AnnotationSet {
         book,
         id: current.id.clone(),
-        kind: if device.note.is_some() {
+        kind: if note.is_some() {
             AnnotationKind::Note
         } else {
             AnnotationKind::Highlight
         },
-        text: if new_words(current, device) {
+        // A clipping that the sync found in the EPUB has the text of the EPUB there, which
+        // can differ from the stored text in its spaces.
+        text: if new_words || (from_clippings(device) && placed) {
             device.text.clone()
         } else {
             current.text.clone()
         },
-        note: device.note.clone(),
+        note: note.clone(),
         chapter_title: current
             .chapter_title
             .clone()
@@ -448,23 +484,55 @@ struct StoredCapture {
     id: String,
     position: String,
     capture: AnnotationCapture,
+    /// The text of the highlight as the library's EPUB has it at the anchor of `capture`,
+    /// for a highlight that the sync found by its text (`library_texts` of
+    /// [`BookPlanner::plan`]).
+    text: Option<String>,
 }
 
-/// A stored annotation as a record with a new capture from the device.
+/// The capture of a highlight whose update the sync does not apply: the user left the row
+/// unticked, or only the note differs and the sync merges ([`ryn_api::keeps_note`]). The
+/// highlight stays as it is, and still gets the place that the sync found for it. New words
+/// that do not come in bring no place.
+fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCapture> {
+    let (
+        SyncItem::UpdateHighlight {
+            new_words: false, ..
+        },
+        Action::UpdateInLibrary {
+            annotation,
+            capture: Some(capture),
+        },
+    ) = (&row.item, action)
+    else {
+        return None;
+    };
+    Some(StoredCapture {
+        book: row.book,
+        id: annotation.id.clone(),
+        position: annotation.position.clone(),
+        capture: capture.clone(),
+        // The plan gave a clipping with a capture the text of the EPUB.
+        text: from_clippings(annotation).then(|| annotation.text.clone()),
+    })
+}
+
+/// A stored annotation as a record with a new capture from the device. It takes the text of
+/// the EPUB with the anchor: the reader marks a highlight only where the EPUB has its text.
 fn captured_event(
     book: BookId,
     current: &Annotation,
-    position: &str,
-    capture: AnnotationCapture,
+    stored: &StoredCapture,
     place: Option<&AnchorPlace>,
 ) -> Event {
+    let capture = stored.capture.clone();
     let (chapter_index, chapter_progress) =
         AnchorPlace::chapter(place, current.chapter_index, current.chapter_progress);
     Event::AnnotationSet {
         book,
         id: current.id.clone(),
         kind: current.kind,
-        text: current.text.clone(),
+        text: stored.text.as_ref().unwrap_or(&current.text).clone(),
         note: current.note.clone(),
         chapter_title: current
             .chapter_title
@@ -472,7 +540,7 @@ fn captured_event(
             .or_else(|| place.and_then(|p| p.title.clone())),
         chapter_index,
         chapter_progress,
-        position: position.to_owned(),
+        position: stored.position.clone(),
         created: current.created,
         modified: current.modified,
         source: current.source.clone(),
@@ -484,7 +552,8 @@ fn captured_event(
 }
 
 /// The records of the captures of stored highlights, each built from the highlight as the
-/// library has it now. A capture of a highlight that is gone is left out.
+/// library has it now. A capture of a highlight that is gone, or that has other words
+/// (whitespace ignored) than the capture, is left out.
 fn captured_events(
     host: &dyn Host,
     store: &Store,
@@ -500,12 +569,18 @@ fn captured_events(
                 e.insert(host.detail(store, capture.book)?)
             }
         };
-        if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id) {
+        let same_words = |a: &Annotation| {
+            let squeeze = ryn_device::squeeze;
+            let text = capture.text.as_deref();
+            text.is_none_or(|text| squeeze(text) == squeeze(&a.text))
+        };
+        if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id)
+            && same_words(current)
+        {
             events.push(captured_event(
                 capture.book,
                 current,
-                &capture.position,
-                capture.capture.clone(),
+                capture,
                 places.get(&(capture.book, capture.id.clone())),
             ));
         }
@@ -1093,6 +1168,7 @@ impl BookPlanner<'_> {
                             device_book,
                             &wanted,
                             library_epub,
+                            (&by_id, &group),
                             &mut self.finder,
                         )?;
                         library_texts = texts;
@@ -1132,6 +1208,7 @@ impl BookPlanner<'_> {
                         id: current.id.clone(),
                         position: device_by_id[id.as_str()].position.clone(),
                         capture: capture.clone(),
+                        text: library_texts.get(id).cloned(),
                     });
                 }
             }
@@ -1196,22 +1273,25 @@ impl BookPlanner<'_> {
                     if annotation.color.is_none() {
                         annotation.color = Some(current.color);
                     }
+                    annotation.note = note_as_written(&current.note, &annotation.note);
                     if let Some(text) = library_texts.get(&id) {
                         annotation.text = text.clone();
                     }
                     let annotation = &annotation;
+                    let new_words = new_words(current, annotation);
                     self.push(
                         book,
                         &title,
                         SyncItem::UpdateHighlight {
                             // The new words of a highlight that the reader extended.
-                            text: if new_words(current, annotation) {
+                            text: if new_words {
                                 annotation.text.clone()
                             } else {
                                 current.text.clone()
                             },
                             from: version(&current.note, current.color),
                             to: version(&annotation.note, annotation.color.unwrap_or_default()),
+                            new_words,
                         },
                         target_newer,
                         Action::UpdateInLibrary {
@@ -1316,21 +1396,28 @@ impl BookPlanner<'_> {
                     let annotation = by_id[id.as_str()];
                     let on_device = device_by_id[id.as_str()];
                     let color = annotation.color;
+                    let device_note = note_as_written(&annotation.note, &on_device.note);
                     self.push(
                         book,
                         &title,
                         SyncItem::UpdateHighlight {
                             text: annotation.text.clone(),
-                            from: version(&on_device.note, on_device.color.unwrap_or_default()),
+                            from: version(&device_note, on_device.color.unwrap_or_default()),
                             to: version(&annotation.note, color),
+                            new_words: false,
                         },
                         target_newer,
-                        Action::UpdateOnDevice(BookmarkChange {
-                            id,
-                            note: annotation.note.clone().filter(|n| !n.trim().is_empty()),
-                            color,
-                            modified: annotation.modified.or(annotation.created),
-                        }),
+                        Action::UpdateOnDevice {
+                            only_note: ryn_api::keeps_note(&on_device.note, &annotation.note, true),
+                            change: BookmarkChange {
+                                id,
+                                note: NoteChange::Set(
+                                    annotation.note.clone().filter(|n| !n.trim().is_empty()),
+                                ),
+                                color,
+                                modified: annotation.modified.or(annotation.created),
+                            },
+                        },
                     );
                 }
                 // The Kobo changes `DateModified` only with the note or the colour, which
@@ -1352,12 +1439,15 @@ impl BookPlanner<'_> {
                             to: date,
                         },
                         false,
-                        Action::UpdateOnDevice(BookmarkChange {
-                            id,
-                            note: on_device.note.clone(),
-                            color: on_device.color.unwrap_or_default(),
-                            modified: Some(date),
-                        }),
+                        Action::UpdateOnDevice {
+                            only_note: false,
+                            change: BookmarkChange {
+                                id,
+                                note: NoteChange::Keep,
+                                color: on_device.color.unwrap_or_default(),
+                                modified: Some(date),
+                            },
+                        },
                     );
                 }
                 (SyncDirection::ToDevice, Change::OnlyOnTarget { id }) => {
@@ -1641,12 +1731,15 @@ impl BookPlanner<'_> {
 /// The captures of the highlights of one book on a Kindle: from the book's MOBI text, and
 /// for a highlight from `My Clippings.txt`, from its text in the library's EPUB. Such a
 /// highlight also gets its text as the library's EPUB has it, in the second map. The file of
-/// the book is found through `finder` (`BookPlanner::finder`).
+/// the book is found through `finder` (`BookPlanner::finder`). `stored` holds the highlights
+/// of the library by ID, and `group` the content hashes of the files of the book: a stored
+/// highlight with new words keeps its place ([`earlier_places`]).
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
     wanted: &[&DeviceAnnotation],
     library_epub: Option<(&Path, &str)>,
+    (stored, group): (&HashMap<&str, &Annotation>, &[&str]),
     finder: &mut FileFinder,
 ) -> ApiResult<(
     HashMap<String, ryn_device::Capture>,
@@ -1655,7 +1748,7 @@ fn kindle_capture(
     // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
     // its message: a highlight never comes without its anchor.
     let library = match library_epub {
-        Some((path, hash)) => match ryn_formats::BookText::open(path) {
+        Some((path, hash)) => match BookText::open(path) {
             Ok(text) => Some((text, hash)),
             Err(ryn_formats::FormatError::Io(e)) => return Err(ryn_api::fault::io_error(path, &e)),
             Err(_) => None,
@@ -1671,7 +1764,9 @@ fn kindle_capture(
     let mut captures = HashMap::new();
     let mut texts = HashMap::new();
     if let (Some((library, hash)), false) = (library, clipped.is_empty()) {
-        for (id, (capture, text)) in ryn_kindle::capture::capture_by_text(library, hash, &clipped) {
+        let earlier = earlier_places(library, &clipped, stored, group);
+        let found = ryn_kindle::capture::capture_by_text_near(library, hash, &clipped, &earlier);
+        for (id, (capture, text)) in found {
             captures.insert(id.clone(), capture);
             texts.insert(id, text);
         }
@@ -1695,6 +1790,25 @@ fn kindle_capture(
     Ok((captures, texts))
 }
 
+/// The places in the library's EPUB of the stored words of the highlights `wanted`, by ID:
+/// the chapter and the range in its canonical text. A highlight that the library has without
+/// an anchor, or whose stored words are not at it, has none.
+fn earlier_places<'a>(
+    library: &BookText,
+    wanted: &[&'a DeviceAnnotation],
+    stored: &HashMap<&str, &'a Annotation>,
+    group: &[&str],
+) -> HashMap<&'a str, (&'a str, std::ops::Range<usize>)> {
+    let place = |a: &&'a DeviceAnnotation| {
+        let current = stored.get(a.id.as_str())?;
+        let anchor = current.anchor.as_ref()?;
+        let chapter = library.chapter(&anchor.chapter)?;
+        let placed = ryn_formats::place_in_group(chapter, group, anchor, &current.text);
+        Some((a.id.as_str(), (anchor.chapter.as_str(), placed.range()?)))
+    };
+    wanted.iter().filter_map(place).collect()
+}
+
 /// The captures of highlights from `notes.txt` of an Android Tolino, each with the
 /// highlight text as the library's EPUB has it. The entry has no place that the library can
 /// use: the page of the device depends on its font settings. So a highlight is found by its
@@ -1715,7 +1829,7 @@ fn tolino_capture(
     };
     // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
     // its message: a highlight never comes without its anchor because of a fault.
-    let library = match ryn_formats::BookText::open(path) {
+    let library = match BookText::open(path) {
         Ok(text) => text,
         Err(ryn_formats::FormatError::Io(e)) => return Err(ryn_api::fault::io_error(path, &e)),
         Err(_) => return Ok((HashMap::new(), HashMap::new())),
@@ -1743,16 +1857,18 @@ struct AnchorPlace {
 }
 
 impl AnchorPlace {
-    /// The chapter index and the progress of a highlight: its own, else the ones of its
-    /// place. The library orders the highlights of a book by them (reading order).
+    /// The chapter index and the progress of a highlight: the ones of its place in the
+    /// library EPUB, else its own. The library orders the highlights of a book by them
+    /// (reading order). The own index is a number in the file of the device: a file with a
+    /// title page that the library EPUB lacks counts one chapter more.
     fn chapter(
         place: Option<&AnchorPlace>,
         index: Option<u32>,
         progress: f32,
     ) -> (Option<u32>, f32) {
-        match (index, place) {
-            (None, Some(place)) => (Some(place.chapter_index), place.chapter_progress),
-            _ => (index, progress),
+        match place {
+            Some(place) => (Some(place.chapter_index), place.chapter_progress),
+            None => (index, progress),
         }
     }
 }
@@ -1761,10 +1877,9 @@ impl AnchorPlace {
 type Places = HashMap<(BookId, String), AnchorPlace>;
 
 impl DeviceSync<'_> {
-    /// The places of the device highlights that come without a chapter title or a chapter
-    /// index (a Kindle gives neither; the same rule gives a title to a highlight of any
-    /// device that gives none): the place of the anchor that the capture found in the
-    /// library EPUB. A book without an EPUB, whose EPUB is gone,
+    /// The places of the device highlights that have an anchor in the library EPUB. They give
+    /// the chapter index, and the title of the chapter for a highlight without one (a Kindle
+    /// gives no title). A book without an EPUB, whose EPUB is gone,
     /// or whose EPUB is damaged, gives no places. A fault of the disk or of the network at
     /// the open of the EPUB is the error: the sync never saves the highlights without their
     /// chapter.
@@ -1784,7 +1899,6 @@ impl DeviceSync<'_> {
                 annotation,
                 capture,
             } = action
-                && (annotation.chapter_title.is_none() || annotation.chapter_index.is_none())
                 && let Some(anchor) = capture.as_ref().and_then(|c| c.anchor.as_ref())
             {
                 wanted.push((row.book, annotation.id.as_str(), anchor));
@@ -1795,10 +1909,13 @@ impl DeviceSync<'_> {
                 wanted.push((capture.book, capture.id.as_str(), anchor));
             }
         }
-        let mut docs = HashMap::new();
+        // One book is open at a time: a first sync can bring highlights of hundreds of books.
+        wanted.sort_by_key(|(book, _, _)| *book);
+        let mut open: Option<(BookId, _)> = None;
         let mut places = Places::new();
         for (book, id, anchor) in wanted {
-            if let std::collections::hash_map::Entry::Vacant(vacant) = docs.entry(book) {
+            if open.as_ref().is_none_or(|(of, _)| *of != book) {
+                drop(open.take());
                 let doc = match self.host.open_doc(library, book) {
                     Ok((doc, _)) => Some(doc),
                     // A file of the library that is gone is no fault of a read: the book
@@ -1813,9 +1930,9 @@ impl DeviceSync<'_> {
                     }
                     Err(_) => None,
                 };
-                vacant.insert(doc);
+                open = Some((book, doc));
             }
-            let Some(Some(doc)) = docs.get(&book) else {
+            let Some((_, Some(doc))) = &open else {
                 continue;
             };
             let doc = doc.lock();
@@ -2031,7 +2148,7 @@ impl DeviceSync<'_> {
         preview: u64,
         choices: &SyncChoices,
     ) -> ApiResult<SyncReport> {
-        let pending = {
+        let mut pending = {
             let mut kept = self.host.device_sync_fields().pending_sync.lock();
             let Some(at) = kept
                 .iter()
@@ -2057,14 +2174,13 @@ impl DeviceSync<'_> {
             return Err(ApiError::invalid(text!("core-sync-other-device")));
         }
         let unchecked: HashSet<u32> = choices.unchecked.iter().copied().collect();
-        let chosen: Vec<&(SyncRow, Action)> = pending
-            .rows
-            .iter()
-            .filter(|(row, _)| {
+        let mut captures = std::mem::take(&mut pending.captures);
+        let (chosen, left): (Vec<&(SyncRow, Action)>, Vec<_>) =
+            pending.rows.iter().partition(|(row, _)| {
                 !unchecked.contains(&row.id)
                     && row.action(choices.merge) != ryn_api::SyncAction::Keep
-            })
-            .collect();
+            });
+        captures.extend(left.into_iter().filter_map(capture_of_unchanged));
         let unticked = pending
             .rows
             .iter()
@@ -2075,7 +2191,7 @@ impl DeviceSync<'_> {
             .count() as u32;
         // The places of the highlights in the library EPUB, before the first write: a fault
         // of the disk at the open of the EPUB stops the sync before it changes anything.
-        let places = self.anchor_places(library, &chosen, &pending.captures)?;
+        let places = self.anchor_places(library, &chosen, &captures)?;
         let mut report = SyncReport::default();
 
         // The device changes, gathered first, so that a device that is still adding
@@ -2086,7 +2202,13 @@ impl DeviceSync<'_> {
         for (_, action) in &chosen {
             match action {
                 Action::Insert(row) => write.inserts.push(row.clone()),
-                Action::UpdateOnDevice(change) => write.updates.push(change.clone()),
+                Action::UpdateOnDevice { change, only_note } => {
+                    let mut change = change.clone();
+                    if choices.merge && *only_note {
+                        change.note = NoteChange::Keep;
+                    }
+                    write.updates.push(change);
+                }
                 Action::DeleteOnDevice(id) => write.deletes.push(id.clone()),
                 Action::Word(WordAction::Insert(word)) => write.word_inserts.push(word.clone()),
                 Action::Word(WordAction::Update(word)) => write.word_updates.push(word.clone()),
@@ -2161,7 +2283,7 @@ impl DeviceSync<'_> {
                 }
             }
             let mut events = pending.housekeeping.clone();
-            let captures = captured_events(self.host, store, &pending.captures, &places)?;
+            let captures = captured_events(self.host, store, &captures, &places)?;
             report.contexts_captured += captures.len() as u32;
             events.extend(captures);
             let mut shelves = HashMap::new();
@@ -2171,7 +2293,7 @@ impl DeviceSync<'_> {
                     &mut states,
                     &mut shelves,
                     (row.book, &pending.key),
-                    action,
+                    (action, choices.merge),
                     &places,
                     &mut report,
                 )?;
@@ -2344,7 +2466,7 @@ fn changed_after_review(
         }
         Action::LibraryShelf { .. }
         | Action::Insert(_)
-        | Action::UpdateOnDevice(_)
+        | Action::UpdateOnDevice { .. }
         | Action::DeleteOnDevice(_)
         | Action::DeviceValues(_)
         | Action::CollectionAdd(_)
@@ -2359,13 +2481,14 @@ fn changed_after_review(
 /// before it left it. `shelves` holds the shelves of each book with the shelf rows before
 /// this one, read once for the apply: a book of many shelf rows costs no read and no
 /// search of its shelves for each row. `device` is the key of the
-/// device of the sync: a progress records it as its source.
+/// device of the sync: a progress records it as its source. `merge` is the merge option of
+/// the sync.
 fn library_events(
     (host, store): (&dyn Host, &Store),
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
     shelves: &mut HashMap<BookId, HashSet<String>>,
     (book, device): (BookId, &str),
-    action: &Action,
+    (action, merge): (&Action, bool),
     places: &Places,
     report: &mut SyncReport,
 ) -> ApiResult<Vec<Event>> {
@@ -2410,7 +2533,7 @@ fn library_events(
                 annotation,
                 capture.clone(),
                 place(&annotation.id),
-                now,
+                (now, merge),
             )]
         }
         Action::RemoveFromLibrary { id } => {
@@ -2485,7 +2608,7 @@ fn library_events(
         }
         Action::CollectionAdd(_) | Action::CollectionRemove(_) => Vec::new(),
         Action::Insert(_)
-        | Action::UpdateOnDevice(_)
+        | Action::UpdateOnDevice { .. }
         | Action::DeleteOnDevice(_)
         | Action::DeviceValues(_)
         | Action::Word(_) => Vec::new(),

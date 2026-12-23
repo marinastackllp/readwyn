@@ -254,6 +254,7 @@ core-service-unreachable = { -brand-name } no pudo contactar con { $service }. C
 core-service-busy = { $service } no puede atender más solicitudes ahora. Vuelve a intentarlo en unos minutos.
 core-service-failed = { $service } no pudo responder ahora. Vuelve a intentarlo más tarde.
 core-service-unreadable = { $service } dio una respuesta que { -brand-name } no pudo leer. Vuelve a intentarlo más tarde.
+core-service-another-book = Otro libro de esta biblioteca ya se sincroniza con este libro en { $service }.
 core-service-access-refused = { $service } rechazó el acceso. Vuelve a conectar tu cuenta de { $service }.
 core-service-needs-key = Primero agrega una clave de desarrollador para { $service } en Ajustes › Servicios de lectura.
 core-service-key-blank = Escribe la clave y el secreto.

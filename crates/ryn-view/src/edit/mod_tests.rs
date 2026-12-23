@@ -1587,9 +1587,40 @@ fn the_voices_of_a_language_that_the_sheet_no_longer_shows_change_nothing() {
     let mut other = none.clone();
     other.book = OTHER_BOOK;
     form.apply_language_voices(&other, lang("ta"));
-    assert_eq!(form.listen, lang("de"));
+    // The voices of German went with the choice of the language.
+    assert_eq!(form.listen, None);
     form.apply_language_voices(&none, lang("en"));
     assert_eq!(form.listen, lang("en"));
+}
+
+/// Undo of the language is the choice of the stored language: the voices of the other
+/// language go, with the voice that the user chose among them, and nothing says that this
+/// computer has no voice for the stored language.
+#[test]
+fn undo_of_the_language_takes_back_the_voices_and_the_voice_of_the_other_language() {
+    let mut detail = middlemarch();
+    for stored in [None, Some("natural-heart")] {
+        detail.voice.chosen = stored.map(str::to_owned);
+        let mut form = EditForm::new(library(), &detail, "", None);
+        form.set_listening(Some(english(None)));
+        let chosen = form.set_language(Some("fra".into()));
+        let mut french = english(None);
+        french.language = "fr".into();
+        french.voice = None;
+        for voice in &mut french.voices {
+            voice.ready = false;
+        }
+        form.apply_language_voices(&chosen, Some(french));
+        form.set_voice(Some("natural-siwis".into()));
+
+        let asked = form.undo(&Field::Language);
+        assert_eq!(asked.map(|asked| asked.language).as_deref(), Some("eng"));
+        assert_eq!(form.values.voice.as_deref(), stored);
+        assert_eq!(form.changes(), 0);
+        assert_eq!(form.listen, None, "the voices of French are gone");
+        let no_voice = ryn_text::text!("edit-voice-line-none", language = "English");
+        assert_ne!(form.voice_menu().automatic_line, no_voice);
+    }
 }
 
 #[test]

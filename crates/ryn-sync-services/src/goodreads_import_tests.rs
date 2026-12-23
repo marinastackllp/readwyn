@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ryn_api::{Format, ReadRecord};
+use ryn_api::{Format, ReadOutcome, ReadRecord};
 
 use super::*;
 use ryn_host::zone::Fixed;

@@ -112,7 +112,18 @@ fn status(library: &LibraryId, book: BookId) -> Queued {
         library: library.clone(),
         book,
         status: Some(ReadingStatus::Read),
+        at: None,
     }
+}
+
+/// `changes` without the time that the queue gave each status.
+fn undated(mut changes: Vec<Queued>) -> Vec<Queued> {
+    for change in &mut changes {
+        if let Queued::Status { at, .. } = change {
+            *at = None;
+        }
+    }
+    changes
 }
 
 #[test]
@@ -132,7 +143,7 @@ fn the_flush_gives_the_change_that_the_server_refused() {
     let server: &dyn Backend = &*s.core;
     let refused = offline.flush(server).unwrap();
 
-    assert_eq!(refused, vec![status(&s.library, gone)]);
+    assert_eq!(undated(refused), vec![status(&s.library, gone)]);
     assert!(
         offline.queued().is_empty(),
         "the refused change left the queue: {:?}",
@@ -165,11 +176,11 @@ fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
     // The server refuses the first change, then the answer of the second is lost.
     let first = Stopper::new(s.core.clone(), Some(1));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
-    assert_eq!(offline.queued(), vec![status(&s.library, kept)]);
+    assert_eq!(undated(offline.queued()), vec![status(&s.library, kept)]);
 
     let second = Stopper::new(s.core.clone(), None);
     assert_eq!(
-        offline.flush(&second).unwrap(),
+        undated(offline.flush(&second).unwrap()),
         vec![status(&s.library, gone)],
         "the change that the server refused before the network error is lost"
     );

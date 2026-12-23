@@ -69,8 +69,11 @@ pub struct ServerLoad {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConnectionChange {
     pub before: Connection,
-    /// The books of another server are other books: the front end loads the libraries.
+    /// The books of another server are other books.
     pub other_server: bool,
+    /// The front end loads the libraries: another server, or the same one that can be reached
+    /// again.
+    pub load_libraries: bool,
 }
 
 /// The request of `answer_request`: the answer to a request to pair.
@@ -158,8 +161,11 @@ pub enum VersionStep {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectionFollowUp {
     /// The books of another server are other books: the front end forgets the books of
-    /// the selection, and loads the libraries.
+    /// the selection, and closes their sheets. The same server that can be reached again
+    /// has the same books: the selection and a sheet with typed changes stay.
     pub other_server: bool,
+    /// The front end loads the libraries.
+    pub load_libraries: bool,
     /// The front end tells the other windows the connection. Then, if this is true, it
     /// opens the place where this device pairs (`ServerState::must_open_pairing`).
     pub open_pairing: bool,
@@ -241,9 +247,11 @@ impl ServerState {
         }
         let before = std::mem::replace(&mut self.connection, connection);
         let other_server = self.connection.is_other_server_than(&before);
+        let load_libraries = other_server || self.connection.is_back_since(&before);
         Some(ConnectionChange {
             before,
             other_server,
+            load_libraries,
         })
     }
 
@@ -255,6 +263,7 @@ impl ServerState {
         self.connection_seen = true;
         Some(ConnectionFollowUp {
             other_server: change.other_server,
+            load_libraries: change.load_libraries,
             open_pairing,
         })
     }

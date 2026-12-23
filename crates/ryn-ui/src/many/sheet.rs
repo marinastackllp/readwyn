@@ -339,7 +339,13 @@ impl LibraryWindow {
         }
     }
 
+    /// Opens the sheet for the selected books, after their details loaded. A sheet that is
+    /// open, or that opened while they loaded, stays as it is
+    /// ([`Self::an_edit_sheet_is_open`]).
     pub fn open_edit_many(&mut self, cx: &mut Context<Self>) {
+        if self.an_edit_sheet_is_open() {
+            return;
+        }
         let Some((target, draft)) = self.state.open_edit_many_request() else {
             return;
         };
@@ -350,7 +356,9 @@ impl LibraryWindow {
             move |backend| ryn_view::many::actions::open_edit_many(backend, &target),
             move |view, shared, cx| {
                 // A switch of the library while the details load: the sheet stays closed.
-                if let Some(form) = view.state.apply_open_edit_many(draft, shared) {
+                if let Some(form) = view.state.apply_open_edit_many(draft, shared)
+                    && !view.an_edit_sheet_is_open()
+                {
                     view_open_sheet(view, form, cx);
                 }
             },

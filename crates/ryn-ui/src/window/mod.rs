@@ -53,8 +53,9 @@ pub(crate) use desk::{
 };
 pub use desk::{LibraryDesk, LibraryMenu, Menu, MenuSpot};
 
-/// How often the window asks again for the card of year in review. It asks also when it becomes
-/// active. So the card comes and goes with the day while the app stays open.
+/// How often the window asks again for the card of year in review, and looks if Stats shows the
+/// figures of another day. It does so also when it becomes active. So the card and Stats follow
+/// the day while the app stays open.
 pub const REVIEW_CARD_CHECK: Duration = Duration::from_secs(15 * 60);
 
 /// The pause in the typing of the search after which the status of the results speaks
@@ -294,7 +295,7 @@ impl LibraryWindow {
                 }
                 this.open_urls(cx);
                 // The day can change while the app is in the background.
-                this.load_review_card(cx);
+                this.follow_day(cx);
             }
         }));
         // "Match the Mac" follows macOS while the app runs.
@@ -412,7 +413,7 @@ impl LibraryWindow {
         view.watches._device_watch = view.watch_device(cx);
         view.watches._review_card_watch = view.watch_review_card(cx);
         view.watches._update_watch = view.watch_updates(cx);
-        view.watches._server_watch = view.watch_server(cx);
+        view.watches._server_watch = view.watch_server(window, cx);
         view.watches._jobs_watch = view.watch_jobs(cx);
         view.load_crash_report(cx);
         view.load_languages(cx);
@@ -1053,10 +1054,17 @@ impl LibraryWindow {
                     crate::intro::show_again(this, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)))
-            .on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
-                this.open_import(None, cx)
-            }))
+            // An item of the menu bar without its action is off.
+            .when(self.state.server.connection.can_add_books(), |d| {
+                d.on_action(
+                    cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)),
+                )
+            })
+            .when(self.state.is_admin(), |d| {
+                d.on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
+                    this.open_import(None, cx)
+                }))
+            })
             .on_action(
                 cx.listener(|this, _: &crate::menus::CloseWindow, window, cx| {
                     this.close_front(window, cx)
@@ -1163,8 +1171,8 @@ impl LibraryWindow {
         let Some(library) = self.state.library.libraries.get(index) else {
             return;
         };
-        if self.state.library.current.as_ref() != Some(&library.id) {
-            let id = library.id.clone();
+        let id = library.id.clone();
+        if self.state.is_other_library(&id) && !self.asks_before_switch(cx) {
             self.desk.menu = None;
             self.select_library(id, cx);
         }

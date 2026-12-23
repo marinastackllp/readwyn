@@ -221,7 +221,8 @@ pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {
 }
 
 /// `book add`. A path is made absolute ([`absolute`]). `add-to` of `--if-matched` skips a
-/// file whose book has its format (`can_add_to`).
+/// file whose book has its format (`can_add_to`). A skipped file stays in `review`
+/// ([`decide`]).
 pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -243,26 +244,30 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 /// What to do with a file that looks like a book of the library.
 pub(crate) type MatchAction = fn(&ryn_api::health::AddMatch) -> AddAction;
 
-/// Does the action of `--if-matched` with each file that waits in the review of `report`.
+/// Does the action of `--if-matched` with each file that waits in the review of `report`. A
+/// skipped file stays in the review: the answer names each file that did not come in, and
+/// the book that it matched.
 pub(crate) fn decide(
     api: &dyn ryn_api::Backend,
     library: &ryn_api::LibraryId,
     report: &mut AddReport,
     action: Option<MatchAction>,
 ) -> CliResult<()> {
-    if let Some(action) = action
-        && !report.review.is_empty()
-    {
-        let choices: Vec<AddChoice> = report
-            .review
-            .iter()
-            .map(|m| AddChoice {
-                path: m.path.clone(),
-                action: action(m),
-            })
-            .collect();
+    let Some(action) = action else {
+        return Ok(());
+    };
+    let choices: Vec<AddChoice> = report
+        .review
+        .iter()
+        .map(|m| AddChoice {
+            path: m.path.clone(),
+            action: action(m),
+        })
+        .filter(|choice| choice.action != AddAction::Skip)
+        .collect();
+    if !choices.is_empty() {
         let reviewed = api.add_reviewed(library, &choices)?;
-        report.review.clear();
+        report.review.retain(|m| action(m) == AddAction::Skip);
         merge(report, reviewed);
     }
     Ok(())
@@ -349,12 +354,13 @@ fn names_change(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<NamesChange>> {
 /// The options of `book edit` that change one book only.
 const ONE_BOOK_OPTIONS: [&str; 4] = ["--title", "--description", "--identifier", "--pages"];
 
-/// `book edit`. `--series-index` without `--series` keeps the series of the book. Empty
-/// text removes a value. With many books, `--series-index` numbers the books in order from
-/// the number ("Number in order"). `--add-tag`, `--remove-tag`, `--add-author`,
-/// `--remove-author`, `--add-genre`, and `--remove-genre` change the list of each book
-/// (`NamesChange`); with `--tag`, `--author`, or `--genre` of the same list they are a
-/// usage error. An edit without a change is a usage error.
+/// `book edit`. `--series-index` without `--series` keeps the series of the book, and
+/// `--series` without `--series-index` keeps its number. Empty text removes a value. With
+/// many books, `--series-index` numbers the books in order from the number ("Number in
+/// order"). `--add-tag`, `--remove-tag`, `--add-author`, `--remove-author`, `--add-genre`,
+/// and `--remove-genre` change the list of each book (`NamesChange`); with `--tag`,
+/// `--author`, or `--genre` of the same list they are a usage error. An edit without a
+/// change is a usage error.
 pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     if let [book] = books[..] {
@@ -404,7 +410,12 @@ pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// `book edit` of one book: one `BookEdit` (`edit_details`).
+/// `book edit` of one book. The values that replace the stored ones go in one `BookEdit`
+/// (`edit_details`). A change that keeps a part of the stored value goes through
+/// `edit_books`: the backend reads the book and writes the change under one lock of the
+/// library, so a change that another command or the app makes at the same time stays. Each
+/// such change is a call of its own, because the answer of `edit_books` counts the changed
+/// fields and does not name them.
 fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -417,41 +428,32 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         language: ctx.value("--language").map(text_or_none),
         ..BookEdit::default()
     };
-    let changes = [
-        ("author", names_change(ctx, "author")?),
-        ("genre", names_change(ctx, "genre")?),
-        ("tag", names_change(ctx, "tag")?),
-    ];
-    // An add or a remove changes the list that the book has now.
-    let needs_detail = changes
-        .iter()
-        .any(|(_, c)| matches!(c, Some(NamesChange::Add(_) | NamesChange::Remove(_))));
-    let detail = if needs_detail || ctx.has("--series-index") && !ctx.has("--series") {
-        Some(api.book(&library.id, book)?)
-    } else {
-        None
-    };
-    for (name, change) in changes {
-        let Some(change) = change else { continue };
-        let current = |d: &ryn_api::BookDetail| -> Vec<String> {
-            match name {
-                "author" => d.row.authors.clone(),
-                "genre" => d.genres.clone(),
-                _ => d.tags.clone(),
+    // Each change that keeps a part of the stored value, with the name of its field.
+    let mut partial: Vec<(&str, BooksEdit)> = Vec::new();
+    for (field, name) in [("authors", "author"), ("genres", "genre"), ("tags", "tag")] {
+        let Some(change) = names_change(ctx, name)? else {
+            continue;
+        };
+        if let NamesChange::Replace(names) = change {
+            match field {
+                "authors" => edit.authors = Some(names),
+                "genres" => edit.genres = Some(names),
+                _ => edit.tags = Some(names),
             }
-        };
-        let list = match &change {
-            NamesChange::Replace(names) => names.clone(),
-            _ => change.apply(&detail.as_ref().map(current).unwrap_or_default()),
-        };
-        match name {
-            "author" => edit.authors = Some(list),
-            "genre" => edit.genres = Some(list),
-            _ => edit.tags = Some(list),
+            continue;
         }
+        let mut part = BooksEdit::default();
+        match field {
+            "authors" => part.authors = Some(change),
+            "genres" => part.genres = Some(change),
+            _ => part.tags = Some(change),
+        }
+        partial.push((field, part));
     }
     if ctx.flag("--no-tags") {
         edit.tags = Some(Vec::new());
+        // It wins over an add and a remove, as in an edit of many books.
+        partial.retain(|(field, _)| *field != "tags");
     }
     if let Some(date) = ctx.value("--published") {
         edit.pubdate = Some(ryn_api::details::parse_pubdate(date).map_err(CliError::usage)?);
@@ -461,18 +463,32 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     }
     if ctx.flag("--no-series") {
         edit.series = Some(None);
-    } else if ctx.has("--series") || ctx.has("--series-index") {
-        let index = ctx.number::<f64>("--series-index")?;
-        let current = detail.and_then(|d| d.row.series);
-        let name = match ctx.value("--series") {
-            Some(name) => name.to_owned(),
-            None => current
-                .as_ref()
-                .map(|s| s.name.clone())
-                .ok_or_else(|| CliError::usage("the book has no series: give --series"))?,
-        };
-        let index = index.or(current.map(|s| s.index)).unwrap_or(1.0);
-        edit.series = Some(Some(SeriesRef { name, index }));
+    } else {
+        let name = ctx.value("--series").map(str::to_owned);
+        match (name, ctx.number::<f64>("--series-index")?) {
+            (Some(name), Some(index)) => edit.series = Some(Some(SeriesRef { name, index })),
+            // The name or the number alone keeps the other one.
+            (Some(name), None) => partial.push((
+                "series",
+                BooksEdit {
+                    series: Some(Some(name)),
+                    ..BooksEdit::default()
+                },
+            )),
+            (None, Some(index)) => {
+                if api.book(&library.id, book)?.row.series.is_none() {
+                    return Err(CliError::usage("the book has no series: give --series"));
+                }
+                partial.push((
+                    "series",
+                    BooksEdit {
+                        number_from: Some(index),
+                        ..BooksEdit::default()
+                    },
+                ));
+            }
+            (None, None) => {}
+        }
     }
     let mut identifiers = BTreeMap::new();
     for pair in ctx.values("--identifier") {
@@ -482,15 +498,23 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         identifiers.insert(scheme.trim().to_lowercase(), text_or_none(value));
     }
     edit.identifiers = identifiers;
-    if edit.is_empty() {
+    if edit.is_empty() && partial.is_empty() {
         return Err(CliError::usage(
             "nothing to change: give an option, for example --title",
         ));
     }
-    let report = api.edit_details(&library.id, book, &edit)?;
-    Ok(Output::Json(
-        json!({ "book": book.0, "changed": report.changed_fields }),
-    ))
+    // First the edit that can be refused, for example an empty title: then nothing changes.
+    let mut changed = if edit.is_empty() {
+        Vec::new()
+    } else {
+        api.edit_details(&library.id, book, &edit)?.changed_fields
+    };
+    for (field, change) in &partial {
+        if api.edit_books(&library.id, &[book], change)?.records > 0 {
+            changed.push((*field).to_owned());
+        }
+    }
+    Ok(Output::Json(json!({ "book": book.0, "changed": changed })))
 }
 
 /// The books and the value of `book status ID... [VALUE]`: the last argument is the value
@@ -735,8 +759,25 @@ pub(crate) fn shelf_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     put_on_shelf(ctx, false)
 }
 
+/// Not found if the library has no shelf by hand `wanted`, exactly as it is written: a shelf
+/// is there only while a book is on it. The backend takes an unknown name as a shelf without
+/// a book, so a command that names a shelf to change checks it first.
+fn check_shelf(ctx: &Ctx<'_>, library: &LibraryId, wanted: &str) -> CliResult<()> {
+    let shelves = ctx.api()?.facets(library)?.shelves;
+    if shelves.iter().any(|shelf| shelf.value == wanted) {
+        return Ok(());
+    }
+    let names: Vec<&str> = shelves.iter().map(|shelf| shelf.value.as_str()).collect();
+    Err(CliError::not_found(if names.is_empty() {
+        format!("no shelf {wanted}: the library has no shelf")
+    } else {
+        format!("no shelf {wanted}. The shelves: {}", names.join(", "))
+    }))
+}
+
 pub(crate) fn shelf_rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
+    check_shelf(ctx, &library.id, ctx.arg(0))?;
     ctx.api()?
         .rename_shelf(&library.id, ctx.arg(0), ctx.arg(1))?;
     Ok(Output::Json(
@@ -746,6 +787,7 @@ pub(crate) fn shelf_rename(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 
 pub(crate) fn shelf_delete(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
+    check_shelf(ctx, &library.id, ctx.arg(0))?;
     ctx.require_yes("deletion")?;
     ctx.api()?.remove_shelf(&library.id, ctx.arg(0))?;
     Ok(Output::Json(json!({ "deleted": ctx.arg(0) })))

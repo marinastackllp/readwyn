@@ -64,7 +64,7 @@ fn mut_a_write_is_empty_only_without_any_change() {
         DeviceWrite {
             updates: vec![BookmarkChange {
                 id: "kobo-1".into(),
-                note: None,
+                note: NoteChange::Set(None),
                 color: HighlightColor::Yellow,
                 modified: None,
             }],
@@ -122,7 +122,7 @@ fn mut_the_check_refuses_a_highlight_that_is_not_as_changed() {
     let change = |note: Option<&str>, color| DeviceWrite {
         updates: vec![BookmarkChange {
             id: "kobo-1".into(),
-            note: note.map(str::to_owned),
+            note: NoteChange::Set(note.map(str::to_owned)),
             color,
             modified: None,
         }],

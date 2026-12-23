@@ -1223,6 +1223,117 @@ fn goodreads_took_all(env: &Env, lib: &ryn_api::LibraryId) {
     );
 }
 
+/// The fake has only Piranesi, on the exclusive shelf `shelf` with the date read `read_at`
+/// (`""`: none), and on its shelf of the library.
+fn only_piranesi(env: &Env, shelf: &str, read_at: &str, updated: &str) {
+    let piranesi = review(
+        507,
+        50202953,
+        "9781635575637",
+        &[shelf, "favorites"],
+        0,
+        "",
+        updated,
+    )
+    .replacen("sortable=\"false\"", "exclusive=\"true\"", 1)
+    .replace(
+        "<read_at></read_at>",
+        &format!("<read_at>{read_at}</read_at>"),
+    );
+    env.http.on(
+        Method::Get,
+        &format!("{GR}/review/list/4242.xml"),
+        Response::ok(review_list(&[piranesi])),
+    );
+}
+
+/// The fields of Piranesi that the next review ticks at the start, in `direction`.
+fn picked_of_piranesi(
+    env: &Env,
+    lib: &ryn_api::LibraryId,
+    direction: ServiceDirection,
+) -> Vec<ServiceField> {
+    let preview = env.core.preview_service_sync(lib, "goodreads").unwrap();
+    preview
+        .changes
+        .iter()
+        .find(|c| c.book == BookId(7))
+        .and_then(|c| c.picked())
+        .map(|c| c.fields(direction))
+        .unwrap_or_default()
+}
+
+/// Each finish of Piranesi in the library, by the number of its read.
+fn finishes_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Vec<Option<String>> {
+    let reads = env.core.book(lib, BookId(7)).unwrap().reads;
+    reads
+        .iter()
+        .map(|r| r.finished.map(|at| at.date_string()))
+        .collect()
+}
+
+#[test]
+fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
+    const UPDATED: &str = "Mon Jan 08 10:00:00 +0000 2024";
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    let date = "Wed Jan 03 00:00:00 +0000 2024";
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    only_piranesi(&env, "did-not-finish", date, UPDATED);
+    let report = sync_all(&env.core, &lib, "goodreads").unwrap();
+    let done = report.done.iter().find(|c| c.book == BookId(7)).unwrap();
+    // The library has no place for the date, so the summary does not say that it came.
+    assert_eq!(
+        done.fields(ServiceDirection::FromService),
+        [ServiceField::Status]
+    );
+    assert_eq!(
+        env.core.book(&lib, BookId(7)).unwrap().row.status,
+        Some(ReadingStatus::DidNotFinish)
+    );
+
+    assert_eq!(
+        picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
+        []
+    );
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    let cleared = env
+        .http
+        .requests_to(Method::Put, "/review/507.xml")
+        .iter()
+        .flat_map(|r| r.form_fields())
+        .any(|(k, _)| k == "review[read_at]");
+    assert!(!cleared, "the sync changed the date read on Goodreads");
+
+    // The book goes onto "read" on Goodreads and keeps its date: now the date comes too.
+    only_piranesi(&env, "read", date, "Tue Jan 09 10:00:00 +0000 2024");
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert!(finishes_of_piranesi(&env, &lib).contains(&Some("2024-01-03".to_owned())));
+}
+
+#[test]
+fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_goodreads(&env);
+    connect(&env);
+    env.core.set_status(&lib, BookId(7), None).unwrap();
+    only_piranesi(&env, "read", "", "Mon Jan 08 10:00:00 +0000 2024");
+    sync_all(&env.core, &lib, "goodreads").unwrap();
+    assert_eq!(
+        env.core.book(&lib, BookId(7)).unwrap().row.status,
+        Some(ReadingStatus::Read)
+    );
+    assert_eq!(finishes_of_piranesi(&env, &lib), [None]);
+    // Goodreads has no date, and the next sync sends none.
+    assert_eq!(
+        picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
+        []
+    );
+}
+
 #[test]
 fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     // The shelf "read" has edition A of Dune (234225) of the work 3634639. Dune in the

@@ -120,7 +120,7 @@ pub use device_import::{
 };
 pub use device_sync::{
     ChangeKind, HighlightVersion, LeftOutWord, SyncAction, SyncChoices, SyncDirection, SyncField,
-    SyncItem, SyncPreview, SyncReport, SyncRow, has_note,
+    SyncItem, SyncPreview, SyncReport, SyncRow, has_note, keeps_note,
 };
 pub use devices::{
     BACKUP_DEVICE_LEN, BACKUP_TIME_LEN, ChangeCount, DeviceBackup, DeviceBlockReason,

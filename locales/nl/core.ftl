@@ -249,6 +249,7 @@ core-service-unreachable = { -brand-name } kon { $service } niet bereiken. Contr
 core-service-busy = { $service } heeft het te druk. Probeer het over een paar minuten opnieuw.
 core-service-failed = { $service } kon nu niet reageren. Probeer het later opnieuw.
 core-service-unreadable = { $service } gaf een antwoord dat { -brand-name } niet kon lezen. Probeer het later opnieuw.
+core-service-another-book = Een ander boek in deze bibliotheek synchroniseert al met dit boek op { $service }.
 core-service-access-refused = { $service } heeft de toegang geweigerd. Verbind je account bij { $service } opnieuw.
 core-service-needs-key = Voeg eerst een ontwikkelaarssleutel voor { $service } toe in Instellingen › Leesdiensten.
 core-service-key-blank = Voer de sleutel en het geheim in.

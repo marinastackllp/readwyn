@@ -849,21 +849,29 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Asks for the card of the library again every [`REVIEW_CARD_CHECK`], so that the
-    /// card comes on 1 December and goes on 8 January while the window stays open. The
-    /// backend decides the season from the clock of this Mac.
+    /// Follows the day every [`REVIEW_CARD_CHECK`] ([`Self::follow_day`]), so that the card
+    /// comes on 1 December and goes on 8 January while the window stays open. The backend
+    /// decides the season from the clock of this Mac.
     pub(crate) fn watch_review_card(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(REVIEW_CARD_CHECK).await;
-                if this
-                    .update(cx, |view, cx| view.load_review_card(cx))
-                    .is_err()
-                {
+                if this.update(cx, |view, cx| view.follow_day(cx)).is_err() {
                     break;
                 }
             }
         })
+    }
+
+    /// The day can be another one than before: asks for the card of the library again, and
+    /// counts Stats again if it shows the figures of another day. A count that fails, for
+    /// example while the other device sleeps, says nothing: the next check counts again.
+    pub(crate) fn follow_day(&mut self, cx: &mut Context<Self>) {
+        self.load_review_card(cx);
+        let now = ryn_api::Timestamp::now();
+        if self.state.stats_reload().load && self.state.stats.is_of_another_day(now) {
+            self.count_stats(false, cx);
+        }
     }
 
     /// Loads the card of the current library. The answer for a library that is no longer

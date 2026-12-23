@@ -56,11 +56,16 @@ pub enum SyncItem {
         text: String,
         version: HighlightVersion,
     },
-    /// The target's highlight takes the source's note and colour.
+    /// The target's highlight takes the source's note and colour. Merging keeps a note that
+    /// only the target has ([`keeps_note`]).
     UpdateHighlight {
         text: String,
         from: HighlightVersion,
         to: HighlightVersion,
+        /// True if the target also takes other words (`text`): the reader extended or
+        /// shortened the highlight on a Kindle.
+        #[serde(default)]
+        new_words: bool,
     },
     /// A highlight with the same note and colour on both sides: the target takes the
     /// source's modification time (`to`). `from` is the target's time.
@@ -106,7 +111,7 @@ pub enum SyncAction {
     Add,
     Update,
     Delete,
-    /// Nothing happens: a highlight only on the target stays when merging.
+    /// Nothing happens: a highlight or a note only on the target stays when merging.
     Keep,
     Set,
 }
@@ -174,6 +179,12 @@ pub fn has_note(note: &Option<String>) -> bool {
     note.as_deref().is_some_and(|n| !n.trim().is_empty())
 }
 
+/// True if the target of a sync keeps its note: only the target has one, and the sync
+/// merges.
+pub fn keeps_note(target: &Option<String>, source: &Option<String>, merge: bool) -> bool {
+    merge && has_note(target) && !has_note(source)
+}
+
 impl SyncRow {
     /// The kind and the field of the change: "Update · Progress", "Add · Note", "Keep ·
     /// Word". What only the target has goes unless the sync merges.
@@ -189,6 +200,14 @@ impl SyncRow {
             }
             SyncItem::AddHighlight { .. } => {
                 (ChangeKind::Add, ryn_text::text!("sync-item-highlight"))
+            }
+            SyncItem::UpdateHighlight { from, to, .. }
+                if keeps_note(&from.note, &to.note, merge) =>
+            {
+                match self.action(merge) {
+                    SyncAction::Keep => (ChangeKind::Keep, ryn_text::text!("sync-item-note")),
+                    _ => (ChangeKind::Update, ryn_text::text!("sync-item-colour")),
+                }
             }
             SyncItem::UpdateHighlight { from, to, .. } if from.note != to.note => {
                 match (has_note(&from.note), has_note(&to.note)) {
@@ -227,6 +246,15 @@ impl SyncRow {
     /// What the row does when the preview merges (`merge`) or replaces highlights.
     pub fn action(&self, merge: bool) -> SyncAction {
         match &self.item {
+            // Only the note differs.
+            SyncItem::UpdateHighlight {
+                from,
+                to,
+                new_words: false,
+                ..
+            } if from.color == to.color && keeps_note(&from.note, &to.note, merge) => {
+                SyncAction::Keep
+            }
             SyncItem::AddHighlight { .. }
             | SyncItem::AddWord { .. }
             | SyncItem::AddShelf { .. } => SyncAction::Add,

@@ -336,8 +336,8 @@ fn the_count_of_fields_reads_only_the_fields() {
 /// check, with their length then. Each one only gets shorter, and a file leaves the list when
 /// it is under the limit.
 const LONG_UI_FILES: [(&str, usize); 2] = [
-    ("crates/ryn-ui/src/edit/sheet.rs", 2129),
-    ("crates/ryn-ui/src/input.rs", 2245),
+    ("crates/ryn-ui/src/edit/sheet.rs", 2061),
+    ("crates/ryn-ui/src/input.rs", 2211),
 ];
 
 #[test]

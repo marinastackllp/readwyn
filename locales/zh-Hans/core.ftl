@@ -244,6 +244,7 @@ core-service-unreachable = { -brand-name } 无法连接到 { $service }。请检
 core-service-busy = { $service } 繁忙。请过几分钟后重试。
 core-service-failed = { $service } 暂时无法响应。请稍后重试。
 core-service-unreadable = { $service } 返回的响应 { -brand-name } 无法读取。请稍后重试。
+core-service-another-book = 此书库中的另一本书已与 { $service } 上的这本书同步。
 core-service-access-refused = { $service } 拒绝了访问。请重新连接你的 { $service } 账户。
 core-service-needs-key = 请先在设置 › 阅读服务中为 { $service } 添加开发者密钥。
 core-service-key-blank = 请输入密钥和私钥。

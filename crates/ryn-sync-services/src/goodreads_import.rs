@@ -33,9 +33,9 @@ use std::collections::HashMap;
 use ryn_api::health::MatchStrength;
 use ryn_api::{
     ApiError, ApiResult, BookId, GoodreadsImportPreview, ImportFoundBy, ImportLeftReason,
-    ImportNotImported, ReadOutcome, ReadingStatus, ServiceBookState, ServiceChange,
-    ServiceChangeLeftOut, ServiceDirection, ServiceField, ServiceLeftReason, ServiceLink,
-    ServiceStateChange, ServiceSyncReport, Timestamp, same_review, same_review_on_service,
+    ImportNotImported, ReadingStatus, ServiceBookState, ServiceChange, ServiceChangeLeftOut,
+    ServiceDirection, ServiceField, ServiceLeftReason, ServiceLink, ServiceStateChange,
+    ServiceSyncReport, Timestamp, same_review, same_review_on_service,
 };
 use ryn_store::{Event, HealthRow, ReadingState, Store};
 use ryn_sync::goodreads_export::{self, ExportError};
@@ -390,29 +390,15 @@ pub(crate) fn import_events(
     pulled.rating = taken.rating;
     pulled.review = taken.review;
     pulled.review_spoilers = taken.review_spoilers;
-    // Without the date read of the export, the import gives no date: a status that
-    // finishes the open read must not take the day of the last finished read.
+    // Without the date read of the export, the import gives no date: a read that the status
+    // finishes then has no day, neither the day of the last finished read nor the day of the
+    // import. A read that the status starts begins now, as in a sync.
     pulled.read_at = if fields.contains(&ServiceField::DateRead) {
         taken.read_at
     } else {
         None
     };
     let mut events = sync::pull_events(book, state, &pulled, None, now, zone)?;
-    // The export gives no date read for some books: a read that the status finishes then
-    // has no day, not the day of the import. A read that the status starts begins now, as
-    // in a sync.
-    if !fields.contains(&ServiceField::DateRead) {
-        for event in &mut events {
-            if let Event::ReadSet {
-                finished, outcome, ..
-            } = event
-                && *outcome != ReadOutcome::InProgress
-                && *finished == Some(now)
-            {
-                *finished = None;
-            }
-        }
-    }
     if found.candidate.remote_id.is_none() {
         events.insert(
             0,

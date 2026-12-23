@@ -91,7 +91,7 @@ impl DictionaryCalls for Core {
         let fetch = self.local_fetch(&request.source)?;
         let (voice, file) = match &request.source {
             ryn_api::ListenSource::Book { library, book } => (
-                self.book_language_and_voice(library, *book).1,
+                self.book_language_and_voice(library, *book).1.ok(),
                 self.book(library, *book)
                     .ok()
                     .and_then(|detail| detail.reading_epub().map(|f| f.path.clone())),
@@ -111,6 +111,8 @@ impl DictionaryCalls for Core {
 
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::AudiobookState> {
         let (language, voice) = self.book_language_and_voice(library, book);
+        // The state of an audiobook shows also if the book does not read.
+        let (language, voice) = (language.ok().flatten(), voice.ok());
         Ok(self.audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
     }
 
@@ -120,7 +122,7 @@ impl DictionaryCalls for Core {
             book,
         })?;
         let (language, voice) = self.book_language_and_voice(library, book);
-        self.create_audiobook_with(library, book, fetch, language.as_deref(), voice.as_ref())
+        self.create_audiobook_with(library, book, fetch, language?.as_deref(), Some(&voice?))
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {

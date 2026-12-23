@@ -174,7 +174,13 @@ pub struct ReaderPlace {
     pub turn: Option<Turn>,
     /// Holds a turn at this progress, for tests.
     pub frozen_turn: Option<f32>,
+    /// The last position that the reader gave to a store or that the book opened with: the
+    /// next frame does not store it again.
     pub saved: Option<ReadingPosition>,
+    /// The last position that the reader gave to a store, until the store of it worked
+    /// (`ReaderModel::position_stored`). The close of the book stores it again: its store
+    /// can fail, for example while the drive of the library is away.
+    pub unstored: Option<ReadingPosition>,
     /// The place the user was reading before a search, a link, or a jump moved the page: a
     /// chapter and an offset (`BackToReading`). `kept_for` says which.
     pub back_to: Option<(u32, u32)>,
@@ -232,6 +238,15 @@ pub struct ReaderPlace {
     /// the slider) does not read the book to its end: the last spread is the end of the
     /// book only if a turn or a scroll reached it (`ReaderModel::at_end_of_book`).
     pub jumped: bool,
+    /// The end of the text of the last chapter, once a turn or a scroll reached the end of
+    /// the book, until the next turn, scroll, or jump. After a new layout (the contents
+    /// panel, a larger text), the spread that shows can be before the last spread: the place
+    /// stays the end of the book, so the book stays read.
+    pub end: Option<u32>,
+    /// The geometry and the layout key in which the last turn or scroll moved the place. Only
+    /// there can the last spread become [`Self::end`]: a smaller text or a wider window can
+    /// show the last spread too, and the next layout can take it away again.
+    pub moved_in: Option<(Option<Geometry>, Option<LayoutKey>)>,
 }
 
 /// What the reader marks on the page: the selection, the highlight popover, and the
@@ -375,6 +390,7 @@ impl ReaderModel {
                 turn: None,
                 frozen_turn: None,
                 saved,
+                unstored: None,
                 back_to: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,
@@ -392,6 +408,8 @@ impl ReaderModel {
                 relaid: None,
                 opening: target.map(|offset| (chapter, offset)),
                 jumped: target.is_some(),
+                end: None,
+                moved_in: None,
             },
             marks: ReaderMarks {
                 selection: None,

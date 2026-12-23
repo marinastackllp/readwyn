@@ -535,6 +535,7 @@ fn a_change_names_its_kind_and_its_field() {
             text: "I am no bird".into(),
             from: version(None),
             to: version(Some("The line everyone remembers")),
+            new_words: false,
         }),
         (ChangeKind::Add, "Note")
     );
@@ -584,6 +585,60 @@ fn a_change_names_its_kind_and_its_field() {
 }
 
 #[test]
+fn merging_keeps_a_note_that_only_the_target_has() {
+    let version = |note: Option<&str>, color| HighlightVersion {
+        note: note.map(str::to_owned),
+        color,
+    };
+    let update = |color, new_words| {
+        row(SyncItem::UpdateHighlight {
+            text: "I am no bird".into(),
+            from: version(Some("Mine"), HighlightColor::Blue),
+            to: version(None, color),
+            new_words,
+        })
+    };
+    let content = |row: &SyncRow, merge| row_content(row, merge, SyncDirection::FromDevice, "Kobo");
+    let hint = |row: &SyncRow| {
+        let now = Timestamp(1_790_000_000_000);
+        row_hint(row, true, SyncDirection::FromDevice, "Kobo", now)
+    };
+
+    // Only the note differs: the row is no change, unless the sync replaces.
+    let mut note_only = update(HighlightColor::Blue, false);
+    note_only.target_newer = true;
+    assert_eq!(note_only.change(true), (ChangeKind::Keep, "Note"));
+    assert_eq!(
+        content(&note_only, true),
+        RowContent::Quote {
+            text: "I am no bird".into(),
+            color: HighlightColor::Blue,
+            note: Some("Mine".into()),
+            quiet: true
+        }
+    );
+    let stays = "Stays in Readwyn; merging deletes nothing.";
+    assert_eq!(hint(&note_only), Some(RowHint::Under(stays.into())));
+    assert_eq!(review_kinds_spoken(&[note_only.clone()], true), "");
+    assert_eq!(note_only.change(false), (ChangeKind::Delete, "Note"));
+
+    // The colour changes, and the review says nothing of the note.
+    let colour = update(HighlightColor::Pink, false);
+    assert_eq!(colour.change(true), (ChangeKind::Update, "Colour"));
+    assert_eq!(
+        content(&colour, true),
+        RowContent::Values {
+            old: "Blue".into(),
+            new: "Pink".into(),
+            stars: false
+        }
+    );
+    // New words are a change too.
+    let words = update(HighlightColor::Blue, true);
+    assert_eq!(words.action(true), ryn_api::SyncAction::Update);
+}
+
+#[test]
 fn a_change_shows_its_values_its_highlight_or_what_merging_keeps() {
     let content = |item, merge, direction| row_content(&row(item), merge, direction, "Kobo");
     assert_eq!(
@@ -614,6 +669,7 @@ fn a_change_shows_its_values_its_highlight_or_what_merging_keeps() {
                     note: Some("The line everyone remembers, and it earns it.".into()),
                     color: HighlightColor::Blue
                 },
+                new_words: false,
             },
             true,
             SyncDirection::ToDevice

@@ -259,6 +259,7 @@ core-service-unreachable = { -brand-name } nie może połączyć się z usług�
 core-service-busy = Usługa { $service } jest zajęta. Spróbuj ponownie za kilka minut.
 core-service-failed = Usługa { $service } nie może teraz odpowiedzieć. Spróbuj ponownie później.
 core-service-unreadable = Usługa { $service } zwróciła odpowiedź, której { -brand-name } nie może odczytać. Spróbuj ponownie później.
+core-service-another-book = Inna książka w tej bibliotece synchronizuje się już z tą książką w usłudze { $service }.
 core-service-access-refused = Usługa { $service } odmówiła dostępu. Połącz ponownie swoje konto { $service }.
 core-service-needs-key = Najpierw dodaj klucz deweloperski usługi { $service } w sekcji Ustawienia › Usługi czytania.
 core-service-key-blank = Wpisz klucz i sekret.

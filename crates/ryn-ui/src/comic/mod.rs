@@ -407,10 +407,11 @@ impl ComicView {
         let Some(request) = self.state.begin_save_position() else {
             return;
         };
+        let position = request.position.clone();
         self.call(
             cx,
             move |backend| ryn_view::comic::actions::save_position(backend, &request),
-            |_, (), _| {},
+            move |view, (), _| view.state.position_stored(&position),
         );
     }
 

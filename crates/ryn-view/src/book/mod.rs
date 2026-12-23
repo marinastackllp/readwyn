@@ -1351,6 +1351,16 @@ impl ReviewDraft {
         left.chain(self.save_request(field)).collect()
     }
 
+    /// [`Self::unsaved_saves`] for the end of the window or of the app, where no reply can
+    /// come: the draft holds nothing unsaved after it, so a second end saves nothing.
+    pub fn take_unsaved(&mut self, field: &str) -> Vec<ReviewSave> {
+        let saves = self.unsaved_saves(field);
+        self.unsaved.clear();
+        self.saved = field.to_owned();
+        self.dirty = false;
+        saves
+    }
+
     /// True if the load of `book` of `library` must first save the review of another book
     /// (of this or of another library): that review has a change that waits for its save.
     pub fn flushes_before(&self, library: Option<&LibraryId>, book: BookId) -> bool {

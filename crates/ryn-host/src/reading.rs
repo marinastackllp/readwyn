@@ -32,25 +32,38 @@ fn open_read(state: &ReadingState) -> Option<&ReadRecord> {
         .find(|r| r.outcome == ReadOutcome::InProgress)
 }
 
-/// The last finished read: the read that finished last, of equal finish dates the read
-/// with the highest number.
+/// The last finished read: the read that finished last ([`last_dated_read`]), or a read
+/// without a day of its end that came after it: the one with the highest number.
 pub fn last_finished_read(state: &ReadingState) -> Option<&ReadRecord> {
+    let dated = last_dated_read(state);
     state
         .reads
         .iter()
-        .filter(|r| r.outcome == ReadOutcome::Finished)
+        .filter(|r| r.outcome == ReadOutcome::Finished && r.finished.is_none())
+        .max_by_key(|r| r.number)
+        .filter(|r| dated.is_none_or(|dated| r.number > dated.number))
+        .or(dated)
+}
+
+/// The finished read with the last day of its end, of equal days the read with the highest
+/// number. Its day is the date read of the book.
+pub fn last_dated_read(state: &ReadingState) -> Option<&ReadRecord> {
+    state
+        .reads
+        .iter()
+        .filter(|r| r.outcome == ReadOutcome::Finished && r.finished.is_some())
         .max_by_key(|r| (r.finished, r.number))
 }
 
-/// The current read: the read in progress, else the read that ended last, of equal finish
-/// dates the read with the highest number.
+/// The current read: the read in progress, else the read with the last day of its end, of
+/// equal days the read with the highest number.
 pub fn current_read(state: &ReadingState) -> Option<&ReadRecord> {
     open_read(state).or_else(|| state.reads.iter().max_by_key(|r| (r.finished, r.number)))
 }
 
 /// The number of a new read, or `None` if a read of a hostile log has the largest number:
 /// then no new read is recorded.
-fn next_read_number(state: &ReadingState) -> Option<u32> {
+pub fn next_read_number(state: &ReadingState) -> Option<u32> {
     state
         .reads
         .iter()
@@ -70,6 +83,18 @@ pub fn status_events(
     state: &ReadingState,
     status: Option<ReadingStatus>,
     at: Timestamp,
+) -> Vec<Event> {
+    status_events_finished(book, state, status, at, Some(at))
+}
+
+/// [`status_events`] where the read that the change closes ends at `finished`: `None` is a
+/// read without a day of its end.
+fn status_events_finished(
+    book: BookId,
+    state: &ReadingState,
+    status: Option<ReadingStatus>,
+    at: Timestamp,
+    finished: Option<Timestamp>,
 ) -> Vec<Event> {
     if state.status == status {
         return Vec::new();
@@ -106,7 +131,7 @@ pub fn status_events(
                     book,
                     read,
                     started,
-                    finished: Some(at),
+                    finished,
                     outcome,
                     rating: state.rating.filter(|_| outcome == ReadOutcome::Finished),
                 });
@@ -149,6 +174,40 @@ pub fn app_status_events(
         });
     }
     events
+}
+
+/// Sets the status of `book` as the user does it in the app ([`app_status_events`]).
+/// `changed` is the time of a change that another Mac queued offline (`Queued::Status`).
+/// The progress and the read that the status brings take that time, at most the time of
+/// now: the pages that the user read after the change are newer. If the book has a newer
+/// place or progress, that progress stays. A read that started after the change ends at
+/// its start, never before it. Without a time, the status is of now.
+pub fn set_app_status(
+    store: &mut ryn_store::Store,
+    book: BookId,
+    status: Option<ReadingStatus>,
+    changed: Option<Timestamp>,
+) -> ApiResult<()> {
+    let state = crate::store::reading_state(store, book)?;
+    let now = store.now();
+    let at = changed.map_or(now, |changed| changed.min(now));
+    let mut events = app_status_events(book, &state, status, at);
+    if let Some(changed) = changed {
+        let newer_place = has_newer_place(store, book, changed)?;
+        events.retain_mut(|event| match event {
+            Event::ProgressRecorded { .. } => !newer_place,
+            Event::ReadSet {
+                started: Some(started),
+                finished: Some(finished),
+                ..
+            } => {
+                *finished = (*finished).max(*started);
+                true
+            }
+            _ => true,
+        });
+    }
+    crate::store::append(store, events)
 }
 
 /// The shelf name as the library keeps it, or an error if `shelf` cannot be a shelf: a
@@ -255,11 +314,13 @@ pub fn rating_events(
 
 /// Records for a status change and a rating that come together, from a reading-service
 /// pull: the read that the change finishes gets `rating`, and earlier reads keep theirs.
+/// That read ends at `finished`: `None` if the service gives no day.
 pub fn status_and_rating_events(
     book: BookId,
     state: &ReadingState,
     status: Option<ReadingStatus>,
     status_at: Timestamp,
+    finished: Option<Timestamp>,
     rating: Option<u8>,
     rating_at: Timestamp,
 ) -> ApiResult<Vec<Event>> {
@@ -268,11 +329,13 @@ pub fn status_and_rating_events(
         rating,
         ..state.clone()
     };
-    let mut events = status_events(book, &rated, status, status_at);
-    // The rating then goes to the last read of the state after the status change.
+    let mut events = status_events_finished(book, &rated, status, status_at, finished);
+    // The closed read has the rating. No other read takes it: a closed read without a day is
+    // not the last finished read if a merge gave a finished read a higher number.
     let after = ReadingState {
         status,
-        ..with_reads(state, &events)
+        reads: Vec::new(),
+        ..state.clone()
     };
     events.extend(rating_events(book, &after, rating, rating_at)?);
     Ok(events)
@@ -357,8 +420,8 @@ pub fn progress_events(
 }
 
 /// True if `book` has a place or a progress that is newer than `than`: the time of a
-/// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`). The
-/// server keeps the newer place.
+/// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`,
+/// `Queued::Status`). The server keeps the newer place.
 pub fn has_newer_place(store: &ryn_store::Store, book: BookId, than: Timestamp) -> ApiResult<bool> {
     let place_at = store
         .cache()

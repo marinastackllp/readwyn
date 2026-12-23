@@ -46,12 +46,13 @@
 //! canonical text of its range, with the hidden text, places too: [`place`] compares both
 //! forms.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
-use ryn_api::AnnotationAnchor;
+use ryn_api::{AnnotationAnchor, Bookmark, ReadingPosition};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::booktext::{CANONICAL_RULES, ChapterText};
+use crate::booktext::{BookText, CANONICAL_RULES, ChapterText};
 
 pub const ANCHOR_CONTEXT: usize = 32;
 
@@ -102,6 +103,16 @@ impl Placement {
 /// Every whitespace run as one space, without outer spaces.
 fn spaced(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `text` with every whitespace run as one space, and in composed form if that differs.
+fn forms(text: &str) -> Vec<String> {
+    let mut forms = vec![spaced(text)];
+    let composed: String = forms[0].nfc().collect();
+    if composed != forms[0] {
+        forms.push(composed);
+    }
+    forms
 }
 
 /// The start of each occurrence of `needle` in `haystack`, in characters. Occurrences
@@ -174,11 +185,7 @@ pub fn place_in_group(
     let chars: Vec<char> = chapter.text().chars().collect();
     let before_len = before.chars().count();
     // The highlight text as the book has it, and in composed form.
-    let mut forms = vec![spaced(text)];
-    let composed: String = spaced(text).nfc().collect();
-    if composed != forms[0] {
-        forms.push(composed);
-    }
+    let forms = forms(text);
     // The occurrence closest to the stored start; of equally close ones, the first.
     let mut closest: Option<Range<usize>> = None;
     for form in &forms {
@@ -250,9 +257,98 @@ pub fn place_in_group(
     closest.map_or(Placement::Unplaced, Placement::Found)
 }
 
+/// Moves `bookmarks`, which another file of the book has, to the places of their texts in
+/// `book`: two files can name their chapters alike and cut them at other places. A bookmark
+/// whose text is at its own place stays there. A bookmark without text, or whose text the book
+/// does not have or has at several other places, gets no page: a place in no chapter. The text
+/// can go on in the next chapters, because a cut can be in the middle of it.
+pub fn carry_bookmarks(book: &BookText, bookmarks: &mut [Bookmark]) {
+    struct Wanted {
+        needles: Vec<Vec<char>>,
+        /// The chapter of the book with the path of the bookmark.
+        chapter: Option<String>,
+        /// The text is at the place of the bookmark.
+        stays: bool,
+        found: Vec<ReadingPosition>,
+    }
+    let mut wanted: Vec<Wanted> = bookmarks
+        .iter()
+        .map(|b| Wanted {
+            needles: forms(&b.text).iter().map(|f| f.chars().collect()).collect(),
+            chapter: book.chapter_path(&b.position.chapter).map(str::to_owned),
+            stays: false,
+            found: Vec::new(),
+        })
+        .collect();
+    let needles = wanted.iter().flat_map(|w| &w.needles);
+    let longest = needles.map(Vec::len).max().unwrap_or(0);
+    // From the last chapter to the first: `after` is the start of the text after a chapter.
+    let mut after: Vec<char> = Vec::new();
+    let mut searched: HashSet<&str> = HashSet::new();
+    for path in book.spine().iter().rev() {
+        let (Some(name), Some(chapter)) = (book.chapter_path(path), book.chapter(path)) else {
+            continue;
+        };
+        let followed = |mut text: Vec<char>| {
+            if text.last().is_some_and(|c| *c != ' ') {
+                text.push(' ');
+            }
+            text.extend(&after);
+            text
+        };
+        // A document that the spine repeats is searched once.
+        if searched.insert(name) {
+            let (positions, shown): (Vec<usize>, Vec<char>) = chapter
+                .shown(0..chapter.len(), false, usize::MAX)
+                .into_iter()
+                .unzip();
+            let text = followed(shown);
+            for (bookmark, wanted) in bookmarks.iter().zip(&mut wanted) {
+                let own = (wanted.chapter.as_deref() == Some(name)).then(|| {
+                    let offset = bookmark.position.offset as usize;
+                    let at = positions.partition_point(|p| *p < offset);
+                    at + usize::from(text.get(at) == Some(&' '))
+                });
+                for needle in &wanted.needles {
+                    for at in occurrences(&text, needle) {
+                        let Some(offset) = positions.get(at) else {
+                            break;
+                        };
+                        wanted.stays |= own == Some(at);
+                        // Two places are enough to know that the text has no single place.
+                        if wanted.found.len() < 2 {
+                            wanted.found.push(ReadingPosition {
+                                chapter: path.clone(),
+                                offset: *offset as u32,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        let start = chapter.shown(0..chapter.len(), false, longest);
+        let mut text = followed(start.into_iter().map(|(_, c)| c).collect());
+        text.truncate(longest);
+        after = text;
+    }
+    for (bookmark, wanted) in bookmarks.iter_mut().zip(wanted) {
+        match wanted.found.as_slice() {
+            _ if wanted.stays => {}
+            [place] => bookmark.position = place.clone(),
+            // A chapter that the book does not have gives no page as it is.
+            _ if wanted.chapter.is_none() => {}
+            _ => bookmark.position = ReadingPosition::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "anchor_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "anchor_carry_bookmarks_tests.rs"]
+mod carry_bookmarks_tests;
 
 #[cfg(test)]
 #[path = "anchor_offsets_past_u32_tests.rs"]

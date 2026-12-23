@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::io::ErrorKind;
+
 use common::{Home, moby};
 use serde_json::json;
 
@@ -329,4 +331,53 @@ fn the_reading_position_goes_to_a_chapter_and_the_time_left_follows() {
     assert_eq!(wrong.code, 2);
     // Without --chapter, a percent is needed.
     assert_eq!(home.run(&["book", "progress", &id]).code, 2);
+}
+
+/// The last line of the standard error of a run that failed: its error.
+fn last_error(stderr: &str) -> serde_json::Value {
+    serde_json::from_str(stderr.lines().last().unwrap_or_default())
+        .unwrap_or_else(|e| panic!("no JSON error ({e}): {stderr:?}"))
+}
+
+/// A script must not take the file of `> notes.md` on a full disk for a saved export. A closed
+/// pipe, as of `| head`, is no error.
+#[test]
+fn an_export_that_cannot_be_written_is_an_error() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["highlight", "add", &id, "--text", "Call me Ishmael"])
+        .json();
+    for args in [&["highlights", "export", &id][..], &["books"]] {
+        let run = home.run_without_output(ErrorKind::StorageFull, args);
+        assert_eq!(run.code, 1, "{args:?}: {}", run.stderr);
+        assert_eq!(last_error(&run.stderr)["error"]["kind"], "io", "{args:?}");
+        let closed = home.run_without_output(ErrorKind::BrokenPipe, args);
+        assert_eq!((closed.code, closed.stderr.as_str()), (0, ""), "{args:?}");
+    }
+}
+
+/// The output of `highlight delete` is the only copy of the highlight. If the standard output
+/// does not take it, the standard error has it, and `highlight restore` reads it from there.
+#[test]
+fn a_deleted_highlight_is_not_lost_with_the_output_of_the_deletion() {
+    for kind in [ErrorKind::StorageFull, ErrorKind::BrokenPipe] {
+        let home = Home::new();
+        let id = home.add(&moby()).to_string();
+        let made = home
+            .run(&["highlight", "add", &id, "--text", "Call me Ishmael"])
+            .json();
+        let hid = made["id"].as_str().unwrap();
+        let run = home.run_without_output(kind, &["highlight", "delete", &id, hid]);
+        assert_eq!(run.code, 1, "{kind}: {}", run.stderr);
+        assert_eq!(last_error(&run.stderr)["error"]["kind"], "io", "{kind}");
+
+        let env = ryn_cli::Env {
+            input: run.stderr.lines().next().map(str::to_owned),
+            ..ryn_cli::Env::default()
+        };
+        home.run_with(&env, &["highlight", "restore", &id, "-"])
+            .json();
+        let listed = home.run(&["highlights", "--book", &id]).json();
+        assert_eq!(listed[0]["highlights"][0]["id"], hid);
+    }
 }

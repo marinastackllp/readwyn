@@ -249,6 +249,7 @@ core-service-unreachable = { -brand-name }-ஆல் { $service }-ஐத் த�
 core-service-busy = { $service } பணிமிகுதியாக உள்ளது. சில நிமிடங்கள் கழித்து மீண்டும் முயலவும்.
 core-service-failed = { $service }-ஆல் இப்போது பதிலளிக்க முடியவில்லை. பிறகு மீண்டும் முயலவும்.
 core-service-unreadable = { -brand-name }-ஆல் படிக்க முடியாத பதிலை { $service } அளித்தது. பிறகு மீண்டும் முயலவும்.
+core-service-another-book = இந்த நூலகத்திலுள்ள மற்றொரு புத்தகம் ஏற்கனவே { $service }-இல் உள்ள இந்தப் புத்தகத்துடன் ஒத்திசைக்கப்படுகிறது.
 core-service-access-refused = { $service } அணுகலை மறுத்தது. உங்கள் { $service } கணக்கை மீண்டும் இணைக்கவும்.
 core-service-needs-key = முதலில் அமைப்புகள் › வாசிப்புச் சேவைகள் என்பதில் { $service }-க்கான டெவலப்பர் விசையைச் சேர்க்கவும்.
 core-service-key-blank = விசையையும் ரகசியத்தையும் உள்ளிடவும்.

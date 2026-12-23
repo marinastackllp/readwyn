@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use ryn_api::{
     Day, ReadingStats, ReviewBook, ReviewCard, ReviewTeaser, StatsBar, StatsQuery, StatsRange,
-    StatsScope, TopEntry, TopLists, YearReview,
+    StatsScope, Timestamp, TopEntry, TopLists, YearReview,
 };
 
 use crate::asks::Asks;
@@ -350,6 +350,14 @@ impl StatsState {
         self.stats.as_ref().is_some_and(|s| {
             s.range != StatsRange::AllTime && !(s.first..=s.last).contains(&s.today)
         })
+    }
+
+    /// True if the figures that show were counted on another day than the day of `now`: the
+    /// range, "Today", and Next can be those of the day before.
+    pub fn is_of_another_day(&self, now: Timestamp) -> bool {
+        self.stats
+            .as_ref()
+            .is_some_and(|s| s.today.days_from_epoch() != now.local_day(ryn_api::local_offset))
     }
 
     /// "Today": the range that holds today.

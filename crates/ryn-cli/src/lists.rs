@@ -33,15 +33,8 @@ pub(crate) fn shape(output: Output, call: &Call) -> CliResult<Output> {
     let Output::List(mut value, pointers) = output else {
         return Ok(output);
     };
-    let fields = call
-        .values
-        .iter()
-        .rev()
-        .find(|(name, _)| *name == FIELDS.name)
-        .map(|(_, text)| keys(text))
-        .transpose()?;
-    if let Some(fields) = &fields {
-        narrow(&mut value, pointers, fields)?;
+    if let Some(fields) = fields(call)? {
+        narrow(&mut value, pointers, &fields)?;
     }
     if !call.flags.contains(&JSONL.name) {
         return Ok(Output::List(value, pointers));
@@ -61,6 +54,22 @@ pub(crate) fn shape(output: Output, call: &Call) -> CliResult<Output> {
     Ok(Output::Text(text))
 }
 
+/// The error that [`shape`] gives for `--fields` of `call` and the answer `value`. A command that
+/// changes a library calls it before the change.
+pub(crate) fn check(value: &Value, pointers: &[&str], call: &Call) -> CliResult<()> {
+    fields(call)?.map_or(Ok(()), |fields| known(value, pointers, &fields))
+}
+
+/// The keys of `--fields` of `call`, if it is given.
+fn fields(call: &Call) -> CliResult<Option<Vec<String>>> {
+    call.values
+        .iter()
+        .rev()
+        .find(|(name, _)| *name == FIELDS.name)
+        .map(|(_, text)| keys(text))
+        .transpose()
+}
+
 /// The keys of `--fields KEYS`: separated by commas, without spaces around them.
 fn keys(text: &str) -> CliResult<Vec<String>> {
     let keys: Vec<String> = text
@@ -77,9 +86,9 @@ fn keys(text: &str) -> CliResult<Vec<String>> {
     Ok(keys)
 }
 
-/// Keeps only `fields` in each item of the lists of `value`. A key that no item has is a
-/// usage error that names the keys of the items. An empty list takes any key.
-fn narrow(value: &mut Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
+/// A key of `fields` that no item of the lists of `value` has is a usage error that names the
+/// keys of the items. An empty list takes any key.
+fn known(value: &Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
     let mut known = BTreeSet::new();
     for pointer in pointers {
         for item in value
@@ -102,6 +111,13 @@ fn narrow(value: &mut Value, pointers: &[&str], fields: &[String]) -> CliResult<
             names.join(", ")
         )));
     }
+    Ok(())
+}
+
+/// Keeps only `fields` in each item of the lists of `value`, if the items have them
+/// ([`known`]).
+fn narrow(value: &mut Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
+    known(value, pointers, fields)?;
     for pointer in pointers {
         let Some(Value::Array(items)) = value.pointer_mut(pointer) else {
             continue;

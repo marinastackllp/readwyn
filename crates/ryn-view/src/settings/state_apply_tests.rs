@@ -197,6 +197,30 @@ fn a_tick_loads_what_changes_on_its_own() {
 }
 
 #[test]
+fn each_fourth_tick_checks_the_list_of_the_libraries_that_the_tab_shows() {
+    let four = |state: &mut SettingsState, tab| [(); 4].map(|()| state.tick(tab));
+    for tab in [Tab::Libraries, Tab::Library3d] {
+        let mut state = SettingsState::default();
+        let nothing = TickLoad::Nothing;
+        assert_eq!(
+            four(&mut state, tab),
+            [nothing, nothing, nothing, TickLoad::LibrariesVersion]
+        );
+        // A server that cannot be reached has no version.
+        state.connection.state = LinkState::Unreachable;
+        assert_eq!(four(&mut state, tab), [nothing; 4]);
+    }
+
+    let state = SettingsState {
+        libraries_version: Some(1),
+        ..SettingsState::default()
+    };
+    assert!(!state.libraries_changed(Some(1)));
+    assert!(!state.libraries_changed(None), "no answer");
+    assert!(state.libraries_changed(Some(2)));
+}
+
+#[test]
 fn the_same_look_speed_changes_nothing() {
     let state = SettingsState::default();
     assert_eq!(state.look_speed_settings(state.library3d.look_speed), None);

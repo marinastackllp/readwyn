@@ -5,7 +5,7 @@ use ryn_api::{ApiError, ApiResult, BookId, Bookmark, LibraryId, ReadingPosition}
 use ryn_store::Event;
 use ryn_text::text;
 
-use ryn_host::store::{append, live_book};
+use ryn_host::store::{append, detail_without_notes, live_book};
 
 use crate::ReadingHost;
 use crate::comics::comic_file;
@@ -92,8 +92,20 @@ impl dyn ReadingHost + '_ {
             }
             title.truncate(end);
         }
+        // A bookmark of a book that a merge removed goes to the kept book, to the place of its
+        // text there: the kept book can read another file. A bookmark without text keeps its
+        // place, because nothing tells if the file is another one. If the kept book does not
+        // open, the bookmark goes in as it is.
+        let live = self.with_store(library, |store| live_book(store, book))?;
+        if live != book && !bookmark.text.is_empty() {
+            let detail = self.with_store(library, |store| detail_without_notes(store, live))?;
+            if comic_file(&detail).is_none()
+                && let Ok((doc, _)) = self.open_doc_recent(library, live)
+            {
+                doc.lock().carry_bookmark(&mut bookmark);
+            }
+        }
         self.with_store(library, |store| {
-            // A bookmark of a book that a merge removed goes to the kept book.
             let book = live_book(store, book)?;
             self.detail(store, book)?;
             append(store, vec![bookmark_event(book, bookmark)])

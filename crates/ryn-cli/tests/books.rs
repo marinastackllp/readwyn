@@ -3,7 +3,15 @@
 
 mod common;
 
+use std::sync::Mutex;
+
 use common::{Home, moby, path};
+use ryn_api::calls::*;
+use ryn_api::{
+    ApiResult, BookDetail, BookEdit, BookId, BooksEdit, BooksEditReport, EditReport, LibraryId,
+    LibraryInfo, NamesChange,
+};
+use ryn_core::Core;
 use ryn_fixtures::books::BookSpec;
 use serde_json::json;
 
@@ -510,4 +518,244 @@ fn a_review_is_marked_as_a_spoiler_and_unmarked() {
     let both = home.run(&["book", "review", &id, "--spoilers", "--no-spoilers"]);
     assert_eq!(both.code, 2);
     assert_eq!(home.run(&["book", "review", &id]).code, 2);
+}
+
+/// `--series` without `--series-index` keeps the number of the book in its series.
+#[test]
+fn a_new_series_name_keeps_the_number_of_the_book() {
+    let home = Home::new();
+    let mut spec = moby();
+    spec.series = Some(("Sea".to_owned(), 3.0));
+    let id = home.add(&spec).to_string();
+    let series = || home.run(&["book", "show", &id]).json()["series"].clone();
+
+    let edited = home.run(&["book", "edit", &id, "--series", "Sea Stories"]);
+    assert_eq!(edited.json()["changed"], json!(["series"]));
+    assert_eq!(series(), json!({ "name": "Sea Stories", "index": 3.0 }));
+    let same = home.run(&["book", "edit", &id, "--series", "Sea Stories"]);
+    assert_eq!(same.json()["changed"], json!([]));
+
+    // A new number alone keeps the name, and a book without a series starts at 1.
+    home.run(&["book", "edit", &id, "--series-index", "4"])
+        .json();
+    assert_eq!(series(), json!({ "name": "Sea Stories", "index": 4.0 }));
+    home.run(&["book", "edit", &id, "--no-series"]).json();
+    let no_series = home.run(&["book", "edit", &id, "--series-index", "2"]);
+    assert_eq!(no_series.code, 2);
+    home.run(&["book", "edit", &id, "--series", "Sea"]).json();
+    assert_eq!(series(), json!({ "name": "Sea", "index": 1.0 }));
+}
+
+/// The core of a home on which another command or the app window makes one edit, once: after
+/// the command read the book, or else before the first write of the command.
+struct Shared<'a> {
+    core: &'a Core,
+    other: Mutex<Option<BooksEdit>>,
+}
+
+impl Shared<'_> {
+    fn other_edit(&self, library: &LibraryId, book: BookId) {
+        if let Some(edit) = self.other.lock().unwrap().take() {
+            self.core.edit_books(library, &[book], &edit).unwrap();
+        }
+    }
+}
+
+impl PartialBackend for Shared<'_> {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        self.core.libraries()
+    }
+
+    fn book(&self, library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        let read = self.core.book(library, book);
+        self.other_edit(library, book);
+        read
+    }
+
+    fn edit_details(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        edit: &BookEdit,
+    ) -> ApiResult<EditReport> {
+        self.other_edit(library, book);
+        self.core.edit_details(library, book, edit)
+    }
+
+    fn edit_books(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        edit: &BooksEdit,
+    ) -> ApiResult<BooksEditReport> {
+        self.other_edit(library, books[0]);
+        self.core.edit_books(library, books, edit)
+    }
+}
+
+/// Runs `book edit` with `options` on a new book with the author Herman Melville, the genre
+/// and the tag "old", and number 3 of the series "Sea", while `other` changes the same book.
+/// It gives the details of the book after both.
+fn edited_at_once(options: &[&str], other: BooksEdit) -> serde_json::Value {
+    let home = Home::new();
+    let mut spec = moby();
+    spec.series = Some(("Sea".to_owned(), 3.0));
+    let id = home.add(&spec).to_string();
+    home.run(&["book", "edit", &id, "--tag", "old", "--genre", "old"])
+        .json();
+    let shared = Shared {
+        core: home.core.as_ref(),
+        other: Mutex::new(Some(other)),
+    };
+    let args: Vec<String> = [&["book", "edit", &id], options]
+        .concat()
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = ryn_cli::run(&shared, &ryn_cli::Env::default(), &args, &mut out, &mut err);
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+    assert!(shared.other.lock().unwrap().is_none(), "{options:?}");
+    home.run(&["book", "show", &id]).json()
+}
+
+/// An agent can run many commands at the same time: an add or a remove changes the names that
+/// the book has at the write, so no change of another command goes.
+#[test]
+fn two_edits_of_one_book_at_once_keep_both_changes() {
+    let add = |name: &str| Some(NamesChange::Add(vec![name.to_owned()]));
+    let tags = || BooksEdit {
+        tags: add("whales"),
+        ..BooksEdit::default()
+    };
+    let book = edited_at_once(&["--add-tag", "sea"], tags());
+    assert_eq!(book["tags"], json!(["old", "whales", "sea"]));
+    let book = edited_at_once(&["--remove-tag", "old", "--title", "Moby Dick"], tags());
+    assert_eq!(book["tags"], json!(["whales"]));
+    assert_eq!(book["title"], "Moby Dick");
+
+    let genres = BooksEdit {
+        genres: add("whales"),
+        ..BooksEdit::default()
+    };
+    let book = edited_at_once(&["--add-genre", "sea"], genres);
+    assert_eq!(book["genres"], json!(["old", "whales", "sea"]));
+
+    let authors = BooksEdit {
+        authors: add("A. Editor"),
+        ..BooksEdit::default()
+    };
+    let book = edited_at_once(&["--remove-author", "Herman Melville"], authors);
+    assert_eq!(book["authors"], json!(["A. Editor"]));
+}
+
+/// `--no-tags` wins over `--add-tag`, for one book as for many books.
+#[test]
+fn no_tags_with_an_added_tag_leaves_no_tag() {
+    let home = Home::new();
+    let [a, b, c] = three(&home).map(|id| id.to_string());
+    home.run(&["book", "edit", &a, &b, &c, "--tag", "old"])
+        .json();
+    let options = ["--no-tags", "--add-tag", "sea"];
+    let one = home.run(&[&["book", "edit", &a], &options[..]].concat());
+    assert_eq!(one.json()["changed"], json!(["tags"]));
+    home.run(&[&["book", "edit", &b, &c], &options[..]].concat())
+        .json();
+    for id in [&a, &b, &c] {
+        assert_eq!(home.run(&["book", "show", id]).json()["tags"], json!([]));
+    }
+}
+
+/// The number that another command gives the book stays with a new name of the series, and
+/// the name stays with a new number.
+#[test]
+fn a_series_name_and_a_number_given_at_once_both_stay() {
+    let number = BooksEdit {
+        number_from: Some(5.0),
+        ..BooksEdit::default()
+    };
+    let book = edited_at_once(&["--series", "Sea Stories"], number);
+    assert_eq!(
+        book["series"],
+        json!({ "name": "Sea Stories", "index": 5.0 })
+    );
+    let name = BooksEdit {
+        series: Some(Some("Sea Stories".to_owned())),
+        ..BooksEdit::default()
+    };
+    let book = edited_at_once(&["--series-index", "5"], name);
+    assert_eq!(
+        book["series"],
+        json!({ "name": "Sea Stories", "index": 5.0 })
+    );
+}
+
+/// A file that `--if-matched` skips stays in `review`, with the book that it matched.
+#[test]
+fn a_skipped_file_stays_in_the_review_of_the_answer() {
+    let home = Home::new();
+    let id = home.add(&moby());
+    let mut other = moby();
+    other
+        .chapters
+        .push(vec!["Another chapter of this edition.".into()]);
+    let file = home.dir.path().join("other-moby.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&other)).unwrap();
+    let emma = home.book_file(&BookSpec::new("Emma", "Jane Austen"));
+
+    // The book has an EPUB already, so `add-to` skips the file too.
+    for action in ["add-to", "skip"] {
+        let args = ["book", "add", path(&file), "--if-matched", action];
+        let answer = home.run(&args).json();
+        assert_eq!(answer["added"], json!([]), "{action}: {answer}");
+        assert_eq!(answer["added_to"], json!([]), "{action}: {answer}");
+        let review = answer["review"].as_array().unwrap();
+        assert_eq!(review.len(), 1, "{action}: {answer}");
+        assert_eq!(review[0]["file"], path(&file));
+        assert_eq!(review[0]["matches"]["id"], id);
+        assert_eq!(review[0]["can_add_to"], false);
+    }
+    // The other files of the run come in.
+    let args = [
+        "book",
+        "add",
+        path(&file),
+        path(&emma),
+        "--if-matched",
+        "skip",
+    ];
+    let answer = home.run(&args).json();
+    assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["review"][0]["file"], path(&file));
+    // `new` adds the file, so nothing waits.
+    let args = ["book", "add", path(&file), "--if-matched", "new"];
+    let answer = home.run(&args).json();
+    assert_eq!(answer["added"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(answer["review"], json!([]));
+}
+
+/// The name of a shelf is exact: another case names no shelf.
+#[test]
+fn a_shelf_that_is_not_there_is_not_renamed_or_deleted() {
+    let home = Home::new();
+    let empty = home.run(&["shelf", "delete", "Classics", "--yes"]);
+    assert_eq!(empty.code, 3);
+    let id = home.add(&moby()).to_string();
+    home.run(&["shelf", "add", "Classics", &id]).json();
+    for args in [
+        &["shelf", "delete", "classics", "--yes"][..],
+        &["shelf", "rename", "Nope", "Old"],
+        &["shelf", "rename", "Nope", "Nope"],
+    ] {
+        let run = home.run(args);
+        assert_eq!(run.code, 3, "{args:?}: {}{}", run.stdout, run.stderr);
+        let error = run.error()["error"].clone();
+        assert_eq!(error["kind"], "not-found");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("Classics"), "{message}");
+    }
+    assert_eq!(
+        home.run(&["shelves"]).json()["shelves"],
+        json!([{ "name": "Classics", "books": 1 }])
+    );
 }

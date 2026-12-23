@@ -156,7 +156,7 @@ pub fn app_bindings() -> Vec<KeyBinding> {
 /// quit goes on. It must not run inside an update of the library window: that window then
 /// cannot take the quit, and the quit goes on without the question.
 fn quit_may_go_on(cx: &mut App) -> bool {
-    end_may_go_on(LibraryWindow::close_may_go_on, cx)
+    may_go_on(LibraryWindow::close_may_go_on, cx)
 }
 
 /// Ends the app and starts it again, for example in another language. A restart ends the
@@ -164,27 +164,25 @@ fn quit_may_go_on(cx: &mut App) -> bool {
 /// ([`quit_may_go_on`]). It can run inside the update of a window.
 pub(crate) fn restart(cx: &mut App) {
     cx.defer(|cx| {
-        if end_may_go_on(LibraryWindow::restart_may_go_on, cx) {
+        if may_go_on(LibraryWindow::restart_may_go_on, cx) {
             cx.restart();
         }
     });
 }
 
-/// Whether the app may end now: `ask` asks the library window, which comes to the front if
-/// it shows a question.
-fn end_may_go_on(
+/// Whether a step of another window that shows the libraries of another server may go on now.
+/// False shows "Discard N changes?" of the library window in its place.
+pub(crate) fn switch_may_go_on(cx: &mut App) -> bool {
+    may_go_on(LibraryWindow::switch_may_go_on, cx)
+}
+
+/// Whether a step that closes what the library window shows may go on now: `ask` asks the
+/// library window, which comes to the front if it shows a question.
+fn may_go_on(
     ask: fn(&mut LibraryWindow, &mut Window, &mut Context<LibraryWindow>) -> bool,
     cx: &mut App,
 ) -> bool {
-    let library = cx
-        .active_window()
-        .and_then(|w| w.downcast::<LibraryWindow>())
-        .or_else(|| {
-            cx.windows()
-                .iter()
-                .find_map(|w| w.downcast::<LibraryWindow>())
-        });
-    let goes_on = library.is_none_or(|handle| {
+    let goes_on = library_window(cx).is_none_or(|handle| {
         handle
             .update(cx, |view, window, cx| {
                 let goes_on = ask(view, window, cx);
@@ -199,6 +197,17 @@ fn end_may_go_on(
         cx.activate(true);
     }
     goes_on
+}
+
+/// The library window: the active window, if it is one.
+pub(crate) fn library_window(cx: &App) -> Option<gpui::WindowHandle<LibraryWindow>> {
+    cx.active_window()
+        .and_then(|w| w.downcast::<LibraryWindow>())
+        .or_else(|| {
+            cx.windows()
+                .iter()
+                .find_map(|w| w.downcast::<LibraryWindow>())
+        })
 }
 
 /// True if `cx` has a library window open. The app quits when the last one closes; the

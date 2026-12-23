@@ -1,6 +1,8 @@
 //! Service-independent conflict resolution for one book, field by field.
 
-use ryn_api::{ServiceBookState, ServiceDirection, ServiceField, ServiceLink, Timestamp};
+use ryn_api::{
+    ReadingStatus, ServiceBookState, ServiceDirection, ServiceField, ServiceLink, Timestamp,
+};
 
 use crate::{BookState, RemoteBook};
 
@@ -59,6 +61,8 @@ impl SyncPlan {
 ///    `last_synced`. Each field that differs goes from the new side. If both sides are new,
 ///    the newer side wins; if the times are equal, the local side wins. If neither side is
 ///    new, nothing goes.
+///
+/// After each rule, a date read goes only where [`date_read_goes`] allows it.
 pub fn plan(
     local: &BookState,
     local_changed_at: Option<Timestamp>,
@@ -151,7 +155,35 @@ pub fn plan(
     if l.status.is_none() {
         out.to_service.retain(|f| *f != ServiceField::Status);
     }
+    let taken = if out.from_service.contains(&ServiceField::Status) {
+        r.status
+    } else {
+        l.status
+    };
+    let goes = |direction, status| date_read_goes(&l, status, direction);
+    if !goes(ServiceDirection::FromService, taken) {
+        out.from_service.retain(|f| *f != ServiceField::DateRead);
+    }
+    if !goes(ServiceDirection::ToService, l.status) {
+        out.to_service.retain(|f| *f != ServiceField::DateRead);
+    }
     out
+}
+
+/// Whether the date read of a book can go in `direction`. `status` is the status of the
+/// library after the sync.
+///
+/// The library keeps a date read only as the finish of a finished read; the service keeps it
+/// on each shelf. So only a book that is read in the library takes a date. A book that is not
+/// read and has no date sends none: the library could not take the date of the service, and
+/// "no date" would clear it there.
+pub fn date_read_goes(
+    local: &ServiceBookState,
+    status: Option<ReadingStatus>,
+    direction: ServiceDirection,
+) -> bool {
+    status == Some(ReadingStatus::Read)
+        || (direction == ServiceDirection::ToService && local.read_at.is_some())
 }
 
 impl SyncPlan {

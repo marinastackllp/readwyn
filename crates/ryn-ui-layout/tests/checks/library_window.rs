@@ -2,6 +2,8 @@
 //! switcher and the menu of the libraries, F1, and the window on the libraries of another
 //! computer.
 
+use std::time::Duration;
+
 use crate::common;
 
 use common::*;
@@ -640,4 +642,71 @@ fn the_switcher_of_another_computer_says_what_its_access_allows() {
         .expect("the switcher of another computer");
     let said = switcher.description().unwrap_or_default();
     assert!(said.contains("keep your place"), "{said:?}");
+}
+
+/// True if the library window is in front after the background server asked for `url`, while
+/// another window had the focus.
+fn comes_to_the_front_for(url: &str) -> bool {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.server = Some(ServerStatus {
+        show: Some(ShowRequest {
+            id: 1,
+            url: url.into(),
+            more: vec![],
+            at: Timestamp::now(),
+        }),
+        ..ServerStatus::default()
+    });
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.deactivate_window();
+    assert!(!vcx.update(|window, _| window.is_window_active()));
+    // The next check of the server reads the request.
+    for _ in 0..3 {
+        vcx.executor().advance_clock(Duration::from_secs(1));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+    vcx.update(|window, _| window.is_window_active())
+}
+
+/// "Open Readwyn" of the tray icon, a second start of the app, and a double click on a book
+/// file bring the library window to the front of the other windows. A page of Settings stays
+/// in front of the library window.
+#[test]
+fn open_readwyn_brings_the_library_window_to_the_front() {
+    assert!(comes_to_the_front_for("readwyn://"));
+    assert!(comes_to_the_front_for("file:///books/Emma.epub"));
+    assert!(!comes_to_the_front_for("readwyn://server"));
+}
+
+/// Only Admin adds books: with Read, "Add Books…" and "Import from calibre…" of the menu
+/// File are off, and the key of "Add Books…" opens no file chooser.
+#[test]
+fn the_menu_file_adds_books_only_with_admin() {
+    use ryn_ui::menus::{AddBooks, ImportCalibre};
+    let on = |vcx: &mut VisualTestContext| {
+        vcx.update(|w, cx| {
+            (
+                w.is_action_available(&AddBooks, cx),
+                w.is_action_available(&ImportCalibre, cx),
+            )
+        })
+    };
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open(
+        &mut cx,
+        two_books_counted(),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    assert_eq!(on(vcx), (true, true), "Admin");
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_remote(&mut cx);
+    assert_eq!(on(vcx), (false, false), "Read");
+    // The file chooser of the test platform panics.
+    press(vcx, &shortcut("cmd-o"));
+    update(&view, vcx, |v, _, cx| v.add_books(cx));
 }

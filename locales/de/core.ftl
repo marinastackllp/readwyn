@@ -249,6 +249,7 @@ core-service-unreachable = { -brand-name } konnte { $service } nicht erreichen. 
 core-service-busy = { $service } ist ausgelastet. Versuche es in ein paar Minuten erneut.
 core-service-failed = { $service } konnte gerade nicht antworten. Versuche es später erneut.
 core-service-unreadable = { $service } hat eine Antwort gegeben, die { -brand-name } nicht lesen konnte. Versuche es später erneut.
+core-service-another-book = Ein anderes Buch in dieser Bibliothek wird bereits mit diesem Buch auf { $service } synchronisiert.
 core-service-access-refused = { $service } hat den Zugriff verweigert. Verbinde dein Konto bei { $service } erneut.
 core-service-needs-key = Füge zuerst unter „Einstellungen › Lesedienste“ einen Entwicklerschlüssel für { $service } hinzu.
 core-service-key-blank = Gib den Schlüssel und das Secret ein.

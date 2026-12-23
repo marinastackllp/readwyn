@@ -278,6 +278,8 @@ pub struct Fake {
     pub stats: Option<ReadingStats>,
     /// Figures that replace `stats` once a test sets them: a new count.
     pub next_stats: Arc<Mutex<Option<ReadingStats>>>,
+    /// While true, each count of Stats fails, as with a server that sleeps.
+    pub stats_fail: Arc<Mutex<bool>>,
     pub review: Option<YearReview>,
     pub card: Arc<Mutex<Option<ReviewTeaser>>>,
     pub stats_queries: Arc<Mutex<Vec<StatsQuery>>>,
@@ -327,6 +329,11 @@ pub struct Fake {
     pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
+    /// The sources that `cover_image` got. It answers with a cover without bytes.
+    pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
+    /// The voices of a language, by its code: the row that `speak_settings` gives. Without
+    /// an entry, the backend knows no voices.
+    pub speak_languages: BTreeMap<String, SpeakLanguage>,
     pub cover_3d: Option<Vec<u8>>,
     /// `library_3d_cover` fails, as a remote Mac that is offline does.
     pub cover_3d_fails: bool,
@@ -409,6 +416,7 @@ impl Fake {
             update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
+            stats_fail: Arc::new(Mutex::new(false)),
             review: None,
             card: Arc::new(Mutex::new(None)),
             stats_queries: Arc::new(Mutex::new(Vec::new())),
@@ -442,6 +450,8 @@ impl Fake {
             jobs: Arc::default(),
             spine_preview: None,
             spine_sources: Arc::default(),
+            cover_sources: Arc::default(),
+            speak_languages: BTreeMap::new(),
             cover_3d: None,
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
@@ -522,6 +532,9 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn reading_stats(&self, query: &StatsQuery) -> ApiResult<ReadingStats> {
         self.stats_queries.lock().unwrap().push(query.clone());
+        if *self.stats_fail.lock().unwrap() {
+            return Err(ApiError::other("no answer"));
+        }
         let next = self.next_stats.lock().unwrap().clone();
         next.or_else(|| self.stats.clone())
             .ok_or_else(|| ApiError::other("no stats"))
@@ -566,6 +579,15 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn connected_macs(&self) -> ApiResult<ryn_api::ConnectedMacs> {
         Ok(self.macs.lock().unwrap().clone())
+    }
+    fn connect_to(&self, _: &str) -> ApiResult<Connection> {
+        self.connection()
+    }
+    fn pair_with_code(&self, _: &str) -> ApiResult<Connection> {
+        self.connection()
+    }
+    fn use_this_mac(&self) -> ApiResult<Connection> {
+        self.connection()
     }
     fn forget_server(&self, server_id: &str) -> ApiResult<Connection> {
         let refused = self.connection()?;
@@ -671,6 +693,26 @@ impl ryn_api::PartialBackend for Fake {
         self.spine_preview
             .clone()
             .ok_or_else(|| ApiError::other("no spine image"))
+    }
+    fn cover_image(&self, _: &LibraryId, _: BookId, source: &CoverSource) -> ApiResult<CoverImage> {
+        self.cover_sources.lock().unwrap().push(source.clone());
+        Ok(CoverImage {
+            bytes: Vec::new(),
+            extension: "png".into(),
+            width: 882,
+            height: 1200,
+            origin: CoverOrigin::Chosen,
+            replaces: None,
+        })
+    }
+    fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(SpeakSettings {
+            languages: languages
+                .iter()
+                .filter_map(|language| self.speak_languages.get(language).cloned())
+                .collect(),
+            ..SpeakSettings::default()
+        })
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
         Ok(self.settings_3d.lock().unwrap().clone())

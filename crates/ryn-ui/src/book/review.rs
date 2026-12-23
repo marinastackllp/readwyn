@@ -378,6 +378,19 @@ impl LibraryWindow {
         );
     }
 
+    /// The window closes or the app quits: each review that is not saved goes to the library
+    /// at once, on this thread. No window is left to show an error.
+    pub(crate) fn store_reviews_at_end(&mut self, cx: &App) {
+        let field = self.inputs.review.read(cx).text();
+        for save in self.state.book.review.take_unsaved(&field) {
+            let _ = ryn_view::book::actions::flush_review(
+                self.backend.as_ref(),
+                &save.target,
+                save.review,
+            );
+        }
+    }
+
     /// Sends each review that is not saved again after [`REVIEW_RETRY`], also the reviews
     /// of books that the window left. While the app is hidden, the wait goes on, as for each
     /// timer of the window ([`crate::presence`]).

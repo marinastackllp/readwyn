@@ -267,10 +267,11 @@ impl ReaderView {
     }
 
     fn store_position(&mut self, request: PositionRequest, cx: &mut Context<Self>) {
+        let position = request.position.clone();
         self.call(
             cx,
             move |backend| ryn_view::reader::place::save_position(backend, &request),
-            |_, (), _| {},
+            move |view, (), _| view.model.position_stored(&position),
         );
     }
 

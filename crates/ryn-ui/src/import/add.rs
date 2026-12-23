@@ -7,6 +7,9 @@ use crate::window::prelude::*;
 
 impl LibraryWindow {
     pub fn add_books(&mut self, cx: &mut Context<Self>) {
+        if !self.state.server.connection.can_add_books() {
+            return;
+        }
         let Some(library) = self.library() else {
             return;
         };

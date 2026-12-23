@@ -244,6 +244,7 @@ core-service-unreachable = { -brand-name }이 { $service }에 접속할 수 없�
 core-service-busy = { $service }이(가) 현재 혼잡합니다. 몇 분 후에 다시 시도하십시오.
 core-service-failed = { $service }이(가) 지금 응답할 수 없습니다. 나중에 다시 시도하십시오.
 core-service-unreadable = { $service }이(가) { -brand-name }이 읽을 수 없는 응답을 보냈습니다. 나중에 다시 시도하십시오.
+core-service-another-book = 이 서재의 다른 책이 이미 { $service }의 이 책과 동기화되고 있습니다.
 core-service-access-refused = { $service }이(가) 접근을 거부했습니다. { $service } 계정을 다시 연결하십시오.
 core-service-needs-key = 먼저 설정 › 독서 서비스에서 { $service }의 개발자 키를 추가하십시오.
 core-service-key-blank = 키와 시크릿을 입력하십시오.

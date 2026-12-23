@@ -251,6 +251,17 @@ impl PendingItem {
     }
 }
 
+/// The key of this Mac for the server that took the request to pair `asked` with the key
+/// `mac`, once its owner allowed it.
+fn paired_as_asked(mac: Option<HybridKey>, asked: Option<Asked>) -> Option<PairedKey> {
+    let asked = asked?;
+    Some(PairedKey {
+        server_id: asked.server_id,
+        mac: mac?,
+        pinned: asked.pinned,
+    })
+}
+
 /// The name of the folder of a server in `<cache_root>/Remote`: one path component, with
 /// the same filter as the folders of `Offline/` (ASCII letters, digits, and '-'; every
 /// other character becomes '_'). A server ID is the device ID of the server's Mac (32 hex
@@ -681,15 +692,15 @@ impl Client {
         // The kind of the host and the backend come from one read: a switch between two
         // reads would judge the result of a socket as a result of this process.
         let (remote, socket, backend) = match self.remote_wired() {
-            Some(wired) => (true, false, wired as Arc<dyn Backend>),
+            Some(wired) => (Some(wired.clone()), false, wired as Arc<dyn Backend>),
             None => {
                 let host = self.host.read();
-                (false, matches!(&*host, Host::Socket(_)), backend_of(&host))
+                (None, matches!(&*host, Host::Socket(_)), backend_of(&host))
             }
         };
         let result = f(backend.as_ref());
-        if remote {
-            self.note(&result);
+        if let Some(wired) = remote {
+            self.note(&wired, &result);
         } else if matches!(&result, Err(e) if e.kind == ErrorKind::Network)
             && let Some(holder) = self.recovered_host()
             && runs_again(&result, socket)
@@ -819,52 +830,64 @@ impl Client {
         self.on_host_with(true, call)
     }
 
-    /// Updates the connection state after a call to the other Mac.
-    fn note<T>(&self, result: &ApiResult<T>) {
-        {
-            let mut state = self.state.lock();
-            match result {
-                Ok(_) => {
+    /// Changes the connection state after an answer of the server behind `wired`, if the app
+    /// still shows that server. The user can choose another one while a call waits for its
+    /// answer: the answer then says nothing about the libraries that the app shows, and the
+    /// state stays (`None`). The lock of the remote holds until the state changed, so a new
+    /// choice comes before the change, or replaces it.
+    fn change_state_of<T>(
+        &self,
+        wired: &Arc<Wired>,
+        change: impl FnOnce(&mut Connection) -> T,
+    ) -> Option<T> {
+        let remote = self.remote.read();
+        remote
+            .as_ref()
+            .filter(|shown| Arc::ptr_eq(&shown.wired, wired))
+            .map(|_| change(&mut self.state.lock()))
+    }
+
+    /// Updates the connection state after a call to the other Mac behind `wired`.
+    fn note<T>(&self, wired: &Arc<Wired>, result: &ApiResult<T>) {
+        match result {
+            Ok(_) => {
+                self.change_state_of(wired, |state| {
                     if state.state == LinkState::Unreachable {
                         state.state = LinkState::Connected;
                         state.message = None;
                     }
-                    return;
-                }
-                Err(error) if error.kind == ErrorKind::Network => {
-                    state.state = LinkState::Unreachable;
-                    state.message = Some(unreachable_message(&error.message, &state.name));
-                    return;
-                }
-                Err(error) if error.kind == ErrorKind::NotConnected => {}
-                Err(_) => return,
+                });
             }
+            Err(error) if error.kind == ErrorKind::Network => {
+                self.unreachable(wired, &error.message);
+            }
+            Err(error) if error.kind == ErrorKind::NotConnected => self.check_admission(wired),
+            Err(_) => {}
         }
-        self.check_admission();
+    }
+
+    /// The state after a network error with the message `error` of the server behind `wired`.
+    fn unreachable(&self, wired: &Arc<Wired>, error: &str) {
+        self.change_state_of(wired, |state| {
+            state.state = LinkState::Unreachable;
+            state.message = Some(unreachable_message(error, &state.name));
+        });
     }
 
     /// After a call that the other Mac refused: a device or a reading service that is
     /// not connected gives the same error kind as a Mac that the other Mac no longer
     /// lets in. A new handshake tells them apart. If the other Mac does not let this Mac
     /// in, the app shows the libraries of this Mac, and this Mac can pair again.
-    fn check_admission(&self) {
-        let Some(wired) = self.remote_wired() else {
-            return;
-        };
-        let address = match &self.state.lock().target {
-            Target::AnotherMac { address } => address.clone(),
-            Target::ThisMac => return,
-        };
+    fn check_admission(&self, wired: &Arc<Wired>) {
         match wired.pool().open() {
             Ok(_) => {}
-            Err(Failure::Unreachable(message)) => {
-                let mut state = self.state.lock();
-                state.state = LinkState::Unreachable;
-                state.message = Some(unreachable_message(&message, &state.name));
-            }
+            Err(Failure::Unreachable(message)) => self.unreachable(wired, &message),
             Err(failure) => {
-                let endpoint = wired.pool().endpoint().clone();
-                self.failed(&address, endpoint, failure);
+                let shown = self.change_state_of(wired, |state| state.target.clone());
+                if let Some(Target::AnotherMac { address }) = shown {
+                    let endpoint = wired.pool().endpoint().clone();
+                    self.failed(&address, endpoint, failure);
+                }
             }
         }
     }
@@ -961,6 +984,22 @@ impl Client {
         Ok(self.connection().unwrap_or(connection))
     }
 
+    /// [`Client::connected`] for a link that `paired`, the key of an allowed request, opened.
+    /// The key of the request goes only after `connection.json` kept the choice: until then,
+    /// the file names the request.
+    fn connected_as_asked(
+        &self,
+        address: &str,
+        endpoint: Endpoint,
+        link: Link,
+        paired: PairedKey,
+    ) -> ApiResult<Connection> {
+        self.store_key(&paired)?;
+        let connection = self.connected(address, endpoint, link, Some(paired))?;
+        let _ = self.secrets.delete(&pending_secret_name(address));
+        Ok(connection)
+    }
+
     /// Reads the level of this Mac on the other Mac and the state of its access request.
     /// True if the other Mac answered.
     fn refresh_standing(&self) -> bool {
@@ -968,19 +1007,18 @@ impl Client {
             return false;
         };
         let result = wired.standing();
-        self.note(&result);
+        self.note(&wired, &result);
         match result {
             Ok(standing) => {
-                self.apply_standing(standing);
+                self.apply_standing(&wired, standing);
                 true
             }
             Err(_) => false,
         }
     }
 
-    fn apply_standing(&self, standing: Standing) {
-        let changed = {
-            let mut state = self.state.lock();
+    fn apply_standing(&self, wired: &Arc<Wired>, standing: Standing) {
+        let changed = self.change_state_of(wired, |state| {
             let before = state.level;
             state.level = Some(standing.level);
             state.asked_for = standing.asked_for;
@@ -994,10 +1032,10 @@ impl Client {
                 });
             }
             before != state.level
-        };
+        });
         // The level shows again at the next connection: a file that cannot change now
         // loses nothing.
-        if changed {
+        if changed == Some(true) {
             let _ = self.save_connection();
         }
     }
@@ -1050,7 +1088,7 @@ impl Client {
                 refused_pin,
                 ..
             } => {
-                self.keep_pending(address, endpoint);
+                let asked = self.keep_pending(address, endpoint);
                 let state = match status {
                     MacStatus::Waiting => LinkState::Waiting,
                     MacStatus::Denied => LinkState::Denied,
@@ -1059,7 +1097,10 @@ impl Client {
                     // A newer server: this Mac cannot use it until both run the same version.
                     MacStatus::Other => LinkState::Unreachable,
                 };
+                // The request waits since an earlier connection: its number shows again.
+                let waits = asked.filter(|_| state == LinkState::Waiting);
                 self.set_state(Connection {
+                    pairing_number: waits.map(|a| a.number),
                     sent_nothing,
                     refused_pin,
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
@@ -1081,9 +1122,10 @@ impl Client {
                     Err(error) => (self.offline.take_refused(), Err(error)),
                 };
                 self.keep_refused(&refused);
-                self.note(&result);
-                let mut state = self.state.lock();
-                state.message = flush_message(state.message.take(), &result);
+                self.note(&wired, &result);
+                self.change_state_of(&wired, |state| {
+                    state.message = flush_message(state.message.take(), &result);
+                });
                 result.is_ok()
             }
             None => true,
@@ -1875,10 +1917,12 @@ impl ReadingCalls for Client {
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
         self.change_once(
+            // Without a time, as in `record_progress`.
             Queued::Status {
                 library: library.clone(),
                 book,
                 status,
+                at: None,
             },
             |b| b.set_status(library, book, status),
             || self.offline.queue_status(library, book, status),
@@ -2279,9 +2323,18 @@ impl Client {
         // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
         const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
         // The page turns of an earlier offline reading go before a new reading session
-        // starts. If they cannot go, the book opens from its copy.
-        let _ = self.queue_sent();
+        // starts. If they cannot go, the book opens from its copy: the server does not know
+        // its place, its highlights, and its bookmarks yet. Without a copy, it opens on the
+        // server, at the place of the last page turn that waits.
+        let sent = self.queue_sent();
         let remote = self.remote_wired().is_some();
+        if remote
+            && !sent
+            && self.offline.reading_waits(library, book)
+            && let Ok(reader) = self.offline.open_reader(library, book)
+        {
+            return Ok(reader);
+        }
         let result = self.lib(|b| {
             if private {
                 b.open_reader_privately(library, book)
@@ -2293,7 +2346,11 @@ impl Client {
         // Mac the user reads the fault of the call.
         let from_copy = goes_to_queue(remote, &result);
         match result {
-            Ok(reader) => {
+            Ok(mut reader) => {
+                if !sent && let Some(place) = self.offline.queued_position(library, book) {
+                    reader.position = Some(place);
+                    reader.opened_from_device = None;
+                }
                 let reading = OpenReading {
                     comic: false,
                     private,
@@ -2336,15 +2393,19 @@ impl Client {
         private: bool,
     ) -> ApiResult<ryn_api::ComicBook> {
         // A comic reads from the server only: the offline copy of a book is an EPUB.
-        // The page turns that wait go before a new reading session starts.
-        let _ = self.queue_sent();
-        let comic = self.lib(|b| {
+        // The page turns that wait go before a new reading session starts. If they cannot
+        // go, the comic opens at the last one.
+        let sent = self.queue_sent();
+        let mut comic = self.lib(|b| {
             if private {
                 b.open_comic_privately(library, book)
             } else {
                 b.open_comic(library, book)
             }
         })?;
+        if !sent && let Some(place) = self.offline.queued_position(library, book) {
+            comic.position = Some(place);
+        }
         let reading = OpenReading {
             comic: true,
             private,
@@ -2806,6 +2867,9 @@ impl DictionaryCalls for Client {
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
         self.restored()?;
         let (language, voice) = self.book_language_and_voice(library, book);
+        // The state of an audiobook of this computer shows also while the other Mac cannot
+        // be reached.
+        let (language, voice) = (language.ok().flatten(), voice.ok());
         Ok(self
             .local
             .audiobook_state_with(library, book, language.as_deref(), voice.as_ref()))
@@ -2813,10 +2877,13 @@ impl DictionaryCalls for Client {
 
     fn create_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         self.restored()?;
+        // An error of the read stops here: the voice of another language would remove the
+        // audio of a stopped audiobook (`Core::create_audiobook_with`).
         let (language, voice) = self.book_language_and_voice(library, book);
+        let (language, voice) = (language?, voice?);
         let fetch = self.book_fetch(library, book);
         self.local
-            .create_audiobook_with(library, book, fetch, language.as_deref(), voice.as_ref())
+            .create_audiobook_with(library, book, fetch, language.as_deref(), Some(&voice))
     }
 
     fn stop_audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
@@ -2862,18 +2929,17 @@ impl Client {
         })
     }
 
-    /// The first language and the voice of a book of the libraries that the app shows.
+    /// The first language (`None` for a book without a language) and the voice of a book of
+    /// the libraries that the app shows.
     fn book_language_and_voice(
         &self,
         library: &LibraryId,
         book: BookId,
-    ) -> (Option<String>, Option<BookVoice>) {
+    ) -> (ApiResult<Option<String>>, ApiResult<BookVoice>) {
         let language = self
             .lib(|b| b.book(library, book))
-            .ok()
-            .and_then(|d| d.row.languages.into_iter().next());
-        let voice = self.lib(|b| b.book_voice(library, book)).ok();
-        (language, voice)
+            .map(|d| d.row.languages.into_iter().next());
+        (language, self.lib(|b| b.book_voice(library, book)))
     }
 }
 
@@ -2987,6 +3053,13 @@ impl ServerCalls for Client {
             .get(&secret_name(&greeting.server_id))
             .map_err(ApiError::other)?;
         let key = self.key_of(&greeting.server_id);
+        // The owner can have allowed the request while no check of this Mac ran: the key of
+        // the request is then the key for the server.
+        let allowed = waiting
+            .clone()
+            .filter(|_| greeting.status == MacStatus::Paired)
+            .and_then(|(mac, asked)| paired_as_asked(Some(mac), asked))
+            .filter(|paired| paired.server_id == greeting.server_id);
         if greeting.status == MacStatus::Waiting
             && let Some((key, asked)) = waiting
         {
@@ -2997,10 +3070,18 @@ impl ServerCalls for Client {
                 asked,
             });
         }
-        match Link::open(&endpoint, &self.identity, key.as_ref()) {
-            Ok(link) => self.connected(&address, endpoint, link, key),
-            Err(failure) => Ok(self.failed(&address, endpoint, failure)),
+        let failure = match Link::open(&endpoint, &self.identity, key.as_ref()) {
+            Ok(link) => return self.connected(&address, endpoint, link, key),
+            Err(failure) => failure,
+        };
+        // No key yet, or the key of a pairing that the owner removed before the request.
+        if !matches!(failure, Failure::Unreachable(_))
+            && let Some(paired) = allowed
+            && let Ok(link) = Link::open(&endpoint, &self.identity, Some(&paired))
+        {
+            return self.connected_as_asked(&address, endpoint, link, paired);
         }
+        Ok(self.failed(&address, endpoint, failure))
     }
 
     fn pair_with_code(&self, code: &str) -> ApiResult<Connection> {
@@ -3147,37 +3228,32 @@ impl ServerCalls for Client {
                     None => Box::new(pin_check(&pins)),
                 };
                 let check: KeyCheck = &*check;
-                match Link::status(&pending.endpoint, &self.identity, check) {
+                let status = Link::status(&pending.endpoint, &self.identity, check);
+                // The state, if the user ended the wait while the check ran (Cancel, or another
+                // server): an answer that comes after that changes nothing.
+                let ended = || Some(self.state.lock().clone()).filter(|now| *now != state);
+                if let Some(now) = ended() {
+                    return Ok(now);
+                }
+                match status {
                     Ok(greeting) if greeting.status == MacStatus::Paired => {
-                        let paired = match (pending.key.clone(), pending.asked.clone()) {
-                            (Some(mac), Some(asked)) => Some(PairedKey {
-                                server_id: asked.server_id,
-                                mac,
-                                pinned: asked.pinned,
-                            }),
-                            _ => None,
-                        };
-                        match Link::open(&pending.endpoint, &self.identity, paired.as_ref()) {
-                            Ok(link) => {
-                                let has_key = paired.is_some();
-                                if let Some(paired) = &paired {
-                                    self.store_key(paired)?;
-                                }
-                                // The key of the request goes only after `connection.json`
-                                // kept the choice: until then, the file names the request.
-                                let connection = self.connected(
-                                    &pending.address,
-                                    pending.endpoint,
-                                    link,
-                                    paired,
-                                )?;
-                                if has_key {
-                                    let _ =
-                                        self.secrets.delete(&pending_secret_name(&pending.address));
-                                }
-                                Ok(connection)
+                        let paired = paired_as_asked(pending.key.clone(), pending.asked.clone());
+                        let link = Link::open(&pending.endpoint, &self.identity, paired.as_ref());
+                        if let Some(now) = ended() {
+                            return Ok(now);
+                        }
+                        match (link, paired) {
+                            (Ok(link), Some(paired)) => self.connected_as_asked(
+                                &pending.address,
+                                pending.endpoint,
+                                link,
+                                paired,
+                            ),
+                            (Ok(link), None) => {
+                                self.connected(&pending.address, pending.endpoint, link, None)
                             }
-                            Err(failure) => {
+                            (Err(Failure::Unreachable(_)), _) => Ok(state),
+                            (Err(failure), _) => {
                                 Ok(self.failed(&pending.address, pending.endpoint, failure))
                             }
                         }
@@ -3194,7 +3270,9 @@ impl ServerCalls for Client {
                             )),
                         )))
                     }
-                    Ok(_) => Ok(state),
+                    // The server keeps the request while the network is away: the wait goes
+                    // on, and the next check sees the answer of the owner.
+                    Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
                     Err(failure) => Ok(self.failed(&pending.address, pending.endpoint, failure)),
                 }
             }
@@ -3215,13 +3293,12 @@ impl ServerCalls for Client {
             return Err(ApiError::invalid(text!("client-no-access-request-here")));
         };
         let result = wired.ask_for_level(level);
-        self.note(&result);
+        self.note(&wired, &result);
         result?;
-        {
-            let mut state = self.state.lock();
+        self.change_state_of(&wired, |state| {
             state.asked_for = Some(level);
             state.message = None;
-        }
+        });
         self.connection()
     }
 

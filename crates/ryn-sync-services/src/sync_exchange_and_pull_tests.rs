@@ -601,3 +601,202 @@ fn mut_pull_events_removes_only_the_shelves_that_the_pulled_state_does_not_have(
         shelf: "favorites".to_owned(),
     }));
 }
+
+const DAY: i64 = 86_400_000;
+
+/// A book that was read until day 10 and is read again since day 400: the last sync left
+/// both sides on "currently-reading" with the date read of day 10. The service has it now
+/// with `status` and `read_at`, changed on day 420.
+fn read_again(status: ReadingStatus, read_at: i64) -> (ReadingState, Candidate, RemoteBook) {
+    let state = ReadingState {
+        status: Some(ReadingStatus::CurrentlyReading),
+        reads: vec![
+            record(1, Some(DAY), Some(10 * DAY), ReadOutcome::Finished),
+            record(2, Some(400 * DAY), None, ReadOutcome::InProgress),
+        ],
+        changed_at: Some(Timestamp(400 * DAY)),
+        ..ReadingState::default()
+    };
+    let (mut candidate, mut remote) = rated_on_both_sides(8, 8);
+    candidate.local = service_state(&state, &Fixed(0));
+    candidate.changed_at = state.changed_at;
+    candidate.last_synced = Some(Timestamp(401 * DAY));
+    candidate.base = Some(ServiceBase::new("", candidate.local.shown()));
+    remote.state = BookState {
+        status: Some(status),
+        read_at: Some(Timestamp(read_at)),
+        ..BookState::default()
+    };
+    remote.updated_at = Some(Timestamp(420 * DAY));
+    (state, candidate, remote)
+}
+
+#[test]
+fn a_new_date_read_of_a_book_that_is_read_again_waits_for_its_finish() {
+    // The library cannot take the date while the read is open. The base keeps the date of
+    // the library, so the next sync does not send that date over the new one.
+    let (_, candidate, remote) = read_again(ReadingStatus::CurrentlyReading, 12 * DAY);
+    let fake = Arc::new(FakeService::default());
+    let service: Arc<dyn SyncService> = fake.clone();
+    let outcomes = exchange_all(
+        &service,
+        &credentials(),
+        vec![candidate],
+        std::slice::from_ref(&remote),
+        &mut Vec::new(),
+    );
+    assert!(outcomes[0].pull.is_none());
+    let (_, mut next, _) = read_again(ReadingStatus::CurrentlyReading, 12 * DAY);
+    next.base = outcomes[0]
+        .base
+        .clone()
+        .map(|state| ServiceBase::new("", state));
+    exchange_all(
+        &service,
+        &credentials(),
+        vec![next],
+        &[remote],
+        &mut Vec::new(),
+    );
+    assert!(fake.pushed.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_status_taken_in_place_of_the_status_of_the_library_brings_its_date_read() {
+    // At the first sync the status of the library goes to the service. The user ticks the
+    // other direction: the finish of the service comes with its day.
+    let state = ReadingState {
+        status: Some(ReadingStatus::CurrentlyReading),
+        reads: vec![record(1, Some(5 * DAY), None, ReadOutcome::InProgress)],
+        ..ReadingState::default()
+    };
+    let (_, mut candidate, remote) = read_again(ReadingStatus::Read, 12 * DAY);
+    candidate.local = service_state(&state, &Fixed(0));
+    candidate.last_synced = None;
+    candidate.base = None;
+    let remote = [remote];
+    let fake = Arc::new(FakeService::default());
+    let service: Arc<dyn SyncService> = fake.clone();
+    let planned = plan_books(
+        fake.as_ref(),
+        &credentials(),
+        vec![candidate],
+        &remote,
+        &HashMap::new(),
+        &mut Vec::new(),
+    );
+    let change = planned[0].change.clone().unwrap();
+    // The date of the service goes nowhere with the status of the library.
+    let picked = change.picked().unwrap();
+    assert_eq!(
+        picked.fields(ServiceDirection::ToService),
+        [ServiceField::Status]
+    );
+    assert_eq!(picked.fields(ServiceDirection::FromService), []);
+    let from = change.linked(ServiceDirection::FromService, &ServiceField::Status);
+    let chosen = change.only(&[], &from).unwrap();
+    let mut report = ServiceSyncReport::default();
+    let outcomes = exchange(&service, &credentials(), planned, &[chosen], &mut report);
+    let (pulled, updated) = outcomes[0].pull.as_ref().expect("the status comes");
+    let now = Timestamp(430 * DAY);
+    let events = pull_events(BOOK, &state, pulled, *updated, now, &Fixed(0)).unwrap();
+    assert_eq!(
+        read_sets(&events),
+        [(1, Some(Timestamp(5 * DAY)), Some(Timestamp(12 * DAY)))]
+    );
+}
+
+#[test]
+fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
+    // An import from calibre gives a status without a read.
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        rating: Some(8),
+        ..ReadingState::default()
+    };
+    let pulled = BookState {
+        status: Some(ReadingStatus::Read),
+        rating: Some(8),
+        read_at: Some(Timestamp(12 * DAY)),
+        ..BookState::default()
+    };
+    let events = pull_events(BOOK, &state, &pulled, None, Timestamp(DAY), &Fixed(0)).unwrap();
+    assert_eq!(read_sets(&events), [(1, None, Some(Timestamp(12 * DAY)))]);
+}
+
+/// The reads of a book on "read" with `reads` after the date read of the service changes to
+/// `read_at` and the rating to 9, and the date read of the library then.
+fn after_a_new_date_read(
+    reads: Vec<ReadRecord>,
+    read_at: Timestamp,
+) -> (Vec<ReadRecord>, Option<Timestamp>) {
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        reads,
+        ..ReadingState::default()
+    };
+    let pulled = BookState {
+        read_at: Some(read_at),
+        rating: Some(9),
+        ..service_state(&state, &Fixed(0))
+    };
+    let now = Timestamp(500 * 86_400_000);
+    let events = pull_events(BOOK, &state, &pulled, Some(now), now, &Fixed(0)).unwrap();
+    let after = reading::with_reads(&state, &events);
+    let local = service_state(&after, &Fixed(0)).read_at;
+    (after.reads, local)
+}
+
+#[test]
+fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
+    let day = |day: i64| Some(day * 86_400_000);
+    let read = |number, started, finished, rating| ReadRecord {
+        rating,
+        ..record(number, started, finished, ReadOutcome::Finished)
+    };
+    let at = |day: i64| Timestamp(day * 86_400_000);
+    let first = read(1, day(1), day(10), Some(6));
+    let second = read(2, day(400), None, None);
+    let both = || vec![first.clone(), second.clone()];
+    // The second read ended last: it gets the day and the rating, and the first keeps its own.
+    assert_eq!(
+        after_a_new_date_read(both(), at(425)),
+        (
+            vec![first.clone(), read(2, day(400), day(425), Some(9))],
+            Some(at(425))
+        )
+    );
+    // Day 12 is before the start of the second read: it corrects the day of the first. The
+    // rating is still of the read that ended last.
+    assert_eq!(
+        after_a_new_date_read(both(), at(12)),
+        (
+            vec![
+                read(1, day(1), day(12), Some(6)),
+                read(2, day(400), None, Some(9))
+            ],
+            Some(at(12))
+        )
+    );
+    // A day before the finish of the first read is no day of a read after it. If the second
+    // read took it, the date read here would still be day 10, and the next sync would send
+    // day 10 back.
+    let no_start = read(2, None, None, None);
+    assert_eq!(
+        after_a_new_date_read(vec![first.clone(), no_start], at(8)),
+        (
+            vec![
+                read(1, day(1), day(8), Some(6)),
+                read(2, None, None, Some(9))
+            ],
+            Some(at(8))
+        )
+    );
+    // The library has only a read that started later: the day is of a read that it does not
+    // have.
+    let only = read(1, day(400), None, Some(6));
+    assert_eq!(
+        after_a_new_date_read(vec![only.clone()], at(10)),
+        (vec![only, read(2, None, day(10), Some(9))], Some(at(10)))
+    );
+}

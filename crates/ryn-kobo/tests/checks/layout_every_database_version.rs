@@ -14,7 +14,9 @@ use ryn_fixtures::kobo::{
     FIRMWARE_DATABASE_VERSIONS, KoboBook, KoboHighlight, KoboLayout, write_device_at,
 };
 use ryn_kobo::KoboDevice;
-use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark, NewWord, WordChange};
+use ryn_kobo::write::{
+    BookChange, BookmarkChange, DeviceWrite, NewBookmark, NewWord, NoteChange, WordChange,
+};
 
 const BOOK: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
@@ -173,7 +175,7 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
         }],
         updates: vec![BookmarkChange {
             id: "kobo-1".into(),
-            note: Some("Now a note.".into()),
+            note: NoteChange::Set(Some("Now a note.".into())),
             color: HighlightColor::Pink,
             modified: Some(Timestamp(1_790_000_150_000)),
         }],

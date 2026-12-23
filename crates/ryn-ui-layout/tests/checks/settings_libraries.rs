@@ -7,11 +7,12 @@ use crate::common;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
@@ -428,6 +429,7 @@ fn the_rename_button_of_a_new_library_keeps_its_description_after_the_load() {
         command_line: None,
         command_line_folders: None,
         unread: Vec::new(),
+        version: None,
     };
     vcx.update(|window, cx| {
         view.update(cx, |v, cx| {
@@ -553,6 +555,7 @@ fn show_command_line(
         }),
         command_line_folders: Some(folders),
         unread: Vec::new(),
+        version: None,
     };
     vcx.update(|window, cx| {
         view.update(cx, |v, cx| {
@@ -621,6 +624,7 @@ fn a_library_that_does_not_read_shows_its_message_under_the_list() {
         command_line: None,
         command_line_folders: None,
         unread: vec![named.clone(), nameless.clone()],
+        version: None,
     };
     vcx.update(|window, cx| {
         view.update(cx, |v, cx| {
@@ -637,4 +641,109 @@ fn a_library_that_does_not_read_shows_its_message_under_the_list() {
     let row = find_in(&nodes, Role::Button, "Rename Home library");
     assert!(row.is_some(), "the library that reads shows");
     assert!(message.size.height > px(0.), "{message:?}");
+}
+
+/// A server whose list of libraries another device changes while Settings is open.
+struct SharedList(Mutex<Vec<LibraryInfo>>);
+
+impl SharedList {
+    fn order(&self) -> Vec<String> {
+        let libraries = self.0.lock().unwrap();
+        libraries.iter().map(|l| l.id.0.clone()).collect()
+    }
+
+    /// Puts the libraries in the order of `ids`, as the server does for any device.
+    fn put(&self, ids: &[&str]) {
+        let place = |l: &LibraryInfo| ids.iter().position(|id| *id == l.id.0);
+        self.0.lock().unwrap().sort_by_key(place);
+    }
+}
+
+impl PartialBackend for SharedList {
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(Connection::this_mac("This Mac"))
+    }
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+    fn version(&self, _: Option<&LibraryId>) -> ApiResult<u64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        self.order().hash(&mut hasher);
+        Ok(hasher.finish())
+    }
+    fn set_library_order(&self, libraries: &[LibraryId]) -> ApiResult<()> {
+        let ids: Vec<&str> = libraries.iter().map(|id| id.0.as_str()).collect();
+        self.put(&ids);
+        Ok(())
+    }
+}
+
+/// Settings at `tab` with the libraries Home, Kids, and Comics.
+fn open_shared_list(
+    cx: &mut TestAppContext,
+    tab: Tab,
+) -> (
+    Arc<SharedList>,
+    Entity<SettingsWindow>,
+    &mut VisualTestContext,
+) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let server = Arc::new(SharedList(Mutex::new(vec![
+        library("home", "Home"),
+        library("kids", "Kids"),
+        library("comics", "Comics"),
+    ])));
+    let backend = server.clone();
+    let (view, vcx) =
+        cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
+    vcx.simulate_resize(size(px(880.), px(900.)));
+    settle(vcx);
+    (server, view, vcx)
+}
+
+/// Lets the time of two checks pass.
+fn wait_for_a_check(vcx: &mut VisualTestContext) {
+    for _ in 0..8 {
+        vcx.executor().advance_clock(Duration::from_millis(500));
+        vcx.run_until_parked();
+    }
+    settle(vcx);
+}
+
+/// Another device changes the order of the libraries while Settings is open: each tab that
+/// lists the libraries shows the new order.
+#[test]
+fn the_libraries_of_settings_follow_the_order_of_another_device() {
+    for tab in [Tab::Libraries, Tab::Library3d] {
+        let mut cx = TestAppContext::single();
+        let (server, view, vcx) = open_shared_list(&mut cx, tab);
+        server.put(&["comics", "home", "kids"]);
+        wait_for_a_check(vcx);
+        let shown: Vec<String> = view.read_with(vcx, |v, _| {
+            v.state.libraries.iter().map(|l| l.id.0.clone()).collect()
+        });
+        assert_eq!(shown, ["comics", "home", "kids"], "{tab:?}");
+    }
+}
+
+/// The user drags Home while another device moves Comics to the top: the drop moves Home,
+/// also when its row went to another place, and keeps Comics at the top.
+#[test]
+fn a_drag_keeps_the_order_that_another_device_set_meanwhile() {
+    let mut cx = TestAppContext::single();
+    let (server, _view, vcx) = open_shared_list(&mut cx, Tab::Libraries);
+    let from = bounds(vcx, "library-text-0").center();
+    let to = bounds(vcx, "library-text-2").center();
+    vcx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    settle(vcx);
+    server.put(&["comics", "home", "kids"]);
+    wait_for_a_check(vcx);
+    vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    settle(vcx);
+    assert_eq!(server.order(), ["comics", "kids", "home"]);
 }

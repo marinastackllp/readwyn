@@ -39,13 +39,19 @@ fn a_mac_must_pair_only_with_another_mac_that_asks_for_it() {
 }
 
 #[test]
-fn another_server_is_a_new_target_or_a_server_that_came_back() {
+fn a_server_that_came_back_is_the_same_server() {
     let this = Connection::this_mac("A");
     let other = remote(LinkState::Connected, Level::Admin);
     assert!(other.is_other_server_than(&this));
     assert!(!other.is_other_server_than(&other));
     let away = remote(LinkState::Unreachable, Level::Admin);
-    assert!(other.is_other_server_than(&away));
+    assert!(!other.is_other_server_than(&away));
+    assert!(!away.is_other_server_than(&other));
+    assert!(other.is_back_since(&away));
+    assert!(!other.is_back_since(&other));
+    assert!(!away.is_back_since(&other));
+    let removed = remote(LinkState::Removed, Level::Admin);
+    assert!(removed.is_other_server_than(&other));
 }
 
 #[test]

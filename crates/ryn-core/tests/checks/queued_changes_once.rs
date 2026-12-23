@@ -161,6 +161,108 @@ fn a_queued_progress_keeps_a_newer_progress_of_the_server() {
     );
 }
 
+/// A status that the MacBook queued at `at`.
+fn status_at(lib: &LibraryId, status: ReadingStatus, at: i64) -> Queued {
+    Queued::Status {
+        library: lib.clone(),
+        book: PIRANESI,
+        status: Some(status),
+        at: Some(Timestamp(at)),
+    }
+}
+
+/// The user sets a status on the MacBook offline, and then reads pages there. The iMac gets
+/// both hours later: the page turn came after the status, so its place and its progress
+/// stay. The status holds for a finished book that starts again at 0 %, and for a book that
+/// the user finished by hand.
+#[test]
+fn the_pages_read_offline_after_a_queued_status_keep_their_place() {
+    for (before, queued) in [
+        (ReadingStatus::Read, ReadingStatus::CurrentlyReading),
+        (ReadingStatus::CurrentlyReading, ReadingStatus::Read),
+    ] {
+        let clock = StepClock::at(START, 1);
+        let env = Env::with_clock(clock.clone());
+        let lib = env.imported();
+        let core = &env.core;
+        let read_to = place(core, &lib, 0, 400);
+        core.record_progress(&lib, PIRANESI, 50.0).unwrap();
+        core.set_status(&lib, PIRANESI, Some(before)).unwrap();
+
+        clock.advance(5 * 3_600);
+        let changed = START + 2 * 3_600_000;
+        core.send_queued_for(&macbook(), "status", &status_at(&lib, queued, changed))
+            .unwrap();
+        let turned = Timestamp(START + 3 * 3_600_000);
+        let turn = Queued::Position {
+            library: lib.clone(),
+            book: PIRANESI,
+            position: read_to.clone(),
+            at: Some(turned),
+        };
+        core.send_queued_for(&macbook(), "page", &turn).unwrap();
+
+        assert_eq!(
+            core.open_position(&lib, PIRANESI).unwrap(),
+            Some(read_to),
+            "the place after {queued:?}"
+        );
+        let row = core.book(&lib, PIRANESI).unwrap().row;
+        assert_eq!(row.status, Some(queued));
+        assert_eq!(row.last_read, Some(turned), "{queued:?}");
+        assert!(
+            row.percent_read.is_some_and(|p| p > 0.0 && p < 100.0),
+            "{:?} after {queued:?}",
+            row.percent_read
+        );
+    }
+}
+
+/// The iMac read on after the user finished the book on the MacBook offline: the status
+/// goes in, and the newer progress of the iMac stays.
+#[test]
+fn a_queued_status_keeps_a_newer_progress_of_the_server() {
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.imported();
+    let core = &env.core;
+    clock.advance(5 * 3_600);
+    core.record_progress(&lib, PIRANESI, 60.0).unwrap();
+    core.set_status(&lib, PIRANESI, Some(ReadingStatus::CurrentlyReading))
+        .unwrap();
+    let changed = START + 2 * 3_600_000;
+    let finished = status_at(&lib, ReadingStatus::Read, changed);
+    core.send_queued_for(&macbook(), "status", &finished)
+        .unwrap();
+    let row = core.book(&lib, PIRANESI).unwrap().row;
+    assert_eq!(row.status, Some(ReadingStatus::Read));
+    assert_eq!(row.percent_read, Some(60.0));
+}
+
+/// The dates of a read are those of the changes on the MacBook, not of the send. A read
+/// that the iMac started after the MacBook finished the book does not end before its start.
+#[test]
+fn a_queued_status_dates_the_read_with_the_time_of_the_change() {
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.imported();
+    let core = &env.core;
+    let last_read = || {
+        let reads = core.book(&lib, PIRANESI).unwrap().reads;
+        reads.into_iter().max_by_key(|r| r.number).expect("a read")
+    };
+    core.set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
+        .unwrap();
+    clock.advance(5 * 3_600);
+    let started = START + 2 * 3_600_000;
+    let start = status_at(&lib, ReadingStatus::CurrentlyReading, started);
+    core.send_queued_for(&macbook(), "start", &start).unwrap();
+    assert_eq!(last_read().started, Some(Timestamp(started)));
+    let end = status_at(&lib, ReadingStatus::Read, started - 3_600_000);
+    core.send_queued_for(&macbook(), "end", &end).unwrap();
+    assert_eq!(last_read().finished, Some(Timestamp(started)));
+}
+
 #[test]
 fn a_progress_and_a_status_that_go_again_keep_those_of_the_other_mac() {
     let env = Env::new();
@@ -183,6 +285,7 @@ fn a_progress_and_a_status_that_go_again_keep_those_of_the_other_mac() {
         library: lib.clone(),
         book: PIRANESI,
         status: Some(ReadingStatus::CurrentlyReading),
+        at: None,
     };
     sent_twice(core, "status", &status, || {
         core.set_status(&lib, PIRANESI, Some(ReadingStatus::Read))

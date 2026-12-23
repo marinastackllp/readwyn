@@ -549,7 +549,18 @@ impl EditForm {
     /// Chooses a language. The voice goes back to automatic: it follows the language.
     /// Returns the request for the voices of the new language.
     pub fn set_language(&mut self, language: Option<String>) -> LanguageRequest {
+        let before = self.voice_language();
         self.values.set_language(language);
+        self.language_voices_request(&before)
+    }
+
+    /// The request for the voices of the language that the sheet shows now. `before` is the
+    /// language that it showed: if it differs, its voices go at once, so that the Voice field
+    /// never offers them for the new language.
+    fn language_voices_request(&mut self, before: &str) -> LanguageRequest {
+        if self.voice_language() != before {
+            self.listen = None;
+        }
         LanguageRequest {
             book: self.book,
             language: self.voice_language(),
@@ -803,7 +814,11 @@ impl EditForm {
         self.note(field)
     }
 
-    pub fn undo(&mut self, field: &Field) {
+    /// Puts back the stored value of `field`. The language takes its voice with it: the
+    /// choice of the other language cleared the stored voice, and a voice of that language
+    /// cannot read the book. Returns the request for the voices of the language that the
+    /// sheet shows again.
+    pub fn undo(&mut self, field: &Field) -> Option<LanguageRequest> {
         match field {
             Field::Cover => {
                 self.cover = None;
@@ -811,8 +826,15 @@ impl EditForm {
                 self.cover_with_metadata = false;
             }
             Field::Spine => self.spine = None,
+            Field::Language => {
+                let before = self.voice_language();
+                self.values.take_field(&self.stored, &Field::Language);
+                self.values.take_field(&self.stored, &Field::Voice);
+                return Some(self.language_voices_request(&before));
+            }
             field => self.values.take_field(&self.stored, field),
         }
+        None
     }
 
     pub fn summary(&self) -> String {

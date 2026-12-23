@@ -4,7 +4,10 @@
 mod common;
 
 use common::{Home, moby, path};
+use ryn_api::calls::*;
+use ryn_api::{BookId, Timestamp};
 use ryn_fixtures::books::BookSpec;
+use ryn_store::Event;
 use serde_json::{Value, json};
 
 /// A home with a book whose title has the wrong case: a finding of the check `case`.
@@ -65,6 +68,39 @@ fn a_finding_has_an_id_and_its_fix_is_previewed_then_applied() {
     assert_eq!(applied["applied"], true);
     let title = home.run(&["book", "show", &book.to_string()]).json()["title"].clone();
     assert_eq!(title, "The Remains of the Day");
+}
+
+/// "Fix case" and "Move to series" both change the title of the book. One run of both would
+/// keep one title and still set the series, so the command makes neither.
+#[test]
+fn two_fixes_that_give_a_book_different_titles_are_refused_and_change_nothing() {
+    let home = Home::new();
+    let book = home.add(&BookSpec::new("DUNE (DUNE CHRONICLES #1)", "Frank Herbert"));
+    let show = || home.run(&["book", "show", &book.to_string()]).json();
+    let (case, series) = (format!("case:{book}"), format!("series-in-title:{book}"));
+    for args in [
+        &["health", "fix", "case", "series-in-title", "--apply"][..],
+        &["health", "fix", &case, &series, "--apply"],
+        &["health", "fix", &case, &series],
+    ] {
+        let refused = home.run(args);
+        let now = show();
+        assert_eq!(now["title"], "DUNE (DUNE CHRONICLES #1)", "{args:?}: {now}");
+        assert_eq!(now["series"], Value::Null, "{args:?}: {now}");
+        assert_eq!(refused.code, 2, "{args:?}: {}", refused.stdout);
+        let message = refused.error()["error"]["message"].to_string();
+        for part in [args[2], args[3], "title", &book.to_string()] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
+
+    // The same finding twice gives the same change, and one fix after the other works.
+    home.run(&["health", "fix", "case", &case, "--apply"])
+        .json();
+    home.run(&["health", "fix", &series, "--apply"]).json();
+    let now = show();
+    assert_eq!(now["title"], "Dune");
+    assert_eq!(now["series"]["name"], "Dune Chronicles", "{now}");
 }
 
 #[test]
@@ -163,6 +199,53 @@ fn book_merge_keeps_the_first_book_and_removes_the_others() {
     );
 }
 
+/// The user can name the kept book for a format that only the other book has. The merge
+/// removes the other book, so it would remove the only file of the format.
+#[test]
+fn a_merge_that_takes_a_file_from_a_book_without_it_is_refused_and_keeps_each_book() {
+    let home = Home::new();
+    let with_pdf = home.dir.path().join("moby.pdf");
+    std::fs::write(&with_pdf, ryn_fixtures::books::pdf(&moby())).unwrap();
+    let pdf = home.run(&["book", "add", path(&with_pdf)]).json()["added"][0]
+        .as_u64()
+        .unwrap();
+    let with_epub = home.book_file(&moby());
+    let epub = home
+        .run(&["book", "add", path(&with_epub), "--if-matched", "new"])
+        .json()["added"][0]
+        .as_u64()
+        .unwrap();
+    let (keep, other) = (pdf.to_string(), epub.to_string());
+    // The kept book has no EPUB, the other book has no PDF, and the third ID is in no merge.
+    for file in [
+        format!("epub={pdf}"),
+        format!("pdf={epub}"),
+        "epub=999".to_owned(),
+    ] {
+        for apply in [&["--apply"][..], &[]] {
+            let mut args = vec!["book", "merge", &keep, &other, "--file", &file];
+            args.extend(apply);
+            let refused = home.run(&args);
+            assert_eq!(
+                home.run(&["books"]).json()["total"],
+                2,
+                "{args:?} removed a book: {}",
+                refused.stdout
+            );
+            assert_eq!(refused.code, 2, "{args:?}: {}", refused.stdout);
+        }
+    }
+    let file = format!("epub={epub}");
+    home.run(&["book", "merge", &keep, &other, "--file", &file, "--apply"])
+        .json();
+    let kept = home.run(&["book", "show", &keep]).json();
+    let formats = kept["formats"].to_string().to_lowercase();
+    assert!(
+        formats.contains("epub") && formats.contains("pdf"),
+        "{kept}"
+    );
+}
+
 #[test]
 fn books_that_are_no_duplicates_never_match_until_unignored() {
     let home = Home::new();
@@ -181,6 +264,48 @@ fn books_that_are_no_duplicates_never_match_until_unignored() {
     );
     assert_eq!(home.run(&["duplicates", "ignore", &a]).code, 2);
     assert_eq!(home.run(&["duplicates", "merge", "999"]).code, 3);
+}
+
+/// The list of the groups ends at `MAX_GROUPS`. A merge finds the group of a book past it.
+#[test]
+fn a_group_past_the_end_of_the_list_is_merged_by_the_id_of_its_book() {
+    let home = Home::new();
+    let pairs = ryn_api::health::MAX_GROUPS as u64 + 1;
+    let events: Vec<Event> = (1..=pairs * 2)
+        .map(|id| Event::BookAdded {
+            book: BookId(id),
+            // The groups come by title: the books of the last pair are the last group.
+            title: format!("Volume {:04}", id.div_ceil(2)),
+            authors: vec!["Ursula Vane".into()],
+            added_at: Timestamp(id as i64),
+        })
+        .collect();
+    let library = home.core.libraries().unwrap().remove(0);
+    let log = library.data_folder.join("log");
+    std::fs::create_dir_all(&log).unwrap();
+    let lines: String = events
+        .iter()
+        .zip(1..)
+        .map(|(event, seq)| ryn_store::log::encode_line(seq, Timestamp(1), "owner-1", event))
+        .collect();
+    std::fs::write(log.join("000001.jsonl"), lines).unwrap();
+
+    let (first, last) = (pairs * 2 - 1, pairs * 2);
+    let list = home.run(&["duplicates"]).json();
+    assert_eq!(list["count"], pairs);
+    let groups = list["groups"].as_array().unwrap();
+    assert!(
+        groups.iter().all(|g| !ids(&g["books"]).contains(&last)),
+        "the list has the last group"
+    );
+
+    let merged = home
+        .run(&["duplicates", "merge", &last.to_string(), "--apply"])
+        .json();
+    assert_eq!(merged["keep"], first);
+    assert_eq!(merged["removed"], json!([last]));
+    assert_eq!(home.run(&["books"]).json()["total"], pairs * 2 - 1);
+    assert_eq!(home.run(&["duplicates"]).json()["count"], pairs - 1);
 }
 
 #[test]
@@ -233,4 +358,27 @@ fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
     let started = home.run(&["details", "fetch", &book, "--no-wait"]).json();
     assert!(started["id"].is_u64());
     assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
+}
+
+/// A wrong key of `--fields` is a mistake in the command: the fix does not run. A key that a
+/// change of another field has, as `authors` for the title, is no mistake.
+#[test]
+fn a_fix_with_a_wrong_key_of_fields_changes_nothing() {
+    let home = Home::new();
+    let book = wrong_case(&home).to_string();
+    let title = || home.run(&["book", "show", &book]).json()["title"].clone();
+    for fields in ["book,colour", ","] {
+        let run = home.run(&["health", "fix", "case", "--apply", "--fields", fields]);
+        assert_eq!(run.code, 2, "{fields}: {}", run.stderr);
+        assert_eq!(title(), "the remains of the day", "{fields}");
+    }
+    let fields = "before,authors,series";
+    let fixed = home
+        .run(&["health", "fix", "case", "--apply", "--fields", fields])
+        .json();
+    assert_eq!(
+        fixed["changes"],
+        json!([{ "before": "the remains of the day", "authors": [], "series": null }])
+    );
+    assert_eq!(title(), "The Remains of the Day");
 }

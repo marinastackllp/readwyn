@@ -70,3 +70,31 @@ fn the_app_starts_only_with_files_and_links_of_readwyn() {
     assert!(!app_url("-n"));
     assert!(!app_url("https://example.com/book.epub"));
 }
+
+/// On a Mac, the command host runs under the path of the link `/usr/local/bin/readwyn-cli`. A
+/// start of that link would run the command line again, and no window would open.
+#[cfg(unix)]
+#[test]
+fn the_app_starts_from_a_link_to_the_command_line_program() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let bundle = root.join("Readwyn.app");
+    let app = bundle.join("Contents/MacOS/readwyn");
+    let helper = bundle.join("Contents/Helpers/readwyn-cli");
+    let link = root.join("bin/readwyn-cli");
+    for file in [&app, &helper, &link] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    }
+    std::fs::write(&app, "").unwrap();
+    symlink("../MacOS/readwyn", &helper).unwrap();
+    symlink(&helper, &link).unwrap();
+    let command = app_command(&link);
+    if Path::new("/usr/bin/open").exists() {
+        assert_eq!(command.get_program(), "/usr/bin/open");
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args, [std::ffi::OsStr::new("-a"), bundle.as_os_str()]);
+    } else {
+        assert_eq!(command.get_program(), app.as_os_str());
+    }
+}

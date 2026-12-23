@@ -242,29 +242,36 @@ pub const SERVER_KEY_SECRET: &str = "server-identity";
 /// [`Server::reset_damaged_file`]).
 fn server_key(core: &Core) -> (HybridKey, Option<String>) {
     let secrets = core.secrets();
-    match secrets.get(SERVER_KEY_SECRET) {
-        Ok(Some(text)) => {
-            if let Some(key) = HybridKey::from_secret(&text) {
-                return (key, None);
+    let stored = match secrets.get(SERVER_KEY_SECRET) {
+        Ok(Some(text)) => text,
+        Ok(None) => {
+            let key = HybridKey::generate();
+            // A locked keyring can hide the stored key from the read: the store of the new
+            // key then finds the stored one, and the server uses that.
+            match secrets.set_if_none(SERVER_KEY_SECRET, &key.secret()) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!(
+                        "readwyn: the key of the server cannot be stored ({error}); a key for this run"
+                    );
+                    return (key, None);
+                }
             }
-            return (
-                HybridKey::generate(),
-                Some(text!("server-key-unreadable").to_owned()),
-            );
         }
-        Ok(None) => {}
         Err(error) => {
             eprintln!(
                 "readwyn: the key of the server cannot be read ({error}); a key for this run"
             );
             return (HybridKey::generate(), None);
         }
+    };
+    match HybridKey::from_secret(&stored) {
+        Some(key) => (key, None),
+        None => (
+            HybridKey::generate(),
+            Some(text!("server-key-unreadable").to_owned()),
+        ),
     }
-    let key = HybridKey::generate();
-    if let Err(error) = secrets.set(SERVER_KEY_SECRET, &key.secret()) {
-        eprintln!("readwyn: the key of the server cannot be stored ({error})");
-    }
-    (key, None)
 }
 
 /// The read side and the write side of a connection as one stream, for TLS.

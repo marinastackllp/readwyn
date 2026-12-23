@@ -244,6 +244,7 @@ core-service-unreachable = { -brand-name }は{ $service }に接続できませ�
 core-service-busy = { $service }は混み合っています。数分後にもう一度お試しください。
 core-service-failed = { $service }は現在応答できません。後でもう一度お試しください。
 core-service-unreadable = { $service }から、{ -brand-name }が読み取れない応答が返されました。後でもう一度お試しください。
+core-service-another-book = このライブラリの別の本が、{ $service }のこの本とすでに同期しています。
 core-service-access-refused = { $service }がアクセスを拒否しました。{ $service }アカウントにもう一度接続してください。
 core-service-needs-key = 先に設定 › 読書サービスで、{ $service }の開発者キーを追加してください。
 core-service-key-blank = キーとシークレットを入力してください。

@@ -18,6 +18,17 @@ use parking_lot::Mutex;
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>, String>;
     fn set(&self, key: &str, value: &str) -> Result<(), String>;
+    /// Stores `value` if `key` has no secret, and returns the secret that `key` has then: the
+    /// one that was there, or `value`. A secret that the app makes itself goes through this,
+    /// never through `get` and `set`: `None` of `get` is no proof that there is no secret
+    /// (`secrets_linux.rs`, a locked collection), and `set` replaces the secret.
+    fn set_if_none(&self, key: &str, value: &str) -> Result<String, String> {
+        if let Some(kept) = self.get(key)? {
+            return Ok(kept);
+        }
+        self.set(key, value)?;
+        Ok(value.to_owned())
+    }
     fn delete(&self, key: &str) -> Result<(), String>;
 }
 

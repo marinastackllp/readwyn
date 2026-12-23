@@ -686,15 +686,6 @@ impl SettingsWindow {
         );
     }
 
-    fn load_libraries(&mut self, cx: &mut Context<Self>) {
-        self.call(
-            Some("libraries"),
-            cx,
-            settings_actions::load_libraries,
-            |view, reply, _| view.state.apply_libraries(reply),
-        );
-    }
-
     pub(super) fn load_services(&mut self, cx: &mut Context<Self>) {
         self.call(
             Some("services"),
@@ -753,7 +744,7 @@ impl SettingsWindow {
     }
 
     /// Checks every 0.5 s what changes on its own: a download, a compaction, the
-    /// requests and the devices of Readwyn server.
+    /// requests and the devices of Readwyn server, and the list of the libraries.
     fn poll(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -780,6 +771,7 @@ impl SettingsWindow {
         match self.state.tick(self.tab) {
             TickLoad::Dictionaries => self.load_dictionaries(cx),
             TickLoad::Materials => self.load_materials(cx),
+            TickLoad::LibrariesVersion => self.check_libraries(cx),
             TickLoad::Speak => self.load_speak(cx),
             TickLoad::Jobs => self.load_jobs(cx),
             TickLoad::Devices => self.load_devices(cx),

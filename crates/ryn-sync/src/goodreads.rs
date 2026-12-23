@@ -573,6 +573,18 @@ fn parse_token_pair(response: &Response) -> Result<(String, String), SyncError> 
 
 /// Parses a Goodreads date, for example `Wed Jan 03 10:00:00 -0800 2024`.
 pub fn parse_goodreads_date(text: &str) -> Option<Timestamp> {
+    date_time(text).map(Timestamp::from_datetime)
+}
+
+/// The day of a Goodreads date as Goodreads writes it, at midnight UTC. The start and the end
+/// of a read are days, and the time of midnight UTC marks a day (`ryn_host::zone::read_day`):
+/// it stays the same day in each time zone of the reader.
+fn parse_goodreads_day(text: &str) -> Option<Timestamp> {
+    let day = date_time(text)?.date();
+    Some(Timestamp::from_datetime(day.midnight().assume_utc()))
+}
+
+fn date_time(text: &str) -> Option<OffsetDateTime> {
     let text = text.trim();
     // Skip the weekday, so a wrong weekday does not reject the date.
     let (_, rest) = text.split_once(' ')?;
@@ -580,9 +592,7 @@ pub fn parse_goodreads_date(text: &str) -> Option<Timestamp> {
         // Not UI text: the format of a date of Goodreads.
         "[month repr:short] [day] [hour]:[minute]:[second] [offset_hour sign:mandatory][offset_minute] [year]"
     );
-    OffsetDateTime::parse(rest.trim(), format)
-        .ok()
-        .map(Timestamp::from_datetime)
+    OffsetDateTime::parse(rest.trim(), format).ok()
 }
 
 /// The elements of the review list whose text the sync reads ([`parse_review`]): the ids,
@@ -693,10 +703,10 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
         })
     }));
 
-    let date = |path: &str| {
+    let day = |path: &str| {
         review
             .text_at(path)
-            .and_then(|text| parse_goodreads_date(&text))
+            .and_then(|text| parse_goodreads_day(&text))
     };
     let authors = review
         .at("book/authors")
@@ -726,10 +736,12 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
                 .text_at("spoiler_flag")
                 .is_some_and(|flag| flag.trim() == "true"),
             percent_read: None,
-            started_at: date("started_at"),
-            read_at: date("read_at"),
+            started_at: day("started_at"),
+            read_at: day("read_at"),
         },
-        updated_at: date("date_updated"),
+        updated_at: review
+            .text_at("date_updated")
+            .and_then(|text| parse_goodreads_date(&text)),
     })
 }
 

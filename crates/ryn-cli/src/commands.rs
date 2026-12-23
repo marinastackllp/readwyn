@@ -413,7 +413,7 @@ pub(crate) fn book_id(text: &str) -> CliResult<BookId> {
 const IF_MATCHED: Opt = Opt::value(
     "--if-matched",
     "ACTION",
-    "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. Without it, such a file waits in `review`.",
+    "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. add-to skips a file if the book has its format already. A skipped file stays in `review`. Without this option, each such file waits in `review`.",
 );
 
 pub(crate) const YES: Opt = Opt::flag("--yes", "Does it: the change cannot be undone.");
@@ -1455,7 +1455,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["duplicates"],
         args: "",
-        summary: "The groups of books that look like duplicates. The ID of a group is the ID of its first book.",
+        summary: "The groups of books that look like duplicates, at most 200, and count, the number of all groups. The ID of a group is the ID of its first book.",
         options: &[FIELDS, JSONL],
         run: health::duplicates,
     },

@@ -13,7 +13,7 @@ use ryn_ui::LibraryWindow;
 
 /// Two libraries, which both have the shelf by hand "Favorites", and a calibre library with
 /// one book.
-fn two_libraries() -> Fake {
+pub fn two_libraries() -> Fake {
     let mut fake = Fake::new(numbered_books(3));
     fake.libraries.push(library("work", "Work library"));
     fake.facets.shelves = vec![value("Favorites", 2)];
@@ -40,7 +40,7 @@ fn two_libraries() -> Fake {
 
 /// Opens the import sheet, chooses the library at `index` of "Import into", and clicks
 /// "Import".
-fn import_into(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, index: usize) {
+pub fn import_into(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, index: usize) {
     update(view, vcx, |v, _, cx| v.import_calibre(None, cx));
     settle(vcx);
     let choice = bounds(vcx, leak(format!("import-into-library {index}")));

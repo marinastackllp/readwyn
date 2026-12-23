@@ -25,7 +25,7 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 - The status, the shelves, the rating, the review with its spoiler flag, and the date read.
 - Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
 - Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
-- The date read is a day, in the time zone of this computer.
+- The date read is a day, in the time zone of this computer. Readwyn keeps it only for a book with the status "Read": the date of a book on another Goodreads shelf stays on Goodreads, and comes in when the book goes onto "read" there. A read book without a date read on Goodreads comes in without a date.
 - Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
 
 ## Which side wins
@@ -59,6 +59,8 @@ If Goodreads refuses the access, asks Readwyn to slow down, or the connection go
 Readwyn uses the Goodreads ID of the book. A book without one, but with reading data such as a status, a rating, or a review, is found by its ISBN. If that search fails, the book shows under "Left out", and the next sync tries again.
 
 The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
+
+If two books in your library, such as two editions, are one book on Goodreads, only one of them syncs. The other one shows under "Left out".
 
 Readwyn does not remove the second editions that an earlier sync added. Remove them on goodreads.com.
 

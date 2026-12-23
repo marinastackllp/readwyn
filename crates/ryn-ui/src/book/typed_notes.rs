@@ -50,6 +50,19 @@ impl LibraryWindow {
         }
     }
 
+    /// The window closes or the app quits: the text of each open note editor goes to the
+    /// library at once, on this thread. The editors close, so a second end stores nothing. No
+    /// window is left to show an error.
+    pub(crate) fn store_typed_notes_at_end(&mut self, cx: &App) {
+        let notes = self.typed_notes(cx);
+        self.annotations = None;
+        for note in notes {
+            let edit = note.edit();
+            let backend = self.backend.as_ref();
+            let _ = ryn_view::book::actions::save_annotation(backend, &note.target, edit);
+        }
+    }
+
     /// The library stored a typed note of the book `target`: a load of the book that was
     /// asked before can hold the old note, so each place that shows the book loads it again.
     fn typed_note_stored(&mut self, target: &BookTarget, cx: &mut Context<Self>) {
