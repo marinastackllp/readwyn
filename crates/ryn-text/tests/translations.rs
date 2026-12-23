@@ -1,12 +1,5 @@
-//! The checks of each translation: its syntax, its ids, its plural variants, its variables,
-//! its terms, and its variants of `$system`, against the English of `locales/en/`. And the
-//! list of the stale and the missing messages of each language: a message is stale if the
-//! English text that its translation records in `locales/<language>/source/` differs from the
-//! English text of `locales/en/` now.
-//!
-//! The checks read the embedded files, so they run on each system. The list reads the
-//! folders `source/` of the source tree: a test machine without the tree lists nothing.
-//! Read the list with `cargo test -p ryn-text --test translations -- --nocapture`.
+//! Read the list of the stale and the missing messages with `cargo test -p ryn-text --test
+//! translations -- --nocapture`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -16,7 +9,6 @@ use intl_pluralrules::{PluralCategory, PluralRuleType, PluralRules};
 use ryn_text::{DEFAULT_LANGUAGE, SYSTEM_ARGUMENT};
 use unic_langid::LanguageIdentifier;
 
-/// The messages of the Fluent files of one language: each id with its message.
 type Messages<'a> = BTreeMap<String, ast::Message<&'a str>>;
 
 fn messages<'a>(files: &[(&'a str, &'a str)]) -> Messages<'a> {
@@ -34,7 +26,6 @@ fn messages<'a>(files: &[(&'a str, &'a str)]) -> Messages<'a> {
     all
 }
 
-/// The ids of the terms of the files of one language.
 fn terms(files: &[(&str, &str)]) -> BTreeSet<String> {
     let mut all = BTreeSet::new();
     for (_, source) in files {
@@ -50,15 +41,11 @@ fn terms(files: &[(&str, &str)]) -> BTreeSet<String> {
     all
 }
 
-/// What a message uses.
 #[derive(Default, Debug)]
 struct Uses {
-    /// The variables in a placeable that shows them.
     shown: BTreeSet<String>,
-    /// The variables of the message, also those only in a selector.
     variables: BTreeSet<String>,
     terms: BTreeSet<String>,
-    /// Each selector: its variable, its keys, and the key of its default variant.
     selectors: Vec<(String, BTreeSet<String>, String)>,
 }
 
@@ -130,16 +117,12 @@ fn inline_uses(inline: &ast::InlineExpression<&str>, uses: &mut Uses, shown: boo
     }
 }
 
-/// True if `key` is a plural category of `language` in newer rules of CLDR that the rules
-/// of Fluent do not have: the `many` of a million in French, Spanish, Italian, and
-/// Portuguese (`intl_pluralrules` 7). Fluent never chooses such a variant, and `*[other]`
-/// takes the million: the check accepts `[many]` in these languages, and `*[other]` must
-/// have the words of a million too.
+/// `intl_pluralrules` 7 lacks the `many` of a million of newer CLDR rules: Fluent never chooses the
+/// variant, and `*[other]` must have the words of a million too.
 fn newer_category(language: &str, key: &str) -> bool {
     key == "many" && matches!(language, "fr" | "es" | "it" | "pt-BR")
 }
 
-/// The plural categories of `language` that a whole number reaches.
 fn plural_categories(language: &str) -> BTreeSet<&'static str> {
     let id: LanguageIdentifier = language.parse().unwrap_or_default();
     let rules = PluralRules::create(id.clone(), PluralRuleType::CARDINAL)
@@ -156,7 +139,6 @@ fn plural_categories(language: &str) -> BTreeSet<&'static str> {
         PluralCategory::MANY => "many",
         PluralCategory::OTHER => "other",
     };
-    // `other` is the default of every selector, also where only a fraction reaches it.
     (0..1000u64)
         .chain([1_000_000, 2_000_000])
         .filter_map(|n| rules.select(n).ok())
@@ -165,17 +147,9 @@ fn plural_categories(language: &str) -> BTreeSet<&'static str> {
         .collect()
 }
 
-/// The keys that make a selector a plural selector. `other` is also the default of other
-/// selectors (`$system`), so it does not count.
+/// `other` is also the default of other selectors (`$system`), so it does not count.
 const PLURAL_KEYS: [&str; 5] = ["zero", "one", "two", "few", "many"];
 
-/// The faults of the translation `translated` of `language` against the English `english`:
-/// a syntax error; an id that English does not have; a variable that English does not have,
-/// or a variable of English that the translation does not show (a plural variant can leave
-/// its count out); terms other than the terms of English; other variants of `$system` than
-/// English has; a plural variant that the language does not have, a plural category of the
-/// language without a variant, or a default variant other than `*[other]`. Each fault names
-/// the message.
 fn faults_of(language: &str, english: &[(&str, &str)], translated: &[(&str, &str)]) -> Vec<String> {
     let mut faults = Vec::new();
     for (file, source) in translated {
@@ -201,8 +175,6 @@ fn faults_of(language: &str, english: &[(&str, &str)], translated: &[(&str, &str
                 "{language}: {id}: English has no variable ${variable}"
             ));
         }
-        // A variable that English shows only in some variants can be left out by a
-        // language whose variant has the word instead ("[one] un livre").
         let plural_selected: BTreeSet<&String> = theirs
             .selectors
             .iter()
@@ -227,9 +199,6 @@ fn faults_of(language: &str, english: &[(&str, &str)], translated: &[(&str, &str
                 faults.push(format!("{language}: {id}: no term -{term}"));
             }
         }
-        // The selectors on `$system`: the same variants as English. A selector inside each
-        // plural variant comes once for each variant of the language, so the check compares
-        // the distinct sets of variants, not their count.
         let system = |uses: &Uses| {
             uses.selectors
                 .iter()
@@ -244,7 +213,6 @@ fn faults_of(language: &str, english: &[(&str, &str)], translated: &[(&str, &str
                 system(&theirs)
             ));
         }
-        // The plural selectors: the keys of this language, and each of them.
         for (variable, keys, default) in &ours.selectors {
             if !plural_selected.contains(variable) {
                 continue;
@@ -278,17 +246,12 @@ fn faults_of(language: &str, english: &[(&str, &str)], translated: &[(&str, &str
     faults
 }
 
-/// A message that a translation does not have, or whose English changed after its
-/// translation.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Due {
     Missing(String),
     Stale(String),
 }
 
-/// The messages of `english` that `translated` does not have, and the messages whose
-/// English text in `recorded` (the English of the translator, `source/`) differs from
-/// `english`. A translated message without a recorded English is stale.
 fn due(
     english: &[(&str, &str)],
     translated: &[(&str, &str)],
@@ -299,7 +262,6 @@ fn due(
     let recorded = messages(recorded);
     let mut due = Vec::new();
     for (id, message) in &english {
-        // The names of the languages are the same in every language.
         if id.starts_with("languages-name-") {
             continue;
         }
@@ -317,13 +279,10 @@ fn due(
     due
 }
 
-/// The folder `locales/` of the source tree of the run (`ryn_test_rules::tree`), or `None`
-/// after a skip on a test machine without the source tree.
 fn locales() -> Option<PathBuf> {
     Some(ryn_test_rules::tree::source_tree()?.join("locales"))
 }
 
-/// The Fluent files directly in `folder`, each with its name and text.
 fn read_folder(folder: &Path) -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = std::fs::read_dir(folder)
         .into_iter()
@@ -347,10 +306,6 @@ fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Fails for each fault of a translation against its English ([`faults_of`] lists them). A
-/// plural variant can leave its count out: "[one] un livre". The default variant is
-/// `*[other]`. If you correct the words of a translation, another agent
-/// reviews them (`docs/information/text.md`, "Review a translation").
 #[test]
 fn each_translation_keeps_the_syntax_ids_plurals_variables_terms_and_system_variants() {
     let english = ryn_text::files(DEFAULT_LANGUAGE);
@@ -364,10 +319,7 @@ fn each_translation_keeps_the_syntax_ids_plurals_variables_terms_and_system_vari
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Lists the stale and the missing messages of each language (the module comment gives when
-/// a message is stale, and the command that prints the list). The list does not fail: the
-/// English changes while a translation waits. A new round translates each message of the
-/// list.
+/// The list does not fail: the English changes while a translation waits.
 #[test]
 fn the_list_of_due_messages_of_each_language() {
     let Some(root) = locales() else { return };
@@ -417,8 +369,6 @@ about-where = { $system ->
 reader-chapter = Chapter { $title }
 ";
 
-/// The names of the languages are the same in every language: a translation leaves them
-/// out, and they are never due.
 #[test]
 fn the_names_of_the_languages_are_never_due() {
     let english = "\
@@ -436,8 +386,6 @@ about-title = About
     );
 }
 
-/// A `$system` selector inside each plural variant: a language with more plural variants
-/// has more selectors, each with the variants of English.
 #[test]
 fn a_system_selector_in_each_plural_variant_keeps_the_variants_of_english() {
     let english = "\
@@ -474,7 +422,6 @@ macs = { $count ->
 ";
     let faults = faults_of("pl", &[("m.ftl", english)], &[("m.ftl", polish)]);
     assert!(faults.is_empty(), "{faults:?}");
-    // A selector with other variants is still a fault.
     let wrong = polish.replace("[mac] { $count } Maki", "[windows] { $count } Maki");
     let faults = faults_of("pl", &[("m.ftl", english)], &[("m.ftl", &wrong)]);
     assert!(
@@ -514,7 +461,6 @@ reader-chapter = Chapter { $title }
             Due::Stale("reader-chapter".to_owned()),
         ]
     );
-    // A translation without its recorded English is stale.
     assert!(
         due(&english, &[("a.ftl", german)], &[]).contains(&Due::Stale("about-title".to_owned()))
     );
@@ -575,7 +521,6 @@ broken = { $
     assert!(faults.contains("[one], which ja does not have"), "{faults}");
 }
 
-/// The ids of the messages and the terms of one file, in the order of the file.
 fn ids_in_order(source: &str) -> Vec<String> {
     let resource = match fluent_syntax::parser::parse(source) {
         Ok(resource) | Err((resource, _)) => resource,
@@ -591,8 +536,6 @@ fn ids_in_order(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// True if each id of `translated` is in `english`, in the same order. A due message is
-/// missing from the translation, so the translation is a part of the English list.
 fn keeps_the_order(translated: &[String], english: &[String]) -> bool {
     let mut rest = english.iter();
     translated.iter().all(|id| rest.any(|e| e == id))
@@ -625,7 +568,6 @@ fn the_order_check_finds_a_swap() {
     assert!(!keeps_the_order(&["c".into(), "a".into()], &english));
 }
 
-/// The lines of `source` that are a comment of Fluent.
 fn comment_lines(source: &str) -> Vec<usize> {
     source
         .lines()
@@ -712,7 +654,6 @@ fn no_text_writes_an_ellipsis_with_three_full_stops() {
     );
 }
 
-/// The string placeables (`{ " " }`) of a pattern, also those in the variants of a selector.
 fn string_literals(pattern: &ast::Pattern<&str>, found: &mut BTreeSet<String>) {
     for element in &pattern.elements {
         if let ast::PatternElement::Placeable { expression } = element {
@@ -738,9 +679,6 @@ fn expression_literals(expression: &ast::Expression<&str>, found: &mut BTreeSet<
     }
 }
 
-/// A translation keeps each string placeable (`{ " " }`) of the English message, and the keys
-/// of each selector that is not a plural (`[week]`): it translates the words of each
-/// variant, not the keys.
 #[test]
 fn a_translation_keeps_each_string_placeable_of_the_english() {
     let english = messages(ryn_text::files(DEFAULT_LANGUAGE));
@@ -759,8 +697,7 @@ fn a_translation_keeps_each_string_placeable_of_the_english() {
             let (mut wanted, mut kept) = (BTreeSet::new(), BTreeSet::new());
             string_literals(ours, &mut wanted);
             string_literals(theirs, &mut kept);
-            // The no-break space is a choice of the typography of each language: a
-            // translation can write the character or need no space there.
+            // The no-break space is a choice of the typography of each language.
             let lost: Vec<&String> = wanted
                 .difference(&kept)
                 .filter(|l| *l != "\\u00A0")
@@ -776,9 +713,6 @@ fn a_translation_keeps_each_string_placeable_of_the_english() {
     );
 }
 
-/// The words and characters that the glossary of a language rules out, each with its reason.
-/// The constants of this file are the glossaries: [`TERMS`], [`ADDRESS_RULED_OUT`], this list,
-/// and the rules of punctuation.
 const RULED_OUT: [(&str, &str, &str); 9] = [
     ("es", "ratón", "the word of Spain only; write \"mouse\""),
     ("es", "ícono", "write \"icono\", without an accent"),
@@ -836,11 +770,8 @@ fn a_translation_uses_no_word_that_its_glossary_rules_out() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The mark that stands for a placeable in the result of [`runs`].
 const PLACEABLE: char = '\u{FFFC}';
 
-/// The runs of text of a pattern, as the user can see them: each placeable is one
-/// [`PLACEABLE`], and each variant of a selector is a run of its own.
 fn runs(pattern: &ast::Pattern<&str>, found: &mut Vec<String>) {
     let mut run = String::new();
     for element in &pattern.elements {
@@ -859,7 +790,6 @@ fn runs(pattern: &ast::Pattern<&str>, found: &mut Vec<String>) {
     found.push(run);
 }
 
-/// The runs of text of each message and term of a language, with the id of its entry.
 fn shown_runs(language: &str) -> Vec<(String, String)> {
     let mut all = Vec::new();
     for (_, source) in ryn_text::files(language) {
@@ -882,8 +812,6 @@ fn shown_runs(language: &str) -> Vec<(String, String)> {
     all
 }
 
-/// A rule of punctuation of a language: a test of a character with the characters before and
-/// after it.
 type Rule = fn(Option<char>, char, Option<char>) -> bool;
 
 fn letter_or_placeable(c: Option<char>) -> bool {
@@ -913,27 +841,21 @@ const FRENCH: [(Rule, &str); 4] = [
     ),
 ];
 
-/// "%" after a no-break space (French, Spanish, German).
 const PERCENT_AFTER_A_SPACE: (Rule, &str) = (
     |before, c, _| c == '%' && before != Some('\u{A0}'),
     "a no-break space (U+00A0) before \"%\"",
 );
 
-/// "%" directly after the number (Italian, Portuguese, Japanese, Korean, Chinese).
 const PERCENT_AFTER_THE_NUMBER: (Rule, &str) = (
     |before, c, _| c == '%' && matches!(before, Some(' ' | '\u{A0}')),
     "\"%\" directly after the number, without a space",
 );
 
-/// An ellipsis after a no-break space (German). An ellipsis in quotation marks is the name
-/// of the button "…".
 const ELLIPSIS_AFTER_A_SPACE: (Rule, &str) = (
     |before, c, _| c == '…' && (before == Some(' ') || letter_or_placeable(before)),
     "a no-break space (U+00A0) before \"…\"",
 );
 
-/// No space before a full stop, a comma, a colon, a semicolon, "?", or "!" (Portuguese). A
-/// full stop before a letter starts a name (".local").
 const NO_SPACE_BEFORE_PUNCTUATION: (Rule, &str) = (
     |before, c, after| {
         matches!(before, Some(' ' | '\u{A0}'))
@@ -943,15 +865,11 @@ const NO_SPACE_BEFORE_PUNCTUATION: (Rule, &str) = (
     "no space before \".,:;?!\"",
 );
 
-/// The characters that a translation never writes, beside the quotation marks: the
-/// zero-width characters (Tamil, Chinese), and the English ellipsis in Traditional Chinese,
-/// which writes "⋯" (U+22EF) once.
 const CHARACTERS_RULED_OUT: [(&str, &str); 2] = [
     ("ta", "\u{200C}\u{200D}"),
     ("zh-Hant", "\u{200B}\u{200C}\u{200D}…"),
 ];
 
-/// The quotation marks that each translation never writes.
 const QUOTES_RULED_OUT: [(&str, &str); 12] = [
     ("de", "\"”«»"),
     ("es", "\"«»"),
@@ -967,24 +885,16 @@ const QUOTES_RULED_OUT: [(&str, &str); 12] = [
     ("zh-Hant", "\"“”‘’"),
 ];
 
-/// The entries that the user never reads as a sentence: the search keywords of the packages.
 const NOT_PROSE: [&str; 1] = ["package-keywords"];
 
-/// The short units that a no-break space joins to their number in Portuguese (Brazil):
-/// "2\u{a0}h", "{ $size }\u{a0}MB".
 const SHORT_UNITS: [&str; 9] = ["h", "min", "s", "ms", "KB", "MB", "GB", "px", "pt"];
 
 fn is_number(c: char) -> bool {
     c.is_ascii_digit() || c == PLACEABLE
 }
 
-/// The names of the formats that a version number follows: "EPUB 3", "MOBI 6".
 const VERSIONED_FORMATS: [&str; 2] = ["EPUB", "MOBI"];
 
-/// A format name with a version number stays whole on its line in each language, English too: a
-/// no-break space (U+00A0) joins the number to the name. A line that starts with
-/// the number reads as a count. On Windows the Japanese note of the drop zone broke as
-/// "…MOBIとAZW3をEPUB" / "3に変換します。".
 #[test]
 fn a_format_name_keeps_its_version_number_on_its_line() {
     let mut faults = Vec::new();
@@ -1007,13 +917,8 @@ fn a_format_name_keeps_its_version_number_on_its_line() {
     );
 }
 
-/// The names of more than one word that a message writes in its text, not in an argument:
-/// the button of Goodreads that gives the export file.
 const NAMES_IN_SENTENCES: [&str; 1] = ["Export Library"];
 
-/// A name of more than one word in a sentence stays whole on its line in each language,
-/// English too: a no-break space (U+00A0) joins its words. On Windows the Simplified
-/// Chinese error of the Goodreads import broke as "…请选择“Export" / "Library”生成的文件。".
 #[test]
 fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     let mut faults = Vec::new();
@@ -1021,7 +926,6 @@ fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     for language in languages {
         for (id, run) in shown_runs(language) {
             for name in NAMES_IN_SENTENCES {
-                // A label that is only the name is not a sentence.
                 if run.contains(name) && run.trim() != name {
                     faults.push(format!("{language} {id}: a plain space in {name}"));
                 }
@@ -1034,9 +938,6 @@ fn a_name_in_a_sentence_keeps_its_words_on_one_line() {
     );
 }
 
-/// A hyphen that starts a word after a space (the German "Goodreads-Regale und
-/// -Datumsangaben") has a word joiner after it: a line that ends with the lone "-" reads as
-/// a fault. On Windows the line broke there (W23 of the Windows captures).
 #[test]
 fn a_hyphen_that_starts_a_word_keeps_the_word() {
     let mut faults = Vec::new();
@@ -1132,7 +1033,6 @@ fn a_translation_keeps_the_punctuation_of_its_glossary() {
     );
 }
 
-/// The keys of the variants of each selector of a pattern, also of a selector in a variant.
 fn selector_keys(pattern: &ast::Pattern<&str>, found: &mut Vec<Vec<String>>) {
     for element in &pattern.elements {
         if let ast::PatternElement::Placeable {
@@ -1180,10 +1080,6 @@ fn each_plural_selector_of_french_has_the_variant_many() {
     );
 }
 
-/// The terms of the glossaries: in each language, the current translation of a message
-/// whose English has the word has the stem of the term. A stale translation (`due`) waits
-/// for its round, so the check skips it. A stem "a|b" takes either form.
-/// A term: its name, the English words that call for it, and the stem of each language.
 type Term = (
     &'static str,
     &'static [&'static str],
@@ -1265,11 +1161,8 @@ const TERMS: [Term; 4] = [
     ),
 ];
 
-/// The English phrases that hold a word of a term but do not call for the term: "uploads in
-/// progress" says that the uploads run, and names no progress bar.
 const NOT_TERMS: [(&str, &str); 1] = [("progress", "in progress")];
 
-/// The text of each message of `files` that the user can see, its runs joined, by id.
 fn shown_texts(files: &[(&str, &str)]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (id, message) in messages(files) {
@@ -1286,7 +1179,6 @@ fn shown_texts(files: &[(&str, &str)]) -> BTreeMap<String, String> {
     out
 }
 
-/// The words of a text, in lower case.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -1294,8 +1186,6 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The current translations of a language: each translated message whose record in
-/// `source/` equals its English, with its English text and its translated text.
 fn current(language: &str) -> Vec<(String, String, String)> {
     let root = locales().expect("the caller checked the source tree");
     let english = read_folder(&root.join(DEFAULT_LANGUAGE));
@@ -1351,10 +1241,7 @@ fn a_current_translation_uses_the_terms_of_its_glossary() {
     );
 }
 
-/// The forms of address that the glossary of a language rules out for the user. A word with
-/// a capital (German "Sie") counts only inside a sentence: at the start of a sentence it can
-/// be another word ("Sie" is also "they"). A word right after a number is a unit (Dutch
-/// "2 u" is two hours).
+/// "Sie" at the start of a sentence can be "they", and the Dutch "2 u" is two hours.
 const ADDRESS_RULED_OUT: [(&str, &[&str]); 8] = [
     (
         "fr",
@@ -1377,8 +1264,6 @@ const ADDRESS_RULED_OUT: [(&str, &[&str]); 8] = [
     ("ta", &["நீ", "உன்"]),
 ];
 
-/// Each word of `text` with whether it starts a sentence and whether a number (a digit or a
-/// placeable) comes right before it.
 fn words_with_start(text: &str) -> Vec<(&str, bool, bool)> {
     let mut out = Vec::new();
     let mut start = true;
@@ -1434,8 +1319,6 @@ fn a_translation_addresses_the_user_in_the_form_of_its_glossary() {
     );
 }
 
-/// `locales/<language>/source/<file>` holds the English text that the translator translated.
-/// The build does not embed `source/`.
 #[test]
 fn each_translated_message_has_its_record_of_the_english() {
     let Some(root) = locales() else { return };

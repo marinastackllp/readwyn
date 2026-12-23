@@ -10,7 +10,6 @@ fn of(preferred: &[&str]) -> Option<&'static str> {
 
 #[test]
 fn each_row_of_the_table_of_system_languages_gives_its_language() {
-    // The table of system languages is in the documentation of `language_of_system`.
     let rows: &[(&str, &str)] = &[
         ("ta", "ta"),
         ("ta-IN", "ta"),
@@ -61,7 +60,6 @@ fn the_first_preferred_language_that_the_app_has_wins() {
 
 #[test]
 fn a_language_that_the_app_does_not_have_yet_does_not_choose() {
-    // Before a translation exists, its system language gives English.
     assert_eq!(
         language_of_system(&["ta-IN", "de-DE"], &["de", "en"]),
         Some("de")
@@ -152,7 +150,6 @@ fn the_grouping_of_digits_follows_the_language() {
     assert_eq!(group_digits_in("en", 1234567), "1,234,567");
     assert_eq!(group_digits_in("en", 999), "999");
     assert_eq!(group_digits_in("en", 0), "0");
-    // Tamil groups the digits above the thousands in twos.
     assert_eq!(group_digits_in("ta", 1234567), "12,34,567");
     assert_eq!(group_digits_in("ta", 123456), "1,23,456");
     assert_eq!(group_digits_in("xx", 1204), "1,204");
@@ -164,34 +161,26 @@ fn a_character_belongs_to_the_scripts_that_write_it() {
         |c: char| -> Vec<Script> { Script::ALL.into_iter().filter(|s| s.has_char(c)).collect() };
     use Script::*;
     let chinese_and_japanese = vec![Japanese, SimplifiedChinese, TraditionalChinese, Korean];
-    // Tamil letters, signs, and digits.
     assert_eq!(has('த'), vec![Tamil]);
     assert_eq!(has('\u{0BCD}'), vec![Tamil]);
     assert_eq!(has('\u{0BE7}'), vec![Tamil]);
-    // Kana is Japanese only, Hangul Korean only, Bopomofo Traditional Chinese only.
     assert_eq!(has('あ'), vec![Japanese]);
     assert_eq!(has('ア'), vec![Japanese]);
     assert_eq!(has('ー'), vec![Japanese]);
     assert_eq!(has('한'), vec![Korean]);
     assert_eq!(has('ㄱ'), vec![Korean]);
     assert_eq!(has('ㄅ'), vec![TraditionalChinese]);
-    // The ideographs and the punctuation of the CJK scripts belong to each of them: each
-    // draws them in its own forms.
     assert_eq!(has('日'), chinese_and_japanese);
     assert_eq!(has('體'), chinese_and_japanese);
     assert_eq!(has('。'), chinese_and_japanese);
     assert_eq!(has('「'), chinese_and_japanese);
     assert_eq!(has('，'), chinese_and_japanese);
     assert_eq!(has('（'), chinese_and_japanese);
-    // The faces of the UI draw Latin, digits, and the punctuation of Latin.
     for c in ['a', 'ł', '9', '.', '(', '·', '“', ' ', '\u{00A0}'] {
         assert_eq!(has(c), Vec::<Script>::new(), "{c:?}");
     }
 }
 
-/// A language of a script without italic letters keeps its emphasis upright: an italic
-/// line in Korean slanted only its full stop beside upright Hangul (story-3, Windows,
-/// 2026-12-16). The languages of Latin letters keep their italics.
 #[test]
 fn only_the_languages_of_latin_letters_write_italics() {
     for language in ["ta", "ja", "zh-Hans", "zh-Hant", "ko"] {

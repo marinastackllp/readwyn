@@ -1,47 +1,11 @@
-//! The text of the UI is in `locales/`, not in the code.
-//!
-//! - Each string literal of the scanned crates that is UI text is in a file of the list
-//!   `tests/text_in_code.txt`, and the count of the file is the count of the list. The list
-//!   shrinks until it is empty.
-//! - Each message that the code uses with `text!` is in `locales/en/`, with the arguments
-//!   that the message needs. Each message of `locales/en/` is used.
-//! - Each translation has only messages that `locales/en/` has.
-//!
-//! The tests read the source tree of the run (`ryn_test_rules::tree`). A test machine
-//! without the source tree (a Linux VM) skips them.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use fluent_syntax::ast;
 
-/// The source folders of the crates whose strings the UI shows or speaks:
-///
-/// - The UI and the view.
-/// - The backends of `Backend` and the protocol: a toast or a sheet shows the message of an
-///   `ApiError`, and the catalogue of `ryn-server` for reader apps is text that a reader app
-///   shows.
-/// - The crates whose errors and names reach a toast, a sheet, a report, or Settings
-///   (`ryn-core` and its crates `ryn-host`, `ryn-listening`, `ryn-match`, `ryn-platform`,
-///   `ryn-assets`, and `ryn-secrets` among them).
-/// - `ryn-text` itself: the separator of a list (`ryn_text::join_list`). Its tests give the
-///   functions of `text!` an id that `locales/en/` does not have, not the macro.
-///
-/// The scan does not read these crates, because their text never reaches the UI:
-///
-/// - `ryn-fixtures` makes the sample books and the files of the tests.
-/// - `ryn-render3d`, `ryn-render3d-demo`, and `ryn-scene3d` draw the 3D library and build
-///   its assets. Their literals are names of fonts, labels of the GPU, and names of parts.
-/// - `ryn-pdf-eval` and `ryn-headless` are command-line programs: a tool for developers,
-///   and the `ryn-server` command of a Linux server for its administrator.
-/// - `ryn-cli` and `ryn-cli-launcher` are the command-line program `readwyn-cli`. Its
-///   help and its JSON keys stay in English, so that an agent and a script read the same
-///   words in every language. The error messages that it passes on from `Backend` come from
-///   the scanned crates.
-/// - `ryn-parse` reads bytes. Its errors are parse errors for developers, and it depends on
-///   no crate.
-///
-/// If the UI shows a text of another crate, add the folder of that crate here.
+/// If the UI shows a text of another crate, add its folder here.
+/// `ryn-cli` stays out: its help and its JSON keys stay in English, so that an agent and a script
+/// read the same words in every language.
 const SCANNED: [&str; 46] = [
     "crates/ryn-api/src",
     "crates/ryn-add/src",
@@ -91,17 +55,10 @@ const SCANNED: [&str; 46] = [
     "crates/ryn-text/src",
 ];
 
-/// The source folders of the tools that write messages of `locales/` into the packages of
-/// the app, in each language (the crate docs of `tools/language-declarations`). They name
-/// each message by its id, as a string literal, not with `text!`: the scan reads only those
-/// ids, for the check that each English message is used.
 const DECLARING: [&str; 1] = ["tools/language-declarations/src"];
 
-/// The list of the files that still have UI text, each with its count.
 const LIST: &str = include_str!("text_in_code.txt");
 
-/// The calls and macros whose string literals are text for developers, not UI text. The
-/// name is the last segment of the path, with `!` for a macro, or the whole path.
 const DEVELOPER_TEXT: [&str; 34] = [
     "panic!",
     "unreachable!",
@@ -115,7 +72,6 @@ const DEVELOPER_TEXT: [&str; 34] = [
     "debug_assert_ne!",
     "eprintln!",
     "eprint!",
-    // The log of the app: the words of the system for a report, never for the user.
     "error!",
     "warn!",
     "info!",
@@ -140,25 +96,19 @@ const DEVELOPER_TEXT: [&str; 34] = [
     "#",
 ];
 
-/// The text of a line comment that marks the literals of its line, and of the next line,
-/// as not UI text. Write the reason after it. A literal that the code reads, writes, or
-/// compares, and that the UI never shows, takes it: a key, a file format, a name of a font,
-/// a service, or a maker, an error for developers. A key context ("Reader", "Colours",
-/// "Reader listening") and the name of a font family ("Menlo", "DejaVu Sans Mono") look like
-/// UI text to the scan, and take it too.
+/// A line comment with this text marks the literals of its line and of the next line as not UI
+/// text. Write the reason after it.
 const MARKER: &str = "not ui text";
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
     Ident(String),
     Punct(char),
-    /// A string literal: its text as in the source, and true for a byte or C string.
     Str(String, bool),
     Comment(String),
     Other,
 }
 
-/// The tokens of Rust `source`, each with its line (from 1).
 fn tokens(source: &str) -> Vec<(Token, usize)> {
     let chars: Vec<char> = source.chars().collect();
     let mut out = Vec::new();
@@ -204,7 +154,6 @@ fn tokens(source: &str) -> Vec<(Token, usize)> {
             out.push((Token::Str(text, false), start_line));
             i = end;
         } else if c == '\'' {
-            // A character literal, or a lifetime.
             if at(i + 1) == Some('\\') {
                 i = (i + 3..chars.len())
                     .find(|j| chars[*j] == '\'')
@@ -251,8 +200,6 @@ fn tokens(source: &str) -> Vec<(Token, usize)> {
     out
 }
 
-/// The text of a string literal that starts at `from`, after its opening quote, and the
-/// index after its end.
 fn quoted(chars: &[char], from: usize, hashes: usize, escapes: bool) -> (String, usize) {
     let mut i = from;
     while i < chars.len() {
@@ -271,46 +218,33 @@ fn quoted(chars: &[char], from: usize, hashes: usize, escapes: bool) -> (String,
     (chars[from..].iter().collect(), chars.len())
 }
 
-/// A string literal of the code.
 #[derive(Debug)]
 struct Literal {
     line: usize,
     text: String,
-    /// True if the literal is text for developers, test code, an attribute, or the id of a
-    /// message.
     excluded: bool,
 }
 
-/// A use of the macro `text!`.
 #[derive(Debug)]
 struct Use {
     line: usize,
     id: String,
     arguments: BTreeSet<String>,
-    /// The arguments whose value is the text of an error (`error_text`).
     error_texts: Vec<String>,
-    /// True in test code.
     test: bool,
 }
 
 struct Frame {
     name: String,
     test: bool,
-    /// The index of the current argument of a call.
     argument: usize,
-    /// For `text!`: the id and the argument names.
     id: Option<String>,
     names: BTreeSet<String>,
-    /// True if the bracket opens on a line that a marker comment marks: each literal inside
-    /// is not UI text.
     marked: bool,
     line: usize,
-    /// The index of the token that opens the bracket.
     start: usize,
 }
 
-/// The index of the argument that holds the id of a message, if the macro `name` gives a
-/// text: the first of `text!`, the second of `text_in!` (after the language).
 fn id_argument(name: &str) -> Option<usize> {
     match name.rsplit("::").next() {
         Some("text!") => Some(0),
@@ -319,13 +253,10 @@ fn id_argument(name: &str) -> Option<usize> {
     }
 }
 
-/// The string literals and the uses of `text!` and `text_in!` of Rust `source`.
 fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
     let tokens = tokens(source);
     let mut literals = Vec::new();
     let mut uses = Vec::new();
-    // The lines of a marker comment and the lines after them. A marker after a literal on
-    // its line marks the literal too, so the lines are known before the scan.
     let marked: BTreeSet<usize> = tokens
         .iter()
         .filter(|(token, _)| {
@@ -334,7 +265,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
         .flat_map(|(_, line)| [*line, *line + 1])
         .collect();
     let mut stack: Vec<Frame> = Vec::new();
-    // `#[cfg(test)]` was read, and the next block is test code.
     let mut pending_test = false;
     let ident = |k: usize| match tokens.get(k) {
         Some((Token::Ident(name), _)) => Some(name.as_str()),
@@ -344,7 +274,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
         Some((Token::Punct(c), _)) => Some(*c),
         _ => None,
     };
-    // The path that ends at token `end`: `a::b::c`, and `c!` for a macro.
     let path_before = |end: usize| -> String {
         let mut k = end;
         let mut name = String::new();
@@ -374,7 +303,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
         let in_test = stack.iter().any(|f| f.test);
         match token {
             Token::Punct('#') => {
-                // `#[cfg(test)]` or `#[cfg(any(test, ...))]`.
                 let mut j = k + 1;
                 if punct(j) == Some('!') {
                     j += 1;
@@ -401,7 +329,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                 }
             }
             Token::Punct(open @ ('(' | '[' | '{')) => {
-                // An attribute: `#[...]` or `#![...]`.
                 let attribute = *open == '['
                     && k > 0
                     && (punct(k - 1) == Some('#')
@@ -453,7 +380,6 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
                 }
             }
             Token::Punct('=') => {
-                // An argument `name = value` of `text!`.
                 if let Some(frame) = stack.last_mut()
                     && id_argument(&frame.name).is_some_and(|at| frame.argument > at)
                     && punct(k + 1) != Some('=')
@@ -491,12 +417,8 @@ fn scan(source: &str) -> (Vec<Literal>, Vec<Use>) {
     (literals, uses)
 }
 
-/// The names of the variables that hold an error, in the code of the scanned crates.
 const ERROR_NAMES: [&str; 6] = ["e", "err", "error", "io_error", "source", "cause"];
 
-/// The arguments of the call `tokens` (from its opening bracket) whose value is the text of
-/// an error: `to_string()` of a variable of `ERROR_NAMES`, or a `format!` that writes one.
-/// The words of the system go to the log, not to a message.
 fn error_texts(tokens: &[(Token, usize)]) -> Vec<String> {
     let mut found = Vec::new();
     let mut name = String::new();
@@ -538,8 +460,6 @@ fn error_texts(tokens: &[(Token, usize)]) -> Vec<String> {
     found
 }
 
-/// True if `chunk`, without the punctuation around it, is a word of letters. A word can
-/// have an apostrophe or a hyphen inside.
 fn is_word(chunk: &str) -> bool {
     let word = chunk
         .trim_start_matches(['(', '"', '\'', '“', '‘', '['])
@@ -555,11 +475,6 @@ fn is_word(chunk: &str) -> bool {
         && word.chars().next_back().is_some_and(char::is_alphabetic)
 }
 
-/// True if a string literal with `text` (as in the source) is UI text. Not UI text: an
-/// address (`://`), a path (`~/`, `/`), a literal that starts with `#`, `.`, `-`, or `%`,
-/// SQL ([`is_sql`]), and a literal of only placeholders. UI text: one capitalised word that
-/// is not in CamelCase ("Cancel", "Done."), or two or more chunks (a placeholder is a chunk)
-/// of which one is a word of two letters or more, or a short abbreviation ("p. {page}").
 fn is_ui_text(text: &str) -> bool {
     if text.contains("://") || text.starts_with("~/") || text.starts_with(['/', '#', '.', '-', '%'])
     {
@@ -568,7 +483,6 @@ fn is_ui_text(text: &str) -> bool {
     if is_sql(text) {
         return false;
     }
-    // Each placeholder of a format string is a chunk of its own.
     let mut plain = String::new();
     let mut depth = 0;
     let text = text
@@ -592,8 +506,6 @@ fn is_ui_text(text: &str) -> bool {
     match chunks.as_slice() {
         [] => false,
         [one] => {
-            // One capitalized word: "Cancel", "Acknowledgements", "Done.". Not an
-            // identifier in CamelCase ("AboutWindow").
             let word = one.trim_end_matches(['.', '…', ':', '!', '?']);
             let mut chars = word.chars();
             is_word(one)
@@ -610,8 +522,6 @@ fn is_ui_text(text: &str) -> bool {
     }
 }
 
-/// True if `chunk` is a short word with a full stop: "p.", "pp.", "~p.". Such a word is
-/// UI text beside a placeholder ("p. {page}").
 fn is_abbreviation(chunk: &str) -> bool {
     let Some(word) = chunk.trim_start_matches(['~', '(']).strip_suffix('.') else {
         return false;
@@ -619,7 +529,6 @@ fn is_abbreviation(chunk: &str) -> bool {
     (1..=3).contains(&word.chars().count()) && word.chars().all(char::is_alphabetic)
 }
 
-/// The first words of a statement of SQL, in capitals.
 const SQL: [&str; 15] = [
     "SELECT",
     "INSERT",
@@ -638,14 +547,11 @@ const SQL: [&str; 15] = [
     "VACUUM",
 ];
 
-/// True if `text` starts with a word of [`SQL`]: a statement of SQL, not UI text.
 fn is_sql(text: &str) -> bool {
     let first = text.split_whitespace().next().unwrap_or("");
     SQL.contains(&first)
 }
 
-/// Each `.rs` file under `dir` that is not a test file, with its path from the root. A
-/// program of `src/bin/` is a tool for developers, not the UI: the scan does not read it.
 fn rust_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -678,12 +584,10 @@ fn is_test_file(relative: &str) -> bool {
     relative.ends_with("_tests.rs") || relative.contains("/tests/")
 }
 
-/// The root of the repository, or `None` after a skip without the source tree.
 fn root() -> Option<PathBuf> {
     ryn_test_rules::tree::source_tree()
 }
 
-/// Each scanned file with its literals and uses.
 fn scanned(root: &Path) -> Vec<(String, Vec<Literal>, Vec<Use>)> {
     let mut files = Vec::new();
     for dir in SCANNED {
@@ -703,7 +607,6 @@ fn scanned(root: &Path) -> Vec<(String, Vec<Literal>, Vec<Use>)> {
         .collect()
 }
 
-/// The list of `tests/text_in_code.txt`: each file with its count.
 fn list() -> BTreeMap<String, usize> {
     LIST.lines()
         .map(str::trim)
@@ -769,7 +672,6 @@ fn the_ui_text_of_the_code_is_only_in_the_files_of_the_list() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The variables of `pattern`, other than the variables of the terms that it uses.
 fn pattern_variables(pattern: &ast::Pattern<&str>, out: &mut BTreeSet<String>) {
     for element in &pattern.elements {
         if let ast::PatternElement::Placeable { expression } = element {
@@ -816,7 +718,6 @@ fn arguments_variables(arguments: &ast::CallArguments<&str>, out: &mut BTreeSet<
     }
 }
 
-/// Each message of `language` with its variables, and the file of each message.
 fn messages(language: &str) -> BTreeMap<String, (String, BTreeSet<String>)> {
     let mut out = BTreeMap::new();
     for (file, source) in ryn_text::files(language) {
@@ -874,7 +775,6 @@ fn each_message_of_the_code_is_in_english_with_its_arguments_and_each_english_me
             }
         }
     }
-    // A message that a tool declares to the systems is used. The tool checks its arguments.
     let mut declaring = Vec::new();
     for dir in DECLARING {
         rust_files(&root, &root.join(dir), &mut declaring);
@@ -902,8 +802,6 @@ fn each_message_of_the_code_is_in_english_with_its_arguments_and_each_english_me
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The names of the arguments that carry the words of the system: the text of an error of
-/// Rust, of the system, of SQLite, or of a server.
 const SYSTEM_WORDS: [&str; 2] = ["error", "detail"];
 
 #[test]
@@ -1050,10 +948,6 @@ fn a_program_of_src_bin_is_a_tool_and_the_scan_does_not_read_it() {
     assert!(!paths.iter().any(|p| p.contains("/src/bin/")), "{paths:?}");
 }
 
-/// The attribute `#[error("...")]` of `thiserror` is an attribute: the scan does not read
-/// it. The errors of `ImportError`, `FormatError`, and the others are errors for developers.
-/// If the UI shows one, the code that shows it gives a message of its own
-/// (`core-calibre-not-a-library` for `ImportError::NotALibrary`).
 #[test]
 fn the_scan_leaves_developer_text_tests_attributes_and_ids() {
     let source = r##"

@@ -1,10 +1,3 @@
-//! Embeds the Fluent files of `locales/` in the binary. Each folder of `locales/` is a
-//! language, and each `.ftl` file in it is part of that language. A copy of `locales/en/`
-//! under a new name is a new language: no code changes. Only the `.ftl` files directly in
-//! a language folder are embedded: the build does not embed `source/`, the record of the
-//! English of a translation. A new file of `locales/` is in the binary only after a
-//! build: this script tells cargo to build again when a file of `locales/` changes.
-
 use std::{env, fmt::Write, fs, path::PathBuf};
 
 fn main() {
