@@ -347,13 +347,13 @@ impl Fetched {
         names
     }
 
-    /// The IDs of the sources whose values the fields keep (`changed` tells), for the
+    /// The IDs of the sources whose values the fields keep (`keeps` tells), for the
     /// save. If no asked source has the name of a kept value, every asked source counts.
-    pub fn kept_sources(&self, changed: impl Fn(&EditField) -> bool) -> Vec<String> {
+    pub fn kept_sources(&self, keeps: impl Fn(&EditField) -> bool) -> Vec<String> {
         let kept: Vec<&str> = self
             .fields
             .iter()
-            .filter(|(field, _)| changed(field))
+            .filter(|(field, _)| keeps(field))
             .map(|(_, name)| name.as_str())
             .collect();
         if kept.is_empty() {

@@ -1072,8 +1072,24 @@ impl EditForm {
             .fields
             .iter()
             .find(|(f, _)| f == field)
-            .filter(|_| self.changed(field))
+            .filter(|_| self.keeps_fetched(field))
             .map(|(_, name)| name.as_str())
+    }
+
+    /// True if a save stores the value that the last "Fetch details" gave `field`. A list of
+    /// genres keeps it while one fetched genre is left.
+    fn keeps_fetched(&self, field: &Field) -> bool {
+        let Some(last) = &self.last_fetch else {
+            return false;
+        };
+        self.changed(field)
+            && match field {
+                Field::Cover => self.cover == last.cover_after,
+                Field::Genres => self.values.genres.iter().any(|genre| {
+                    last.after.genres.contains(genre) && !last.before.genres.contains(genre)
+                }),
+                field => !self.values.differs(&last.after, field),
+            }
     }
 
     pub fn fetch_notice(&self) -> Option<(String, String)> {
@@ -1147,7 +1163,7 @@ impl EditForm {
             .map(|spine| spine.as_ref().map(|s| s.source.clone()));
         if !edit.is_empty() {
             edit.fetched_from = self.fetched.as_ref().map_or_else(Vec::new, |fetched| {
-                fetched.kept_sources(|field| self.changed(field))
+                fetched.kept_sources(|field| self.keeps_fetched(field))
             });
         }
         Ok(edit)

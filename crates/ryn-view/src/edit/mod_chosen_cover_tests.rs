@@ -169,3 +169,43 @@ fn a_late_spine_does_not_come_back_after_a_newer_choice() {
     assert!(!form.apply_spine(spine("first"), preview(60), &asked));
     assert_eq!(form.spine, None);
 }
+
+#[test]
+fn an_image_of_the_user_in_place_of_a_fetched_cover_has_no_source() {
+    let mut form = form();
+    assert!(form.apply_metadata(&cover_lookup(), &form.edit_book()));
+    assert_eq!(form.edit().unwrap().fetched_from, ["openlibrary"]);
+
+    let asked = form.edit_book();
+    assert!(form.apply_cover(chosen_cover(), None, &asked));
+
+    assert_eq!(form.cover_line().as_deref(), Some("New cover"));
+    assert!(form.edit().unwrap().fetched_from.is_empty());
+}
+
+#[test]
+fn a_value_that_the_user_types_over_a_fetched_value_has_no_source() {
+    let mut form = form();
+    let lookup = MetadataLookup {
+        sources_used: vec!["openlibrary".into()],
+        description: Some("<p>A Midlands town.</p>".into()),
+        page_count: Some(904),
+        genres: vec!["Victorian".into(), "Romance".into()],
+        ..MetadataLookup::default()
+    };
+    assert!(form.apply_metadata(&lookup, &form.edit_book()));
+    assert_eq!(form.source(&Field::Pages), Some("Open Library"));
+
+    form.values.pages = "910".into();
+    form.values.description = "My own words.".into();
+    assert_eq!(form.source(&Field::Pages), None);
+    assert_eq!(form.source(&Field::Description), None);
+
+    // One fetched genre is left, so the save still keeps a value of the source.
+    form.values.genres = vec!["Victorian".into(), "My genre".into()];
+    assert_eq!(form.source(&Field::Genres), Some("Open Library"));
+    assert_eq!(form.edit().unwrap().fetched_from, ["openlibrary"]);
+    form.values.genres = vec!["My genre".into()];
+    assert_eq!(form.source(&Field::Genres), None);
+    assert!(form.edit().unwrap().fetched_from.is_empty());
+}
