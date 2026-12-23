@@ -1125,10 +1125,10 @@ impl Cleaner {
         if old.is_empty() {
             return None;
         }
-        if let Some(existing) = self.id_map.get(old) {
-            if self.ids.contains(existing) {
-                return None;
-            }
+        if let Some(existing) = self.id_map.get(old)
+            && self.ids.contains(existing)
+        {
+            return None;
         }
         let mut id: String = old
             .chars()
@@ -2153,14 +2153,13 @@ fn fix_table(nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
                 out.push(Node::Element(e));
             }
             "thead" | "tfoot" | "tbody" => {
-                if stage == 4 {
-                    if let Some(Node::Element(last)) =
+                if stage == 4
+                    && let Some(Node::Element(last)) =
                         out.iter_mut().rev().find(|n| matches!(n, Node::Element(_)))
-                        && last.name == "tfoot"
-                    {
-                        last.name = "tbody".into();
-                        last.raw_name = "tbody".into();
-                    }
+                    && last.name == "tfoot"
+                {
+                    last.name = "tbody".into();
+                    last.raw_name = "tbody".into();
                 }
                 flush_rows(&mut loose_rows, &mut out);
                 e.name = "tbody".into();

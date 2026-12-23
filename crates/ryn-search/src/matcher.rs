@@ -117,16 +117,18 @@ pub fn snippet(chars: &[char], start: u32, end: u32, context: usize) -> Snippet 
     let end = (end as usize).min(len);
     let start = (start as usize).min(end);
     let mut lo = start.saturating_sub(context);
-    if lo > 0 && !chars[lo - 1].is_whitespace() {
-        if let Some(i) = chars[lo..start].iter().position(|c| c.is_whitespace()) {
-            lo += i + 1;
-        }
+    if lo > 0
+        && !chars[lo - 1].is_whitespace()
+        && let Some(i) = chars[lo..start].iter().position(|c| c.is_whitespace())
+    {
+        lo += i + 1;
     }
     let mut hi = (end + context).min(len);
-    if hi < len && !chars[hi].is_whitespace() {
-        if let Some(i) = chars[end..hi].iter().rposition(|c| c.is_whitespace()) {
-            hi = end + i;
-        }
+    if hi < len
+        && !chars[hi].is_whitespace()
+        && let Some(i) = chars[end..hi].iter().rposition(|c| c.is_whitespace())
+    {
+        hi = end + i;
     }
     let mut before = String::new();
     if lo > 0 {

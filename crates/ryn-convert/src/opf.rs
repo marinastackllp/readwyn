@@ -525,10 +525,8 @@ pub fn classify(bytes: &[u8]) -> Option<(Kind, String)> {
     let version = package.attr("version").unwrap_or("").trim().to_owned();
     let is_epub =
         lookup(&files, "META-INF/container.xml").is_some() || lookup(&files, "mimetype").is_some();
-    if !is_epub {
-        if doc.find("dc-metadata").is_some() {
-            return Some((Kind::Oeb, "unknown".into()));
-        }
+    if !is_epub && doc.find("dc-metadata").is_some() {
+        return Some((Kind::Oeb, "unknown".into()));
     }
     Some((Kind::Epub2, version))
 }

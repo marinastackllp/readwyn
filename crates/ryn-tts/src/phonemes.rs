@@ -247,8 +247,10 @@ fn bold_marks(text: &str) -> String {
 ///   the phoneme `;` and drops it before a consonant and at the end of a word.
 /// - Because of that, the Piper voices learned "ɭ" before a consonant for both "л" and "ль", and
 ///   "холмов" is heard as "хормов". So a hard "л" before a consonant is "l".
+///
 /// A hard "л" at the end of a word stays "ɭ": with "l", `standard-dmitri` adds a vowel ("прошептал"
 /// heard as "прошептала").
+///
 /// espeak-ng reads digits, Latin letters, and capitals as more words. So the words go in pairs only
 /// before the first of these and after the last.
 pub fn russian_ipa(clause: &str, ipa: &str) -> String {
