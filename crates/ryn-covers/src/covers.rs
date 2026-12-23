@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::BufWriter;
+use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -104,9 +104,9 @@ impl Thumb {
     }
 }
 
-/// Change it with the form of the file or with the rule of which cover gets a thumbnail: an index
-/// file with another word gives no time, so the core checks each cover again.
-const INDEX_FORM: &str = "thumbs-4";
+/// The first word of the first line of the index file. An index file of another form
+/// gives no time, so the core checks each cover again.
+const INDEX_FORM: &str = "thumbs-5";
 
 /// The file is outside the folder, so a write of it does not change the time of the folder.
 fn index_file(folder: &Path) -> PathBuf {
@@ -273,7 +273,11 @@ pub fn add_thumbnails<'a>(
             let Some(cover) = row.cover_path.clone() else {
                 continue;
             };
-            let picture = checked_thumbnail(folder, &cover, GRID);
+            // A read or a write that failed says nothing about the cover: the next list tries again.
+            let Ok(picture) = find_or_make(folder, &cover, GRID) else {
+                row.thumb_path = None;
+                continue;
+            };
             let stem = cover
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -295,22 +299,45 @@ pub fn add_thumbnails<'a>(
             }
         });
     }
+    let done = done.into_inner();
     let mut map = known.0.lock();
     if let Some(entry) = map.get_mut(folder) {
-        entry.thumbs.extend(done.into_inner());
-        entry.modified = modified(folder);
+        let now = modified(folder);
+        if done.is_empty() && entry.modified == now {
+            return;
+        }
+        entry.thumbs.extend(done);
+        entry.modified = now;
         entry.save(folder);
     }
 }
 
-/// `None` for a cover over the limits or one that does not decode. The UI decodes a picture in
-/// full, without these limits, so it never gets such a cover.
+/// The picture of `cover` that the UI can decode for `size`: its thumbnail in `folder`,
+/// made if it is missing, or the cover itself if it is less than 1.5 times the box, its
+/// header reads, and the window can decode it as it is (`raster::window_decodes_as_is`:
+/// for example a PNG without a colour profile). The cover file is named by its content
+/// hash, so a thumbnail of the same stem belongs to it.
+///
+/// `None` if the core cannot make a thumbnail: the cover or its header does not read, the
+/// cover is a link, a pipe, or a device, the cover is over `MAX_COVER_PIXELS` or another
+/// limit of [`decode_cover`], or it does not decode. The UI decodes a picture in full, without
+/// these limits, so it never gets such a cover: a GIF header before other bytes can claim
+/// gigapixels.
 pub fn checked_thumbnail(folder: &Path, cover: &Path, size: ThumbBox) -> Option<PathBuf> {
-    let stem = cover.file_stem()?.to_string_lossy().into_owned();
+    find_or_make(folder, cover, size).ok().flatten()
+}
+
+/// [`checked_thumbnail`], with an error if the read of the cover or the write of the
+/// thumbnail failed. `Ok(None)` is a fact of the cover, which the index keeps.
+fn find_or_make(folder: &Path, cover: &Path, size: ThumbBox) -> io::Result<Option<PathBuf>> {
+    let Some(stem) = cover.file_stem() else {
+        return Ok(None);
+    };
+    let stem = stem.to_string_lossy().into_owned();
     for extension in ["jpg", "png"] {
         let thumb = folder.join(format!("{stem}.{extension}"));
         if thumb.is_file() {
-            return Some(thumb);
+            return Ok(Some(thumb));
         }
     }
     make_thumbnail(folder, &stem, cover, size)
@@ -353,21 +380,35 @@ pub fn thumbnail_size(width: u32, height: u32, size: ThumbBox) -> Option<(u32, u
     Some((w, h))
 }
 
-fn make_thumbnail(folder: &Path, stem: &str, cover: &Path, size: ThumbBox) -> Option<PathBuf> {
-    let bytes = read_cover(cover)?;
+/// Makes the thumbnail of `cover` and returns its path. A small cover is its own
+/// thumbnail if the window can decode it as it is (`raster::window_decodes_as_is`), and so
+/// is such a cover that decodes when the file write fails. `Ok(None)` if the header of the
+/// cover does not read, if the cover is over the limits, or if it does not decode. An error
+/// if the cover file does not read, or if the window cannot decode the cover as it is and
+/// the file write fails.
+fn make_thumbnail(
+    folder: &Path,
+    stem: &str,
+    cover: &Path,
+    size: ThumbBox,
+) -> io::Result<Option<PathBuf>> {
+    let Some(bytes) = read_cover(cover)? else {
+        return Ok(None);
+    };
     // The header reader of the `image` crate inflates the colour profile of a PNG and keeps its
     // text chunks.
-    let header = raster::header(&bytes)?;
-    if header.pixels() > MAX_COVER_PIXELS {
-        return None;
-    }
+    let Some(header) = raster::header(&bytes).filter(|h| h.pixels() <= MAX_COVER_PIXELS) else {
+        return Ok(None);
+    };
     let as_is = raster::window_decodes_as_is(&bytes);
     let (w, h) = match thumbnail_size(header.width, header.height, size) {
         Some(thumb) => thumb,
-        None if as_is => return Some(cover.to_owned()),
+        None if as_is => return Ok(Some(cover.to_owned())),
         None => (header.width, header.height),
     };
-    let image = raster::decode_scaled(&bytes, w, h)?;
+    let Some(image) = raster::decode_scaled(&bytes, w, h) else {
+        return Ok(None);
+    };
     let small = if (image.width(), image.height()) == (w, h) {
         image
     } else {
@@ -378,59 +419,68 @@ fn make_thumbnail(folder: &Path, stem: &str, cover: &Path, size: ThumbBox) -> Op
     } else {
         ("jpg", DynamicImage::ImageRgb8(small.into_rgb8()))
     };
-    write_thumbnail(folder, stem, extension, &small).or_else(|| as_is.then(|| cover.to_owned()))
+    match write_thumbnail(folder, stem, extension, &small) {
+        Err(_) if as_is => Ok(Some(cover.to_owned())),
+        written => written.map(Some),
+    }
 }
 
+/// Writes the thumbnail `small` of the cover `stem` to `folder`, as a PNG if `extension`
+/// is `png`, else as a JPEG.
 fn write_thumbnail(
     folder: &Path,
     stem: &str,
     extension: &str,
     small: &DynamicImage,
-) -> Option<PathBuf> {
+) -> io::Result<PathBuf> {
     // `covers/<size>`: the cache folder of the library stays if it went away.
-    ryn_host::config::make_folders(folder, 2).ok()?;
+    ryn_api::fs_temp::make_folders(folder, 2)?;
     let thumb = folder.join(format!("{stem}.{extension}"));
     let temp = folder.join(ryn_api::fs_temp::temporary_name(stem));
     let written = (|| {
-        let mut out = BufWriter::new(fs::File::create(&temp).ok()?);
+        let mut out = BufWriter::new(fs::File::create(&temp)?);
         match extension {
-            "png" => small.write_to(&mut out, ImageFormat::Png).ok()?,
+            "png" => small.write_to(&mut out, ImageFormat::Png),
             _ => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-                .encode_image(small)
-                .ok()?,
+                .encode_image(small),
         }
-        out.into_inner().ok()?.sync_all().ok()?;
-        fs::rename(&temp, &thumb).ok()
+        .map_err(io::Error::other)?;
+        out.into_inner()?.sync_all()?;
+        fs::rename(&temp, &thumb)
     })();
-    if written.is_none() {
+    if written.is_err() {
         let _ = fs::remove_file(&temp);
     }
     written.map(|()| thumb)
 }
 
-fn read_cover(cover: &Path) -> Option<Vec<u8>> {
-    if ryn_store::blob::is_not_regular(cover) {
-        return None;
+/// Reads a cover file for a decode: only a regular file of at most `MAX_COVER_FILE` bytes.
+/// `Ok(None)` for a larger file, and for a cover blob that is a link, a pipe, or a device,
+/// as in [`make_thumbnail`].
+fn read_cover(cover: &Path) -> io::Result<Option<Vec<u8>>> {
+    if ryn_store::blob::is_not_regular(cover) || fs::metadata(cover)?.len() > MAX_COVER_FILE {
+        return Ok(None);
     }
-    if fs::metadata(cover).ok()?.len() > MAX_COVER_FILE {
-        return None;
+    match ryn_store::blob::read_regular(cover) {
+        // The entry changed after the check: it is not a regular file now.
+        Err(e) if e.kind() == io::ErrorKind::InvalidInput => Ok(None),
+        read => read.map(Some),
     }
-    ryn_store::blob::read_regular(cover).ok()
 }
 
 pub fn decode_cover(cover: &Path, width: u32, height: u32) -> Option<DynamicImage> {
-    let bytes = read_cover(cover)?;
+    let bytes = read_cover(cover).ok()??;
     raster::decode_scaled(&bytes, width, height)
 }
 
 #[cfg(test)]
 fn decode_full_within(cover: &Path, max_alloc: u64) -> Option<DynamicImage> {
-    raster::decode(&read_cover(cover)?, max_alloc)
+    raster::decode(&read_cover(cover).ok()??, max_alloc)
 }
 
 #[cfg(test)]
 fn decode_jpeg_scaled(cover: &Path, width: u32, height: u32) -> Option<DynamicImage> {
-    let bytes = read_cover(cover)?;
+    let bytes = read_cover(cover).ok()??;
     let header = raster::header(&bytes)?;
     if header.format != ImageFormat::Jpeg {
         return None;

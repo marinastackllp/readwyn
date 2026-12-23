@@ -63,6 +63,31 @@ fn a_row_with_a_cover_over_the_pixel_limit_gets_no_thumbnail() {
 }
 
 #[test]
+fn a_cover_that_was_away_for_one_list_gets_its_picture_in_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = dir.path().join("blobs");
+    let away = dir.path().join("away");
+    fs::create_dir(&away).unwrap();
+    image::RgbImage::from_pixel(20, 30, image::Rgb([200, 40, 40]))
+        .save(away.join("0123456789abcdef.png"))
+        .unwrap();
+    let cover = blobs.join("0123456789abcdef.png");
+    let thumbs = dir.path().join("thumbs");
+    fs::create_dir(&thumbs).unwrap();
+    let list = |known: &KnownThumbs| {
+        let mut rows = [row(&cover)];
+        add_thumbnails(&thumbs, rows.iter_mut(), known);
+        rows[0].thumb_path.clone()
+    };
+    let known = KnownThumbs::default();
+    assert_eq!(list(&known), None);
+
+    fs::rename(&away, &blobs).unwrap();
+    assert_eq!(list(&KnownThumbs::default()), Some(cover.clone()));
+    assert_eq!(list(&known), Some(cover.clone()));
+}
+
+#[test]
 fn an_index_file_of_the_old_form_is_not_trusted() {
     let dir = tempfile::tempdir().unwrap();
     let cover = dir.path().join("0123456789abcdef.gif");
