@@ -67,6 +67,39 @@ fn a_finding_has_an_id_and_its_fix_is_previewed_then_applied() {
     assert_eq!(title, "The Remains of the Day");
 }
 
+/// "Fix case" and "Move to series" both change the title of the book. One run of both would
+/// keep one title and still set the series, so the command makes neither.
+#[test]
+fn two_fixes_that_give_a_book_different_titles_are_refused_and_change_nothing() {
+    let home = Home::new();
+    let book = home.add(&BookSpec::new("DUNE (DUNE CHRONICLES #1)", "Frank Herbert"));
+    let show = || home.run(&["book", "show", &book.to_string()]).json();
+    let (case, series) = (format!("case:{book}"), format!("series-in-title:{book}"));
+    for args in [
+        &["health", "fix", "case", "series-in-title", "--apply"][..],
+        &["health", "fix", &case, &series, "--apply"],
+        &["health", "fix", &case, &series],
+    ] {
+        let refused = home.run(args);
+        let now = show();
+        assert_eq!(now["title"], "DUNE (DUNE CHRONICLES #1)", "{args:?}: {now}");
+        assert_eq!(now["series"], Value::Null, "{args:?}: {now}");
+        assert_eq!(refused.code, 2, "{args:?}: {}", refused.stdout);
+        let message = refused.error()["error"]["message"].to_string();
+        for part in [args[2], args[3], "title", &book.to_string()] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
+
+    // The same finding twice gives the same change, and one fix after the other works.
+    home.run(&["health", "fix", "case", &case, "--apply"])
+        .json();
+    home.run(&["health", "fix", &series, "--apply"]).json();
+    let now = show();
+    assert_eq!(now["title"], "Dune");
+    assert_eq!(now["series"]["name"], "Dune Chronicles", "{now}");
+}
+
 #[test]
 fn a_finding_is_ignored_and_shown_again() {
     let home = Home::new();

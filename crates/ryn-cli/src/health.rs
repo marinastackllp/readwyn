@@ -115,11 +115,14 @@ pub(crate) fn findings(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 }
 
 /// `health fix`. A check without a fix (`missing-details`, for example) is a usage error
-/// that names `book edit` and `details fetch`.
+/// that names `book edit` and `details fetch`. Two findings that give one field of a book two
+/// values are a usage error too: the changes of one fix belong together (a title without the
+/// series, and the series), so the command never leaves out one of them.
 pub(crate) fn fix(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let api = ctx.api()?;
-    let mut changes: Vec<FixChange> = Vec::new();
+    // Each change with the finding of the command line that gave it.
+    let mut found: Vec<(&str, FixChange)> = Vec::new();
     let mut spellings = Vec::new();
     let mut keep = None;
     for text in ctx.args_from(0) {
@@ -144,16 +147,25 @@ pub(crate) fn fix(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         };
         let preview = api.preview_fix(&library.id, &request)?;
         for change in preview.changes {
-            if !changes
+            match found
                 .iter()
-                .any(|c| c.book == change.book && c.field == change.field)
+                .find(|(_, c)| c.book == change.book && c.field == change.field)
             {
-                changes.push(change);
+                None => found.push((text.as_str(), change)),
+                Some((_, same)) if *same == change => {}
+                Some((other, _)) => {
+                    return Err(CliError::usage(format!(
+                        "{other} and {text} give the book {} a different value of the field {}. Fix one of them, then the other, each with its own `{PROGRAM} health fix`.",
+                        change.book.0,
+                        json::value(&change.field).as_str().unwrap_or_default()
+                    )));
+                }
             }
         }
         spellings.extend(preview.spellings);
         keep = keep.or(preview.keep);
     }
+    let changes: Vec<FixChange> = found.into_iter().map(|(_, change)| change).collect();
     let apply = ctx.flag("--apply");
     if apply && !changes.is_empty() {
         api.apply_fix(&library.id, &changes)?;
