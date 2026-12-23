@@ -179,6 +179,9 @@ LibraryCalls {
         /// jobs with their outcome. One library runs one job at a time. The client adds the imports from an
         /// e-reader of this computer into libraries of another process or computer.
         fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
+        /// The jobs that run in the process of the app, which a quit of the app ends, also while
+        /// the app shows the libraries of another Mac. [`LibraryCalls::stop_job`] takes their IDs.
+        fn app_jobs(&self) -> ApiResult<Vec<Job>> = self.jobs();
         /// Asks a running job to stop. An import stops after the current book, and the books that
         /// arrived stay; a compaction stops only before it changes the library.
         fn stop_job(&self, job: JobId) -> ApiResult<()> =

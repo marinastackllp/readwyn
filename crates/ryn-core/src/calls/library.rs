@@ -101,6 +101,10 @@ impl LibraryCalls for Core {
         Ok(self.all_jobs())
     }
 
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        self.jobs()
+    }
+
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
         self.stop(job)
     }

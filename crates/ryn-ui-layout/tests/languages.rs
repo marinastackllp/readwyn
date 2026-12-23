@@ -99,8 +99,8 @@ fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
     press_button(vcx, restart);
     let count = || restarts.lock().unwrap().len();
     assert_eq!(count(), 0, "the app ended in the middle of the import");
-    let asked = view.read_with(vcx, |v, _| v.state.quit.asked);
-    assert_eq!(asked, Some(JobId(1)), "the restart did not ask");
+    let asked = view.read_with(vcx, |v, _| v.state.quit.asked.clone());
+    assert_eq!(asked, [JobId(1)], "the restart did not ask");
     click_on(vcx, "quit-alert-quit");
     assert_eq!(count(), 1, "the app did not start again");
 }

@@ -459,6 +459,10 @@ impl LibraryCalls for Wired {
         self.call(Call::Jobs)
     }
 
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        self.jobs()
+    }
+
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
         self.call(Call::StopJob { job })
     }

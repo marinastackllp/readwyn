@@ -358,16 +358,15 @@ fn a_quit_asks_while_the_books_of_an_e_reader_come_in() {
     state.server.connection.target = ryn_api::Target::AnotherMac {
         address: "other:1".into(),
     };
-    state.library.extras.jobs = vec![job(JobState::Running, true)];
-    assert!(state.quit_needs_jobs(), "the import can have ended since");
+    state.quit.jobs = vec![job(JobState::Running, true)];
     assert_eq!(state.ask_quit(), crate::import::QuitStep::Ask);
     assert_eq!(
         state.quit_alert().unwrap().0,
         "Stop the import from Kobo Clara 2E and quit?"
     );
     state.cancel_quit();
+    state.quit.jobs = Vec::new();
     state.library.extras.jobs = vec![job(JobState::Running, false)];
-    assert!(!state.quit_needs_jobs());
     assert_eq!(state.ask_quit(), crate::import::QuitStep::Now);
 }
 

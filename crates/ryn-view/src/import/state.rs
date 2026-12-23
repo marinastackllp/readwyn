@@ -470,6 +470,10 @@ pub struct JobsRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct JobsFound {
     pub jobs: Option<Vec<Job>>,
+    /// The jobs in the process of the app (`LibraryCalls::app_jobs`).
+    pub app_jobs: Option<Vec<Job>>,
+    /// The libraries of this Mac, for the names of the libraries of `app_jobs`.
+    pub this_mac: Option<Vec<LibraryInfo>>,
     pub pending: Option<PendingChanges>,
     pub macs: Option<ConnectedMacs>,
 }
@@ -626,10 +630,19 @@ impl ViewState {
     pub fn apply_jobs_found(&mut self, found: JobsFound, refresh: bool) -> JobsApplied {
         let JobsFound {
             jobs,
+            app_jobs,
+            this_mac,
             pending,
             macs,
         } = found;
         let mut applied = JobsApplied::default();
+        if let Some(jobs) = app_jobs {
+            applied.changed = !self.quit.asked.is_empty() && self.quit.jobs != jobs;
+            self.quit.jobs = jobs;
+        }
+        if let Some(libraries) = this_mac {
+            self.quit.libraries = libraries;
+        }
         if let Some(jobs) = jobs {
             let extras = &mut self.library.extras;
             let current = self.library.current.clone();
@@ -648,7 +661,7 @@ impl ViewState {
                 .into_iter()
                 .cloned()
                 .collect();
-            applied.changed = extras.jobs != jobs;
+            applied.changed |= extras.jobs != jobs;
             extras.jobs = jobs;
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
             // The call of an import from an e-reader gives its end

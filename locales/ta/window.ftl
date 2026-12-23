@@ -140,6 +140,9 @@ window-quit-importing-text = { $count ->
     [one] தற்போதைய புத்தகத்துக்குப் பிறகு இறக்குமதி நிற்கும். வந்து சேர்ந்த புத்தகம் “{ $library }”-இல் அப்படியே இருக்கும்.
    *[other] தற்போதைய புத்தகத்துக்குப் பிறகு இறக்குமதி நிற்கும். வந்து சேர்ந்த { $count } புத்தகங்கள் “{ $library }”-இல் அப்படியே இருக்கும்.
 }
+# The same question while several imports run (QuitWhileImportsRun.dc.html).
+window-quit-imports-title = இறக்குமதிகளை நிறுத்திவிட்டு வெளியேறவா?
+window-quit-imports-text = ஒவ்வொரு இறக்குமதியும் அதன் தற்போதைய புத்தகத்துக்குப் பிறகு நிற்கும். வந்து சேர்ந்த புத்தகங்கள் அவற்றின் நூலகங்களில் அப்படியே இருக்கும்.
 window-quit-importing-keep = இறக்குமதியைத் தொடர்
 window-quit-importing-quit = நிறுத்திவிட்டு வெளியேறு
 # The busy line while the app waits for the import to stop before it quits.

@@ -1591,7 +1591,7 @@ fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
 }
 
 /// Waits until the job is no longer running, as the other Mac sees it.
-fn finished(client: &Client, id: JobId) -> Job {
+fn finished(client: &dyn ryn_api::Backend, id: JobId) -> Job {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
         let job = client
@@ -3116,6 +3116,36 @@ fn this_mac_shows_its_own_libraries_also_while_another_mac_shows() {
     let libraries = b.client.this_mac_libraries().unwrap();
     assert_eq!(libraries.len(), 2);
     assert!(libraries.iter().any(|l| l.id == own.id));
+}
+
+/// The import runs in the process of the app of Mac B, and a quit ends it, whatever Mac the
+/// app shows.
+#[test]
+fn an_import_of_this_mac_stays_a_job_of_the_app_while_another_mac_shows() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let start = |mac: &Mac| {
+        let root = mac.paths.home.join("Calibre Library");
+        ryn_fixtures::calibre::write_standard_library(&root);
+        mac.server.core().hold_jobs(true);
+        let into = ImportInto::NewLibrary("Books".into());
+        mac.client.start_import(None, &into, &[]).unwrap()
+    };
+    let (of_a, of_b) = (start(&a), start(&b));
+    b.pair_with(&a, Level::Admin);
+
+    let jobs = b.client.app_jobs().unwrap();
+    let libraries: Vec<&LibraryId> = jobs.iter().map(|job| &job.library).collect();
+    assert_eq!(libraries, [&of_b.library]);
+    b.client.stop_job(jobs[0].id).unwrap();
+    assert_eq!(
+        finished(b.client.local().as_ref(), of_b.id).state,
+        JobState::Stopped
+    );
+    let shown = b.client.jobs().unwrap();
+    let shown: Vec<_> = shown.iter().map(|job| (&job.library, job.state)).collect();
+    assert_eq!(shown, [(&of_a.library, JobState::Running)]);
+    a.server.core().hold_jobs(false);
 }
 
 #[test]

@@ -79,8 +79,7 @@ fn row(id: u64) -> BookRow {
 fn found_jobs(jobs: Vec<Job>) -> JobsFound {
     JobsFound {
         jobs: Some(jobs),
-        pending: None,
-        macs: None,
+        ..JobsFound::default()
     }
 }
 

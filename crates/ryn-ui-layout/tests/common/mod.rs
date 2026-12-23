@@ -949,6 +949,9 @@ impl ryn_api::PartialBackend for Fake {
         self.timer_calls.lock().unwrap().push("jobs");
         Ok(self.jobs.lock().unwrap().clone())
     }
+    fn app_jobs(&self) -> ApiResult<Vec<Job>> {
+        Ok(self.jobs.lock().unwrap().clone())
+    }
     fn sync_counts(&self, _: &LibraryId, _: &std::path::Path) -> ApiResult<SyncCounts> {
         self.counts.ok_or_else(|| ApiError::other("no counts"))
     }

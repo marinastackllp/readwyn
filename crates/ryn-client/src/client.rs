@@ -653,6 +653,15 @@ impl Client {
         self.remote.read().as_ref().map(|r| r.wired.clone())
     }
 
+    /// The jobs of the local `Core`, each with [`LOCAL_JOB`] in its ID.
+    fn local_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let mut jobs = self.local.jobs()?;
+        for job in &mut jobs {
+            job.id.0 |= LOCAL_JOB;
+        }
+        Ok(jobs)
+    }
+
     /// The business logic of the server that the app shows.
     fn libraries_backend(&self) -> Arc<dyn Backend> {
         match self.remote_wired() {
@@ -1792,16 +1801,18 @@ impl LibraryCalls for Client {
             for device in jobs.iter_mut().filter_map(|j| j.device.as_mut()) {
                 device.here = false;
             }
-            let local = self
-                .local
-                .jobs()?
-                .into_iter()
-                .filter(|j| j.device.is_some());
-            jobs.extend(local.map(|job| ryn_api::Job {
-                id: ryn_api::JobId(job.id.0 | LOCAL_JOB),
-                ..job
-            }));
+            let local = self.local_jobs()?.into_iter();
+            jobs.extend(local.filter(|j| j.device.is_some()));
         }
+        Ok(jobs)
+    }
+
+    /// If the background server holds the libraries, the local `Core` still lists the jobs that
+    /// it gave to that server: only an import from an e-reader then runs in the app.
+    fn app_jobs(&self) -> ApiResult<Vec<ryn_api::Job>> {
+        let in_app = self.in_process().is_some();
+        let mut jobs = self.local_jobs()?;
+        jobs.retain(|job| in_app || job.device.is_some());
         Ok(jobs)
     }
 

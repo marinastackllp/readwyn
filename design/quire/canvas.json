@@ -206,6 +206,16 @@
    "is_interactive": true,
    "page": "library"
   },
+  "QuitWhileImportsRun.dc.html": {
+   "x": 8160,
+   "y": 10620,
+   "w": 1280,
+   "h": 800,
+   "title": "Quit while several imports run: one question for all",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
   "ImportIntoLibrary.dc.html": {
    "x": 5440,
    "y": 3280,
@@ -4389,6 +4399,7 @@
   "Import.dc.html",
   "ImportProgress.dc.html",
   "QuitWhileImporting.dc.html",
+  "QuitWhileImportsRun.dc.html",
   "ImportDone.dc.html",
   "ImportIntoLibrary.dc.html",
   "LibraryDrop.dc.html",
