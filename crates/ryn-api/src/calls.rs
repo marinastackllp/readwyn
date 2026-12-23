@@ -734,6 +734,11 @@ ReaderCalls {
             library: by_ref LibraryId,
             book: copy BookId,
         ) -> ApiResult<Option<ReadingPosition>> = Ok(None);
+        /// The pages of the comic `book`, as [`ReaderCalls::open_comic`] gives them, without a
+        /// reading session, as [`ReaderCalls::reader_book`]. [`ReaderCalls::comic_page`] gives
+        /// the image of a page after it.
+        Guest lib ComicBook
+        fn comic_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<ComicBook>;
         /// Stores `bookmark` of `book` as it is, with its ID and its time: a bookmark that a Mac
         /// made while the server could not be reached. A bookmark that goes again replaces
         /// itself.
@@ -767,6 +772,11 @@ ReaderCalls {
     special {
         /// Opens the EPUB of a book for the reader.
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// The book as [`ReaderCalls::open_reader`] gives it, without a reading session: for a
+        /// program that reads the text of a book beside the app. The app and each program of
+        /// this Mac are one reader of the server (`docs/reading/time.md`), so an open or a close
+        /// by a program would end the reading of the user in the app. It needs no close.
+        fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
         /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
         /// the disk of the server, also if the process that holds the libraries changes while
         /// the book is open (`docs/reading/time.md`). The core cannot tell a private reading by

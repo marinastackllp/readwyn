@@ -80,12 +80,14 @@ Admin false {"call":"import_goodreads","library":"l","export":"s","changes":[]}
 Admin false {"call":"send_service_progress","library":"l","service":"s","book":1}
 Guest false {"call":"open_reader","library":"l","book":1}
 Guest false {"call":"open_reader","library":"l","book":1,"private":true}
+Guest false {"call":"reader_book","library":"l","book":1}
 Guest false {"call":"reader_chapter","library":"l","book":1,"index":3}
 Guest false {"call":"close_reader","library":"l","book":1}
 Guest false {"call":"book_with_file","library":"l","file":"s"}
 Reading false {"call":"open_position","library":"l","book":1}
 Guest false {"call":"open_comic","library":"l","book":1}
 Guest false {"call":"open_comic","library":"l","book":1,"private":true}
+Guest false {"call":"comic_book","library":"l","book":1}
 Guest false {"call":"comic_page","library":"l","book":1,"index":3}
 Reading false {"call":"set_reading_position","library":"l","book":1,"position":{"chapter":"c","offset":5}}
 Guest false {"call":"reading_time_left","library":"l","book":1,"position":{"chapter":"c","offset":5}}

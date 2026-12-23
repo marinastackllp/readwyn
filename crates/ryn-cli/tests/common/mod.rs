@@ -47,6 +47,11 @@ impl Run {
 
 impl Home {
     pub fn new() -> Home {
+        Home::with_clock(Arc::new(ryn_store::SystemClock))
+    }
+
+    /// A home whose core reads the time from `clock`.
+    pub fn with_clock(clock: Arc<dyn ryn_store::Clock>) -> Home {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(dir.path());
         // The e-readers of a test are in a folder of its own: never a device of the computer.
@@ -56,7 +61,7 @@ impl Home {
         let core = Core::new(
             paths,
             Services {
-                clock: Arc::new(ryn_store::SystemClock),
+                clock,
                 secrets: Arc::new(MemorySecrets::default()),
                 http: http.clone(),
                 metadata_sources: Vec::new(),

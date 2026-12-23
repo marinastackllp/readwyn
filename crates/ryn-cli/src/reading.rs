@@ -12,9 +12,9 @@ use crate::commands::Ctx;
 use crate::markdown::{self, Style};
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
-/// A book open for the text, the search, or a place in it. It closes when it drops. The open
-/// starts no reading time: a session records time only after a stored position
-/// (`docs/reading/time.md`), and these commands store none.
+/// A book open for the text, the search, or a place in it (`ReaderCalls::reader_book`). It is
+/// no reading session: a command records no reading time, and the reading of the same book in
+/// the app goes on.
 struct Open<'a> {
     api: &'a dyn Backend,
     library: LibraryId,
@@ -24,7 +24,7 @@ struct Open<'a> {
 
 impl<'a> Open<'a> {
     fn new(api: &'a dyn Backend, library: &LibraryId, book: BookId) -> CliResult<Open<'a>> {
-        let reader = api.open_reader(library, book)?;
+        let reader = api.reader_book(library, book)?;
         Ok(Open {
             api,
             library: library.clone(),
@@ -50,12 +50,6 @@ impl<'a> Open<'a> {
                     n => format!("“{text}” is in the book {n} times, not {occurrence}"),
                 })
             })
-    }
-}
-
-impl Drop for Open<'_> {
-    fn drop(&mut self) {
-        let _ = self.api.close_reader(&self.library, self.book);
     }
 }
 

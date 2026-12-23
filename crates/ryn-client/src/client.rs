@@ -2301,6 +2301,16 @@ impl ReaderCalls for Client {
         self.open_reader_as(library, book, true)
     }
 
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let remote = self.remote_wired().is_some();
+        let result = self.lib(|b| b.reader_book(library, book));
+        if goes_to_queue(remote, &result) {
+            // No reading goes on without the server: no close of a reading joins the queue.
+            return self.offline.open_copy(library, book);
+        }
+        result
+    }
+
     fn reader_chapter(
         &self,
         library: &LibraryId,

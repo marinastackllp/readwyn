@@ -574,6 +574,7 @@ impl Server {
             } else {
                 core.open_reader(&library, book)
             }),
+            Call::ReaderBook { library, book } => reply(core.reader_book(&library, book)),
             Call::OpenComic {
                 library,
                 book,

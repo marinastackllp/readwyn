@@ -11,6 +11,14 @@ impl ReaderCalls for Core {
         self.as_reading().open_place_of(library, book)
     }
 
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.as_reading().reader_book_of(library, book)
+    }
+
+    fn comic_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_api::ComicBook> {
+        self.as_reading().comic_book_of(library, book)
+    }
+
     fn add_bookmark(
         &self,
         library: &LibraryId,

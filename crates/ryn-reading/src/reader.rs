@@ -121,8 +121,8 @@ impl dyn ReadingHost + '_ {
     /// reader's open call keeps a book there; the other calls can come after the reader
     /// closes. With `remember`, a call also uses and fills a slot of its own
     /// (`ReadingFields::recent`), so a series of such calls on one book opens its file once; only
-    /// the calls that make highlights do this, and closing the reader of the book empties
-    /// the slot.
+    /// the calls that make highlights and `reader_book_of` fill the slot, every call looks in
+    /// it, and closing the reader of the book empties it.
     ///
     /// The two slots are shared by every library, so a call holds their locks only to look
     /// in them and to fill them. The read of the detail waits for the store of the library
@@ -149,7 +149,7 @@ impl dyn ReadingHost + '_ {
             ))
         })?;
         let hash = &epub.content_hash;
-        if let Some(doc) = self.kept_doc(library, book, hash, keep, remember) {
+        if let Some(doc) = self.kept_doc(library, book, hash, keep) {
             return Ok((doc, hash.clone()));
         }
         // The slot of the store of the library, taken before the open: a close of the
@@ -195,22 +195,18 @@ impl dyn ReadingHost + '_ {
     }
 
     /// The document of `book` with the content `hash` in the reader's slot, else in the
-    /// slot of `ReadingFields::recent` with `remember`. With `keep`, a document of the second slot
-    /// moves to the reader's slot. The two locks are held only for the look.
+    /// slot of `ReadingFields::recent`. With `keep`, a document of the second slot moves to the
+    /// reader's slot. The two locks are held only for the look.
     fn kept_doc(
         &self,
         library: &LibraryId,
         book: BookId,
         hash: &str,
         keep: bool,
-        remember: bool,
     ) -> Option<Arc<Mutex<ReaderDoc>>> {
         let mut slot = self.reading_fields().reader.lock();
         if let Some(doc) = open_in(&slot, library, book, hash) {
             return Some(doc);
-        }
-        if !remember {
-            return None;
         }
         let mut recent = self.reading_fields().recent.lock();
         let doc = open_in(&recent, library, book, hash)?;
@@ -220,7 +216,8 @@ impl dyn ReadingHost + '_ {
         Some(doc)
     }
 
-    /// The open book, or the book opened now, without keeping it.
+    /// The open book, or the book of the last call that remembered one, or the book opened
+    /// now, without keeping it.
     pub fn open_doc(
         &self,
         library: &LibraryId,
@@ -272,7 +269,7 @@ impl dyn ReadingHost + '_ {
         library: &LibraryId,
         book: BookId,
     ) -> ApiResult<ReaderBook> {
-        self.reader_book(library, book, true)
+        self.reader_book(library, book, true, true)
     }
 
     /// The place where the reader opens `book` now, without a reading session and
@@ -282,13 +279,25 @@ impl dyn ReadingHost + '_ {
         library: &LibraryId,
         book: BookId,
     ) -> ApiResult<Option<ReadingPosition>> {
-        Ok(self.reader_book(library, book, false)?.position)
+        Ok(self.reader_book(library, book, false, false)?.position)
     }
 
-    /// The book as the reader opens it. The book stays open only if `keep` is true.
-    fn reader_book(&self, library: &LibraryId, book: BookId, keep: bool) -> ApiResult<ReaderBook> {
-        // The reader's open call also remembers the book for the calls that make highlights.
-        let (doc, _) = self.doc(library, book, keep, keep)?;
+    /// The book as the reader opens it, without a reading session
+    /// (`ReaderCalls::reader_book`). The calls that follow (its chapters, a search) do not
+    /// open the file again.
+    pub fn reader_book_of(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.reader_book(library, book, false, true)
+    }
+
+    /// The book as the reader opens it. `keep` and `remember` are those of `doc`.
+    fn reader_book(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        keep: bool,
+        remember: bool,
+    ) -> ApiResult<ReaderBook> {
+        let (doc, _) = self.doc(library, book, keep, remember)?;
         let (title, language, stored_at, percent, (progress_at, source), bookmarks, again) =
             self.with_store(library, |store| {
                 let detail = self.detail(store, book)?;

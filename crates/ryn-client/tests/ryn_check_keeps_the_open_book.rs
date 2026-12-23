@@ -178,3 +178,15 @@ fn a_command_that_marks_a_text_of_the_open_book_ends_no_reading() {
     app.read_a_minute(8);
     assert_eq!(app.close(), Some(6 * 60));
 }
+
+/// `open` reads the book as the reader opens it, and ends no reading of the app.
+#[test]
+fn the_command_open_ends_no_reading() {
+    let app = App::with_an_open_book();
+    app.read_a_minute(4);
+    let opened = app.check(&["open", &app.book.0.to_string()]);
+    assert_eq!(opened["position"]["offset"], 4);
+    app.read_a_minute(8);
+    app.read_a_minute(12);
+    assert_eq!(app.close(), Some(4 * 60));
+}

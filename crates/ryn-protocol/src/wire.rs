@@ -783,6 +783,11 @@ macro_rules! define_call {
                 #[serde(default, skip_serializing_if = "std::ops::Not::not")]
                 private: bool,
             },
+            /// The book of `OpenReader` without a reading session.
+            ReaderBook {
+                library: LibraryId,
+                book: BookId,
+            },
             ReaderChapter {
                 library: LibraryId,
                 book: BookId,
@@ -991,6 +996,7 @@ macro_rules! define_call {
                     | KnownDevices
                     | BookDevicePaths { .. }
                     | OpenReader { .. }
+                    | ReaderBook { .. }
                     | ReaderChapter { .. }
                     | CloseReader { .. }
                     | OpenComic { .. }

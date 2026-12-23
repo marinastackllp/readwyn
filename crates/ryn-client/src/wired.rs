@@ -881,11 +881,16 @@ impl Wired {
         book: BookId,
         private: bool,
     ) -> ApiResult<ReaderBook> {
-        let mut reader: ReaderBook = self.call(Call::OpenReader {
+        self.reader_book_call(Call::OpenReader {
             library: library.clone(),
             book,
             private,
-        })?;
+        })
+    }
+
+    /// The book that the server gives for `call`: `OpenReader` or `ReaderBook`.
+    fn reader_book_call(&self, call: Call) -> ApiResult<ReaderBook> {
+        let mut reader: ReaderBook = self.call(call)?;
         // The depth of each entry is a number of the other server: the table gets the
         // levels of the reader of a book (`docs/security.md`).
         ryn_api::toc::bound_depths(&mut reader.toc);
@@ -923,6 +928,13 @@ impl ReaderCalls for Wired {
 
     fn open_reader_privately(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         self.open_reader_call(library, book, true)
+    }
+
+    fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        self.reader_book_call(Call::ReaderBook {
+            library: library.clone(),
+            book,
+        })
     }
 
     fn reader_chapter(

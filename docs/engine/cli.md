@@ -145,8 +145,8 @@ The module doc of `crates/ryn-cli/src/complete.rs` gives the scripts of `complet
 
 ## The text of a book
 
-- `book text`, `book search`, `book toc`, `highlight add`, and `bookmark add` open the book as the reader does (`open_reader`), and close it at their end.
-- They store no position. A session records time only after its first stored position (`docs/reading/time.md`), so these commands record no reading time. `tests/reading.rs` checks it.
+- `book text`, `book search`, `book toc`, `highlight add`, and `bookmark add` read the book as the reader does (`reader_book`), and open no session of it.
+- So a command records no reading time, and the session of the book in an open window (`docs/reading/time.md`) goes on. `tests/reading.rs` and `tests/reading_beside_the_app.rs` check it.
 - The doc comments of `text`, `toc`, and `Open::find` in `crates/ryn-cli/src/reading.rs` give `--chapter`, `--all`, the chapter numbers, and the place of `highlight add` and `bookmark add`. The module doc of `crates/ryn-cli/src/markdown.rs` gives the text: Markdown or plain.
 
 ## Commands

@@ -405,11 +405,18 @@ impl dyn ReadingHost + '_ {
         })
     }
 
-    pub(crate) fn open_comic_book(
+    /// The comic as the page reader opens it, without a reading session
+    /// (`ReaderCalls::comic_book`). It does not go into the open comics.
+    pub fn comic_book_of(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> {
+        Ok(self.read_comic(library, book)?.0)
+    }
+
+    /// The comic as the page reader opens it, with its archive file and its page list.
+    fn read_comic(
         &self,
         library: &LibraryId,
         book: BookId,
-    ) -> ApiResult<ComicBook> {
+    ) -> ApiResult<(ComicBook, FileInfo, ComicTable)> {
         let (detail, stored) = self.with_store(library, |store| {
             let detail = self.detail(store, book)?;
             let position = store.cache().reading_position(book).map_err(store_error)?;
@@ -420,8 +427,6 @@ impl dyn ReadingHost + '_ {
             .ok_or_else(|| ApiError::invalid(format!("{} is not a comic", detail.row.title)))?
             .clone();
         let table = self.comic_table(library, &file)?;
-        let cbz = self.comic_cbz(library, &file)?;
-        let archive = ZipPages::open(&cbz).map_err(|e| format_error(&cbz, e))?;
         let mut comic = ComicBook {
             book,
             title: detail.row.title.clone(),
@@ -448,6 +453,17 @@ impl dyn ReadingHost + '_ {
             comic.position = None;
         }
         comic.set_bookmarks(detail.bookmarks.clone());
+        Ok((comic, file, table))
+    }
+
+    pub(crate) fn open_comic_book(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<ComicBook> {
+        let (comic, file, table) = self.read_comic(library, book)?;
+        let cbz = self.comic_cbz(library, &file)?;
+        let archive = ZipPages::open(&cbz).map_err(|e| format_error(&cbz, e))?;
         self.keep_open(OpenComic {
             library: library.clone(),
             book,

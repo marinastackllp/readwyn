@@ -57,7 +57,7 @@
 //! | `count-words ID` | Counts the words of a book. |
 //! | `download-voice PACK` | Downloads the voices PACK (for example `natural`) and waits until they are ready, at most 30 minutes. |
 //! | `offline ID on\|off` | Marks a book "Available offline". |
-//! | `open ID` | Opens the book in the reader and prints its first chapter's length. |
+//! | `open ID` | Reads the book as the reader opens it, without a reading session, and prints its first chapter's length. |
 //! | `appearance` | The appearance of this Mac. |
 //! | `introduced` | Marks the first-run sheet and the introduction as seen, as after "Start reading" (a home of the speech checks that is past the first run). |
 //! | `set-accent NAME` | Sets the accent of this Mac, for example `ember`. |
@@ -71,7 +71,7 @@
 //! | `wait SECONDS` | Waits. |
 //! | `detail ID` | The details of a book: title, authors, series, formats, pages, genres, extra fields, spine. |
 //! | `spine ID FILE\|book-file\|none` | Sets the spine image of a book as Edit details does: an image file, the spine of the book file, or no spine. |
-//! | `comic ID` | Opens a comic in the page reader and prints its pages, direction, and spreads. If the app has the comic open, its reading session ends. |
+//! | `comic ID` | Reads a comic as the page reader opens it, without a reading session, and prints its pages, direction, and spreads. |
 //! | `send ID` | Sends a book to the connected device. |
 //! | `device-books` | The books of the first library on the connected device. |
 //! | `remove-from-device ID MOUNT` | "Remove from device": deletes the file of a book of the first library from the device at MOUNT; prints the files of the book that stay on the device. |
@@ -592,7 +592,7 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "open" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let reader = client.open_reader(&library, id)?;
+            let reader = client.reader_book(&library, id)?;
             let chapter = client.reader_chapter(&library, id, 0)?;
             json!({ "chapters": reader.chapters.len(), "first_chapter_length": chapter.length, "position": to_json(&reader.position) })
         }
@@ -703,9 +703,8 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "comic" => {
             let library = first_library(client)?;
             let id = book(&arg());
-            let comic = client.open_comic(&library, id)?;
+            let comic = client.comic_book(&library, id)?;
             let first = client.comic_page(&library, id, 0)?;
-            client.close_reader(&library, id)?;
             json!({
                 "pages": comic.pages.len(),
                 "direction": comic.direction,

@@ -584,6 +584,15 @@ impl Offline {
     /// server cannot be reached reads from the copy until it closes: only a book that opened
     /// on the server (`Offline::opened_on_server`) opens there again after a flush.
     pub fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        let reader = self.open_copy(library, book)?;
+        // The reading goes on without the server: its reading there ends first.
+        let _ = self.close_on_server(library, book);
+        Ok(reader)
+    }
+
+    /// Opens the kept copy of `book` for its text. The reading of the book on the server
+    /// goes on.
+    pub fn open_copy(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
         let unavailable = || ApiError::new(ErrorKind::Network, text!("client-not-offline"));
         let dir = self.book_dir(library, book).ok_or_else(unavailable)?;
         let file = dir.join("book.epub");
@@ -619,8 +628,6 @@ impl Offline {
             bookmarks: Vec::new(),
         };
         reader.set_bookmarks(self.bookmarks_with_queued(library, book, detail.bookmarks.clone()));
-        // The reading goes on without the server: its reading there ends first.
-        let _ = self.close_on_server(library, book);
         let annotations = self.with_queued(library, book, detail.annotations.clone());
         *self.open.lock() = Some(OpenCopy {
             library: library.clone(),
