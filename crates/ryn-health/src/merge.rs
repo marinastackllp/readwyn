@@ -5,12 +5,15 @@
 //! so compaction of the removed books loses nothing, and compaction frees their blobs later.
 //! The comments of `events` give the rule of each part of a book.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
 
 use ryn_api::health::{BookMerge, MergeFile, MergeFormat, MergePlan};
 use ryn_api::{
-    ApiError, ApiResult, BookDetail, BookId, FileInfo, Format, ReadOutcome, ReadRecord, Timestamp,
+    ApiError, ApiResult, BookDetail, BookId, Bookmark, FileInfo, Format, ReadOutcome, ReadRecord,
+    Timestamp,
 };
+use ryn_formats::{BookText, FormatError};
 use ryn_store::{Event, ReadingState, Store, StoredFormat};
 
 use ryn_host::Host;
@@ -101,6 +104,19 @@ fn after_the_merge(kept: &Part, others: &[Part], moved: &[(Format, BookId)]) -> 
         }
     }
     detail
+}
+
+/// Puts the original of `format` before the other originals of `detail`, as the cache does for
+/// the field `reads` of `books_merged`.
+fn read_first(detail: &mut BookDetail, format: Format) {
+    let originals = detail.files.iter().filter(|f| f.converted_from.is_none());
+    let earliest = originals.filter_map(|f| f.added).min();
+    let before = earliest.map(|at| Timestamp(at.0.saturating_sub(1)));
+    for file in &mut detail.files {
+        if file.converted_from.is_none() && file.format == format {
+            file.added = before;
+        }
+    }
 }
 
 /// The content hash of the EPUB that the reader opens for a book. `None` for a comic: its
@@ -329,9 +345,9 @@ fn new_annotations<'a>(kept: &Part, others: &'a [Part]) -> Vec<(BookId, &'a ryn_
     out
 }
 
-/// The bookmarks of the other books, with their IDs, places, and times, unless the kept book
-/// has a bookmark with that ID.
-fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ryn_api::Bookmark> {
+/// The bookmarks of the other books, each with its book, with their IDs, places, and times,
+/// unless the kept book has a bookmark with that ID.
+fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<(&'a Part, &'a Bookmark)> {
     let mut ids: HashSet<&str> = kept
         .detail
         .bookmarks
@@ -342,11 +358,74 @@ fn new_bookmarks<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ryn_api::Bookma
     for other in others {
         for bookmark in &other.detail.bookmarks {
             if ids.insert(bookmark.id.as_str()) {
-                out.push(bookmark);
+                out.push((other, bookmark));
             }
         }
     }
     out
+}
+
+/// Bookmarks that belong to another file than the EPUB `file`, which the kept book reads
+/// after the merge.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Carry {
+    file: PathBuf,
+    bookmarks: Vec<Bookmark>,
+}
+
+/// A [`Carry`] and its bookmarks at the places of their texts in its file.
+pub(crate) struct Carried {
+    of: Carry,
+    bookmarks: Vec<Bookmark>,
+}
+
+impl Carry {
+    /// Finds the places. It reads and parses the file, so it runs without the lock of the
+    /// library. The reader cannot open a damaged file: its bookmarks keep their places.
+    pub(crate) fn find(self) -> ApiResult<Carried> {
+        let found = ryn_host::contained(|| {
+            let text = BookText::open_for_reading(&self.file)?;
+            let mut bookmarks = self.bookmarks.clone();
+            ryn_formats::carry_bookmarks(&text, &mut bookmarks);
+            Ok(bookmarks)
+        });
+        let bookmarks = match found {
+            Some(Ok(bookmarks)) => bookmarks,
+            Some(Err(FormatError::Io(error))) => {
+                return Err(ryn_host::config::io_error(&self.file, error));
+            }
+            Some(Err(_)) | None => self.bookmarks.clone(),
+        };
+        Ok(Carried {
+            of: self,
+            bookmarks,
+        })
+    }
+}
+
+/// The records of a merge, or the bookmarks whose places they need first.
+pub(crate) enum Step {
+    Append(Vec<Event>),
+    Find(Carry),
+}
+
+/// The bookmarks of the kept book and the new ones (`new_bookmarks`) that belong to another
+/// file than the one that the book reads after the merge. `None` if there are none.
+fn bookmarks_to_carry(kept: &Part, others: &[Part], after: &BookDetail) -> Option<Carry> {
+    let hash = reading_hash(after)?;
+    let own = kept.detail.bookmarks.iter().map(|b| (kept, b));
+    let bookmarks: Vec<Bookmark> = own
+        .chain(new_bookmarks(kept, others))
+        .filter(|(p, _)| reading_hash(&p.detail) != Some(hash))
+        .map(|(_, b)| b.clone())
+        .collect();
+    (!bookmarks.is_empty()).then(|| Carry {
+        file: after
+            .reading_epub()
+            .map(|f| f.path.clone())
+            .unwrap_or_default(),
+        bookmarks,
+    })
 }
 
 pub(crate) fn plan(
@@ -415,7 +494,14 @@ fn file_of<'a>(
         .ok_or_else(|| ApiError::invalid(format!("book {from} has no {format} file")))
 }
 
-pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiResult<Vec<Event>> {
+/// The records of the merge. `carried` holds the places that an earlier call asked for
+/// ([`Step::Find`]).
+pub(crate) fn events(
+    host: &dyn Host,
+    store: &Store,
+    merge: &BookMerge,
+    carried: Option<&Carried>,
+) -> ApiResult<Step> {
     let keep = merge.keep;
     let (kept, others) = parts(host, store, keep, &merge.others)?;
     // Each chosen file exists, also a file of the kept book. The merge removes the other
@@ -572,7 +658,7 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
         .reading_position_at(keep)
         .map_err(store_error)?
         .map(|(_, at)| at);
-    let after = after_the_merge(&kept, &others, &moved);
+    let mut after = after_the_merge(&kept, &others, &moved);
     let own_file_goes = reading_hash(&after) != reading_hash(&kept.detail);
     let replaced = kept
         .state
@@ -784,9 +870,32 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             location: a.location.clone(),
         });
     }
-    // Bookmarks move too. A place in a chapter that the kept book has not stays in the
-    // list, without a page.
-    for b in new_bookmarks(&kept, &others) {
+    // Bookmarks move too. A place belongs to the reading file of its book, so a bookmark of
+    // another file goes to the place of its text in the file that the kept book reads now,
+    // also a bookmark of the kept book whose file goes. A bookmark whose text is not there
+    // stays in the list, without a page.
+    if let Some(format) = reads {
+        read_first(&mut after, format);
+    }
+    let carry = bookmarks_to_carry(&kept, &others, &after);
+    let mut places: HashMap<&str, &Bookmark> = HashMap::new();
+    if let Some(carry) = carry {
+        match carried {
+            Some(carried) if carried.of == carry => {
+                places.extend(carried.bookmarks.iter().map(|b| (b.id.as_str(), b)));
+            }
+            _ => return Ok(Step::Find(carry)),
+        }
+    }
+    let own = kept.detail.bookmarks.iter().filter_map(|b| {
+        let moved = places.get(b.id.as_str())?;
+        (moved.position != b.position).then_some(*moved)
+    });
+    let new = new_bookmarks(&kept, &others);
+    let new = new
+        .iter()
+        .map(|(_, b)| *places.get(b.id.as_str()).unwrap_or(b));
+    for b in own.chain(new) {
         events.push(Event::BookmarkSet {
             book: keep,
             id: b.id.clone(),
@@ -847,5 +956,5 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
         reads,
     });
     events.extend(removed.into_iter().map(|book| Event::BookRemoved { book }));
-    Ok(events)
+    Ok(Step::Append(events))
 }

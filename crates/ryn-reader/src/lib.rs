@@ -645,6 +645,12 @@ impl ReaderDoc {
         })
     }
 
+    /// Moves `bookmark`, which another file of the book has, to the place of its text
+    /// (`ryn_formats::carry_bookmarks`).
+    pub fn carry_bookmark(&self, bookmark: &mut Bookmark) {
+        ryn_formats::carry_bookmarks(&self.text, std::slice::from_mut(bookmark));
+    }
+
     /// The table of contents from the EPUB 3 navigation document, or from the NCX. Without
     /// either, each chapter is an entry.
     fn read_toc(&self, epub: &mut Epub) -> Vec<TocEntry> {
