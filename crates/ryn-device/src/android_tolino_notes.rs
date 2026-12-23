@@ -1,6 +1,8 @@
 //! The device only appends to `notes.txt`: a saved change of a highlight adds a second entry, and a
 //! deleted highlight keeps its entry.
 
+use std::collections::HashMap;
+
 use ryn_api::Timestamp;
 use unicode_normalization::UnicodeNormalization;
 
@@ -78,7 +80,9 @@ pub fn parse(file: &str) -> Notes {
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect();
     let mut notes = Notes::default();
-    let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    // `None`: the text is marked on several pages, so a change on another page names none of them.
+    let mut by_text: HashMap<String, Option<usize>> = HashMap::new();
     for (n, block) in lines.split(|l| is_separator(l)).enumerate() {
         // The empty line after a separator is the extra line end of the write before.
         let block = match block {
@@ -87,12 +91,19 @@ pub fn parse(file: &str) -> Notes {
         };
         let end = block.iter().rposition(|l| !l.trim().is_empty());
         let Some(end) = end else { continue };
-        let Some(found) = entry(&block[..=end]) else {
+        let Some((saved, found)) = entry(&block[..=end]) else {
             notes.unknown += 1;
             continue;
         };
-        match index.get(&found.id) {
-            Some(&at) => {
+        let text = entry_id(found.kind, &found.title, None, &found.marked);
+        // The page of a change is another one after a change of the font size.
+        let known = index.get(&found.id).copied().or_else(|| {
+            (saved == words::Saved::Changed)
+                .then(|| by_text.get(&text).copied().flatten())
+                .flatten()
+        });
+        match known {
+            Some(at) => {
                 let known = &mut notes.entries[at];
                 known.kind = found.kind;
                 known.note = found.note;
@@ -101,7 +112,12 @@ pub fn parse(file: &str) -> Notes {
                 known.modified = known.modified.max(found.modified);
             }
             None => {
-                index.insert(found.id.clone(), notes.entries.len());
+                let at = notes.entries.len();
+                index.insert(found.id.clone(), at);
+                by_text
+                    .entry(text)
+                    .and_modify(|only| *only = None)
+                    .or_insert(Some(at));
                 notes.entries.push(found);
             }
         }
@@ -113,9 +129,9 @@ fn is_separator(line: &str) -> bool {
     line.len() == 35 && line.bytes().all(|b| b == b'-')
 }
 
-fn entry(lines: &[&str]) -> Option<NoteEntry> {
+fn entry(lines: &[&str]) -> Option<(words::Saved, NoteEntry)> {
     let (date_line, body) = lines.split_last()?;
-    let date = words::date_line(date_line)?;
+    let (saved, date) = words::date_line(date_line)?;
     let at = (1..body.len()).find(|&i| words::facts(body[i]).is_some())?;
     let facts = words::facts(body[at])?;
     let middle = &body[at + 1..];
@@ -140,7 +156,7 @@ fn entry(lines: &[&str]) -> Option<NoteEntry> {
         (note.trim().to_owned(), marked)
     };
     let (title, author) = title_and_author(body[..at].join("\n").trim_matches('\n'));
-    Some(NoteEntry {
+    let entry = NoteEntry {
         id: entry_id(facts.kind, &title, facts.pages, &marked),
         title,
         author,
@@ -150,7 +166,8 @@ fn entry(lines: &[&str]) -> Option<NoteEntry> {
         marked,
         added: date,
         modified: date,
-    })
+    };
+    Some((saved, entry))
 }
 
 /// From 10.0.1, the title line of a bookmark of a book without a title starts with the space before

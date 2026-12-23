@@ -194,12 +194,21 @@ fn page_part(text: &str) -> Option<((u32, u32), &str)> {
     Some(((first, last.max(first)), rest))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Saved {
+    New,
+    Changed,
+}
+
 /// The device writes its local time without a zone.
-pub(super) fn date_line(line: &str) -> Option<Timestamp> {
+pub(super) fn date_line(line: &str) -> Option<(Saved, Timestamp)> {
     LANGUAGES.iter().find_map(|language| {
-        [language.added, language.changed]
-            .into_iter()
-            .find_map(|phrase| date_of(language, line.strip_prefix(phrase)?))
+        [
+            (Saved::New, language.added),
+            (Saved::Changed, language.changed),
+        ]
+        .into_iter()
+        .find_map(|(saved, phrase)| Some((saved, date_of(language, line.strip_prefix(phrase)?)?)))
     })
 }
 
