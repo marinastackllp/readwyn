@@ -33,7 +33,7 @@ pub(crate) fn math_element(source: &str) -> Result<Node, MathError> {
                         let value = String::from_utf8_lossy(&attribute.value);
                         (
                             local(attribute.key.local_name().as_ref()),
-                            entities::decode_math(&value),
+                            entities::decode(&value),
                         )
                     })
                     .collect();
@@ -125,7 +125,7 @@ impl Builder {
         if self.raw.is_empty() {
             return Ok(());
         }
-        let text = entities::decode_math(&std::mem::take(&mut self.raw));
+        let text = entities::decode(&std::mem::take(&mut self.raw));
         let in_token = self.top().kind.is_token();
         let text = if in_token { text } else { collapse(&text) };
         if text.is_empty() {
