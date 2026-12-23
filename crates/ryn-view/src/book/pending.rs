@@ -138,8 +138,9 @@ pub struct FieldChangeRequest {
 /// What the front end does after [`ViewState::apply_field_change`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldChangeApplied {
-    /// A later change of the field began after the request, or the library switched:
-    /// nothing changes on screen.
+    /// A later change of the field began after the request, or the window shows another
+    /// library: no book on screen changes. The toast says why if the other library refused
+    /// the latest change of the field.
     Stale,
     /// The library stored the change: the front end runs the steps of a stored change.
     Confirmed,
@@ -165,7 +166,9 @@ struct Unconfirmed {
     title: String,
 }
 
-/// The fields of books whose changes wait for their replies, in the current library.
+/// The fields of books whose changes wait for their replies. A switch of the library keeps
+/// them: the reply of the library before can be a refusal, and only its toast tells the user
+/// that the change is lost. Book IDs belong to one library, so each field has its library.
 #[derive(Debug, Clone, Default)]
 pub struct UnconfirmedFields {
     /// The number of the last request.
@@ -201,12 +204,6 @@ impl UnconfirmedFields {
         for row in ryn_api::book_rows_mut(rows) {
             self.show_in(library, row);
         }
-    }
-
-    /// Drops the pending changes of every library but `library`: book IDs belong to one
-    /// library, and the replies of the dropped changes are stale.
-    pub(crate) fn keep_library(&mut self, library: Option<&LibraryId>) {
-        self.fields.retain(|(of, _, _), _| Some(of) == library);
     }
 }
 
@@ -249,7 +246,8 @@ impl ViewState {
     /// Takes the reply of [`super::actions::send_field_change`]. The reply of the latest
     /// request of its field confirms the change, or shows the confirmed value again and
     /// gives the toast of the refusal. An older reply changes nothing on screen: a stored
-    /// change only becomes the value that a later refusal shows again.
+    /// change only becomes the value that a later refusal shows again. If the window shows
+    /// another library, no book on screen changes, and a refusal gives its toast still.
     pub fn apply_field_change(
         &mut self,
         request: &FieldChangeRequest,
@@ -271,18 +269,22 @@ impl ViewState {
         let Some(unconfirmed) = pending.fields.remove(&key) else {
             return FieldChangeApplied::Stale;
         };
-        let (_, book, field) = key;
+        let (library, book, field) = key;
+        let on_screen = self.library.current.as_ref() == Some(&library);
+        if let Err(error) = &result {
+            self.notices.error(
+                request
+                    .change
+                    .refused_words(&unconfirmed.title, &error.message),
+            );
+        }
         match result {
+            _ if !on_screen => FieldChangeApplied::Stale,
             Ok(()) => FieldChangeApplied::Confirmed,
-            Err(error) => {
+            Err(_) => {
                 if let Some(confirmed) = &unconfirmed.confirmed {
                     self.show_field(book, &field, confirmed);
                 }
-                self.notices.error(
-                    request
-                        .change
-                        .refused_words(&unconfirmed.title, &error.message),
-                );
                 FieldChangeApplied::RolledBack
             }
         }
@@ -322,3 +324,7 @@ impl ViewState {
 #[cfg(test)]
 #[path = "pending_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "pending_library_switch_tests.rs"]
+mod library_switch_tests;

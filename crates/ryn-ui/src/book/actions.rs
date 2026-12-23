@@ -700,8 +700,8 @@ impl LibraryWindow {
     /// Changes one field of the selected book (`ryn_view::book::pending`): the page and the
     /// list show the new value at once, before the reply. A stored change runs the steps
     /// of [`Self::book_changed`] with `said` and `done`. A refused change shows the value
-    /// from before again, and the toast says why. The reply of an older change of the same
-    /// field changes nothing.
+    /// from before again, and the toast says why, also after a switch of the library. The
+    /// reply of an older change of the same field changes nothing.
     fn change_field(
         &mut self,
         change: BookChange,

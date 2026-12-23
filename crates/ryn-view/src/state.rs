@@ -286,10 +286,6 @@ impl ViewState {
     pub fn select_library(&mut self, id: LibraryId) {
         if self.library.current.as_ref() != Some(&id) {
             self.library.current = Some(id);
-            // The replies of the changes of the library before are stale.
-            self.book
-                .unconfirmed
-                .keep_library(self.library.current.as_ref());
             self.library.query.filter = Default::default();
             self.library.rows.clear();
             self.library.rows_version += 1;
