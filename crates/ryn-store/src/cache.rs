@@ -87,7 +87,7 @@ mod shown;
 mod smart;
 pub use health::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, UncheckedFile};
 pub use reading_stats::{StatsBook, StatsHighlight, StatsRead, StatsSession};
-pub use shown::MAX_NAME_CHARS;
+pub use shown::{MAX_NAME_CHARS, name as shown_name};
 pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
