@@ -1,7 +1,3 @@
-//! A Secret Service whose locked collection does not show its items to a search (KeePassXC
-//! with a locked database). The test runs its own Secret Service on its own D-Bus daemon,
-//! and the store in a child process that has this daemon as its session bus.
-
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -18,17 +14,13 @@ use crate::SecretStore;
 const SERVICE: &str = "/org/freedesktop/secrets";
 const COLLECTION: &str = "/org/freedesktop/secrets/collection/passwords";
 const SESSION: &str = "/org/freedesktop/secrets/session/1";
-/// The child process has this variable.
 const CHILD: &str = "RYN_SECRETS_LOCKED_COLLECTION_CHILD";
 
-/// The secret of an item on D-Bus: the session, the parameters, the value, and its type.
 type WireSecret = (OwnedObjectPath, Vec<u8>, Vec<u8>, String);
 
-/// One collection, the default one.
 #[derive(Default)]
 struct State {
     locked: bool,
-    /// The attributes and the secret of each item. Its place gives the path of the item.
     items: Vec<(HashMap<String, String>, String)>,
 }
 
@@ -38,7 +30,6 @@ fn path(text: &str) -> OwnedObjectPath {
     OwnedObjectPath::try_from(text).unwrap()
 }
 
-/// The path that means "no prompt" and "no object".
 fn none() -> OwnedObjectPath {
     path("/")
 }
@@ -55,7 +46,6 @@ struct FakeService(Shared);
 
 #[zbus::interface(name = "org.freedesktop.Secret.Service")]
 impl FakeService {
-    /// Only plain secrets: the client asks for encryption first, then for a plain session.
     fn open_session(
         &self,
         algorithm: &str,
@@ -161,14 +151,12 @@ impl FakeItem {
     }
 }
 
-/// A D-Bus daemon of the test, which ends with it.
 struct Bus {
     daemon: Child,
     address: String,
 }
 
 impl Bus {
-    /// Starts the daemon in `folder`. `None` if this computer has no `dbus-daemon`.
     fn start(folder: &Path) -> Option<Bus> {
         let config = folder.join("bus.conf");
         let socket = folder.join("bus");
@@ -193,7 +181,6 @@ impl Bus {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
             Err(e) => panic!("dbus-daemon does not start: {e}"),
         };
-        // The daemon prints its address once it listens.
         let mut address = String::new();
         BufReader::new(daemon.stdout.take().unwrap())
             .read_line(&mut address)
@@ -222,9 +209,6 @@ fn item(key: &str, secret: &str) -> (HashMap<String, String>, String) {
     )
 }
 
-/// While the collection is locked, the search finds no item of the key, but the collection
-/// has one. A store of a secret that the app makes itself unlocks the collection and keeps
-/// the secret of the item.
 #[test]
 fn a_secret_that_a_locked_collection_hides_stays() {
     if std::env::var_os(CHILD).is_some() {
@@ -232,7 +216,6 @@ fn a_secret_that_a_locked_collection_hides_stays() {
         assert_eq!(secrets.get("server-identity"), Ok(None));
         let kept = secrets.set_if_none("server-identity", "new");
         assert_eq!(kept.as_deref(), Ok("old"));
-        // A key without an item gets its secret.
         let made = secrets.set_if_none("token", "made");
         assert_eq!(made.as_deref(), Ok("made"));
         return;

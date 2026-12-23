@@ -1,7 +1,3 @@
-//! The Data Protection API of Windows: `CryptProtectData` and `CryptUnprotectData` with
-//! the scope of the user. Only the same user on the same computer can read a protected
-//! value.
-
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{
     CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
@@ -15,7 +11,6 @@ fn blob(data: &[u8]) -> Result<CRYPT_INTEGER_BLOB, String> {
     })
 }
 
-/// Copies the output of a DPAPI call and frees it.
 fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
     if out.pbData.is_null() {
         return Vec::new();
@@ -29,7 +24,6 @@ fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
     bytes
 }
 
-/// Protects `data` for the user of the process.
 pub fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
     let input = blob(data)?;
     let mut out = CRYPT_INTEGER_BLOB::default();
@@ -51,7 +45,6 @@ pub fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(take(out))
 }
 
-/// Reads a value that `protect` wrote for the user of the process.
 pub fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     let input = blob(data)?;
     let mut out = CRYPT_INTEGER_BLOB::default();

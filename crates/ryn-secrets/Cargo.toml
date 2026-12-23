@@ -7,36 +7,27 @@ license.workspace = true
 
 [dependencies]
 ryn-api.workspace = true
-# The message of a store that does not answer (`core-secret-store-failed`).
 ryn-text.workspace = true
-# The folders of the app (`Paths::secrets_folder`) and the reads of its files.
 ryn-host.workspace = true
-# The lock of a file of the secrets.
 parking_lot.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The secrets in the macOS Keychain (`secrets`).
 keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(windows)'.dependencies]
-# The secrets with DPAPI (`dpapi`).
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# The secrets in the Secret Service of the desktop, over D-Bus in Rust (`secrets_linux`).
 # The version and the features of GPUI: the build compiles one `oo7` and one `zbus`.
 oo7 = { version = "0.5", default-features = false, features = ["async-std", "native_crypto"] }
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
-# The errors of a disk in `secrets_durable_tests.rs`.
 libc.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-# The Secret Service of `secrets_linux_locked_collection_tests.rs`.
 zbus.workspace = true
 
 [lints]
