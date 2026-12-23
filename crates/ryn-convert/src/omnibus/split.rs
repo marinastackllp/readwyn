@@ -9,7 +9,7 @@ use super::refs::{Target, references, rewrite_markup, start_tag};
 use super::source::{Source, SourceItem, directory};
 use super::{NewBook, overlay};
 use crate::ConvertError;
-use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, relative};
+use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, is_own_file, relative};
 
 /// Elements without content. HTML files can write them without a closing slash.
 const VOID: [&str; 13] = [
@@ -77,15 +77,17 @@ struct Documents<'a> {
 
 /// The pages of the reading order of `source`, with `linear` and the properties of the spine
 /// entry of each: the documents, and each other file of the spine, for example an SVG
-/// drawing or an image with a fallback. Such a page has no cut and no text. The NCX is no
-/// page: a new book has its own.
+/// drawing or an image with a fallback. Such a page has no cut and no text. The NCX and the
+/// package document are no pages: a new book has its own.
 fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
     source
         .spine_items()
         .into_iter()
         .filter(|(_, item)| {
             item.is_document()
-                || (source.ncx.as_ref() != Some(&item.full) && source.data(&item.full).is_some())
+                || (source.ncx.as_ref() != Some(&item.full)
+                    && !is_own_file(&item.full, &source.opf)
+                    && source.data(&item.full).is_some())
         })
         .map(|(s, item)| (item, s.linear, s.properties.clone()))
         .collect()
@@ -604,7 +606,10 @@ fn take_files<'a>(
         let Some(item) = source.item_at(&path) else {
             continue;
         };
-        if spine_docs.contains(item.full.as_str()) || !taken.insert(item.full.clone()) {
+        if spine_docs.contains(item.full.as_str())
+            || is_own_file(&item.full, &source.opf)
+            || !taken.insert(item.full.clone())
+        {
             continue;
         }
         if let Some(data) = source.data(&item.full)

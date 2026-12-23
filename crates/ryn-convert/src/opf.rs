@@ -23,8 +23,8 @@ use ryn_parse::percent;
 use crate::ConvertError;
 use crate::book::uuid_for;
 use crate::epub_out::{
-    Dc, GuideRef, Item, Landmark, Metadata, Package, SpineRef, TocEntry, font_media_type,
-    media_type, relative, split_reference,
+    Dc, GuideRef, Item, Landmark, Metadata, OWN_FILES, Package, SpineRef, TocEntry,
+    font_media_type, is_own_file, media_type, relative, split_reference,
 };
 use crate::html::{self, Cleaner, Document, Node};
 use crate::mobi6::MAX_TOC_ENTRIES;
@@ -1151,7 +1151,11 @@ pub fn convert_noting(
         .ok_or_else(|| ConvertError::corrupt("no package document"))?;
     let opf = xml::parse(&decode_text_file(opf_bytes));
     let dir = directory(&opf_full).to_owned();
-    let opf_name = opf_full[dir.len()..].to_owned();
+    let opf_name = match &opf_full[dir.len()..] {
+        name if kind == Kind::Oeb && !name.to_ascii_lowercase().ends_with(".opf") => "content.opf",
+        name => name,
+    }
+    .to_owned();
     let (mut metadata, uid_scheme) = metadata(&opf, bytes);
     metadata.uid_scheme = uid_scheme;
     let title = metadata
@@ -1171,6 +1175,12 @@ pub fn convert_noting(
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     // The lowercase paths that an item of the converted book has.
     let mut kept: HashSet<String> = HashSet::new();
+    // The files that the writer adds have their names before each item.
+    let opf_out = format!("{dir}{opf_name}");
+    for own in OWN_FILES.into_iter().chain([opf_out.as_str()]) {
+        taken.insert(own.to_ascii_lowercase());
+        kept.insert(own.to_ascii_lowercase());
+    }
     let mut ncx_full = None;
     if let Some(manifest) = opf.find("manifest") {
         // An unclosed `item` tag of a package written by hand holds the next items: each
@@ -1187,6 +1197,12 @@ pub fn convert_noting(
                 continue;
             };
             if !seen_paths.insert(actual.clone()) {
+                continue;
+            }
+            // `encryption.xml` goes into the new book beside the items (`extra_files`).
+            if is_own_file(actual, &opf_full)
+                || actual.eq_ignore_ascii_case("META-INF/encryption.xml")
+            {
                 continue;
             }
             let lower = actual.to_ascii_lowercase();
@@ -1720,11 +1736,7 @@ pub fn convert_noting(
         .filter(|p| matches!(p.as_str(), "ltr" | "rtl"));
     Ok(Package {
         dir,
-        opf_name: if kind == Kind::Oeb && !opf_name.to_ascii_lowercase().ends_with(".opf") {
-            "content.opf".into()
-        } else {
-            opf_name
-        },
+        opf_name,
         metadata,
         items: package_items,
         overlays: Vec::new(),

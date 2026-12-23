@@ -246,20 +246,64 @@ fn a_reference_with_a_million_hashes_is_left_out_in_time() {
     });
 }
 
-#[test]
-fn a_manifest_that_lists_its_package_document_gives_an_error() {
-    let opf = "<package version=\"2.0\"><manifest>\
-               <item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\
-               <item id=\"self\" href=\"content.opf\" media-type=\"application/oebps-package+xml\"/>\
-               </manifest><spine><itemref idref=\"c\"/></spine></package>";
-    let zip = zip_of(&[
+/// The EPUB 3 of a book of one chapter with the text "Text", whose package file `opf`
+/// also lists the file `extra`.
+fn converted_with_item(kind: Kind, opf: &str, extra: &str) -> BTreeMap<String, String> {
+    let dir = directory(opf);
+    let container = format!(
+        "<container><rootfiles><rootfile full-path=\"{opf}\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"
+    );
+    let package = format!(
+        "<package version=\"2.0\"><manifest>\
+         <item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\
+         <item id=\"extra\" href=\"{}\" media-type=\"text/xml\"/>\
+         </manifest><spine><itemref idref=\"c\"/></spine></package>",
+        relative(dir, extra)
+    );
+    let chapter = format!("{dir}c.xhtml");
+    let mut files: BTreeMap<&str, &[u8]> = BTreeMap::from([(extra, b"<extra/>".as_slice())]);
+    files.extend([
         ("mimetype", b"application/epub+zip".as_slice()),
-        ("content.opf", opf.as_bytes()),
-        (
-            "c.xhtml",
-            b"<html><body><p>Text</p></body></html>".as_slice(),
-        ),
+        ("META-INF/container.xml", container.as_bytes()),
+        ("META-INF/encryption.xml", b"<encryption/>"),
+        (opf, package.as_bytes()),
+        (&chapter, b"<html><body><p>Text</p></body></html>"),
     ]);
-    let package = convert(&zip, Kind::Epub2).expect("the package reads");
-    assert!(matches!(package.write(), Err(ConvertError::Corrupt(_))));
+    let files: Vec<(&str, &[u8])> = files.into_iter().collect();
+    let book = convert(&zip_of(&files), kind)
+        .expect("the package reads")
+        .write()
+        .unwrap_or_else(|error| panic!("{opf} with the item {extra}: {error}"));
+    read_zip(&book)
+        .expect("a written book")
+        .into_iter()
+        .map(|(name, data)| (name, String::from_utf8(data).expect("a text")))
+        .collect()
+}
+
+#[test]
+fn a_manifest_that_lists_a_file_of_the_archive_itself_converts() {
+    for (kind, opf, extra) in [
+        (Kind::Epub2, "OEBPS/book.opf", "OEBPS/book.opf"),
+        (Kind::Epub2, "content.opf", "mimetype"),
+        (Kind::Epub2, "OEBPS/book.opf", "META-INF/container.xml"),
+        (Kind::Epub2, "OEBPS/book.opf", "META-INF/encryption.xml"),
+        (Kind::Oeb, "OEBPS/book.xml", "OEBPS/book.xml"),
+    ] {
+        let files = converted_with_item(kind, opf, extra);
+        let text = format!("{}c.xhtml", directory(opf));
+        assert!(files[&text].contains("<p>Text</p>"), "{extra}: {files:?}");
+        let written = &files[&opf.replace("book.xml", "content.opf")];
+        assert!(!written.contains("id=\"extra\""), "{extra}: {written}");
+    }
+}
+
+#[test]
+fn a_file_with_the_name_of_the_new_package_document_gets_a_name_of_its_own() {
+    let files = converted_with_item(Kind::Oeb, "OEBPS/book.xml", "OEBPS/content.opf");
+    assert!(files["OEBPS/content.opf"].contains("href=\"c.xhtml\""));
+    assert!(
+        files.values().any(|text| text.contains("<extra")),
+        "{files:?}"
+    );
 }

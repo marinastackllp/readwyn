@@ -1219,3 +1219,32 @@ fn an_entry_with_a_million_hashes_opens_the_split_sheet_in_time() {
     let splittable: Vec<bool> = sheet.entries.iter().map(|e| e.splittable).collect();
     assert_eq!(splittable, [false, true]);
 }
+
+#[test]
+fn a_chapter_that_links_to_the_package_document_goes_into_a_new_book() {
+    let page = chapter(
+        "",
+        "Chapter One",
+        "<p><a href=\"content.opf\">The package</a></p>",
+    );
+    let source = epub3(
+        "Its Own Package",
+        "<item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\
+         <item id=\"self\" href=\"content.opf\" media-type=\"application/oebps-package+xml\"/>",
+        "<itemref idref=\"ch1\"/>",
+        &[("ch1.xhtml", "Chapter One")],
+        &[("OEBPS/ch1.xhtml", page.as_bytes())],
+    );
+    let options = SplitOptions {
+        parts: vec![SplitPart {
+            entry: 0,
+            book: new_book("Part", "urn:uuid:part"),
+        }],
+    };
+    let parts = split(&source, &options).unwrap();
+    let opf = text_of(&files(&parts[0]), "OEBPS/content.opf");
+    assert!(
+        opf.contains("ch1.xhtml") && !opf.contains("id=\"self\""),
+        "{opf}"
+    );
+}

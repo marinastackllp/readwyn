@@ -300,8 +300,7 @@ impl Package {
     }
 
     /// Writes the EPUB. An archive cannot hold two files with one name: if the package
-    /// has two (for example a manifest that lists its own package document), this gives
-    /// an error.
+    /// has two (for example an item for which [`is_own_file`] is true), this gives an error.
     pub fn write(mut self) -> Result<Vec<u8>, ConvertError> {
         let title = self
             .metadata
@@ -381,7 +380,7 @@ impl Package {
         }
         // `merge_archive` (below) does not check the names, so two entries of one name are
         // refused here.
-        let mut names: HashSet<&str> = HashSet::from(["mimetype", "META-INF/container.xml"]);
+        let mut names: HashSet<&str> = HashSet::from(OWN_FILES);
         if let Some((name, ..)) = entries.iter().find(|(name, ..)| !names.insert(name)) {
             // Not UI text: a detail of the converter, for developers.
             return Err(zip_error(zip::result::ZipError::InvalidArchive(
@@ -770,6 +769,15 @@ impl Package {
         out.push_str("</navMap>\n</ncx>\n");
         out
     }
+}
+
+/// The files that [`Package::write`] makes for each book, beside the package document.
+pub(crate) const OWN_FILES: [&str; 2] = ["mimetype", "META-INF/container.xml"];
+
+/// Whether [`Package::write`] makes the file `path` itself in a book with the package
+/// document `opf`. The manifest of some books lists such a file: it cannot be an item.
+pub(crate) fn is_own_file(path: &str, opf: &str) -> bool {
+    path == opf || OWN_FILES.iter().any(|own| own.eq_ignore_ascii_case(path))
 }
 
 /// Joins a folder and a relative path, and resolves `.` and `..` segments.
