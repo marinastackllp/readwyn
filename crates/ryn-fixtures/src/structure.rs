@@ -392,10 +392,14 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
 
 /// The EPUB file of the sample book.
 pub fn epub() -> Vec<u8> {
+    archive(files())
+}
+
+pub fn archive(files: Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored = crate::zip_options().compression_method(zip::CompressionMethod::Stored);
     let deflated = crate::zip_options();
-    for (path, bytes) in files() {
+    for (path, bytes) in files {
         let options = if path == "mimetype" { stored } else { deflated };
         zip.start_file(path, options).expect("a new entry");
         zip.write_all(&bytes).expect("the entry takes the bytes");
