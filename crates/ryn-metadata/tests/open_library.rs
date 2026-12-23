@@ -146,6 +146,39 @@ fn a_markdown_description_keeps_only_its_words() {
 }
 
 #[test]
+fn a_description_keeps_the_asterisks_inside_and_after_its_words() {
+    for (text, html) in [
+        (
+            "Not giving a F*ck is how to give a f*ck about less.",
+            "Not giving a F*ck is how to give a f*ck about less.",
+        ),
+        (
+            "F**k it, said the f**ked man.",
+            "F**k it, said the f**ked man.",
+        ),
+        ("5*3*2 is 30.", "5*3*2 is 30."),
+        ("No s***, and no b***.", "No s***, and no b***."),
+        (
+            "*Dune is f*cking great*, says **a critic**.",
+            "Dune is f*cking great, says a critic.",
+        ),
+        ("***Dune*** and (*Emma*)", "Dune and (Emma)"),
+    ] {
+        let http = Arc::new(FakeHttp::new());
+        http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
+        let work = serde_json::json!({ "key": "/works/OL893414W", "description": text });
+        http.on(Method::Get, WORK_URL, Response::ok(work.to_string()));
+
+        let metadata = source(&http)
+            .fetch(&query("Dune", &[], &[("isbn", "9780441172719")]))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(metadata.description, Some(format!("<p>{html}</p>")));
+    }
+}
+
+#[test]
 fn genres_are_the_subjects_of_the_work_without_catalogue_terms() {
     let http = Arc::new(FakeHttp::new());
     http.on(Method::Get, ISBN_URL, Response::ok(EDITION));
