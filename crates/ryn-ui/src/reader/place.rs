@@ -193,7 +193,7 @@ impl ReaderView {
             return;
         };
         self.close_popovers(cx);
-        self.load_chapter(to.chapter, cx);
+        self.visit_chapter(to.chapter, cx);
         if self
             .model
             .begin_turn_with(to, direction, Instant::now(), moves_caret)
@@ -221,7 +221,7 @@ impl ReaderView {
         self.close_popovers(cx);
         self.tasks.settling = None;
         self.model.go_to(chapter, offset);
-        self.load_chapter(chapter, cx);
+        self.visit_chapter(chapter, cx);
         cx.notify();
     }
 
@@ -365,6 +365,7 @@ impl ReaderView {
         self.popovers.word_menu = None;
         self.popovers.selection_open = false;
         self.tasks.counting = None;
+        self.tasks.load_retry = None;
         self.tasks.settling = None;
         self.tasks.edge_timer = None;
         let typed = self.note_text(cx);

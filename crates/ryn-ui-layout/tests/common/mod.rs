@@ -187,6 +187,8 @@ pub struct Fake {
     pub reader: Option<(ReaderBook, RenderChapter)>,
     pub book_matches: Vec<BookMatch>,
     pub failing_chapters: Vec<u32>,
+    pub chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
+    pub chapter_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
     pub stops: Arc<Mutex<usize>>,
@@ -306,6 +308,14 @@ pub struct Fake {
 }
 
 impl Fake {
+    fn chapter_fails_now(&self, index: u32) -> bool {
+        let mut failures = self.chapter_failures.lock().unwrap();
+        let left = failures.entry(index).or_default();
+        let fails = *left > 0;
+        *left = left.saturating_sub(1);
+        fails
+    }
+
     pub fn new(details: Vec<BookDetail>) -> Fake {
         Fake {
             libraries: vec![library("home", "Home library")],
@@ -320,6 +330,8 @@ impl Fake {
             reader: None,
             book_matches: Vec::new(),
             failing_chapters: Vec::new(),
+            chapter_failures: Arc::default(),
+            chapter_calls: Arc::default(),
             failing_sample: false,
             lookup: None,
             stops: Arc::new(Mutex::new(0)),
@@ -1069,7 +1081,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {
-        if self.failing_chapters.contains(&index) {
+        *self.chapter_calls.lock().unwrap().entry(index).or_default() += 1;
+        if self.failing_chapters.contains(&index) || self.chapter_fails_now(index) {
             return Err(ApiError::other("The chapter could not be read."));
         }
         let (_, chapter) = self

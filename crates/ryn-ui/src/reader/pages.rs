@@ -27,6 +27,11 @@ impl ReaderView {
         self.fetch_chapter(index, false, cx);
     }
 
+    pub(super) fn visit_chapter(&mut self, index: u32, cx: &mut Context<Self>) {
+        self.model.pages.forget_failure(index);
+        self.load_chapter(index, cx);
+    }
+
     pub(super) fn load_for_count(&mut self, index: u32, cx: &mut Context<Self>) {
         self.fetch_chapter(index, true, cx);
     }
@@ -35,11 +40,36 @@ impl ReaderView {
         let Some(request) = self.model.begin_chapter(index) else {
             return;
         };
-        self.call_quietly(
+        self.call_result(
             cx,
             move |backend| ryn_view::reader::pages::fetch_chapter(backend, &request),
-            move |view, (chapter, read), _| view.model.apply_chapter(index, quiet, chapter, read),
+            move |view, result, cx| match result {
+                Ok((chapter, read)) => view.model.apply_chapter(index, quiet, chapter, read),
+                Err(error) => {
+                    view.retry_loads_later(cx);
+                    let says = view.model.chapter_failed(index, quiet);
+                    if says {
+                        view.show_failure(error);
+                    }
+                    says
+                }
+            },
         );
+    }
+
+    fn retry_loads_later(&mut self, cx: &mut Context<Self>) {
+        if self.tasks.load_retry.is_some() || self.model.pages.closed {
+            return;
+        }
+        self.tasks.load_retry = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOAD_RETRY).await;
+            this.update(cx, |view, cx| {
+                view.tasks.load_retry = None;
+                view.model.end_load_pause();
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     pub(super) fn use_layout_key(

@@ -117,6 +117,11 @@ impl ReaderPages {
         }
     }
 
+    pub fn forget_failure(&mut self, chapter: u32) {
+        self.paused.remove(&chapter);
+        self.failed.remove(&chapter);
+    }
+
     pub fn forget_count(&mut self, chapter: u32) {
         self.counts.remove(&chapter);
         self.counted.remove(&chapter);
@@ -134,6 +139,7 @@ impl ReaderModel {
     pub fn begin_chapter(&mut self, index: u32) -> Option<ChapterRequest> {
         if index as usize >= self.doc.book.chapters.len()
             || self.pages.chapters.contains_key(&index)
+            || self.pages.paused.contains(&index)
             || !self.pages.loading.insert(index)
         {
             return None;
@@ -173,8 +179,21 @@ impl ReaderModel {
         read: u64,
     ) -> bool {
         self.pages.loading.remove(&index);
+        self.pages.forget_failure(index);
         self.keep_chapter(index, read, chapter);
         !quiet || self.is_near(index)
+    }
+
+    pub fn chapter_failed(&mut self, index: u32, quiet: bool) -> bool {
+        self.pages.loading.remove(&index);
+        self.pages.paused.insert(index);
+        let first = self.pages.failed.is_empty();
+        let new = self.pages.failed.insert(index);
+        new && (first || !quiet || self.is_near(index))
+    }
+
+    pub fn end_load_pause(&mut self) {
+        self.pages.paused.clear();
     }
 
     pub fn use_layout_key(&mut self, key: LayoutKey) {
@@ -503,13 +522,20 @@ impl ReaderModel {
 
     pub fn chapters_to_count(&self, ahead: usize, moving: bool) -> Vec<u32> {
         let count = self.doc.book.chapters.len() as u32;
-        (0..count)
+        let (failed, other): (Vec<u32>, Vec<u32>) = (0..count)
             .filter(|c| {
                 (!self.pages.counts.contains_key(c) || self.pages.unchecked.contains(c))
                     && !self.pages.chapters.contains_key(c)
                     && !self.pages.loading.contains(c)
+                    && !self.pages.paused.contains(c)
             })
-            .take(ahead.saturating_sub(self.pages.loading.len()))
+            .partition(|c| self.pages.failed.contains(c));
+        let busy = self.pages.loading.len() + self.pages.paused.len();
+        // Else a few chapters that never load stop the count of all others.
+        other
+            .into_iter()
+            .chain(failed)
+            .take(ahead.saturating_sub(busy))
             .filter(|_| !moving)
             .collect()
     }
