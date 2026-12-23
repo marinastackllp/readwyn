@@ -486,8 +486,10 @@ impl dyn ReadingHost + '_ {
                 "the book has no chapter {index}"
             )));
         }
-        doc.chapter(index as usize)
-            .map_err(|error| ApiError::other(error.to_string()))
+        crate::reader::reader_step(|| {
+            doc.chapter(index as usize)
+                .map_err(|error| ApiError::other(error.to_string()))
+        })
     }
 
     pub fn file_page_of(&self, file: FileId, index: u32) -> ApiResult<PathBuf> {

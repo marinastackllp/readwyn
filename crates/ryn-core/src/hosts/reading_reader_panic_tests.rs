@@ -71,3 +71,19 @@ fn a_panic_of_the_reader_in_the_build_of_a_chapter_is_an_error() {
     ));
     assert!(core.as_reading().render_chapter(&library, book, 0).is_ok());
 }
+
+#[test]
+fn a_panic_of_the_reader_in_a_chapter_of_an_opened_file_is_an_error() {
+    let (dir, core, _library, _book) = core_with_a_book();
+    let file = dir.path().join("loose.epub");
+    let spec = BookSpec::new("Loose Leaves", "Mary Shelley");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let FileOpening::Outside(opened) = core.open_file(&file, None).unwrap() else {
+        panic!("the file is in no library");
+    };
+    let built = with_a_reader_that_panics(|| core.file_chapter(opened.id, 0))
+        .expect("the build of the chapter went up as a panic");
+    let error = built.expect_err("the build of a chapter whose reader panics works");
+    assert_eq!(error.message, text!("core-reader-failed"));
+    assert!(core.file_chapter(opened.id, 0).is_ok());
+}

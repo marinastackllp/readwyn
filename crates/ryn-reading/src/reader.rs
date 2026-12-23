@@ -60,7 +60,7 @@ fn open_in(
     }
 }
 
-fn reader_step<T>(step: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
+pub(crate) fn reader_step<T>(step: impl FnOnce() -> ApiResult<T>) -> ApiResult<T> {
     ryn_host::contained(|| {
         #[cfg(any(test, feature = "test-support"))]
         if READER_PANICS.get() {

@@ -1070,7 +1070,7 @@ pub fn supports_holds(condition: &str) -> bool {
         .any(|w| w == "not")
 }
 
-fn block_end(after: &str) -> usize {
+fn split_block(after: &str) -> (&str, &str) {
     let mut depth = 1;
     for (i, c) in after.char_indices() {
         match c {
@@ -1078,13 +1078,13 @@ fn block_end(after: &str) -> usize {
             '}' => {
                 depth -= 1;
                 if depth == 0 {
-                    return i + 1;
+                    return (&after[..i], &after[i + 1..]);
                 }
             }
             _ => {}
         }
     }
-    after.len()
+    (after, "")
 }
 
 impl Stylesheet {
@@ -1109,8 +1109,7 @@ impl Stylesheet {
             let prelude = rest[..open].rsplit(';').next().unwrap_or_default().trim();
             let after = &rest[open + 1..];
             if let Some(at_rule) = prelude.strip_prefix('@') {
-                let end = block_end(after);
-                let inside = &after[..end.saturating_sub(1)];
+                let (inside, following) = split_block(after);
                 let (name, condition) = at_rule
                     .split_once(char::is_whitespace)
                     .unwrap_or((at_rule, ""));
@@ -1129,7 +1128,7 @@ impl Stylesheet {
                 if self.is_full() {
                     return;
                 }
-                rest = &after[end..];
+                rest = following;
                 continue;
             }
             let close = after.find('}').unwrap_or(after.len());
@@ -1341,3 +1340,7 @@ mod tests;
 #[cfg(test)]
 #[path = "css_room_tests.rs"]
 mod room_tests;
+
+#[cfg(test)]
+#[path = "css_panic_tests.rs"]
+mod panic_tests;
