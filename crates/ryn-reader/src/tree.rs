@@ -128,6 +128,7 @@ struct Frame {
     scale: f32,
     marker: Option<String>,
     out_at: usize,
+    cell_blocks_at: usize,
     inline_block: bool,
     link: Option<usize>,
     list: Option<List>,
@@ -522,6 +523,11 @@ impl<'a> Builder<'a> {
         self.top().hidden
     }
 
+    fn cell_blocks(&self) -> usize {
+        let cell = self.table.as_ref().and_then(|table| table.cell.as_ref());
+        cell.map_or(0, Vec::len)
+    }
+
     fn emit(&mut self, out: Out) {
         if !matches!(out, Out::Text(_)) && self.pending_breaks > 0 && self.table.is_none() {
             self.flush();
@@ -799,6 +805,7 @@ impl<'a> Builder<'a> {
             margin_bottom: 0.0,
             padding_bottom: 0.0,
             out_at: self.out.len(),
+            cell_blocks_at: self.cell_blocks(),
             inline_block: block && declarations.display == Some(Display::InlineBlock),
             role: parent.role,
             scale: parent.scale,
@@ -971,6 +978,7 @@ impl<'a> Builder<'a> {
                 self.flush();
                 // Again after `flush`: the blocks before the element are not its blocks.
                 frame.out_at = self.out.len();
+                frame.cell_blocks_at = self.cell_blocks();
                 let before = if table_part && matches!(name, "td" | "th") {
                     self.pending_fixed = 0.0;
                     0.0
@@ -1840,7 +1848,9 @@ impl<'a> Builder<'a> {
                     false => PictureEnd::Letter,
                 });
             }
-            let goes_on = after_display || block_frame.out_at < self.out.len();
+            let goes_on = after_display
+                || block_frame.out_at < self.out.len()
+                || block_frame.cell_blocks_at < self.cell_blocks();
             let note = block_frame.note;
             self.current = Some(BlockBuild {
                 block: TextBlock {
@@ -2327,6 +2337,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         letter_body: 0.0,
         marker: None,
         out_at: 0,
+        cell_blocks_at: 0,
         inline_block: false,
         link: None,
         list: None,

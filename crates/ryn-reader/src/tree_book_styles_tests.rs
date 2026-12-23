@@ -535,6 +535,25 @@ fn the_text_after_a_picture_in_its_paragraph_goes_on_without_an_indent() {
 }
 
 #[test]
+fn the_text_after_a_block_in_its_paragraph_has_no_indent_in_a_table_cell_too() {
+    let paragraphs = "<p>If <span class=\"b\">x = y</span> then it ends.</p><p>Next.</p>";
+    let css = "p { text-indent: 1.5em } .b { display: block; text-indent: 0 }";
+    let indents =
+        |blocks: &[TextBlock]| -> Vec<f32> { blocks.iter().map(|b| b.text_indent).collect() };
+    let outside = blocks(css, paragraphs);
+    let outside: Vec<TextBlock> = texts(&outside).into_iter().cloned().collect();
+    assert_eq!(indents(&outside), [1.5, 0.0, 0.0, 1.5]);
+    let table = blocks(
+        css,
+        &format!("<table><tr><td>{paragraphs}</td></tr></table>"),
+    );
+    let RenderBlock::Table { rows, .. } = &table[0] else {
+        panic!("a table: {table:?}");
+    };
+    assert_eq!(indents(&rows[0][0]), [1.5, 0.0, 0.0, 1.5]);
+}
+
+#[test]
 fn the_width_and_the_margins_of_the_body_do_not_narrow_the_text() {
     let blocks = blocks(
         "body { width: 85%; margin-left: 10%; margin-right: 5%; padding-left: 2em }",
