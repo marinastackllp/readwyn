@@ -48,6 +48,8 @@ pub(super) struct Leaving {
 }
 
 impl Names {
+    pub(super) const ALL: [Names; 3] = [Names::Authors, Names::Genres, Names::Tags];
+
     pub(super) fn field(self) -> Field {
         match self {
             Names::Authors => Field::Authors,
@@ -85,6 +87,15 @@ impl LibraryWindow {
         edit.form.reset_author_choice();
         input.update(cx, |input, cx| input.set_text("", cx));
         self.sync_inputs(cx);
+    }
+
+    /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as Tab
+    /// does: a save keeps it, and a close asks first. The text of the field is in no value
+    /// of the form, so without this the name goes with the sheet and nothing says so.
+    pub(super) fn add_typed_names(&mut self, cx: &mut Context<Self>) {
+        for kind in Names::ALL {
+            self.add_typed_name(kind, cx);
+        }
     }
 
     pub(super) fn add_name(&mut self, kind: Names, name: String, cx: &mut Context<Self>) {

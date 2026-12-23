@@ -74,18 +74,17 @@ impl LibraryWindow {
         }
     }
 
-    pub fn drop_view(&self) -> Option<DropView> {
+    /// True while the overlay shows: files are over the window, and their check answered.
+    pub fn drop_open(&self) -> bool {
+        self.desk.drag.as_ref().is_some_and(|d| d.checks.is_some())
+    }
+
+    /// What the overlay says now. It reads the edit sheet on each call: a fetched detail or
+    /// a new cover can come into the sheet while the files are over the window, and the drop
+    /// then adds nothing.
+    pub fn drop_view(&self, cx: &App) -> Option<DropView> {
         let checks = self.desk.drag.as_ref()?.checks.as_ref()?;
-        Some(self.drop_view_of(checks))
-    }
-
-    fn drop_view_of(&self, checks: &[FileCheck]) -> DropView {
-        self.state.drop_view(checks, self.unsaved_edit())
-    }
-
-    fn unsaved_edit(&self) -> bool {
-        self.edit_form()
-            .is_some_and(|form| form.needs_discard_confirm())
+        Some(self.state.drop_view(checks, self.unsaved_edit(cx)))
     }
 
     /// The files were dropped. The overlay goes at once. If a drop can add books, the
@@ -111,7 +110,7 @@ impl LibraryWindow {
     }
 
     fn add_dropped(&mut self, checks: &[FileCheck], window: &mut Window, cx: &mut Context<Self>) {
-        let Some(add) = self.state.drop_add(checks, self.unsaved_edit()) else {
+        let Some(add) = self.state.drop_add(checks, self.unsaved_edit(cx)) else {
             return;
         };
         if add.close_reader
@@ -332,8 +331,8 @@ impl LibraryWindow {
     /// the rail. Over the reader, it covers the window.
     /// `width` is the width of the layout of the window: the drop target leaves the sidebar
     /// or the rail clear.
-    pub(crate) fn render_drop(&self, t: &Theme, width: f32) -> Option<AnyElement> {
-        let view = self.drop_view()?;
+    pub(crate) fn render_drop(&self, t: &Theme, width: f32, cx: &App) -> Option<AnyElement> {
+        let view = self.drop_view(cx)?;
         let d = &t.drop;
         let (wash, edge, well_fill, well_ink) = if view.refused {
             (

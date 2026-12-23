@@ -632,7 +632,7 @@ impl Render for LibraryWindow {
         self.tick_pulse(window);
         let top = TopLayers {
             drop_listeners: self.drop_listeners(cx),
-            drop: self.render_drop(t, f32::from(window.viewport_size().width)),
+            drop: self.render_drop(t, f32::from(window.viewport_size().width), cx),
             chrome: self.chrome,
         };
         self.follow_frame(window, cx);

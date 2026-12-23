@@ -434,6 +434,24 @@ impl LibraryWindow {
         self.many_changed(cx);
     }
 
+    /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as the
+    /// sheet for one book does (`add_typed_names`): the text of the field is in no value of
+    /// the form.
+    fn add_typed_many_names(&mut self, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.many.sheet else {
+            return;
+        };
+        let typed: Vec<(ManyField, String)> = sheet
+            .names
+            .iter()
+            .map(|(field, input)| (*field, input.read(cx).text()))
+            .filter(|(_, name)| !name.trim().is_empty())
+            .collect();
+        for (field, name) in typed {
+            self.add_many_name(field, name, cx);
+        }
+    }
+
     fn remove_many_name(&mut self, field: ManyField, index: usize, cx: &mut Context<Self>) {
         if let Some(sheet) = &mut self.many.sheet {
             sheet.form.remove_name(field, index);
@@ -462,6 +480,7 @@ impl LibraryWindow {
             cx.notify();
             return;
         }
+        self.add_typed_many_names(cx);
         let Some(sheet) = &mut self.many.sheet else {
             return;
         };
@@ -496,9 +515,10 @@ impl LibraryWindow {
         }
     }
 
-    /// Saves the changed fields of the sheet on every selected book. Returns true if the
-    /// sheet closed.
+    /// Saves the changed fields of the sheet, with each typed name, on every selected book.
+    /// Returns true if the sheet closed.
     fn save_many_now(&mut self, cx: &mut Context<Self>) -> bool {
+        self.add_typed_many_names(cx);
         let Some(sheet) = &self.many.sheet else {
             return false;
         };

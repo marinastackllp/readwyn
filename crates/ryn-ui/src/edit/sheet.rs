@@ -209,6 +209,13 @@ impl EditSheet {
         self.names(Names::Authors).read(cx).text()
     }
 
+    /// True if a field of names holds a name that is not in its list yet.
+    fn holds_typed_name(&self, cx: &App) -> bool {
+        self.names
+            .iter()
+            .any(|(_, input)| !input.read(cx).text().trim().is_empty())
+    }
+
     /// Makes the preview of the new cover of the form, if the form has one.
     fn show_new_cover(&mut self) {
         if let Some(Some(image)) = &self.form.cover {
@@ -271,6 +278,14 @@ impl LibraryWindow {
 
     pub fn discard_open(&self) -> bool {
         self.edit.as_ref().is_some_and(|e| e.discard)
+    }
+
+    /// True if a close of the sheet loses work: a changed field, or a typed name that is not
+    /// in its list yet.
+    pub(crate) fn unsaved_edit(&self, cx: &App) -> bool {
+        self.edit
+            .as_ref()
+            .is_some_and(|edit| edit.form.needs_discard_confirm() || edit.holds_typed_name(cx))
     }
 
     pub fn edit_form(&self) -> Option<&EditForm> {
@@ -429,7 +444,7 @@ impl LibraryWindow {
             texts.push((text, input));
         }
         let mut names = Vec::new();
-        for kind in [Names::Authors, Names::Genres, Names::Tags] {
+        for kind in Names::ALL {
             let placeholder = form.placeholder(&kind.field());
             // The field says that Return adds the name, and not saves as in the other
             // fields of the sheet (`docs/ui/accessibility.md`, "The robots").
@@ -692,7 +707,10 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    /// Cancel and Escape: with changes, the alert "Discard N changes?" asks first. A typed
+    /// name goes into its list before, so that the alert counts it and "Keep editing" keeps it.
     pub fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_typed_names(cx);
         let Some(edit) = &mut self.edit else { return };
         if !edit.form.needs_discard_confirm() {
             self.close_edit(window, cx);
@@ -738,8 +756,9 @@ impl LibraryWindow {
         }
     }
 
-    /// Saves the changed fields. Returns true if the sheet closed.
+    /// Saves the changed fields, with each typed name. Returns true if the sheet closed.
     fn save_edit_now(&mut self, cx: &mut Context<Self>) -> bool {
+        self.add_typed_names(cx);
         let Some(edit) = &self.edit else {
             return false;
         };

@@ -20,6 +20,7 @@ mod comic;
 mod cover_rings;
 mod edit;
 mod edit_menu;
+mod edit_typed_names;
 mod first_run;
 mod health;
 mod import;
