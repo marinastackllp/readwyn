@@ -370,9 +370,9 @@ impl KindleDevice {
 
     fn memberships(&self, json: &[u8]) -> Result<Option<Vec<Membership>>, KindleError> {
         let mut books: Vec<(String, Option<String>)> = Vec::new();
+        let mut finder = ryn_device::files::FileFinder::new();
         for path in crate::book_paths_checked(&self.mount)? {
-            let book = self.mount.join(&path);
-            let header = header::read_header_checked(&book).map_err(crate::io_error(&book))?;
+            let header = self.header_with(&path, &mut finder)?;
             books.push((path, header.and_then(|h| h.asin)));
         }
         Ok(read(json, &books))

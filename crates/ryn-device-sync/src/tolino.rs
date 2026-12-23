@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use ryn_api::{ApiResult, DeviceFeature, Format, UnavailableFeature};
 use ryn_device::android_tolino::{AndroidTolino, notes};
 use ryn_device::calibre::{CalibreEntry, CalibreIndex};
+use ryn_device::files::FileFinder;
 use ryn_device::{DeviceAnnotation, DeviceBook};
 
 use crate::ereader::device_error;
@@ -65,6 +66,7 @@ pub(crate) fn list_books(
     calibre: &[CalibreEntry],
 ) -> Vec<DeviceBook> {
     let calibre = CalibreIndex::new(calibre);
+    let mut finder = FileFinder::new();
     paths
         .into_iter()
         .map(|path| {
@@ -72,7 +74,7 @@ pub(crate) fn list_books(
             let mut title = entry.map(|e| e.title.clone()).filter(|t| !t.is_empty());
             let mut author = entry.and_then(|e| e.authors.clone());
             if title.is_none() || author.is_none() {
-                let package = package_names(tolino, &path);
+                let package = package_names(tolino, &path, &mut finder);
                 title = title.or(package.0);
                 author = author.or(package.1);
             }
@@ -94,11 +96,17 @@ pub(crate) fn list_books(
         .collect()
 }
 
-fn package_names(tolino: &AndroidTolino, path: &str) -> (Option<String>, Option<String>) {
+fn package_names(
+    tolino: &AndroidTolino,
+    path: &str,
+    finder: &mut FileFinder,
+) -> (Option<String>, Option<String>) {
     if !path.to_ascii_lowercase().ends_with(".epub") {
         return (None, None);
     }
-    let file = tolino.mount.join(path);
+    let Some(file) = tolino.find_book_file(path, finder) else {
+        return (None, None);
+    };
     let read = std::panic::catch_unwind(|| ryn_formats::read_metadata(&file, Format::Epub).ok());
     match read.ok().flatten() {
         Some(meta) => (
@@ -158,3 +166,7 @@ pub(crate) fn read_state(tolino: &AndroidTolino) -> ApiResult<TolinoState> {
 #[cfg(test)]
 #[path = "tolino_folder_read_faults_tests.rs"]
 mod folder_read_faults_tests;
+
+#[cfg(test)]
+#[path = "tolino_tests.rs"]
+mod tests;
