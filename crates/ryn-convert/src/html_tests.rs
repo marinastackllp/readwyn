@@ -221,3 +221,29 @@ fn declarations_split_as_css_does() {
         assert!(!out.contains("zoo.invalid"), "{css:?} gives {out:?}");
     }
 }
+
+#[test]
+fn the_direction_of_the_html_element_goes_to_the_body() {
+    let direction = |html: &str| {
+        let (_, head) = take_head(parse(html));
+        crate::mobi6::body_attributes(&head.body_attrs)
+    };
+    let dir = |value: &str| vec![("dir".to_owned(), value.to_owned())];
+    assert_eq!(
+        direction("<html dir=\"RTL\"><head></head><body><p>a</p></body></html>"),
+        dir("rtl")
+    );
+    assert_eq!(
+        direction("<html dir=\"rtl\"><body dir=\"ltr\"><p>a</p></body></html>"),
+        dir("ltr")
+    );
+    assert_eq!(
+        direction("<html dir=\"rtl\"><body dir=\"left\"><p>a</p></body></html>"),
+        dir("rtl")
+    );
+    assert_eq!(direction("<html dir=\"rtl\"><p>a</p></html>"), dir("rtl"));
+    assert_eq!(
+        direction("<html dir=\"left\"><body><p>a</p></body></html>"),
+        []
+    );
+}

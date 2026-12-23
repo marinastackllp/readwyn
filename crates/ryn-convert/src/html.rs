@@ -764,7 +764,10 @@ pub struct Head {
     pub stylesheets: Vec<String>,
     /// The `lang` or `xml:lang` of the `html` element.
     pub lang: Option<String>,
-    /// The attributes of the `body` element, if the body is unwrapped.
+    /// The `dir` of the `html` element.
+    dir: Option<String>,
+    /// The attributes of the `body` element, if the body is unwrapped, with the `dir` of the
+    /// `html` element if the body has none.
     pub body_attrs: Vec<(String, String)>,
     /// The `reference` elements of a MOBI `guide`: the type, the title, and the
     /// attributes.
@@ -800,7 +803,24 @@ pub fn take_head(nodes: Vec<Node>) -> (Vec<Node>, Head) {
         out = flat;
     }
     rename_all(&mut out, "body", "div");
+    let own = head
+        .body_attrs
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("dir"));
+    if own.is_none_or(|(_, v)| direction(v).is_none())
+        && let Some(dir) = head.dir.take()
+    {
+        head.body_attrs
+            .retain(|(n, _)| !n.eq_ignore_ascii_case("dir"));
+        head.body_attrs.push(("dir".to_owned(), dir));
+    }
     (out, head)
+}
+
+/// The value of a `dir` attribute, if it names a direction.
+fn direction(value: &str) -> Option<String> {
+    let value = value.trim().to_ascii_lowercase();
+    matches!(value.as_str(), "ltr" | "rtl" | "auto").then_some(value)
 }
 
 fn rename_all(nodes: &mut [Node], from: &str, to: &str) {
@@ -848,6 +868,9 @@ fn strip(nodes: Vec<Node>, head: &mut Head, out: &mut Vec<Node>) {
                         .or_else(|| e.attr("lang"))
                         .map(str::to_owned)
                         .filter(|l| !l.trim().is_empty());
+                }
+                if head.dir.is_none() {
+                    head.dir = e.attr("dir").and_then(direction);
                 }
                 strip(e.children, head, out);
             }
@@ -1605,8 +1628,7 @@ impl Cleaner {
                     }
                 }
                 "dir" => {
-                    let d = v.to_ascii_lowercase();
-                    if matches!(d.as_str(), "ltr" | "rtl" | "auto") {
+                    if let Some(d) = direction(v) {
                         to.set_attr("dir", d);
                     }
                 }
