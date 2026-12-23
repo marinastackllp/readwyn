@@ -189,6 +189,9 @@ pub struct Fake {
     pub failing_chapters: Vec<u32>,
     pub chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub chapter_calls: Arc<Mutex<HashMap<u32, u32>>>,
+    pub book_context: Option<MatchContext>,
+    pub book_find_failures: Arc<Mutex<u32>>,
+    pub context_calls: Shared<usize>,
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
     pub stops: Arc<Mutex<usize>>,
@@ -316,6 +319,15 @@ impl Fake {
         fails
     }
 
+    fn book_find_answers(&self) -> ApiResult<()> {
+        let mut left = self.book_find_failures.lock().unwrap();
+        if *left == 0 {
+            return Ok(());
+        }
+        *left -= 1;
+        Err(ApiError::other("The other computer does not answer."))
+    }
+
     pub fn new(details: Vec<BookDetail>) -> Fake {
         Fake {
             libraries: vec![library("home", "Home library")],
@@ -332,6 +344,9 @@ impl Fake {
             failing_chapters: Vec::new(),
             chapter_failures: Arc::default(),
             chapter_calls: Arc::default(),
+            book_context: None,
+            book_find_failures: Arc::default(),
+            context_calls: Arc::default(),
             failing_sample: false,
             lookup: None,
             stops: Arc::new(Mutex::new(0)),
@@ -1098,10 +1113,25 @@ impl ryn_api::PartialBackend for Fake {
         Ok(chapter)
     }
     fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
+        self.book_find_answers()?;
         Ok(BookSearch {
             query: query.to_owned(),
             matches: self.book_matches.clone(),
         })
+    }
+    fn match_contexts(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        matches: &[BookMatch],
+    ) -> ApiResult<Vec<MatchContext>> {
+        self.context_calls.lock().unwrap().push(matches.len());
+        self.book_find_answers()?;
+        Ok(self
+            .book_context
+            .iter()
+            .flat_map(|context| vec![context.clone(); matches.len()])
+            .collect())
     }
     fn look_up(&self, _: &str, _: u32) -> ApiResult<Option<Lookup>> {
         Ok(self.lookup.clone())

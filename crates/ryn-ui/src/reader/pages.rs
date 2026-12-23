@@ -57,7 +57,7 @@ impl ReaderView {
         );
     }
 
-    fn retry_loads_later(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn retry_loads_later(&mut self, cx: &mut Context<Self>) {
         if self.tasks.load_retry.is_some() || self.model.pages.closed {
             return;
         }

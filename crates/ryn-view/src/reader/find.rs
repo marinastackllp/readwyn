@@ -38,6 +38,9 @@ pub struct Find {
     pub matches_serial: u64,
     pub contexts: HashMap<usize, MatchContext>,
     pub asked: HashSet<usize>,
+    /// The chunks of `asked` whose request failed. They leave both sets after a pause.
+    pub failed: HashSet<usize>,
+    pub failure_said: bool,
     pub current: Option<usize>,
     pub shown: bool,
     pub list_open: bool,
@@ -57,6 +60,22 @@ pub type SaidResult = (usize, Option<(u32, u32)>, bool, Option<String>);
 impl Find {
     pub fn new() -> Find {
         Find::default()
+    }
+
+    fn clear_matches(&mut self) {
+        self.query = String::new();
+        self.matches.clear();
+        self.matches_serial = 0;
+        self.forget_contexts();
+        self.current = None;
+        self.searching = false;
+    }
+
+    fn forget_contexts(&mut self) {
+        self.contexts.clear();
+        self.asked.clear();
+        self.failed.clear();
+        self.failure_said = false;
     }
 
     pub fn position_text(&self) -> Option<String> {
@@ -381,13 +400,7 @@ impl ReaderModel {
             return FindStart::Closed;
         };
         if text.trim().is_empty() {
-            find.query = String::new();
-            find.matches.clear();
-            find.matches_serial = 0;
-            find.contexts.clear();
-            find.asked.clear();
-            find.current = None;
-            find.searching = false;
+            find.clear_matches();
             return FindStart::Cleared;
         }
         find.searching = true;
@@ -402,6 +415,14 @@ impl ReaderModel {
         })
     }
 
+    pub fn find_failed(&mut self, serial: u64) -> bool {
+        let latest = self.finds_asked.is_latest(serial);
+        if let Some(find) = self.find.as_mut().filter(|_| latest) {
+            find.clear_matches();
+        }
+        latest
+    }
+
     pub fn apply_find(&mut self, reply: FindReply, serial: u64) -> FindApplied {
         if !self.finds_asked.is_latest(serial) {
             return FindApplied::default();
@@ -413,8 +434,7 @@ impl ReaderModel {
         find.query = reply.result.query;
         find.matches = reply.result.matches;
         find.matches_serial = serial;
-        find.contexts.clear();
-        find.asked.clear();
+        find.forget_contexts();
         if let Some(chunk) = reply.chunk {
             find.asked.insert(chunk);
             find.contexts.extend(
@@ -588,8 +608,17 @@ impl ReaderModel {
 
     pub fn apply_contexts(&mut self, rows: Range<usize>, contexts: Vec<MatchContext>, serial: u64) {
         if let Some(find) = self.find.as_mut().filter(|f| f.matches_serial == serial) {
+            find.failure_said = false;
             find.contexts.extend(rows.zip(contexts));
         }
+    }
+
+    pub fn contexts_failed(&mut self, rows: Range<usize>, serial: u64) -> bool {
+        let Some(find) = self.find.as_mut().filter(|f| f.matches_serial == serial) else {
+            return false;
+        };
+        find.failed.extend(chunks(rows));
+        !std::mem::replace(&mut find.failure_said, true)
     }
 }
 

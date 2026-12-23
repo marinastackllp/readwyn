@@ -194,6 +194,11 @@ impl ReaderModel {
 
     pub fn end_load_pause(&mut self) {
         self.pages.paused.clear();
+        if let Some(find) = &mut self.find {
+            for chunk in find.failed.drain() {
+                find.asked.remove(&chunk);
+            }
+        }
     }
 
     pub fn use_layout_key(&mut self, key: LayoutKey) {
