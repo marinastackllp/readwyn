@@ -125,9 +125,9 @@ impl Pack {
     /// Then its audio is made again without a download.
     pub fn audio_stamp(&self) -> String {
         let front_end = match self.engine {
-            Engine::Piper => "phonemes-espeak-4",
-            Engine::Kokoro => "phonemes-espeak-5",
-            Engine::Pocket => "text-4",
+            Engine::Piper => "phonemes-espeak-5",
+            Engine::Kokoro => "phonemes-espeak-6",
+            Engine::Pocket => "text-5",
         };
         match piper_scales(self.id) {
             Some([noise, length, noise_w]) => {

@@ -49,6 +49,22 @@ fn a_verse_starts_at_its_first_run_of_lines() {
 }
 
 #[test]
+fn the_licence_after_the_book_gives_no_first_lines() {
+    let verse = "Of Mans First Disobedience, and the Fruit\nOf that Forbidden Tree, whose mortal tast\nBrought Death into the World, and all our woe,";
+    let refund = "• You provide, in accordance with paragraph 1.F.3, a full refund of any money paid for a work or a replacement copy, if a defect in the electronic work is discovered and reported to you within 90 days of receipt of the work.";
+    for marker in [
+        "*** END OF THE PROJECT GUTENBERG EBOOK PARADISE LOST ***",
+        "***END OF THIS PROJECT GUTENBERG EBOOK PARADISE LOST***",
+        "End of Project Gutenberg's Paradise Lost, by John Milton",
+    ] {
+        let book = format!("Book I\n{verse}\n{marker}\n{refund}");
+        assert_eq!(first_lines(&book), Some(verse.replace('\n', " ")));
+        let credits = format!("Produced by a volunteer\n{marker}\n{refund}");
+        assert_eq!(first_lines(&credits), None);
+    }
+}
+
+#[test]
 fn a_tamil_line_is_running_text() {
     assert!(is_running_text("பொன்னியின் செல்வன் என்னும் புதினம்"));
 }

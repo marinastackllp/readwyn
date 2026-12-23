@@ -141,3 +141,104 @@ fn a_title_like_a_file_name_is_not_a_title_in_one_case() {
         assert!(!file_name_like(title), "{title}");
     }
 }
+
+#[test]
+fn names_that_differ_in_a_vowel_sign_or_a_voicing_mark_are_two_authors() {
+    for (one, other) in [
+        ("कमला दास", "कमल दास"),
+        ("கமலா", "கமல்"),
+        ("かきはら", "がぎはら"),
+        ("Андрей", "Андреи"),
+    ] {
+        assert_ne!(author_key(one), author_key(other), "{one} and {other}");
+    }
+    assert_ne!(title_key("மலை", None), title_key("மாலை", None));
+}
+
+#[test]
+fn an_accent_a_vowel_point_and_a_variation_selector_do_not_count_in_a_name() {
+    for (one, other) in [
+        ("Gabriel García Márquez", "Gabriel Garcia Marquez"),
+        ("Νίκος Καζαντζάκης", "Νικος Καζαντζακης"),
+        ("Фёдор Достое\u{301}вский", "Федор Достоевский"),
+        ("مُحَمَّد", "محمد"),
+        ("דָּוִד", "דוד"),
+        ("葛\u{E0100}城", "葛城"),
+        ("か\u{3099}き", "がき"),
+        ("தி. ஜ. ரங்கநாதன்", "திஜ ரங்கநாதன்"),
+    ] {
+        assert_eq!(author_key(one), author_key(other), "{one} and {other}");
+    }
+}
+
+#[test]
+fn an_acronym_beside_a_script_without_case_is_not_a_text_in_one_case() {
+    for text in ["SQL 必知必会", "NHK ラジオ", "DMK வரலாறு"] {
+        assert_eq!(one_case(text), None, "{text}");
+    }
+    assert_eq!(one_case("MIDDLEMARCH 必知"), Some(OneCase::Upper));
+}
+
+#[test]
+fn the_letters_after_a_number_stay_small() {
+    assert_eq!(title_case("1ST TO DIE"), "1st to Die");
+    assert_eq!(title_case("2nd chance"), "2nd Chance");
+    assert_eq!(title_case("the 5th wave"), "The 5th Wave");
+    assert_eq!(
+        title_case("(the 21st-century) mind"),
+        "(The 21st-century) Mind"
+    );
+    assert_eq!(title_case("3D PRINTING"), "3D Printing");
+    assert_eq!(title_case("the swinging 1960s"), "The Swinging 1960s");
+    assert_eq!(title_case("1984'S LEGACY"), "1984's Legacy");
+}
+
+#[test]
+fn a_word_that_ends_like_a_marker_of_a_series_is_no_series() {
+    for title in [
+        "English Grammar (Workbook 1)",
+        "Bullet Journal (Notebook 2)",
+        "Rust (eBook 2)",
+        "City Walls (Rampart 3)",
+    ] {
+        assert_eq!(series_in_title(title), None, "{title}");
+    }
+    assert_eq!(
+        series_in_title("Dune (Workbook #2)").map(|s| s.index),
+        Some(2.0)
+    );
+}
+
+#[test]
+fn a_suffix_after_a_comma_is_not_a_first_name() {
+    let king = author_key("Martin Luther King Jr.");
+    for name in [
+        "Martin Luther King, Jr.",
+        "King, Martin Luther, Jr.",
+        "King, Martin Luther Jr.",
+        "King, Jr., Martin Luther",
+        "King Jr., Martin Luther",
+        "King| Martin Luther| Jr.",
+    ] {
+        assert_eq!(author_key(name), king, "{name}");
+    }
+    assert_ne!(author_key("Martin Luther King"), king);
+    assert_eq!(author_key("Time, Inc."), author_key("Time Inc."));
+    assert_eq!(author_key("Ben Carson, M.D."), author_key("Ben Carson MD"));
+}
+
+#[test]
+fn a_first_name_or_initials_like_a_suffix_stay_a_first_name() {
+    for (one, other) in [
+        ("Rahman, Md.", "Md. Rahman"),
+        ("Rahman, Md. Abdul", "Md. Abdul Rahman"),
+        ("Smith, I.V.", "I.V. Smith"),
+        ("Ward, J.R.", "J.R. Ward"),
+        ("Ward, JR", "J. R. Ward"),
+        ("Ward, J.R., Jr.", "J.R. Ward Jr."),
+        ("Smith, C.O.", "C.O. Smith"),
+        ("van Dijk, M.D.", "M.D. van Dijk"),
+    ] {
+        assert_eq!(author_key(one), author_key(other), "{one} and {other}");
+    }
+}

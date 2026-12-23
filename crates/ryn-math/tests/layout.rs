@@ -64,6 +64,89 @@ fn a_letter_is_italic_and_a_number_and_an_operator_are_upright() {
 }
 
 #[test]
+fn a_symbol_with_a_mathvariant_draws_as_the_character_of_its_alphabet() {
+    let upright = GlyphStyle::default();
+    for (element, variant, text, shown) in [
+        ("mi", "script", "L", "\u{2112}"),
+        ("mi", "script", "l", "\u{1D4C1}"),
+        ("mi", "bold-script", "L", "\u{1D4DB}"),
+        ("mi", "fraktur", "g", "\u{1D524}"),
+        ("mi", "fraktur", "R", "\u{211C}"),
+        ("mi", "bold-fraktur", "g", "\u{1D58C}"),
+        ("mi", "double-struck", "R", "\u{211D}"),
+        ("mi", "double-struck", "k", "\u{1D55C}"),
+        ("mi", "sans-serif", "T", "\u{1D5B3}"),
+        ("mi", "bold-sans-serif", "T", "\u{1D5E7}"),
+        ("mi", "sans-serif-italic", "T", "\u{1D61B}"),
+        ("mi", "sans-serif-bold-italic", "T", "\u{1D64F}"),
+        ("mi", "monospace", "z", "\u{1D6A3}"),
+        ("mn", "double-struck", "1", "\u{1D7D9}"),
+        ("mn", "monospace", "0", "\u{1D7F6}"),
+        ("mtext", "script", "L", "\u{2112}"),
+        ("mo", "script", "L", "\u{2112}"),
+    ] {
+        let b = draw(&format!(
+            "<math><{element} mathvariant=\"{variant}\">{text}</{element}><mi>L</mi></math>"
+        ));
+        let first = glyphs(&b)[0];
+        assert_eq!((first.0, first.4), (shown, upright), "{variant} {text}");
+    }
+}
+
+#[test]
+fn a_symbol_takes_the_mathvariant_of_the_style_around_it() {
+    let shown = |source: &str| {
+        let b = draw(source);
+        glyphs(&b)
+            .iter()
+            .map(|g| (g.0.to_owned(), g.4.italic, g.4.bold))
+            .collect::<Vec<_>>()
+    };
+    let of = |text: &str, italic, bold| (text.to_owned(), italic, bold);
+    assert_eq!(
+        shown(
+            "<math><mstyle mathvariant=\"script\"><mrow><mi>L</mi></mrow>\
+             <mi mathvariant=\"fraktur\">g</mi></mstyle><mi>L</mi></math>"
+        ),
+        [
+            of("\u{2112}", false, false),
+            of("\u{1D524}", false, false),
+            of("L", true, false)
+        ]
+    );
+    assert_eq!(
+        shown(
+            "<math mathvariant=\"bold\"><mn>0</mn><mstyle mathvariant=\"normal\"><mn>0</mn></mstyle></math>"
+        ),
+        [of("0", false, true), of("0", false, false)]
+    );
+}
+
+#[test]
+fn a_symbol_of_a_mathvariant_without_an_alphabet_has_its_weight_and_its_slant() {
+    let style = |source: &str| glyphs(&draw(&format!("<math>{source}</math>")))[0].4;
+    let of = |italic, bold| GlyphStyle { italic, bold };
+    assert_eq!(style("<mn mathvariant=\"bold\">0</mn>"), of(false, true));
+    assert_eq!(style("<mn mathvariant=\"italic\">0</mn>"), of(true, false));
+    assert_eq!(
+        style("<mtext mathvariant=\"bold-italic\">if</mtext>"),
+        of(true, true)
+    );
+    assert_eq!(
+        style("<mo mathvariant=\"bold-italic\">+</mo>"),
+        of(false, true)
+    );
+    let b = draw("<math><mtext mathvariant=\"sans-serif\">if</mtext></math>");
+    assert_eq!(glyph(&b, "if").4, of(false, false));
+    let alpha = |variant: &str| style(&format!("<mi mathvariant=\"{variant}\">\u{3B1}</mi>"));
+    assert_eq!(alpha("bold"), of(false, true));
+    assert_eq!(alpha("bold-italic"), of(true, true));
+    assert_eq!(alpha("sans-serif"), of(false, false));
+    assert_eq!(alpha("bold-sans-serif"), of(false, true));
+    assert_eq!(alpha("unknown"), of(true, false));
+}
+
+#[test]
 fn a_binary_operator_has_a_medium_space_and_a_relation_a_thick_space() {
     let b = draw("<math><mi>x</mi><mo>+</mo><mn>1</mn></math>");
     let x = glyph(&b, "x");
@@ -322,6 +405,67 @@ fn the_script_under_lim_stands_under_the_box_of_the_word() {
         near(n.2 - lim.2, (0.2 + LIMIT_GAP) * SIZE + ascent),
         "{n:?}"
     );
+}
+
+fn bar_over(source: &str, first: &str, last: &str) -> (f32, f32) {
+    let b = draw(source);
+    let bars = rules(&b);
+    assert_eq!(bars.len(), 1, "{source}: {:?}", b.items);
+    let (x, y, width, height) = bars[0];
+    let (first, last) = (glyph(&b, first), glyph(&b, last));
+    let end = last.1 + last.0.chars().count() as f32 * 0.5 * last.3;
+    assert!(x <= first.1 + 0.01, "{source}: {x} {first:?}");
+    assert!(x + width >= end - 0.01, "{source}: {width} {last:?}");
+    assert!(x + width <= b.width + 0.01, "{source}");
+    assert!(-y <= b.ascent + 0.01 && y + height <= b.descent + 0.01);
+    (y, y + height)
+}
+
+#[test]
+fn a_bar_over_or_under_a_base_covers_its_full_width() {
+    let sum = "<mrow><mi>A</mi><mo>+</mo><mi>B</mi></mrow>";
+    for bar in ["\u{AF}", "\u{203E}", "\u{305}"] {
+        let digits = format!(
+            "<math><mn>0.</mn><mover accent=\"true\"><mn>142857</mn><mo>{bar}</mo></mover></math>"
+        );
+        assert!(bar_over(&digits, "142857", "142857").1 < -0.72 * SIZE);
+        let complement = format!("<math><mover>{sum}<mo accent=\"true\">{bar}</mo></mover></math>");
+        assert!(bar_over(&complement, "A", "B").1 < -0.72 * SIZE);
+    }
+    for bar in ["_", "\u{332}"] {
+        let line = format!("<math><munder>{sum}<mo>{bar}</mo></munder></math>");
+        assert!(bar_over(&line, "A", "B").0 > 0.0);
+    }
+    for display in ["inline", "block"] {
+        let limit = format!(
+            "<math display=\"{display}\"><mover><mi>lim</mi><mo>\u{AF}</mo></mover></math>"
+        );
+        assert!(bar_over(&limit, "lim", "lim").1 < -0.72 * SIZE);
+    }
+}
+
+#[test]
+fn a_bar_is_clear_of_a_tall_or_deep_letter_whose_ink_is_unknown() {
+    for letter in [
+        "\u{3D5}",
+        "\u{3D1}",
+        "\u{2113}",
+        "\u{210F}",
+        "\u{1D55C}",
+        "\u{1D524}",
+    ] {
+        let over = format!("<math><mover><mi>{letter}</mi><mo>\u{AF}</mo></mover></math>");
+        assert!(bar_over(&over, letter, letter).1 < -0.78 * SIZE, "{letter}");
+        let under = format!("<math><munder><mi>{letter}</mi><mo>_</mo></munder></math>");
+        assert!(bar_over(&under, letter, letter).0 > 0.22 * SIZE, "{letter}");
+    }
+}
+
+#[test]
+fn a_bar_that_may_not_stretch_stays_a_glyph() {
+    let b = draw("<math><mover><mi>x</mi><mo stretchy=\"false\">\u{AF}</mo></mover></math>");
+    assert!(rules(&b).is_empty());
+    assert!(near(glyph(&b, "\u{AF}").1, 0.02 * SIZE));
 }
 
 #[test]

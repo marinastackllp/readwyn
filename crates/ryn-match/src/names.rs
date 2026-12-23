@@ -1,8 +1,33 @@
+use ryn_parse::names::{can_be_last_name, is_name_ending, is_name_suffix};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 fn is_apostrophe(c: char) -> bool {
     matches!(c, '\'' | '’' | 'ʼ' | '‘')
+}
+
+/// Many books print "ё" as "е", but "й" and "ѓ" are always letters of their own.
+fn is_optional_mark(mark: char, base: char) -> bool {
+    match mark {
+        '\u{300}' | '\u{301}' => !matches!(base, 'г' | 'к'),
+        '\u{308}' if base == 'е' => true,
+        '\u{302}'..='\u{36F}' => base < '\u{400}',
+        '\u{591}'..='\u{5C7}'
+        | '\u{610}'..='\u{61A}'
+        | '\u{64B}'..='\u{65F}'
+        | '\u{670}'
+        | '\u{6D6}'..='\u{6ED}'
+        | '\u{8D3}'..='\u{8FF}'
+        | '\u{FB1E}' => true,
+        '\u{180B}'..='\u{180F}'
+        | '\u{1AB0}'..='\u{1AFF}'
+        | '\u{1DC0}'..='\u{1DFF}'
+        | '\u{20D0}'..='\u{20FF}'
+        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{FE20}'..='\u{FE2F}'
+        | '\u{E0100}'..='\u{E01EF}' => true,
+        _ => false,
+    }
 }
 
 pub fn fold(text: &str) -> String {
@@ -28,6 +53,10 @@ pub fn fold(text: &str) -> String {
     }
     for c in text.nfkd() {
         if is_combining_mark(c) {
+            let base = out.chars().next_back().filter(|_| !space);
+            if base.is_some_and(|base| !is_optional_mark(c, base)) {
+                out.push(c);
+            }
             continue;
         }
         if is_apostrophe(c) {
@@ -83,20 +112,44 @@ pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
 }
 
 /// calibre stores the comma of an author as "|": "Miller| Madeline".
+fn in_reading_order(name: &str) -> String {
+    let mut parts = name
+        .split([',', '|'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let last = parts.next().unwrap_or_default();
+    let parts: Vec<&str> = parts.collect();
+    let first_is_short_name = can_be_last_name(last)
+        && parts.split_first().is_some_and(|(first, others)| {
+            first.chars().filter(|c| c.is_alphabetic()).count() <= 2
+                && others.iter().all(|part| is_name_ending(last, part))
+        });
+    let mut first_names: Vec<&str> = Vec::new();
+    let mut endings: Vec<&str> = Vec::new();
+    for (at, part) in parts.iter().enumerate() {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let names = if is_name_ending(last, part) && !(at == 0 && first_is_short_name) {
+            0
+        } else {
+            words
+                .iter()
+                .rposition(|word| !is_name_suffix(word))
+                .map_or(words.len(), |at| at + 1)
+        };
+        first_names.extend(&words[..names]);
+        endings.extend(&words[names..]);
+    }
+    first_names.push(last);
+    first_names.extend(endings);
+    first_names.join(" ")
+}
+
 pub fn author_key(name: &str) -> String {
-    let name = name.trim().replace('|', ",");
-    let name = name.as_str();
-    let ordered = match name.split_once(',') {
-        Some((last, first)) if !first.trim().is_empty() && !last.trim().is_empty() => {
-            format!("{} {}", first.trim(), last.trim())
-        }
-        _ => name.to_owned(),
-    };
-    let folded = fold(&ordered);
+    let folded = fold(&in_reading_order(name));
     let mut out: Vec<String> = Vec::new();
     let mut initials = String::new();
     for word in folded.split(' ').filter(|w| !w.is_empty()) {
-        if word.chars().count() == 1 {
+        if word.chars().filter(|c| !is_combining_mark(*c)).count() == 1 {
             initials.push_str(word);
         } else {
             if !initials.is_empty() {
@@ -187,7 +240,7 @@ pub fn one_case(text: &str) -> Option<OneCase> {
         }
         if c.is_whitespace() {
             in_word = false;
-        } else if c.is_alphabetic() && !in_word {
+        } else if (c.is_uppercase() || c.is_lowercase()) && !in_word {
             words += 1;
             in_word = true;
         }
@@ -260,11 +313,25 @@ pub fn name_case(text: &str) -> String {
     out
 }
 
+fn ends_a_number(before: &str, rest: &str) -> bool {
+    let ending = rest
+        .split(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    before
+        .trim_end_matches(is_apostrophe)
+        .ends_with(|c: char| c.is_ascii_digit())
+        && matches!(ending, "st" | "nd" | "rd" | "th" | "s")
+}
+
 fn capitalize(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     let mut done = false;
-    for c in word.chars() {
+    for (at, c) in word.char_indices() {
         if !done && c.is_alphabetic() {
+            if ends_a_number(&word[..at], &word[at..]) {
+                return word.to_owned();
+            }
             out.extend(c.to_uppercase());
             done = true;
         } else {
@@ -328,7 +395,9 @@ fn series_part(inner: &str) -> Option<(Option<String>, f64)> {
     // Fold only ASCII: the byte offsets must stay those of `inner`.
     let lower = inner.to_ascii_lowercase();
     for marker in ["book ", "#", "vol. ", "vol ", "volume ", "part ", "no. "] {
-        if let Some(at) = lower.rfind(marker) {
+        if let Some(at) = lower.rfind(marker)
+            && (marker == "#" || !inner[..at].ends_with(char::is_alphanumeric))
+        {
             let number = inner[at + marker.len()..].trim();
             let index = number_of(number)?;
             let name = inner[..at]

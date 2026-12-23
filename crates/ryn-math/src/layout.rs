@@ -3,7 +3,7 @@
 //! Positions are in pixels: x from the left edge of the box, y down from the baseline of the
 //! formula.
 
-use crate::symbols::{self, Fence, Operator};
+use crate::symbols::{self, Fence, Operator, Variant};
 use crate::{Display, Formula, Kind, Node, Word, names};
 
 pub const SCRIPT_SCALE: f32 = 0.71;
@@ -183,6 +183,7 @@ pub fn layout(formula: &Formula, size: f32, measure: &dyn MathMeasure) -> MathBo
         smallest: size * SMALLEST_SCALE,
         display: formula.display() == Display::Block,
         level: 0,
+        variant: variant(formula.root()),
     };
     Layout { measure }.row(&formula.root().children, ctx)
 }
@@ -193,6 +194,7 @@ struct Ctx {
     smallest: f32,
     display: bool,
     level: u8,
+    variant: Option<Variant>,
 }
 
 impl Ctx {
@@ -252,6 +254,13 @@ fn takes_limits(node: &Node) -> bool {
         Kind::Identifier => names::limit(&node.text).is_some(),
         _ => false,
     }
+}
+
+fn is_wide_bar(script: &Node, accent: fn(char) -> Option<Word>, bar: Word) -> bool {
+    let script = core(script);
+    script.kind == Kind::Operator
+        && script.attr(names::STRETCHY) != Some(names::FALSE)
+        && symbols::single(&script.text).and_then(accent) == Some(bar)
 }
 
 fn core(node: &Node) -> &Node {
@@ -370,54 +379,27 @@ fn shown_operator(text: &str) -> String {
     }
 }
 
-fn shown_identifier(node: &Node) -> String {
-    if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
-        return node.text.chars().map(double_struck).collect();
-    }
-    node.text.clone()
+fn variant(node: &Node) -> Option<Variant> {
+    node.attr(names::MATHVARIANT).and_then(names::variant)
 }
 
-fn double_struck(c: char) -> char {
-    let special = match c {
-        'C' => Some('\u{2102}'),
-        'H' => Some('\u{210D}'),
-        'N' => Some('\u{2115}'),
-        'P' => Some('\u{2119}'),
-        'Q' => Some('\u{211A}'),
-        'R' => Some('\u{211D}'),
-        'Z' => Some('\u{2124}'),
-        _ => None,
+fn in_variant(node: &Node, text: String, plain: GlyphStyle, ctx: Ctx) -> (String, GlyphStyle) {
+    let Some(variant) = variant(node).or(ctx.variant) else {
+        return (text, plain);
     };
-    special
-        .or_else(|| {
-            c.is_ascii_uppercase()
-                .then(|| char::from_u32(0x1D538 + (c as u32 - 'A' as u32)))
-                .flatten()
-        })
-        .unwrap_or(c)
-}
-
-fn identifier_style(node: &Node) -> GlyphStyle {
-    let single = symbols::single(&node.text).is_some_and(char::is_alphabetic);
-    match node.attr(names::MATHVARIANT) {
-        Some(names::NORMAL) | Some(names::DOUBLE_STRUCK) => GlyphStyle::default(),
-        Some(names::BOLD) => GlyphStyle {
-            italic: false,
-            bold: true,
-        },
-        Some(names::ITALIC) => GlyphStyle {
-            italic: true,
-            bold: false,
-        },
-        Some(names::BOLD_ITALIC) => GlyphStyle {
-            italic: true,
-            bold: true,
-        },
-        _ => GlyphStyle {
-            italic: single,
-            bold: false,
-        },
+    // A system without a font for the alphabet must not make the words of a text unreadable.
+    let words = matches!(node.kind, Kind::Text | Kind::StringLiteral) && text.chars().count() > 1;
+    if !words {
+        let shown = symbols::in_alphabet(&text, variant);
+        if shown != text {
+            return (shown, GlyphStyle::default());
+        }
     }
+    let style = GlyphStyle {
+        italic: variant.italic && text.chars().any(char::is_alphanumeric),
+        bold: variant.bold,
+    };
+    (text, style)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -464,7 +446,11 @@ fn usual_ink(c: char) -> (f32, f32) {
         '(' | ')' | '[' | ']' | '{' | '}' | '|' | '/' => (0.75, 0.2),
         '=' | '\u{2212}' | '\u{221E}' | '\u{2192}' => (0.42, -0.11),
         ',' | ';' => (0.52, 0.15),
-        c if c.is_lowercase() => (0.52, 0.0),
+        'a'..='z' | '\u{3B1}'..='\u{3C9}' => (0.52, 0.0),
+        'J' | 'Q' => (0.72, 0.22),
+        'A'..='Z' | '\u{391}'..='\u{3A9}' => (0.72, 0.0),
+        // The letters of other alphabets are of many heights: a line must not go through a tall one.
+        c if c.is_alphabetic() => (0.78, 0.22),
         _ => (0.72, 0.0),
     }
 }
@@ -508,6 +494,11 @@ impl Layout<'_> {
         }
     }
 
+    fn token(&self, node: &Node, text: String, plain: GlyphStyle, ctx: Ctx) -> MathBox {
+        let (text, style) = in_variant(node, text, plain, ctx);
+        self.text(text, style, ctx.size)
+    }
+
     fn node(&self, node: &Node, ctx: Ctx) -> MathBox {
         match node.kind {
             Kind::Math | Kind::Row | Kind::Padded | Kind::Error | Kind::Other => {
@@ -521,14 +512,21 @@ impl Layout<'_> {
             Kind::Annotation | Kind::AnnotationXml | Kind::PreScripts | Kind::NoScript => {
                 MathBox::default()
             }
-            Kind::Identifier => self.text(shown_identifier(node), identifier_style(node), ctx.size),
-            Kind::Number | Kind::Text => {
-                self.text(node.text.clone(), GlyphStyle::default(), ctx.size)
+            Kind::Identifier => {
+                let plain = GlyphStyle {
+                    italic: symbols::single(&node.text).is_some_and(char::is_alphabetic),
+                    bold: false,
+                };
+                self.token(node, node.text.clone(), plain, ctx)
             }
-            Kind::StringLiteral => self.text(
+            Kind::Number | Kind::Text => {
+                self.token(node, node.text.clone(), GlyphStyle::default(), ctx)
+            }
+            Kind::StringLiteral => self.token(
+                node,
                 format!("\"{}\"", node.text),
                 GlyphStyle::default(),
-                ctx.size,
+                ctx,
             ),
             Kind::Operator => self.operator(node, ctx),
             Kind::Space => MathBox {
@@ -572,15 +570,8 @@ impl Layout<'_> {
         if operator_class(&node.text) == Class::Invisible {
             return MathBox::default();
         }
-        let style = if node.attr(names::MATHVARIANT) == Some(names::BOLD) {
-            GlyphStyle {
-                italic: false,
-                bold: true,
-            }
-        } else {
-            GlyphStyle::default()
-        };
-        let text = shown_operator(&node.text);
+        let (text, style) =
+            in_variant(node, shown_operator(&node.text), GlyphStyle::default(), ctx);
         let large = large(&node.text).filter(|_| ctx.display);
         let Some(large) = large else {
             return self.text(text, style, ctx.size);
@@ -954,7 +945,10 @@ impl Layout<'_> {
         ctx: Ctx,
     ) -> MathBox {
         let base = node.child(0);
-        if base.is_some_and(takes_limits) {
+        let over_bar = over.is_some_and(|o| is_wide_bar(o, symbols::accent_above, Word::Bar));
+        let under_bar =
+            under.is_some_and(|u| is_wide_bar(u, symbols::accent_below, Word::Underline));
+        if !over_bar && !under_bar && base.is_some_and(takes_limits) {
             if ctx.display {
                 return self.limits(base, under, over, ctx);
             }
@@ -978,6 +972,18 @@ impl Layout<'_> {
             });
         let under_accent = accent(under, names::ACCENTUNDER);
         let base = base.map_or_else(MathBox::default, |b| self.node(b, ctx));
+        let rule = ctx.rule();
+        let bar = MathBox {
+            width: base.width,
+            ascent: rule,
+            descent: 0.0,
+            items: vec![Item::Rule(Rule {
+                x: 0.0,
+                y: -rule,
+                width: base.width,
+                height: rule,
+            })],
+        };
         let script = |n: &Node, accent: bool| {
             let c = if accent {
                 ctx.scaled(1.0, 0)
@@ -986,23 +992,36 @@ impl Layout<'_> {
             };
             self.node(n, c)
         };
-        let under = under.map(|u| script(u, under_accent));
-        let over = over.map(|o| script(o, over_accent));
+        let under = under.map(|u| match under_bar {
+            true => bar.clone(),
+            false => script(u, under_accent),
+        });
+        let over = over.map(|o| match over_bar {
+            true => bar.clone(),
+            false => script(o, over_accent),
+        });
         let width = [Some(&base), under.as_ref(), over.as_ref()]
             .into_iter()
             .flatten()
             .map(|b| b.width)
             .fold(0.0, f32::max);
         let base_ascent = base.ascent;
-        let base_descent = base.descent;
         let base_width = base.width;
+        let bar_y = over_bar.then(|| -self.ink_of(&base).0 - LIMIT_GAP * em);
+        let foot = if under_bar {
+            self.ink_of(&base).1
+        } else {
+            base.descent
+        };
         let mut out = MathBox {
             width,
             ..MathBox::default()
         };
         out.put(base, (width - base_width) / 2.0, 0.0);
         if let Some(over) = over {
-            let y = if over_accent {
+            let y = if let Some(y) = bar_y {
+                y
+            } else if over_accent {
                 let text = self.metrics(GlyphStyle::default(), em);
                 -(base_ascent - text.0).max(0.0) - 0.25 * em
             } else {
@@ -1011,7 +1030,7 @@ impl Layout<'_> {
             out.put(over.clone(), (width - over.width) / 2.0, y);
         }
         if let Some(under) = under {
-            let y = base_descent + LIMIT_GAP * em + under.ascent;
+            let y = foot + LIMIT_GAP * em + under.ascent;
             out.put(under.clone(), (width - under.width) / 2.0, y);
         }
         out
@@ -1206,6 +1225,7 @@ impl Layout<'_> {
 
 fn style_ctx(node: &Node, ctx: Ctx) -> Ctx {
     let mut out = ctx;
+    out.variant = variant(node).or(ctx.variant);
     match node.attr(names::DISPLAYSTYLE) {
         Some(names::TRUE) => out.display = true,
         Some(names::FALSE) => out.display = false,

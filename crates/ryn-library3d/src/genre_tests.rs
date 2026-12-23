@@ -411,6 +411,31 @@ fn a_book_that_only_says_fiction_is_literary_fiction_and_else_other() {
 }
 
 #[test]
+fn a_longer_tag_with_non_fiction_does_not_say_fiction() {
+    for tag in [
+        "Adult Non-Fiction",
+        "General Non-Fiction",
+        "Non-Fiction Books",
+        "Inspiring True Stories",
+        "Libros de no ficción",
+        "海外ノンフィクション",
+    ] {
+        assert!(!Table::standard().classify(tag).fiction, "{tag}");
+        assert_eq!(one(tag), Genre::Other, "{tag}");
+    }
+    for tag in [
+        "Adult Fiction Books",
+        "Fiction or Non-Fiction",
+        "Non-Fiction or Fiction",
+        "海外フィクション",
+        "ノンフィクション・フィクション",
+        "ノンフィクション Fiction Books",
+    ] {
+        assert_eq!(one(tag), Genre::LiteraryFiction, "{tag}");
+    }
+}
+
+#[test]
 fn the_owners_choice_comes_first() {
     let sf = tags(&["Science Fiction"]);
     assert_eq!(primary_genre(None, &sf, &[]), Genre::ScienceFiction);

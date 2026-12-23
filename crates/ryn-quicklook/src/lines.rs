@@ -32,6 +32,13 @@ const FRONT_MATTER: [&str; 18] = [
     "this header",
 ];
 
+// Not UI text: the starts of the line between a book of Project Gutenberg and its licence.
+const END_OF_BOOK: [&str; 3] = [
+    "end of the project gutenberg",
+    "end of this project gutenberg",
+    "end of project gutenberg",
+];
+
 /// The text of a plain PalmDOC file is one line of the whole book: a word in its last chapter says
 /// nothing about its start.
 fn head(line: &str) -> &str {
@@ -45,6 +52,14 @@ fn head(line: &str) -> &str {
 fn is_front_matter(line: &str) -> bool {
     let lower = head(line).to_lowercase();
     FRONT_MATTER.iter().any(|word| lower.contains(word))
+}
+
+fn is_end_of_book(line: &str) -> bool {
+    let line = line.trim_start_matches(['*', ' ']);
+    END_OF_BOOK.iter().any(|end| {
+        line.get(..end.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(end))
+    })
 }
 
 fn is_running_text(line: &str) -> bool {
@@ -79,6 +94,7 @@ pub fn first_lines(text: &str) -> Option<String> {
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
+        .take_while(|line| !is_end_of_book(line))
         .collect();
     let start = lines.iter().position(|line| is_prose(line)).or_else(|| {
         lines

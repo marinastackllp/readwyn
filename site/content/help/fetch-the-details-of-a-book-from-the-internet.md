@@ -31,9 +31,9 @@ A fetch never changes the tags, and it does not change the title or the authors.
 
 ## How Readwyn finds the book
 
-Readwyn asks Open Library first, then Google Books. For each field, the first source with a value wins. Open Library looks for the book by its Open Library ID, else by its ISBN, else by its title and its first author. If the book has an ISBN, Open Library does not search by the title. Google Books then searches by the ISBN that Open Library found.
+Readwyn asks Open Library first, then Google Books. For each field, the first source with a value wins. Open Library looks for the book by its Open Library ID, else by its ISBN, else by its title and its first author. If Open Library no longer has the ID, it goes on with the ISBN or the title. If the book has an ISBN, Open Library does not search by the title. Google Books then searches by the ISBN that Open Library found.
 
-The sources search with the title and the authors in "Edit details", also before you save. An empty title searches with the saved title. The identifiers are always the saved ones: if the book has an ISBN or an Open Library ID, the typed title does not change the search.
+The sources search with the title and the authors in "Edit details", also before you save. An empty title searches with the saved title. The identifiers are always the saved ones: if the book has an ISBN, or an Open Library ID that Open Library still has, the typed title does not change the search.
 
 If the fetch finds the wrong book, correct the title or the authors, and click "Fetch details" again. A second fetch replaces the values of the first one: the description, the genres, the page count, the identifiers, and the cover of the wrong book go, also if the second fetch finds nothing for them. A value that you typed or changed after the first fetch stays.
 

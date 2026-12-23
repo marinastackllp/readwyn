@@ -63,7 +63,7 @@ pub fn is_name_ending(before: &str, after: &str) -> bool {
         })
 }
 
-fn can_be_last_name(text: &str) -> bool {
+pub fn can_be_last_name(text: &str) -> bool {
     let mut words = text.split_whitespace().filter(|word| !is_name_suffix(word));
     let first = words.next().unwrap_or_default();
     words.next().is_none()

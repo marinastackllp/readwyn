@@ -1,4 +1,5 @@
 mod capture_by_text_of_decomposed_accents;
+mod capture_by_text_picks_the_place;
 mod capture_repeated_clipping_text_time;
 mod capture_sections_and_ranges;
 mod clippings_fifo;

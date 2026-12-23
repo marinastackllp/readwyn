@@ -2,6 +2,7 @@
 //! A cover URL without a size suffix gives the original upload, often larger than `-L`. The Covers
 //! API does not document it, so `-L` is the fallback.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use ryn_http::{HttpClient, Request};
@@ -46,21 +47,20 @@ impl OpenLibrarySource {
         }
     }
 
+    fn edition(&self, path: &str) -> Result<Option<Value>, MetadataError> {
+        let record = self.get(&format!("{BASE}{path}.json"))?;
+        Ok(record.filter(|record| is_kind(record, "/type/edition")))
+    }
+
     fn find(&self, query: &LookupQuery) -> Result<Option<Found>, MetadataError> {
-        let edition_url =
-            if let Some(id) = identifier(query, "openlibrary").filter(|id| is_key(id, 'M')) {
-                Some(format!("{BASE}/books/{id}.json"))
-            } else {
-                identifier(query, "isbn")
-                    .as_deref()
-                    .and_then(checked_isbn)
-                    .map(|isbn| format!("{BASE}/isbn/{isbn}.json"))
-            };
-        if let Some(url) = edition_url {
-            return Ok(self.get(&url)?.map(|edition| {
-                let work = work_key(&edition["works"][0]["key"]);
-                (Some(edition), work)
-            }));
+        let edition_id = identifier(query, "openlibrary").filter(|id| is_key(id, 'M'));
+        if let Some(id) = edition_id
+            && let Some(edition) = self.edition(&format!("/books/{id}"))?
+        {
+            return Ok(Some(with_its_work(edition)));
+        }
+        if let Some(isbn) = identifier(query, "isbn").as_deref().and_then(checked_isbn) {
+            return Ok(self.edition(&format!("/isbn/{isbn}"))?.map(with_its_work));
         }
         let Some(result) = self.search(query)? else {
             return Ok(None);
@@ -68,7 +68,7 @@ impl OpenLibrarySource {
         let work = work_key(&result["key"]);
         let edition = match non_empty_str(&result["cover_edition_key"]).filter(|id| is_key(id, 'M'))
         {
-            Some(id) => self.get(&format!("{BASE}/books/{id}.json"))?,
+            Some(id) => self.edition(&format!("/books/{id}"))?,
             None => None,
         };
         if edition.is_none() && work.is_none() {
@@ -135,11 +135,15 @@ impl MetadataSource for OpenLibrarySource {
         let Some((edition, work_key)) = self.find(query)? else {
             return Ok(None);
         };
+        let mut work_error = None;
         let work = match work_key.as_deref() {
             Some(key) => match self.get(&format!("{BASE}{key}.json")) {
-                Ok(work) => work.filter(is_work),
+                Ok(work) => work.filter(|record| is_kind(record, "/type/work")),
                 Err(error) if error.net_fault().is_some() => return Err(error),
-                Err(_) => None,
+                Err(error) => {
+                    work_error = Some(error);
+                    None
+                }
             },
             None => None,
         };
@@ -164,6 +168,9 @@ impl MetadataSource for OpenLibrarySource {
                 .unwrap_or_default(),
             ..FetchedMetadata::default()
         };
+        if metadata.cover_urls.is_empty() {
+            metadata.cover_error = work_error;
+        }
         if let Some(id) = non_empty_str(&edition["key"])
             .as_deref()
             .and_then(|key| key.strip_prefix("/books/"))
@@ -213,10 +220,15 @@ fn work_key(value: &Value) -> Option<String> {
     })
 }
 
-fn is_work(record: &Value) -> bool {
+fn with_its_work(edition: Value) -> Found {
+    let work = work_key(&edition["works"][0]["key"]);
+    (Some(edition), work)
+}
+
+fn is_kind(record: &Value, kind: &str) -> bool {
     match &record["type"]["key"] {
         Value::Null => true,
-        kind => *kind == "/type/work",
+        key => *key == kind,
     }
 }
 
@@ -262,7 +274,7 @@ fn description(value: &Value) -> Option<String> {
 }
 
 fn plain(line: &str) -> String {
-    without_pairs(&without_pairs(&link_texts(line), "**"), "*")
+    without_pairs(&without_pairs(&link_texts(line), 2), 1)
 }
 
 fn is_link_definition(line: &str) -> bool {
@@ -303,29 +315,51 @@ fn link_texts(line: &str) -> String {
     out
 }
 
-fn without_pairs(text: &str, mark: &str) -> String {
+fn without_pairs(text: &str, mark: usize) -> String {
+    let marks: Vec<Asterisks> = asterisks(text)
+        .filter(|run| (run.at.len() > 1) == (mark > 1) && !run.in_word)
+        .collect();
     let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find(mark) {
-        let after = &rest[start + mark.len()..];
-        let close = after.find(mark).filter(|&end| {
-            let inner = &after[..end];
-            !inner.is_empty() && !inner.starts_with(' ') && !inner.ends_with(' ')
-        });
-        match close {
-            Some(end) => {
-                out.push_str(&rest[..start]);
-                out.push_str(&after[..end]);
-                rest = &after[end + mark.len()..];
-            }
-            None => {
-                out.push_str(&rest[..start + mark.len()]);
-                rest = after;
-            }
+    let mut copied = 0;
+    let mut next = 0;
+    while let Some([open, close]) = marks.get(next..next + 2) {
+        if open.opens && close.closes {
+            out.push_str(&text[copied..open.at.end - mark]);
+            out.push_str(&text[open.at.end..close.at.start]);
+            copied = close.at.start + mark;
+            next += 2;
+        } else {
+            next += 1;
         }
     }
-    out.push_str(rest);
+    out.push_str(&text[copied..]);
     out
+}
+
+struct Asterisks {
+    at: Range<usize>,
+    in_word: bool,
+    opens: bool,
+    closes: bool,
+}
+
+fn asterisks(text: &str) -> impl Iterator<Item = Asterisks> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let start = from + text[from..].find('*')?;
+        let rest = text[start..].trim_start_matches('*');
+        from = text.len() - rest.len();
+        let before = text[..start].chars().next_back();
+        let after = rest.chars().next();
+        let after_word = before.is_some_and(char::is_alphanumeric);
+        let before_word = after.is_some_and(char::is_alphanumeric);
+        Some(Asterisks {
+            at: start..from,
+            in_word: after_word && before_word,
+            opens: !after_word && after.is_some_and(|c| !c.is_whitespace()),
+            closes: !before_word && before.is_some_and(|c| !c.is_whitespace()),
+        })
+    })
 }
 
 fn genres(subjects: &Value) -> Vec<String> {

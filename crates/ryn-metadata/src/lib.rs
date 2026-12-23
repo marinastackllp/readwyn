@@ -138,7 +138,7 @@ impl MetadataError {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceError {
     pub source: &'static str,
     pub name: &'static str,
@@ -192,6 +192,7 @@ pub struct Merged {
     pub page_count: Option<u32>,
     pub genres: Vec<String>,
     pub cover: Option<Cover>,
+    pub failed_larger_covers: Vec<SourceError>,
     pub identifiers: BTreeMap<String, String>,
     pub sources_used: Vec<String>,
     pub field_sources: BTreeMap<String, String>,
@@ -272,7 +273,8 @@ pub fn fetch_each(
         if let Some(error) = &metadata.cover_error {
             errors.push(cover_error(id, name, error.clone()));
         }
-        let mut last_error = None;
+        let mut failed = Vec::new();
+        let mut downloaded = false;
         for url in &metadata.cover_urls {
             // Decode before the comparison: a header can claim a size that its data does not have.
             let stored = download_cover(http, url).and_then(|cover| {
@@ -281,17 +283,21 @@ pub fn fetch_each(
             });
             match stored {
                 Ok((height, cover)) => {
-                    last_error = None;
+                    downloaded = true;
                     if tallest.as_ref().is_none_or(|(t, _, _)| height > *t) {
                         tallest = Some((height, cover, &metadata.source));
                     }
                     break;
                 }
                 Err(error) if error.net_fault().is_some() => return Err(error),
-                Err(error) => last_error = Some(error),
+                Err(error) => failed.push(error),
             }
         }
-        if let Some(error) = last_error {
+        if downloaded {
+            let again = failed.into_iter().filter(is_temporary);
+            let again = again.map(|error| cover_error(id, name, error));
+            merged.failed_larger_covers.extend(again);
+        } else if let Some(error) = failed.pop() {
             errors.push(cover_error(id, name, error));
         }
     }
@@ -302,6 +308,11 @@ pub fn fetch_each(
             .insert("cover".to_owned(), source.to_owned());
     }
     Ok((merged, errors))
+}
+
+/// A failure that a new try does not change would keep the book in the Small cover check for ever.
+fn is_temporary(error: &MetadataError) -> bool {
+    !matches!(error, MetadataError::Status(404) | MetadataError::Parse(_))
 }
 
 pub fn fetch_all(
@@ -491,11 +502,11 @@ fn is_open_library(url: &str) -> bool {
 
 impl HttpClient for Paced {
     fn send(&self, request: &Request) -> Result<Response, HttpError> {
-        if !is_open_library(&request.url) {
-            return self.inner.send(request);
-        }
-        self.pace.wait();
-        self.inner.send(request)
+        self.inner.send_hops(request, &|url| {
+            if is_open_library(url) {
+                self.pace.wait();
+            }
+        })
     }
 }
 
@@ -591,7 +602,7 @@ fn send_get(
 /// Open Library redirects its covers to hosts of archive.org.
 fn cover_hosts(url: &str) -> &'static [&'static str] {
     if url.starts_with("https://covers.openlibrary.org/") {
-        &[".archive.org"]
+        &["archive.org", ".archive.org"]
     } else if url.starts_with("https://books.google.com/") {
         &["books.googleusercontent.com"]
     } else {

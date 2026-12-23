@@ -19,6 +19,7 @@ hex.workspace = true
 sha1.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 ryn-test-rules.workspace = true

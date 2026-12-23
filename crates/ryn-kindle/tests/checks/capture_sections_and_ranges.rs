@@ -199,3 +199,89 @@ fn mut_a_clipping_at_location_0_gives_no_ratio_for_a_repeated_text() {
     assert!(found.contains_key("z"));
     assert!(!found.contains_key("b"));
 }
+
+fn kf8_part(paragraphs: &[&str]) -> String {
+    let fragments: String = paragraphs.iter().map(|p| format!("<p>{p}</p>\n")).collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n\
+         <html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Dune</title></head>\
+         <body aid=\"0\"></body></html>\n{fragments}"
+    )
+}
+
+#[test]
+fn a_highlight_in_a_kf8_book_gets_its_place_in_the_chapter_of_the_library_epub() {
+    use ryn_fixtures::books::{BookSpec, epub};
+    const CHAPTERS: [&[&str]; 3] = [
+        &[
+            "Dune",
+            "A beginning is the time for the most delicate care.",
+        ],
+        &[
+            "I must not fear.",
+            "Fear is the mind-killer.",
+            "I will face my fear.",
+        ],
+        &["The mystery of life.", "The end of the book is here."],
+    ];
+    let mut spec = BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = CHAPTERS
+        .iter()
+        .map(|c| c.iter().map(|p| (*p).to_owned()).collect())
+        .collect();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), epub(&spec)).unwrap();
+    let library = BookText::open(file.path()).unwrap();
+
+    let parts: String = CHAPTERS.iter().map(|c| kf8_part(c)).collect();
+    let html = format!("{parts}p {{ margin: 0 }}\n");
+    let text = book(&html);
+    for (index, chapter) in CHAPTERS.iter().enumerate() {
+        for quote in *chapter {
+            let at = html.find(&format!("<p>{quote}")).unwrap() + "<p>".len();
+            let found = annotation("k", format!("{at}-{}", at + quote.len()), quote);
+            let captured = capture(&text, Some((&library, "e0e0")), &found).unwrap();
+            let anchor = captured
+                .anchor
+                .unwrap_or_else(|| panic!("`{quote}` has no place in the library's EPUB"));
+            assert_eq!(anchor.chapter, library.spine()[index]);
+            let chapter = library.chapter(&anchor.chapter).unwrap();
+            let range = anchor.start as usize..anchor.end as usize;
+            assert_eq!(chapter.slice(range), *quote);
+            assert_eq!(text.section_of(at as u64), Some(index));
+        }
+    }
+}
+
+#[test]
+fn a_highlight_over_two_parts_of_a_kf8_book_keeps_its_whole_text() {
+    let html = [
+        "<html><body></body></html><p>The first part ends here with words.</p>",
+        "<html><body></body></html><p>The second part starts here.</p>",
+    ]
+    .concat();
+    let text = book(&html);
+    let start = html.find("ends here").unwrap() as u64;
+    let end = (html.find("The second part").unwrap() + "The second part".len()) as u64;
+    let quote = "ends here with words. The second part";
+    assert_eq!(text.text_at(start, Some(end)).as_deref(), Some(quote));
+
+    let found = annotation("k", format!("{start}-{end}"), quote);
+    let captured = capture(&text, None, &found).expect("the book has the text of the highlight");
+    assert_eq!(captured.context.before, "The first part ");
+    let position = captured.location.unwrap().position;
+    assert!((position - (start as f64 / html.len() as f64) as f32).abs() < 1e-6);
+
+    let end = (html.find("words.").unwrap() + "words.".len()) as u64;
+    let to_the_end = text.text_at(start, Some(end));
+    assert_eq!(to_the_end.as_deref(), Some("ends here with words."));
+}
+
+#[test]
+fn sec_a_highlight_joins_only_a_few_sections() {
+    let first = "<html><body><p>The first part ends here.</p></body></html>";
+    let html = format!("{first}{}<p>The end.</p>", "<html>".repeat(100_000));
+    let start = html.find("ends").unwrap() as u64;
+    let text = book(&html).text_at(start, Some(html.len() as u64));
+    assert_eq!(text.as_deref(), Some("ends here."));
+}

@@ -13,6 +13,7 @@ ryn-store.workspace = true
 ryn-formats.workspace = true
 ryn-host.workspace = true
 ryn-hash.workspace = true
+ryn-parse.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]

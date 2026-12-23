@@ -179,8 +179,10 @@ impl Context {
             return Err(Stay::Kept(title, CoverKept::Chosen));
         }
         let query = query_of(&detail, None);
-        let (merged, errors) = ryn_metadata::fetch_each(&self.sources, self.http.as_ref(), &query)
-            .map_err(|e| Stay::of_fetch(&e, &title, CoverKept::Failed))?;
+        let (mut merged, mut errors) =
+            ryn_metadata::fetch_each(&self.sources, self.http.as_ref(), &query)
+                .map_err(|e| Stay::of_fetch(&e, &title, CoverKept::Failed))?;
+        errors.append(&mut merged.failed_larger_covers);
         let mut none_taller = || {
             if errors.is_empty() {
                 settle.extend(settled(book, &current, self.source_ids()));
@@ -559,8 +561,10 @@ impl dyn DetailsHost + '_ {
         if sources.is_empty() {
             return Err(ApiError::not_found(text!("core-no-metadata-source")));
         }
-        let (merged, errors) = ryn_metadata::fetch_each(sources, self.http().as_ref(), &query)
-            .map_err(|e| crate::fetch_errors::metadata_error(&e))?;
+        let (mut merged, mut errors) =
+            ryn_metadata::fetch_each(sources, self.http().as_ref(), &query)
+                .map_err(|e| crate::fetch_errors::metadata_error(&e))?;
+        errors.append(&mut merged.failed_larger_covers);
         let current = self.current_cover(library, book)?;
         if current.is_chosen() {
             return Ok(None);

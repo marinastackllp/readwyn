@@ -162,6 +162,87 @@ pub(crate) fn double_struck(c: char) -> Option<char> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alphabet {
+    Plain,
+    DoubleStruck,
+    Script,
+    Fraktur,
+    SansSerif,
+    Monospace,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Variant {
+    pub(crate) alphabet: Alphabet,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+}
+
+pub(crate) fn in_alphabet(text: &str, variant: Variant) -> String {
+    text.chars()
+        .map(|c| alphabet_char(c, variant).unwrap_or(c))
+        .collect()
+}
+
+fn alphabet_char(c: char, variant: Variant) -> Option<char> {
+    let Variant {
+        alphabet,
+        bold,
+        italic,
+    } = variant;
+    // Unicode has these letters outside the block of the mathematical alphabets, and leaves their
+    // places in the block empty.
+    let letterlike = match (alphabet, bold, c) {
+        (Alphabet::DoubleStruck, _, 'C') => '\u{2102}',
+        (Alphabet::DoubleStruck, _, 'H') => '\u{210D}',
+        (Alphabet::DoubleStruck, _, 'N') => '\u{2115}',
+        (Alphabet::DoubleStruck, _, 'P') => '\u{2119}',
+        (Alphabet::DoubleStruck, _, 'Q') => '\u{211A}',
+        (Alphabet::DoubleStruck, _, 'R') => '\u{211D}',
+        (Alphabet::DoubleStruck, _, 'Z') => '\u{2124}',
+        (Alphabet::Script, false, 'B') => '\u{212C}',
+        (Alphabet::Script, false, 'E') => '\u{2130}',
+        (Alphabet::Script, false, 'F') => '\u{2131}',
+        (Alphabet::Script, false, 'H') => '\u{210B}',
+        (Alphabet::Script, false, 'I') => '\u{2110}',
+        (Alphabet::Script, false, 'L') => '\u{2112}',
+        (Alphabet::Script, false, 'M') => '\u{2133}',
+        (Alphabet::Script, false, 'R') => '\u{211B}',
+        (Alphabet::Script, false, 'e') => '\u{212F}',
+        (Alphabet::Script, false, 'g') => '\u{210A}',
+        (Alphabet::Script, false, 'o') => '\u{2134}',
+        (Alphabet::Fraktur, false, 'C') => '\u{212D}',
+        (Alphabet::Fraktur, false, 'H') => '\u{210C}',
+        (Alphabet::Fraktur, false, 'I') => '\u{2111}',
+        (Alphabet::Fraktur, false, 'R') => '\u{211C}',
+        (Alphabet::Fraktur, false, 'Z') => '\u{2128}',
+        _ => {
+            let (letters, digits) = match (alphabet, bold, italic) {
+                (Alphabet::Plain, ..) => return None,
+                (Alphabet::DoubleStruck, ..) => (0x1D538, Some(0x1D7D8)),
+                (Alphabet::Script, false, _) => (0x1D49C, None),
+                (Alphabet::Script, true, _) => (0x1D4D0, None),
+                (Alphabet::Fraktur, false, _) => (0x1D504, None),
+                (Alphabet::Fraktur, true, _) => (0x1D56C, None),
+                (Alphabet::SansSerif, false, false) => (0x1D5A0, Some(0x1D7E2)),
+                (Alphabet::SansSerif, true, false) => (0x1D5D4, Some(0x1D7EC)),
+                (Alphabet::SansSerif, false, true) => (0x1D608, None),
+                (Alphabet::SansSerif, true, true) => (0x1D63C, None),
+                (Alphabet::Monospace, ..) => (0x1D670, Some(0x1D7F6)),
+            };
+            let code = match c {
+                'A'..='Z' => letters + (c as u32 - 'A' as u32),
+                'a'..='z' => letters + 26 + (c as u32 - 'a' as u32),
+                '0'..='9' => digits? + (c as u32 - '0' as u32),
+                _ => return None,
+            };
+            return char::from_u32(code);
+        }
+    };
+    Some(letterlike)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fence {
     Open,
     Close,
