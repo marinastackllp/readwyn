@@ -1,8 +1,9 @@
 // Command leotaku-mobi writes an AZW3 (KF8) file from an EPUB with the Go library
-// github.com/leotaku/mobi. It is the third writer of docs/conversion/ebook.md
-// section 3.4. The library takes chapters of HTML, CSS flows, and decoded images; this
-// wrapper reads the EPUB and hands them over. The library cannot write links between
-// chapters or subchapters; those are the writer's losses.
+// github.com/leotaku/mobi. It is the third writer of the conversion tests
+// (crates/ryn-convert/tests/support/writers.rs). The library takes chapters of HTML,
+// CSS flows, and decoded images; this wrapper reads the EPUB and hands them over. The
+// library cannot write links between chapters or subchapters; those are the writer's
+// losses.
 //
 // Usage: leotaku-mobi INPUT.epub OUTPUT.azw3
 package main
