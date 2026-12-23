@@ -174,7 +174,13 @@ pub struct ReaderPlace {
     pub turn: Option<Turn>,
     /// Holds a turn at this progress, for tests.
     pub frozen_turn: Option<f32>,
+    /// The last position that the reader gave to a store or that the book opened with: the
+    /// next frame does not store it again.
     pub saved: Option<ReadingPosition>,
+    /// The last position that the reader gave to a store, until the store of it worked
+    /// (`ReaderModel::position_stored`). The close of the book stores it again: its store
+    /// can fail, for example while the drive of the library is away.
+    pub unstored: Option<ReadingPosition>,
     /// The place the user was reading before a search, a link, or a jump moved the page: a
     /// chapter and an offset (`BackToReading`). `kept_for` says which.
     pub back_to: Option<(u32, u32)>,
@@ -384,6 +390,7 @@ impl ReaderModel {
                 turn: None,
                 frozen_turn: None,
                 saved,
+                unstored: None,
                 back_to: None,
                 kept_for: KeptFor::Look,
                 kept_jump: None,

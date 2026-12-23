@@ -699,11 +699,20 @@ impl ReaderModel {
             return None;
         }
         let position = self.unsaved_position()?;
+        let library = self.doc.source.library()?.clone();
+        self.place.unstored = Some(position.clone());
         Some(PositionRequest {
-            library: self.doc.source.library()?.clone(),
+            library,
             book: self.doc.book.book,
             position,
         })
+    }
+
+    /// The store of `position` worked: the close does not store it again.
+    pub fn position_stored(&mut self, position: &ReadingPosition) {
+        if self.place.unstored.as_ref() == Some(position) {
+            self.place.unstored = None;
+        }
     }
 
     /// The request of the time left from the current spread, once for each new spread.
@@ -781,12 +790,14 @@ impl ReaderModel {
         Some(position)
     }
 
-    /// The request that ends the reading. Private reading forgets the position.
+    /// The request that ends the reading. Private reading forgets the position. If the place
+    /// is not new, the request has the last position whose store did not work yet.
     pub fn close_request(&mut self) -> CloseRequest {
+        let unstored = self.place.unstored.take();
         let position = if self.doc.private {
             None
         } else {
-            self.unsaved_position()
+            self.unsaved_position().or(unstored)
         };
         CloseRequest {
             source: self.doc.source.clone(),
@@ -808,6 +819,10 @@ impl ReaderModel {
         } else {
             None
         };
+        if save.is_some() {
+            // The close stores this position itself, before it ends the reading.
+            self.place.unstored = None;
+        }
         BookClose {
             note,
             save,
