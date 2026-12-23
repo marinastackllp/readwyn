@@ -1,6 +1,10 @@
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+fn is_apostrophe(c: char) -> bool {
+    matches!(c, '\'' | '’' | 'ʼ' | '‘')
+}
+
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut space = true;
@@ -26,7 +30,7 @@ pub fn fold(text: &str) -> String {
         if is_combining_mark(c) {
             continue;
         }
-        if matches!(c, '\'' | '’' | 'ʼ' | '‘') {
+        if is_apostrophe(c) {
             continue;
         }
         if c.is_alphanumeric() {
@@ -70,10 +74,7 @@ pub(crate) fn title_key(title: &str, language: Option<&str>) -> String {
     if let Some(first) = words.first_mut()
         && matches!(language, Some("fra" | "fre" | "ita"))
         && let Some(rest) = first.strip_prefix('l')
-        && main
-            .trim_start()
-            .get(1..2)
-            .is_some_and(|c| matches!(c, "'" | "’"))
+        && main.trim_start().chars().nth(1).is_some_and(is_apostrophe)
         && !rest.is_empty()
     {
         *first = rest;
