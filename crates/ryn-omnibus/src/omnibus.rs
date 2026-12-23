@@ -1,9 +1,3 @@
-//! EPUB merge and split. A merge adds a new book whose original is one EPUB 3 made
-//! from the EPUBs of the merged books; a split adds a new book for each part. The records
-//! of the new books, and the removal of the source books if the user asks for it, go in one
-//! write. The reading data of the source books stays with them: the new books start without
-//! highlights, progress, or reads.
-
 use ryn_text::text;
 use std::path::Path;
 
@@ -19,8 +13,6 @@ use ryn_host::{blobs, voice};
 
 use crate::OmnibusHost;
 
-/// The EPUB of a book that merge and split read: the converted EPUB 3 of its file group,
-/// else its EPUB original.
 fn epub_of(detail: &BookDetail) -> ApiResult<std::path::PathBuf> {
     if detail.comic.is_some() {
         return Err(ApiError::invalid(text!(
@@ -39,13 +31,10 @@ fn epub_of(detail: &BookDetail) -> ApiResult<std::path::PathBuf> {
         })
 }
 
-/// The bytes of the EPUB blob at `path`. A blob that is a link, a pipe, or a device is
-/// not read (`ryn_host::blobs`).
 fn read(path: &Path) -> ApiResult<Vec<u8>> {
     blobs::read(path)
 }
 
-/// A merge and a split read the reading EPUB of each book.
 fn convert_error(error: ryn_convert::ConvertError) -> ApiError {
     ApiError::invalid(ryn_host::convert::epub_error_message(&error))
 }
@@ -54,7 +43,6 @@ fn new_uid() -> String {
     format!("urn:uuid:{}", uuid::Uuid::new_v4())
 }
 
-/// The metadata of a new book that the store keeps.
 struct Made {
     epub: Vec<u8>,
     title: String,
@@ -63,8 +51,6 @@ struct Made {
     cover: Option<Vec<u8>>,
 }
 
-/// A made book whose EPUB 3 and cover are blobs, and whose metadata, voice, and word
-/// count are read from the EPUB 3. [`stored`] makes it without the library lock.
 struct Stored {
     epub: BlobRef,
     size: u64,
@@ -73,16 +59,11 @@ struct Stored {
     series: Option<SeriesRef>,
     languages: Vec<String>,
     cover: Option<BlobRef>,
-    /// The record `voice_detected`, made for a placeholder book: [`add_events`] gives it
-    /// the new book ID.
     voice: Event,
     words: u64,
 }
 
-/// Stores the EPUB 3 and the cover of a made book as blobs (step 1 of the write order),
-/// and reads the metadata, the voice, and the word count from the EPUB 3. This runs
-/// without the library lock: the blob is tens of megabytes, and the reads parse it. If the
-/// write then fails, the blobs stay and no record names them.
+/// Call it without the lock of the library: the blob has tens of megabytes, and the reads parse it.
 fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
     let epub = blobs
         .put_bytes(&made.epub, Format::Epub.extension())
@@ -96,8 +77,8 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
         .filter(|a| !a.is_empty())
         .collect();
     if authors.is_empty() {
-        // The stored name of a book without an author, which the store compares
-        // (`ryn_store::author_sort`). Not UI text: a value of the library.
+        // The store compares this name (`ryn_store::author_sort`).
+        // Not UI text: a value of the library.
         authors.push("Unknown".to_owned());
     }
     let mut languages: Vec<String> = metadata
@@ -135,10 +116,7 @@ fn stored(blobs: &BlobStore, made: Made) -> ApiResult<Stored> {
     })
 }
 
-/// The records that add a stored book: the book, its EPUB 3 as its original, its series,
-/// its languages, its cover, its word count and page count, and its voice. `book` is a
-/// new book ID: the cache gives the next one only after the write. `added_at` is the time
-/// of the store.
+/// The store gives the next book ID only after the write.
 fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
     let title = stored.title;
     let mut events = vec![
@@ -175,7 +153,6 @@ fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
         });
     }
     if let Some(cover) = stored.cover {
-        // The cover that the new EPUB marks, as for an added book: not chosen.
         events.push(Event::CoverSet {
             book,
             cover: Some(cover),
@@ -209,9 +186,8 @@ fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
     events
 }
 
-/// The bytes of the cover blob of `detail`: `None` only if the book has no cover. The store
-/// gives no path for a blob that is a link, a pipe, or a device. A cover that does not read
-/// is an error, as for the EPUB: a merge without it can remove the only book that holds it.
+/// A cover that does not read is an error, not `None`: the merge can remove the only book that
+/// holds it.
 fn cover_bytes(detail: &BookDetail) -> ApiResult<Option<Vec<u8>>> {
     let path = detail.row.cover_path.as_deref();
     path.map(blobs::read).transpose()
@@ -238,14 +214,11 @@ impl dyn OmnibusHost + '_ {
                 .map(|&book| self.detail(store, book))
                 .collect::<ApiResult<Vec<_>>>()
         })?;
-        // The EPUBs are read and merged without the lock of the library.
         let mut sources = Vec::with_capacity(details.len());
         for detail in &details {
             sources.push(MergeBook {
                 epub: read(&epub_of(detail)?)?,
                 title: detail.row.title.clone(),
-                // Only a cover page shows the cover of a book: a merge without cover pages
-                // does not hold the stored cover of each book.
                 cover: if request.cover_pages {
                     cover_bytes(detail)?
                 } else {
@@ -280,7 +253,6 @@ impl dyn OmnibusHost + '_ {
             series: request.series.clone().filter(|s| !s.name.trim().is_empty()),
             cover,
         };
-        // The new EPUB is stored and read without the lock of the library too.
         let blobs = self.with_store(library, |store| Ok(store.blobs().clone()))?;
         let made = stored(&blobs, made)?;
         let book = self.with_store(library, |store| {
@@ -348,7 +320,6 @@ impl dyn OmnibusHost + '_ {
             },
         )
         .map_err(convert_error)?;
-        // The parts are stored and read without the lock of the library too.
         let blobs = self.with_store(library, |store| Ok(store.blobs().clone()))?;
         let mut made = Vec::with_capacity(parts.len());
         for (part, epub) in request.parts.iter().zip(parts) {
