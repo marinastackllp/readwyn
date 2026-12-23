@@ -1,8 +1,9 @@
 //! Scores screenshots of the 3D library for realism with a vision model.
 //!
-//! `docs/library/3d.md`, "Realism checks", tells how the checks use this tool. `main.rs`
-//! gives the commands. The data files are next to this crate: `references.json` (the
-//! reference photographs of Wikimedia Commons) and `rubric.md` (the eight parts of a score).
+//! `docs/information/3d-library.md`, "Realism scores", names the baseline of the app and
+//! tells when to record it again. `main.rs` gives the commands. The data files are next to
+//! this crate: `references.json` (the reference photographs of Wikimedia Commons) and
+//! `rubric.md` (the eight parts of a score).
 
 use serde_json::{Map, Value};
 use std::ffi::OsStr;
@@ -28,8 +29,7 @@ pub const TARGET: f64 = 8.0;
 pub const TOLERANCE: f64 = 1.0;
 /// The judge: the exact model that scores the screenshots, not a family name. A family name
 /// such as `opus` changes its model with each release, and scores of two judges do not
-/// compare. A change of this constant records the baseline again in the same commit
-/// (`docs/library/3d.md`, "Realism checks").
+/// compare. A change of this constant records the baseline again in the same commit.
 pub const MODEL: &str = "claude-opus-5-6";
 const USER_AGENT: &str = "Readwyn-dev/0.1 (realism references)";
 const ASK_TIMEOUT: Duration = Duration::from_secs(600);
