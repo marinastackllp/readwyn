@@ -224,7 +224,7 @@ fn bytes_that_are_no_image_do_not_go_into_the_image_folder() {
     let doc = ReaderDoc::open(&book, &images).unwrap();
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert_eq!(doc.image("c0.xhtml", "zero.png", &budget), None);
-    assert!(!images.join("zero.png").exists());
+    assert_eq!(folder_files(&images), 0);
 }
 
 #[test]

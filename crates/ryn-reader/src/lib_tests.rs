@@ -247,7 +247,7 @@ fn a_full_image_folder_takes_no_new_image() {
     doc.write_room.set(Some(10));
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert_eq!(doc.image("a.xhtml", "good.png", &budget), None);
-    assert!(!images.join("good.png").exists());
+    assert_eq!(folder_files(&images), 0);
     assert_eq!(doc.write_room.get(), Some(10));
 
     let other = ReaderDoc::open(&book, &images).unwrap();

@@ -338,17 +338,11 @@ impl ReaderDoc {
                 height,
             }) => (bytes, (Some(width), Some(height))),
         };
-        let name: String = path
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '.' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let file = self.image_dir.join(name);
+        let hash = ryn_hash::sha256_hex(path.as_bytes());
+        // The picture of a page turn finds its decoder by the extension.
+        let extension =
+            ryn_formats::raster::format_of(&bytes).map_or("svg", ryn_formats::raster::extension);
+        let file = self.image_dir.join(format!("{}.{extension}", &hash[..40]));
         if !fs_temp::holds(&file, &bytes) {
             let room = self.write_room.get().unwrap_or_else(|| {
                 fs_temp::sweep(&self.image_dir);

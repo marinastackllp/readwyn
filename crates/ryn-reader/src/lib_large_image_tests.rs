@@ -68,7 +68,7 @@ fn an_image_that_takes_too_much_memory_when_it_decodes_does_not_show() {
     let doc = ReaderDoc::open(&book, &images).unwrap();
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert_eq!(doc.image("c0.xhtml", "pic.png", &budget), None);
-    assert!(!images.join("pic.png").exists());
+    assert_eq!(folder_files(&images), 0);
 }
 
 #[test]
