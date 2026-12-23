@@ -14,7 +14,6 @@ fn fake() -> Arc<FakeSpeaker> {
     ))
 }
 
-/// Runs `speak` on another thread and returns its handle once the fake speaks.
 fn speaking(
     speech: &Arc<Speech>,
     fake: &Arc<FakeSpeaker>,
@@ -62,8 +61,6 @@ fn a_text_is_spoken_in_a_voice_of_its_language() {
 
 #[test]
 fn the_default_voice_speaks_its_own_language() {
-    // The default voice is en-US: it speaks "en" and "en-US". "en-GB" asks for a
-    // British voice.
     let speech = Speech::new(fake());
     assert_eq!(speech.voice_for(Some("en")), None);
     assert_eq!(speech.voice_for(Some("en-US")), None);
@@ -161,15 +158,12 @@ fn a_region_gets_a_voice_of_that_region_even_with_a_default_of_the_language() {
         speech.voice_for(Some("en_gb")).map(|v| v.id),
         Some("en-GB.Daniel".into())
     );
-    // The region of the default voice, and a language without a region, speak in the
-    // default voice.
     assert_eq!(speech.voice_for(Some("en-IN")), None);
     assert_eq!(speech.voice_for(Some("en")), None);
 }
 
 #[test]
 fn a_region_without_a_voice_falls_back_to_the_default_voice() {
-    // Like macOS, the fake answers "en-CA" with a voice of another English.
     let fake = Arc::new(FakeSpeaker::new(&[("en-US.Samantha", "en-US")], "en-IN"));
     let speech = Speech::new(fake);
     assert_eq!(speech.voice_for(Some("en-CA")), None);

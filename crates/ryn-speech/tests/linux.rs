@@ -1,18 +1,6 @@
-//! The speech of a Linux system, through speech-dispatcher. The tests need the service
-//! with its espeak-ng module (the packages `speech-dispatcher` and
-//! `speech-dispatcher-espeak-ng`) and a sound card. `tools/readwyn-linux setup` installs
-//! them in the Linux VM. The muted tests speak at the lowest volume.
-//! `linux_speaks_until_a_stop` makes sound, so it is ignored: run it in the Linux VM with
-//! `--ignored`.
-//!
-//! On the build server, the tests run in the Incus desktop VM `readwyn-linux-desktop`,
-//! whose setup (`tools/linux-driver/guest/setup-vm.sh`) installs the same speech setup with
-//! the ALSA dummy card. Build the binary in the work container (`tools/readwyn-linux box
-//! cargo test -p ryn-speech --test linux --no-run`), copy it into the VM (`incus file pull`,
-//! then `tools/readwyn-linux box up` and `incus file push --uid 1000`), and run it in the
-//! desktop session: `tools/readwyn-linux box run --wait BINARY --test-threads=1`, and again
-//! with `--ignored`. A work container and the robots VM have no sound card, so the timing
-//! tests fail there.
+//! The tests need speech-dispatcher with espeak-ng and a sound card. A work container and the
+//! robots VM have no sound card: run the binary in the desktop VM (`tools/readwyn-linux box run
+//! --wait BINARY --test-threads=1`).
 
 #![cfg(target_os = "linux")]
 
@@ -95,8 +83,6 @@ fn speaks_until_a_stop(speaker: &SpeechDispatcher) {
     assert!(!speaker.is_speaking(), "the speech stays stopped");
 }
 
-/// The speech ends by itself after the text, and `Speech::speak` returns then: the UI
-/// puts the speak button back to rest when `speak` returns.
 #[test]
 fn the_linux_speech_ends_after_the_text_and_speak_returns() {
     let speaker = SpeechDispatcher::muted();

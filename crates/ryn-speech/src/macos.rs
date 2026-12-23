@@ -1,9 +1,3 @@
-//! The macOS system speech, through AVSpeechSynthesizer (AVFAudio). The voices are on the
-//! Mac: speech needs no network.
-//!
-//! One thread owns the synthesizer. [`MacSpeaker`] sends it each start and stop, and the
-//! thread keeps the speaking state up to date while a text is spoken.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -19,14 +13,11 @@ use crate::{Speaker, Voice};
 
 #[link(name = "AVFAudio", kind = "framework")]
 unsafe extern "C" {
-    /// Referenced so that the linker keeps the framework that holds the classes.
     static AVSpeechUtteranceDefaultSpeechRate: f32;
 }
 
-/// `AVSpeechBoundaryImmediate`.
 const IMMEDIATE: isize = 0;
 const POLL: Duration = Duration::from_millis(20);
-/// A text that has not started to sound after this long counts as ended.
 const START_LIMIT: Duration = Duration::from_secs(3);
 
 enum Command {
@@ -36,25 +27,18 @@ enum Command {
 
 #[derive(Default)]
 pub struct MacSpeaker {
-    /// The channel to the thread of the synthesizer, made on the first start.
     commands: Mutex<Option<Sender<Command>>>,
     state: Arc<State>,
-    /// True for a speaker that speaks at volume 0, for tests.
     muted: bool,
 }
 
-/// What the speaker and the thread of the synthesizer share.
 #[derive(Default)]
 struct State {
     speaking: AtomicBool,
-    /// The commands that the thread has not received yet. While one waits, the end of an
-    /// older text does not clear `speaking`.
     queued: AtomicUsize,
 }
 
 impl MacSpeaker {
-    /// A speaker that speaks at volume 0: the speech starts, goes on, and ends as with
-    /// sound. Tests use it so that they make no sound.
     pub fn muted() -> MacSpeaker {
         MacSpeaker {
             muted: true,
@@ -142,7 +126,6 @@ impl Speaker for MacSpeaker {
     }
 
     fn start(&self, text: &str, voice: Option<&str>) {
-        // Speaking from now on: the thread clears it when the speech ends.
         self.state.speaking.store(true, Ordering::SeqCst);
         self.send(Command::Start {
             text: text.to_owned(),
@@ -162,8 +145,6 @@ impl Speaker for MacSpeaker {
     }
 }
 
-/// The thread of the synthesizer: it starts and stops texts, and clears `speaking` when
-/// a text ends.
 fn run(commands: Receiver<Command>, state: &State, muted: bool) {
     let speaking = &state.speaking;
     let (Some(synthesizers), Some(utterances), Some(voices)) = (
@@ -176,7 +157,6 @@ fn run(commands: Receiver<Command>, state: &State, muted: bool) {
     };
     // SAFETY: `new` makes a synthesizer that this thread owns for its whole life.
     let synthesizer: Retained<AnyObject> = unsafe { msg_send![synthesizers, new] };
-    // The time of the last start, until the synthesizer says that it speaks.
     let mut starting: Option<Instant> = None;
     loop {
         let command = if speaking.load(Ordering::SeqCst) {
