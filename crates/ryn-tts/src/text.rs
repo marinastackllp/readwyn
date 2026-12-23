@@ -320,7 +320,6 @@ pub fn chapter_sentences(chapter: &RenderChapter) -> Vec<Sentence> {
     chapter_sentences_for(chapter, &HashMap::new())
 }
 
-/// `others` has the least words of each other voice, as in [`join_for_voices`].
 pub fn chapter_sentences_for(
     chapter: &RenderChapter,
     others: &HashMap<String, usize>,
