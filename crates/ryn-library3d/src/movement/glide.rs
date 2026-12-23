@@ -103,7 +103,7 @@ pub struct Glide {
     speed: f64,
     ramp: f64,
     duration: f64,
-    turn: f64,
+    turn_share: f64,
     start: Pose,
     end: Pose,
     time: f64,
@@ -145,7 +145,7 @@ impl Glide {
             speed: (length / ramp).max(1e-6),
             ramp,
             duration,
-            turn: 0.0,
+            turn_share: 0.0,
             start,
             end,
             time: 0.0,
@@ -167,7 +167,7 @@ impl Glide {
             speed,
             ramp,
             duration,
-            turn: (options.turn_time / duration.max(1e-6)).clamp(0.18, 0.5),
+            turn_share: (options.turn_time / duration.max(1e-6)).clamp(0.18, 0.5),
             start,
             end: Pose::looking_at(end_eye, target),
             time: 0.0,
@@ -227,7 +227,7 @@ impl Glide {
         let (mut yaw, mut pitch) = (self.start.yaw, self.start.pitch);
         if dir.length() > 1e-3 {
             let path = Pose::looking_at(eye, eye + Vec3::new(dir.x, dir.y * 0.4, dir.z));
-            let k = smoothstep(0.0, self.turn, u);
+            let k = smoothstep(0.0, self.turn_share, u);
             yaw += angle_delta(yaw, path.yaw) * k;
             pitch += (path.pitch - pitch) * k;
         }

@@ -70,7 +70,7 @@ pub(crate) struct Controller {
     fast: u32,
     over: u32,
     mean: f32,
-    recent: usize,
+    highest_recent: usize,
     since_recent: u32,
     cut_levels: usize,
 }
@@ -143,7 +143,7 @@ impl Controller {
             fast: 0,
             over: 0,
             mean: 0.0,
-            recent: 0,
+            highest_recent: 0,
             since_recent: 0,
             cut_levels: 0,
         }
@@ -152,7 +152,7 @@ impl Controller {
     pub fn reconfigure(&self, config: AdaptiveQuality, settings: Settings) -> Controller {
         let mut c = Controller::new(config, settings);
         c.level = self.level.min(c.levels.len() - 1);
-        c.recent = self.recent.min(c.levels.len() - 1);
+        c.highest_recent = self.highest_recent.min(c.levels.len() - 1);
         c.since_recent = self.since_recent;
         c.mean = self.mean;
         c
@@ -202,8 +202,9 @@ impl Controller {
         };
         self.since_change = self.since_change.saturating_add(1);
         self.since_recent = self.since_recent.saturating_add(1);
-        if (self.level >= self.recent && self.cut_levels == 0) || self.since_recent > RECALL {
-            self.recent = self.level;
+        if (self.level >= self.highest_recent && self.cut_levels == 0) || self.since_recent > RECALL
+        {
+            self.highest_recent = self.level;
             self.since_recent = 0;
         }
         let target = self.config.frame_budget_ms * self.config.share;
@@ -258,7 +259,7 @@ impl Controller {
     /// that an expensive view does not miss the refresh.
     pub fn cut(&mut self) {
         let to = self
-            .recent
+            .highest_recent
             .max(self.level + CUT_STEPS)
             .min(self.levels.len() - 1);
         if to > self.level {
@@ -273,8 +274,8 @@ impl Controller {
 
     fn set_level(&mut self, level: usize) {
         self.cut_levels = 0;
-        if level >= self.recent || self.since_recent > RECALL {
-            self.recent = level;
+        if level >= self.highest_recent || self.since_recent > RECALL {
+            self.highest_recent = level;
             self.since_recent = 0;
         }
         self.level = level;

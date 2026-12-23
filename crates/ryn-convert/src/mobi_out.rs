@@ -791,7 +791,7 @@ enum Kind {
     Inline(&'static str),
     Link,
     Image,
-    Drop,
+    Unwrap,
 }
 
 const MOBI_BLOCKS: [&str; 23] = [
@@ -838,7 +838,7 @@ fn kind(name: &str) -> Kind {
         "a" => Kind::Link,
         "img" | "image" => Kind::Image,
         name if is_block(name) => Kind::Block("div"),
-        _ => Kind::Drop,
+        _ => Kind::Unwrap,
     };
     debug_assert!(
         matches!(kind, Kind::Block(_)) == is_block(name),
@@ -1236,7 +1236,7 @@ impl<'p> Writer<'p> {
                         .push_str(&format!("<img recindex=\"{index:05}\"/>"));
                 }
             }
-            Kind::Drop => close = self.wraps(props),
+            Kind::Unwrap => close = self.wraps(props),
         }
         close
     }

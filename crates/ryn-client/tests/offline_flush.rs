@@ -37,8 +37,8 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    After(usize),
-    AfterNet(usize),
+    StopAppAfter(usize),
+    LoseAnswerOf(usize),
 }
 
 struct Stopper {
@@ -61,8 +61,8 @@ impl Stopper {
         let mode = *self.mode.lock().unwrap();
         let result = f();
         match mode {
-            Mode::After(n) if n == k => panic!("the app stops after call {k}"),
-            Mode::AfterNet(n) if n == k => {
+            Mode::StopAppAfter(n) if n == k => panic!("the app stops after call {k}"),
+            Mode::LoseAnswerOf(n) if n == k => {
                 Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
             }
             _ => result,
@@ -150,7 +150,7 @@ fn made_once(mode: Mode) {
         offline_at(&s.offline_dir).flush(&Stopper::new(s.core.clone(), mode))
     }));
     match mode {
-        Mode::AfterNet(_) => assert_eq!(first.unwrap().unwrap_err().kind, ErrorKind::Network),
+        Mode::LoseAnswerOf(_) => assert_eq!(first.unwrap().unwrap_err().kind, ErrorKind::Network),
         _ => assert!(first.is_err()),
     }
     let offline = offline_at(&s.offline_dir);
@@ -170,12 +170,12 @@ fn made_once(mode: Mode) {
 
 #[test]
 fn a_highlight_whose_answer_was_lost_is_made_once() {
-    made_once(Mode::AfterNet(0));
+    made_once(Mode::LoseAnswerOf(0));
 }
 
 #[test]
 fn a_highlight_made_before_the_app_stopped_is_made_once() {
-    made_once(Mode::After(0));
+    made_once(Mode::StopAppAfter(0));
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
         )
         .unwrap();
     // Call 2 is the open again, after the close (0) and the page (1).
-    let first = Stopper::new(s.core.clone(), Mode::AfterNet(2));
+    let first = Stopper::new(s.core.clone(), Mode::LoseAnswerOf(2));
     offline.flush(&first).unwrap();
     assert_eq!(first.calls.load(Ordering::SeqCst), 3);
     let second = Stopper::new(s.core.clone(), Mode::None);
@@ -252,7 +252,7 @@ fn a_bookmark_made_offline_reaches_the_server_once() {
         .iter()
         .position(|change| matches!(change, Queued::Bookmark { .. }))
         .unwrap();
-    let first = Stopper::new(s.core.clone(), Mode::AfterNet(call));
+    let first = Stopper::new(s.core.clone(), Mode::LoseAnswerOf(call));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert_eq!(
         s.core.book(&s.library, s.book).unwrap().bookmarks,

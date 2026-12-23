@@ -905,7 +905,7 @@ struct Links {
     ratings: Lists<i64>,
     identifiers: Lists<(String, String)>,
     files: Lists<(String, String)>,
-    comments: Lists<i64>,
+    comment_row_keys: Lists<i64>,
     comment_key: Option<&'static str>,
 }
 
@@ -1076,7 +1076,7 @@ impl<'a> Scan<'a> {
                 ordered_pair,
                 false,
             )?,
-            comments,
+            comment_row_keys: comments,
             comment_key,
         })
     }
@@ -1196,11 +1196,11 @@ impl CalibreLibrary {
         // Prepared now, so that the warnings below name a generated column of `comments`: the
         // authorizer finds it only at a prepare.
         if let Some(key) = links.comment_key
-            && !links.comments.is_empty()
+            && !links.comment_row_keys.is_empty()
             && conn.prepare_cached(&description_sql(key)).is_err()
         {
             warnings.push(text!("importer-table-skipped", table = "comments"));
-            links.comments.clear();
+            links.comment_row_keys.clear();
         }
         warnings.extend(left_out_warnings(&left_out));
         let mut books = Vec::with_capacity(rows.len());
@@ -1316,9 +1316,10 @@ impl CalibreLibrary {
     }
 
     fn description(&self, id: i64) -> rusqlite::Result<Option<(String, bool)>> {
-        let (Some(key), Some(&row_key)) =
-            (self.links.comment_key, of(&self.links.comments, id).first())
-        else {
+        let (Some(key), Some(&row_key)) = (
+            self.links.comment_key,
+            of(&self.links.comment_row_keys, id).first(),
+        ) else {
             return Ok(None);
         };
         let mut stmt = self.conn.prepare_cached(&description_sql(key))?;

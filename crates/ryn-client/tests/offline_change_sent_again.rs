@@ -37,7 +37,7 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    AfterNet(usize),
+    LoseAnswerOf(usize),
 }
 
 struct Stopper {
@@ -60,7 +60,7 @@ impl Stopper {
         let mode = *self.mode.lock().unwrap();
         let result = f();
         match mode {
-            Mode::AfterNet(n) if n == k => {
+            Mode::LoseAnswerOf(n) if n == k => {
                 Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
             }
             _ => result,
@@ -137,7 +137,7 @@ fn a_note_change_that_goes_again_keeps_a_newer_note() {
         .iter()
         .position(|change| matches!(change, Queued::Update { .. }))
         .expect("the change waits in the queue");
-    let first = Stopper::new(core.clone(), Mode::AfterNet(call));
+    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(call));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert_eq!(
         note_on_server(&core, &library, book, &made.id).as_deref(),
@@ -184,7 +184,7 @@ fn a_progress_that_goes_again_keeps_the_progress_of_the_other_mac() {
 
     let offline = offline_at(&dir.path().join("Offline"));
     offline.queue_progress(&library, book, 20.0).unwrap();
-    let first = Stopper::new(core.clone(), Mode::AfterNet(0));
+    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(0));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
 
     core.record_progress(&library, book, 70.0).unwrap();

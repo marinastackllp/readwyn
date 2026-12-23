@@ -37,7 +37,7 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    AfterNet(usize),
+    LoseAnswerOf(usize),
 }
 
 struct Stopper {
@@ -60,7 +60,7 @@ impl Stopper {
         let mode = *self.mode.lock().unwrap();
         let result = f();
         match mode {
-            Mode::AfterNet(n) if n == k => {
+            Mode::LoseAnswerOf(n) if n == k => {
                 Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
             }
             _ => result,
@@ -120,7 +120,7 @@ fn a_highlight_sent_again_keeps_the_note_of_the_other_mac() {
         .iter()
         .position(|change| matches!(change, Queued::Highlight { .. }))
         .expect("the highlight waits in the queue");
-    let first = Stopper::new(core.clone(), Mode::AfterNet(call));
+    let first = Stopper::new(core.clone(), Mode::LoseAnswerOf(call));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert!(
         core.book(&library, book)

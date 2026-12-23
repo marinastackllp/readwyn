@@ -114,25 +114,25 @@ const CORNER_SEGMENTS: usize = 3;
 pub const SPINE_VERTICES: usize = (ROUND_SEGMENTS + 2 * CORNER_SEGMENTS) * 6;
 
 #[derive(Clone, Copy, Debug, Default)]
-struct C {
+struct Coord {
     a: f32,
     c: [f32; 4],
 }
 
-impl C {
-    fn new(a: f32, c: [f32; 4]) -> C {
-        C { a, c }
+impl Coord {
+    fn new(a: f32, c: [f32; 4]) -> Coord {
+        Coord { a, c }
     }
-    fn at(a: f32) -> C {
-        C { a, c: [0.0; 4] }
+    fn at(a: f32) -> Coord {
+        Coord { a, c: [0.0; 4] }
     }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct P {
-    x: C,
-    y: C,
-    z: C,
+    x: Coord,
+    y: Coord,
+    z: Coord,
 }
 
 const B: usize = 0;
@@ -150,26 +150,29 @@ fn add(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]
 }
 
-fn spine_outline() -> Vec<(C, C)> {
+fn spine_outline() -> Vec<(Coord, Coord)> {
     let mut points = Vec::new();
     for i in 0..=CORNER_SEGMENTS {
         let t = (i as f32 / CORNER_SEGMENTS as f32) * std::f32::consts::FRAC_PI_2;
         let (s, c) = t.sin_cos();
         points.push((
-            C::new(-0.5, coef(K, 1.0 - c)),
-            C::new(0.5, add(coef(R, -1.0), coef(K, s - 1.0))),
+            Coord::new(-0.5, coef(K, 1.0 - c)),
+            Coord::new(0.5, add(coef(R, -1.0), coef(K, s - 1.0))),
         ));
     }
     for j in 1..ROUND_SEGMENTS {
         let s = -1.0 + 2.0 * j as f32 / ROUND_SEGMENTS as f32;
-        points.push((C::new(s * 0.5, coef(K, -s)), C::new(0.5, coef(R, -s * s))));
+        points.push((
+            Coord::new(s * 0.5, coef(K, -s)),
+            Coord::new(0.5, coef(R, -s * s)),
+        ));
     }
     for i in (0..=CORNER_SEGMENTS).rev() {
         let t = (i as f32 / CORNER_SEGMENTS as f32) * std::f32::consts::FRAC_PI_2;
         let (s, c) = t.sin_cos();
         points.push((
-            C::new(0.5, coef(K, c - 1.0)),
-            C::new(0.5, add(coef(R, -1.0), coef(K, s - 1.0))),
+            Coord::new(0.5, coef(K, c - 1.0)),
+            Coord::new(0.5, add(coef(R, -1.0), coef(K, s - 1.0))),
         ));
     }
     points
@@ -206,11 +209,11 @@ pub fn template() -> Vec<BookMeshVertex> {
         out.extend([v[0], v[1], v[2], v[0], v[2], v[3]]);
     };
 
-    let half = |sign: f32| C::at(0.5 * sign);
-    let top = C::at(0.5);
-    let bottom = C::at(-0.5);
-    let fore = C::at(-0.5);
-    let chord = C::new(0.5, [-1.0, 0.0, -1.0, -1.0]);
+    let half = |sign: f32| Coord::at(0.5 * sign);
+    let top = Coord::at(0.5);
+    let bottom = Coord::at(-0.5);
+    let fore = Coord::at(-0.5);
+    let chord = Coord::new(0.5, [-1.0, 0.0, -1.0, -1.0]);
     let outline = spine_outline();
 
     for w in outline.windows(2) {
@@ -255,7 +258,7 @@ pub fn template() -> Vec<BookMeshVertex> {
             );
         }
     }
-    let inner = |sign: f32| C::new(0.5 * sign, coef(B, -sign));
+    let inner = |sign: f32| Coord::new(0.5 * sign, coef(B, -sign));
     quad(
         P {
             x: inner(-1.0),
@@ -280,7 +283,7 @@ pub fn template() -> Vec<BookMeshVertex> {
         1,
         part::LINING,
     );
-    let joint = C::new(0.5, [0.0, 0.0, -1.0, -1.0]);
+    let joint = Coord::new(0.5, [0.0, 0.0, -1.0, -1.0]);
     for (sign, outer_face, inner_face) in [(1.0, 2, 3), (-1.0, 3, 2)] {
         let xo = half(sign);
         let xi = inner(sign);
@@ -391,9 +394,9 @@ pub fn template() -> Vec<BookMeshVertex> {
             part::EDGE,
         );
     }
-    let pages_top = C::new(0.5, coef(O, -1.0));
-    let pages_bottom = C::new(-0.5, coef(O, 1.0));
-    let pages_fore = C::new(-0.5, coef(O, 1.0));
+    let pages_top = Coord::new(0.5, coef(O, -1.0));
+    let pages_bottom = Coord::new(-0.5, coef(O, 1.0));
+    let pages_fore = Coord::new(-0.5, coef(O, 1.0));
     for (y, face) in [(pages_top, 4), (pages_bottom, 5)] {
         quad(
             P {

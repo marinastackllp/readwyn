@@ -334,7 +334,7 @@ fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
         ])?;
     }
     incus.up(build, Duration::from_secs(300))?;
-    let script = SETUP_BUILD.replace("__TOOLCHAIN__", &mac_toolchain()?);
+    let script = SETUP_BUILD.replace("__TOOLCHAIN__", &host_toolchain()?);
     incus.sh_ok(build, None, &script)?;
     sync(incus, config)?;
     incus.sh_ok(
@@ -383,7 +383,7 @@ fn setup_vm(incus: &Incus, config: &Config) -> Result<()> {
     screen_mode(incus, config)
 }
 
-fn mac_toolchain() -> Result<String> {
+fn host_toolchain() -> Result<String> {
     let out = Command::new("rustc")
         .arg("--version")
         .output()

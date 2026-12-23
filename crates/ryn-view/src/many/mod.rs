@@ -579,7 +579,7 @@ impl ManyForm {
         if !self.changed(field) {
             return None;
         }
-        let plural = match field {
+        let field_key = match field {
             ManyField::Authors => "authors",
             ManyField::Genres => "genres",
             _ => "tags",
@@ -590,7 +590,7 @@ impl ManyForm {
         ) {
             match self.names(field).mode {
                 Mode::Add => {
-                    return Some(Was::Note(text!("many-was-add", field = plural)));
+                    return Some(Was::Note(text!("many-was-add", field = field_key)));
                 }
                 Mode::Remove => {
                     return Some(Was::Note(text!("many-was-remove").to_owned()));

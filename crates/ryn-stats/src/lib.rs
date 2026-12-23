@@ -288,7 +288,7 @@ impl dyn StatsHost + '_ {
         Ok(stats)
     }
 
-    fn review_books(
+    fn review_covers(
         &self,
         facts: &Facts,
         books: &mut dyn Iterator<Item = &ReviewBook>,
@@ -340,7 +340,7 @@ impl dyn StatsHost + '_ {
         };
         let mut books = Vec::new();
         ryn_api::stats::each_review_book(&review, &mut |b| books.push(b.clone()));
-        let covers = self.review_books(&facts, &mut books.iter())?;
+        let covers = self.review_covers(&facts, &mut books.iter())?;
         ryn_api::stats::each_review_book_mut(&mut review, &mut |b| {
             b.cover = covers.get(&(b.library.clone(), b.book)).cloned().flatten();
         });
@@ -377,7 +377,7 @@ impl dyn StatsHost + '_ {
         let Some(mut teaser) = ryn_api::stats::teaser_of(&story, closed) else {
             return Ok(None);
         };
-        let pictures = self.review_books(&facts, &mut teaser.covers.iter())?;
+        let pictures = self.review_covers(&facts, &mut teaser.covers.iter())?;
         for b in &mut teaser.covers {
             b.cover = pictures
                 .get(&(b.library.clone(), b.book))

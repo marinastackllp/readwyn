@@ -214,7 +214,7 @@ fn run(args: &[String]) -> Result<i32> {
         lease::prepare(&incus)?;
     }
     match command.as_str() {
-        "linux" => linux::run(&incus, rest, &mac_toolchain()?),
+        "linux" => linux::run(&incus, rest, &host_toolchain()?),
         "build" => windows_cargo(&incus, "build", rest, &xwin::workspace_args(&[])),
         "clippy" => windows_cargo(
             &incus,
@@ -311,7 +311,7 @@ fn run(args: &[String]) -> Result<i32> {
     }
 }
 
-fn mac_toolchain() -> Result<String> {
+fn host_toolchain() -> Result<String> {
     let out = Command::new("rustc")
         .arg("--version")
         .output()
