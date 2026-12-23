@@ -77,6 +77,10 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 
+# The socket to the notification service of the tests (`src/agent_linux_tests.rs`).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+async-io = "2"
+
 # Opens a window: it runs only in the VM, through `tools/readwyn-vm read-capture`.
 [[test]]
 name = "read_capture"
