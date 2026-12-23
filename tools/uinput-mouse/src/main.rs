@@ -1,6 +1,3 @@
-//! A virtual relative mouse through uinput: `sudo ryn-uinput-mouse DELAY STEPS DX DY [INTERVAL]`.
-//! `tools/readwyn-linux mouse` builds it, copies it into the guest, and runs it.
-
 use std::process::ExitCode;
 
 #[cfg(target_os = "linux")]
