@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::finding::Finding;
-use crate::store::FAULT_NOTES;
 
 /// The folder of the skill `repair` in the tree of the run (`ryn_test_rules::tree`).
 pub fn skill_folder() -> PathBuf {
@@ -21,32 +20,30 @@ pub const MACOS_CLOSED_RULE: &str = "The owner closed the macOS VM: use no `dc-l
 `readwyn-macos`, no `orchard`, no `tart`, no `tools/readwyn-vm`, no `ryn-journeys run macos`, \
 no `tools/land check --macos`; write 'macOS not run: the owner closed the macOS VM'.\n\n";
 
-/// The rule of a fault that a person finds (`docs/process.md`), for the task text of `role`
-/// of a finding of `owner`: the hole `{person_found}`. Empty for each other detector.
+/// The rule of a fault that a person finds (`docs/information/process.md`, "Make a change"),
+/// for the task text of `role` of a finding of `owner`: the hole `{person_found}`. Empty for each other detector.
 pub fn person_found_rule(role: &str, finding: &Finding) -> String {
     if finding.detector != "owner" {
         return String::new();
     }
-    let id = &finding.id;
-    let what = format!(
-        "a changed test file (a file `*_tests.rs`, a file of a folder `tests/`, or a journey \
-         file) and one new line in `{FAULT_NOTES}`, \"Faults that a person found\", that contains \
-         the id `{id}`: the date, the fault, the test, and why no test found it before"
-    );
+    let what = "a changed test file (a file `*_tests.rs`, a file of a folder `tests/`, or a \
+                journey file)";
     let rule = if role == "review" {
         format!(
-            "Check the rule in the diff: {what}. If one is missing, the review fails: \
-             `tools/repair landed` refuses the landing without them."
+            "Check the rule in the diff: {what}. If it is missing, the review fails: \
+             `tools/repair landed` refuses the landing without it. Check also that the message \
+             of the commit gives the cause of the fault."
         )
     } else {
         format!(
             "Your landing commit needs {what}. `tools/repair landed` refuses the landing \
-             without them, also after it is on `origin/main`."
+             without it, also after it is on `origin/main`. Give the cause of the fault in the \
+             message of the commit."
         )
     };
     format!(
-        "## A fault that a person found\n\nThe owner found this fault: `docs/process.md`, \
-         \"A fault that a person finds\", holds. {rule}\n\n"
+        "## A fault that a person found\n\nThe owner found this fault: \
+         `docs/information/process.md`, \"Make a change\", holds. {rule}\n\n"
     )
 }
 

@@ -472,8 +472,8 @@ stats-story-not-copied = 画像はコピーされませんでした。もう一�
 # story: "2026". $back is Shift+Tab on Linux. The sidebar comes last in the Tab order, and
 # readers took the status tabs of the library for the sidebar.
 stats-story-see-your-year-spoken = { $year }年の読書のストーリーです。サイドバーの「統計」には、各年と読了した本が表示されます。検索から{ $back }でサイドバーをさかのぼると、「統計」に移動します。
-# The framing cards of year in review: words without figures, the same for each reader
-# (docs/reading/stats.md, "The cards"). Each card shows its lines one after another.
+# The framing cards of year in review: words without figures, the same for each reader.
+# Each card shows its lines one after another.
 stats-framing-opening = この1年の読書を振り返りましょう。
 stats-framing-opening-line = めくったページのすべてが、ここのどこかにあります。
 stats-framing-places = 存在しない場所を訪れ、

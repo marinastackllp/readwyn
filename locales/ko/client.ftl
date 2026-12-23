@@ -126,7 +126,7 @@ client-preview-out-of-date = 이 미리 보기는 최신 상태가 아닙니다.
 client-copy-not-uploaded = 기기의 사본이 업로드되지 않았습니다.
 client-device-changed = 동기화 중에 기기가 변경되었습니다. 동기화를 다시 여십시오.
 # A sync of an e-reader through the other Mac: a file or a folder on the e-reader is a
-# symbolic link, and the sync does not read or write through it (`docs/security.md`).
+# symbolic link, and the sync does not read or write through it.
 client-device-link = 기기의 파일 또는 폴더가 다른 위치를 가리키는 링크입니다. { -brand-name }은 링크를 통해 기록하지 않습니다. 링크를 제거한 다음 다시 시도하십시오.
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).

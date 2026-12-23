@@ -5,7 +5,7 @@
 //! RESULTS holds `<size>.json` for each test library (10, 100, 1000, 10000). OUT is
 //! `docs/engine/performance.md` if it is not given. The table has one row for each measurement,
 //! with the target of the row and whether every library meets it. The values of each library
-//! stay in RESULTS, and `compare` shows them. See `docs/engine/performance-targets.md`.
+//! stay in RESULTS, and `compare` shows them. See `docs/information/performance.md`.
 //!
 //! A dash in the column Target means that the row has no target. A row passes if no value
 //! of a library misses its target. A library without a value for the row does not count
@@ -457,11 +457,11 @@ fn document(t: &Table, date: &str) -> String {
     format!(
         r#"# Performance with large libraries
 
-`docs/engine/performance-targets.md` gives the targets. This file holds the measurements of the latest run and the method to repeat them.
+`docs/information/performance.md` gives the targets. This file holds the measurements of the latest run and the method to repeat them.
 
 ## How to measure again
 
-`tools/readwyn-vm` gives what each command does and its settings (`docs/platforms/vm-macos.md`, "Wrapper script").
+`tools/readwyn-vm` gives what each command does and its settings.
 
 1. `tools/readwyn-vm perf-libraries`
 2. `tools/readwyn-vm perf OUT`

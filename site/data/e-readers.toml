@@ -1,6 +1,6 @@
 # The support lists of the e-readers page (site/templates/e-readers.html). The rows and the states
-# are the support lists of docs/devices/kobo.md (the Kobo and the Android Tolino) and
-# docs/devices/kindle.md ("Support by firmware"), without the column of the checks. If a support
+# are the support lists of docs/information/kobo.md (the Kobo and the Android Tolino) and
+# docs/information/kindle.md ("Support by firmware"). If a support
 # list changes, change this file in the same commit.
 #
 # A family has its firmware lines (`lines`), what every line does (`always`), the rows of what
@@ -21,7 +21,7 @@ name = "Kobo and Tolino"
 device = "Kobo"
 intro = "Readwyn reads and writes the database of the Kobo. On firmware 3.19 to 6.0, and on the Tolinos made by Kobo, your reading goes both ways."
 always = ["Finds the device, its model, and its firmware", "Checks the database before a write", "Sends books (EPUB, or KEPUB)", "Removes books", "Ejects after the writes"]
-docs = 'docs/devices/kobo.md'
+docs = 'docs/information/kobo.md'
 table = '| Feature | Before 3.19'
 always_docs = ['Find the device, its model, its firmware, and its drawing', 'The layout check before a write, with the reason', 'Send books (EPUB, or KEPUB)', 'Remove a book from the device', 'Eject after the writes']
 notes = [
@@ -88,7 +88,7 @@ name = "Android Tolino"
 device = "Tolino"
 intro = "The older Tolinos run Android and keep your reading inside the device, where no computer can reach it. Readwyn sends books to them, removes books, and brings in the highlights and notes that the Tolino copies into the file notes.txt."
 always = ["Finds the device and its firmware", "Sends books (EPUB, or PDF) into the folder Books", "Removes books", "Ejects after the writes"]
-docs = 'docs/devices/kobo.md'
+docs = 'docs/information/kobo.md'
 table = '| Feature | Firmware 1.2'
 always_docs = ['Find the device and its firmware', 'Send books (EPUB, or PDF) into `Books/`', 'Remove a book from the device', 'Eject after the writes']
 notes = [
@@ -174,7 +174,7 @@ name = "Kindle"
 device = "Kindle"
 intro = "Readwyn reads your highlights, notes, and progress from every Kindle, in every language of the Kindle. A Kindle of firmware 5 keeps its progress, its reading status, and its collections where a computer cannot reach them, so these go only one way, or not at all."
 always = ["Finds the Kindle and the books on it", "Sends books (MOBI)", "Removes books", "Reads My Clippings.txt in every language of the Kindle", "Ejects after the writes"]
-docs = 'docs/devices/kindle.md'
+docs = 'docs/information/kindle.md'
 table = '| Feature | Classic'
 always_docs = ['Find the Kindle, its drawing, the books on it', 'Send books (MOBI 6)', 'Remove a book from the Kindle', '`My Clippings.txt` in every language of the firmware', 'Eject after the writes']
 notes = [

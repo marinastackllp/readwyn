@@ -1,6 +1,6 @@
 # PDF conversion report
 
-This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline on the 50 PDFs of `corpus/pdf/`. `docs/conversion/pdf.md` defines the corpus, the baseline, and the measures. `cargo run --release -p ryn-pdf-eval --bin pdf-report` makes this file. `tools/pdf-baseline` writes the baseline to `corpus/pdf/baseline.json`. The baseline comes from ebook-convert (calibre 9.15.0).
+This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline on the 50 PDFs of `corpus/pdf/`. `cargo run --release -p ryn-pdf-eval --bin pdf-report` makes this file. `tools/pdf-baseline` writes the baseline to `corpus/pdf/baseline.json`. The baseline comes from ebook-convert (calibre 9.15.0).
 
 ## Summary
 
@@ -16,6 +16,6 @@ This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline 
 | Books with a word error rate ≤ baseline + 0.5 percentage points | 50 of 50 | | All: met |
 | Books converted faster than calibre | 50 of 50 | | All: met |
 
-The baseline engine `none` means that calibre gave no book within the time limit (`docs/conversion/pdf.md` section 4).
+The baseline engine `none` means that calibre gave no book within the time limit.
 
-Each mean counts only the books where Readwyn and the baseline both have the measure (`docs/conversion/pdf.md` section 5).
+Each mean counts only the books where Readwyn and the baseline both have the measure.

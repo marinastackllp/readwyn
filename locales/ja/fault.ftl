@@ -1,6 +1,5 @@
 ## The faults of the computer: crates/ryn-api/src/fault.rs. A toast, a sheet, a report, or
-## the state of a sync or a download shows each message (docs/storage.md, "Faults of the
-## computer").
+## the state of a sync or a download shows each message.
 
 ### A disk, a folder, or a file.
 

@@ -71,10 +71,10 @@ if [[ $store -eq 1 ]]; then
     [[ "$profile" == dist ]] || { echo "--store takes no --debug" >&2; exit 2; }
     [[ $knobs -eq 0 ]] || { echo "--store takes no --knobs" >&2; exit 2; }
     # The Mac app runs on a Mac with Apple silicon, and the store build is for the
-    # architecture of the Mac that builds it (docs/features.md, "macOS").
+    # architecture of the Mac that builds it.
     arch=$(uname -m)
     [[ "$arch" == arm64 ]] || {
-        echo "--store builds for Apple silicon only (docs/features.md): this Mac is $arch; build on a Mac with Apple silicon" >&2
+        echo "--store builds for Apple silicon only: this Mac is $arch; build on a Mac with Apple silicon" >&2
         exit 2
     }
     # The untracked .env of the owner's machine holds the values below, and the keychain of

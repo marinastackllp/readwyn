@@ -1796,7 +1796,7 @@ fn the_text_of_an_error_is_found_and_a_name_is_not() {
 /// reason. Each read is a need of the platform (the home folder, the folders of the desktop, the
 /// languages of the system), a log to standard error, or a feature that a user reads about. A
 /// variable for the checks and the debug runs is a knob of `ryn-knobs` instead, which a build
-/// that ships does not read (docs/build-and-test.md, "The developer knobs").
+/// that ships does not read (`crates/ryn-knobs/src/lib.rs`).
 const ENVIRONMENT_READS: [(&str, usize, &str); 19] = [
     (
         "crates/ryn-app/src/agent_linux.rs",
@@ -1981,7 +1981,7 @@ fn a_shipping_build_reads_only_the_listed_environment_variables() {
         "a release build that testers get does not change its behavior because of an \
          environment variable. A variable for a check or a debug run is a knob of ryn-knobs \
          (`ryn_knobs::Knob::var`), which only a debug build or a build with the feature \
-         `ryn-knobs/on` reads (docs/build-and-test.md, \"The developer knobs\"). A need of the \
+         `ryn-knobs/on` reads (crates/ryn-knobs/src/lib.rs). A need of the \
          platform or a log to standard error gets its count and its reason in \
          ENVIRONMENT_READS: {faults:?}"
     );
@@ -2030,23 +2030,25 @@ fn a_read_of_the_environment_in_a_comment_is_no_read() {
 }
 
 #[test]
-fn each_knob_has_its_line_in_the_build_document() {
+fn each_knob_says_what_it_is_for() {
     let Some(root) = root() else { return };
-    let document = read(&root, "docs/build-and-test.md");
-    let section = document
-        .split("\n## The developer knobs\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n## ").next())
-        .unwrap_or("");
+    let source = read(&root, "crates/ryn-knobs/src/lib.rs");
+    let lines: Vec<&str> = source.lines().collect();
     let missing: Vec<&str> = ryn_knobs::ALL
         .iter()
         .map(|knob| knob.name())
-        .filter(|name| !section.contains(&format!("`{name}`")))
+        .filter(|name| {
+            !lines.iter().enumerate().any(|(i, line)| {
+                line.contains(&format!("Knob(\"{name}\")"))
+                    && i > 0
+                    && lines[i - 1].starts_with("///")
+            })
+        })
         .collect();
     assert!(
         missing.is_empty(),
-        "each knob of ryn_knobs::ALL has its line in docs/build-and-test.md, \"The developer \
-         knobs\": {missing:?}"
+        "each knob of ryn_knobs::ALL has a doc comment in crates/ryn-knobs/src/lib.rs that says \
+         what it is for: {missing:?}"
     );
 }
 

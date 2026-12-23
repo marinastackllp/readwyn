@@ -1,4 +1,4 @@
-## The words of a formula, which a screen reader and Listen speak (docs/engine/maths.md, "The speech style").
+## The words of a formula, which a screen reader and Listen speak.
 ## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
 
 # Fractions.

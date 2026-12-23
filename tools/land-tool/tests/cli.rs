@@ -71,7 +71,12 @@ impl Fixture {
         );
         git(f.root(), &["clone", "-q", "remote.git", "other"]);
         commit(&f.other(), "src/lib.txt", "one\n", "The first commit");
-        commit(&f.other(), "docs/process.md", "# Guide\n", "A guide");
+        commit(
+            &f.other(),
+            "docs/information/process.md",
+            "# Guide\n",
+            "A guide",
+        );
         git(&f.other(), &["push", "-q", "origin", "HEAD:main"]);
         f.clone_branch("work", "feature");
         f
@@ -566,7 +571,7 @@ fn a_branch_of_documents_only_skips_the_gate_and_the_macos_check() {
     let f = Fixture::new();
     commit(
         &f.work(),
-        "docs/process.md",
+        "docs/information/process.md",
         "# Guide\n\nMore.\n",
         "A longer guide",
     );
@@ -605,14 +610,14 @@ fn a_document_that_the_code_reads_is_no_document() {
     commit(
         &f.other(),
         "crates/cli/tests/program.rs",
-        "let doc = read(\"docs/process.md\");\n",
+        "let doc = read(\"docs/information/process.md\");\n",
         "A test reads the guide",
     );
     git(&f.other(), &["push", "-q", "origin", "HEAD:main"]);
     git(&f.work(), &["pull", "-q", "--no-rebase", "origin", "main"]);
     commit(
         &f.work(),
-        "docs/process.md",
+        "docs/information/process.md",
         "# Guide\n\nMore.\n",
         "A longer guide",
     );
@@ -900,7 +905,7 @@ fn check_marks_a_landing_of_documents_only() {
     let f = Fixture::new();
     commit(
         &f.work(),
-        "docs/process.md",
+        "docs/information/process.md",
         "# Guide\n\nMore.\n",
         "A longer guide",
     );

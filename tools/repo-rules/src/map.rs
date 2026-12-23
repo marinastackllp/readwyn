@@ -1,4 +1,4 @@
-//! The text of `docs/map.md`: the places of each feature in the layers of the app, and
+//! The text of `docs/map.md`: the job of each crate, the places of each feature in the layers of the app, and
 //! the search of the code. The test `the_map_is_the_text_of_the_tree`
 //! (`tests/documents.rs`) checks that the file in git is this text, and
 //! `cargo run -p ryn-repo-rules --bin write-map` writes the file again.
@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
+use crate::crates::{crate_doc, first_sentence, workspace};
 use crate::{read, toml_of, tracked_files};
 
 /// The path of the document, relative to the root.
@@ -29,15 +30,25 @@ pub fn text(root: &Path) -> String {
     let mut out = String::new();
     out.push_str(
         "# The map of the code\n\n\
-         This document names the places of each feature in the layers of the app. A test of `tools/repo-rules` makes it from the tree and fails if the file \
+         This document names the job of each crate and the places of each feature in the layers of the app. A test of `tools/repo-rules` makes it from the tree and fails if the file \
          differs. Do not edit it by hand: run `",
     );
     out.push_str(WRITE_COMMAND);
     out.push_str("`.\n\n");
-    out.push_str(CRATES);
+    crates_part(root, &mut out);
     features_part(root, &files, &mut out);
     out.push_str(SEARCH);
     out
+}
+
+/// The part "The crates": the job of each crate, the first sentence of its documentation.
+fn crates_part(root: &Path, out: &mut String) {
+    out.push_str(CRATES);
+    for member in workspace(root) {
+        let job = first_sentence(&crate_doc(root, &member.folder));
+        let _ = writeln!(out, "| `{}` | `{}` | {job} |", member.name, member.folder);
+    }
+    out.push('\n');
 }
 
 /// The top-level modules of a crate that `src/lib.rs` declares with `mod NAME;`, except
@@ -239,8 +250,8 @@ fn features_part(root: &Path, files: &[String], out: &mut String) {
          types), `ryn-core` (the logic), `ryn-view` (the state and the actions), and `ryn-ui` \
          (the screens) have, the module in each of these crates, the text of the UI in \
          `locales/en/`, and the documents of `docs/` whose file name is the name of the \
-         module. The protocol, the server, and the \
-         client of a call of `Backend` are in `docs/engine/backend-calls.md`.\n\n\
+         module. The documentation of \
+         `crates/ryn-api/src/calls.rs` tells how to add a call of `Backend`.\n\n\
          | Feature | `ryn-api` | `ryn-core` | `ryn-view` | `ryn-ui` | Text | Documents |\n\
          |---|---|---|---|---|---|---|\n",
     );
@@ -300,8 +311,9 @@ fn is_name_of(stem: &str, name: &str) -> bool {
 
 /// The part "The crates": the pointer to the table of the crates.
 const CRATES: &str = "## The crates\n\n\
-`docs/architecture.md`, \"The crates\", gives the job of each crate of the workspace and the \
-crates of the workspace that it depends on.\n\n";
+The job of each crate of the workspace. `docs/information/architecture.md`, \"The crates\", \
+gives the crates that it may depend on.\n\n\
+| Crate | Folder | Job |\n|---|---|---|\n";
 
 /// The part "The search".
 const SEARCH: &str = "## The search\n\n\

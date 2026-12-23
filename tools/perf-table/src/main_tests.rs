@@ -113,9 +113,9 @@ fn the_targets_of_the_document_are_the_targets_of_the_table() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
         return;
     };
-    let path = root.join("docs/engine/performance-targets.md");
+    let path = root.join("docs/information/performance.md");
     let text = std::fs::read_to_string(path).unwrap();
-    let targets = text.split("## Targets").nth(1).unwrap();
+    let targets = text.split("\n## Targets\n").nth(1).unwrap();
     for (claim, value) in [
         ("takes {} ms or less", format!("{FRAME_BUDGET:.1}")),
         ("finishes in {} ms or less", format!("{SWITCH_BUDGET}")),
@@ -126,7 +126,7 @@ fn the_targets_of_the_document_are_the_targets_of_the_table() {
         let sentence = claim.replace("{}", &value);
         assert!(
             targets.contains(&sentence),
-            "docs/engine/performance-targets.md, \"Targets\", must say \"{sentence}\": the \
+            "docs/information/performance.md, \"Targets\", must say \"{sentence}\": the \
              constants of tools/perf-table/src/main.rs decide a miss. Change both together."
         );
     }

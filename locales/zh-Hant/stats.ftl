@@ -472,8 +472,8 @@ stats-story-not-copied = 影像未拷貝。請再試一次。
 # story: "2026". $back is Shift+Tab on Linux. The sidebar comes last in the Tab order, and
 # readers took the status tabs of the library for the sidebar.
 stats-story-see-your-year-spoken = 你在 { $year }年的閱讀故事。側邊欄中的統計資料列出每一年和已讀完的書籍：從搜尋欄按 { $back } 可經由側邊欄返回統計資料。
-# The framing cards of year in review: words without figures, the same for each reader
-# (docs/reading/stats.md, "The cards"). Each card shows its lines one after another.
+# The framing cards of year in review: words without figures, the same for each reader.
+# Each card shows its lines one after another.
 stats-framing-opening = 一起回顧你這一年的閱讀吧。
 stats-framing-opening-line = 你翻過的每一頁，都藏在這裡的某個角落。
 stats-framing-places = 你去過不存在的地方，

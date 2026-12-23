@@ -55,7 +55,7 @@ fn pulumi_runs_only_through_its_wrapper_and_never_changes_the_stack() {
 
 #[test]
 fn a_word_in_an_argument_is_no_command() {
-    assert!(bash("grep -rn pulumi docs/website/site.md").is_none());
+    assert!(bash("grep -rn pulumi docs/information/website.md").is_none());
     assert!(bash("rg -n 'xdotool|zola' tools/").is_none());
     assert!(bash("grep -rn github.com/kovidgoyal/calibre docs/").is_none());
     assert!(bash("PULUMI_HOME=/tmp/p pulumi preview").is_some());
@@ -86,7 +86,7 @@ fn the_gpu_tests_stay_out_of_containers() {
 #[test]
 fn the_secrets_file_stays_untracked() {
     assert!(bash("git add -f .env").is_some());
-    assert!(bash("git add docs/website/site.md").is_none());
+    assert!(bash("git add docs/information/website.md").is_none());
 }
 
 #[test]

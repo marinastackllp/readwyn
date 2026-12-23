@@ -1,5 +1,5 @@
 //! The rules of the crates (`north-star.md`, rule 3): each crate of the workspace has one
-//! row in the table of `docs/architecture.md`, "The crates", with its job and the crates of
+//! row in the table of `docs/information/architecture.md`, "The crates", with the crates of
 //! the workspace that it may depend on, and the dependencies point in one direction. The
 //! ratchets of `ryn-core` keep it from growing while the split moves its areas out, and the
 //! lists `CORE_JOIN` and `CORE_AREAS_STILL_INSIDE` name each of its modules (`ryn-core` only
@@ -7,14 +7,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ryn_repo_rules::crates::{
-    self, HEADER, HEADING, Member, NONE, PATH, Row, crate_doc, first_sentence,
-};
+use ryn_repo_rules::crates::{self, HEADER, HEADING, Member, NONE, PATH, Row, crate_doc};
 use ryn_repo_rules::functions::functions;
 use ryn_repo_rules::{read, root, toml_of};
 
 /// Where an agent adds, changes, or removes a row.
-const WHERE: &str = "docs/architecture.md, \"The crates\"";
+const WHERE: &str = "docs/information/architecture.md, \"The crates\"";
 
 /// The rows of the table and the members of the workspace.
 fn table_and_members() -> Option<(Vec<Row>, Vec<Member>)> {
@@ -40,7 +38,6 @@ fn each_crate_of_the_workspace_has_one_row_and_each_row_one_crate() {
     let Some((rows, members)) = table_and_members() else {
         return;
     };
-    let Some(root) = root() else { return };
     let mut faults = Vec::new();
     let mut seen = BTreeSet::new();
     for row in &rows {
@@ -60,11 +57,9 @@ fn each_crate_of_the_workspace_has_one_row_and_each_row_one_crate() {
     }
     for member in &members {
         if !rows.iter().any(|r| r.name == member.name) {
-            let job = first_sentence(&crate_doc(&root, &member.folder));
             faults.push(format!(
                 "`{}` ({}) has no row. Add this row to the table of {WHERE}, in the order of \
-                 the names, and make the job one sentence that says what the crate is for:\n\
-                 | `{}` | {job} | {} | {} |",
+                 the names:\n| `{}` | {} | {} |",
                 member.name,
                 member.folder,
                 member.name,
@@ -75,45 +70,34 @@ fn each_crate_of_the_workspace_has_one_row_and_each_row_one_crate() {
     }
     assert!(
         faults.is_empty(),
-        "each crate of the workspace has one row in the table of {WHERE}: its job and the \
+        "each crate of the workspace has one row in the table of {WHERE}: the \
          crates of the workspace that it depends on. Faults:\n{}",
         faults.join("\n")
     );
 }
 
 #[test]
-fn the_job_of_each_crate_is_its_row_and_the_first_sentence_of_its_documentation() {
-    let Some((rows, members)) = table_and_members() else {
-        return;
-    };
+fn the_job_of_each_crate_is_the_first_sentence_of_its_documentation() {
     let Some(root) = root() else { return };
     let mut faults = Vec::new();
-    for member in &members {
+    for member in crates::workspace(&root) {
         if member.has_description {
             faults.push(format!(
-                "{}/Cargo.toml: remove `description` from [package]. The job of the crate is \
-                 in its row.",
+                "{}/Cargo.toml: remove `description` from [package].",
                 member.folder
             ));
         }
-        let Some(row) = rows.iter().find(|r| r.name == member.name) else {
-            continue;
-        };
-        let doc = first_sentence(&crate_doc(&root, &member.folder));
-        if doc != row.job {
+        if crate_doc(&root, &member.folder).trim().is_empty() {
             faults.push(format!(
-                "`{}`: the job of the row ({PATH}:{}) and the first sentence of the `//!` \
-                 documentation of {}/src/lib.rs (or src/main.rs) differ. Make them the same \
-                 sentence.\n  row: {}\n  doc: {doc}",
-                member.name, row.line, member.folder, row.job
+                "`{}`: {}/src/lib.rs (or src/main.rs) has no `//!` documentation.",
+                member.name, member.folder
             ));
         }
     }
     assert!(
         faults.is_empty(),
-        "the job of a crate has one home: its row in {WHERE}. The first sentence of the `//!` \
-         documentation of the crate is the same sentence, and the manifest has no \
-         `description`. Faults:\n{}",
+        "the job of a crate has one home: the first sentence of its `//!` documentation. \
+         docs/map.md, \"The crates\", shows it. Faults:\n{}",
         faults.join("\n")
     );
 }

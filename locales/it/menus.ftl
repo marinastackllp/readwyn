@@ -1,4 +1,4 @@
-## The menu bar: crates/ryn-ui/src/menus.rs (docs/features.md, "The menu bar").
+## The menu bar: crates/ryn-ui/src/menus.rs.
 
 # View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
 # the two steps.

@@ -115,7 +115,7 @@ fn the_rule_knows_an_e_book_file_by_its_name() {
         ("comics/f.cb7", Some("cb7")),
         // A sidecar file of a Kindle holds a position and marks, not a book.
         ("crates/ryn-kindle/tests/real/red-rising-start.azw3f", None),
-        ("docs/conversion/pdf.md", None),
+        ("docs/information/conversion.md", None),
         ("crates/ryn-formats/src/epub.rs", None),
         ("epub", None),
     ] {

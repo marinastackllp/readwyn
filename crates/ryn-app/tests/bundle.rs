@@ -490,10 +490,7 @@ fn the_store_build_refuses_a_mac_without_apple_silicon() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(2), "{stderr}");
     assert!(!started, "the store build started on x86_64: {stderr}");
-    assert!(
-        stderr.contains("Apple silicon") && stderr.contains("docs/features.md"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("Apple silicon"), "{stderr}");
 
     let (output, started) = store_build_on("arm64");
     let stderr = String::from_utf8_lossy(&output.stderr);

@@ -23,7 +23,7 @@ shared-quoted = “{ $text }”
 # write a no-break space (U+00A0) before "%".
 shared-percent = { $percent }%
 
-## The words of the messages of failure (docs/ui/text.md, "Messages of failure").
+## The words of the messages of failure (docs/information/text.md, "Messages of failure").
 
 # What to do after a file that the user chose did not save, and no fault of the computer
 # tells why. It follows a sentence that says what did not save: "The image was not saved."

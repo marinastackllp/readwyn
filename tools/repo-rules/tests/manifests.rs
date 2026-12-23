@@ -402,15 +402,9 @@ fn the_linux_builds_and_the_packages_link_against_one_c_library() {
         &ryn_repo_rules::read(&root, "tools/make-linux-packages"),
         "GLIBC",
     );
-    let doc = ryn_repo_rules::read(&root, "docs/platforms/linux.md");
     assert!(
         build.is_some() && build == packages,
         "tools/readwyn-linux and tools/make-linux-packages set the same GLIBC: {build:?}, {packages:?}"
-    );
-    let floor = build.unwrap_or_default();
-    assert!(
-        doc.contains(&format!("glibc {floor}")),
-        "docs/platforms/linux.md names the glibc floor {floor} of the builds"
     );
 }
 

@@ -126,7 +126,7 @@ client-preview-out-of-date = 此预览已过期。请重新打开同步。
 client-copy-not-uploaded = 设备文件的副本未上传。
 client-device-changed = 设备在同步期间已更改。请重新打开同步。
 # A sync of an e-reader through the other Mac: a file or a folder on the e-reader is a
-# symbolic link, and the sync does not read or write through it (`docs/security.md`).
+# symbolic link, and the sync does not read or write through it.
 client-device-link = 设备上的某个文件或文件夹是指向其他位置的链接。{ -brand-name } 不会通过链接写入。请移除该链接，然后重试。
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).

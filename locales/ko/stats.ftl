@@ -472,8 +472,8 @@ stats-story-not-copied = 이미지를 복사하지 못했습니다. 다시 시�
 # story: "2026". $back is Shift+Tab on Linux. The sidebar comes last in the Tab order, and
 # readers took the status tabs of the library for the sidebar.
 stats-story-see-your-year-spoken = { $year }년 독서 이야기입니다. 사이드바의 “통계”에서 연도별 기록과 다 읽은 책을 볼 수 있습니다. 검색에서 { $back } 키를 누르면 사이드바를 거쳐 “통계”로 돌아갑니다.
-# The framing cards of year in review: words without figures, the same for each reader
-# (docs/reading/stats.md, "The cards"). Each card shows its lines one after another.
+# The framing cards of year in review: words without figures, the same for each reader.
+# Each card shows its lines one after another.
 stats-framing-opening = 책과 함께한 한 해를 돌아봅시다.
 stats-framing-opening-line = 넘긴 모든 페이지가 여기 어딘가에 있습니다.
 stats-framing-places = 존재하지 않는 곳에 다녀왔고,

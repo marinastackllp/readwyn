@@ -126,7 +126,7 @@ client-preview-out-of-date = இந்த முன்னோட்டம் க�
 client-copy-not-uploaded = சாதனத்தின் நகல் பதிவேற்றப்படவில்லை.
 client-device-changed = ஒத்திசைவின்போது சாதனம் மாறியது. ஒத்திசைவை மீண்டும் திறக்கவும்.
 # A sync of an e-reader through the other Mac: a file or a folder on the e-reader is a
-# symbolic link, and the sync does not read or write through it (`docs/security.md`).
+# symbolic link, and the sync does not read or write through it.
 client-device-link = சாதனத்தில் உள்ள ஒரு கோப்பு அல்லது கோப்புறை வேறோர் இடத்துக்கான இணைப்பாக உள்ளது. { -brand-name } இணைப்பின் வழியாக எழுதாது. இணைப்பை அகற்றிவிட்டு, மீண்டும் முயலவும்.
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).

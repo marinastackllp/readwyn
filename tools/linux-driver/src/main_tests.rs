@@ -582,28 +582,18 @@ fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     );
 }
 
-/// The size of the desktop VMs in the table of the instances of `docs/platforms/vm-linux.md`:
-/// the vCPUs, the memory in GiB, and the root disk in GiB of the row of
-/// `readwyn-linux-desktop`, from its words "N vCPU, M GiB, a D GiB root disk".
-fn vm_size_of_the_document(text: &str) -> Option<(u32, u32, u32)> {
-    let row = text
-        .lines()
-        .find(|l| l.starts_with("| `readwyn-linux-desktop`"))?;
-    let (before, after) = row.split_once(" vCPU, ")?;
-    let cpus = before.rsplit(' ').next()?.parse().ok()?;
-    let (memory, after) = after.split_once(" GiB, a ")?;
-    let (disk, _) = after.split_once(" GiB root disk")?;
-    Some((cpus, memory.parse().ok()?, disk.parse().ok()?))
-}
-
 #[test]
 fn setup_vm_makes_a_vm_of_the_size_of_the_document() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
         return;
     };
-    let text = std::fs::read_to_string(root.join("docs/platforms/vm-linux.md")).unwrap();
-    let size = vm_size_of_the_document(&text).expect("the document gives the size of the VM");
-    assert_eq!(size, VM_SIZE);
+    let text = std::fs::read_to_string(root.join("docs/information/vm-rules.md")).unwrap();
+    let size = VM_SIZE;
+    let sentence = format!(
+        "{} vCPU, {} GiB, and a {} GiB root disk (`VM_SIZE`",
+        size.0, size.1, size.2
+    );
+    assert!(text.contains(&sentence), "the document says: {sentence}");
     let words = vm_launch_words("readwyn-linux-desktop");
     for word in [
         format!("limits.cpu={}", size.0),
@@ -612,11 +602,4 @@ fn setup_vm_makes_a_vm_of_the_size_of_the_document() {
     ] {
         assert!(words.contains(&word), "{word} is not in {words:?}");
     }
-    // The test reads the row: another size fails.
-    assert_eq!(
-        vm_size_of_the_document(
-            "| `readwyn-linux-desktop` x | VM, x86_64, 2 vCPU, 3 GiB, a 4 GiB root disk. |"
-        ),
-        Some((2, 3, 4))
-    );
 }

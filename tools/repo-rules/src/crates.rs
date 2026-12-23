@@ -1,6 +1,6 @@
-//! The crates of the workspace: the table of `docs/architecture.md`, "The crates", with the
-//! job and the allowed dependencies of each crate, and what the manifests and the sources
-//! say of each crate. The tests of `tests/crates.rs` compare them.
+//! The crates of the workspace: the table of `docs/information/architecture.md`, "The
+//! crates", with the allowed dependencies of each crate, and what the manifests and the
+//! sources say of each crate. The tests of `tests/crates.rs` compare them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -8,13 +8,13 @@ use std::path::Path;
 use crate::{dependency_tables, members, toml_of};
 
 /// The document with the table, relative to the root.
-pub const PATH: &str = "docs/architecture.md";
+pub const PATH: &str = "docs/information/architecture.md";
 
 /// The heading of the part of [`PATH`] with the table.
 pub const HEADING: &str = "## The crates";
 
 /// The header of the table, as the document writes it.
-pub const HEADER: &str = "| Crate | Job | Depends on | Tests also use |";
+pub const HEADER: &str = "| Crate | Depends on | Tests also use |";
 
 /// The text of an empty cell of crates.
 pub const NONE: &str = "–";
@@ -41,8 +41,6 @@ pub struct Row {
     pub line: usize,
     /// The name of the package.
     pub name: String,
-    /// The job of the crate in one sentence.
-    pub job: String,
     /// The crates of the workspace that the crate may depend on: `[dependencies]` and
     /// `[build-dependencies]`, of each target.
     pub uses: BTreeSet<String>,
@@ -88,9 +86,9 @@ fn row(line: usize, text: &str) -> Result<Row, String> {
         .and_then(|t| t.strip_suffix('|'))
         .ok_or_else(|| at("a row starts and ends with `|`".to_owned()))?;
     let cells: Vec<&str> = inner.split('|').map(str::trim).collect();
-    let [name, job, uses, tests_use] = cells[..] else {
+    let [name, uses, tests_use] = cells[..] else {
         return Err(at(format!(
-            "a row has 4 cells (crate, job, depends on, tests also use), and this one has {}",
+            "a row has 3 cells (crate, depends on, tests also use), and this one has {}",
             cells.len()
         )));
     };
@@ -99,13 +97,9 @@ fn row(line: usize, text: &str) -> Result<Row, String> {
             "the first cell is the name of a crate in backticks: {name}"
         ))
     })?;
-    if job.is_empty() {
-        return Err(at(format!("the row of `{name}` has no job")));
-    }
     Ok(Row {
         line,
         name: name.to_owned(),
-        job: job.to_owned(),
         uses: crate_list(uses).map_err(&at)?,
         tests_use: crate_list(tests_use).map_err(&at)?,
     })

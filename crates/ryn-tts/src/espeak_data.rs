@@ -1,4 +1,4 @@
-//! The data of espeak-ng 1.52.0 that a download of voices takes (`docs/reading/listening.md`, "Downloads").
+//! The data of espeak-ng 1.52.0 that a download of voices takes.
 //! `cargo run -p espeak-build -- site` writes this file: do not edit it.
 
 use crate::catalog::PackFile;

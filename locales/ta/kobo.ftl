@@ -32,8 +32,7 @@ kobo-damaged-write = சாதனத் தரவுத்தளம் சேத
 # The restore of a Kobo backup (`readwyn-cli device restore`) whose database is damaged or
 # is not the database of a Kobo.
 kobo-damaged-backup = இந்தக் காப்புப்பிரதியின் தரவுத்தளம் சேதமடைந்துள்ளது; { -brand-name } அதை Kobo-இல் மீட்டமைக்காது
-# The check of the layout of the device database before a write (docs/devices/kobo.md, "Supported
-# database versions"). The error of the write and the list "Not available on this Kobo" of
+# The check of the layout of the device database before a write. The error of the write and the list "Not available on this Kobo" of
 # the Sync screen show them. $version is the number of DbVersion; $table a table name.
 kobo-layout-no-version = இந்த Kobo-இன் தரவுத்தளத்தில் தரவுத்தளப் பதிப்பு இல்லை, அதனால் { -brand-name } அதில் எதையும் எழுதாது.
 kobo-layout-too-old = இந்த Kobo-இன் ஃபர்ம்வேர் 3.19-ஐ விடப் பழையது (தரவுத்தளப் பதிப்பு { $version }), அதனால் { -brand-name } அதன் தரவுத்தளத்தில் எதையும் எழுதாது. Kobo-ஐப் புதுப்பிக்கவும்.
