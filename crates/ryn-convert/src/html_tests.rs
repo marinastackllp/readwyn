@@ -202,3 +202,14 @@ fn declarations_keep_only_well_formed_css() {
         "color: red; font-family: \"a;b\""
     );
 }
+
+#[test]
+fn declarations_split_as_css_does() {
+    for css in [
+        "quotes:'\\'; y:';background:url(http://zoo.invalid/x.png);z:'",
+        "a:'\\'\n;b:'x;background:url(http://zoo.invalid/x.png);c:'",
+    ] {
+        let out = clean_declarations(css);
+        assert!(!out.contains("zoo.invalid"), "{css:?} gives {out:?}");
+    }
+}

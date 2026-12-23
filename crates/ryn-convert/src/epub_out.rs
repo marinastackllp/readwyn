@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
-use ryn_formats::safe_markup::{clean_css, clean_document};
+use ryn_formats::safe_markup::FileRules;
 use ryn_parse::{escape, percent};
 use zip::write::SimpleFileOptions;
 
@@ -236,27 +236,16 @@ fn tag(out: &mut String, name: &str, attrs: &[(&str, &str)], text: Option<&str>)
 /// holds no script and no remote resource, so it loses the properties `scripted` and
 /// `remote-resources`.
 fn clean_item(dir: &str, item: &mut Item) {
-    let href = item.href.to_ascii_lowercase();
+    let path = format!("{dir}{}", item.href);
     let media = item.media_type.to_ascii_lowercase();
-    let css = media == "text/css" || href.ends_with(".css");
-    let markup = !css
-        && (media.contains("html")
-            || media.contains("xml")
-            || [".xhtml", ".html", ".htm", ".svg", ".xml"]
-                .iter()
-                .any(|e| href.ends_with(e)));
-    if !css && !markup {
+    let rules = FileRules::of([media.as_str()], &path, &item.data);
+    if !rules.css && !rules.markup {
         return;
     }
-    let path = format!("{dir}{}", item.href);
     let text = ryn_formats::decode_text_file(&item.data);
     item.properties
         .retain(|p| p != "scripted" && p != "remote-resources");
-    let cleaned = if css {
-        clean_css(&text, &path).into_owned()
-    } else {
-        clean_document(&text, &path)
-    };
+    let cleaned = rules.clean(&text, &path);
     if cleaned != text {
         item.data = cleaned.into_bytes();
     }

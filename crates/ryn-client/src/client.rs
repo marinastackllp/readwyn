@@ -1270,12 +1270,15 @@ impl Client {
     /// Turns the setting "Readwyn server" on: the app gives the libraries to the
     /// background server and talks to it through its Unix socket.
     ///
-    /// The app saves `enabled: true`, releases the lock ([`Server::release`]: the running
-    /// jobs stop first), and registers the agent. The background server takes the lock, and
-    /// the app connects to its socket. If the socket does not open within 20 s, the app
-    /// unregisters the agent, saves `enabled: false`, takes the libraries back, and the
-    /// switch fails with `client-server-did-not-start`.
-    fn hand_over_to_agent(&self) -> ApiResult<()> {
+    /// The app saves `enabled: true` with `save_on`, releases the lock
+    /// ([`Server::release`]: the running jobs stop first), and registers the agent. The
+    /// background server takes the lock, and the app connects to its socket. If the socket
+    /// does not open within 20 s, the app unregisters the agent, saves `enabled: false`,
+    /// takes the libraries back, and the switch fails with `client-server-did-not-start`.
+    fn hand_over_to_agent(
+        &self,
+        save_on: impl FnOnce(&Arc<Server>) -> ApiResult<()>,
+    ) -> ApiResult<()> {
         // A call of the window during the switch waits for its end, or goes to the
         // background server once its socket opens (`Client::recovered_host`).
         let _switching = self.taking_back.lock();
@@ -1283,7 +1286,7 @@ impl Client {
             Host::InProcess(server) => server.clone(),
             Host::Socket(_) => return Ok(()),
         };
-        server.save_enabled(true)?;
+        save_on(&server)?;
         server.release();
         self.local.close_all();
         // On a failure the setting goes back first: the server in the app reads it.
@@ -1393,7 +1396,7 @@ impl Client {
             return Ok(false);
         }
         self.take_back_from_agent()?;
-        self.hand_over_to_agent()?;
+        self.hand_over_to_agent(|server| server.turn_on_again())?;
         Ok(true)
     }
 
@@ -3052,7 +3055,7 @@ impl ServerCalls for Client {
                 "client-choose-this-mac-for-server"
             )));
         }
-        self.hand_over_to_agent()
+        self.hand_over_to_agent(|server| server.save_enabled(true))
     }
 
     /// The process that holds the server of this Mac resets its settings and its key, also

@@ -220,6 +220,13 @@ pub fn pubdate_help() -> &'static str {
 /// year ("Apr 2003"), a day, a month and a year ("29 Apr 2003", "April 29, 2003"), or
 /// the stored form itself.
 pub fn parse_pubdate(text: &str) -> Result<Option<String>, String> {
+    parse_pubdate_with(text, month_name)
+}
+
+fn parse_pubdate_with(
+    text: &str,
+    month_name: impl Fn(usize) -> Option<&'static str>,
+) -> Result<Option<String>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -231,7 +238,12 @@ pub fn parse_pubdate(text: &str) -> Result<Option<String>, String> {
             .flatten()
     };
     let month = |word: &str| -> Option<u32> {
-        let word = word.trim_end_matches('.').to_lowercase();
+        let plain = |name: &str| name.trim_end_matches('.').to_lowercase();
+        let word = plain(word);
+        let shown = (1..=12).find(|m| month_name(*m).is_some_and(|name| plain(name) == word));
+        if let Some(month) = shown {
+            return Some(month as u32);
+        }
         if word.len() < 3 {
             return None;
         }

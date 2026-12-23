@@ -23,10 +23,12 @@ fn anchors_go_before_tags_and_after_page_breaks() {
 
 #[test]
 fn nests_entries_by_parent_or_by_depth() {
-    let e = |l: &str| TocEntry {
-        label: l.into(),
-        href: String::new(),
-        children: vec![],
+    let e = |l: &str| {
+        Some(TocEntry {
+            label: l.into(),
+            href: String::new(),
+            children: vec![],
+        })
     };
     let by_parent = nest(vec![
         (e("1"), 0, None),

@@ -2,9 +2,9 @@
 //!
 //! The readers of text from outside keep different rules, and each rule has its function:
 //!
-//! | Input | [`decode`] | [`decode_math`] | [`decode_description`] | [`decode_comment`], [`decode_sheet`] |
+//! | Input | [`decode`] | [`decode_math`] | [`decode_description`] | [`decode_sheet`] |
 //! |---|---|---|---|---|
-//! | Names | the common HTML names ([`named`]) | those of [`decode`] and the names of maths ([`named_math`]) | 6 names | 5 or 4 names |
+//! | Names | the common HTML names ([`named`]) | those of [`decode`] and the names of maths ([`named_math`]) | those of [`decode`]; `&nbsp;` is a plain space | 4 names |
 //! | Numbers | every number | every number | every number | `&#39;` only |
 //! | `&#0;` | U+FFFD | U+FFFD | U+0000 | stays |
 //! | `&#xD800;`, `&#x110000;`, `&#xZZ;`, `&#x;` | U+FFFD | U+FFFD | stays | stays |
@@ -116,20 +116,18 @@ fn description_reference(after: &str) -> Option<(char, usize)> {
     let end = after.bytes().take(11).position(|b| b == b';')?;
     let name = &after[..end];
     let c = match name {
-        "amp" => '&',
-        "lt" => '<',
-        "gt" => '>',
-        "quot" => '"',
-        "apos" => '\'',
         "nbsp" => ' ',
-        _ => char::from_u32(number_value(name.strip_prefix('#')?)?)?,
+        _ => match name.strip_prefix('#') {
+            Some(digits) => char::from_u32(number_value(digits)?)?,
+            None => named(name)?,
+        },
     };
     Some((c, end + 1))
 }
 
-/// Decodes the references of a book description that the app shows: `&amp;`, `&lt;`,
-/// `&gt;`, `&quot;`, `&apos;`, `&nbsp;` (a plain space), `&#8217;`, and `&#x2019;`. Any
-/// other reference stays, also a number that is no character.
+/// Decodes the references of a book description or a review that the app shows: the common
+/// HTML names ([`named`]), with `&nbsp;` as a plain space, and the numbers. Any other
+/// reference stays, also a number that is no character.
 pub fn decode_description(text: &str) -> String {
     decoded(text, description_reference)
 }
@@ -154,15 +152,6 @@ fn listed_reference(after: &str, references: &[(&str, char)]) -> Option<(char, u
 /// `&amp;lt;` gives `&lt;`.
 pub fn decode_sheet(text: &str) -> String {
     decoded(text, |after| listed_reference(after, &SHEET_REFERENCES))
-}
-
-/// Decodes the references of a comment of calibre: those of [`decode_sheet`], and
-/// `&nbsp;` as a plain space.
-pub fn decode_comment(text: &str) -> String {
-    decoded(text, |after| {
-        listed_reference(after, &[("nbsp;", ' ')])
-            .or_else(|| listed_reference(after, &SHEET_REFERENCES))
-    })
 }
 
 /// The HTML entity names of the code points U+00A0 to U+00FF, in order.

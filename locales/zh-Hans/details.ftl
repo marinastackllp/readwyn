@@ -14,8 +14,8 @@ details-month-9 = 9月
 details-month-10 = 10月
 details-month-11 = 11月
 details-month-12 = 12月
-# The errors under a field. The app reads a month only by its English name or the start of
-# it ("Apr", "Apr."): keep a date in the example that the app reads.
+# The errors under a field. The app reads a month by its short name above, or by its English
+# name or the start of it ("Apr", "Apr."): keep a date in the example that the app reads.
 details-pubdate-help = 请输入年份，或年-月-日：1871、2003-04-29。
 details-pages-help = 请以数字输入页数：880。
 # The app reads the number only with a point ("2.5"), not with a comma.

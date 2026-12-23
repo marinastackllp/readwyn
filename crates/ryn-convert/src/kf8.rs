@@ -775,11 +775,12 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         flow_resources.push((path, is_svg, text.into_owned()));
     }
 
-    let known: std::collections::HashSet<String> = resource_paths
+    let paths: std::collections::HashSet<String> = resource_paths
         .values()
         .chain(flow_paths.values())
-        .map(|p| format!("{DIR}{p}"))
+        .cloned()
         .collect();
+    let known = paths.iter().map(|p| format!("{DIR}{p}")).collect();
     let text_dir = format!("{DIR}{TEXT}");
     let mut documents = Vec::new();
     for html in &marked {
@@ -845,21 +846,18 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         });
     }
     let mut parts = crate::mobi6::Parts { chapters, ids };
-    crate::mobi6::link_parts(&mut parts, &known);
+    crate::mobi6::link_parts(&mut parts, &paths);
     let href = |p: usize| crate::mobi6::href_of(&parts, &format!("{ANCHOR}{p}"));
 
     let toc = nest(
         ncx.iter()
-            .filter_map(|e| {
-                Some((
-                    TocEntry {
-                        label: e.label.clone(),
-                        href: href(e.position)?,
-                        children: Vec::new(),
-                    },
-                    e.depth,
-                    e.parent,
-                ))
+            .map(|e| {
+                let entry = href(e.position).map(|href| TocEntry {
+                    label: e.label.clone(),
+                    href,
+                    children: Vec::new(),
+                });
+                (entry, e.depth, e.parent)
             })
             .collect(),
     );
@@ -995,3 +993,11 @@ mod kf8_local_file_urls_tests;
 #[cfg(test)]
 #[path = "kf8_ncx_labels_tests.rs"]
 mod kf8_ncx_labels_tests;
+
+#[cfg(test)]
+#[path = "kf8_images_of_the_chapters_tests.rs"]
+mod kf8_images_of_the_chapters_tests;
+
+#[cfg(test)]
+#[path = "kf8_toc_entries_without_a_place_tests.rs"]
+mod kf8_toc_entries_without_a_place_tests;

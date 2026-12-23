@@ -163,7 +163,7 @@ fn clean_block(
         let inner: String = inner.iter().collect();
         out.push_str(selector);
         out.push_str(" {");
-        for declaration in crate::html::split_declarations(&inner) {
+        for declaration in ryn_formats::safe_markup::split_declarations(&inner) {
             let d = declaration.trim();
             let d = d.trim_end_matches(';').trim();
             if d.is_empty() || d.starts_with("//") {

@@ -75,11 +75,12 @@ fn the_offsets_match_the_text_without_offsets() {
 }
 
 #[test]
-fn a_description_knows_six_names_and_every_character_number() {
+fn a_description_knows_the_common_names_and_every_character_number() {
     assert_eq!(
         decode_description("&amp;&lt;&gt;&quot;&apos;&nbsp;&#39;&#x2014;"),
         "&<>\"' '—"
     );
+    assert_eq!(decode_description("caf&eacute;&rsquo;s&hellip;"), "café’s…");
     assert_eq!(decode_description("&amp;lt;"), "&lt;");
     assert_eq!(decode_description("a&#0;b"), "a\0b");
     assert_eq!(decode_description("&#+65;"), "A");
@@ -96,8 +97,6 @@ fn a_description_keeps_every_other_reference() {
         "&#xD800;",
         "&#x110000;",
         "&bogus;",
-        "&eacute;",
-        "&hellip;",
     ] {
         assert_eq!(decode_description(kept), kept);
     }
@@ -112,16 +111,13 @@ fn a_description_looks_for_the_semicolon_at_10_bytes_after_the_ampersand_at_most
 }
 
 #[test]
-fn a_sheet_and_a_comment_know_only_their_references() {
+fn a_sheet_knows_only_its_references() {
     assert_eq!(decode_sheet("&lt;&gt;&quot;&#39;&amp;"), "<>\"'&");
-    assert_eq!(decode_comment("&lt;&gt;&quot;&#39;&amp;"), "<>\"'&");
     assert_eq!(decode_sheet("&nbsp;"), "&nbsp;");
-    assert_eq!(decode_comment("a&nbsp;b"), "a b");
     for kept in [
         "&", "&apos;", "&#039;", "&#x27;", "&#40;", "&eacute;", "&amp", "&#39",
     ] {
         assert_eq!(decode_sheet(kept), kept);
-        assert_eq!(decode_comment(kept), kept);
     }
 }
 
@@ -154,14 +150,6 @@ fn one_pass_decodes_each_reference_as_a_chain_of_replacements_does() {
             .replace("&#39;", "'")
             .replace("&amp;", "&");
         assert_eq!(decode_sheet(&text), sheet, "{text}");
-        let comment = text
-            .replace("&nbsp;", " ")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&amp;", "&");
-        assert_eq!(decode_comment(&text), comment, "{text}");
     }
 }
 

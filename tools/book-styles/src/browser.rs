@@ -284,8 +284,10 @@ impl Chrome {
                 "--remote-debugging-pipe",
                 "--no-first-run",
                 "--no-default-browser-check",
-                "--allow-file-access-from-files",
                 "--force-color-profile=srgb",
+                "--host-resolver-rules=MAP * ~NOTFOUND",
+                // The resolver rule does not cover the UDP packets of WebRTC.
+                "--webrtc-ip-handling-policy=disable_non_proxied_udp",
             ])
             .arg(format!("--user-data-dir={}", profile.display()))
             .stdin(Stdio::null())

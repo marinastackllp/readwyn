@@ -674,6 +674,7 @@ fn a_series_says_that_it_is_a_series_and_its_place_counts_items() {
         selected: false,
         series: true,
         list_at: None,
+        guest: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -774,6 +775,7 @@ fn a_book_says_its_place_and_whether_it_is_selected() {
         selected: false,
         series: false,
         list_at: None,
+        guest: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -825,6 +827,7 @@ fn the_number_in_the_series_and_the_place_say_different_words() {
         selected: true,
         series: false,
         list_at: None,
+        guest: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -849,6 +852,7 @@ fn a_book_says_that_it_is_kept_and_its_audiobook() {
         selected: false,
         series: false,
         list_at: None,
+        guest: false,
         kept: true,
         only_on: None,
         audiobook: None,
@@ -899,6 +903,7 @@ fn a_row_of_the_list_says_its_dates() {
         selected: false,
         series: false,
         list_at: Some(now),
+        guest: false,
         kept: false,
         only_on: None,
         audiobook: None,
@@ -911,6 +916,15 @@ fn a_row_of_the_list_says_its_dates() {
     assert_eq!(
         book_item_description(&emma, item),
         "Not read yet, Added Yesterday, position 3 of 21, Return opens its page"
+    );
+    // A Guest device does not know if the book was read.
+    let on_a_guest = BookItem {
+        guest: true,
+        ..item
+    };
+    assert_eq!(
+        book_item_description(&emma, on_a_guest),
+        "Added Yesterday, position 3 of 21, Return opens its page"
     );
     // A tile of the grid has no dates.
     let tile = BookItem {
@@ -982,6 +996,7 @@ fn a_book_that_only_another_computer_has_says_so() {
         selected: false,
         series: false,
         list_at: None,
+        guest: false,
         kept: false,
         only_on: Some("readwyn-robots"),
         audiobook: None,

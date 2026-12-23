@@ -191,5 +191,5 @@ fn a_style_sheet_with_safe_urls_keeps_its_bytes() {
         Cow::Borrowed(_)
     ));
     let out = clean_css("@font-face { src: url(file:///etc/passwd); }", "a.css");
-    assert_eq!(out, "@font-face { src: ; }");
+    assert_eq!(out, "@font-face { src: /**/; }");
 }
