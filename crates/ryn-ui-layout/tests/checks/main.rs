@@ -14,6 +14,7 @@ mod book;
 mod book_highlights;
 mod book_loading;
 mod book_remove_device;
+mod book_review_unsaved;
 mod book_send_again;
 mod chrome;
 mod comic;

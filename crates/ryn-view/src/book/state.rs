@@ -166,6 +166,17 @@ pub struct ReviewSave {
     pub review: Option<String>,
 }
 
+impl ReviewSave {
+    pub(crate) fn new(target: BookTarget, text: String) -> Self {
+        let review = (!text.trim().is_empty()).then(|| text.clone());
+        Self {
+            target,
+            text,
+            review,
+        }
+    }
+}
+
 /// What the front end does with the fields of a loaded book, after
 /// [`BookState::apply_detail_fields`], in the order of the fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -314,7 +325,8 @@ impl BookState {
 
     /// Gives the review and the progress fields the values of a loaded book. A review
     /// that waits for its save keeps its text; the review of another book is saved
-    /// first. `field` is the text of the review field now.
+    /// first, and its text stays until a save succeeds. `field` is the text of the review
+    /// field now.
     pub fn apply_detail_fields(
         &mut self,
         library: Option<LibraryId>,
@@ -324,7 +336,7 @@ impl BookState {
         let book = detail.row.id;
         let flush = self.review.flushes_before(library.as_ref(), book);
         let save = if flush {
-            self.review.save_request(field)
+            self.review.leave(field)
         } else {
             None
         };

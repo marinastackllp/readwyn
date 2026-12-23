@@ -29,6 +29,9 @@ const PAD_TOP: f32 = 20.0;
 const PAD_BOTTOM: f32 = 48.0;
 const SEARCH_WIDTH: f32 = 300.0;
 pub(super) const REVIEW_DELAY: Duration = Duration::from_millis(1000);
+/// The time between a save of a review that failed and the next try: the time after which
+/// the app checks again if the other Mac can be reached.
+pub(super) const REVIEW_RETRY: Duration = Duration::from_secs(ryn_api::server::RETRY_SECONDS);
 /// The time between the Review tab that the rating of the well shows and the focus on its
 /// slider: Orca handles the new tab first (`BookScreen::rating_timer`).
 const RATING_FOCUS_AFTER: Duration = Duration::from_millis(400);
@@ -231,6 +234,9 @@ const STATUS_MENU: f32 = 250.;
 
 pub(crate) struct BookScreen {
     pub(crate) review_timer: Task<()>,
+    /// The wait after a save of a review that failed, until the reviews that are not saved
+    /// go to the library again.
+    pub(crate) review_retry: Task<()>,
     pub(crate) alert_focus: FocusHandle,
     /// The focus of the first action of the page ("Read", "Continue reading", "Read again",
     /// or "Open"). A page that a book opens takes the focus there at its first frame with the
@@ -347,6 +353,7 @@ impl BookScreen {
             share: None,
             cover_cache: None,
             review_timer: Task::ready(()),
+            review_retry: Task::ready(()),
             alert_focus: cx.focus_handle(),
             action_focus: cx.focus_handle().tab_stop(true),
             focus_action: false,
@@ -1705,7 +1712,7 @@ impl LibraryWindow {
             self.book.review_timer = Task::ready(());
         }
         if let Some(save) = fields.save {
-            self.send_review(save, cx);
+            self.send_review(save, false, cx);
         }
         if let Some(review) = fields.review {
             self.inputs.review.update(cx, |input, cx| match review {
