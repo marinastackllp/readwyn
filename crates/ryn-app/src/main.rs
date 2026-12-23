@@ -84,7 +84,7 @@ fn main() {
     ryn_ui::run(Arc::new(client), start_failure::fail);
 }
 
-/// Call it before the first text of the app, of the background server, and of the command host.
+/// Call it before the first text of the process.
 fn choose_language(paths: &ryn_core::config::Paths) {
     let decision = ryn_core::languages::decide(paths, |language| {
         ryn_text::Script::of_language(language).is_none_or(|script| {

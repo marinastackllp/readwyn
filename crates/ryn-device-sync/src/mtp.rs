@@ -171,7 +171,7 @@ impl DeviceSync<'_> {
             && self.host.device_sync_fields().mtp.is_mirror(mount)
     }
 
-    /// Hold it from the refresh to the end of the write-back. `None` for a volume.
+    /// `None` for a volume.
     pub fn mtp_write_turn(&self, mount: &Path) -> Option<ryn_mtp::WriteTurn> {
         self.holds_mtp_mirror(mount)
             .then(|| self.host.device_sync_fields().mtp.write_turn(mount))

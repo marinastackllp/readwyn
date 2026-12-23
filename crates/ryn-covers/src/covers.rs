@@ -273,7 +273,7 @@ pub fn add_thumbnails<'a>(
             let Some(cover) = row.cover_path.clone() else {
                 continue;
             };
-            // A read or a write that failed says nothing about the cover: the next list tries again.
+            // After an error, the next list tries again.
             let Ok(picture) = find_or_make(folder, &cover, GRID) else {
                 row.thumb_path = None;
                 continue;

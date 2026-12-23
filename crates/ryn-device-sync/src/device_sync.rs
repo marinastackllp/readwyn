@@ -1533,7 +1533,6 @@ impl BookPlanner<'_> {
     }
 }
 
-/// The highlights `captured_before` need no capture: they help to place the others.
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
