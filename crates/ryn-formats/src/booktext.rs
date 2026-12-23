@@ -21,7 +21,7 @@ use crate::meta::decode_text_file;
 
 /// Raise it if a rule of the canonical text changes (for example, a tag joins [`BLOCKS`]): the
 /// offsets of stored anchors then move.
-pub const CANONICAL_RULES: u32 = 1;
+pub const CANONICAL_RULES: u32 = 2;
 
 /// The most characters of each side of the context of a highlight.
 pub const MAX_CONTEXT: usize = 700;

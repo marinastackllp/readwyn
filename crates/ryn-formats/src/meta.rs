@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use ryn_api::Timestamp;
+use ryn_parse::chars;
 
 use crate::markup::instruction_end;
 use crate::{Cover, Token, Tokenizer, local_name};
@@ -265,20 +266,7 @@ pub fn classify_identifier(scheme: Option<&str>, value: &str) -> Option<(String,
 }
 
 pub fn decode_cp1252(bytes: &[u8]) -> String {
-    const HIGH: [char; 32] = [
-        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}',
-        '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}',
-        '\u{8F}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}',
-        '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}', '\u{153}', '\u{9D}', '\u{17E}',
-        '\u{178}',
-    ];
-    bytes
-        .iter()
-        .map(|&b| match b {
-            0x80..=0x9F => HIGH[usize::from(b - 0x80)],
-            _ => char::from(b),
-        })
-        .collect()
+    bytes.iter().map(|&b| chars::windows_1252(b)).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

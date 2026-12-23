@@ -188,3 +188,11 @@ fn maths_decodes_what_a_book_decodes() {
 fn a_book_does_not_decode_the_names_of_maths() {
     assert_eq!(decode("&alpha;&InvisibleTimes;"), "&alpha;&InvisibleTimes;");
 }
+
+#[test]
+fn the_numbers_of_windows_1252_give_its_characters() {
+    let text = "don&#146;t &#147;stop&#148; &#x97; now &#128;5";
+    assert_eq!(decode(text), "don’t “stop” — now €5");
+    assert_eq!(decode_description(text), "don’t “stop” — now €5");
+    assert_eq!(decode("&#127;&#129;&#159;&#160;"), "\u{7F}\u{81}Ÿ\u{A0}");
+}

@@ -1,3 +1,5 @@
+use crate::chars::windows_1252;
+
 const REPLACEMENT: char = '\u{FFFD}';
 
 fn walk(
@@ -37,6 +39,15 @@ fn number_value(digits: &str) -> Option<u32> {
     }
 }
 
+/// HTML reads the numbers 0x80 to 0x9F as bytes of Windows-1252.
+fn numbered(digits: &str) -> Option<char> {
+    let value = number_value(digits)?;
+    match u8::try_from(value) {
+        Ok(byte) => Some(windows_1252(byte)),
+        Err(_) => char::from_u32(value),
+    }
+}
+
 fn book_reference(after: &str) -> Option<(char, usize)> {
     reference_with(after, named)
 }
@@ -53,9 +64,8 @@ fn reference_with(after: &str, names: fn(&str) -> Option<char>) -> Option<(char,
         .map(|(i, _)| &after[..i])?;
     let c = match name.strip_prefix('#') {
         Some("") => return None,
-        Some(digits) => number_value(digits)
-            .filter(|&value| value != 0)
-            .and_then(char::from_u32)
+        Some(digits) => numbered(digits)
+            .filter(|&c| c != '\0')
             .unwrap_or(REPLACEMENT),
         None => names(name)?,
     };
@@ -93,7 +103,7 @@ fn description_reference(after: &str) -> Option<(char, usize)> {
     let c = match name {
         "nbsp" => ' ',
         _ => match name.strip_prefix('#') {
-            Some(digits) => char::from_u32(number_value(digits)?)?,
+            Some(digits) => numbered(digits)?,
             None => named(name)?,
         },
     };
