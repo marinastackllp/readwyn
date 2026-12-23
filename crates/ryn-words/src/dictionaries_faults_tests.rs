@@ -1,6 +1,5 @@
 // The faults of the computer in a download of a dictionary: the message of the fault, not
-// the words of the system, and no folder that the download makes again (`docs/storage.md`,
-// "Faults of the computer").
+// the words of the system, and no folder that the download makes again.
 
 use super::*;
 

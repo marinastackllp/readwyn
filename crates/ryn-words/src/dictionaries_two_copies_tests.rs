@@ -1,8 +1,7 @@
 // Two copies of the app download the same dictionary at once. One download runs at a time
 // on this computer: the second copy waits for the lock of the first, then finds the
 // dictionary that the first copy installed, and answers that it is ready. It never reads
-// a file of a download that the other copy deleted (`docs/reading/dictionaries.md`, "Two copies
-// of the app").
+// a file of a download that the other copy deleted.
 
 use super::*;
 

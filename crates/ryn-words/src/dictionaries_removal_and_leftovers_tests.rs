@@ -1,6 +1,5 @@
 // The removal of a dictionary under a fault of the computer gives the message of the fault,
-// and a download that ended leaves no file of the download (`docs/reading/dictionaries.md`,
-// "Open English WordNet: the download"; `docs/storage.md`, "Messages").
+// and a download that ended leaves no file of the download.
 
 use super::*;
 
