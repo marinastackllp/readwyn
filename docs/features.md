@@ -420,7 +420,7 @@ The user selects text in the reader and highlights it in one of four colours, wi
 - A colour highlights the selection in that colour, which becomes the current colour. "Add note" highlights the selection in the current colour and opens the note editor of the new highlight.
 - The new highlight paints at once, before the library stores it (row 2, "Optimistic changes"). If the library refuses it, the highlight goes, and the toast of the reader says that the highlight was not saved, with the reason (`ReaderModel::begin_highlight`, `ReaderModel::roll_back_highlight`; `ReaderError.dc.html`).
 - Copy and ⌘C put the selected text on the clipboard, with a blank line between paragraphs. Find in the book opens the find bar of row 19 on the selected text.
-- Copy, Find, Escape, and a press outside end the selection without a highlight. That click does nothing else, but a drag selects.
+- Copy, Find, Escape, and a press outside end the selection without a highlight.
 
 ### The context menu
 
@@ -428,15 +428,15 @@ A right-click (or a Control-click) on text opens a menu at the pointer: "Look up
 
 ### The highlight popover
 
-A click on a highlight opens the highlight popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. Escape or a press outside closes the popover and keeps the highlight. The popover also closes when a panel opens or its highlight leaves the page (`ReaderView::close_lost_bar`): a typed note is then stored.
+A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. `close_popovers`, `leave_popovers`, and `drop_popovers` of `crates/ryn-ui/src/reader/pointer.rs` give its ends.
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text.
 
 ### What the log stores
 
-The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader: the source "mac", a new UUID, the shown text, the colour, the note, the anchor (`docs/storage.md`, "Highlight anchors"), and the title of its chapter (`ReaderDoc::chapter_title`). The context, the footnotes, and the page come from the same rules as for Kobo highlights (row 10).
+The module doc of `crates/ryn-reading/src/highlights.rs` and the comments of `make_highlight` there give what the log stores of a highlight made in the reader: the source "mac", a new UUID, the shown text, the colour, the note, the anchor (`docs/storage.md`, "Highlight anchors"), and the title of its chapter (`ReaderDoc::chapter_title`).
 
 ### The note mark
 
