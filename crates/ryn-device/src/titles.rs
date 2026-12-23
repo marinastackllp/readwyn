@@ -4,7 +4,6 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::calibre::AuthorText;
 
-/// A file name has `_` where the title has `:`.
 pub fn title_key(title: &str) -> String {
     key_and_ends(title).0
 }
@@ -18,8 +17,6 @@ pub(crate) fn title_char(c: char) -> Option<char> {
     }
 }
 
-/// The flag is true if a subtitle or a series follows: after `dune` in `Dune: Deluxe Edition` and
-/// `Dune (Book 1)`, but not in `Dune Messiah` and `Dune's Children`.
 fn key_and_ends(title: &str) -> (String, Vec<(usize, bool)>) {
     let mut key = String::new();
     let mut ends = Vec::new();
@@ -183,7 +180,7 @@ pub fn by_title<'a, T>(
     let long: Vec<usize> = (CUT_NAME..=MAX_NAME_KEY)
         .filter(|&l| has_length(l))
         .collect();
-    // The author of the entries whose title is a name: the author of a book that has none.
+    // A book without an author takes the author of the first entry that has exactly its title.
     let mut heard: HashMap<String, Vec<Author>> = HashMap::new();
     if rule == TitleRule::Start {
         for entry in entries {
@@ -266,10 +263,15 @@ fn cut(author: &str) -> &str {
     &author[..author.floor_char_boundary(MAX_AUTHOR_TEXT)]
 }
 
+#[derive(PartialEq)]
+struct Script {
+    latin: bool,
+    chinese: bool,
+}
+
 struct Author {
     text: AuthorText,
-    /// If the name has Latin letters, and if it has Chinese characters.
-    script: (bool, bool),
+    script: Script,
 }
 
 impl Author {
@@ -277,12 +279,12 @@ impl Author {
         // Without its dots, `J.R.R.` has the words of `J. R. R.`.
         let name = ryn_search::loose::fold(name).replace('.', " ");
         Author {
-            script: (
-                name.contains(|c: char| c.is_ascii_alphabetic()),
-                name.contains(
+            script: Script {
+                latin: name.contains(|c: char| c.is_ascii_alphabetic()),
+                chinese: name.contains(
                     |c: char| matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'),
                 ),
-            ),
+            },
             text: AuthorText::of(&name),
         }
     }

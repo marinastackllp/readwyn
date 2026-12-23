@@ -1436,7 +1436,6 @@ impl EntryNames {
     }
 }
 
-/// Damage of the entry gives `None`.
 fn unless_damaged(
     read: Result<Option<Vec<u8>>, FormatError>,
 ) -> Result<Option<Vec<u8>>, FormatError> {

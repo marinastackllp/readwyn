@@ -377,7 +377,6 @@ impl AuthorText {
         self.whole.is_empty()
     }
 
-    /// `J.R.R. Tolkien` names `J. R. R. Tolkien`, and `Austen, Jane` names `Jane Austen`.
     pub(crate) fn names(&self, author: &AuthorText) -> bool {
         !author.is_empty()
             && (self.whole.contains(&author.whole)
