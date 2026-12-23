@@ -1,4 +1,4 @@
-//! The `AppxManifest.xml` of the package (docs/platforms/windows.md, "The package").
+//! The `AppxManifest.xml` of the package.
 
 use ryn_parse::escape::xml;
 
@@ -49,7 +49,8 @@ pub fn package_version_with(cargo: &str, revision: u16) -> Option<String> {
 /// `FileSystemWriteVirtualization` off): the removal of the package keeps the libraries
 /// and the settings. The startup task starts `readwyn.exe --server` at login while the app
 /// turns it on. The alias `readwyn-cli.exe` puts the console program of the command line on
-/// the `Path` of the user (`docs/engine/cli.md`). `<Resources>` declares each language of the app, the first as the default.
+/// the `Path` of the user. `<Resources>` declares each language of the app, the first as the
+/// default.
 pub fn appx_manifest(p: &Package) -> String {
     let types: String = FILE_TYPES
         .iter()
