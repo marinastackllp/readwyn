@@ -252,9 +252,11 @@ impl<'a> Books<'a> {
             if let Some(id) = row.identifiers.get(scheme) {
                 by_id.entry(id.as_str()).or_default().push(row.id);
             }
-            let language = row.languages.first().map(String::as_str);
             let isbn = row.identifiers.get("isbn").map(String::as_str);
-            index.insert(row.id, &keys(&row.title, &row.authors, language, isbn));
+            // The export gives no language: the key of its title keeps a foreign article.
+            for language in [row.languages.first().map(String::as_str), None] {
+                index.insert(row.id, &keys(&row.title, &row.authors, language, isbn));
+            }
         }
         Books {
             by_id,

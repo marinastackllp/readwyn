@@ -264,6 +264,28 @@ fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
 }
 
 #[test]
+fn a_title_with_an_article_of_its_language_is_found() {
+    for (title, author, language) in [
+        ("Le Petit Prince", "Antoine de Saint-Exupéry", "fra"),
+        ("L'Étranger", "Albert Camus", "fra"),
+        ("Der Prozess", "Franz Kafka", "deu"),
+    ] {
+        let rows = vec![HealthRow {
+            languages: vec![language.into()],
+            ..row(1, title, author)
+        }];
+        let candidates = vec![candidate(1, &ReadingState::default())];
+        let export = vec![export_row("1", title, author, read_with(16, "Fine."))];
+        let plan = plan(&rows, candidates, export, SCHEME);
+        assert_eq!(
+            found_by(&plan),
+            [(BookId(1), "1".into(), ImportFoundBy::TitleAndAuthor)],
+            "{title}"
+        );
+    }
+}
+
+#[test]
 fn a_comic_is_found_by_its_isbn_and_by_its_title_and_author() {
     let comic = |id, title: &str| HealthRow {
         formats: vec![Format::Cbz],
