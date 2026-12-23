@@ -1,34 +1,3 @@
-//! The background server on Windows: the icon in the notification area, the toasts, and
-//! the start of the app.
-//!
-//! - The icon is `Shell_NotifyIconW` on a hidden window of this thread. It shows while the
-//!   setting "Show the Readwyn icon in the notification area" is on. A click on it, with
-//!   either button, opens its menu (`TrackPopupMenu`), with the items of the menu of the
-//!   Linux tray (`WindowsTray.dc.html`). Explorer that starts again sends `TaskbarCreated`:
-//!   the icon goes back.
-//! - A request to pair or for more access is a toast (`Windows.UI.Notifications`) with the
-//!   buttons Allow and Deny. The toast of a request has the tag of the request: a newer
-//!   toast of the same request takes its place. The AppUserModelID and the Start shortcut
-//!   come from the package.
-//! - The app with a window holds the named mutex `Local\com.readwyn.Readwyn`
-//!   (`crate::instance`). If the mutex exists, the server sets `ServerStatus::show`, as on
-//!   macOS, and lets the app come to the front (`AllowSetForegroundWindow`). If the app does
-//!   not run, the server starts `readwyn.exe --open URL`, detached. The 10 s rule against a
-//!   second instance applies too (`crate::agent`).
-//!
-//! More rules (`WindowsTray.dc.html`):
-//! - The icon is the icon of the program. It shows while Readwyn server is on and the
-//!   setting is on (`ServerConfig::menu_bar_icon`). The status lines are disabled items of
-//!   the menu of Windows, without the dot and the bold of the board.
-//! - "Don’t show this icon" hides the icon, shows the notification "The notification area
-//!   icon is hidden" with "To show it again, open Settings › Other devices.", and opens the
-//!   app at `readwyn://server/menu-bar`.
-//! - The package gives the toasts their app (the AppUserModelID) and its icon. A request has
-//!   the buttons Allow and Deny, in this order, with the same texts as on macOS. Allow and
-//!   Deny answer only the request that the toast shows, as on macOS. A click on the toast
-//!   itself opens the app at `readwyn://server`. Outside the package, Windows shows no
-//!   toast: the server writes the title and the body to standard error.
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering};
@@ -56,27 +25,19 @@ use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use super::*;
 
-/// The window reads a page from the status to come to the front. An "Open Readwyn"
-/// without a page asks for this URL, which shows no page.
+/// The window reads this URL from the status and comes to the front. It shows no page.
 pub const FRONT_URL: Option<&str> = Some("readwyn://");
 
-/// The message of the icon to the hidden window.
 const WM_TRAY: u32 = WM_APP + 1;
-/// The message that asks the hidden window to follow the settings and the status.
 const WM_REFRESH: u32 = WM_APP + 2;
-/// The id of the one icon of the window.
 const ICON_ID: u32 = 1;
 
-/// The hidden window of the icon, once `run` made it.
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-/// True while the icon is in the notification area.
 static SHOWN: Mutex<bool> = Mutex::new(false);
-/// The toasts that show, by the tag of their request. A toast that a newer one replaces
-/// leaves the map.
+/// Holds each toast until the user clicks it or a newer one replaces it. A dismissed toast stays.
 static TOASTS: Mutex<Option<HashMap<String, ToastNotification>>> = Mutex::new(None);
 
-/// True if the app with a window runs: it holds the named mutex of `crate::instance`. It
-/// then reads the page from the status of the server and comes to the front.
+/// The app with a window holds the mutex of `crate::instance`.
 pub fn activate_app() -> bool {
     use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
     // SAFETY: the name is a static wide string; the handle closes below.
@@ -96,13 +57,10 @@ pub fn activate_app() -> bool {
     }
 }
 
-/// Windows has no app bundle: `open_app` starts the program itself.
 pub fn launch_app(_bundle: &Path, urls: &[String]) {
     launch_binary(urls);
 }
 
-/// Starts the app: the program itself, with `--open URL` for each URL, detached from this
-/// process, so that it keeps running if this process stops.
 pub fn launch_binary(urls: &[String]) {
     use std::os::windows::process::CommandExt;
     /// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`.
@@ -122,8 +80,6 @@ pub fn launch_binary(urls: &[String]) {
     }
 }
 
-/// Follows the settings and the status on the thread of the window: a change can come
-/// from any thread.
 pub fn refresh_on_main_thread() {
     let window = WINDOW.load(Ordering::Acquire);
     if window != 0 {
@@ -132,8 +88,6 @@ pub fn refresh_on_main_thread() {
     }
 }
 
-/// The data of the icon, with the icon of the program (resource 1) at the size of a small
-/// icon.
 fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     let mut data = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -165,7 +119,6 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     data
 }
 
-/// Shows or hides the icon as the setting says.
 fn refresh(window: HWND) {
     let Some(state) = STATE.get() else { return };
     let show = state.server.config().menu_bar_icon;
@@ -193,8 +146,6 @@ fn refresh(window: HWND) {
     }
 }
 
-/// The menu of the icon at the pointer. One menu for both buttons: the right-click menu
-/// of macOS has no counterpart, and its item is in this menu.
 fn show_menu(window: HWND) {
     let Some(state) = STATE.get() else { return };
     let entries = super::menu_entries(&state.server.status());
@@ -222,7 +173,7 @@ fn show_menu(window: HWND) {
         }
         let mut at = POINT::default();
         let _ = GetCursorPos(&mut at);
-        // The menu closes when the user clicks elsewhere only if its window is in front.
+        // The menu closes on a click elsewhere only if its window is in front.
         let _ = SetForegroundWindow(window);
         let chosen = TrackPopupMenu(
             menu,
@@ -237,7 +188,7 @@ fn show_menu(window: HWND) {
         let _ = DestroyMenu(menu);
         let index = usize::try_from(chosen.0).unwrap_or(0);
         if let Some(action) = index.checked_sub(1).and_then(|i| actions.get(i)).copied() {
-            // The action can wait for the server: it runs on its own thread.
+            // The action can wait for the server.
             std::thread::spawn(move || perform(action));
         }
     }
@@ -256,13 +207,11 @@ fn perform(action: MenuAction) {
             refresh_on_main_thread();
             let (title, body) = super::hidden_notification();
             toast(title, body, None);
-            // The toasts can be off: the app shows the setting too.
             super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
 }
 
-/// The XML of a toast: the title, the body, and the buttons Allow and Deny of a request.
 fn toast_xml(title: &str, body: &str, request: bool) -> String {
     let text = |s: &str| ryn_parse::escape::text(s);
     let actions = if request {
@@ -283,7 +232,6 @@ fn toast_xml(title: &str, body: &str, request: bool) -> String {
     )
 }
 
-/// The request of a toast: what its answer goes to.
 #[derive(Debug, Clone)]
 struct Request {
     kind: RequestKind,
@@ -291,9 +239,6 @@ struct Request {
     key: String,
 }
 
-/// Shows a toast. A toast of a request has the tag of the request, and its buttons answer
-/// it. Without a package (a build outside the package), Windows shows no toast: the
-/// title and the body go to stderr.
 fn toast(title: &str, body: &str, request: Option<Request>) {
     let shown = (|| -> windows::core::Result<()> {
         let xml = XmlDocument::new()?;
@@ -349,7 +294,6 @@ pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body:
     toast(title, body, Some(request));
 }
 
-/// The window procedure of the hidden window.
 extern "system" fn window_proc(
     window: HWND,
     message: u32,
@@ -370,7 +314,6 @@ extern "system" fn window_proc(
             LRESULT(0)
         }
         _ if message == taskbar_created() => {
-            // Explorer started again: the icon goes back.
             *SHOWN.lock() = false;
             refresh(window);
             LRESULT(0)
@@ -380,15 +323,13 @@ extern "system" fn window_proc(
     }
 }
 
-/// The message that Explorer sends to every top-level window when the taskbar starts.
 fn taskbar_created() -> u32 {
     static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     // SAFETY: the name is a static wide string.
     *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
 }
 
-/// The hidden window of the icon. A top-level window, never shown: a message-only window
-/// does not get `TaskbarCreated`.
+/// A top-level window, never shown: a message-only window does not get `TaskbarCreated`.
 fn make_window() -> Option<HWND> {
     // SAFETY: the class and the window live as long as the process.
     unsafe {
@@ -421,8 +362,6 @@ fn make_window() -> Option<HWND> {
     }
 }
 
-/// Serves until the process ends: the server runs on its own threads, and this thread
-/// runs the icon and its menu.
 pub fn run() -> ! {
     // The toasts call WinRT from any thread.
     // SAFETY: no preconditions; the apartment lives as long as the process.

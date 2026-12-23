@@ -10,14 +10,11 @@ name = "readwyn"
 path = "src/main.rs"
 
 [features]
-# A release build that reads the developer knobs, for a check that runs a release build with a
-# knob. A build that ships never turns it on.
+# For a check of a release build. A build that ships never turns it on.
 knobs = ["ryn-knobs/on"]
 
 [dependencies]
-# The feature `knobs`, and the knob `READWYN_HOST_IDLE` of the tests of the command host.
 ryn-knobs.workspace = true
-# The log of `READWYN_LOG` (`src/logger.rs`): GPUI logs through it.
 log.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
@@ -30,37 +27,27 @@ ryn-ui.workspace = true
 libc.workspace = true
 parking_lot.workspace = true
 
-# AppKit for the background server: the menu bar icon, notifications, and the login item.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc.workspace = true
 block.workspace = true
 
-# D-Bus for the background server on Linux, in pure Rust (zbus): the tray icon
-# (StatusNotifierItem) and the notifications (org.freedesktop.Notifications).
 [target.'cfg(target_os = "linux")'.dependencies]
 ryn-parse.workspace = true
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 notify-rust = { version = "4", default-features = false, features = ["z"] }
-# The waiters of the request notifications: one D-Bus connection and one channel for
-# each request (`src/agent_linux.rs`, `src/waiters.rs`).
 zbus.workspace = true
 async-channel = "2"
 futures-lite = "2"
 
-# One instance of the app on Windows (`src/instance.rs`), the icon in the notification area
-# and the toasts of the background server (`src/agent_windows.rs`), and the start at login
-# (`src/login_item.rs`).
 [target.'cfg(windows)'.dependencies]
 ryn-parse.workspace = true
 windows = { workspace = true, features = ["ApplicationModel", "Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
-# The icon and the manifest of the Windows program (`build.rs`). Every host needs it: a build
-# for Windows on Linux embeds them too.
+# Every host needs it: a build for Windows on Linux embeds the resources too.
 [build-dependencies]
 embed-resource.workspace = true
 
 [dev-dependencies]
-# The clock of the tests (`ryn_store::StepClock`).
 ryn-store = { workspace = true, features = ["test-support"] }
 ryn-api = { workspace = true, features = ["test-support"] }
 ryn-protocol.workspace = true
@@ -68,38 +55,29 @@ ryn-view.workspace = true
 ryn-speech.workspace = true
 ryn-http.workspace = true
 ryn-dict.workspace = true
-# The calibre library of the jobs of `tests/cli.rs`.
 ryn-fixtures.workspace = true
-# The CPU time of `tests/perf.rs`.
 ryn-test-rules.workspace = true
 gpui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 
-# Opens a window: it runs only in the VM, through `tools/readwyn-vm read-capture`.
 [[test]]
 name = "read_capture"
 path = "tests/read_capture.rs"
 harness = false
 test = false
 
-# Measures the app with one test library of the performance goal. It opens a window: it
-# runs only in the VM, through `tools/readwyn-vm perf`.
 [[test]]
 name = "perf"
 path = "tests/perf.rs"
 harness = false
 test = false
 
-# Checks the files of the app bundle (`macos/`). It opens no window.
 [[test]]
 name = "bundle"
 path = "tests/bundle.rs"
 
-# The Linux packages of the desktop app (`tools/make-linux-packages app`). The GPU driver,
-# the Secret Service, and the speech service come from the system: the packages do not
-# bundle them.
 [package.metadata.deb]
 name = "readwyn"
 maintainer = "Readwyn <packages@readwyn.com>"
@@ -111,16 +89,11 @@ depends = "libc6 (>= 2.35), libxkbcommon0, libxkbcommon-x11-0, libxcb1, libfontc
 recommends = "speech-dispatcher, mesa-vulkan-drivers, shared-mime-info"
 assets = [
     ["target/release/readwyn", "usr/bin/", "755"],
-    # The command-line program of crates/ryn-cli-launcher: it runs `readwyn --cli`.
     ["target/release/readwyn-cli", "usr/bin/", "755"],
-    # The menu entry and the AppStream metadata in each language of locales/, written by
-    # tools/make-linux-packages from linux/app/ (tools/language-declarations).
     ["../../target/linux-packages/app/com.readwyn.Readwyn.desktop", "usr/share/applications/", "644"],
     ["../../target/linux-packages/app/com.readwyn.Readwyn.metainfo.xml", "usr/share/metainfo/", "644"],
     ["../../linux/app/com.readwyn.Readwyn.xml", "usr/share/mime/packages/", "644"],
-    # The rule that opens the MTP e-readers to the user at the seat.
     ["../../linux/app/60-readwyn-mtp.rules", "usr/lib/udev/rules.d/", "644"],
-    # The Cobalt icon in the hicolor theme (design/brand/linux/, made by tools/make-brand).
     ["../../design/brand/linux/readwyn.svg", "usr/share/icons/hicolor/scalable/apps/com.readwyn.Readwyn.svg", "644"],
     ["../../design/brand/linux/readwyn-16.png", "usr/share/icons/hicolor/16x16/apps/com.readwyn.Readwyn.png", "644"],
     ["../../design/brand/linux/readwyn-24.png", "usr/share/icons/hicolor/24x24/apps/com.readwyn.Readwyn.png", "644"],
@@ -130,21 +103,13 @@ assets = [
     ["../../design/brand/linux/readwyn-128.png", "usr/share/icons/hicolor/128x128/apps/com.readwyn.Readwyn.png", "644"],
     ["../../design/brand/linux/readwyn-256.png", "usr/share/icons/hicolor/256x256/apps/com.readwyn.Readwyn.png", "644"],
     ["../../design/brand/linux/readwyn-512.png", "usr/share/icons/hicolor/512x512/apps/com.readwyn.Readwyn.png", "644"],
-    # The licence of Readwyn (GPL-3.0) goes with each copy of the program.
     ["../../LICENSE", "usr/share/doc/readwyn/", "644"],
-    # The licences of the embedded fonts (tools/make-app, crates/ryn-app/tests/bundle.rs).
     ["../../crates/ryn-ui/assets/fonts/OFL-atkinsonhyperlegible.txt", "usr/share/doc/readwyn/fonts/", "644"],
     ["../../crates/ryn-ui/assets/fonts/OFL-geist.txt", "usr/share/doc/readwyn/fonts/", "644"],
     ["../../crates/ryn-ui/assets/fonts/OFL-lexend.txt", "usr/share/doc/readwyn/fonts/", "644"],
-    # ONNX Runtime for listening, staged for each architecture by tools/make-linux-packages
-    # from .tools/linux-sysroot.
     ["../../target/linux-packages/onnxruntime/libonnxruntime.so", "usr/lib/readwyn/", "644"],
     ["../../target/linux-packages/onnxruntime/LICENSE", "usr/share/doc/readwyn/onnxruntime/", "644"],
     ["../../target/linux-packages/onnxruntime/ThirdPartyNotices.txt", "usr/share/doc/readwyn/onnxruntime/", "644"],
-    # espeak-ng for listening (GPL-3.0, a separate program; docs/information/listening.md,
-    # "Downloads, licences, and the clean room"), built for each architecture by
-    # tools/espeak-build and staged by tools/make-linux-packages. Its data comes with each
-    # download of voices.
     ["../../target/linux-packages/espeak-ng/espeak-ng", "usr/lib/readwyn/", "755"],
     ["../../target/linux-packages/espeak-ng/COPYING", "usr/share/doc/readwyn/espeak-ng/", "644"],
     ["../../target/linux-packages/espeak-ng/SOURCE.txt", "usr/share/doc/readwyn/espeak-ng/", "644"],
@@ -158,7 +123,7 @@ assets = [
 name = "readwyn"
 summary = "Your ebook library, reader and Kobo companion"
 license = "GPL-3.0-only"
-# This Mac has no `ldd` to find the libraries; the requirements are below.
+# A Mac has no `ldd` to find the libraries.
 auto-req = "no"
 assets = [
     { source = "target/release/readwyn", dest = "/usr/bin/readwyn", mode = "755" },

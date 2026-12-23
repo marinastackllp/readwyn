@@ -45,7 +45,6 @@ fn the_menu_has_the_status_and_the_actions_of_the_design() {
 fn the_buttons_of_a_notification_answer_the_request() {
     assert_eq!(answer_of("allow"), Answer::Allow);
     assert_eq!(answer_of("deny"), Answer::Deny);
-    // A click on the notification itself.
     assert_eq!(answer_of("default"), Answer::Open);
     assert_eq!(
         answer_of("com.apple.UNNotificationDefaultActionIdentifier"),

@@ -1,49 +1,3 @@
-//! The background server as a login item of the app.
-//!
-//! In `Readwyn.app`, the background server is the launch agent
-//! `Contents/Library/LaunchAgents/com.readwyn.Readwyn.agent.plist` (`BUNDLE_LABEL`), which
-//! runs the binary of the app with `--server`. The app registers it with `SMAppService`
-//! (macOS 13 and later): macOS then starts it, shows its own notice that Readwyn added a
-//! background item, and starts it again at each login. The path of the executable tells
-//! whether the app is in a bundle (`app_bundle`). Outside an app bundle, or before macOS
-//! 13, the app writes an agent with the label `LABEL` (`com.readwyn.Readwyn.server`) to
-//! `~/Library/LaunchAgents` and loads it with `launchctl`; never in the App Sandbox, which
-//! refuses `launchctl bootstrap` ("Operation not permitted"). In the sandbox, without
-//! `SMAppService` the switch fails with `login-item-needs-macos-13`, and outside a bundle
-//! it fails with `login-item-needs-bundle`.
-//!
-//! The two agents have different labels because Background Task Management (BTM) keys a
-//! background item by its label (`8.<label>` in `sudo sfltool dumpbtm`). An agent in
-//! `~/Library/LaunchAgents/` with the label of the bundle keeps its record after its plist
-//! is gone, and after an unregister its record is disabled: `SMAppService` `register` then
-//! fails with "Operation not permitted", and smd logs "Job is not allowed to bootstrap".
-//! While that job is loaded, `register` succeeds, but launchd keeps that job: the agent of
-//! the bundle then never starts, and the switch fails with `client-server-did-not-start`. Only
-//! `sfltool resetbtm` and a restart remove such a record.
-//!
-//! If the status after the registration is RequiresApproval, the app opens System
-//! Settings, and the switch fails with `login-item-needs-approval`. The plist
-//! (`macos/server-agent.plist`) has `KeepAlive` with `SuccessfulExit` false: macOS starts
-//! the agent again after a crash, not
-//! after "Turn off Readwyn server". Its `ProcessType` is `Standard`: macOS can throttle the
-//! agent as a background process. `Background` is not used: the calls of the app go
-//! through the socket of the agent, and a throttled server makes the app slow.
-//!
-//! On Linux, the background server starts at login through the autostart of the
-//! desktop (the freedesktop autostart specification): the app writes the entry
-//! `com.readwyn.Readwyn.server.desktop` to `$XDG_CONFIG_HOME/autostart` (default
-//! `~/.config/autostart`). When the user turns on Readwyn server, the app also starts the
-//! server at once, in a process group of its own.
-//!
-//! On Windows, the background server starts at login through the `StartupTask`
-//! `ReadwynServer` of the package (the manifest of `tools/make-windows-packages`). The task
-//! is off until the user turns on Readwyn server. Then the app enables the task
-//! (`StartupTask::RequestEnableAsync`) and starts the server at once, detached from itself
-//! (`DETACHED_PROCESS`, `CREATE_NEW_PROCESS_GROUP`). "Turn off Readwyn server" disables the
-//! task. If the user turned the task off in Settings › Apps › Startup, Windows keeps it
-//! off: the server starts now, and not at login. Outside the package, no startup task
-//! exists: the server starts now, and not at login.
-
 #[cfg(target_os = "macos")]
 use std::path::Path;
 #[cfg(unix)]
@@ -53,15 +7,11 @@ use std::process::Command;
 
 use ryn_api::{ApiError, ApiResult};
 
-/// The error of a start of the server that the system refused. The words of the system go to
-/// the log (`docs/information/text.md`, "Messages of failure").
 fn not_running(error: impl std::fmt::Display) -> ApiError {
     log::warn!("Readwyn server did not start: {error}");
     ApiError::other(ryn_text::text!("login-item-not-running"))
 }
 
-/// The error of a file of the start or the stop of the server at `path`: the message of its
-/// fault, else the error of a start that the system refused.
 #[cfg(unix)]
 fn file_error(path: &std::path::Path, error: std::io::Error) -> ApiError {
     match ryn_api::fault::Fault::of_io(path, &error) {
@@ -70,17 +20,12 @@ fn file_error(path: &std::path::Path, error: std::io::Error) -> ApiError {
     }
 }
 
-/// The label of the launch agent that the app writes to `~/Library/LaunchAgents` outside
-/// an app bundle, and the name of its plist. On Linux, the name of the autostart entry.
 #[cfg(unix)]
 pub const LABEL: &str = "com.readwyn.Readwyn.server";
 
-/// The label of the launch agent of `Readwyn.app`
-/// (`Contents/Library/LaunchAgents/com.readwyn.Readwyn.agent.plist`), and the name of its
-/// plist. It is not [`LABEL`]: Background Task Management keys an agent by its label, and
-/// the record of an agent in `~/Library/LaunchAgents` with the same label stays after its
-/// plist is gone. macOS then refuses the agent of the bundle ("Job is not allowed to
-/// bootstrap").
+/// Not [`LABEL`]: Background Task Management keys an agent by its label, and keeps the record of an
+/// agent in `~/Library/LaunchAgents` after its plist is gone. macOS then refuses the agent of the
+/// bundle ("Job is not allowed to bootstrap").
 #[cfg(target_os = "macos")]
 pub const BUNDLE_LABEL: &str = "com.readwyn.Readwyn.agent";
 
@@ -117,9 +62,6 @@ fn user_agent_plist(executable: &str) -> String {
     )
 }
 
-/// The app bundle that holds `executable`: the folder `<name>.app` if the executable is
-/// `<name>.app/Contents/MacOS/<file>`. `None` for a binary outside a bundle, for
-/// example a test binary or `cargo run`.
 #[cfg(target_os = "macos")]
 fn app_bundle(executable: &Path) -> Option<&Path> {
     let macos = executable.parent()?;
@@ -137,14 +79,10 @@ fn app_bundle(executable: &Path) -> Option<&Path> {
 enum Registration {
     AppService,
     Launchctl,
-    /// Neither way works. The text tells the user why.
     Unavailable(&'static str),
 }
 
-/// The way to register: `SMAppService` for an app bundle (macOS 13 and later), whatever
-/// the status that `SMAppService` reports before the registration. `launchctl` outside a
-/// bundle and before macOS 13, but never in the App Sandbox: the sandbox refuses
-/// `launchctl bootstrap`.
+/// The App Sandbox refuses `launchctl bootstrap`.
 #[cfg(target_os = "macos")]
 fn registration(in_bundle: bool, app_service: bool, sandboxed: bool) -> Registration {
     match (in_bundle, app_service, sandboxed) {
@@ -249,7 +187,6 @@ impl ryn_client::Agent for LoginItem {
     }
 }
 
-// The `msg_send!` macro of objc 0.2 tests the old `cargo-clippy` feature.
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::CStr;
@@ -263,7 +200,6 @@ mod mac {
 
     type Id = *mut Object;
 
-    /// `SMAppServiceStatus`.
     const NOT_REGISTERED: isize = 0;
     const NOT_FOUND: isize = 3;
     const REQUIRES_APPROVAL: isize = 2;
@@ -288,14 +224,12 @@ mod mac {
         }
     }
 
-    /// True if macOS has `SMAppService` (macOS 13 and later).
     pub fn available() -> bool {
         Class::get("SMAppService").is_some()
     }
 
-    /// Registers (`on`) or unregisters the agent of the app bundle with `SMAppService`.
-    /// The status before the call does not decide anything: after `sfltool resetbtm`,
-    /// for example, the status is NotFound until the registration.
+    /// The status before the call decides nothing: after `sfltool resetbtm`, it is NotFound until
+    /// the registration.
     pub fn register(on: bool) -> ApiResult<()> {
         let Some(class) = Class::get("SMAppService") else {
             return Err(ApiError::other(ryn_text::text!(
@@ -328,12 +262,9 @@ mod mac {
                 }
             );
             if ok == NO {
-                // An agent that macOS does not have is unregistered already.
                 if !on && (before == NOT_FOUND || before == NOT_REGISTERED) {
                     return Ok(());
                 }
-                // The words of macOS are in the line above: the user reads a message of
-                // `locales/`.
                 return Err(ApiError::other(if on {
                     ryn_text::text!("login-item-not-started")
                 } else {
@@ -360,8 +291,6 @@ fn autostart_path() -> Option<PathBuf> {
     Some(config.join("autostart").join(format!("{LABEL}.desktop")))
 }
 
-/// The autostart entry that runs `executable --server` at login. The desktop does not
-/// show it in its menus.
 #[cfg(target_os = "linux")]
 fn autostart_entry(executable: &str) -> String {
     let exec = if executable.contains([' ', '"', '\\']) {
@@ -398,8 +327,8 @@ impl ryn_client::Agent for LoginItem {
         }
         std::fs::write(&path, autostart_entry(&exe.to_string_lossy()))
             .map_err(|e| file_error(&path, e))?;
-        // The autostart runs the server at the next login; this login starts it now, in a
-        // process group of its own, so that it runs after the app quits.
+        // The autostart runs the server only at the next login. The process group lets it run after
+        // the app quits.
         Command::new(exe)
             .arg("--server")
             .stdin(std::process::Stdio::null())
@@ -433,8 +362,7 @@ mod tests;
 #[path = "login_item_mac_tests.rs"]
 mod mac_tests;
 
-/// The `StartupTask` of the package (`tools/make-windows-packages`): Windows starts the
-/// background server at login while it is on.
+/// The name is in `tools/make-windows-packages` too.
 #[cfg(windows)]
 const STARTUP_TASK: &str = "ReadwynServer";
 
@@ -444,14 +372,12 @@ fn startup_task() -> windows::core::Result<windows::ApplicationModel::StartupTas
         .get()
 }
 
-/// Windows: the start at login is the `StartupTask` of the package. A build outside the
-/// package has no startup task: the server starts now, and not at login.
+/// A build outside the package has no startup task: the server starts now, and not at login.
 #[cfg(windows)]
 impl ryn_client::Agent for LoginItem {
     fn register(&self) -> ApiResult<()> {
         use std::os::windows::process::CommandExt;
-        /// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`: the server keeps running after the
-        /// app quits.
+        /// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`.
         const DETACHED: u32 = 0x0000_0008 | 0x0000_0200;
         if let Ok(task) = startup_task() {
             let _ = task

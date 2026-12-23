@@ -58,7 +58,6 @@ fn ask_to_pair(server: &Arc<Server>, mac_id: String) {
     let key = ryn_protocol::keys::HybridKey::generate();
     let (_, admission, _) =
         client_side::ask_to_pair(&mut channel, &mac_id, "Attacker", &key).unwrap();
-    // After `MAX_ASKS` requests without an answer of the owner, the server refuses.
     assert!(
         matches!(admission, Admission::Waiting | Admission::Refused { .. }),
         "{admission:?}"
@@ -82,9 +81,6 @@ fn sec_notified_requests_stay_bounded_under_a_flood_of_requests_to_pair() {
         "another test set the state of the agent"
     );
 
-    // Each request has a new long Mac ID, as an attacker's Hello can give (up to the
-    // handshake header limit). The server's list stays small; `notify_requests` runs
-    // after each change, as `set_on_change` of `run` calls it.
     const FLOOD: usize = 200;
     const ID_LEN: usize = 4 << 10;
     for i in 0..FLOOD {

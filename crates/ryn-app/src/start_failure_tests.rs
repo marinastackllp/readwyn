@@ -1,7 +1,5 @@
 use super::*;
 
-/// The alert names the app and gives the reason in words for the user
-/// (`StartFailed.dc.html`).
 #[test]
 fn the_alert_of_a_failed_start_gives_the_reason() {
     let reason = "Another process holds the libraries of this Mac.";

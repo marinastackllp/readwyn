@@ -1,24 +1,17 @@
-//! The log of the errors of the background server: `server.log` in the app folder. The
-//! background server has no terminal: its standard error goes to this file, so a failed
-//! start and each error that it prints stay readable. The plist of the agent has no
-//! `StandardErrorPath`: launchd does not expand `~`, and the folder of the app is in the
-//! container in the App Sandbox.
+//! The plist of the agent has no `StandardErrorPath`: launchd does not expand `~`, and the folder
+//! of the app is in the container in the App Sandbox.
 // Not UI text: the log is for developers.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// The largest log. A log over it moves to `server.log.1` at the next start, and the start
-/// begins a new log: the folder keeps at most two logs.
 pub const LIMIT: u64 = 1 << 20;
 
 pub fn file(app_support: &Path) -> PathBuf {
     app_support.join("server.log")
 }
 
-/// Opens the log at `path` to append to it. A log over [`LIMIT`] moves to `<path>.1` first,
-/// in place of an older one.
 pub fn open(path: &Path) -> io::Result<File> {
     if fs::metadata(path).is_ok_and(|meta| meta.len() > LIMIT) {
         let mut old = path.as_os_str().to_owned();
@@ -28,9 +21,6 @@ pub fn open(path: &Path) -> io::Result<File> {
     OpenOptions::new().create(true).append(true).open(path)
 }
 
-/// Sends the standard error of this process to the log of the app folder `app_support`,
-/// after a line that tells the start, the time, and the build. If the log does not open,
-/// the standard error stays as it is.
 pub fn redirect_stderr(app_support: &Path) {
     let Ok(mut log) = open(&file(app_support)) else {
         return;
