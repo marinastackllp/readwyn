@@ -1,11 +1,3 @@
-//! `ryn-fetch-linux-sysroot [--root DIR] [x86_64|aarch64 ...]`
-//!
-//! Fetches the sysroot of each architecture (default both) into `DIR/<arch>/` (default
-//! `.tools/linux-sysroot/`), and prints the folder. `amd64` and `arm64` name the
-//! architectures too. An old folder of an architecture moves to `<arch>.old`. The library
-//! documentation tells what the sysroot holds, with the library of ONNX Runtime in
-//! `<arch>/onnxruntime/`.
-
 use std::path::{Path, PathBuf};
 
 use ryn_fetch_linux_sysroot::{
@@ -50,8 +42,6 @@ fn main() {
     }
 }
 
-/// Downloads the release of ONNX Runtime of `arch`, checks its SHA-256, and keeps its
-/// library in `<target>/onnxruntime/`.
 fn fetch_onnxruntime(agent: &ureq::Agent, arch: &str, target: &Path) -> Result<(), String> {
     let (url, sha256) =
         onnxruntime_release(arch).ok_or_else(|| format!("no ONNX Runtime for {arch}"))?;

@@ -1,23 +1,5 @@
 //! Fetches the system libraries that the Linux app links against, for x86_64 and arm64.
-//!
-//! The desktop app links the libraries of the Linux desktop that GPUI uses (xkbcommon,
-//! xcb, fontconfig, freetype). This Mac cross-compiles it (`tools/readwyn-linux`,
-//! `tools/make-linux-packages`), so it needs those libraries of Linux to link: the
-//! packages of Ubuntu 22.04 LTS, the oldest system that the packages support. The
-//! packages go to `.tools/linux-sysroot/<arch>/` (not in git). Nothing from them runs on
-//! this Mac: the linker reads the libraries, pkg-config reads their .pc files.
-//!
-//! It also fetches the release of ONNX Runtime that the packages bundle for listening
-//! ([`onnxruntime_release`]), checks its SHA-256, and keeps the library and its licences
-//! in `<arch>/onnxruntime/`.
-//!
-//! For each suite of `SUITES`, in order, the tool reads the package index of `main`. A
-//! later suite replaces the file of a package that an earlier suite named. Then it
-//! downloads each package of `PACKAGES` and unpacks the data of the .deb (gzip, xz,
-//! zstd, or no compression) into the folder of the architecture. A later package
-//! replaces a file of an earlier one. In the unpacking, a member outside the folder
-//! fails, and the modes lose the set-ID bits, the sticky bit, and the write bits of the
-//! group and the others.
+//! They come from Ubuntu 22.04 LTS, the oldest system that the packages support.
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
@@ -26,12 +8,10 @@ use std::time::{Duration, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, String>;
 
-/// The suites of Ubuntu 22.04, in the order that the index reads them.
+/// In this order: a later suite replaces the package of an earlier one.
 pub const SUITES: [&str; 3] = ["jammy", "jammy-updates", "jammy-security"];
 
-/// The libraries and their headers and pkg-config files, with what they link against.
 pub const PACKAGES: [&str; 34] = [
-    // ALSA: the audio output of listening (`cpal`).
     "libasound2",
     "libasound2-dev",
     "libxkbcommon0",
@@ -68,8 +48,6 @@ pub const PACKAGES: [&str; 34] = [
     "xorg-sgml-doctools",
 ];
 
-/// The architecture name of Rust for a name of Debian: `amd64` is `x86_64`, `arm64` is
-/// `aarch64`. Other names stay.
 pub fn arch_name(arch: &str) -> &str {
     match arch {
         "amd64" => "x86_64",
@@ -86,9 +64,6 @@ pub fn mirror(arch: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Adds the file of each package of a package index (`Packages`) to `found`. A stanza
-/// without a `Package` or a `Filename` field adds nothing. A continuation line (it
-/// starts with a space) is not a field.
 pub fn index_text(text: &str, found: &mut HashMap<String, String>) {
     for stanza in text.split("\n\n") {
         let mut package = None;
@@ -111,8 +86,6 @@ pub fn index_text(text: &str, found: &mut HashMap<String, String>) {
     }
 }
 
-/// The members of an ar archive (a .deb), in order: the name without the final "/", and
-/// the body.
 pub fn ar_members(deb: &[u8]) -> Result<Vec<(String, &[u8])>> {
     let Some(mut rest) = deb.strip_prefix(b"!<arch>\n") else {
         return Err("not a .deb: no ar header".into());
@@ -142,7 +115,6 @@ pub fn ar_members(deb: &[u8]) -> Result<Vec<(String, &[u8])>> {
     Ok(members)
 }
 
-/// The tar archive in a member `data.tar*`, by the magic of its compression.
 fn decompress(body: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     let result = if body.starts_with(&[0x1f, 0x8b]) {
@@ -164,8 +136,6 @@ fn decompress(body: &[u8]) -> Result<Vec<u8>> {
 
 fn unpack(tar: &[u8], target: &Path) -> Result<()> {
     let mut archive = tar::Archive::new(Cursor::new(tar));
-    // No set-ID or sticky bit, no write for the group and the others. (Without
-    // preserve_permissions the crate keeps only the bits 0o777.)
     archive.set_mask(0o022);
     archive.set_preserve_mtime(true);
     archive.set_overwrite(true);
@@ -187,8 +157,7 @@ fn unpack(tar: &[u8], target: &Path) -> Result<()> {
             directories.push((target.join(&name), mtime));
         }
     }
-    // A folder gets its time after its files, because a write into a folder changes its
-    // time.
+    // After the files, because a write into a folder changes its time.
     for (path, mtime) in directories.iter().rev() {
         let time = UNIX_EPOCH + Duration::from_secs(*mtime);
         open_folder(path)
@@ -198,8 +167,8 @@ fn unpack(tar: &[u8], target: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Opens a folder to change its time. Windows opens a folder only with
-/// `FILE_FLAG_BACKUP_SEMANTICS`, and changes its time only with `FILE_WRITE_ATTRIBUTES`.
+/// Windows opens a folder only with `FILE_FLAG_BACKUP_SEMANTICS`, and changes its time only with
+/// `FILE_WRITE_ATTRIBUTES`.
 fn open_folder(path: &Path) -> std::io::Result<std::fs::File> {
     #[cfg(windows)]
     {
@@ -224,8 +193,6 @@ pub fn extract(deb: &[u8], target: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Moves an old folder aside to `<folder>.old`. If `<folder>.old` is a folder already, the
-/// old folder goes into it.
 pub fn set_aside(target: &Path) -> Result<()> {
     let mut old = target.as_os_str().to_owned();
     old.push(".old");
@@ -239,8 +206,6 @@ pub fn set_aside(target: &Path) -> Result<()> {
     std::fs::rename(target, &old).map_err(|e| format!("{}: {e}", target.display()))
 }
 
-/// Fetches the sysroot of `arch` (`x86_64` or `aarch64`) into `root/<arch>` with `get`,
-/// which returns the bytes of a URL. Returns the folder.
 pub fn fetch_with(
     arch: &str,
     root: &Path,
@@ -274,15 +239,13 @@ pub fn fetch_with(
     Ok(target)
 }
 
-/// The release of ONNX Runtime that the Linux packages bundle for listening: the version
-/// that `ort` 2.0.0-rc.15 takes.
+/// The version that `ort` 2.0.0-rc.15 takes.
 pub const ONNXRUNTIME_VERSION: &str = "1.31.0";
 pub const ONNXRUNTIME_X64_SHA256: &str =
     "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57";
 pub const ONNXRUNTIME_AARCH64_SHA256: &str =
     "c5b8b3cca31f3d643a3b313b8f42e2d0f16a4fcefd02cda343d97bd5306afaab";
 
-/// The address and the SHA-256 of the release of ONNX Runtime of `arch` (a Rust name).
 pub fn onnxruntime_release(arch: &str) -> Option<(String, &'static str)> {
     let (name, sha256) = match arch {
         "x86_64" => ("x64", ONNXRUNTIME_X64_SHA256),
@@ -298,8 +261,6 @@ pub fn onnxruntime_release(arch: &str) -> Option<(String, &'static str)> {
     ))
 }
 
-/// Writes the library of a release of ONNX Runtime (a .tgz) to
-/// `<target>/onnxruntime/libonnxruntime.so`, with `LICENSE` and `ThirdPartyNotices.txt`.
 pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     let folder = target.join("onnxruntime");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -343,9 +304,8 @@ pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     }
 }
 
-/// The agent of the downloads. Each download has its own connection: a mirror closes an idle
-/// connection after 1 s to 5 s, and the unpacking of an index takes about as long. A request
-/// that meets this close gets no answer ("Peer disconnected").
+/// A mirror closes an idle connection after 1 s to 5 s, and the unpacking of an index takes about
+/// as long. A request that meets this close fails with "Peer disconnected".
 pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .max_idle_connections(0)

@@ -4,7 +4,6 @@ use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-/// An ar archive with the members in this order, as `dpkg-deb` writes a .deb.
 fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = b"!<arch>\n".to_vec();
     for (name, body) in members {
@@ -27,7 +26,6 @@ fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
-/// A tar archive: a folder, a file with the mode 0o4775, and a symbolic link.
 fn sample_tar() -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     let mut dir = tar::Header::new_gnu();
@@ -63,7 +61,6 @@ fn check_sample(target: &Path) {
         .unwrap()
         .permissions()
         .mode();
-    // No set-user-ID bit, no write for the group and others.
     assert_eq!(mode & 0o7777, 0o755);
     assert_eq!(
         std::fs::read_link(lib.join("libx.so")).unwrap(),
@@ -224,7 +221,6 @@ fn an_old_sysroot_is_set_aside() {
         std::fs::read_to_string(dir.path().join("aarch64.old/a")).unwrap(),
         "1"
     );
-    // A second old copy goes into the first one.
     std::fs::create_dir(&target).unwrap();
     std::fs::write(target.join("b"), "2").unwrap();
     set_aside(&target).unwrap();
@@ -268,7 +264,6 @@ fn the_fetch_reads_the_three_suites_and_unpacks_every_package() {
             format!("{base}/dists/jammy/main/binary-arm64/Packages.xz"),
             format!("{base}/dists/jammy-updates/main/binary-arm64/Packages.xz"),
             format!("{base}/dists/jammy-security/main/binary-arm64/Packages.xz"),
-            // jammy-security comes last and names version 1 again.
             format!("{base}/pool/main/x/libx_1_arm64.deb"),
         ]
     );
@@ -288,8 +283,6 @@ fn a_missing_package_fails() {
     assert_eq!(error, "no package libnone for amd64");
 }
 
-/// A release of ONNX Runtime as Microsoft packs it: the library, its links, and the
-/// licence files, under one folder.
 fn onnxruntime_tgz(body: &[u8]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     let mut add = |path: &str, data: &[u8]| {
@@ -338,8 +331,6 @@ fn onnx_runtime_keeps_the_library_and_its_licences() {
     assert!(onnxruntime_release("riscv64").is_none());
 }
 
-/// Reads one request of `client` to the end of its header. `false`: the client closed the
-/// connection.
 fn read_request(client: &TcpStream) -> bool {
     BufReader::new(client)
         .lines()
@@ -347,9 +338,6 @@ fn read_request(client: &TcpStream) -> bool {
         .any(|line| line.is_empty())
 }
 
-/// A mirror closes an idle connection after 1 s to 5 s. If the next request is on its way
-/// at that moment, the client gets the end of the connection in place of an answer. This
-/// server does the same with each second request of a connection.
 #[test]
 fn a_download_does_not_fail_when_the_server_closes_the_idle_connection_of_the_last_one() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
