@@ -1,6 +1,6 @@
 {
   "id": "navigate",
-  "about": "Go to a chapter from the contents, go to a page by its number, find words and stay at the match, add a bookmark, quit, and find the reading place and the bookmark again.",
+  "about": "Go to a chapter from the contents and stay there, go to a page by its number, find words and stay at the match, add a bookmark, quit, and find the reading place and the bookmark again.",
   "books": [
     {
       "file": "the-long-reach.epub",
@@ -120,7 +120,7 @@
     {
       "name": "see the page of chapter 4",
       "see": {
-        "role": "button",
+        "role": "text",
         "name": {
           "id": "reader-page-line",
           "args": {
@@ -178,7 +178,7 @@
     {
       "name": "see the page that the row named",
       "see": {
-        "role": "button",
+        "role": "text",
         "name": {
           "id": "reader-page-line",
           "args": {
@@ -196,6 +196,15 @@
         "role": "button",
         "name": {
           "id": "reader-contents"
+        }
+      }
+    },
+    {
+      "name": "stay at chapter 4",
+      "press": {
+        "role": "button",
+        "name": {
+          "id": "reader-stay-here"
         }
       }
     },
