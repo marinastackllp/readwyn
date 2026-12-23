@@ -275,19 +275,30 @@ fn is_wide_text(bytes: &[u8]) -> bool {
 fn declared_encoding(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
     let head = &bytes[..bytes.len().min(DECLARATION_HEAD)];
     let lower = head.to_ascii_lowercase();
+    let key_end = xml_encoding_key(&lower).or_else(|| charset_key(&lower))?;
+    encoding_rs::Encoding::for_label(&head[label_after(head, key_end)?])
+        .map(|e| e.output_encoding())
+}
+
+/// The end of the key `encoding` of the XML declaration in a text in lower case.
+fn xml_encoding_key(lower: &[u8]) -> Option<usize> {
     let start = lower.iter().position(|b| !b.is_ascii_whitespace())?;
-    let key = if lower[start..].starts_with(b"<?xml") {
-        let end = lower[start..]
-            .windows(2)
-            .position(|w| w == b"?>")
-            .map_or(lower.len(), |e| start + e);
-        find_bytes(&lower[start..end], b"encoding").map(|at| (start + at, b"encoding".len()))
-    } else {
-        None
-    };
-    let (at, length) = key.or_else(|| find_bytes(&lower, b"charset").map(|at| (at, 7)))?;
-    let rest = &head[at + length..];
-    let rest = rest
+    if !lower[start..].starts_with(b"<?xml") {
+        return None;
+    }
+    let end = lower[start..]
+        .windows(2)
+        .position(|w| w == b"?>")
+        .map_or(lower.len(), |e| start + e);
+    find_bytes(&lower[start..end], b"encoding").map(|at| start + at + b"encoding".len())
+}
+
+fn charset_key(lower: &[u8]) -> Option<usize> {
+    find_bytes(lower, b"charset").map(|at| at + b"charset".len())
+}
+
+fn label_after(text: &[u8], key_end: usize) -> Option<std::ops::Range<usize>> {
+    let rest = text[key_end..]
         .trim_ascii_start()
         .strip_prefix(b"=")?
         .trim_ascii_start();
@@ -299,7 +310,52 @@ fn declared_encoding(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
         .iter()
         .position(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':')))
         .unwrap_or(rest.len());
-    encoding_rs::Encoding::for_label(&rest[..label_end]).map(|e| e.output_encoding())
+    let start = text.len() - rest.len();
+    Some(start..start + label_end)
+}
+
+/// A text from [`decode_text_file`] goes out in UTF-8: a strict parser would read it in the
+/// encoding that its XML declaration, its `meta` elements, or its `@charset` still name.
+pub fn declare_utf8(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let head = bytes[..bytes.len().min(DECLARATION_HEAD)].to_ascii_lowercase();
+    let mut labels: Vec<_> = xml_encoding_key(&head)
+        .and_then(|key_end| label_after(bytes, key_end))
+        .into_iter()
+        .collect();
+    let charset = "@charset \"";
+    if let Some(length) = text.strip_prefix(charset).and_then(|rest| rest.find('"')) {
+        labels.push(charset.len()..charset.len() + length);
+    }
+    let mut tokens = crate::Tokenizer::new(text);
+    while let Some(token) = tokens.next() {
+        let crate::Token::Start { name, .. } = token else {
+            continue;
+        };
+        match crate::local_name(name).as_str() {
+            "body" => break,
+            "meta" => {
+                let tag = tokens.token_range();
+                let key_end = charset_key(&bytes[tag.clone()].to_ascii_lowercase());
+                labels.extend(key_end.and_then(|end| label_after(bytes, tag.start + end)));
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for label in labels {
+        // The labels of a crafted text can overlap.
+        let utf8 =
+            encoding_rs::Encoding::for_label(&bytes[label.clone()]) == Some(encoding_rs::UTF_8);
+        if label.start >= copied && !utf8 {
+            out.push_str(&text[copied..label.start]);
+            out.push_str("utf-8");
+            copied = label.end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
 }
 
 /// The HTML specification looks at 1,024 bytes.

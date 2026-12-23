@@ -84,3 +84,39 @@ fn a_text_in_utf16_is_no_binary_document() {
     assert!(is_binary_document(b"BOOKMOBI\0\0\0\x01 and more"));
     assert!(!is_binary_document(b"<html><body>text</body></html>"));
 }
+
+#[test]
+fn a_text_that_goes_out_in_utf8_declares_it() {
+    let html = |encoding: &str| {
+        format!(
+            "<?xml version='1.0' encoding='{encoding}'?><html><head><meta charset=\"{encoding}\"/>\
+             </head><body><p>charset=koi8-r</p></body></html>"
+        )
+    };
+    assert_eq!(declare_utf8(&html("windows-1251")), html("utf-8"));
+    assert_eq!(declare_utf8(&html("UTF-8")), html("UTF-8"));
+    assert_eq!(
+        declare_utf8("@charset \"iso-8859-1\"; p { color: red; }"),
+        "@charset \"utf-8\"; p { color: red; }"
+    );
+    assert_eq!(declare_utf8("p { color: red; }"), "p { color: red; }");
+}
+
+#[test]
+fn many_meta_elements_get_their_declaration_in_time() {
+    let count = 3 << 16;
+    let html = "<meta charset=a>".repeat(count);
+    let budget = std::time::Duration::from_secs(3);
+    let out = ryn_test_rules::cpu::within(budget, "declare_utf8", move || declare_utf8(&html));
+    assert_eq!(out, "<meta charset=utf-8>".repeat(count));
+}
+
+#[test]
+fn declarations_inside_each_other_do_not_stop_the_change() {
+    assert_eq!(
+        declare_utf8("@charset \"<meta charset=koi8-r>\";"),
+        "@charset \"utf-8\";"
+    );
+    let late = "<?xml <meta charset=koi8-r> encoding='koi8-r'<p>é";
+    assert!(declare_utf8(late).ends_with("<p>é"));
+}

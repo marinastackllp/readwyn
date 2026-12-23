@@ -176,7 +176,7 @@ fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> 
     if cleaned == text {
         bytes
     } else {
-        cleaned.into_bytes()
+        ryn_formats::declare_utf8(&cleaned).into_bytes()
     }
 }
 
@@ -353,9 +353,13 @@ fn rebuild(path: &Path, kepub: bool, details: Option<&PackageDetails>) -> Result
                     clean
                 }
             };
-            bytes = match String::from_utf8(bytes) {
-                Ok(html) => chapter(&html).into_bytes(),
-                Err(e) => cleaned_entry(e.into_bytes(), |text| clean_document(text, &out)),
+            // UTF-16 without a byte order mark can be valid UTF-8 with NULs.
+            let utf8 = std::str::from_utf8(&bytes)
+                .ok()
+                .filter(|html| !html.contains('\0'));
+            bytes = match utf8.map(chapter) {
+                Some(html) => html.into_bytes(),
+                None => cleaned_entry(bytes, chapter),
             };
         } else if [".svg", ".ncx", ".smil"].iter().any(|e| lower.ends_with(e)) {
             bytes = cleaned_entry(bytes, |text| clean_document(text, &out));
