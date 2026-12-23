@@ -1,6 +1,6 @@
-//! The materials of the 3D library as a download (`docs/library/3d.md`, "Assets"): the files
-//! of the tier of a library that this computer does not have yet, from the table of
-//! `ryn_library3d::materials`. They belong to this computer, as the voices do.
+//! The materials of the 3D library as a download: the files of the tier of a library that
+//! this computer does not have yet, from the table of `ryn_library3d::materials`. They belong
+//! to this computer, as the voices do.
 //!
 //! The download is the download of the voices (`ryn_host::downloads`): each file to
 //! `<file>.part`, the check of the size and the SHA-256, and the resume with a range request.
@@ -64,7 +64,7 @@ const MAX_NOTE: u64 = 128;
 /// Whether the file is on this computer: it has its size and its SHA-256. The state checks
 /// the hash of a file once: the check writes the note of the hash beside the file
 /// ([`note_of`]), and a later check reads the note. A note of another hash (an earlier set)
-/// does not count (`docs/security.md`). A download checks each file again under its lock.
+/// does not count. A download checks each file again under its lock.
 /// An error of the file that is not a missing file is an error: the state of the materials
 /// gives its message.
 fn checked(folder: &Path, file: &MaterialFile) -> std::io::Result<bool> {
@@ -120,8 +120,7 @@ impl Materials {
         let folder = materials_folder(paths);
         let set = here();
         // The first error of a file that does not read: the state gives its message, so the
-        // materials do not look as if they were never downloaded (`docs/storage.md`, "Faults
-        // of the computer").
+        // materials do not look as if they were never downloaded.
         let mut error = None;
         let mut check = |f: &MaterialFile| match checked(&folder, f) {
             Ok(there) => there,
@@ -324,7 +323,7 @@ impl Materials {
             Ok(())
         })?;
         // One durable step: a stop leaves the materials whole or gone, and an app folder
-        // that is gone gives its fault (`docs/storage.md`, "Faults of the computer").
+        // that is gone gives its fault.
         ryn_api::fs_temp::remove_folder(&folder).map_err(|e| {
             match ryn_api::fault::Fault::of_io(&folder, &e) {
                 Some(fault) => fault.error(),

@@ -1,6 +1,6 @@
-//! The Readwyn fonts of the scripts that the faces of the UI do not have (`docs/storage.md`,
-//! "Script fonts"): one download for each script, from the table of
-//! [`crate::script_fonts_table`]. They belong to this computer, as the voices do.
+//! The Readwyn fonts of the scripts that the faces of the UI do not have: one download
+//! for each script, from the table of [`crate::script_fonts_table`]. They belong to this
+//! computer, as the voices do.
 //!
 //! A font is ready when each of its files has its pinned size and SHA-256. The state checks
 //! the hash of a file once, and writes the note of the hash beside it. A download checks each
@@ -47,8 +47,7 @@ pub struct FontFile {
 }
 
 impl FontFile {
-    /// The address of the file: its SHA-256 under `fonts/` of `downloads.readwyn.com`
-    /// (`docs/website/site.md`, "Hosting").
+    /// The address of the file: its SHA-256 under `fonts/` of `downloads.readwyn.com`.
     pub fn url(&self) -> String {
         // Not UI text: an address.
         format!("https://downloads.readwyn.com/fonts/{}", self.sha256)
@@ -97,7 +96,7 @@ fn note_of(path: &Path) -> PathBuf {
 const MAX_NOTE: u64 = 128;
 
 /// True if the file is in `folder` with its size and its SHA-256. A note of another hash
-/// does not count (`docs/security.md`). A file that does not read is not there.
+/// does not count. A file that does not read is not there.
 fn present(folder: &Path, file: &FontFile) -> bool {
     checked(folder, file).unwrap_or(false)
 }
@@ -127,9 +126,8 @@ fn checked(folder: &Path, file: &FontFile) -> std::io::Result<bool> {
 }
 
 /// Whether the font of `script` is ready, as [`ready_in`] tells. A file that does not read,
-/// or an app folder that is gone, gives the message of the fault (`docs/storage.md`, "Faults
-/// of the computer"): the font does not look as if it were never downloaded. A script
-/// without files has no font and no error.
+/// or an app folder that is gone, gives the message of the fault: the font does not look
+/// as if it were never downloaded. A script without files has no font and no error.
 fn check_in(paths: &Paths, table: &[FontFile], script: Script) -> Result<bool, String> {
     let folder = folder_of(paths, script);
     let mut files = files_of(table, script).peekable();
@@ -363,9 +361,9 @@ impl Downloads {
             stored.script_fonts.remove(script.id());
             Ok(())
         })?;
-        // One durable step: a stop leaves the font whole or gone (`docs/storage.md`, "Faults
-        // of the computer"). A computer that never had a font of a script has no folder of
-        // the fonts: the font is removed already, unless the app folder is gone.
+        // One durable step: a stop leaves the font whole or gone. A computer that never had a
+        // font of a script has no folder of the fonts: the font is removed already, unless the
+        // app folder is gone.
         let fonts = paths.script_fonts_folder();
         let removed = if fonts.is_dir() {
             ryn_api::fs_temp::remove_folder(&folder_of(paths, script))

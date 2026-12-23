@@ -1,4 +1,4 @@
-//! The accent icon helpers (`docs/storage.md`, "Accent icons"; `crates/ryn-ui/src/app_icon.rs`).
+//! The accent icon helpers.
 //!
 //! On macOS 26 and later, the app shows the icon of an accent other than Cobalt through a small app
 //! whose bundle icon is that icon: the system draws it in the current icon style. The app does not
@@ -59,7 +59,7 @@ pub(crate) struct IconFile {
 
 impl IconFile {
     /// The address of the file: the server names each file by the SHA-256 of its data, so the
-    /// cache keeps it for a year (`docs/website/site.md`, "Hosting").
+    /// cache keeps it for a year.
     pub(crate) fn url(&self) -> String {
         format!("https://downloads.readwyn.com/icons/{}", self.sha256)
     }
@@ -117,9 +117,8 @@ fn info_plist(accent: Accent) -> String {
 }
 
 /// The error of a step of the helper: the message of the fault of the computer if the error
-/// is one (`docs/storage.md`, "Faults of the computer"), else the message
-/// `core-icon-helper-not-made`. The step (`action`, for example "write"), the path, and the
-/// words of the system go to the log (`docs/ui/text.md`, "Messages of failure").
+/// is one, else the message `core-icon-helper-not-made`. The step (`action`, for example
+/// "write"), the path, and the words of the system go to the log.
 fn failed(action: &str, path: &Path, e: io::Error) -> String {
     match ryn_api::fault::Fault::of_io(path, &e) {
         Some(fault) => fault.message(),
@@ -138,7 +137,7 @@ fn complete(helper: &Path, accent: Accent, program: &Path) -> Result<(), String>
         return Err(text!("core-icon-no-program").to_owned());
     }
     // Each write reaches the disk with its folder: a power loss after the helper is made does
-    // not leave an empty Info.plist or no link (`docs/storage.md`, "Faults of the computer").
+    // not leave an empty Info.plist or no link.
     let plist = helper.join(CONTENTS).join("Info.plist");
     let text = info_plist(accent);
     if fs::read_to_string(&plist).ok().as_deref() != Some(text.as_str()) {
@@ -163,8 +162,7 @@ fn complete(helper: &Path, accent: Accent, program: &Path) -> Result<(), String>
 }
 
 /// Makes the folder of the link of `helper` (`Contents/MacOS`), at most the two folders under
-/// the helper. If the helper went away (an app folder that is gone), nothing is made
-/// (`docs/storage.md`, "A folder that is gone").
+/// the helper. If the helper went away (an app folder that is gone), nothing is made.
 fn link_folder(helper: &Path) -> io::Result<()> {
     if !helper.is_dir() {
         return Err(io::Error::from(io::ErrorKind::NotFound));

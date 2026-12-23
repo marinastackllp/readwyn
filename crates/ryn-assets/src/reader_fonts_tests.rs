@@ -26,7 +26,7 @@ pub(super) fn renamed(family: &str) -> Vec<u8> {
 }
 
 /// An add never makes the app folder again: a folder that went away gives
-/// `fault-folder-gone`, and nothing is made (`docs/storage.md`, "A folder that is gone").
+/// `fault-folder-gone`, and nothing is made.
 #[test]
 fn an_add_in_an_app_folder_that_is_gone_fails_and_makes_no_folder() {
     let dir = tempfile::tempdir().unwrap();
@@ -78,7 +78,7 @@ fn a_face_that_does_not_read_stops_the_removal() {
 
 /// Another copy of the app can remove a face file between the listing of the folder and its
 /// read: the list leaves the face out, and a removal of that font works, as the font is
-/// removed (`docs/storage.md`, "Faults of the computer", two copies).
+/// removed.
 #[test]
 fn a_face_that_another_copy_removed_after_the_listing_is_removed_already() {
     let dir = tempfile::tempdir().unwrap();

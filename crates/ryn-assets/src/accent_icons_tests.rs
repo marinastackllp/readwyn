@@ -209,7 +209,7 @@ fn sec_an_icon_of_the_pinned_size_with_other_bytes_is_not_ready_and_is_downloade
 }
 
 /// An error of a fault of the computer gives the message of the fault, not the words of the
-/// system (`docs/storage.md`, "Faults of the computer").
+/// system.
 #[test]
 fn a_fault_of_the_computer_gives_its_message() {
     let error = io::Error::from(io::ErrorKind::StorageFull);
