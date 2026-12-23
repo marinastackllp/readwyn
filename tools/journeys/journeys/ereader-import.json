@@ -1229,6 +1229,27 @@
           }
         },
         {
+          "name": "see the other books imported",
+          "see": {
+            "role": "text",
+            "name": {
+              "id": "import-device-imported",
+              "args": {
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "#",
+                    "shown": "#"
+                  }
+                },
+                "device": "Kobo Libra Colour",
+                "library": "*"
+              }
+            }
+          },
+          "limit": 180
+        },
+        {
           "name": "see every book in the library",
           "see": {
             "role": "tab",
@@ -1251,8 +1272,7 @@
                 }
               }
             }
-          },
-          "limit": 180
+          }
         }
       ],
       "checks": [
@@ -2077,6 +2097,27 @@
           }
         },
         {
+          "name": "see the other books imported",
+          "see": {
+            "role": "text",
+            "name": {
+              "id": "import-device-imported",
+              "args": {
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "#",
+                    "shown": "#"
+                  }
+                },
+                "device": "Kobo Libra Colour",
+                "library": "*"
+              }
+            }
+          },
+          "limit": 180
+        },
+        {
           "name": "see every book in the library",
           "see": {
             "role": "tab",
@@ -2099,8 +2140,7 @@
                 }
               }
             }
-          },
-          "limit": 180
+          }
         }
       ],
       "checks": [
@@ -2921,6 +2961,27 @@
           }
         },
         {
+          "name": "see the other books imported",
+          "see": {
+            "role": "text",
+            "name": {
+              "id": "import-device-imported",
+              "args": {
+                "books": {
+                  "id": "format-books",
+                  "args": {
+                    "count": "#",
+                    "shown": "#"
+                  }
+                },
+                "device": "Kobo Libra Colour",
+                "library": "*"
+              }
+            }
+          },
+          "limit": 180
+        },
+        {
           "name": "see every book in the library",
           "see": {
             "role": "tab",
@@ -2943,8 +3004,7 @@
                 }
               }
             }
-          },
-          "limit": 180
+          }
         }
       ],
       "checks": [
