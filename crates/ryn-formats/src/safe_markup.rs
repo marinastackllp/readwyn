@@ -288,8 +288,10 @@ pub fn clean_attribute<'v>(
     }
     if URL_VALUES.contains(&local.as_str()) {
         let css = one_line_css(value);
-        let safe = !names_a_script(value) && matches!(clean_css_in(&css, folder), Cow::Borrowed(_));
-        return safe.then_some(css);
+        let safe = |css: &str| matches!(clean_css_in(css, folder), Cow::Borrowed(_));
+        // SVG splits `values` at each `;`, also in a string.
+        let each_safe = local != "values" || css.split(';').all(safe);
+        return (!names_a_script(value) && each_safe && safe(&css)).then_some(css);
     }
     let kind = match local.as_str() {
         "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),

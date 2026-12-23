@@ -109,3 +109,14 @@ fn a_cut_url_leaves_no_new_url_behind() {
         assert!(matches!(again, Cow::Borrowed(_)), "{out:?} gives {again:?}");
     }
 }
+
+#[test]
+fn each_value_of_an_animation_is_read_alone() {
+    let hidden = "<animate attributeName=\"fill\" values=\"'x;url(http://zoo.invalid/x.png);y'\"/>";
+    assert_eq!(
+        clean_document(hidden, "a.svg"),
+        "<animate attributeName=\"fill\"/>"
+    );
+    let safe = "<animate attributeName=\"fill\" values=\"red; url(#a);blue\"/>";
+    assert_eq!(clean_document(safe, "a.svg"), safe);
+}
