@@ -1111,7 +1111,10 @@ impl PageCanvas {
             let before = index
                 .checked_sub(1)
                 .and_then(|at| text.layout.pages.get(at));
-            caret_in_layout(before.map(|b| &**b), page, offset, text.chapter).or_else(|| {
+            let formulas = self.page_formulas(page);
+            let before = before.map(|b| (&**b, self.page_formulas(b)));
+            let before = before.as_ref().map(|(b, formulas)| (*b, &formulas[..]));
+            caret_in_layout(before, (page, &formulas), offset, text.chapter).or_else(|| {
                 is_blank(&text.layout.pages, index)
                     .then(|| no_text_caret(page, text.chapter, Some(offset)))
                     .flatten()
@@ -1174,13 +1177,17 @@ fn caret_at_end(layout: &ChapterLayout, caret: Option<u32>) -> bool {
     caret.zip(end).is_some_and(|(caret, end)| caret >= end)
 }
 
+type SpokenPage<'a> = (&'a Page, &'a [SpokenFormula]);
+
 /// The runs must start where [`line_pieces`], [`join_hyphenated`], and [`join_pages`] start them.
 fn caret_in_layout(
-    before: Option<&Page>,
-    page: &Page,
+    before: Option<SpokenPage>,
+    (page, formulas): SpokenPage,
     caret: u32,
     chapter: u32,
 ) -> Option<(u64, usize)> {
+    type LinkAndFormula = (Option<usize>, Option<u32>);
+    let (before, before_formulas) = before.unzip();
     // Two lines: the last run of the page before, and where it starts.
     let before_lines = before.map_or(&[][..], |b| {
         b.lines
@@ -1191,13 +1198,17 @@ fn caret_in_layout(
     let links = page_links(page);
     let lines = before_lines
         .iter()
-        .map(|line| (line, &before_links))
-        .chain(page.lines.iter().map(|line| (line, &links)));
+        .map(|line| (line, &before_links, before_formulas.unwrap_or_default()))
+        .chain(page.lines.iter().map(|line| (line, &links, formulas)));
     let mut run_before: Option<u32> = None;
     let mut previous: Option<&Line> = None;
-    for (n, (line, links)) in lines.enumerate() {
+    for (n, (line, links, formulas)) in lines.enumerate() {
         let link_at = |offset: u32| links.iter().position(|l| l.range.contains(&offset));
-        let mut start: Option<(u32, Option<usize>)> = None;
+        let formula_at = |offset: u32| {
+            let formula = formulas.iter().find(|f| f.range.contains(&offset))?;
+            Some(formula.range.start)
+        };
+        let mut start: Option<(u32, LinkAndFormula)> = None;
         let hyphen = previous.is_some_and(|p| {
             if n == before_lines.len() {
                 p.breaks_word_into(line)
@@ -1240,14 +1251,16 @@ fn caret_in_layout(
             if from >= end {
                 continue;
             }
-            if start.is_none_or(|(_, l)| l != link) {
-                start = Some((from, link));
+            let formula = formula_at(fragment.start);
+            if start.is_none_or(|(_, of)| of != (link, formula)) {
+                start = Some((formula.unwrap_or(from), (link, formula)));
             }
             if let Some((first, _)) = start
                 && from <= caret
                 && caret < end
             {
-                return Some((run_key(chapter, first), (caret - first) as usize));
+                let character = formula.map_or((caret - first) as usize, |_| 0);
+                return Some((run_key(chapter, first), character));
             }
         }
         run_before = start.map(|(first, _)| first);

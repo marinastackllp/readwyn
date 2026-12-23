@@ -111,17 +111,62 @@ fn the_caret_at_the_start_of_a_broken_line_is_on_that_line() {
         height: 40.0,
     };
     assert_eq!(
-        caret_in_layout(None, &page, 21, 0),
+        caret_in_layout(None, (&page, &[]), 21, 0),
         Some((run_key(0, 26), 0))
     );
     assert_eq!(
-        caret_in_layout(None, &page, 23, 0),
+        caret_in_layout(None, (&page, &[]), 23, 0),
         Some((run_key(0, 0), 23))
     );
     assert_eq!(
-        caret_in_layout(None, &page, 30, 0),
+        caret_in_layout(None, (&page, &[]), 30, 0),
         Some((run_key(0, 26), 4))
     );
+}
+
+#[test]
+fn a_caret_after_a_formula_is_on_the_run_after_it_also_on_a_page_that_does_not_show() {
+    let line = line(
+        0.0,
+        vec![
+            fragment("Let ", 0, 0.0),
+            fragment("(a+b)/2", 4, 40.0),
+            fragment(" be the mean", 11, 110.0),
+        ],
+        None,
+    );
+    let formulas = vec![SpokenFormula {
+        range: 4..11,
+        words: "a plus b over 2".into(),
+        parts: None,
+    }];
+    let shaped: Vec<(&Fragment, Option<ShapedLine>)> =
+        line.fragments.iter().map(|f| (f, None)).collect();
+    let pieces = line_pieces(
+        &line,
+        &shaped,
+        &[],
+        None,
+        &formulas,
+        point(px(0.), px(0.)),
+        Some(0),
+    );
+    let runs: PageRuns = vec![Some(pieces)];
+    let page = Page {
+        lines: vec![line.clone()],
+        images: Vec::new(),
+        rules: Vec::new(),
+        start: 0,
+        end: 23,
+        height: 20.0,
+    };
+    let after = Some((run_key(0, 11), 4));
+    assert_eq!(caret_in(&runs, Some(15)), after);
+    assert_eq!(caret_in_layout(None, (&page, &formulas), 15, 0), after);
+    let formula = Some((run_key(0, 4), 0));
+    assert_eq!(caret_in(&runs, Some(4)), formula);
+    assert_eq!(caret_in_layout(None, (&page, &formulas), 4, 0), formula);
+    assert_eq!(caret_in_layout(None, (&page, &formulas), 6, 0), formula);
 }
 
 #[test]
@@ -170,15 +215,15 @@ fn a_word_that_the_layout_breaks_at_the_end_of_a_page_is_whole_on_that_page() {
         height: 20.0,
     };
     assert_eq!(
-        caret_in_layout(Some(&before_page), &after_page, 19, 0),
+        caret_in_layout(Some((&before_page, &[])), (&after_page, &[]), 19, 0),
         Some((run_key(0, 25), 0))
     );
     assert_eq!(
-        caret_in_layout(Some(&before_page), &after_page, 21, 0),
+        caret_in_layout(Some((&before_page, &[])), (&after_page, &[]), 21, 0),
         Some((run_key(0, 0), 21))
     );
     assert_eq!(
-        caret_in_layout(Some(&before_page), &after_page, 27, 0),
+        caret_in_layout(Some((&before_page, &[])), (&after_page, &[]), 27, 0),
         Some((run_key(0, 25), 2))
     );
 }
