@@ -20,9 +20,12 @@ use std::io::Cursor;
 use std::path::Path;
 
 use image::imageops::FilterType;
-use image::{DynamicImage, GrayAlphaImage, GrayImage, ImageFormat, RgbImage, RgbaImage};
+use image::metadata::Orientation;
+use image::{
+    DynamicImage, GrayAlphaImage, GrayImage, ImageDecoder, ImageFormat, RgbImage, RgbaImage,
+};
 
-use ryn_parse::bytes::be_u32;
+use ryn_parse::bytes::{be_u32, le_u32};
 
 use crate::MAX_COVER_PIXELS;
 use crate::comic::{DecodeCost, decode_cost, image_size, is_animated, png_bytes_per_pixel};
@@ -101,6 +104,57 @@ pub fn header(bytes: &[u8]) -> Option<Header> {
         width,
         height,
     })
+}
+
+/// The orientation that the image asks for (EXIF), and its size as it shows: a quarter
+/// turn swaps the sides. The decodes here do not apply it.
+pub fn orientation_and_size(bytes: &[u8]) -> Option<(Orientation, u32, u32)> {
+    let header = header(bytes)?;
+    let orientation = caught(|| {
+        Some(match header.format {
+            ImageFormat::Png => png_reader(bytes, MAX_DECODED_IMAGE_BYTES)?
+                .info()
+                .exif_metadata
+                .as_deref()
+                .and_then(Orientation::from_exif_chunk),
+            // The `image` crate allocates the length that the chunk claims, up to 4 GiB.
+            ImageFormat::WebP => webp_exif(bytes).and_then(Orientation::from_exif_chunk),
+            format => image::ImageReader::with_format(Cursor::new(bytes), format)
+                .into_decoder()
+                .ok()?
+                .orientation()
+                .ok(),
+        })
+    })?
+    .unwrap_or(Orientation::NoTransforms);
+    let quarter = matches!(
+        orientation,
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    );
+    Some(if quarter {
+        (orientation, header.height, header.width)
+    } else {
+        (orientation, header.width, header.height)
+    })
+}
+
+/// The data of the `EXIF` chunk of a WebP.
+fn webp_exif(bytes: &[u8]) -> Option<&[u8]> {
+    let mut at = 12usize;
+    loop {
+        let kind = bytes.get(at..at.checked_add(4)?)?;
+        let length = usize::try_from(le_u32(bytes, at + 4)?).ok()?;
+        let start = at + 8;
+        let end = start.checked_add(length)?;
+        if kind == b"EXIF" {
+            return bytes.get(start..end);
+        }
+        // A chunk of an odd length has a byte of padding.
+        at = end.checked_add(length & 1)?;
+    }
 }
 
 /// The size of the raster image in the file at `path`, from the start of the file only.
