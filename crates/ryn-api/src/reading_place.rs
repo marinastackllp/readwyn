@@ -7,7 +7,7 @@ pub use ryn_parse::cut::{cut_at_word, word_reach};
 use crate::{BookMatch, Inline, Lookup, RenderBlock, RenderChapter, TextBlock, TocEntry};
 
 pub fn share_at(lengths: &[u32], chapter: u32, offset: u32) -> f32 {
-    let (before, total) = text_before(lengths, chapter, offset);
+    let (before, total) = read_of_total(lengths, chapter, offset);
     if total == 0 {
         return 0.0;
     }
@@ -15,12 +15,17 @@ pub fn share_at(lengths: &[u32], chapter: u32, offset: u32) -> f32 {
 }
 
 pub fn percent_at(lengths: &[u32], chapter: u32, offset: u32) -> u64 {
-    let (before, total) = text_before(lengths, chapter, offset);
+    let (before, total) = read_of_total(lengths, chapter, offset);
     (before * 100).checked_div(total).unwrap_or(0)
 }
 
-fn text_before(lengths: &[u32], chapter: u32, offset: u32) -> (u64, u64) {
+/// In characters, or in chapters if the book has no text (only pictures).
+fn read_of_total(lengths: &[u32], chapter: u32, offset: u32) -> (u64, u64) {
     let total: u64 = lengths.iter().map(|l| u64::from(*l)).sum();
+    if total == 0 {
+        let last = lengths.len().saturating_sub(1) as u64;
+        return (u64::from(chapter).min(last), last);
+    }
     let before: u64 = lengths
         .iter()
         .take(chapter as usize)
@@ -55,7 +60,11 @@ pub fn place_at_share(share: f32, lengths: &[u32]) -> (u32, u32) {
     let Some(last) = lengths.len().checked_sub(1) else {
         return (0, 0);
     };
-    let mut rest = (share.clamp(0.0, 1.0) as f64 * total as f64).round() as u64;
+    let share = share.clamp(0.0, 1.0) as f64;
+    if total == 0 {
+        return ((share * last as f64).round() as u32, 0);
+    }
+    let mut rest = (share * total as f64).round() as u64;
     for (chapter, length) in lengths.iter().enumerate() {
         let length = u64::from(*length);
         if rest < length || chapter == last {
@@ -79,6 +88,10 @@ pub fn open_place(
     else {
         return stored;
     };
+    let (_, total) = read_of_total(lengths, 0, 0);
+    if total == 0 {
+        return stored;
+    }
     match stored {
         Some((chapter, offset)) => {
             let length = lengths.get(chapter as usize).copied().unwrap_or(0);

@@ -12,9 +12,11 @@ use std::{
     time::Instant,
 };
 
+use parking_lot::Mutex;
+
 use crate::{
-    BookInstance, Error, FLAG_NO_PRINT, SpineDirection, SpineImageKind, SpineImages, SpineStyle,
-    SpineText,
+    BookInstance, Error, FLAG_NO_PRINT, SpineDirection, SpineImage, SpineImageKind, SpineImages,
+    SpineStyle, SpineText,
     backend::{
         Buffer, Commands, Device, Texture,
         atlas::{
@@ -175,6 +177,13 @@ pub(crate) struct Worker {
     jobs: Option<Sender<Job>>,
     done: Receiver<Done>,
     thread: Option<JoinHandle<()>>,
+    state: Arc<Mutex<WorkerState>>,
+}
+
+#[derive(Default)]
+struct WorkerState {
+    stopped: bool,
+    asks_source: bool,
 }
 
 impl Worker {
@@ -183,12 +192,28 @@ impl Worker {
         slot: (u32, u32),
         source: Option<Arc<dyn SpineImages>>,
     ) -> Worker {
+        let device = worker_device(device);
+        Worker::start(source, move |jobs, done| {
+            worker_main(device, slot, jobs, done)
+        })
+    }
+
+    fn start(
+        source: Option<Arc<dyn SpineImages>>,
+        work: impl FnOnce(Jobs, Sender<Done>) + Send + 'static,
+    ) -> Worker {
         let (job_tx, job_rx) = channel::<Job>();
         let (done_tx, done_rx) = channel::<Done>();
-        let device = worker_device(device);
+        let state = Arc::<Mutex<WorkerState>>::default();
+        let jobs = Jobs {
+            queue: job_rx,
+            next: None,
+            source,
+            state: state.clone(),
+        };
         let spawned = std::thread::Builder::new()
             .name("ryn-render3d spines".into())
-            .spawn(move || worker_main(device, slot, source, job_rx, done_tx));
+            .spawn(move || work(jobs, done_tx));
         let thread = match spawned {
             Ok(thread) => Some(thread),
             Err(e) => {
@@ -200,6 +225,7 @@ impl Worker {
             jobs: thread.is_some().then_some(job_tx),
             done: done_rx,
             thread,
+            state,
         }
     }
 
@@ -217,60 +243,135 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.jobs.take();
-        if let Some(t) = self.thread.take() {
+        let asks_source = {
+            let mut state = self.state.lock();
+            state.stopped = true;
+            state.asks_source
+        };
+        // A call of the source can wait for another computer. Without such a call, the join stays: a
+        // GPU driver can crash if the process exits while the worker releases the device.
+        if let Some(t) = self.thread.take().filter(|_| !asks_source) {
             let _ = t.join();
         }
     }
 }
 
-fn worker_main(
-    device: WorkerDevice,
-    slot: (u32, u32),
-    mut source: Option<Arc<dyn SpineImages>>,
-    jobs: Receiver<Job>,
-    done: Sender<Done>,
-) {
+enum Work {
+    Fonts(Box<SpineFonts>),
+    Spines {
+        jobs: Vec<(SpineJob, Option<SpineImage>)>,
+        asked: u32,
+        ask_ms: f64,
+    },
+    Cover {
+        book: u32,
+        request: u64,
+        source: CoverSource,
+    },
+}
+
+struct Jobs {
+    queue: Receiver<Job>,
+    next: Option<Job>,
+    source: Option<Arc<dyn SpineImages>>,
+    state: Arc<Mutex<WorkerState>>,
+}
+
+impl Jobs {
+    fn stopped(&self) -> bool {
+        self.state.lock().stopped
+    }
+
+    fn ask(&self, source: &dyn SpineImages, books: &[u32]) -> Option<Vec<Option<SpineImage>>> {
+        let go_on = |asks_source: bool| {
+            let mut state = self.state.lock();
+            state.asks_source = asks_source;
+            (!state.stopped).then_some(())
+        };
+        go_on(true)?;
+        let images = source.images(books);
+        go_on(false)?;
+        Some(images)
+    }
+
+    fn next(&mut self) -> Option<Work> {
+        loop {
+            let job = match self.next.take() {
+                Some(job) => job,
+                None => self.queue.recv().ok()?,
+            };
+            if self.stopped() {
+                return None;
+            }
+            return match job {
+                Job::Source(source) => {
+                    self.source = source;
+                    continue;
+                }
+                Job::Fonts(fonts) => Some(Work::Fonts(fonts)),
+                Job::Spine(first) => self.spines(first),
+                Job::Cover {
+                    book,
+                    request,
+                    source,
+                } => Some(Work::Cover {
+                    book,
+                    request,
+                    source,
+                }),
+            };
+        }
+    }
+
+    fn spines(&mut self, first: SpineJob) -> Option<Work> {
+        let mut batch = vec![first];
+        while batch.len() < MAX_IN_FLIGHT {
+            match self.queue.try_recv() {
+                Ok(Job::Spine(job)) => batch.push(job),
+                Ok(other) => {
+                    self.next = Some(other);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        let start = Instant::now();
+        let (mut images, asked) = match &self.source {
+            Some(source) => {
+                let books: Vec<u32> = batch.iter().map(|j| j.book).collect();
+                (self.ask(&**source, &books)?, batch.len() as u32)
+            }
+            None => (Vec::new(), 0),
+        };
+        images.resize(batch.len(), None);
+        let ask_ms = start.elapsed().as_secs_f64() * 1000.0 / batch.len() as f64;
+        Some(Work::Spines {
+            jobs: batch.into_iter().zip(images).collect(),
+            asked,
+            ask_ms,
+        })
+    }
+}
+
+fn worker_main(device: WorkerDevice, slot: (u32, u32), mut jobs: Jobs, done: Sender<Done>) {
     let mut fonts: Option<FontSet> = None;
     let levels = mip_layout(slot.0, slot.1, 1);
     let size = layout_size(&levels, 1);
     let image_levels = mip_layout(slot.0 / 2, slot.1 / 2, 4);
     let image_size = layout_size(&image_levels, 4);
-    let mut next: Option<Job> = None;
-    loop {
-        let job = match next.take() {
-            Some(job) => job,
-            None => match jobs.recv() {
-                Ok(job) => job,
-                Err(_) => break,
-            },
-        };
-        match job {
-            Job::Fonts(f) => fonts = Some(FontSet::new(&f)),
-            Job::Source(s) => source = s,
-            Job::Spine(first) => {
-                let mut batch = vec![first];
-                while batch.len() < MAX_IN_FLIGHT {
-                    match jobs.try_recv() {
-                        Ok(Job::Spine(job)) => batch.push(job),
-                        Ok(other) => {
-                            next = Some(other);
-                            break;
-                        }
-                        Err(_) => break,
-                    }
-                }
-                let start = Instant::now();
-                let (mut images, asked) = match &source {
-                    Some(s) => {
-                        let books: Vec<u32> = batch.iter().map(|j| j.book).collect();
-                        (s.images(&books), batch.len() as u32)
-                    }
-                    None => (Vec::new(), 0),
-                };
-                images.resize(batch.len(), None);
-                let ask_ms = start.elapsed().as_secs_f64() * 1000.0 / batch.len() as f64;
+    while let Some(work) = jobs.next() {
+        match work {
+            Work::Fonts(f) => fonts = Some(FontSet::new(&f)),
+            Work::Spines {
+                jobs: batch,
+                asked,
+                ask_ms,
+            } => {
                 let fonts = fonts.get_or_insert_with(|| FontSet::new(&SpineFonts::default()));
-                for (k, (job, image)) in batch.into_iter().zip(images).enumerate() {
+                for (k, (job, image)) in batch.into_iter().enumerate() {
+                    if jobs.stopped() {
+                        return;
+                    }
                     let start = Instant::now();
                     let (w, h) = (levels[0].1 as usize, levels[0].2 as usize);
                     let mut base = vec![0u8; w * h];
@@ -309,7 +410,7 @@ fn worker_main(
                     });
                 }
             }
-            Job::Cover {
+            Work::Cover {
                 book,
                 request,
                 source,

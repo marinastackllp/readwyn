@@ -16,6 +16,7 @@ use super::model::{
     KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
 };
 use super::pages::spread_need;
+use super::place_order::PlaceTurn;
 use super::source::Source;
 use super::turn::Direction;
 use super::unsaved::NoteStore;
@@ -100,6 +101,7 @@ pub struct BookClose {
     pub note: Option<NoteStore>,
     pub save: Option<PositionRequest>,
     pub close: CloseRequest,
+    pub turn: PlaceTurn,
 }
 
 pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiResult<()> {
@@ -139,10 +141,12 @@ pub fn finish_close(backend: &dyn Backend, close: &BookClose) {
     if let Some(note) = &close.note {
         let _ = note.run(backend);
     }
-    if let Some(save) = &close.save {
-        let _ = save_position(backend, save);
-    }
-    let _ = close_book(backend, close.close.clone());
+    close.turn.close(|| {
+        if let Some(save) = &close.save {
+            let _ = save_position(backend, save);
+        }
+        let _ = close_book(backend, close.close.clone());
+    });
 }
 
 pub fn discard(backend: &dyn Backend, source: &Source, book: BookId) -> ApiResult<()> {
@@ -681,6 +685,7 @@ impl ReaderModel {
             note,
             save,
             close: self.close_request(),
+            turn: self.place.order.next(),
         }
     }
 

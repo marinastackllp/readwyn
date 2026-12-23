@@ -26,6 +26,10 @@ pub const MAX_OPENED_FILE: u64 = 4 << 30;
 
 const FOLDER: &str = "opened-files";
 
+/// The copy has a folder of its own: its name comes from the user, and can be the name of a file of
+/// the app (`reading.epub`, `images`).
+const COPY_FOLDER: &str = "file";
+
 /// The name of the file of the user can be long, so the temporary file does not take it.
 const COPY_STEM: &str = "copy";
 
@@ -83,6 +87,7 @@ pub fn sweep_opened_files(cache_root: &Path) {
     for entry in entries.flatten() {
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
             ryn_api::fs_temp::sweep(&entry.path());
+            ryn_api::fs_temp::sweep(&entry.path().join(COPY_FOLDER));
         }
     }
 }
@@ -369,7 +374,8 @@ impl dyn ReadingHost + '_ {
         if folder.exists() {
             remove_folder(&folder);
         }
-        std::fs::create_dir_all(&folder).map_err(|e| io_error(&folder, e))?;
+        let copy_folder = folder.join(COPY_FOLDER);
+        std::fs::create_dir_all(&copy_folder).map_err(|e| io_error(&copy_folder, e))?;
         let opening = self.take_in(libraries, path, source, id, &folder, current);
         if !matches!(opening, Ok(FileOpening::Outside(_))) {
             remove_folder(&folder);
@@ -387,7 +393,7 @@ impl dyn ReadingHost + '_ {
         current: Option<&LibraryId>,
     ) -> ApiResult<FileOpening> {
         let name = name_of(path);
-        let copy = folder.join(&name);
+        let copy = folder.join(COPY_FOLDER).join(&name);
         let (hash, length) =
             copy_whole(source.take(MAX_OPENED_FILE + 1), &copy).map_err(|error| {
                 match error.fault() {

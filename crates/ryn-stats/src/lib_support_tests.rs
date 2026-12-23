@@ -51,7 +51,7 @@ impl StatsHost for TestStatsHost {
         Ok(None)
     }
 
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
+    fn stored_words(&self, _of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>> {
         Ok(Vec::new())
     }
 }

@@ -250,6 +250,87 @@ fn starts_operand(node: &Node) -> bool {
     }
 }
 
+fn is_same_sign(a: &Node, b: &Node) -> bool {
+    a.kind == b.kind && a.text == b.text
+}
+
+fn is_marked_fence(sign: &Node) -> bool {
+    matches!(sign.attr(names::FORM), Some(names::PREFIX | names::POSTFIX))
+        || sign.attr(names::FENCE) == Some(names::TRUE)
+        // KaTeX writes this attribute on the bars of a norm, and not on \parallel and \mid.
+        || sign.attr(names::STRETCHY).is_some()
+}
+
+fn is_separator(item: &Item<'_>) -> bool {
+    let Item::Node(node) = item else {
+        return false;
+    };
+    let node = unwrap(node);
+    match node.kind {
+        Kind::Text => true,
+        Kind::Operator => matches!(
+            symbols::single(&node.text).and_then(symbols::operator),
+            Some(
+                Operator::Pause(_)
+                    | Operator::Word(Word::Implies | Word::ImpliedBy | Word::IfAndOnlyIf)
+            )
+        ),
+        _ => false,
+    }
+}
+
+fn are_relations(parent: &Frame<'_>, pair: &Frame<'_>, rest: &[&Node]) -> bool {
+    let (Some(open), [close, after @ ..]) = (pair.open, rest) else {
+        return false;
+    };
+    let Some(next) = after.first().map(|next| unwrap(next)) else {
+        return false;
+    };
+    let after_operand = parent.items.last().is_some_and(|last| match last {
+        Item::Fenced(fenced) => !is_same_sign(fenced.open, open),
+        _ => !is_separator(last) && !needs_operand(&parent.items),
+    });
+    if !matches!(operator_word(open), Some(Word::Divides | Word::Parallel))
+        || is_marked_fence(open)
+        || is_marked_fence(close)
+        || !after_operand
+    {
+        return false;
+    }
+    let clause_has = |class: Class| {
+        let clause = parent.items.iter().rev();
+        clause
+            .take_while(|item| !is_separator(item))
+            .any(|item| matches!(item, Item::Node(node) if layout::class(node) == class))
+    };
+    if clause_has(Class::LargeOperator) {
+        return false;
+    }
+    let is_term =
+        layout::class(next) == Class::Ordinary && !matches!(next.kind, Kind::Operator | Kind::Text);
+    let between = pair.items.get(1..pair.items.len() - 1).unwrap_or_default();
+    if between.iter().any(is_separator) {
+        return match layout::class(next) {
+            Class::Open | Class::Function | Class::LargeOperator => true,
+            Class::Binary => operator_word(next) == Some(Word::Minus),
+            Class::Bar => {
+                !is_same_sign(next, close)
+                    && !parent.open.is_some_and(|open| is_same_sign(open, next))
+            }
+            _ => is_term,
+        };
+    }
+    let after_norm = parent
+        .items
+        .iter()
+        .any(|item| matches!(item, Item::Fenced(fenced) if is_same_sign(fenced.open, open)));
+    let last_sign = rest.iter().rposition(|node| is_same_sign(node, close));
+    let last_closes = last_sign
+        .and_then(|at| rest.get(at + 1))
+        .is_none_or(|next| !starts_operand(next));
+    is_term && !after_norm && !last_closes && !clause_has(Class::Relation)
+}
+
 struct Frame<'a> {
     open: Option<&'a Node>,
     items: Vec<Item<'a>>,
@@ -288,12 +369,23 @@ fn frame_of_close(stack: &[Frame<'_>], close: &Node) -> Option<usize> {
     Some(bracket.unwrap_or(top))
 }
 
-fn leave_open<'a>(stack: &mut Vec<Frame<'a>>, keep: usize, item: fn(&'a Node) -> Item<'a>) {
+fn in_closed_bracket(item: Item<'_>) -> Item<'_> {
+    match item {
+        Item::Node(node)
+            if node.kind == Kind::Operator && symbols::fence(&node.text) == Some(Fence::Both) =>
+        {
+            Item::Fence(node)
+        }
+        _ => item,
+    }
+}
+
+fn leave_open(stack: &mut Vec<Frame<'_>>, keep: usize) {
     while stack.len() > keep {
         if let Some(frame) = stack.pop()
             && let Some(parent) = stack.last_mut()
         {
-            parent.items.extend(frame.open.map(item));
+            parent.items.extend(frame.open.map(Item::Node));
             parent.items.extend(frame.items);
         }
     }
@@ -304,18 +396,19 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
         open: None,
         items: Vec::new(),
     }];
-    let mut children = children.iter().filter(|child| !ignorable(child)).peekable();
-    while let Some(child) = children.next() {
+    let children: Vec<&Node> = children.iter().filter(|child| !ignorable(child)).collect();
+    for (at, &child) in children.iter().enumerate() {
         let fence = (child.kind == Kind::Operator)
             .then(|| symbols::fence(&child.text))
             .flatten();
-        let room = stack.len() <= MAX_FENCE_NESTING;
-        let closes = match fence {
+        let mut closes = match fence {
             Some(Fence::Close) => frame_of_close(&stack, child),
             // No use of the attribute `form`: pandoc writes "postfix" on both bars of \|x\|, and
             // "prefix" on both bars of \bigl|x\bigr|.
             Some(Fence::Both) => {
-                let operand_follows = children.peek().is_some_and(|next| starts_operand(next));
+                let operand_follows = children
+                    .get(at + 1)
+                    .is_some_and(|next| starts_operand(next));
                 stack
                     .last()
                     .filter(|top| {
@@ -327,15 +420,29 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
             }
             _ => None,
         };
+        if closes.is_some()
+            && fence == Some(Fence::Both)
+            && let [.., parent, pair] = stack.as_slice()
+            && are_relations(parent, pair, &children[at..])
+        {
+            let keep = stack.len() - 1;
+            leave_open(&mut stack, keep);
+            closes = None;
+        }
+        let room = stack.len() <= MAX_FENCE_NESTING;
         if let Some(at) = closes {
-            leave_open(&mut stack, at + 1, Item::Fence);
+            leave_open(&mut stack, at + 1);
             if let Some(frame) = stack.pop()
                 && let (Some(open), Some(parent)) = (frame.open, stack.last_mut())
             {
+                let inner = match fence {
+                    Some(Fence::Close) => frame.items.into_iter().map(in_closed_bracket).collect(),
+                    _ => frame.items,
+                };
                 parent.items.push(Item::Fenced(Fenced {
                     open,
                     close: child,
-                    inner: frame.items,
+                    inner,
                 }));
             }
         } else if room && matches!(fence, Some(Fence::Open | Fence::Both)) {
@@ -347,7 +454,7 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
             frame.items.push(Item::Node(child));
         }
     }
-    leave_open(&mut stack, 1, Item::Node);
+    leave_open(&mut stack, 1);
     stack.pop().map(|frame| frame.items).unwrap_or_default()
 }
 

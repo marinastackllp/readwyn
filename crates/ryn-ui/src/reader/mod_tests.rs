@@ -305,3 +305,24 @@ fn the_close_does_not_store_a_stored_place_again() {
     cx.run_until_parked();
     assert_eq!(backend.stored.lock().unwrap().len(), 1);
 }
+
+#[gpui::test(iterations = 20)]
+fn the_newest_page_is_stored_last_after_quick_turns(cx: &mut gpui::TestAppContext) {
+    let backend = Arc::new(PositionsBackend::default());
+    let view = laid_out_reader(cx, &backend);
+    for page in [1, 2] {
+        turn_to(&view, page, cx);
+    }
+    cx.run_until_parked();
+    let last = |backend: &PositionsBackend| {
+        let stored = backend.stored.lock().unwrap();
+        stored.last().map(|position| position.offset)
+    };
+    assert_eq!(last(&backend), Some(20));
+    for page in [3, 4] {
+        turn_to(&view, page, cx);
+    }
+    view.update(cx, |view, cx| view.close_book(cx));
+    cx.run_until_parked();
+    assert_eq!(last(&backend), Some(40));
+}

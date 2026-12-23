@@ -12,6 +12,7 @@ use super::layout::{self, Fit, Spread};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
 use crate::reader::place::CloseRequest;
+use crate::reader::place_order::PlaceOrder;
 use crate::reader::source::{Notice, OutsideFile, Source};
 
 pub const AHEAD: usize = 2;
@@ -81,6 +82,7 @@ pub struct ComicState {
     pub page: usize,
     pub saved: Option<ReadingPosition>,
     pub unstored: Option<ReadingPosition>,
+    pub order: PlaceOrder,
     pub fit: Fit,
     pub zoom: f32,
     pub scroll: (f32, f32),
@@ -103,6 +105,7 @@ impl ComicState {
             spent_file: None,
             saved: comic.position.clone(),
             unstored: None,
+            order: PlaceOrder::default(),
             comic,
             settings,
             private: false,

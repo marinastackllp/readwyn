@@ -68,6 +68,7 @@ core-page-too-complex = A página é complexa demais para mostrar. Vire a págin
 core-page-names-files = A página usa arquivos de fora da HQ, por isso não é mostrada. Vire a página para continuar lendo.
 core-book-needs-title = Um livro precisa de um título.
 core-cover-not-image = A capa não é uma imagem JPEG, PNG ou GIF. Escolha outra imagem.
+core-cover-no-font = O { -brand-name } não encontrou nenhuma fonte para o texto da capa. Escolha outra imagem.
 core-file-has-no-cover = O arquivo do livro não tem capa.
 core-bookmark-too-long = O texto do marcador é longo demais. Use um texto mais curto.
 

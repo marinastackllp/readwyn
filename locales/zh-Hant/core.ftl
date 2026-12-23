@@ -68,6 +68,7 @@ core-page-too-complex = 此頁面太複雜，無法顯示。請翻頁繼續閱�
 core-page-names-files = 此頁面使用漫畫以外的檔案，因此不會顯示。請翻頁繼續閱讀。
 core-book-needs-title = 書籍需要書名。
 core-cover-not-image = 封面不是 JPEG、PNG 或 GIF 影像。請選擇其他影像。
+core-cover-no-font = { -brand-name } 找不到可用於封面文字的字體。請選擇其他影像。
 core-file-has-no-cover = 書籍檔案沒有封面。
 core-bookmark-too-long = 書籤的文字太長。請使用較短的文字。
 

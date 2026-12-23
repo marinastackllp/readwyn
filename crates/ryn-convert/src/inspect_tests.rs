@@ -25,11 +25,11 @@ fn plain_text_folds_whitespace() {
 
 #[test]
 fn reads_the_toc_of_a_nav_document_and_of_an_ncx() {
-    let nav = "<nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml\">One</a><ol><li><a href=\"a.xhtml#x\">Two\n x</a></li></ol></li></ol></nav><nav epub:type=\"landmarks\"><a href=\"b\">No</a></nav>";
+    let nav = "<nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml\">One<br/>day</a><ol><li><a href=\"a.xhtml#x\">Two\n x</a></li></ol></li></ol></nav><nav epub:type=\"landmarks\"><a href=\"b\">No</a></nav>";
     assert_eq!(
         nav_toc(nav),
         vec![
-            ("One".into(), "a.xhtml".into()),
+            ("One day".into(), "a.xhtml".into()),
             ("Two x".into(), "a.xhtml#x".into())
         ]
     );

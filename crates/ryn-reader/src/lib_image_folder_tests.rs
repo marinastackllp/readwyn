@@ -102,3 +102,43 @@ fn a_link_entry_is_no_image() {
     assert_eq!(doc.image("c0.xhtml", "link.png", &budget), None);
     assert_eq!(folder_files(&images), 0);
 }
+
+#[test]
+fn a_picture_that_is_cut_in_the_image_folder_is_whole_after_the_next_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = book(dir.path(), &["a.png"]);
+    let images = dir.path().join("img");
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    let doc = ReaderDoc::open(&path, &images).unwrap();
+    let file = doc.image("c0.xhtml", "a.png", &budget).unwrap().path;
+    let whole = fs::read(&file).unwrap();
+    let stopped_process = u32::MAX;
+    let left = images.join(format!(".a.{stopped_process}-0.tmp"));
+    for cut in [whole[..9].to_vec(), vec![0; whole.len()]] {
+        fs::write(&file, cut).unwrap();
+        fs::write(&left, &whole[..9]).unwrap();
+        let doc = ReaderDoc::open(&path, &images).unwrap();
+        let info = doc.image("c0.xhtml", "a.png", &budget).unwrap();
+        assert_eq!(fs::read(info.path).unwrap(), whole);
+        assert_eq!(folder_files(&images), 1);
+        let room = MAX_BOOK_IMAGE_BYTES - whole.len() as u64;
+        assert_eq!(doc.write_room.get(), Some(room));
+        assert_eq!(doc.files_left.get(), Some(MAX_BOOK_IMAGE_FILES - 1));
+    }
+}
+
+#[test]
+fn a_picture_that_the_disk_refused_shows_after_the_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = book(dir.path(), &["a.png"]);
+    let images = dir.path().join("img");
+    let doc = ReaderDoc::open(&path, &images).unwrap();
+    doc.write_room.set(Some(png("a.png").len() as u64));
+    doc.files_left.set(Some(1));
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    fs::write(&images, b"a file where the folder goes").unwrap();
+    assert_eq!(doc.image("c0.xhtml", "a.png", &budget), None);
+    fs::remove_file(&images).unwrap();
+    let info = doc.image("c0.xhtml", "a.png", &budget).unwrap();
+    assert_eq!(fs::read(info.path).unwrap(), png("a.png"));
+}

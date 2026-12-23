@@ -3,12 +3,15 @@
 //! can draw into a layer of its own.
 
 use std::io::Read;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use ryn_parse::xml_nesting::xml_nesting;
 
 use crate::comic::image_size;
+
+mod copies;
+mod nodes;
 
 /// `SMOOTH_SVG_SCALE_FACTOR` of GPUI.
 pub const SVG_SCALE: f32 = 2.0;
@@ -55,15 +58,67 @@ pub enum SvgRefusal {
     /// The renderer of the window would read the file, also `/dev/zero`, which never ends. A
     /// `data:` URL is inside the image.
     NamesFiles,
+    /// Only from [`svg_to_png`]: the system has no font for a text, so the PNG would lose it.
+    NoFont,
+}
+
+type LoadFonts = fn() -> Arc<usvg::fontdb::Database>;
+
+#[derive(Clone, Copy)]
+struct Fonts {
+    load: LoadFonts,
+    /// The window does not draw a text whose fonts, and whose default font, are not installed.
+    /// Many Linux systems name a default font that they do not have.
+    any_face: bool,
+}
+
+/// The fonts with which GPUI draws the texts of an SVG image. The load reads each font file of the
+/// system.
+fn system_fonts() -> Arc<usvg::fontdb::Database> {
+    static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
+        let mut fonts = usvg::fontdb::Database::new();
+        fonts.load_system_fonts();
+        Arc::new(fonts)
+    });
+    FONTS.clone()
+}
+
+fn font_resolver(fonts: Fonts) -> usvg::FontResolver<'static> {
+    let select_font = usvg::FontResolver::default_font_selector();
+    usvg::FontResolver {
+        select_font: Box::new(move |font, database| {
+            if database.is_empty() {
+                *database = (fonts.load)();
+            }
+            select_font(font, database).or_else(|| {
+                let upright = |face: &&usvg::fontdb::FaceInfo| {
+                    let slanted = face.style != usvg::fontdb::Style::Normal;
+                    (slanted, face.weight.0.abs_diff(font.weight()))
+                };
+                let faces = database.faces().filter(|_| fonts.any_face);
+                faces.min_by_key(upright).map(|face| face.id)
+            })
+        }),
+        select_fallback: usvg::FontResolver::default_fallback_selector(),
+    }
 }
 
 pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal> {
+    let fonts = Fonts {
+        load: system_fonts,
+        any_face: false,
+    };
+    check_svg_with(bytes, max_pixels, fonts)
+}
+
+fn check_svg_with(bytes: &[u8], max_pixels: u64, fonts: Fonts) -> Result<(u32, u32), SvgRefusal> {
     let text = svg_text(bytes)?;
     let nested_refused = Arc::new(AtomicBool::new(false));
     let refused = nested_refused.clone();
     let names_files = Arc::new(AtomicBool::new(false));
     let named = names_files.clone();
     let named_inside = names_files.clone();
+    let nested = parking_lot::Mutex::new(copies::Copied::default());
     let default_data = usvg::ImageHrefResolver::default_data_resolver();
     let options = usvg::Options {
         resources_dir: None,
@@ -74,7 +129,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
                     let parses_svg = mime == "image/svg+xml"
                         || (mime == "text/plain" && image_size(&data).is_none());
                     if parses_svg {
-                        match nested_svg(&data) {
+                        match nested_svg(&data).and_then(|copied| nested.lock().add_all(&copied)) {
                             Ok(()) => {}
                             Err(SvgRefusal::NamesFiles) => {
                                 named_inside.store(true, Ordering::Relaxed);
@@ -94,24 +149,12 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
                 None
             }),
         },
+        font_resolver: font_resolver(fonts),
         ..usvg::Options::default()
     };
     // The text is decompressed already: a second layer of gzip stays text.
     let text = std::str::from_utf8(&text).map_err(|_| SvgRefusal::NotSvg)?;
-    // Before the parse: the XML parser of usvg recurses into nested elements.
-    if xml_nesting(text.as_bytes()) > MAX_SVG_DEPTH {
-        return Err(SvgRefusal::TooComplex);
-    }
-    let xml =
-        usvg::roxmltree::Document::parse_with_options(text, xml_options()).map_err(
-            |e| match e {
-                usvg::roxmltree::Error::NodesLimitReached => SvgRefusal::TooComplex,
-                _ => SvgRefusal::NotSvg,
-            },
-        )?;
-    if depth(&xml) > MAX_SVG_DEPTH {
-        return Err(SvgRefusal::TooComplex);
-    }
+    let (xml, _) = limited_xml(text)?;
     let tree = usvg::Tree::from_xmltree(&xml, &options).map_err(|_| SvgRefusal::NotSvg)?;
     if nested_refused.load(Ordering::Relaxed) {
         return Err(SvgRefusal::TooComplex);
@@ -128,30 +171,59 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
             height: saturating_u32(height),
         });
     }
+    // The renderer clips each layer to this box: the canvas, and twice its size on each side.
+    let max_box = Box2 {
+        left: -2.0 * width,
+        top: -2.0 * height,
+        right: 3.0 * width,
+        bottom: 3.0 * height,
+    };
     let mut walk = Walk {
-        // The renderer clips each layer to this box: the canvas, and twice its size on each side.
-        max_box: Box2 {
-            left: -2.0 * size.width(),
-            top: -2.0 * size.height(),
-            right: 3.0 * size.width(),
-            bottom: 3.0 * size.height(),
-        },
+        max_box,
         max_pixels,
         nodes: 0,
         work: 0,
     };
-    walk.group(tree.root(), 0)?;
+    walk.group(
+        tree.root(),
+        Canvas {
+            transform: usvg::Transform::from_scale(SVG_SCALE, SVG_SCALE),
+            clip: max_box,
+            layers: 0,
+        },
+    )?;
     Ok((saturating_u32(width.ceil()), saturating_u32(height.ceil())))
 }
 
 pub fn svg_to_png(bytes: &[u8]) -> Result<SvgPicture, SvgRefusal> {
-    check_svg(bytes, crate::MAX_COVER_PIXELS)?;
+    svg_to_png_with(bytes, system_fonts)
+}
+
+fn svg_to_png_with(bytes: &[u8], load: LoadFonts) -> Result<SvgPicture, SvgRefusal> {
+    let fonts = Fonts {
+        load,
+        any_face: true,
+    };
+    check_svg_with(bytes, crate::MAX_COVER_PIXELS, fonts)?;
     let text = svg_text(bytes)?;
     let text = std::str::from_utf8(&text).map_err(|_| SvgRefusal::NotSvg)?;
     let xml = usvg::roxmltree::Document::parse_with_options(text, xml_options())
         .map_err(|_| SvgRefusal::NotSvg)?;
+    let no_font = Arc::new(AtomicBool::new(false));
+    let without_font = no_font.clone();
+    let resolver = font_resolver(fonts);
     let options = usvg::Options {
         resources_dir: None,
+        font_resolver: usvg::FontResolver {
+            select_font: Box::new(move |font, database| {
+                let found = (resolver.select_font)(font, database);
+                if found.is_none() {
+                    without_font.store(true, Ordering::Relaxed);
+                }
+                found
+            }),
+            select_fallback: resolver.select_fallback,
+        },
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_data: Box::new(
                 |_: &str, _: Arc<Vec<u8>>, _: &usvg::Options<'_>| -> Option<usvg::ImageKind> {
@@ -165,6 +237,9 @@ pub fn svg_to_png(bytes: &[u8]) -> Result<SvgPicture, SvgRefusal> {
         ..usvg::Options::default()
     };
     let tree = usvg::Tree::from_xmltree(&xml, &options).map_err(|_| SvgRefusal::NotSvg)?;
+    if no_font.load(Ordering::Relaxed) {
+        return Err(SvgRefusal::NoFont);
+    }
     let size = tree.size();
     let (width, height) = (f64::from(size.width()), f64::from(size.height()));
     let fit = (MAX_SVG_COVER_PIXELS as f64 / (width * height)).sqrt();
@@ -255,16 +330,28 @@ fn xml_options() -> usvg::roxmltree::ParsingOptions {
     }
 }
 
-fn nested_svg(data: &[u8]) -> Result<(), SvgRefusal> {
-    let text = std::str::from_utf8(data).map_err(|_| SvgRefusal::TooComplex)?;
+fn limited_xml(text: &str) -> Result<(usvg::roxmltree::Document<'_>, copies::Copied), SvgRefusal> {
+    // Before the parse: the XML parser of usvg recurses into nested elements.
     if xml_nesting(text.as_bytes()) > MAX_SVG_DEPTH {
         return Err(SvgRefusal::TooComplex);
     }
-    let xml = usvg::roxmltree::Document::parse_with_options(text, xml_options())
-        .map_err(|_| SvgRefusal::TooComplex)?;
+    let xml =
+        usvg::roxmltree::Document::parse_with_options(text, xml_options()).map_err(
+            |e| match e {
+                usvg::roxmltree::Error::NodesLimitReached => SvgRefusal::TooComplex,
+                _ => SvgRefusal::NotSvg,
+            },
+        )?;
     if depth(&xml) > MAX_SVG_DEPTH {
         return Err(SvgRefusal::TooComplex);
     }
+    let copied = copies::copied(&xml)?;
+    Ok((xml, copied))
+}
+
+fn nested_svg(data: &[u8]) -> Result<copies::Copied, SvgRefusal> {
+    let text = std::str::from_utf8(data).map_err(|_| SvgRefusal::TooComplex)?;
+    let (xml, copied) = limited_xml(text).map_err(|_| SvgRefusal::TooComplex)?;
     let names_files = xml
         .descendants()
         .filter(|node| node.is_element() && node.tag_name().name() == "image")
@@ -280,7 +367,7 @@ fn nested_svg(data: &[u8]) -> Result<(), SvgRefusal> {
     if names_files {
         return Err(SvgRefusal::NamesFiles);
     }
-    Ok(())
+    Ok(copied)
 }
 
 fn depth(xml: &usvg::roxmltree::Document<'_>) -> usize {
@@ -349,15 +436,41 @@ struct Box2 {
 }
 
 impl Box2 {
+    fn of(bounds: usvg::Rect, transform: usvg::Transform) -> Self {
+        // `None` is a box past the range of `f32`: it counts as the whole canvas.
+        bounds.transform(transform).map_or(
+            Self {
+                left: f32::MIN,
+                top: f32::MIN,
+                right: f32::MAX,
+                bottom: f32::MAX,
+            },
+            |bounds| Self {
+                left: bounds.left(),
+                top: bounds.top(),
+                right: bounds.right(),
+                bottom: bounds.bottom(),
+            },
+        )
+    }
+
     fn pixels_in(self, clip: Box2) -> u64 {
         let width = self.right.min(clip.right) - self.left.max(clip.left);
         let height = self.bottom.min(clip.bottom) - self.top.max(clip.top);
         if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
             return 0;
         }
-        let pixels = f64::from(width * SVG_SCALE).ceil() * f64::from(height * SVG_SCALE).ceil();
+        let pixels = f64::from(width).ceil() * f64::from(height).ceil();
         pixels as u64
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Canvas {
+    transform: usvg::Transform,
+    clip: Box2,
+    /// The bytes of the layers and of the patterns around the group, which stay while it draws.
+    layers: u64,
 }
 
 struct Walk {
@@ -384,47 +497,55 @@ impl Walk {
         Ok(())
     }
 
-    /// `layers` is the bytes of the layers that the groups around it hold while it draws.
-    fn group(&mut self, group: &usvg::Group, layers: u64) -> Result<(), SvgRefusal> {
+    fn group(&mut self, group: &usvg::Group, canvas: Canvas) -> Result<(), SvgRefusal> {
         self.count(1)?;
-        let mut layers = layers;
+        let mut canvas = Canvas {
+            transform: canvas.transform.pre_concat(group.transform()),
+            ..canvas
+        };
         if group.should_isolate() {
-            let bounds = group.abs_layer_bounding_box();
-            let layer = Box2 {
-                left: bounds.left(),
-                top: bounds.top(),
-                right: bounds.right(),
-                bottom: bounds.bottom(),
-            };
+            let layer = Box2::of(group.layer_bounding_box().to_rect(), canvas.transform);
             let pixels = layer.pixels_in(self.max_box);
             let bytes = pixels.saturating_mul(4);
-            layers = layers.saturating_add(bytes);
+            canvas.layers = canvas.layers.saturating_add(bytes);
+            canvas.clip = self.max_box;
             let masks = u64::from(group.mask().is_some()) + u64::from(group.clip_path().is_some());
-            let (scale_x, scale_y) = group.abs_transform().get_scale();
-            let scale = scale_x.abs().max(scale_y.abs()) * SVG_SCALE;
+            let (scale_x, scale_y) = canvas.transform.get_scale();
+            let scale = scale_x.abs().max(scale_y.abs());
             let (steps, per_pixel) = filter_cost(group.filters(), scale, layer, self.max_box);
-            let held = layers.saturating_add(bytes.saturating_mul(masks.saturating_add(steps)));
-            if held > MAX_SVG_LAYER_BYTES {
+            let steps = bytes.saturating_mul(masks.saturating_add(steps));
+            if canvas.layers.saturating_add(steps) > MAX_SVG_LAYER_BYTES {
                 return Err(SvgRefusal::TooComplex);
             }
             self.add_work(pixels.saturating_mul(per_pixel.saturating_add(2 + masks)))?;
         }
         for node in group.children() {
             match node {
-                usvg::Node::Group(child) => self.group(child, layers)?,
+                usvg::Node::Group(child) => {
+                    self.group(child, canvas)?;
+                    self.subroots(
+                        node,
+                        Canvas {
+                            transform: canvas.transform.pre_concat(child.transform()),
+                            clip: self.max_box,
+                            ..canvas
+                        },
+                    )?;
+                }
                 usvg::Node::Path(path) => {
                     self.count(1)?;
-                    let bounds = path.abs_stroke_bounding_box();
-                    let area = Box2 {
-                        left: bounds.left(),
-                        top: bounds.top(),
-                        right: bounds.right(),
-                        bottom: bounds.bottom(),
+                    let area = Box2::of(path.stroke_bounding_box(), canvas.transform)
+                        .pixels_in(canvas.clip);
+                    let paints = [
+                        path.fill().map(usvg::Fill::paint),
+                        path.stroke().map(usvg::Stroke::paint),
+                    ];
+                    for paint in paints.into_iter().flatten() {
+                        self.add_work(area)?;
+                        if let usvg::Paint::Pattern(pattern) = paint {
+                            self.pattern(pattern, canvas)?;
+                        }
                     }
-                    .pixels_in(self.max_box);
-                    let paints =
-                        u64::from(path.fill().is_some()) + u64::from(path.stroke().is_some());
-                    self.add_work(area.saturating_mul(paints))?;
                     self.add_work(path.data().len() as u64)?;
                 }
                 usvg::Node::Image(image) => {
@@ -444,31 +565,49 @@ impl Walk {
                         }
                         self.add_work(pixels.saturating_mul(4))?;
                     }
-                    let bounds = image.abs_bounding_box();
-                    let area = Box2 {
-                        left: bounds.left(),
-                        top: bounds.top(),
-                        right: bounds.right(),
-                        bottom: bounds.bottom(),
-                    }
-                    .pixels_in(self.max_box);
+                    let area =
+                        Box2::of(image.bounding_box(), canvas.transform).pixels_in(canvas.clip);
                     self.add_work(area)?;
+                    self.subroots(node, canvas)?;
                 }
-                usvg::Node::Text(text) => {
-                    // Each character becomes a shape when the window has the fonts.
-                    let characters: usize = text.chunks().iter().map(|c| c.text().len()).sum();
-                    self.count(characters as u64)?;
-                }
+                usvg::Node::Text(_) => self.subroots(node, canvas)?,
             }
-            let mut result = Ok(());
-            node.subroots(|root| {
-                if result.is_ok() {
-                    result = self.group(root, layers);
-                }
-            });
-            result?;
         }
         Ok(())
+    }
+
+    fn subroots(&mut self, node: &usvg::Node, canvas: Canvas) -> Result<(), SvgRefusal> {
+        let mut result = Ok(());
+        node.subroots(|root| {
+            if result.is_ok() {
+                result = self.group(root, canvas);
+            }
+        });
+        result
+    }
+
+    /// The renderer draws the whole tile of a pattern again for each shape, also if the tile is
+    /// larger than the canvas.
+    fn pattern(&mut self, pattern: &usvg::Pattern, canvas: Canvas) -> Result<(), SvgRefusal> {
+        let (scale_x, scale_y) = canvas.transform.pre_concat(pattern.transform()).get_scale();
+        let tile = Box2 {
+            left: 0.0,
+            top: 0.0,
+            right: pattern.rect().width() * scale_x,
+            bottom: pattern.rect().height() * scale_y,
+        };
+        let pixels = tile.pixels_in(tile);
+        let layers = canvas.layers.saturating_add(pixels.saturating_mul(4));
+        if layers > MAX_SVG_LAYER_BYTES {
+            return Err(SvgRefusal::TooComplex);
+        }
+        self.add_work(pixels)?;
+        let tile = Canvas {
+            transform: usvg::Transform::from_scale(scale_x, scale_y),
+            clip: tile,
+            layers,
+        };
+        self.group(pattern.root(), tile)
     }
 }
 
@@ -479,7 +618,7 @@ fn filter_cost(
     max_box: Box2,
 ) -> (u64, u64) {
     use usvg::filter::Kind;
-    let side = |a: f32, b: f32| f64::from((b - a) * SVG_SCALE).max(1.0);
+    let side = |a: f32, b: f32| f64::from(b - a).max(1.0);
     let layer_width = side(layer.left.max(max_box.left), layer.right.min(max_box.right));
     let layer_height = side(layer.top.max(max_box.top), layer.bottom.min(max_box.bottom));
     let radius = |r: f32, limit: f64| (f64::from(r * scale).ceil() * 2.0).clamp(1.0, limit);
@@ -520,6 +659,10 @@ mod svg_names_files_tests;
 #[cfg(test)]
 #[path = "svg_hostile_images_tests.rs"]
 mod svg_hostile_images_tests;
+
+#[cfg(test)]
+#[path = "svg_text_tests.rs"]
+mod svg_text_tests;
 
 #[cfg(test)]
 #[path = "svg_xml_nesting_tests.rs"]

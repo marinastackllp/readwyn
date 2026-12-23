@@ -68,6 +68,7 @@ core-page-too-complex = 页面过于复杂，无法显示。请翻页继续阅�
 core-page-names-files = 页面使用了漫画之外的文件，因此不会显示。请翻页继续阅读。
 core-book-needs-title = 图书需要书名。
 core-cover-not-image = 封面不是 JPEG、PNG 或 GIF 图像。请选择其他图像。
+core-cover-no-font = { -brand-name } 未找到可用于封面文字的字体。请选择其他图像。
 core-file-has-no-cover = 图书文件没有封面。
 core-bookmark-too-long = 书签的文字太长。请使用较短的文字。
 

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use std::fs;
 
-use ryn_api::calls::ReaderCalls;
+use ryn_api::calls::*;
 use ryn_api::{FileOpening, OpenFile};
 use ryn_fixtures::{BookSpec, books};
 use ryn_reading::open_file::doors::FOLDER;
@@ -84,14 +84,12 @@ fn the_folder_of_a_copy_names_its_process() {
     let core = start(&dir.path().join("home"));
     let path = user_file(dir.path(), "outside.epub", &epub("Loose Leaves"));
     let file = outside(core.open_file(&path, None).unwrap());
-    let folder = file.copy.parent().unwrap();
-    assert_eq!(
-        folder.parent().unwrap(),
-        core.paths().cache_root.join(FOLDER)
-    );
-    assert_eq!(
-        folder.file_name().unwrap().to_string_lossy(),
-        format!("{}-{}", std::process::id(), file.id.0)
+    let folder = format!("{}-{}", std::process::id(), file.id.0);
+    assert!(
+        file.copy
+            .starts_with(core.paths().cache_root.join(FOLDER).join(folder)),
+        "{}",
+        file.copy.display()
     );
 }
 
@@ -145,7 +143,7 @@ fn a_close_after_the_folder_is_gone_works() {
     let core = start(&dir.path().join("home"));
     let path = user_file(dir.path(), "outside.epub", &epub("Loose Leaves"));
     let file = outside(core.open_file(&path, None).unwrap());
-    fs::remove_dir_all(file.copy.parent().unwrap()).unwrap();
+    fs::remove_dir_all(core.paths().cache_root.join(FOLDER)).unwrap();
     core.close_file(file.id).unwrap();
     assert_eq!(
         names(&core.paths().cache_root.join(FOLDER)),
@@ -164,4 +162,29 @@ fn a_close_removes_only_its_own_folder() {
     core.close_file(first.id).unwrap();
     assert!(!first.copy.exists());
     assert!(second.copy.is_file());
+}
+
+#[test]
+fn a_file_with_the_name_of_an_app_file_keeps_its_bytes_and_opens() {
+    for name in ["reading.epub", "Reading.epub", "images"] {
+        let dir = tempfile::tempdir().unwrap();
+        let core = start(&dir.path().join("home"));
+        let bytes = epub(name);
+        let path = user_file(dir.path(), name, &bytes);
+        let file = outside(core.open_file(&path, None).unwrap());
+        assert!(fs::read(&file.copy).unwrap() == bytes, "{name}");
+        assert!(core.file_chapter(file.id, 0).is_ok(), "{name}");
+        let library = core.create_library("Home").unwrap().id;
+        let report = core
+            .add_books(&library, std::slice::from_ref(&file.copy))
+            .unwrap();
+        assert_eq!(report.added.len(), 1, "{name}: {report:?}");
+        let book = report.added[0];
+        core.close_file(file.id).unwrap();
+        assert_eq!(
+            core.open_file(&path, None).unwrap(),
+            FileOpening::InLibrary { library, book },
+            "{name}"
+        );
+    }
 }

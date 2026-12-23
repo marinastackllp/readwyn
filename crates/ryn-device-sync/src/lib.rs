@@ -91,7 +91,7 @@ pub trait DeviceSyncHost: Host {
         book: BookId,
     ) -> ApiResult<(Arc<Mutex<ReaderDoc>>, String)>;
     fn comic_cbz(&self, library: &LibraryId, file: &FileInfo) -> ApiResult<PathBuf>;
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>>;
+    fn stored_words(&self, of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>>;
     fn with_words(&self, f: &mut dyn FnMut(&mut Store) -> ApiResult<()>) -> ApiResult<()>;
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>>;
     fn device_options(&self) -> ApiResult<DeviceOptions>;

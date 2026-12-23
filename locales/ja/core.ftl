@@ -68,6 +68,7 @@ core-page-too-complex = このページは複雑すぎて表示できません�
 core-page-names-files = このページはコミックの外にあるファイルを使用しているため、表示されません。ページをめくって読み進めてください。
 core-book-needs-title = 本にはタイトルが必要です。
 core-cover-not-image = 表紙がJPEG、PNG、GIFのいずれの画像でもありません。別の画像を選択してください。
+core-cover-no-font = { -brand-name }は表紙のテキストに使えるフォントを見つけられませんでした。別の画像を選択してください。
 core-file-has-no-cover = 本のファイルに表紙がありません。
 core-bookmark-too-long = ブックマークのテキストが長すぎます。短いテキストにしてください。
 

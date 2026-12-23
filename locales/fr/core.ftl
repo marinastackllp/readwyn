@@ -68,6 +68,7 @@ core-page-too-complex = La page est trop complexe pour être affichée. Tournez 
 core-page-names-files = La page utilise des fichiers extérieurs à la bande dessinée : elle n’est donc pas affichée. Tournez la page pour continuer la lecture.
 core-book-needs-title = Un livre doit avoir un titre.
 core-cover-not-image = La couverture n’est pas une image JPEG, PNG ou GIF. Choisissez une autre image.
+core-cover-no-font = { -brand-name } n’a trouvé aucune police pour le texte de la couverture. Choisissez une autre image.
 core-file-has-no-cover = Le fichier du livre n’a pas de couverture.
 core-bookmark-too-long = Le texte du signet est trop long. Utilisez un texte plus court.
 

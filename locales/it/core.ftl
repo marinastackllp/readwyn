@@ -68,6 +68,7 @@ core-page-too-complex = La pagina è troppo complessa da mostrare. Gira pagina p
 core-page-names-files = La pagina usa file esterni al fumetto, quindi non viene mostrata. Gira pagina per continuare a leggere.
 core-book-needs-title = Un libro deve avere un titolo.
 core-cover-not-image = La copertina non è un’immagine JPEG, PNG o GIF. Scegli un’altra immagine.
+core-cover-no-font = { -brand-name } non ha trovato alcun font per il testo della copertina. Scegli un’altra immagine.
 core-file-has-no-cover = Il file del libro non ha una copertina.
 core-bookmark-too-long = Il testo del segnalibro è troppo lungo. Usa un testo più breve.
 

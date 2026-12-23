@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::fault::Fault;
-use ryn_api::reading_place::open_place;
+use ryn_api::reading_place::{open_place, percent_at};
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceKind, LibraryId, ReaderBook, ReadingPosition, RenderChapter,
     Timestamp,
@@ -273,7 +273,7 @@ impl dyn ReadingHost + '_ {
             })?;
         let doc = doc.lock();
         // A book that only a device read has a percent and no place (a Kobo gives
-        // `___PercentRead`): it opens at that share of its text.
+        // `___PercentRead`): it opens at that share of the book.
         let lengths = doc.chapter_lengths();
         let (mut position, place_at) = stored_at.unzip();
         let stored = position.as_ref().and_then(|p| {
@@ -329,12 +329,8 @@ impl dyn ReadingHost + '_ {
             return Ok(None);
         }
         let lengths = doc.chapter_lengths();
-        let total: u64 = lengths.iter().map(|l| *l as u64).sum();
-        let before: u64 = lengths[..index].iter().map(|l| *l as u64).sum::<u64>()
-            + position.offset.min(lengths[index]) as u64;
-        Ok((before * 100)
-            .checked_div(total)
-            .map(|percent| percent.min(100) as f32))
+        let offset = position.offset.min(lengths[index]);
+        Ok(Some(percent_at(&lengths, index as u32, offset) as f32))
     }
 
     pub fn render_chapter(

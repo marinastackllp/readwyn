@@ -68,6 +68,7 @@ core-page-too-complex = Die Seite ist zu komplex, um sie anzuzeigen. Blättere u
 core-page-names-files = Die Seite verwendet Dateien von außerhalb des Comics und wird daher nicht angezeigt. Blättere um, um weiterzulesen.
 core-book-needs-title = Ein Buch braucht einen Titel.
 core-cover-not-image = Das Cover ist kein JPEG-, PNG- oder GIF-Bild. Wähle ein anderes Bild.
+core-cover-no-font = { -brand-name } hat keine Schrift für den Text des Covers gefunden. Wähle ein anderes Bild.
 core-file-has-no-cover = Die Buchdatei hat kein Cover.
 core-bookmark-too-long = Der Text des Lesezeichens ist zu lang. Verwende einen kürzeren Text.
 

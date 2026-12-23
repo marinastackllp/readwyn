@@ -30,6 +30,10 @@ pub(crate) const STRIKES: [&str; 4] = [
     "verticalstrike",
 ];
 
+pub(crate) const FORM: &str = "form";
+pub(crate) const PREFIX: &str = "prefix";
+pub(crate) const POSTFIX: &str = "postfix";
+pub(crate) const FENCE: &str = "fence";
 pub(crate) const STRETCHY: &str = "stretchy";
 pub(crate) const ACCENT: &str = "accent";
 pub(crate) const ACCENTUNDER: &str = "accentunder";

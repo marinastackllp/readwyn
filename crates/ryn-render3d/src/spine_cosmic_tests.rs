@@ -2,10 +2,12 @@ use super::*;
 use crate::spine_layout::{SpineLayout, rand, spine_layout};
 use crate::{Bands, Typeface};
 
+fn app_fonts() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts")
+}
+
 fn fonts() -> FontSet {
-    FontSet::new(&SpineFonts::from_dir(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts"),
-    ))
+    FontSet::new(&SpineFonts::from_dir(&app_fonts()))
 }
 
 pub(super) fn ink_box(img: &[u8], w: usize, h: usize) -> Option<(usize, usize, usize, usize)> {
@@ -450,5 +452,77 @@ fn a_blank_spine_draws_nothing() {
     };
     for w_mm in [6.0, 20.0] {
         assert!(spine(&fonts(), &text, 3, w_mm).iter().all(|&v| v == 0));
+    }
+}
+
+#[test]
+fn tracking_moves_the_letters_of_a_line_apart_in_both_directions() {
+    let fonts = fonts();
+    let mut cx = fonts.context();
+    for text in ["שלום עולם", "Dune 2", "שלום Dune"] {
+        let mut xs = |tracking: f64| {
+            let line = Line::new(&mut cx, &fonts.serif, 10.0, text, tracking);
+            let mut xs: Vec<f64> = line.glyphs.iter().map(|g| g.x as f64).collect();
+            xs.sort_by(f64::total_cmp);
+            xs
+        };
+        let (plain, tracked) = (xs(0.0), xs(0.14));
+        assert_eq!(plain.len(), text.chars().count(), "{text}");
+        for (i, (a, b)) in plain.iter().zip(&tracked).enumerate() {
+            let moved = b - a;
+            assert!(
+                (moved - 1.4 * i as f64).abs() < 0.01,
+                "{text}: letter {i} from the left moved by {moved}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_italic_or_narrow_face_takes_a_missing_letter_from_an_upright_font() {
+    let fonts = fonts();
+    let mut cx = fonts.context();
+    for (style, stretch) in [
+        (Style::Italic, Stretch::Normal),
+        (Style::Normal, Stretch::SemiCondensed),
+    ] {
+        let mut db = fontdb::Database::new();
+        db.load_font_file(app_fonts().join("Literata-Italic.ttf"))
+            .unwrap();
+        let mut info = db.faces().next().unwrap().clone();
+        db.remove_face(info.id);
+        (info.style, info.stretch) = (style, stretch);
+        db.push_face_info(info);
+        let own = db.faces().next().unwrap().id;
+        db.load_font_file(app_fonts().join("Literata-Regular.ttf"))
+            .unwrap();
+        db.load_font_file(app_fonts().join("script-names/japanese.ttf"))
+            .unwrap();
+        let japanese = db
+            .faces()
+            .find(|f| f.families[0].0 == "Readwyn Names Japanese")
+            .unwrap()
+            .id;
+        let face = Face::of(&db, own).unwrap();
+        cx.system = FontSystem::new_with_locale_and_db("en-US".into(), db);
+
+        let line = Line::new(&mut cx, &face, 10.0, "Dune 日本語", 0.0);
+        let used: Vec<fontdb::ID> = line.glyphs.iter().map(|g| g.font).collect();
+        let expected = [[own; 5].as_slice(), &[japanese; 3]].concat();
+        assert_eq!(used, expected, "{style:?} {stretch:?}");
+        assert!(
+            line.glyphs.iter().all(|g| g.id != 0),
+            "{style:?} {stretch:?}"
+        );
+
+        // No font of this test has the letters, so only the full stop has a glyph.
+        let mut line = Line::new(&mut cx, &face, 10.0, "א.בג", 0.0);
+        line.glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let has_glyph: Vec<bool> = line.glyphs.iter().map(|g| g.id != 0).collect();
+        assert_eq!(
+            has_glyph,
+            [false, false, true, false],
+            "{style:?} {stretch:?}"
+        );
     }
 }

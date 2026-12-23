@@ -59,7 +59,7 @@ impl NotebookCalls for Core {
         let (highlights, notes, books) = self.with_store(library, |store| {
             store.cache().highlight_counts().map_err(store_error)
         })?;
-        let words = self.as_words().stored_words()?.len() as u32;
+        let words = self.as_words().word_count()?;
         Ok(ryn_api::NotebookCounts {
             highlights,
             notes,

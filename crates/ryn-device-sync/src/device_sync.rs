@@ -1783,7 +1783,7 @@ impl DeviceSync<'_> {
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         let state = DeviceState::read(&device)?;
-        let words = self.host.stored_words()?;
+        let words = self.host.stored_words(Some(library))?;
         let count = |direction| -> ApiResult<ChangeCount> {
             let input = BuildInput {
                 library,
@@ -1840,7 +1840,7 @@ impl DeviceSync<'_> {
         self.mtp_write_back(mount)?;
         drop(mirror);
         let state = DeviceState::read(&device)?;
-        let words = self.host.stored_words()?;
+        let words = self.host.stored_words(Some(library))?;
         let skip_finished = options.skip_finished_when_reopened;
         let id = self
             .host

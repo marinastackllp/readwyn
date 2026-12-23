@@ -50,7 +50,7 @@ impl DeviceSyncHost for TestDeviceSyncHost {
         Err(not_in_the_test_host())
     }
 
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>> {
+    fn stored_words(&self, _of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>> {
         Err(not_in_the_test_host())
     }
 

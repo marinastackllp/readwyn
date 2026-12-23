@@ -66,14 +66,19 @@ fn the_sweep_removes_a_temporary_copy_of_a_stopped_process() {
     let dir = tempfile::tempdir().unwrap();
     let cache_root = dir.path().join("cache");
     let folder = cache_root.join(FOLDER).join("99999999-1");
-    fs::create_dir_all(&folder).unwrap();
-    let stopped = ".copy.99999999-1a.tmp";
+    let copies = folder.join(COPY_FOLDER);
+    fs::create_dir_all(&copies).unwrap();
     let running = ryn_api::fs_temp::temporary_name(COPY_STEM);
-    for name in [stopped, running.as_str(), "outside.epub"] {
-        fs::write(folder.join(name), b"x").unwrap();
+    for folder in [&folder, &copies] {
+        for name in [".copy.99999999-1a.tmp", running.as_str(), "outside.epub"] {
+            fs::write(folder.join(name), b"x").unwrap();
+        }
     }
     sweep_opened_files(&cache_root);
     let mut expected = vec![running, "outside.epub".to_owned()];
+    expected.sort();
+    assert_eq!(names(&copies), expected);
+    expected.push(COPY_FOLDER.to_owned());
     expected.sort();
     assert_eq!(names(&folder), expected);
 }

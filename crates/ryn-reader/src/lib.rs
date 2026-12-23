@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{
     Annotation, AnnotationAnchor, AnnotationContext, AnnotationLocation, Bookmark, LinkTarget,
-    PlacedHighlight, ReadingPosition, RenderChapter, Timestamp, TocEntry, toc::bounded_depth,
+    PlacedHighlight, ReadingPosition, RenderChapter, Timestamp, TocEntry, fs_temp,
+    toc::bounded_depth,
 };
 use ryn_formats::{
     BookText, ChapterText, Epub, FormatError, ReadBudget, Token, Tokenizer, local_name,
@@ -348,24 +349,29 @@ impl ReaderDoc {
             })
             .collect();
         let file = self.image_dir.join(name);
-        if !file.is_file() {
+        if !fs_temp::holds(&file, &bytes) {
             let room = self.write_room.get().unwrap_or_else(|| {
+                fs_temp::sweep(&self.image_dir);
                 MAX_BOOK_IMAGE_BYTES.saturating_sub(folder_size(&self.image_dir))
             });
             let files_left = self.files_left.get().unwrap_or_else(|| {
                 MAX_BOOK_IMAGE_FILES.saturating_sub(folder_files(&self.image_dir))
             });
+            self.write_room.set(Some(room));
+            self.files_left.set(Some(files_left));
+            let (damaged_size, damaged_files) =
+                fs::metadata(&file).map_or((0, 0), |damaged| (damaged.len(), 1));
+            let room = room + damaged_size;
+            let files_left = files_left + damaged_files;
             let size = bytes.len() as u64;
             if size > room || files_left == 0 {
-                self.write_room.set(Some(room));
-                self.files_left.set(Some(files_left));
                 self.images.borrow_mut().insert(path, None);
                 return None;
             }
+            fs::create_dir_all(&self.image_dir).ok()?;
+            fs_temp::replace_without_sync(&file, &bytes).ok()?;
             self.write_room.set(Some(room - size));
             self.files_left.set(Some(files_left - 1));
-            fs::create_dir_all(&self.image_dir).ok()?;
-            fs::write(&file, &bytes).ok()?;
         }
         let info = ImageInfo {
             path: file,
@@ -596,7 +602,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     // For each open `li`: the count of open lists at its start, and the index of its entry in
     // `out`.
     let mut items: Vec<(u32, Option<usize>)> = Vec::new();
-    let mut heading: Option<String> = None;
+    let mut heading: Option<(String, usize)> = None;
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
         if out.len() >= MAX_TOC_ENTRIES {
@@ -618,16 +624,22 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "ol" | "ul" if toc_at.is_some() && !self_closing => lists += 1,
                 "li" if toc_at.is_some() && !self_closing => items.push((lists, None)),
-                "span"
-                    if toc_at.is_some()
-                        && !self_closing
-                        && link.is_none()
-                        && heading.is_none()
+                "span" if toc_at.is_some() && !self_closing => {
+                    if let Some((_, spans)) = &mut heading {
+                        *spans += 1;
+                    } else if link.is_none()
                         && items
                             .last()
-                            .is_some_and(|(at, entry)| *at == lists && entry.is_none()) =>
-                {
-                    heading = Some(String::new());
+                            .is_some_and(|(at, entry)| *at == lists && entry.is_none())
+                    {
+                        heading = Some((String::new(), 0));
+                    }
+                }
+                "br" => {
+                    let title = link.as_mut().map(|(_, title)| title);
+                    if let Some(title) = title.or(heading.as_mut().map(|(title, _)| title)) {
+                        title.push(' ');
+                    }
                 }
                 "a" if toc_at.is_some() => {
                     if let Some(href) = attribute(&attrs, "href") {
@@ -645,6 +657,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                 }
                 "ol" | "ul" if toc_at.is_some() => lists = lists.saturating_sub(1),
                 "li" if toc_at.is_some() => {
+                    heading = None;
                     if let Some((_, Some(entry))) = items.pop()
                         && waiting.last() == Some(&entry)
                     {
@@ -653,7 +666,9 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
                     }
                 }
                 "span" => {
-                    if let Some(title) = heading.take() {
+                    if let Some((_, spans @ 1..)) = &mut heading {
+                        *spans -= 1;
+                    } else if let Some((title, _)) = heading.take() {
                         let title = label(&title);
                         if let Some((_, entry)) = items.last_mut()
                             && !title.is_empty()
@@ -686,7 +701,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
             Token::Text(text) => {
                 if let Some((_, title)) = &mut link {
                     title.push_str(&text);
-                } else if let Some(title) = &mut heading {
+                } else if let Some((title, _)) = &mut heading {
                     title.push_str(&text);
                 }
             }
@@ -720,7 +735,9 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
                         open.push((out.len() - 1, String::new(), None));
                     }
                 }
-                "text" if !open.is_empty() && skipped == 0 => in_text = true,
+                "text" if skipped == 0 => {
+                    in_text = open.last().is_some_and(|(_, title, _)| title.is_empty());
+                }
                 "content" if skipped == 0 => {
                     if let Some((_, _, source)) = open.last_mut()
                         && source.is_none()
@@ -743,10 +760,12 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
                 _ => {}
             },
             Token::Text(text) if in_text => {
-                if let Some((_, title, _)) = open.last_mut()
-                    && title.is_empty()
-                {
-                    title.push_str(&text);
+                if let Some((_, title, _)) = open.last_mut() {
+                    title.push_str(if title.is_empty() {
+                        text.trim_start()
+                    } else {
+                        &text
+                    });
                 }
             }
             _ => {}

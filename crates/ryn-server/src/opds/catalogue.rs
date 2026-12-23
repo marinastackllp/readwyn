@@ -242,7 +242,7 @@ impl Catalogue<'_> {
         let Some((first, parts)) = parts.split_first() else {
             return match libraries.as_slice() {
                 [only] => self.library_root(only, ryn_api::opds::OPDS_PATH),
-                _ => self.libraries_root(&libraries),
+                _ => self.libraries_root(&libraries, request),
             };
         };
         let Some(library) = libraries.iter().find(|l| l.id.0 == *first) else {
@@ -352,25 +352,45 @@ impl Catalogue<'_> {
         ]
     }
 
-    fn libraries_root(&self, libraries: &[LibraryInfo]) -> ryn_api::ApiResult<Response> {
+    fn libraries_root(
+        &self,
+        libraries: &[LibraryInfo],
+        request: &Request,
+    ) -> ryn_api::ApiResult<Response> {
         let mut feed = self.feed(
             NAVIGATION,
             "root",
             self.name,
             ryn_api::opds::OPDS_PATH.to_owned(),
         );
+        let mut opened = false;
+        let mut failed = None;
         for library in libraries {
-            let total = self.core.catalogue_count(&library.id, &Filter::default())?;
+            let books = match self.core.catalogue_count(&library.id, &Filter::default()) {
+                Ok(total) => {
+                    opened = true;
+                    books_line(total)
+                }
+                Err(error) => {
+                    let message = format!("{}: {}", library.name, error.message);
+                    eprintln!("{}", log_line(&request.method, &request.path, &message));
+                    failed = Some(error);
+                    String::new()
+                }
+            };
             let href = self.base(library);
             feed.entries.push(navigation_entry(
                 &self.tag(&library.id.0),
                 &library.name,
                 self.now,
                 Link::new("subsection", &href, NAVIGATION),
-                &books_line(total),
+                &books,
             ));
         }
-        Ok(atom(NAVIGATION, feed.xml()))
+        match failed {
+            Some(error) if !opened => Err(error),
+            _ => Ok(atom(NAVIGATION, feed.xml())),
+        }
     }
 
     fn library_root(&self, library: &LibraryInfo, path: &str) -> ryn_api::ApiResult<Response> {

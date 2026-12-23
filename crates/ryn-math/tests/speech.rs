@@ -686,6 +686,141 @@ fn a_bar_in_a_closed_bracket_has_no_partner_after_the_bracket() {
 }
 
 #[test]
+fn two_parallel_or_divides_signs_in_one_row_are_relations_and_no_fences() {
+    for (formula, words) in [
+        (
+            "l \u{2225} m, m \u{2225} n",
+            "l is parallel to m, m is parallel to n",
+        ),
+        ("a \u{2223} b, b \u{2223} c", "a divides b, b divides c"),
+        (
+            "a \u{2223} b, b \u{2223} c, c \u{2223} d",
+            "a divides b, b divides c, c divides d",
+        ),
+        (
+            "l \u{2225} m \u{2225} n",
+            "l is parallel to m is parallel to n",
+        ),
+        (
+            "a \u{2223} b \u{21D2} b \u{2223} \u{2212}c",
+            "a divides b implies b divides minus c",
+        ),
+        (
+            "n! \u{2223} b, b \u{2223} (c + d)",
+            "n factorial divides b, b divides open paren c plus d close paren",
+        ),
+        (
+            "a \u{2223} b, b \u{2223} |c|",
+            "a divides b, b divides absolute value of c",
+        ),
+        (
+            "l \u{2225} m, c \u{2225}x\u{2225}",
+            "l is parallel to m, c norm of x",
+        ),
+        (
+            "(l \u{2225} m, m \u{2225} n)",
+            "open paren l double vertical bar m, m double vertical bar n close paren",
+        ),
+    ] {
+        check(&bars(formula), words);
+    }
+    check(
+        &format!(
+            "<mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><msup><mo>)</mo><mn>2</mn></msup>{}",
+            bars("\u{2223} a, a \u{2223} b")
+        ),
+        "open paren n plus 1 close paren squared divides a, a divides b",
+    );
+    check(
+        "<mi>l</mi><mo>&parallel;</mo><mi>m</mi><mtext>and</mtext><mi>m</mi><mo>&parallel;</mo><mi>n</mi>",
+        "l is parallel to m and m is parallel to n",
+    );
+}
+
+#[test]
+fn a_norm_after_a_factor_is_no_relation() {
+    for (formula, words) in [
+        ("a\u{2225}x\u{2225}", "a norm of x"),
+        (
+            "a\u{2225}x\u{2225} + b\u{2225}y\u{2225}",
+            "a norm of x plus b norm of y",
+        ),
+        (
+            "a\u{2225}x\u{2225} + b\u{2225}y\u{2225}c",
+            "a norm of x plus b norm of y c",
+        ),
+        (
+            "a\u{2225}x\u{2225}, b\u{2225}y\u{2225}c",
+            "a norm of x, b norm of y c",
+        ),
+        (
+            "a\u{2225}x\u{2225}b\u{2225}y\u{2225}",
+            "a norm of x b norm of y",
+        ),
+        (
+            "\u{2225}x\u{2225}\u{2225}y\u{2225}z",
+            "norm of x norm of y z",
+        ),
+        ("a\u{2225}x\u{2225} / y", "a norm of x divided by y"),
+        (
+            "a\u{2225}x\u{2225}(y + 1)",
+            "a norm of x open paren y plus 1 close paren",
+        ),
+        ("F = k\u{2225}v\u{2225}v", "capital F equals k norm of v v"),
+        (
+            "\u{222B}c\u{2225}x\u{2225}dx",
+            "integral of c norm of x d x",
+        ),
+        (
+            "c\u{2225}x, y\u{2225} < 1",
+            "c the norm of x, y, end norm, is less than 1",
+        ),
+        ("c\u{2225}\u{B7}\u{2225}", "c the norm of times, end norm"),
+    ] {
+        check(&bars(formula), words);
+    }
+    for (before, words) in [
+        (
+            "<munder><mi>max</mi><mi>i</mi></munder>",
+            "maximum over i of norm of x y",
+        ),
+        ("<mi>log</mi>", "log of norm of x y"),
+        ("<mtext>if</mtext>", "if norm of x y"),
+    ] {
+        check(&format!("{before}{}", bars("\u{2225}x\u{2225}y")), words);
+    }
+    check(
+        &format!("{}<mi>cos</mi><mi>&theta;</mi>", bars("c\u{2225}x\u{2225}")),
+        "c norm of x cosine of theta",
+    );
+    check(
+        "<mi>c</mi><mo>&parallel;</mo><mtext>loss</mtext><mo>&parallel;</mo><mo>-</mo><mn>1</mn>",
+        "c norm of loss minus 1",
+    );
+}
+
+#[test]
+fn a_sign_with_an_attribute_of_a_fence_is_no_relation() {
+    for (open, close) in [
+        ("stretchy=\"false\"", "stretchy=\"false\""),
+        ("fence=\"true\"", "fence=\"true\""),
+        ("form=\"prefix\"", "form=\"postfix\""),
+    ] {
+        for (sign, words) in [
+            ("&parallel;", "k norm of v v"),
+            ("&mid;", "k absolute value of v v"),
+        ] {
+            check(
+                &format!(
+                    "<mi>k</mi><mo {open}>{sign}</mo><mi>v</mi><mo {close}>{sign}</mo><mi>v</mi>"
+                ),
+                words,
+            );
+        }
+    }
+}
+
+#[test]
 fn a_bar_with_a_wrong_form_pairs_by_its_place() {
     let bar = |form: &str| format!("<mo form=\"{form}\">|</mo>");
     let (open, close) = (bar("prefix"), bar("postfix"));

@@ -40,7 +40,7 @@ pub trait StatsHost: Host {
         library: &LibraryId,
         filter: &ryn_api::Filter,
     ) -> ApiResult<Option<SmartSql>>;
-    fn stored_words(&self) -> ApiResult<Vec<StoredWord>>;
+    fn stored_words(&self, of: Option<&LibraryId>) -> ApiResult<Vec<StoredWord>>;
 }
 
 /// After the close of a reader, the window lists the library, and the count holds the store: the
@@ -188,7 +188,11 @@ impl dyn StatsHost + '_ {
             .map(|b| ((&b.library, b.id), b.title.as_str()))
             .collect();
         let mut terms = Vec::new();
-        for word in self.stored_words()? {
+        let library = match scope {
+            StatsScope::All => None,
+            StatsScope::Library(id) => Some(id),
+        };
+        for word in self.stored_words(library)? {
             let in_scope = match (scope, &word.library) {
                 (StatsScope::All, _) => true,
                 (StatsScope::Library(id), Some(l)) => l == id,

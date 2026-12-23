@@ -2,6 +2,7 @@
 mod support;
 
 use ryn_api::calls::*;
+use ryn_api::health::BookMerge;
 use ryn_api::{
     BookId, LibraryId, SyncAction, SyncChoices, SyncDirection, SyncItem, SyncPreview, Timestamp,
 };
@@ -315,6 +316,33 @@ fn app_words_go_to_the_device_without_a_second_case_and_only_for_books_on_it() {
             listed("Perfunctory", DUNE_PATH, "-en"),
             listed("forlornness", DUNE_PATH, "-en"),
         ]
+    );
+}
+
+#[test]
+fn the_words_of_a_merged_book_go_to_the_device_with_the_kept_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo(&env, &[]);
+    save_at(&env, &lib, "solace", CHILDREN);
+    env.core
+        .merge_duplicates(
+            &lib,
+            &BookMerge {
+                keep: DUNE,
+                others: vec![CHILDREN],
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &env.kobo(), SyncDirection::ToDevice)
+        .unwrap();
+    assert_eq!(left_out(&preview), []);
+    assert_eq!(
+        word_rows(&preview, true),
+        [row("Dune", SyncAction::Add, "solace")]
     );
 }
 

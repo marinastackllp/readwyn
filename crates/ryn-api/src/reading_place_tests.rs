@@ -79,6 +79,27 @@ mod ticks {
     }
 
     #[test]
+    fn a_book_of_pictures_has_its_places_by_its_chapters() {
+        let lengths = [0; 5];
+        assert_eq!(open_place(&lengths, None, Some(20.0)), Some((1, 0)));
+        assert_eq!(open_place(&lengths, Some((3, 0)), Some(20.0)), Some((1, 0)));
+        assert_eq!(open_place(&lengths, Some((3, 0)), Some(75.0)), Some((3, 0)));
+        assert_eq!(open_place(&lengths, None, Some(100.0)), Some((4, 0)));
+        assert_eq!(place_at_share(0.0, &lengths), (0, 0));
+        assert_eq!(place_at_share(0.5, &lengths), (2, 0));
+        assert_eq!(place_at_share(1.0, &lengths), (4, 0));
+        assert_eq!(percent_at(&lengths, 1, 0), 25);
+        assert_eq!(share_at(&lengths, 2, 0), 0.5);
+        assert_eq!(share_at(&lengths, 4, 0), 1.0);
+    }
+
+    #[test]
+    fn one_chapter_of_pictures_opens_at_its_stored_place() {
+        assert_eq!(open_place(&[0], None, Some(20.0)), None);
+        assert_eq!(open_place(&[0], Some((0, 0)), Some(20.0)), Some((0, 0)));
+    }
+
+    #[test]
     fn the_share_counts_the_text_before_the_place() {
         assert_eq!(share_at(&[100, 300], 0, 0), 0.0);
         assert_eq!(share_at(&[100, 300], 1, 100), 0.5);

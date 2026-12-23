@@ -206,7 +206,7 @@ pub(crate) fn check_page(bytes: &[u8]) -> ApiResult<()> {
         }
         None => match check_svg(bytes, MAX_PAGE_PIXELS) {
             Ok(_) => Ok(()),
-            Err(SvgRefusal::NotSvg) => Err(damaged()),
+            Err(SvgRefusal::NotSvg | SvgRefusal::NoFont) => Err(damaged()),
             Err(SvgRefusal::TooLarge { width, height }) => Err(too_large_error(width, height)),
             Err(SvgRefusal::TooComplex) => Err(ApiError::invalid(text!("core-page-too-complex"))),
             Err(SvgRefusal::NamesFiles) => Err(ApiError::invalid(text!("core-page-names-files"))),
