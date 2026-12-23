@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
 
 use crate::test_zip::FailingRange;
@@ -195,7 +198,7 @@ fn a_disk_error_in_the_scan_of_a_cb7_is_an_error_and_not_a_corrupt_page() {
         let source = FailingRange {
             bytes: std::io::Cursor::new(bytes.clone()),
             range,
-            faults,
+            faults: Arc::new(faults.into()),
         };
         read_7z(source, bytes.len() as u64, Probe::Sizes, &Limits::DEFAULT)
             .map(|(_, listing)| listing)
@@ -210,6 +213,62 @@ fn a_disk_error_in_the_scan_of_a_cb7_is_an_error_and_not_a_corrupt_page() {
                 matches!(&result, Err(FormatError::Io(e)) if e.raw_os_error() == Some(5)),
                 "{name}, {faults} faults: {result:?}"
             );
+        }
+    }
+}
+
+fn is_disk_error<T>(result: &Result<T, FormatError>) -> bool {
+    matches!(result, Err(FormatError::Io(e)) if e.raw_os_error() == Some(5))
+}
+
+fn small_page(width: u16) -> Vec<u8> {
+    let mut bytes = super::super::image::tests::jpeg_header(width, 60, 0xC0, 0);
+    bytes.resize(3_000, width as u8);
+    bytes
+}
+
+fn info_of(title: &str) -> Vec<u8> {
+    format!("<ComicInfo><Title>{title}</Title></ComicInfo>").into_bytes()
+}
+
+#[test]
+fn a_disk_error_in_the_scan_of_a_cbz_is_an_error_and_not_a_corrupt_page() {
+    let (first, second, info) = (small_page(41), small_page(42), info_of("Zoo"));
+    let entries: [(&[u8], &[u8]); 3] = [
+        (b"01.jpg", &first),
+        (b"\x95\x5C2.jpg", &second),
+        (b"ComicInfo.xml", &info),
+    ];
+    let bytes = super::super::damaged_archives_tests::raw_zip(&entries);
+    let scan = |range: std::ops::Range<u64>, faults: usize| {
+        let armed = Arc::new(AtomicUsize::new(0));
+        let source = FailingRange {
+            bytes: std::io::Cursor::new(bytes.clone()),
+            range,
+            faults: armed.clone(),
+        };
+        let mut zip = zip::ZipArchive::new(source).unwrap();
+        armed.store(faults, Ordering::Relaxed);
+        list_zip(&mut zip, bytes.len() as u64, Probe::Sizes, &Limits::DEFAULT)
+    };
+    let listing = scan(0..0, 0).unwrap();
+    assert_eq!(listing.pages.len(), 2);
+    assert!(listing.pages.iter().all(|p| p.size.is_some()) && listing.info.is_some());
+    for (name, data) in entries {
+        let data_at = bytes.windows(data.len()).position(|w| w == data).unwrap() as u64;
+        let header = data_at - name.len() as u64 - 30..data_at;
+        for (what, range) in [
+            ("header", header),
+            ("data", data_at..data_at + data.len() as u64),
+        ] {
+            for faults in [1, usize::MAX] {
+                let result = scan(range.clone(), faults);
+                let name = String::from_utf8_lossy(name);
+                assert!(
+                    is_disk_error(&result),
+                    "{what} of {name}, {faults} faults: {result:?}"
+                );
+            }
         }
     }
 }

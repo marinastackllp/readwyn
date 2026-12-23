@@ -73,3 +73,11 @@ fn a_whole_archive_opens_without_a_repair() {
     let archive = open_archive(file.path()).unwrap();
     assert!(archive.len() == 1);
 }
+
+#[test]
+fn an_offset_that_no_file_can_have_is_damage_and_no_disk_error() {
+    let file = file_of(&zip_of(&["a.jpg"]));
+    let mut source = ZipSource::new(File::open(file.path()).unwrap(), None);
+    let error = source.seek(SeekFrom::Start(u64::MAX)).unwrap_err();
+    assert_eq!(error.raw_os_error(), None);
+}

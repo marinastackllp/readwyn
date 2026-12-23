@@ -116,6 +116,13 @@ fn unless_damaged<T>(read: std::io::Result<T>) -> Result<Option<T>, FormatError>
     }
 }
 
+pub(crate) fn unless_malformed<T>(read: Result<T, FormatError>) -> Result<Option<T>, FormatError> {
+    match read {
+        Err(FormatError::Io(e)) => Err(FormatError::Io(e)),
+        read => Ok(read.ok()),
+    }
+}
+
 pub(crate) fn zip_failed(what: &str, error: zip::result::ZipError) -> FormatError {
     match error {
         zip::result::ZipError::Io(e) => read_failed(what, e),
@@ -152,21 +159,28 @@ impl<R: Read> Read for Watched<R> {
     }
 }
 
+fn entry_failed(error: zip::result::ZipError) -> FormatError {
+    // Not UI text: an error of the reader of the file format, for developers.
+    zip_failed("an entry does not open", error)
+}
+
 fn zip_entry_name<R: Read + Seek>(
     zip: &mut zip::ZipArchive<R>,
     index: usize,
     has_slashes: bool,
-) -> Option<String> {
-    let decoded = zip.name_for_index(index)?.to_owned();
+) -> Result<Option<String>, FormatError> {
+    let Some(decoded) = zip.name_for_index(index).map(str::to_owned) else {
+        return Ok(None);
+    };
     let name = if decoded.contains('\\') && !decoded.is_ascii() {
-        match zip.by_index_raw(index) {
-            Ok(entry) => without_second_bytes(entry.name_raw(), &decoded, has_slashes),
-            Err(_) => decoded,
+        match unless_malformed(zip.by_index_raw(index).map_err(entry_failed))? {
+            Some(entry) => without_second_bytes(entry.name_raw(), &decoded, has_slashes),
+            None => decoded,
         }
     } else {
         decoded
     };
-    normalize_entry_name(&name)
+    Ok(normalize_entry_name(&name))
 }
 
 fn uses_slashes<R: Read + Seek>(zip: &zip::ZipArchive<R>) -> bool {
@@ -349,10 +363,7 @@ impl Archive {
     fn reader(&mut self, page: &Found) -> Result<Box<dyn Read + '_>, FormatError> {
         match (self, page.at) {
             (Archive::Zip(zip), Loc::Zip(index)) => {
-                let entry = zip
-                    .by_index(index)
-                    // Not UI text: an error of the reader of the file format, for developers.
-                    .map_err(|e| zip_failed("an entry does not open", e))?;
+                let entry = zip.by_index(index).map_err(entry_failed)?;
                 Ok(Box::new(Exact::new(entry, page.len)))
             }
             (Archive::Tar(file), Loc::Tar { offset, len }) => {
@@ -394,7 +405,7 @@ impl Archive {
         }
         for (i, page) in pages.iter().enumerate() {
             // A page with a damaged local header is left out.
-            if let Ok(mut reader) = self.cut_reader(page) {
+            if let Some(mut reader) = unless_malformed(self.cut_reader(page))? {
                 each(i, &mut reader)?;
             }
         }
@@ -420,9 +431,19 @@ impl Archive {
 fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
     let file_len = std::fs::metadata(path)?.len();
     let mut zip = open_archive(path)?;
+    let listing = list_zip(&mut zip, file_len, probe, limits)?;
+    Ok((Archive::Zip(Box::new(zip)), listing))
+}
+
+fn list_zip<R: Read + Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    file_len: u64,
+    probe: Probe,
+    limits: &Limits,
+) -> Result<Listing, FormatError> {
     let mut listing = Listing::default();
     let mut infos: Vec<(String, usize)> = Vec::new();
-    let has_slashes = uses_slashes(&zip);
+    let has_slashes = uses_slashes(zip);
     for index in 0..zip.len() {
         if zip
             .name_for_index(index)
@@ -430,7 +451,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
         {
             continue;
         }
-        let Some(name) = zip_entry_name(&mut zip, index, has_slashes) else {
+        let Some(name) = zip_entry_name(zip, index, has_slashes)? else {
             continue;
         };
         if is_page_name(&name) {
@@ -448,7 +469,7 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     // directory decompress nothing.
     for page in &mut listing.pages {
         let Loc::Zip(index) = page.at else { continue };
-        if let Ok(entry) = zip.by_index(index) {
+        if let Some(entry) = unless_malformed(zip.by_index(index).map_err(entry_failed))? {
             page.len = entry.size();
         }
     }
@@ -461,8 +482,8 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     if probe == Probe::Sizes {
         for page in &mut listing.pages {
             let Loc::Zip(index) = page.at else { continue };
-            if let Ok(entry) = zip.by_index(index) {
-                page.size = size_from_reader(&mut Exact::new(entry, page.len));
+            if let Some(entry) = unless_malformed(zip.by_index(index).map_err(entry_failed))? {
+                page.size = unless_damaged(read_size(&mut Exact::new(entry, page.len)))?.flatten();
             }
         }
     }
@@ -470,15 +491,13 @@ fn open_zip(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, List
     if let Some(chosen) = choose_comic_info(&names) {
         let (name, index) = &infos[chosen];
         let mut bytes = Vec::new();
-        let read = zip
-            .by_index(*index)
-            .ok()
-            .and_then(|e| e.take(INFO_LIMIT).read_to_end(&mut bytes).ok());
-        if read.is_some() {
+        if let Some(entry) = unless_malformed(zip.by_index(*index).map_err(entry_failed))?
+            && unless_damaged(entry.take(INFO_LIMIT).read_to_end(&mut bytes))?.is_some()
+        {
             listing.info = Some((name.clone(), bytes));
         }
     }
-    Ok((Archive::Zip(Box::new(zip)), listing))
+    Ok(listing)
 }
 
 fn open_tar(path: &Path, probe: Probe, limits: &Limits) -> Result<(Archive, Listing), FormatError> {
@@ -982,7 +1001,7 @@ impl ZipPages {
         let has_slashes = uses_slashes(&zip);
         let mut names = HashMap::new();
         for index in 0..zip.len() {
-            if let Some(name) = zip_entry_name(&mut zip, index, has_slashes) {
+            if let Some(name) = zip_entry_name(&mut zip, index, has_slashes)? {
                 names.entry(name).or_insert(index);
             }
         }

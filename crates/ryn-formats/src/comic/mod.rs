@@ -22,7 +22,7 @@ pub use order::{is_page_name, natural_cmp};
 
 use crate::meta::{cover_from_bytes, is_valid_isbn, normalize_date, normalize_isbn};
 use crate::{Cover, EmbeddedMetadata, FormatError};
-use archive::{Archive, Found, Limits, Listing, Probe, Watched, zip_failed};
+use archive::{Archive, Found, Limits, Listing, Probe, Watched, unless_malformed, zip_failed};
 use order::natural_order;
 
 /// The most bytes of one decompressed page.
@@ -78,10 +78,8 @@ pub(crate) fn scan_limited(
             .collect();
         (kept, cover_index, comic_pages)
     };
-    let cover = archive
-        .read(&pages[kept[cover_index]], limits)
-        .ok()
-        .and_then(cover_of_page);
+    let cover =
+        unless_malformed(archive.read(&pages[kept[cover_index]], limits))?.and_then(cover_of_page);
     let direction = match info.as_ref().map(|i| i.manga) {
         Some(Manga::YesAndRightToLeft) => ReadingDirection::RightToLeft,
         _ => ReadingDirection::LeftToRight,
