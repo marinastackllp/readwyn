@@ -1,4 +1,4 @@
-//! The actions of `ryn-win-session do`, in the words of `ryn-vnc do` (docs/platforms/vm-macos.md):
+//! The actions of `ryn-win-session do`, in the words of `ryn-vnc do`:
 //!
 //! | Action | What it does |
 //! |---|---|
