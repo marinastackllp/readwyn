@@ -59,6 +59,9 @@ pub struct CalibreEntry {
     pub uuid: Option<String>,
     pub application_id: Option<u64>,
     pub title: String,
+    /// The authors with `, ` between them, as in [`DeviceBook::attribution`]. None if the
+    /// entry names no author: calibre can leave them blank.
+    pub authors: Option<String>,
 }
 
 /// Reads `metadata.calibre` at a storage root. A missing or damaged file gives no
@@ -221,6 +224,7 @@ impl<'de> Visitor<'de> for EntrySeed {
         let mut uuid = None;
         let mut application_id = None;
         let mut title = None;
+        let mut authors = None;
         while let Some(key) = map.next_key::<String>()? {
             // A value of another type is no value. Of two fields of one name, the last
             // counts, as in a JSON object.
@@ -230,6 +234,7 @@ impl<'de> Visitor<'de> for EntrySeed {
                 "uuid" => uuid = value.text,
                 "application_id" => application_id = value.number,
                 "title" => title = value.text,
+                "authors" => authors = value.list,
                 _ => {}
             }
         }
@@ -239,6 +244,7 @@ impl<'de> Visitor<'de> for EntrySeed {
             uuid,
             application_id,
             title: title.unwrap_or_default(),
+            authors,
         }))
     }
 
@@ -273,20 +279,36 @@ impl<'de> Visitor<'de> for EntrySeed {
 }
 
 /// The value of a field of an entry: its text if it is a text, its number if it is a
-/// number of `u64`. Another value is read and dropped.
+/// number of `u64`, and the texts of a list that are not blank, with `, ` between them.
+/// Another value is read and dropped.
 #[derive(Default)]
 struct Field {
     text: Option<String>,
     number: Option<u64>,
+    list: Option<String>,
 }
 
 impl<'de> de::Deserialize<'de> for Field {
     fn deserialize<D: Deserializer<'de>>(reader: D) -> Result<Field, D::Error> {
-        reader.deserialize_any(FieldVisitor)
+        reader.deserialize_any(FieldVisitor { in_list: false })
     }
 }
 
-struct FieldVisitor;
+/// An element of a list that is the value of a field. A list in the list is skipped without
+/// a recursion, so its depth does not matter.
+struct ElementSeed;
+
+impl<'de> DeserializeSeed<'de> for ElementSeed {
+    type Value = Field;
+
+    fn deserialize<D: Deserializer<'de>>(self, reader: D) -> Result<Field, D::Error> {
+        reader.deserialize_any(FieldVisitor { in_list: true })
+    }
+}
+
+struct FieldVisitor {
+    in_list: bool,
+}
 
 impl<'de> Visitor<'de> for FieldVisitor {
     type Value = Field;
@@ -299,21 +321,21 @@ impl<'de> Visitor<'de> for FieldVisitor {
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Field, E> {
         Ok(Field {
             text: Some(text.to_owned()),
-            number: None,
+            ..Field::default()
         })
     }
 
     fn visit_u64<E: de::Error>(self, number: u64) -> Result<Field, E> {
         Ok(Field {
-            text: None,
             number: Some(number),
+            ..Field::default()
         })
     }
 
     fn visit_i64<E: de::Error>(self, number: i64) -> Result<Field, E> {
         Ok(Field {
-            text: None,
             number: u64::try_from(number).ok(),
+            ..Field::default()
         })
     }
 
@@ -330,8 +352,27 @@ impl<'de> Visitor<'de> for FieldVisitor {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Field, A::Error> {
-        while seq.next_element::<IgnoredAny>()?.is_some() {}
-        Ok(Field::default())
+        if self.in_list {
+            while seq.next_element::<IgnoredAny>()?.is_some() {}
+            return Ok(Field::default());
+        }
+        let mut list: Option<String> = None;
+        while let Some(element) = seq.next_element_seed(ElementSeed)? {
+            let Some(text) = element.text.filter(|t| !t.trim().is_empty()) else {
+                continue;
+            };
+            match &mut list {
+                Some(list) => {
+                    list.push_str(", ");
+                    list.push_str(&text);
+                }
+                None => list = Some(text),
+            }
+        }
+        Ok(Field {
+            list,
+            ..Field::default()
+        })
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Field, A::Error> {
@@ -416,11 +457,11 @@ impl<'a> CalibreIndex<'a> {
 ///    not enough, because each calibre library numbers its books from 1; it counts only
 ///    if the title matches too.
 /// 3. The title, if the authors do not disagree: if the device book has an attribution
-///    and the library book has authors, the attribution must name one of them
-///    (`names_an_author`). A book of the same title by another author is another book: a
-///    match would give it the reading state of the device book, and a send would write
-///    over the device book. If several library books share the title, the one whose
-///    author the attribution names.
+///    (its own, else the authors of its entry in calibre's list) and the library book has
+///    authors, the attribution must name one of them (`names_an_author`). A book of the
+///    same title by another author is another book: a match would give it the reading
+///    state of the device book, and a send would write over the device book. If several
+///    library books share the title, the one whose author the attribution names.
 ///
 /// Each rule takes the first library book in library order, and the first entry of a path
 /// in calibre's list. The library and the calibre list go into maps once, so the work
@@ -469,7 +510,14 @@ pub fn match_books<'a>(
             let attribution = book
                 .attribution
                 .as_deref()
-                .filter(|a| !normalize(a).is_empty());
+                .filter(|a| !normalize(a).is_empty())
+                .or_else(|| {
+                    calibre
+                        .get(book.on_card, &book.path)?
+                        .authors
+                        .as_deref()
+                        .filter(|a| !normalize(a).is_empty())
+                });
             let candidates = by_title
                 .get(&normalize(&book.title))
                 .map_or(&[][..], Vec::as_slice);
@@ -497,6 +545,10 @@ pub fn match_books<'a>(
 #[cfg(test)]
 #[path = "calibre_title_match_needs_the_author_tests.rs"]
 mod calibre_title_match_needs_the_author_tests;
+
+#[cfg(test)]
+#[path = "calibre_authors_of_the_list_tests.rs"]
+mod calibre_authors_of_the_list_tests;
 
 #[cfg(test)]
 #[path = "calibre_many_books_tests.rs"]

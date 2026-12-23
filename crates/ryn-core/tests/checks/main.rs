@@ -14,6 +14,7 @@ mod access_file_replaced_by_a_rename;
 mod access_sandbox_and_bookmarks;
 mod added_author_last_first;
 mod android_tolino;
+mod android_tolino_same_title_by_another_author;
 mod author_in_the_sort_form;
 mod better_covers_apply_holds_no_library_lock;
 mod better_covers_found_covers_name_their_job;
