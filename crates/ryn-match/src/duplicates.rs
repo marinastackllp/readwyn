@@ -1,5 +1,3 @@
-//! The duplicates of a library and the match of a new file.
-
 use ryn_text::text;
 use std::collections::HashMap;
 
@@ -9,32 +7,24 @@ use ryn_store::{HealthRow, NotDuplicateMarks};
 
 use super::names::{authors_key, fold, isbn13, title_key};
 
-/// A bucket larger than this is too generic to be a duplicate ("Untitled" of 300
-/// books); it forms no group.
+/// A larger bucket is too generic ("Untitled" of 300 books) and forms no group.
 const MAX_BUCKET: usize = 64;
 
-/// What a book or a new file matches by.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Keys {
-    /// `isbn:<ISBN-13>` and `ol:<edition ID>`.
     pub edition: Vec<String>,
-    /// The keys of the text fingerprint (`print::keys`).
     pub print: Vec<String>,
-    /// The normalized title and authors; for a comic, its series, number, and volume.
     pub work: Option<String>,
-    /// `olw:<work ID>`: the Open Library work of the book.
     pub open_library_work: Option<String>,
     pub comic: bool,
 }
 
-/// The values of a book or a file that its keys come from.
 pub struct Facts<'a> {
     pub title: &'a str,
     pub authors: &'a [String],
     pub language: Option<&'a str>,
     pub isbn: Option<&'a str>,
     pub edition: Option<&'a str>,
-    /// The Open Library work ID (`identifiers["openlibrary_work"]`).
     pub work_id: Option<&'a str>,
     pub print: Option<&'a str>,
     pub series: Option<(&'a str, f64)>,
@@ -46,10 +36,7 @@ pub fn keys(facts: &Facts<'_>) -> Keys {
     keys_with(facts, &mut HashMap::new())
 }
 
-/// [`keys`] with a memo of the normalized authors: a library has far fewer authors than
-/// books.
 fn keys_with(facts: &Facts<'_>, authors_memo: &mut HashMap<String, String>) -> Keys {
-    // A comic matches another comic only by series, number, and volume.
     if facts.comic {
         return Keys {
             work: facts.series.map(|(name, index)| {
@@ -128,9 +115,6 @@ pub(crate) fn is_comic(formats: &[Format]) -> bool {
     !formats.is_empty() && formats.iter().all(|f| f.is_comic())
 }
 
-/// The reason of a group, what matches: "ISBN 9780441013593", "Open Library edition
-/// OL…M", "The text of the books matches", "Open Library work OL1384095W", "Same title and
-/// author", or "Same series, number, and volume".
 fn reason(strength: MatchStrength, key: &str, comic: bool) -> String {
     match strength {
         MatchStrength::SameEdition => match key.split_once(':') {
@@ -174,14 +158,6 @@ impl Sets {
     }
 }
 
-/// The groups of matching books, for each strength: the books with one key form a group,
-/// and two groups that share a book join. A key of more than `MAX_BUCKET` books forms
-/// no group. The groups come strongest first, then by the title of their first book. A
-/// weaker group whose books all are in one stronger group does not show.
-///
-/// Two books of a pair "Not duplicates" do not join directly, until the user presses Undo
-/// in the toast of the mark. If a third book matches both books of the pair, the three
-/// books form one group.
 pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Group> {
     let mut memo = HashMap::new();
     let keys: Vec<Keys> = rows.iter().map(|r| row_keys_with(r, &mut memo)).collect();
@@ -284,8 +260,6 @@ pub fn groups(rows: &[HealthRow], not_duplicates: &NotDuplicateMarks) -> Vec<Gro
     out
 }
 
-/// The books of a library by their keys, for the match of a new file and of a row of the
-/// Goodreads export. Each key keeps its books in the order that they came in.
 #[derive(Default)]
 pub struct MatchIndex {
     edition: HashMap<String, Vec<BookId>>,
@@ -303,7 +277,6 @@ impl MatchIndex {
         index
     }
 
-    /// Adds a book. A key keeps each book that has it, the first one first.
     pub fn insert(&mut self, book: BookId, keys: &Keys) {
         let add = |map: &mut HashMap<String, Vec<BookId>>, key: String| {
             let books = map.entry(key).or_default();
@@ -325,7 +298,7 @@ impl MatchIndex {
         }
     }
 
-    /// The strongest match of `keys` without its text fingerprint.
+    /// Gives no match by the work: a match by the text is stronger.
     pub fn find_by_details(&self, keys: &Keys) -> Option<(BookId, MatchStrength)> {
         if let Some(books) = keys.edition.iter().find_map(|k| self.edition.get(k)) {
             return Some((books[0], MatchStrength::SameEdition));
@@ -333,15 +306,11 @@ impl MatchIndex {
         None
     }
 
-    /// The strongest match of `keys`: the edition, the text, then the work. The first book
-    /// that had the key.
     pub fn find(&self, keys: &Keys) -> Option<(BookId, MatchStrength)> {
         self.find_every(keys)
             .map(|(books, strength)| (books[0], strength))
     }
 
-    /// Each book of the strongest match of `keys`, the first one first: the edition, the
-    /// text, then the work. Two books of one strength by two keys both count.
     pub fn find_every(&self, keys: &Keys) -> Option<(Vec<BookId>, MatchStrength)> {
         let every = |map: &HashMap<String, Vec<BookId>>,
                      keys: &mut dyn Iterator<Item = &String>| {
@@ -370,7 +339,6 @@ impl MatchIndex {
     }
 }
 
-/// The key of the work of `keys` in a [`MatchIndex`]: a comic has its own keys.
 fn work_key(keys: &Keys) -> Option<String> {
     keys.work.as_ref().map(|w| {
         if keys.comic {

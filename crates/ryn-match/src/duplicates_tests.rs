@@ -48,7 +48,6 @@ fn groups_come_strongest_first_and_a_weaker_group_inside_a_stronger_one_goes() {
 
 #[test]
 fn two_editions_of_one_open_library_work_are_the_same_book() {
-    // Other titles, one work: a translation and its original.
     let mut a = row(1, "Der Prozess", "Franz Kafka");
     let mut b = row(2, "The Trial", "Franz Kafka");
     a.identifiers
@@ -59,7 +58,6 @@ fn two_editions_of_one_open_library_work_are_the_same_book() {
     assert_eq!(groups.len(), 1, "{groups:?}");
     assert_eq!(groups[0].strength, MatchStrength::OtherEdition);
     assert_eq!(groups[0].reason, "Open Library work OL1384095W");
-    // A new file matches a book of the same work at import.
     let index = MatchIndex::new(&[a]);
     let keys = row_keys_with(&b, &mut HashMap::new());
     assert_eq!(

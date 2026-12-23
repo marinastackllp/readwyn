@@ -1,6 +1,3 @@
-//! A text print of a damaged cache is any text. A print whose bytes do not cut into
-//! samples of 16 bytes gives no key, and a print of the rules keeps its keys.
-
 use super::tests::prose;
 use super::*;
 

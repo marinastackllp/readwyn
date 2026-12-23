@@ -80,7 +80,6 @@ fn a_series_name_whose_lowercase_has_another_length_is_found() {
             index: 2.0,
         })
     );
-    // The Kelvin sign: 3 bytes, and its lowercase form has 1 byte.
     assert_eq!(
         series_in_title("Foo (\u{212A}\u{212A} book 2)").map(|s| s.index),
         Some(2.0)
