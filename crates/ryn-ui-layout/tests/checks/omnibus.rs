@@ -9,10 +9,13 @@ use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{
+    Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
+use ryn_view::omnibus::MergeCover;
 
 #[test]
 fn the_merge_sheet_sends_the_books_in_the_order_of_the_sheet() {
@@ -516,4 +519,53 @@ fn escape_closes_the_merge_sheet_after_the_keyboard_removes_the_last_author() {
     assert!(on_a_field(vcx), "{:?}", focused(vcx));
     press(vcx, "escape");
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
+}
+
+/// The sheet "Merge into one book" of 30 books, in the least height of the window.
+#[test]
+fn the_cover_menu_of_a_merge_of_many_books_scrolls_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(30));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 640.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| {
+        for id in 1..=30 {
+            v.state.selection.toggle(BookId(id));
+        }
+        v.open_merge(cx);
+    });
+    press_button(vcx, "Change cover");
+    let menu = bounds(vcx, "merge-cover-menu");
+    assert!(f(menu.top()) >= 0. && f(menu.bottom()) <= 640., "{menu:?}");
+    vcx.simulate_event(ScrollWheelEvent {
+        position: menu.center(),
+        delta: ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-2000.))),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    settle(vcx);
+    let last = gpui::point(menu.center().x, menu.bottom() - gpui::px(5. + 14.));
+    vcx.simulate_click(last, Modifiers::none());
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(
+            v.merge_form().expect("the sheet is open").cover,
+            MergeCover::None
+        );
+    });
+
+    // The menu opens again at its choice, the last item: the last book is over it.
+    press_button(vcx, "Change cover");
+    let menu = bounds(vcx, "merge-cover-menu");
+    let over = gpui::point(
+        menu.center().x,
+        menu.bottom() - gpui::px(5. + 28. + 9. + 14.),
+    );
+    vcx.simulate_click(over, Modifiers::none());
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        let form = v.merge_form().expect("the sheet is open");
+        let book = form.books.last().expect("30 books").id;
+        assert_eq!(form.cover, MergeCover::Book(book));
+    });
 }

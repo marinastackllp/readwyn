@@ -32,6 +32,7 @@ pub(crate) struct MergeSheet {
     /// The bounds of "Change cover" in the last frame: its menu opens over it when the
     /// window has no room under it.
     cover_button: crate::window::Measured,
+    cover_menu_scroll: gpui::ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -182,6 +183,7 @@ impl LibraryWindow {
             focus: cx.focus_handle(),
             scroll: gpui::ScrollHandle::new(),
             cover_button: Default::default(),
+            cover_menu_scroll: gpui::ScrollHandle::new(),
             _subscriptions: subscriptions,
         });
         self.omnibus.focus_sheet = true;
@@ -607,10 +609,10 @@ impl LibraryWindow {
         // The column grows so that "Change cover" keeps its label on one line
         // (`EpubMerge.dc.html`). The cover stays at its left.
         let side_width = SIDE.max(change.one_line_width(window, t));
-        let change = change.build(t).on_click(
-            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::MergeCover, cx)),
-        );
-        let cover_menu = cover_open.then(|| self.merge_cover_menu(t, cx));
+        let change = change
+            .build(t)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_merge_cover_menu(cx)));
+        let cover_menu = cover_open.then(|| self.merge_cover_menu(t, window, cx));
         div()
             .w(px(side_width))
             .flex_none()
@@ -887,17 +889,39 @@ impl LibraryWindow {
             )
     }
 
-    fn merge_cover_menu(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let form = &self
+    /// Opens the menu of "Change cover" with its choice in view, or closes it.
+    fn toggle_merge_cover_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(sheet) = &self.omnibus.merge {
+            let books = &sheet.form.books;
+            let chosen = sheet.form.cover_book().map(|b| b.id);
+            let item = match books.iter().position(|b| Some(b.id) == chosen) {
+                Some(book) => book,
+                // "No cover" is after the books and the rule.
+                None => books.len() + 1,
+            };
+            sheet.cover_menu_scroll.scroll_to_item(item);
+        }
+        self.toggle_menu(Menu::MergeCover, cx);
+    }
+
+    fn merge_cover_menu(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let sheet = self
             .omnibus
             .merge
             .as_ref()
-            .expect("`render_merge` draws the menu only while its sheet is open")
-            .form;
+            .expect("`render_merge` draws the menu only while its sheet is open");
+        let form = &sheet.form;
         let chosen = form.cover_book().map(|b| b.id);
         let mut menu = ui::menu(t, "merge-cover-menu")
             .debug_selector(|| "merge-cover-menu".into())
-            .min_w(px(260.));
+            .min_w(px(260.))
+            .max_h(px(Self::room_below_or_over(
+                window,
+                6.,
+                &sheet.cover_button,
+            )))
+            .overflow_y_scroll()
+            .track_scroll(&sheet.cover_menu_scroll);
         for (index, book) in form.books.iter().enumerate() {
             let id = book.id;
             menu = menu.child(
