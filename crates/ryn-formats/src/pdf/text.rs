@@ -14,7 +14,7 @@ use super::content::{
 use super::document::Document;
 use super::encoding::{glyph_text, macroman_char, winansi_char};
 use super::font::MAX_DIFFERENCES;
-use super::object::{Dict, Lexer, Object, Stream, Token};
+use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream};
 
 /// The deepest nesting of form XObjects that the text extractor runs: a form that a form
 /// draws, and so on. A form below this depth does not run, and its text is left out. The
@@ -186,27 +186,7 @@ impl<'d> Extractor<'d> {
         let mut operands: Vec<Object> = Vec::new();
         let mut font = self.fonts.blank.clone();
         let mut line_y: Option<f64> = None;
-        while let Some(token) = lexer.next_token() {
-            let Ok(token) = token else {
-                break;
-            };
-            let operator = match token {
-                Token::Keyword(op) => op,
-                Token::Int(i) => {
-                    operands.push(Object::Int(i));
-                    continue;
-                }
-                other => {
-                    match lexer.object_from(other, 1) {
-                        Ok(object) => operands.push(object),
-                        Err(_) => operands.clear(),
-                    }
-                    if operands.len() > 4096 {
-                        operands.clear();
-                    }
-                    continue;
-                }
-            };
+        while let Some(operator) = lexer.next_operator(&mut operands, MAX_OPERANDS) {
             let number = |i: usize| operands.get(i).and_then(Object::as_f64);
             match operator {
                 b"BT" => self.space(),
@@ -282,7 +262,6 @@ impl<'d> Extractor<'d> {
                     {
                         let Ok(data) = self.doc.decode_stream(stream) else {
                             self.failed_forms.insert(std::ptr::from_ref(stream));
-                            operands.clear();
                             continue;
                         };
                         self.form_bytes = self.form_bytes.saturating_add(data.len());
@@ -306,7 +285,6 @@ impl<'d> Extractor<'d> {
                 }
                 _ => {}
             }
-            operands.clear();
         }
     }
 }

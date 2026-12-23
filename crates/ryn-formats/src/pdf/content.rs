@@ -13,7 +13,7 @@ use ryn_text::line_break::breaks_between_characters;
 
 use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
-use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
+use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream, Token, is_regular, is_whitespace};
 
 /// The deepest nesting of form XObjects that the page interpreter runs: a form that a
 /// form draws, and so on. A form below this depth does not run. The interpreter runs a
@@ -887,31 +887,7 @@ impl<'d> Interpreter<'d> {
         let mut rects: Vec<Vec<(f64, f64)>> = Vec::new();
         // The points of `path` and `rects`, also counted in `self.path_points`.
         let mut points = 0usize;
-        while let Some(token) = lexer.next_token() {
-            let Ok(token) = token else {
-                break;
-            };
-            let operator = match token {
-                Token::Keyword(op) => op,
-                Token::Int(i) => {
-                    operands.push(Object::Int(i));
-                    continue;
-                }
-                Token::Real(r) => {
-                    operands.push(Object::Real(r));
-                    continue;
-                }
-                other => {
-                    match lexer.object_from(other, 1) {
-                        Ok(object) => operands.push(object),
-                        Err(_) => operands.clear(),
-                    }
-                    if operands.len() > 4096 {
-                        operands.clear();
-                    }
-                    continue;
-                }
-            };
+        while let Some(operator) = lexer.next_operator(&mut operands, MAX_OPERANDS) {
             let number = |i: usize| operands.get(i).and_then(Object::as_f64);
             match operator {
                 b"q" => {
@@ -1015,7 +991,6 @@ impl<'d> Interpreter<'d> {
                 }
                 b"Do" => {
                     let Some(name) = operands.first().and_then(Object::as_name) else {
-                        operands.clear();
                         continue;
                     };
                     let reference = self.resource(resources, b"XObject", name);
@@ -1025,7 +1000,6 @@ impl<'d> Interpreter<'d> {
                     };
                     let Some(Object::Stream(stream)) = reference.map(|r| self.doc.resolve(r))
                     else {
-                        operands.clear();
                         continue;
                     };
                     match stream.dict.get(b"Subtype").and_then(Object::as_name) {
@@ -1043,7 +1017,6 @@ impl<'d> Interpreter<'d> {
                                 || self.cache.content_spent()
                                 || !self.cache.take_form_run()
                             {
-                                operands.clear();
                                 continue;
                             }
                             match self.doc.decode_stream(stream) {
@@ -1167,7 +1140,6 @@ impl<'d> Interpreter<'d> {
                 }
                 _ => {}
             }
-            operands.clear();
         }
         self.path_points = self.path_points.saturating_sub(points);
     }
@@ -1241,7 +1213,7 @@ pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])
             Token::Name(key) => {
                 let value_token = lexer.next_token()?.ok()?;
                 let value = lexer.object_from(value_token, 1).ok()?;
-                dict.0.push((key, value));
+                lexer.keep_item(&mut dict.0, (key, value));
             }
             _ => return None,
         }
