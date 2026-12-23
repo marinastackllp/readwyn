@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes target/<profile>/Readwyn.app: the app binary, the bundle icon (Cobalt), the program
 # of the accent icon helpers (Contents/Helpers/readwyn-icon), the link of the command-line
-# program (Contents/Helpers/readwyn-cli, docs/engine/cli.md), the Dock tile plug-in, the
+# program (Contents/Helpers/readwyn-cli), the Dock tile plug-in, the
 # Quick Look extension, the licence of Readwyn and the licences of the embedded fonts (Contents/Resources/Licenses/),
 # the languages of locales/ (Contents/Resources/<language>.lproj/),
 # and espeak-ng (Contents/Helpers/espeak-ng, its licence and source note in
@@ -13,18 +13,17 @@
 # (CFBundleIconFile, earlier macOS). The app carries no icon of another accent: on macOS 26
 # and later, it downloads the Assets.car of the accent and makes an accent icon helper in
 # its data folder, whose program is a link to Contents/Helpers/readwyn-icon
-# (crates/ryn-ui/src/app_icon.rs; docs/storage.md, "Accent icons").
+# (crates/ryn-ui/src/app_icon.rs).
 # `cargo run --release -p ryn-make-brand -- publish-icons OUT` compiles those icons with the
-# arguments of `icon` below (docs/ui/design-assets.md, "The accent icons").
+# arguments of `icon` below.
 #
 #   tools/make-app            the build that ships: the profile dist (Cargo.toml),
 #                             in target/dist/
 #   tools/make-app --debug    debug build
 #   tools/make-app --knobs    a build that reads the developer knobs, for a check that runs
-#                             the release app with a knob (the 3D runs of tools/readwyn-vm;
-#                             docs/build-and-test.md, "The developer knobs"): the profile
-#                             dist-knobs, in target/dist-knobs/, so that target/dist/ holds
-#                             only the build that ships. A debug build reads the knobs
+#                             the release app with a knob (the 3D runs of tools/readwyn-vm): the
+#                             profile dist-knobs, in target/dist-knobs/, so that target/dist/
+#                             holds only the build that ships. A debug build reads the knobs
 #                             anyway. Never give a build with --knobs to a tester.
 #   tools/make-app --sandbox  the App Sandbox build: signs the app with
 #                             macos/Readwyn.entitlements
@@ -103,9 +102,10 @@ fi
 # linker warns that the objects are newer than the app. A build with another value of the
 # variable builds those crates again.
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
-# ONNX Runtime with only the operators of the voices, without CoreML (docs/build-and-test.md,
-# "ONNX Runtime"): tools/ort-build builds it once into .tools/onnxruntime/, and the build that
-# ships links it. A debug build links the full library of pyke.
+# ONNX Runtime with only the operators of the voices, without CoreML
+# (docs/information/listening.md, "The libraries: espeak-ng and ONNX Runtime"): tools/ort-build
+# builds it once into .tools/onnxruntime/, and the build that ships links it. A debug build
+# links the full library of pyke.
 # The build with the knobs: the profile dist-knobs, which inherits dist, in its own folder.
 if [[ $knobs -eq 1 && "$profile" == dist ]]; then
     profile=dist-knobs
@@ -116,11 +116,10 @@ if [[ "$profile" != debug ]]; then
     export ORT_LIB_LOCATION
 fi
 # The cache wrapper kache (.cargo/config.toml) makes an empty dSYM for a program that it
-# caches: the programs build without its cache, the libraries keep it (docs/build-and-test.md,
-# "Crash reports"). The empty dSYM shows as the warning "no debug symbols in executable" of
-# dsymutil, and as `"#functions": 0` of `dwarfdump --statistics`: the script stops on it below.
-# If a program is still the cached one, `touch crates/ryn-app/src/main.rs` and run the script
-# again.
+# caches: the programs build without its cache, the libraries keep it. The empty dSYM shows as
+# the warning "no debug symbols in executable" of dsymutil, and as `"#functions": 0` of
+# `dwarfdump --statistics`: the script stops on it below. If a program is still the cached one,
+# `touch crates/ryn-app/src/main.rs` and run the script again.
 (cd "$REPO" && KACHE_CACHE_EXECUTABLES=0 cargo build -p ryn-app -p ryn-quicklook ${cargo_args[@]+"${cargo_args[@]}"} >&2)
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$REPO/Cargo.toml" | head -1)
 [[ -n "$version" ]] || { echo "no workspace version in Cargo.toml" >&2; exit 1; }
@@ -176,7 +175,7 @@ cp "$REPO/macos/server-agent.plist" "$app/Contents/Library/LaunchAgents/com.read
 icon cobalt "$app/Contents/Resources"
 
 # The app carries no asset of the 3D library: it downloads the files that a library needs
-# (docs/library/3d.md, "Assets").
+# (docs/information/3d-library.md, "Assets and their upload").
 
 # The program of the accent icon helpers. Each helper that the app makes in its data folder
 # links to it: a helper without a program gets a badge on its icon.
@@ -191,9 +190,9 @@ if [[ $store -eq 0 ]]; then
         -o "$plugin/Contents/MacOS/ReadwynDockTile" "$REPO/macos/dock-tile/ReadwynDockTile.m"
 fi
 
-# The Quick Look extension (docs/reading/reader.md, "Quick Look"): the native view, the static library
-# of crates/ryn-quicklook, and the fonts of the view. The system runs an extension only with
-# the App Sandbox, so it has its entitlements in every build.
+# The Quick Look extension: the native view, the static library of crates/ryn-quicklook, and the
+# fonts of the view. The system runs an extension only with the App Sandbox, so it has its
+# entitlements in every build.
 sed -e "s/@VERSION@/$version/g" -e "s/@BUILD@/$build/g" "$REPO/macos/preview/Info.plist" >"$preview/Contents/Info.plist"
 cp "$REPO/macos/preview/PrivacyInfo.xcprivacy" "$preview/Contents/Resources/PrivacyInfo.xcprivacy"
 clang -fobjc-arc -fapplication-extension -O2 -Wall -Wextra -Werror -mmacosx-version-min=11.0 \
@@ -204,7 +203,7 @@ clang -fobjc-arc -fapplication-extension -O2 -Wall -Wextra -Werror -mmacosx-vers
 # The build that ships: the line tables go into a dSYM next to the one of the app, for the
 # crash reports, and the binary keeps no symbol. `-Wl,-x` leaves the debug map and the
 # global symbols of the Rust library (about 1 MB); the system finds the extension by its
-# entry point and its class list, not by a symbol (docs/build-and-test.md, "The profile dist").
+# entry point and its class list, not by a symbol.
 if [[ "$profile" != debug ]]; then
     dsymutil "$preview/Contents/MacOS/ReadwynPreview" -o "$REPO/target/$profile/ReadwynPreview.dSYM"
     strip "$preview/Contents/MacOS/ReadwynPreview"
@@ -223,10 +222,10 @@ done
 cp "$REPO/crates/ryn-ui/assets/fonts/OFL-literata.txt" "$REPO/crates/ryn-ui/assets/fonts/OFL-geist.txt" \
     "$preview/Contents/Resources/fonts/"
 
-# The languages of the app: each folder of locales/ (docs/build-and-test.md, "The languages
-# of the bundle"). The tool lists them in CFBundleLocalizations of the app and of the Quick
-# Look extension, writes Contents/Resources/<language>.lproj/InfoPlist.strings with the keys
-# that each language translates, and takes the English of Info.plist from locales/en/.
+# The languages of the app: each folder of locales/. The tool lists them in
+# CFBundleLocalizations of the app and of the Quick Look extension, writes
+# Contents/Resources/<language>.lproj/InfoPlist.strings with the keys that each language
+# translates, and takes the English of Info.plist from locales/en/.
 (cd "$REPO" && cargo run --release -q -p ryn-language-declarations -- macos app "$app/Contents" >&2)
 (cd "$REPO" && cargo run --release -q -p ryn-language-declarations -- macos preview "$preview/Contents" >&2)
 plutil -lint -s "$app/Contents/Info.plist" "$preview/Contents/Info.plist" \
@@ -235,9 +234,9 @@ plutil -lint -s "$app/Contents/Info.plist" "$preview/Contents/Info.plist" \
 
 # The licences of the fonts that the app binary embeds (crates/ryn-ui/src/fonts.rs, and the small
 # fonts of the scripts in crates/ryn-ui/assets/fonts/script-names/) and of the fonts of the
-# scripts that it downloads (docs/ui/design-assets.md, "The fonts of the scripts"): the SIL
-# Open Font License asks for the copyright notice and the licence with each copy of a font.
-# crates/ryn-app/tests/bundle.rs checks that this list covers every embedded font.
+# scripts that it downloads: the SIL Open Font License asks for the copyright notice and the
+# licence with each copy of a font. crates/ryn-app/tests/bundle.rs checks that this list covers
+# every embedded font.
 font_licences=(OFL-atkinsonhyperlegible OFL-geist OFL-lexend OFL-literata OFL-noto-tamil OFL-noto-sans-cjk OFL-noto-serif-cjk)
 mkdir -p "$app/Contents/Resources/Licenses"
 # The licence of Readwyn (GPL-3.0) goes with each copy of the program.
@@ -247,9 +246,10 @@ for licence in "${font_licences[@]}"; do
 done
 
 # espeak-ng (GPL-3.0): a separate program that listening runs, never linked
-# (docs/reading/listening.md, "Text to sounds"). tools/espeak-build builds it from the pinned source
-# into .tools/espeak/out. The licence and where the source is go with it. The app carries no
-# data: each download of voices brings the data of its languages (docs/reading/listening.md, "Downloads").
+# (docs/information/listening.md, "Downloads, licences, and the clean room").
+# tools/espeak-build builds it from the pinned source into .tools/espeak/out. The licence and
+# where the source is go with it. The app carries no data: each download of voices brings the
+# data of its languages.
 espeak="$REPO/.tools/espeak/out"
 # The program is for Apple silicon only, like the app; an older build had x86_64 too.
 if [[ ! -x "$espeak/espeak-ng" || ! -f "$espeak/SOURCE.txt" \
@@ -258,9 +258,9 @@ if [[ ! -x "$espeak/espeak-ng" || ! -f "$espeak/SOURCE.txt" \
 fi
 cp "$espeak/espeak-ng" "$helpers/espeak-ng"
 
-# The command-line program (docs/engine/cli.md, "The program"): a link to the program of the app, so
-# that it runs with the signature of the app. `readwyn` runs the command line when its name is
-# readwyn-cli. The link points inside the bundle, so the signature of the app seals it.
+# The command-line program: a link to the program of the app, so that it runs with the signature
+# of the app. `readwyn` runs the command line when its name is readwyn-cli. The link points
+# inside the bundle, so the signature of the app seals it.
 ln -s ../MacOS/readwyn "$helpers/readwyn-cli"
 mkdir -p "$app/Contents/Resources/Licenses/espeak-ng"
 cp "$espeak/COPYING" "$espeak/SOURCE.txt" "$app/Contents/Resources/Licenses/espeak-ng/"

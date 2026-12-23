@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The website readwyn.com (site/, Zola). docs/website/site.md gives the rules.
+# The website readwyn.com (site/, Zola). docs/information/website.md gives the rules.
 #
 #   tools/site build [ZOLA-ARGS...]   build site/public/ (Cloudflare Pages runs this), without
 #                                     the posts that are not live
@@ -36,7 +36,7 @@
 # Each command passes the version of the workspace Cargo.toml to the templates as
 # READWYN_VERSION, so the pages and /linux/latest.json always name the version of the code.
 #
-# A post with extra.go_live_at is live from that time (docs/website/site.md, "When a post goes live").
+# A post with extra.go_live_at is live from that time.
 # build and seo --live leave out the posts that are not live. SITE_NOW replaces the time of
 # the build (SITE_NOW=2026-11-17T13:10:00Z), for a check of a later day.
 set -euo pipefail
@@ -58,7 +58,7 @@ export READWYN_VERSION
 # go_live_at = "2026-11-17T13:00:00Z", in the front matter. Times of this form are in order
 # as text. A check of tools/repo-rules says that a shell script only starts a Rust program;
 # this rule is an exception: Cloudflare's builder has Zola and no Rust, so this rule is here
-# and not in ryn-site (docs/website/site.md, "When a post goes live").
+# and not in ryn-site.
 not_live() {
     local now="${SITE_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
     [[ "$now" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "SITE_NOW is not of the form 2026-11-17T13:00:00Z" >&2; return 1; }
@@ -104,7 +104,7 @@ case "$cmd" in
     assets) tools && exec "$TARGET/release/ryn-site" assets "$@" ;;
     share) tools && exec "$TARGET/release/ryn-site" share ;;
     help)
-        # The screenshots of the manual (docs/website/site.md, "The screenshots of the manual"). With a
+        # The screenshots of the manual (docs/information/website.md, "The manual"). With a
         # folder of captures, it only converts them. Without one, it first captures the screens
         # of HELP_SCREENS in both themes in the Linux desktop VM. RYN_COMIC_PAGES names the
         # pages of the sample comics for the screen comic-book (tools/readwyn-vm, `capture`).

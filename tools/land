@@ -1,8 +1,8 @@
 #!/bin/bash
 # Lands the branch of this checkout on main: tools/land [--dry-run], tools/land check
 # [RANGE], tools/land check --macos, tools/land install. tools/land --help gives the
-# commands. The program is tools/land-tool; docs/process.md, "Landing on main", gives the
-# steps and the record.
+# commands. The program is tools/land-tool; docs/information/process.md, "Land on main",
+# gives the rules.
 #
 # The program that runs is the one of origin/main, not the one of the branch: a branch
 # cannot land itself with its own rules. The script builds it once for each commit of
@@ -75,7 +75,7 @@ if [[ ! -x "$BIN" ]]; then
 tools/land: the tool of origin/main ${MAIN:0:12} does not build, so no branch lands with it.
 Land the fix of tools/land-tool with the tool of its checkout: the owner runs
 RYN_LAND_TOOL=checkout tools/land in the checkout of the fix. The record of that landing
-names the tool of the checkout, and tools/land check lists it (docs/process.md, "Landing
+names the tool of the checkout, and tools/land check lists it (rules: docs/information/process.md, "Land
 on main").
 EOF
             exit 1

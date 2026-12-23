@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Fills .tools/ with the external tools of the conversion tests
-# (docs/conversion/ebook.md sections 3.4 and 8):
+# Fills .tools/ with the external tools of the conversion tests:
 #
 #   .tools/epubcheck-5.4.0/epubcheck.jar   w3c/epubcheck 5.4.0 (needs java)
 #   .tools/kindling-cli                    ciscoriordan/kindling 0.45.6, macOS arm64

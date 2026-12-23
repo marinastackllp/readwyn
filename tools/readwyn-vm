@@ -2,7 +2,8 @@
 # Runs Readwyn inside a tart VM, isolated from the host desktop.
 #
 # The host builds; the guest runs. Screen capture and input go through the VNC server of
-# the hypervisor, so nothing reaches the host desktop. See docs/platforms/vm-macos.md.
+# the hypervisor, so nothing reaches the host desktop.
+# docs/information/vm-macos.md gives the rules and the known traps.
 # Bash reads this script while it runs: an edit of the script during a run breaks that run.
 set -euo pipefail
 
@@ -32,9 +33,9 @@ mkdir -p "$STATE"
 
 guest() { tart exec "$VM" bash -lc "$1"; }
 
-# The folder of the private files of Readwyn on this Mac (docs/build-and-test.md, "The
-# private files"): the test books of corpus/ are there, not in the checkout. The fetch
-# brings the files of the commit that this checkout needs, if this Mac does not hold them.
+# The folder of the private files of Readwyn on this Mac: the test books of corpus/ are
+# there, not in the checkout. The fetch brings the files of the commit that this checkout
+# needs, if this Mac does not hold them.
 private_files() {
     "$REPO/tools/private-files" fetch ||
         { echo "tools/readwyn-vm: the test books of corpus/ are private files, and the fetch failed" >&2; exit 1; }
@@ -84,8 +85,9 @@ HOLD_SOCKET="$STATE/vnc.sock"
 held() { [[ -S "$HOLD_SOCKET" && -f "$STATE/vnc-hold.pid" ]] && kill -0 "$(cat "$STATE/vnc-hold.pid")" 2>/dev/null; }
 
 # Runs ryn-vnc actions over the held connection, if `hold` keeps one, or over a new
-# connection. A new VNC connection can stop the VM (docs/platforms/vm-macos.md, "VNC crashes"), so one
-# call should hold several actions, and each new connection waits a little after it ends.
+# connection. A new VNC connection can stop the VM (docs/information/vm-macos.md,
+# "Input, VNC, and sound"), so one call should hold several actions, and each new connection
+# waits a little after it ends.
 vnc() {
     vnc_client
     local server pw endpoint answer status=0
@@ -137,11 +139,11 @@ install_app() {
 # library "<size> books" (see `3d-libraries`).
 L3D_HOME="${L3D_HOME:-/Users/admin/l3d}"
 
-# Plays a recorded run of the 3D library in the installed app (docs/library/3d.md,
-# "Recorded runs"): RUN SIZE OUT [VAR=VALUE...]. The app enters the 3D library of the
-# library of SIZE books, plays the run when the light is ready, writes OUT in the guest,
-# and quits. The app log goes to /tmp/readwyn.log. The binary starts without LaunchServices:
-# it gets the LSEnvironment of macos/Info.plist (MallocLargeCache=0) here.
+# Plays a recorded run of the 3D library in the installed app: RUN SIZE OUT
+# [VAR=VALUE...]. The app enters the 3D library of the library of SIZE books, plays the run
+# when the light is ready, writes OUT in the guest, and quits. The app log goes to
+# /tmp/readwyn.log. The binary starts without LaunchServices: it gets the LSEnvironment of
+# macos/Info.plist (MallocLargeCache=0) here.
 play_3d_run() {
     local run="$1" size="$2" out="$3"
     shift 3
@@ -165,9 +167,9 @@ play_3d_run() {
     done
 }
 
-# The materials of the 3D library for the runs (docs/library/3d.md, "Assets"): the app carries
-# none, so the runs read the macOS set of `render -- publish` (made into
-# target/library3d-publish/ if it is not there) from /Users/admin/l3d-assets of the guest.
+# The materials of the 3D library for the runs: the app carries none, so the runs read the
+# macOS set of `render -- publish` (made into target/library3d-publish/ if it is not there)
+# from /Users/admin/l3d-assets of the guest.
 push_l3d_assets() {
     local set
     set="$REPO/target/library3d-publish/sets/macos"
@@ -377,7 +379,7 @@ app)
     # tile plug-in of the app. The bundle goes in as one tar file, checked by checksum.
     # `app --sandbox` installs the Mac App Store build (the App Sandbox); `app --release`
     # the release build, which reads no developer knob; `app --release --knobs` the release
-    # build that reads them (docs/build-and-test.md, "The developer knobs").
+    # build that reads them.
     shift
     install_app "$@"
     ;;
@@ -420,11 +422,10 @@ run)
 test)
     # The window-opening tests. They never run on the host. Each binary runs with
     # RYN_REQUIRE_ALL=1, so a test that skips fails. `ryn-test-log target` judges each log:
-    # EXIT:0, a result line of libtest with at least 1 passed test, and no skip line
-    # (docs/build-and-test.md, "Checks that ran nothing"). The test windows of
-    # crates/ryn-ui/tests/window.rs and capture.rs share one VM desktop: a Readwyn that runs
-    # from an earlier check covers the capture, so stop it first (`tart exec readwyn-vm
-    # pkill -x readwyn`).
+    # EXIT:0, a result line of libtest with at least 1 passed test, and no skip line.
+    # The test windows of crates/ryn-ui/tests/window.rs and capture.rs share one VM desktop: a
+    # Readwyn that runs from an earlier check covers the capture, so stop it first (`tart exec
+    # readwyn-vm pkill -x readwyn`).
     test_log_tool
     status=0
     for target in window; do
@@ -516,7 +517,7 @@ capture)
     done
     ;;
 read-capture)
-    # The readability check of docs/conversion/ebook.md section 4.1: opens the
+    # The readability check (docs/information/conversion.md, "Check a converted book"): opens the
     # converted EPUB 3 of each run in the Readwyn reader and captures two spreads of it
     # to OUT/<run>-15.png and OUT/<run>-55.png. The runs are the files that the corpus
     # tests checked (target/ryn-convert-cache/runs; run `cargo test -p ryn-convert`
@@ -558,7 +559,7 @@ read-capture)
     ls "$out" | wc -l
     ;;
 perf-libraries)
-    # Makes the test libraries of docs/engine/performance-targets.md in the guest, at
+    # Makes the test libraries of the performance measurement (see perf) in the guest, at
     # PERF_HOME, with tools/make-library from the books of corpus/. It takes about half an
     # hour. The guest home keeps them across restarts. SIZES narrows the set.
     sizes="${SIZES:-10,100,1000,10000}"
@@ -594,11 +595,10 @@ perf)
     run_perf() {
         # MallocLargeCache=0 as the app has it from the LSEnvironment of macos/Info.plist:
         # without it, the freed large blocks stay resident (MALLOC_LARGE (empty) in vmmap),
-        # so the RSS grows at each visit while the footprint stays flat
-        # (docs/engine/render3d.md).
+        # so the RSS grows at each visit while the footprint stays flat.
         # The server of the app reads its key from the Keychain. An item of another
         # signature makes the guest show a prompt, and the run waits for it without end
-        # (docs/platforms/vm-macos.md, "A Keychain prompt in `perf`"). So each run first
+        # (docs/information/vm-macos.md, "The Keychain and the server"). So each run first
         # deletes the Keychain items of the service readwyn.
         guest "while security delete-generic-password -s readwyn >/dev/null 2>&1; do :; done"
         guest "launchctl asuser \$(id -u admin) env RYN_CAPTURE=1 ZED_MEASUREMENTS=1 MallocLargeCache=0 /tmp/ryn-perf '$PERF_HOME' '$1' '$2' >/tmp/perf.log 2>&1; echo EXIT:\$?" | tr -d '\r' | tail -1
@@ -619,15 +619,14 @@ perf)
     echo "$out"
     ;;
 3d-libraries)
-    # Makes the test libraries of the 3D library in the guest (docs/library/3d.md,
-    # "Recorded runs"): for each size, the home folder L3D_HOME-<size> with the library
-    # "<size> books", from the small books of corpus/ with `ryn-make-library --genres`
-    # (the books fill the sections). The home of 22 books also has the library "0 books"
-    # (the entry without books). The libraries of more than 3,000 books get covers of at
-    # most 200 px: covers of real size need 0.7 MB for each book. The guest home keeps
-    # them across restarts. SIZES narrows the set. All of them take about two hours and
-    # 25 GB. While they fill, do not connect to VNC: a VNC crash stops the VM and the
-    # generators with it.
+    # Makes the test libraries of the 3D library in the guest: for each size, the home
+    # folder L3D_HOME-<size> with the library "<size> books", from the small books of
+    # corpus/ with `ryn-make-library --genres` (the books fill the sections). The home of 22
+    # books also has the library "0 books" (the entry without books). The libraries of more
+    # than 3,000 books get covers of at most 200 px: covers of real size need 0.7 MB for
+    # each book. The guest home keeps them across restarts. SIZES narrows the set. All of
+    # them take about two hours and 25 GB. While they fill, do not connect to VNC: a VNC
+    # crash stops the VM and the generators with it.
     sizes="${SIZES:-22 200 600 1200 1250 3000 5000 10000 60000}"
     (cd "$REPO" && cargo build --release -p ryn-make-library 2>&1 | tail -1)
     running || start_vm >/dev/null
@@ -652,13 +651,13 @@ perf)
     guest "du -sh $L3D_HOME-*; df -h / | tail -1"
     ;;
 3d-runs)
-    # Plays the recorded runs of the 3D library in the release app (docs/library/3d.md,
-    # "Recorded runs"), and writes OUT/<run>-<size>.txt: every frame (its interval, the
-    # GPU time of its 3D frame, and what the view did) and a summary that says PASS or
-    # FAIL. A run fails if one frame misses the refresh of the display. RUNS lists
-    # RUN:SIZE pairs (the files of crates/ryn-library3d/tests/runs/ and the libraries of
-    # `3d-libraries`); NO_BUILD=1 keeps the installed app. Nothing else may run in the
-    # guest meanwhile: a busy guest drops frames.
+    # Plays the recorded runs of the 3D library in the release app, and writes
+    # OUT/<run>-<size>.txt: every frame (its interval, the GPU time of its 3D frame, and
+    # what the view did) and a summary that says PASS or FAIL. A run fails if one frame
+    # misses the refresh of the display. RUNS lists RUN:SIZE pairs (the files of
+    # crates/ryn-library3d/tests/runs/ and the libraries of `3d-libraries`); NO_BUILD=1
+    # keeps the installed app. Nothing else may run in the guest meanwhile: a busy guest
+    # drops frames.
     out="${2:-$STATE/3d-runs}"
     mkdir -p "$out"
     runs="${RUNS:-nook:200 home:1200 gallery:5000 hall:10000 hall:60000 hall-upper:60000}"
@@ -679,11 +678,12 @@ perf)
     echo "$out"
     ;;
 3d-soak)
-    # The long session of the 3D library (docs/library/3d.md, "Recorded runs"): plays the
-    # run RUN (default hall) in the library of SIZE books (default 10,000) again and again
-    # for MINUTES (default 30), and writes OUT/soak-<run>-<size>.txt with the summary of
-    # each pass: the frame rate, the missed frames, the resident memory, the footprint,
-    # and the GPU memory. NO_BUILD=1 keeps the installed app.
+    # The long session of the 3D library (docs/information/3d-library.md, "Frame rate,
+    # input, and memory"): plays the run RUN (default hall) in the library of SIZE books
+    # (default 10,000) again and again for MINUTES (default 30), and writes
+    # OUT/soak-<run>-<size>.txt with the summary of each pass: the frame rate, the missed
+    # frames, the resident memory, the footprint, and the GPU memory. NO_BUILD=1 keeps the
+    # installed app.
     out="${2:-$STATE/3d-runs}"
     mkdir -p "$out"
     run="${RUN:-hall}"
@@ -698,12 +698,11 @@ perf)
     grep -E '^pass' "$out/soak-$run-$size.txt" | sed -n '1p;$p'
     ;;
 3d-open)
-    # The opening of the 3D library (docs/library/3d.md, "The light"): enters the 3D
-    # library of SIZE books (default 10,000) three times with the run `open`: without the
-    # light cache, with it, and with it again. Prints the times of the log, from the
-    # request (the entry, as ⇧⌘L) to the renderer, to the first frame with the baked
-    # light, and to the scene without "Opening your library…". NO_BUILD=1 keeps the
-    # installed app.
+    # The opening of the 3D library: enters the 3D library of SIZE books (default
+    # 10,000) three times with the run `open`: without the light cache, with it, and
+    # with it again. Prints the times of the log, from the request (the entry, as ⇧⌘L)
+    # to the renderer, to the first frame with the baked light, and to the scene without
+    # "Opening your library…". NO_BUILD=1 keeps the installed app.
     out="${2:-$STATE/3d-runs}"
     mkdir -p "$out"
     size="${SIZE:-10000}"
@@ -744,11 +743,11 @@ device-id)
     exit $status'
     ;;
 ax)
-    # The accessibility client of `docs/ui/accessibility.md` (`tools/ax-probe`) in the
-    # guest. The first call copies it, signs it, and gives it and the guest agent the
-    # Accessibility permission (the guest runs without SIP). A probe of another build
-    # is copied again. The other arguments go to the probe, for example
-    # `tools/readwyn-vm ax walk` or `tools/readwyn-vm ax unnamed`.
+    # The accessibility client (`tools/ax-probe`) in the guest. The first call copies
+    # it, signs it, and gives it and the guest agent the Accessibility permission (the
+    # guest runs without SIP). A probe of another build is copied again. The other
+    # arguments go to the probe, for example `tools/readwyn-vm ax walk` or
+    # `tools/readwyn-vm ax unnamed`.
     shift
     (cd "$REPO" && cargo build -q -p ryn-ax-probe) || exit 1
     probe_sum=$(md5 -q "$REPO/target/debug/ryn-ax-probe")
@@ -761,8 +760,8 @@ ax)
     as_user "/tmp/ryn-ax-probe $(printf '%q ' "$@")"
     ;;
 assist)
-    # Turns an assistive technology of the guest on or off (docs/ui/accessibility.md, "Other
-    # assistive technology"): `assist braille|voice-control|fka|switch-control on|off`, or
+    # Turns an assistive technology of the guest on or off:
+    # `assist braille|voice-control|fka|switch-control on|off`, or
     # `assist status`. Each switch of System Settings goes through the probe (`ax switch`),
     # so nothing reaches the host desktop. When macOS asks for the password of the guest
     # to unlock the Accessibility settings, the probe types it as keys of the keyboard.
@@ -823,8 +822,8 @@ assist)
         # `assist pass OUT`: `assist check` on each screen of the check, with a shot of each
         # in OUT: the library, the page of the first book, the reader on its first spread,
         # Settings › Accessibility, and the 3D library. The app runs in a home whose first
-        # library holds the sample book of the structure of a page (docs/build-and-test.md,
-        # "The sample books"), on the screen of the library.
+        # library holds the sample book of the structure of a page
+        # (`ryn_fixtures::structure`), on the screen of the library.
         # Voice Control numbers the controls of the front app only, and an app that
         # `tools/readwyn-vm run` starts is not in front: a key of the probe (`ax key escape`)
         # brings it to the front. Full Keyboard Access has a focus of its own: if the first
@@ -881,9 +880,9 @@ assist)
         # Show Braille Panel: On is 1). It shows while VoiceOver runs.
         if [[ $want == 1 ]]; then
             guest "defaults write \"$vo_prefs\" SCRDisplayBrailleEnabled -int 1; defaults write com.apple.VoiceOverTraining doNotShowSplashScreen -bool true"
-            # A job that `launchctl disable` stopped (docs/ui/accessibility.md, "Known traps")
-            # must be loaded again before VoiceOverStarter can start it: `launchctl enable` does
-            # not load VoiceOver again, so `launchctl bootstrap` loads its plist.
+            # A job that `launchctl disable` stopped must be loaded again before VoiceOverStarter
+            # can start it: `launchctl enable` does not load VoiceOver again, so `launchctl
+            # bootstrap` loads its plist.
             guest 'launchctl enable gui/$(id -u admin)/com.apple.VoiceOver; launchctl print gui/$(id -u admin)/com.apple.VoiceOver >/dev/null 2>&1 || launchctl bootstrap gui/$(id -u admin) /System/Library/LaunchAgents/com.apple.VoiceOver.plist; true'
             guest 'pgrep -x VoiceOver >/dev/null' || as_user /System/Library/CoreServices/VoiceOver.app/Contents/MacOS/VoiceOverStarter >/dev/null 2>&1
             sleep 4
@@ -937,15 +936,15 @@ assist)
     if [[ "$(current "$what")" == "$want" ]]; then echo "$what: $state"; else echo "$what: still not $state" >&2; exit 1; fi
     ;;
 monkey)
-    # Random input (docs/platforms/vm-macos.md, "Random input"): drives the debug build of `deploy` with
-    # `ryn-vnc monkey` over the held connection, in rounds of ROUND_SECONDS (default 60),
-    # for MINUTES (default 30), on a new library of BOOKS books (default 100) from
-    # corpus/ in a test home of its own. Between rounds it checks that the app runs, that
-    # no crash report came, and that the log has no "panicked at". It starts an app that
-    # ended again. It stops with status 1 at a report or a panic, and copies the report,
-    # the log, and the action log to OUT. SEED gives the seed (default: the time), AREA
-    # the part of the screen for the pointer (X,Y,WIDTH,HEIGHT: the window of the app
-    # without its title strip and its edges). NO_BUILD=1 keeps the deployed app.
+    # Random input: drives the debug build of `deploy` with `ryn-vnc monkey` over the held
+    # connection, in rounds of ROUND_SECONDS (default 60), for MINUTES (default 30), on a
+    # new library of BOOKS books (default 100) from corpus/ in a test home of its own.
+    # Between rounds it checks that the app runs, that no crash report came, and that the
+    # log has no "panicked at". It starts an app that ended again. It stops with status 1 at
+    # a report or a panic, and copies the report, the log, and the action log to OUT. SEED
+    # gives the seed (default: the time), AREA the part of the screen for the pointer
+    # (X,Y,WIDTH,HEIGHT: the window of the app without its title strip and its edges).
+    # NO_BUILD=1 keeps the deployed app.
     out="${2:-$STATE/monkey-$(date +%Y%m%d-%H%M%S)}"
     mkdir -p "$out/shots"
     seed="${SEED:-$(date +%s)}"
@@ -970,7 +969,7 @@ monkey)
         { guest 'tail -20 /tmp/make-library.log' >&2; exit 1; }
     reports="$home/Library/Application Support/readwyn/Crash Reports"
     echo "seed $seed, $minutes minutes, rounds of $round_seconds s, area $area, home $home" | tee "$out/summary.txt"
-    # The display must not sleep (docs/platforms/vm-macos.md, "A display that sleeps").
+    # The display must not sleep (docs/information/vm-macos.md, "Captures").
     as_user "caffeinate -d -u -t $((minutes * 60 + 3600)) >/dev/null 2>&1 &" || true
     held || "$0" hold >/dev/null
     start_app() {
@@ -982,7 +981,7 @@ monkey)
         guest "mkdir -p '$reports'; touch /tmp/readwyn-monkey-start"
     }
     # The text of the guest clipboard for Cmd+V: the tart VNC server types only the keys
-    # of the US layout (docs/platforms/vm-macos.md, "Text outside the US layout").
+    # of the US layout.
     clips=(
         'Ünïcödé façade naïve — “quotes” ‘single’ … €£¥'
         '中文書名 日本語のタイトル 한국어 제목 ไทย'
@@ -1042,7 +1041,7 @@ monkey)
         answer=$(timeout $((round_seconds + 300)) "$VNC_CLIENT" monkey "$HOLD_SOCKET" "$out/actions.log" \
             --seed "$seed" --round "$round" --seconds "$round_seconds" --area "$area" --vm "$VM" 2>&1) || {
             echo "round $round: $answer" | tee -a "$out/summary.txt"
-            # The held connection failed: the VM may have stopped (docs/platforms/vm-macos.md, "VNC crashes").
+            # The held connection failed: the VM may have stopped.
             if ! running; then
                 vm_restarts=$((vm_restarts + 1))
                 (( vm_restarts <= 5 )) || { echo "the VM stopped 5 times" >&2; exit 1; }

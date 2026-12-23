@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The private files of Readwyn (docs/build-and-test.md, "The private files"): the test books,
-# the files of other people for the tests, and the notes of the e-readers. They are in a
-# private repository, not in this one.
+# The private files of Readwyn: the test books, the files of other people for the tests, and
+# the notes of the e-readers. They are in a private repository, not in this one
+# (docs/information/process.md, "Data, processes, and secrets").
 #
 #   tools/private-files fetch   bring the files that this checkout needs to this machine
 #   tools/private-files path    print their folder

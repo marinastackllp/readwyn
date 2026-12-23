@@ -1,6 +1,7 @@
 #!/bin/bash
 # Renders boards of the design system Quire (design/quire/) to PNG with headless Chrome,
-# so that a VM capture can be compared with its board (docs/platforms/vm-macos.md, "Verification habits").
+# so that a VM capture can be compared with its board
+# (docs/information/interface.md, "Check a UI change").
 #
 #   tools/render-board [--dark|--light] WIDTH HEIGHT Board...    # Board: "Library" or "Library.dc.html"
 #
