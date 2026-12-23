@@ -338,6 +338,10 @@ pub fn text_records<'a>(count: usize, record: impl Fn(usize) -> Option<&'a [u8]>
         .collect()
 }
 
+/// The converter makes a file of the EPUB of each flow. A real book has one for each style sheet
+/// and each SVG image.
+const MAX_FLOWS: usize = 10_000;
+
 fn or_default(value: u32, default: u32) -> u32 {
     if value == NO_INDEX { default } else { value }
 }
@@ -413,6 +417,40 @@ impl Header {
                 .collect();
         }
         Ok(header)
+    }
+
+    /// Never empty: a text without a list of flows is one flow. Flow 0 is the XHTML of the book, and
+    /// the others are its CSS and SVG.
+    pub fn flows<'a>(
+        &self,
+        text_length: usize,
+        record: impl Fn(usize) -> Option<&'a [u8]>,
+    ) -> Vec<Range<usize>> {
+        let mut flows = Vec::new();
+        if let Some(fdst) = self
+            .mobi
+            .as_ref()
+            .and_then(|mobi| record(mobi.fdst as usize))
+            .filter(|fdst| fdst.starts_with(b"FDST"))
+        {
+            let count = be_u32(fdst, 8).unwrap_or(0) as usize;
+            // Flows that overlap must not copy more than the text.
+            let mut previous_end = 0;
+            for i in 0..count.min(MAX_FLOWS) {
+                let (Some(start), Some(end)) = (be_u32(fdst, 12 + i * 8), be_u32(fdst, 16 + i * 8))
+                else {
+                    break;
+                };
+                let start = (start as usize).max(previous_end).min(text_length);
+                let end = (end as usize).min(text_length).max(start);
+                flows.push(start..end);
+                previous_end = end;
+            }
+        }
+        if flows.is_empty() {
+            flows.push(0..text_length);
+        }
+        flows
     }
 
     pub fn is_protected(&self) -> bool {

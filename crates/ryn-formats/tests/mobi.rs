@@ -241,3 +241,32 @@ fn a_plain_palm_book_with_a_far_reading_position_gives_its_text() {
     let (_dir, path) = write_temp("book.pdb", &palm(b"TEXtREAd", &[&record0, b"Zoo text."]));
     assert_eq!(extract_text(&path, Format::Mobi).unwrap(), "Zoo text.");
 }
+
+#[test]
+fn the_text_of_a_kf8_book_leaves_out_its_style_sheets_and_drawings() {
+    let page = "<html><head></head><body><p>one two three</p></body></html>";
+    let sheet = ".a { margin: 0 } .b { color: red }";
+    let drawing = "<svg><text>four five</text></svg>";
+    let text = [page, sheet, drawing].concat();
+    let mut record0 = vec![0u8; 16 + 232];
+    record0[..2].copy_from_slice(&1u16.to_be_bytes());
+    record0[4..8].copy_from_slice(&(text.len() as u32).to_be_bytes());
+    record0[8..10].copy_from_slice(&1u16.to_be_bytes());
+    record0[16..20].copy_from_slice(b"MOBI");
+    record0[20..24].copy_from_slice(&232u32.to_be_bytes());
+    record0[0x1C..0x20].copy_from_slice(&65001u32.to_be_bytes());
+    record0[0x24..0x28].copy_from_slice(&8u32.to_be_bytes());
+    record0[0xC0..0xC4].copy_from_slice(&2u32.to_be_bytes());
+    let mut fdst = b"FDST".to_vec();
+    let sheet_at = page.len();
+    let drawing_at = sheet_at + sheet.len();
+    let ends = [0, sheet_at, sheet_at, drawing_at, drawing_at, text.len()];
+    for n in [12, 3].into_iter().chain(ends) {
+        fdst.extend((n as u32).to_be_bytes());
+    }
+    let book = palm(b"BOOKMOBI", &[&record0, text.as_bytes(), &fdst]);
+    let (_dir, path) = write_temp("book.azw3", &book);
+    assert_eq!(extract_text(&path, Format::Mobi).unwrap(), "one two three");
+    assert_eq!(word_count(&path, Format::Mobi).unwrap(), 3);
+    assert_eq!(ryn_formats::mobi_markup(&path).unwrap(), page);
+}

@@ -19,9 +19,7 @@ pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
 
 pub fn extract_text(path: &Path) -> Result<String, FormatError> {
     let data = std::fs::read(path)?;
-    let mobi = Mobi::parse(&data)?;
-    let html = mobi.decode(&mobi.raw_text()?);
-    Ok(html_to_text(&html))
+    Ok(html_to_text(&Mobi::parse(&data)?.markup()?))
 }
 
 pub fn text_bytes(data: &[u8]) -> Result<Vec<u8>, FormatError> {
@@ -30,8 +28,7 @@ pub fn text_bytes(data: &[u8]) -> Result<Vec<u8>, FormatError> {
 
 pub fn extract_markup(path: &Path) -> Result<String, FormatError> {
     let data = std::fs::read(path)?;
-    let mobi = Mobi::parse(&data)?;
-    Ok(mobi.decode(&mobi.raw_text()?))
+    Mobi::parse(&data)?.markup()
 }
 
 fn malformed(message: &str) -> FormatError {
@@ -137,6 +134,12 @@ impl<'a> Mobi<'a> {
             let index = first_image.checked_add(offset)? as usize;
             checked_cover(self.pdb.record(index)?.to_vec())
         })
+    }
+
+    fn markup(&self) -> Result<String, FormatError> {
+        let text = self.raw_text()?;
+        let flows = self.header.flows(text.len(), |i| self.pdb.record(i));
+        Ok(self.decode(&text[flows[0].clone()]))
     }
 
     fn raw_text(&self) -> Result<Vec<u8>, FormatError> {
