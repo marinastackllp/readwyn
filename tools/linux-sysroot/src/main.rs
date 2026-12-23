@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use ryn_fetch_linux_sysroot::{
-    PACKAGES, agent, arch_name, download, fetch_with, onnxruntime_files, onnxruntime_release,
+    PACKAGES, agent, arch_name, check_sha256, download, fetch_with, indexes, onnxruntime_files,
+    onnxruntime_release,
 };
 
 fn main() {
@@ -32,16 +33,8 @@ fn main() {
     }
     let agent = agent();
     for arch in &arches {
-        match fetch_with(arch_name(arch), &root, &PACKAGES, |url| {
-            download(&agent, url)
-        }) {
-            Ok(target) => {
-                if let Err(error) = fetch_onnxruntime(&agent, arch_name(arch), &target) {
-                    eprintln!("fetch-linux-sysroot: {error}");
-                    std::process::exit(1);
-                }
-                println!("{}", target.display())
-            }
+        match fetch(&agent, arch_name(arch), &root) {
+            Ok(target) => println!("{}", target.display()),
             Err(error) => {
                 eprintln!("fetch-linux-sysroot: {error}");
                 std::process::exit(1);
@@ -50,15 +43,19 @@ fn main() {
     }
 }
 
+fn fetch(agent: &ureq::Agent, arch: &str, root: &Path) -> Result<PathBuf, String> {
+    let indexes = indexes(arch).ok_or_else(|| format!("unknown architecture {arch}"))?;
+    let target = fetch_with(arch, indexes, root, &PACKAGES, |url| download(agent, url))?;
+    fetch_onnxruntime(agent, arch, &target)?;
+    Ok(target)
+}
+
 /// Downloads the release of ONNX Runtime of `arch`, checks its SHA-256, and keeps its
 /// library in `<target>/onnxruntime/`.
 fn fetch_onnxruntime(agent: &ureq::Agent, arch: &str, target: &Path) -> Result<(), String> {
     let (url, sha256) =
         onnxruntime_release(arch).ok_or_else(|| format!("no ONNX Runtime for {arch}"))?;
     let bytes = download(agent, &url)?;
-    let got = ryn_hash::sha256_hex(&bytes);
-    if got != sha256 {
-        return Err(format!("{url}: SHA-256 {got}, not {sha256}"));
-    }
+    check_sha256(&url, &bytes, sha256)?;
     onnxruntime_files(&bytes, target)
 }
