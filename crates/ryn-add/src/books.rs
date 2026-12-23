@@ -176,6 +176,22 @@ fn match_index<'a, S: StoreAccess>(
         .expect("the index is set above if it was empty"))
 }
 
+/// The match that `find` gives for a file. Another call can remove a book after the index
+/// was made: a match with such a book makes the index again.
+fn live_match<S: StoreAccess>(
+    store: &mut S,
+    index: &mut Index,
+    find: impl Fn(&MatchIndex) -> Option<(BookId, ryn_api::health::MatchStrength)>,
+) -> ApiResult<Option<(BookId, ryn_api::health::MatchStrength)>> {
+    while let Some(found) = find(match_index(store, index)?) {
+        if store.with(|store| store.cache().book_exists(found.0).map_err(store_error))? {
+            return Ok(Some(found));
+        }
+        *index = None;
+    }
+    Ok(None)
+}
+
 /// How "Add books" reaches the store of a library. "Add books" takes the store only to
 /// check for a duplicate, to read the rows of the match index, and to append the
 /// records. It reads, parses, converts, and checks each file without the store: a slow
@@ -544,9 +560,9 @@ fn add_file<S: StoreAccess>(
         .map(|v| v.to_string());
     let mut keys = file_keys(&metadata, path, scan.is_some(), volume);
     if mode == AddMode::Check {
-        let index = match_index(store, matches)?;
         if scan.is_none() {
-            if let Some(found) = index.find_by_details(&keys) {
+            let found = live_match(store, matches, |index| index.find_by_details(&keys))?;
+            if let Some(found) = found {
                 return Ok(review(&metadata, path, format, found));
             }
             keys.print = contained(|| {
@@ -558,7 +574,7 @@ fn add_file<S: StoreAccess>(
             .map(|p| print::keys(&p))
             .unwrap_or_default();
         }
-        if let Some(found) = index.find(&keys) {
+        if let Some(found) = live_match(store, matches, |index| index.find(&keys))? {
             return Ok(review(&metadata, path, format, found));
         }
     }
@@ -1194,6 +1210,10 @@ mod clean_text_tests;
 #[cfg(test)]
 #[path = "books_progress_tests.rs"]
 mod progress_tests;
+
+#[cfg(test)]
+#[path = "books_removed_meanwhile_tests.rs"]
+mod removed_meanwhile_tests;
 
 /// A new comic keeps its page list (`AddHost::keep_comic`).
 #[cfg(test)]

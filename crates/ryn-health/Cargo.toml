@@ -23,5 +23,9 @@ ryn-text.workspace = true
 # The lock of the last count of each library (`KnownHealth`).
 parking_lot.workspace = true
 
+[dev-dependencies]
+# The test host of the area (`TestHost`, `forward_host!`).
+ryn-host = { workspace = true, features = ["test-support"] }
+
 [lints]
 workspace = true
