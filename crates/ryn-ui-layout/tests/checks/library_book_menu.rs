@@ -1825,3 +1825,38 @@ fn a_press_on_the_item_of_the_open_submenu_keeps_it_open() {
     settle(vcx);
     assert_eq!(open_submenu(vcx).as_deref(), Some("Shelves"));
 }
+
+/// A click outside the menu while its rating submenu is open: the menu of the next book
+/// opens without a submenu, with the focus on "Open", and Return opens that book.
+#[test]
+fn the_menu_of_the_next_book_opens_without_the_submenu_of_the_menu_before() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_a11y(&mut cx);
+    let at = tile(vcx, 2).center();
+    right_click(vcx, at);
+    let rating = bounds(vcx, "more-rating");
+    vcx.simulate_click(rating.center(), Modifiers::none());
+    settle(vcx);
+    assert_eq!(open_submenu(vcx).as_deref(), Some("Your rating"));
+    vcx.simulate_click(point(px(20.), px(780.)), Modifiers::none());
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None);
+
+    let next = tile(vcx, 1).center();
+    right_click(vcx, next);
+    settle(vcx);
+    assert!(menu_of(&view, vcx).is_some());
+    assert_eq!(open_submenu(vcx), None);
+    let item = focused(vcx);
+    assert!(
+        item.as_ref()
+            .is_some_and(|(r, n)| *r == Role::MenuItem && n.starts_with("Open")),
+        "{item:?}"
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert_eq!(v.state.book.selected, Some(BookId(1)));
+    });
+}

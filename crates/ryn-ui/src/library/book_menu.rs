@@ -53,6 +53,7 @@ impl LibraryWindow {
             }
             BookMenuOf::Book(book) => {
                 self.leave_highlights_of_other(book, cx);
+                self.book.more_sub.close();
                 self.desk.menu = Some(Menu::Library(LibraryMenu::Book, spot));
                 self.load_detail(book, cx);
                 cx.notify();
