@@ -262,13 +262,17 @@ fn one_line_css(css: &str) -> Cow<'_, str> {
 }
 
 pub fn without_comments(css: &str) -> String {
+    replace_comments(css, " ")
+}
+
+pub fn replace_comments(css: &str, with: &str) -> String {
     let mut out = String::with_capacity(css.len());
     let mut end = 0;
     while end < css.len() {
         let start = end;
         (_, end) = css_token(css, start);
         let token = css.get(start..end).unwrap_or_default();
-        out.push_str(if token.starts_with("/*") { " " } else { token });
+        out.push_str(if token.starts_with("/*") { with } else { token });
     }
     out
 }
@@ -286,27 +290,47 @@ pub fn has_open_string(css: &str) -> bool {
     false
 }
 
-pub fn split_declarations(css: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut depth = 0usize;
+pub fn css_marks(css: &str) -> impl Iterator<Item = (usize, u8)> {
     let mut end = 0;
-    while end < css.len() {
-        let at = end;
-        let token;
-        (token, end) = css_token(css, at);
-        match token {
-            CssToken::Function(_) | CssToken::Other(b'(') => depth += 1,
-            CssToken::Other(b')') => depth = depth.saturating_sub(1),
-            CssToken::Other(b';') if depth == 0 => {
-                parts.push(css.get(start..at).unwrap_or_default());
-                start = end;
+    std::iter::from_fn(move || {
+        while end < css.len() {
+            let at = end;
+            let token;
+            (token, end) = css_token(css, at);
+            match token {
+                CssToken::Function(_) => return Some((end - 1, b'(')),
+                CssToken::Other(mark) => return Some((at, mark)),
+                _ => {}
             }
-            _ => {}
         }
-    }
-    parts.push(css.get(start..).unwrap_or_default());
-    parts
+        None
+    })
+}
+
+pub fn split_css(css: &str, separator: u8) -> impl Iterator<Item = &str> {
+    let mut marks = css_marks(css);
+    let mut next = Some(0);
+    std::iter::from_fn(move || {
+        let start = next?;
+        let mut depth = 0usize;
+        for (at, mark) in marks.by_ref() {
+            match mark {
+                b'(' => depth += 1,
+                b')' => depth = depth.saturating_sub(1),
+                _ if mark == separator && depth == 0 => {
+                    next = Some(at + 1);
+                    return css.get(start..at);
+                }
+                _ => {}
+            }
+        }
+        next = None;
+        css.get(start..)
+    })
+}
+
+pub fn split_declarations(css: &str) -> Vec<&str> {
+    split_css(css, b';').collect()
 }
 
 pub fn safe_declaration(declaration: &str, folder: Option<&str>) -> bool {

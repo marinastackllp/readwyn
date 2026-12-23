@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use ryn_api::{BlockPlace, Length, TextAlignment, TextTransform};
+use ryn_formats::safe_markup::{css_marks, replace_comments, split_css};
 
 use crate::selector::{self, Ancestry, PseudoElement, Selector};
 
@@ -406,20 +407,6 @@ pub struct Stylesheet {
     work: Cell<usize>,
 }
 
-fn strip_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        out.push_str(&rest[..start]);
-        rest = match rest[start + 2..].find("*/") {
-            Some(end) => &rest[start + 2 + end + 2..],
-            None => "",
-        };
-    }
-    out.push_str(rest);
-    out
-}
-
 /// The column of the default settings: 560 px of text of 19 px.
 pub const COLUMN_EM: f32 = 29.5;
 
@@ -669,7 +656,7 @@ fn split_important(body: &str) -> (std::borrow::Cow<'_, str>, Option<String>) {
     }
     let mut normal = String::new();
     let mut important = String::new();
-    for declaration in body.split(';') {
+    for declaration in split_css(body, b';') {
         let trimmed = declaration.trim_end();
         match trimmed.strip_suffix("important").map(str::trim_end) {
             Some(rest) if rest.ends_with('!') => {
@@ -690,7 +677,7 @@ pub fn parse_declarations(body: &str) -> Declarations {
     let mut out = Declarations::default();
     let mut absolute = None;
     let mut far = false;
-    for declaration in body.split(';') {
+    for declaration in split_css(body, b';') {
         let Some((property, value)) = declaration.split_once(':') else {
             continue;
         };
@@ -1072,10 +1059,10 @@ pub fn supports_holds(condition: &str) -> bool {
 
 fn split_block(after: &str) -> (&str, &str) {
     let mut depth = 1;
-    for (i, c) in after.char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => {
+    for (i, mark) in css_marks(after) {
+        match mark {
+            b'{' => depth += 1,
+            b'}' => {
                 depth -= 1;
                 if depth == 0 {
                     return (&after[..i], &after[i + 1..]);
@@ -1085,6 +1072,10 @@ fn split_block(after: &str) -> (&str, &str) {
         }
     }
     (after, "")
+}
+
+fn find_mark(css: &str, wanted: u8) -> Option<usize> {
+    css_marks(css).find_map(|(at, mark)| (mark == wanted).then_some(at))
 }
 
 impl Stylesheet {
@@ -1099,14 +1090,16 @@ impl Stylesheet {
         }
         let css = &css[..end];
         self.bytes = self.bytes.saturating_add(css.len());
-        let css = strip_comments(css);
+        let css = replace_comments(css, "");
         self.add_block(&css, 0);
     }
 
     fn add_block(&mut self, css: &str, depth: usize) {
         let mut rest = css;
-        while let Some(open) = rest.find('{') {
-            let prelude = rest[..open].rsplit(';').next().unwrap_or_default().trim();
+        while let Some(open) = find_mark(rest, b'{') {
+            let before = &rest[..open];
+            let statements = css_marks(before).filter(|(_, mark)| *mark == b';').last();
+            let prelude = before[statements.map_or(0, |(at, _)| at + 1)..].trim();
             let after = &rest[open + 1..];
             if let Some(at_rule) = prelude.strip_prefix('@') {
                 let (inside, following) = split_block(after);
@@ -1131,7 +1124,7 @@ impl Stylesheet {
                 rest = following;
                 continue;
             }
-            let close = after.find('}').unwrap_or(after.len());
+            let close = find_mark(after, b'}').unwrap_or(after.len());
             let (body, important) = split_important(&after[..close]);
             let declarations = parse_declarations(&body);
             let important = important

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use image::{DynamicImage, RgbImage, imageops::FilterType};
-use ryn_formats::safe_markup::{Action, element_action, without_comments};
+use ryn_formats::safe_markup::{Action, css_marks, element_action, split_css, without_comments};
 use ryn_formats::{Token, Tokenizer, decode_text_file, local_name, resolve_href};
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
@@ -556,7 +556,7 @@ impl Props {
 
     fn parse(declarations: &str) -> Props {
         let mut props = Props::default();
-        for declaration in declarations.split(';') {
+        for declaration in split_css(declarations, b';') {
             let Some((name, value)) = declaration.split_once(':') else {
                 continue;
             };
@@ -626,14 +626,18 @@ fn parse_rules(css: &str, rules: &mut Vec<Rule>, limit: usize) -> Result<(), Con
     let css = without_comments(css);
     let css = css.replace("<!--", " ").replace("-->", " ");
     let mut rest = css.as_str();
-    while let Some(open) = rest.find('{') {
-        let prelude = rest[..open].rsplit([';', '}']).next().unwrap_or("").trim();
+    while let Some((open, _)) = css_marks(rest).find(|(_, mark)| *mark == b'{') {
+        let before = &rest[..open];
+        let last = css_marks(before)
+            .filter(|(_, mark)| matches!(mark, b';' | b'}'))
+            .last();
+        let prelude = before[last.map_or(0, |(at, _)| at + 1)..].trim();
         let mut depth = 0usize;
         let mut end = rest.len();
-        for (i, c) in rest[open..].char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => {
+        for (i, mark) in css_marks(&rest[open..]) {
+            match mark {
+                b'{' => depth += 1,
+                b'}' => {
                     depth -= 1;
                     if depth == 0 {
                         end = open + i;

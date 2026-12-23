@@ -2113,3 +2113,23 @@ fn the_space_before_the_first_base_of_a_ruby_shows() {
         .collect();
     assert_eq!(shown, vec![("前", None), (" ", None), ("漢", Some("かん"))]);
 }
+
+#[test]
+fn a_semicolon_between_the_items_of_a_line_shows() {
+    let blocks = blocks(
+        "span.author::after { content: \"; \" }",
+        "<p><span class=\"author\">Smith</span><span class=\"author\">Jones</span></p>",
+    );
+    let shown: String = runs(texts(&blocks)[0])
+        .iter()
+        .map(|run| {
+            format!(
+                "{}{}{}",
+                run.before.as_deref().unwrap_or_default(),
+                run.text,
+                run.after.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    assert_eq!(shown, "Smith; Jones; ");
+}

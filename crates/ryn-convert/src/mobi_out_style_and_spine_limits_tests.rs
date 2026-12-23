@@ -111,6 +111,19 @@ fn a_more_specific_selector_wins_over_a_later_rule() {
 }
 
 #[test]
+fn a_mark_of_css_inside_a_string_ends_nothing() {
+    for text in ["{", "}", "; font-weight: bold; "] {
+        let sheet = format!("p{{content:\"{text}\"}} p.y{{font-style:italic}}");
+        let (out, _) = written(
+            &[("a.css", &sheet)],
+            &link("a.css"),
+            r#"<p>x</p><p class="y">z</p>"#,
+        );
+        assert!(out.contains("<p>x</p><p><i>z</i></p>"), "{text}: {out}");
+    }
+}
+
+#[test]
 fn case_variants_of_a_sheet_count_once() {
     let sheets = [("s.css", ".c1{font-weight:bold} .c2{font-style:italic}")];
     let head = format!(
