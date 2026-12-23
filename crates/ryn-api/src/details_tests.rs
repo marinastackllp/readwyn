@@ -133,6 +133,22 @@ fn a_description_decodes_named_and_numeric_entities() {
 }
 
 #[test]
+fn a_description_decodes_the_common_html_names() {
+    let shown = "Don’t miss this café — now…";
+    assert_eq!(
+        description_text("<p>Don&rsquo;t miss this caf&eacute; &mdash; now&hellip;</p>"),
+        shown
+    );
+    assert_eq!(
+        description_text("Don&rsquo;t miss this caf&eacute; &mdash; now&hellip;"),
+        shown
+    );
+    // A user who types a reference sees it as typed after the save.
+    let typed = "write &eacute; for é";
+    assert_eq!(description_text(&stored_description(typed)), typed);
+}
+
+#[test]
 fn a_description_keeps_each_reference_that_it_cannot_decode() {
     // A number that is no character stays, and 0 is U+0000.
     assert_eq!(
@@ -141,8 +157,6 @@ fn a_description_keeps_each_reference_that_it_cannot_decode() {
     );
     assert_eq!(description_text("a&#0;b"), "a\0b");
     assert_eq!(description_text("&#+65;"), "A");
-    // Only the names of the description count, also where a book knows more.
-    assert_eq!(description_text("&eacute; &hellip;"), "&eacute; &hellip;");
     // A `;` more than 10 bytes after the `&` ends no reference.
     assert_eq!(description_text("&#000000065;"), "A");
     assert_eq!(description_text("&#0000000065;"), "&#0000000065;");

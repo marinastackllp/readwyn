@@ -24,15 +24,19 @@ fn html_comments_become_text() {
 }
 
 #[test]
-fn a_comment_decodes_only_its_few_references_and_each_only_once() {
+fn a_comment_decodes_the_references_of_a_description_and_each_only_once() {
     assert_eq!(
         html_to_text("a&nbsp;b &lt;c&gt; &quot;d&quot; &#39;e&#39;"),
         "a b <c> \"d\" 'e'"
     );
     assert_eq!(html_to_text("&amp;lt; &amp;amp;"), "&lt; &amp;");
     assert_eq!(
-        html_to_text("&apos; &#039; &#x27; &eacute; &bogus; & &amp"),
-        "&apos; &#039; &#x27; &eacute; &bogus; & &amp"
+        html_to_text("&apos; &#039; &#x27; caf&eacute; don&rsquo;t"),
+        "' ' ' café don’t"
+    );
+    assert_eq!(
+        html_to_text("&bogus; &#xZZ; & &amp"),
+        "&bogus; &#xZZ; & &amp"
     );
 }
 

@@ -948,7 +948,7 @@ pub fn html_to_text(html: &str) -> String {
         rest = &rest[range.end..];
     }
     text.push_str(rest);
-    let decoded = ryn_parse::entities::decode_comment(&text);
+    let decoded = ryn_parse::entities::decode_description(&text);
     let mut out = String::with_capacity(decoded.len());
     for (index, line) in decoded.lines().enumerate() {
         if index > 0 {
