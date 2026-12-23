@@ -82,7 +82,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     );
     assert_eq!(
         out.get(&key).map(|q| q.iter().cloned().collect::<Vec<_>>()),
-        Some(vec![(words("chapter four"), 1.25)])
+        Some(vec![Some((words("chapter four"), 1.25))])
     );
     // Each unit of a repeated key keeps its own heard words, in the order of the run.
     let name = (
@@ -94,9 +94,18 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
     assert_eq!(
         out.get(&name)
             .map(|q| q.iter().cloned().collect::<Vec<_>>()),
-        Some(vec![(words("juhani"), 0.5), (words("tuomas"), 0.75)])
+        Some(vec![
+            Some((words("juhani"), 0.5)),
+            Some((words("tuomas"), 0.75))
+        ])
     );
-    assert_eq!(out.len(), 2);
+    let failed = ("pg1".to_owned(), 3, "Gone.".to_owned(), "Gone.".to_owned());
+    assert_eq!(
+        out.get(&failed)
+            .map(|q| q.iter().cloned().collect::<Vec<_>>()),
+        Some(vec![None])
+    );
+    assert_eq!(out.len(), 3);
 }
 
 #[test]
@@ -206,4 +215,84 @@ fn a_run_of_another_voice_or_of_another_whisper_model_is_not_reused() {
         "{other_model}"
     );
     assert!(earlier(&path, "natural-george", "large-v3-turbo").is_ok());
+}
+
+/// The heard words that the units `now` (their text and their voice input) keep of a run
+/// of the units `before` (their text and their heard words; no heard words: the voice
+/// failed).
+fn kept_words(before: &[(&str, Option<&str>)], now: &[(&str, &str)]) -> Vec<Option<String>> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("units.json");
+    let units: Vec<serde_json::Value> = before
+        .iter()
+        .map(|(text, heard)| {
+            serde_json::json!({
+                "book": "pg10481", "chapter": 1, "text": text, "input": text,
+                "heard": heard.unwrap_or_default(), "seconds": 0.5,
+                "error": heard.is_none().then_some("the voice failed"),
+            })
+        })
+        .collect();
+    let json = serde_json::json!({"voice": "v", "whisper": "small", "units": units});
+    std::fs::write(&path, json.to_string()).unwrap();
+    let keys: Vec<Key> = now
+        .iter()
+        .map(|(text, input)| {
+            (
+                "pg10481".to_owned(),
+                1,
+                (*text).to_owned(),
+                (*input).to_owned(),
+            )
+        })
+        .collect();
+    keep(&keys, earlier(&path, "v", "small").unwrap())
+        .into_iter()
+        .map(|unit| unit.map(|(heard, _)| heard.join(" ")))
+        .collect()
+}
+
+#[test]
+fn a_repeated_unit_keeps_its_own_words_after_one_that_the_voice_reads_again() {
+    let before = [
+        ("Dr. X.", Some("doctor x")),
+        ("JUHANI.", Some("first")),
+        ("B.", Some("b")),
+        ("C.", Some("c")),
+        ("D.", Some("d")),
+        ("JUHANI.", Some("second")),
+        ("E.", Some("e")),
+        ("F.", Some("f")),
+    ];
+    let mut now = before.map(|(text, _)| (text, text));
+    now[0].1 = "Doctor X.";
+    let kept = kept_words(&before, &now);
+    let kept: Vec<Option<&str>> = kept.iter().map(Option::as_deref).collect();
+    assert_eq!(
+        kept,
+        [
+            None,
+            None,
+            None,
+            Some("c"),
+            Some("d"),
+            Some("second"),
+            Some("e"),
+            Some("f")
+        ]
+    );
+}
+
+#[test]
+fn a_repeated_unit_keeps_its_own_words_after_one_that_failed() {
+    let before = [
+        ("JUHANI.", None),
+        ("B.", Some("b")),
+        ("C.", Some("c")),
+        ("D.", Some("d")),
+        ("JUHANI.", Some("second")),
+    ];
+    let kept = kept_words(&before, &before.map(|(text, _)| (text, text)));
+    let kept: Vec<Option<&str>> = kept.iter().map(Option::as_deref).collect();
+    assert_eq!(kept, [None, None, None, Some("d"), Some("second")]);
 }

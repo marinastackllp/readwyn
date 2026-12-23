@@ -305,10 +305,13 @@ enum Spoken {
 /// The key of a unit in an earlier run: book, chapter, book text, voice input.
 type Key = (String, u32, String, String);
 
-/// The heard words and the seconds of audio of each unit of the `units.json` at `path`.
+/// The heard words and the seconds of audio of a unit of an earlier run.
+type Old = (Vec<String>, f64);
+
+/// The units of the `units.json` at `path`; `None` for a unit whose voice failed.
 /// A key of several units ("JUHANI." before each speech of a play) holds the units in
 /// their order, so each of them keeps its own heard words.
-type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<(Vec<String>, f64)>>;
+type Earlier = std::collections::HashMap<Key, std::collections::VecDeque<Option<Old>>>;
 
 fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
     let json = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -325,9 +328,6 @@ fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
     }
     let mut out = Earlier::new();
     for unit in value["units"].as_array().into_iter().flatten() {
-        if !unit["error"].is_null() {
-            continue;
-        }
         let text = |k: &str| unit[k].as_str().unwrap_or_default().to_owned();
         let key = (
             text("book"),
@@ -339,11 +339,34 @@ fn earlier(path: &Path, voice: &str, model: &str) -> Result<Earlier, String> {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
-        out.entry(key)
-            .or_default()
-            .push_back((heard, unit["seconds"].as_f64().unwrap_or_default()));
+        let old = unit["error"]
+            .is_null()
+            .then(|| (heard, unit["seconds"].as_f64().unwrap_or_default()));
+        out.entry(key).or_default().push_back(old);
     }
     Ok(out)
+}
+
+/// The heard words and the seconds that each unit of `keys` keeps from the earlier run;
+/// `None` for a unit that the voice reads again.
+///
+/// A unit keeps its heard words only if the units around it keep theirs too: a unit
+/// that the voice reads again goes to Whisper with its neighbours, as in the
+/// earlier run. Whisper hears a short unit alone ("JUHANI.") worse.
+fn keep(keys: &[Key], mut reused: Earlier) -> Vec<Option<Old>> {
+    let mut old: Vec<Option<Old>> = keys
+        .iter()
+        .map(|key| reused.get_mut(key).and_then(|q| q.pop_front()).flatten())
+        .collect();
+    let found: Vec<bool> = old.iter().map(Option::is_some).collect();
+    for (index, unit) in old.iter_mut().enumerate() {
+        let from = index.saturating_sub(REUSE_CONTEXT);
+        let to = (index + REUSE_CONTEXT).min(found.len() - 1);
+        if found[from..=to].contains(&false) {
+            *unit = None;
+        }
+    }
+    old
 }
 
 fn pack_folder(tools: &Path, voice: &VoiceSpec) -> PathBuf {
@@ -354,7 +377,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let voice = catalog::voice(&opts.voice).ok_or_else(|| format!("no voice “{}”", opts.voice))?;
     let pack = catalog::pack(voice.pack).ok_or_else(|| format!("no pack “{}”", voice.pack))?;
     let lang = catalog::primary(voice.tag);
-    let mut reused = match &opts.reuse {
+    let reused = match &opts.reuse {
         Some(path) => earlier(path, voice.id, &opts.model_name)?,
         None => Default::default(),
     };
@@ -398,7 +421,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let (tx, rx) = mpsc::sync_channel::<Spoken>(16);
     let folder = pack_folder(&opts.tools, voice);
     let texts: Vec<String> = units.iter().map(|u| u.text.clone()).collect();
-    let keys: Vec<(String, u32)> = units.iter().map(|u| (u.book.clone(), u.chapter)).collect();
+    let units_of: Vec<(String, u32)> = units.iter().map(|u| (u.book.clone(), u.chapter)).collect();
     let audio_dir = opts.out.join("audio");
     let mark = Mark {
         voice: voice.id.to_owned(),
@@ -409,31 +432,15 @@ pub fn run(opts: &Options) -> Result<(), String> {
             ryn_tts::engine::load(&folder, voice).map_err(|e| format!("{}: {e}", voice.id))?;
         let mut seconds = 0.0;
         let inputs: Vec<String> = texts.iter().map(|text| engine.input(text)).collect();
-        let key = |index: usize| {
-            (
-                keys[index].0.clone(),
-                keys[index].1,
-                texts[index].clone(),
-                inputs[index].clone(),
-            )
-        };
-        // A unit keeps its heard words only if the units around it keep theirs too: a unit
-        // that the voice reads again goes to Whisper with its neighbours, as in the
-        // earlier run. Whisper hears a short unit alone ("JUHANI.") worse.
-        let found: Vec<bool> = (0..texts.len())
-            .map(|index| reused.contains_key(&key(index)))
+        let keys: Vec<Key> = units_of
+            .into_iter()
+            .zip(texts.iter().zip(&inputs))
+            .map(|((book, chapter), (text, input))| (book, chapter, text.clone(), input.clone()))
             .collect();
-        let keep = |index: usize| {
-            let from = index.saturating_sub(REUSE_CONTEXT);
-            let to = (index + REUSE_CONTEXT).min(texts.len() - 1);
-            found[from..=to].iter().all(|&f| f)
-        };
+        let mut kept = keep(&keys, reused);
         for (index, text) in texts.iter().enumerate() {
             let input = inputs[index].clone();
-            if let Some((heard, seconds)) = keep(index)
-                .then(|| reused.get_mut(&key(index)).and_then(|q| q.pop_front()))
-                .flatten()
-            {
+            if let Some((heard, seconds)) = kept[index].take() {
                 let msg = Spoken::Reused {
                     index,
                     input,
