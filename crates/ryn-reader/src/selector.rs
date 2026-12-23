@@ -9,6 +9,9 @@ pub const MAX_SIBLINGS: usize = 32;
 /// A selector of more compounds is skipped.
 const MAX_COMPOUNDS: usize = 32;
 
+/// The bytes of text in one step of work. With fewer, a large real chapter can reach the limit.
+const STEP_BYTES: usize = 16;
+
 /// The nodes of ended elements that wait for the next elements, so that these need no new memory.
 const MAX_SPARE: usize = 64;
 
@@ -50,9 +53,9 @@ impl Element {
 
     fn attr(&self, name: &str) -> Option<&str> {
         self.attrs
-            .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, v)| v.as_str())
+            .binary_search_by(|(n, _)| n.as_str().cmp(name))
+            .ok()
+            .map(|at| self.attrs[at].1.as_str())
     }
 
     fn filter_keys(&self) -> impl Iterator<Item = u32> + '_ {
@@ -259,6 +262,20 @@ enum Test {
     Contains(String),
 }
 
+impl Test {
+    fn text(&self) -> &str {
+        match self {
+            Test::Exists => "",
+            Test::Equals(w)
+            | Test::Word(w)
+            | Test::Dash(w)
+            | Test::Prefix(w)
+            | Test::Suffix(w)
+            | Test::Contains(w) => w,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Attr {
     name: String,
@@ -271,15 +288,10 @@ impl Attr {
         let Some(value) = element.attr(&self.name) else {
             return false;
         };
-        let wanted = match &self.test {
-            Test::Exists => return true,
-            Test::Equals(w)
-            | Test::Word(w)
-            | Test::Dash(w)
-            | Test::Prefix(w)
-            | Test::Suffix(w)
-            | Test::Contains(w) => w,
-        };
+        if self.test == Test::Exists {
+            return true;
+        }
+        let wanted = self.test.text();
         let lower;
         let (value, wanted): (&str, &str) = if self.caseless {
             lower = (value.to_lowercase(), wanted.to_lowercase());
@@ -357,6 +369,20 @@ impl Compound {
                 Pseudo::Root => root,
                 Pseudo::Not(inner) => !inner.matches(element, root),
             })
+    }
+
+    fn cost(&self, element: &Element) -> usize {
+        let names = self.tag.iter().chain(&self.id).chain(&self.classes);
+        let tests = self.attrs.iter().map(|attr| {
+            let value = element.attr(&attr.name).unwrap_or_default();
+            attr.name.len() + attr.test.text().len() + value.len()
+        });
+        let bytes: usize = names.map(String::len).chain(tests).sum();
+        let inner = self.pseudos.iter().map(|pseudo| match pseudo {
+            Pseudo::Not(inner) => 1 + inner.cost(element),
+            _ => 1,
+        });
+        1 + self.classes.len() + self.attrs.len() + bytes / STEP_BYTES + inner.sum::<usize>()
     }
 
     fn specificity(&self) -> (usize, usize, usize) {
@@ -490,9 +516,13 @@ impl Selector {
         if *work >= limit {
             return None;
         }
-        *work += 1;
+        let element = ancestry.element(at);
+        *work = work.saturating_add(compound.cost(element));
+        if *work >= limit {
+            return None;
+        }
         let root = at.level == 1 && at.sibling.is_none();
-        Some(compound.matches(ancestry.element(at), root))
+        Some(compound.matches(element, root))
     }
 
     fn matches_at(

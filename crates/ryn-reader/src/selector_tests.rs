@@ -144,3 +144,49 @@ fn an_element_keeps_the_first_of_the_attributes_of_one_name() {
     assert!(hits("[a='1']", &a));
     assert!(!hits("[a='3']", &a));
 }
+
+#[test]
+fn the_work_of_a_match_counts_the_size_of_a_compound_and_of_its_texts() {
+    let long = "x".repeat(100_000);
+    for (name, selector, pairs) in [
+        (
+            "classes",
+            format!("p{}", ".a".repeat(100_000)),
+            &[("class", "a")][..],
+        ),
+        (
+            "classes in :not()",
+            format!("p:not({})", ".a".repeat(100_000)),
+            &[],
+        ),
+        (
+            "the text of a test",
+            format!("p[title=\"{long}\" i]"),
+            &[("title", "x")],
+        ),
+        (
+            "the value of an attribute",
+            "p[title*=\"y\"]".to_owned(),
+            &[("title", &long)],
+        ),
+        (
+            "attribute tests",
+            format!("p{}", "[z]".repeat(100_000)),
+            &[("z", "")],
+        ),
+        (
+            "the class of an ancestor",
+            format!(".{} p", "X".repeat(100_000)),
+            &[],
+        ),
+    ] {
+        let mut a = Ancestry::default();
+        a.open("div", &attrs(&[("class", "X")]));
+        a.open("p", &attrs(pairs));
+        let mut work = 0;
+        let hit = parse(&selector)
+            .expect("reads")
+            .matches(&a, &mut work, 1_000);
+        assert!(!hit && work >= 1_000, "{name}: {hit}, {work}");
+    }
+}

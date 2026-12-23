@@ -1272,6 +1272,7 @@ impl Stylesheet {
                 break;
             }
             let (start, len) = self.ancestor_spans[index];
+            work += len;
             if ancestry.may_have(&self.ancestor_keys[start..start + len])
                 && self.rules[index]
                     .selector

@@ -131,11 +131,22 @@ fn the_rules_that_may_match_are_work_and_none_is_listed_after_the_limit() {
     let mut p = Ancestry::default();
     p.open("p", &[("a", String::new())]);
     sheet.styles_in(&p);
-    assert!(sheet.work.get() >= 2000, "{}", sheet.work.get());
+    assert!(sheet.work.get() >= 3000, "{}", sheet.work.get());
     sheet.candidates.borrow_mut().clear();
     sheet.work.set(MAX_MATCH_WORK);
     sheet.styles_in(&p);
     assert_eq!(sheet.candidates.borrow().len(), 0);
+}
+
+#[test]
+fn the_ancestor_keys_of_a_rule_are_work() {
+    let mut sheet = Stylesheet::default();
+    let ancestor: String = (0..1000).map(|i| format!(".c{i}")).collect();
+    sheet.add(&format!("{ancestor} p {{ margin: 0 }}"));
+    let mut p = Ancestry::default();
+    p.open("p", &[]);
+    sheet.styles_in(&p);
+    assert!(sheet.work.get() >= 1000, "{}", sheet.work.get());
 }
 
 #[test]
