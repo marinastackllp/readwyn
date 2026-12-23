@@ -11,6 +11,7 @@ log.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-core.workspace = true
+ryn-device.workspace = true
 ryn-formats.workspace = true
 ryn-parse.workspace = true
 ryn-protocol.workspace = true
@@ -32,7 +33,6 @@ libc.workspace = true
 system-configuration = "0.6"
 
 [target.'cfg(windows)'.dependencies]
-ryn-device.workspace = true
 windows = { workspace = true, features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_System_SystemInformation"] }
 
 [dev-dependencies]
