@@ -169,6 +169,36 @@ impl Sessions {
             .extend(records);
     }
 
+    /// Gives `record`, which a page turn took from `session` and could not write, back to
+    /// `session`. A close can end the session before that write fails: no write of the
+    /// session comes after it, so the record waits for the next write of the time of `book`.
+    fn give_back(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        record: Event,
+        session: &Mutex<Session>,
+    ) {
+        let mut session = session.lock();
+        match record {
+            Event::ReadingTimeRecorded {
+                started,
+                seconds,
+                sample_words,
+                sample_seconds,
+                sample_pages,
+                ..
+            } if !session.ended => {
+                session.started = started;
+                session.millis += seconds as i64 * 1000;
+                session.sample_words += sample_words;
+                session.sample_millis += sample_seconds as i64 * 1000;
+                session.sample_pages += sample_pages;
+            }
+            record => self.keep_unsaved(library, book, vec![record]),
+        }
+    }
+
     fn of_library(&self, library: &LibraryId) -> Vec<Arc<Mutex<Session>>> {
         self.live
             .lock()
@@ -538,7 +568,10 @@ impl dyn ReadingHost + '_ {
                 (percent, percent.is_some())
             }
         };
-        let time_read = self.turn_page(owner, library, book, position)?;
+        let taken = self.turn_page(owner, library, book, position)?;
+        let time_read = taken.as_ref().map(|(record, _)| record.clone());
+        #[cfg(any(test, feature = "test-support"))]
+        self.reading_fields().sessions.pauses.page_turn_writes();
         // The time of an ended session whose write failed goes in this write.
         let unsaved = self.reading_fields().sessions.take_unsaved(library, book);
         let written = self.with_store(library, |store| {
@@ -581,36 +614,14 @@ impl dyn ReadingHost + '_ {
             }
             append(store, events)
         });
-        // A time that the failed write took from the session goes back to it: its next
-        // write takes it (`docs/storage.md`, "Faults of the computer").
+        // The next write of the time of the book takes the times that the failed write took
+        // (`docs/storage.md`, "Faults of the computer").
         if written.is_err() {
-            self.reading_fields()
-                .sessions
-                .keep_unsaved(library, book, unsaved);
-        }
-        if written.is_err()
-            && let Some(Event::ReadingTimeRecorded {
-                started,
-                seconds,
-                sample_words,
-                sample_seconds,
-                sample_pages,
-                ..
-            }) = &time_read
-            && let Some(shared) = self
-                .reading_fields()
-                .sessions
-                .live
-                .lock()
-                .get(&(owner.clone(), library.clone(), book))
-                .cloned()
-        {
-            let mut session = shared.lock();
-            session.started = *started;
-            session.millis += *seconds as i64 * 1000;
-            session.sample_words += sample_words;
-            session.sample_millis += *sample_seconds as i64 * 1000;
-            session.sample_pages += sample_pages;
+            let sessions = &self.reading_fields().sessions;
+            sessions.keep_unsaved(library, book, unsaved);
+            if let Some((record, session)) = taken {
+                sessions.give_back(library, book, record, &session);
+            }
         }
         written
     }
@@ -659,18 +670,18 @@ impl dyn ReadingHost + '_ {
     }
 
     /// Ends an interval of the session of `book` at a new page. It returns the record to
-    /// write, if the session holds enough time. It holds the lock of the session from
-    /// its read to its update: a close waits, and a closed session stays closed. The open
-    /// of the book (its detail in the store, and the parse of its text) comes before that
-    /// lock: a close does not wait for the store or the parse of a page turn
-    /// (`Core::release_libraries`).
+    /// write and the session that it comes from, if the session holds enough time. It holds
+    /// the lock of the session from its read to its update: a close waits, and a closed
+    /// session stays closed. The open of the book (its detail in the store, and the parse of
+    /// its text) comes before that lock: a close does not wait for the store or the parse of
+    /// a page turn (`Core::release_libraries`).
     fn turn_page(
         &self,
         owner: &SessionOwner,
         library: &LibraryId,
         book: BookId,
         position: &ReadingPosition,
-    ) -> ApiResult<Option<Event>> {
+    ) -> ApiResult<Option<(Event, Arc<Mutex<Session>>)>> {
         let Some(shared) = self
             .reading_fields()
             .sessions
@@ -701,7 +712,8 @@ impl dyn ReadingHost + '_ {
             return Ok(None);
         }
         let Some(opened) = opened else {
-            return Ok(self.turn_comic_page(book, &mut session, position));
+            let record = self.turn_comic_page(book, &mut session, position);
+            return Ok(record.map(|record| (record, shared.clone())));
         };
         let (doc, chapter_words, place) = opened?;
         let doc = doc.lock();
@@ -725,11 +737,12 @@ impl dyn ReadingHost + '_ {
         session.last = now;
         session.place = place;
         session.stored = true;
-        Ok(if session.millis >= WRITE_EVERY_SECONDS * 1000 {
+        let record = if session.millis >= WRITE_EVERY_SECONDS * 1000 {
             take_record(book, &mut session, now)
         } else {
             before_gap
-        })
+        };
+        Ok(record.map(|record| (record, shared.clone())))
     }
 
     /// Ends an interval of a comic session at a new page: the pages forward are its
@@ -905,6 +918,9 @@ pub struct SessionPauses {
     pub out_of_the_list: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     /// Runs in `end_all_sessions` before it waits for the ends of sessions that run.
     pub release_waits: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Runs in `Core::set_reading_position_at` after the page turn took the time out of its
+    /// session and before the write of that time.
+    pub page_turn_writes: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -917,6 +933,12 @@ impl SessionPauses {
 
     pub(crate) fn release_waits(&self) {
         if let Some(pause) = &*self.release_waits.lock() {
+            pause();
+        }
+    }
+
+    pub(crate) fn page_turn_writes(&self) {
+        if let Some(pause) = &*self.page_turn_writes.lock() {
             pause();
         }
     }
@@ -991,7 +1013,8 @@ pub mod doors {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Option<Event>> {
-        host.turn_page(owner, library, book, position)
+        let taken = host.turn_page(owner, library, book, position)?;
+        Ok(taken.map(|(record, _)| record))
     }
 
     /// The end of the session of `owner` when its reader closes (`end_session`).
