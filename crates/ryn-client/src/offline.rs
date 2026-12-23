@@ -950,6 +950,7 @@ impl Offline {
             term: term.to_owned(),
             library: library.clone(),
             book,
+            at: Some(ryn_api::Timestamp::now()),
         })
     }
 

@@ -22,6 +22,7 @@ fn word(term: &str) -> Queued {
         term: term.into(),
         library: library(),
         book: BookId(1),
+        at: None,
     }
 }
 
