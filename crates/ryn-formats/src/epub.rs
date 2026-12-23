@@ -826,11 +826,16 @@ pub fn package_head<R: Read + std::io::Seek>(reader: R) -> Result<Vec<u8>, Forma
                 .position(|n| n.eq_ignore_ascii_case(name))
         })
     };
-    let container = index_of(&archive, "META-INF/container.xml");
+    // An entry that does not open stays, so that `by_index` gives a fault of the device.
+    let container = index_of(&archive, "META-INF/container.xml").filter(|&index| {
+        !archive
+            .by_index_raw(index)
+            .is_ok_and(|entry| is_link_entry(&entry))
+    });
     let opf_path = match container {
         Some(index) => {
             let mut entry = archive.by_index(index).map_err(zip_error)?;
-            if is_link_entry(&entry) || entry.size() > MAX_PACKAGE_SIZE {
+            if entry.size() > MAX_PACKAGE_SIZE {
                 // Not UI text: an error of the reader of the file format, for developers.
                 return Err(FormatError::Malformed(
                     "unusable META-INF/container.xml".into(),
