@@ -1,5 +1,3 @@
-//! A disk fault leaves other bytes at the name of a found cover.
-
 use super::*;
 
 #[test]
