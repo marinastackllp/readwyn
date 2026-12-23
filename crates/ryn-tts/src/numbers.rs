@@ -1201,6 +1201,20 @@ fn part_words(lang: &str) -> &'static [&'static str] {
     }
 }
 
+/// True if a book can count to 50 and more after `word`, a word of [`part_words`]:
+/// "Chapter L" is a number, and "Part C" a letter. A novel in letters has "LETTER L." as
+/// a `heading`; in a sentence, "the letter C" is a letter.
+fn counts_high(word: &str, heading: bool) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    match word {
+        "chapter" | "chap" | "psalm" | "lecture" | "canto" | "chapitre" | "chant" | "capítulo"
+        | "capitulo" | "capitolo" | "kapitel" | "gesang" | "hoofdstuk" | "zang" | "luku"
+        | "глава" | "kapitola" | "rozdział" => true,
+        "letter" | "lettre" | "carta" | "lettera" | "brief" => heading,
+        _ => false,
+    }
+}
+
 /// The words before a Roman numeral that make it a century, read as a number: "siglo
 /// XIX" reads "siglo 19". In lower case.
 fn century_words(lang: &str) -> &'static [&'static str] {
@@ -1610,9 +1624,14 @@ fn read_numeral(
     };
     let after: String = chars[word.end..].iter().collect();
     let lower = before.as_deref().map(str::to_lowercase);
+    // "L. Smith", "C. Brown", "D. Alonso", "M. Dupont": one of these letters before a
+    // full stop and more text is an initial.
+    let initial = matches!(letters, "L" | "C" | "D" | "M");
+    // "Part D" and "Section C" have a letter as their name.
+    let heading = k == 1 && matches!(after.trim(), "" | ".");
     let part = lower
         .as_deref()
-        .is_some_and(|w| part_words(lang).contains(&w))
+        .is_some_and(|w| part_words(lang).contains(&w) && (!initial || counts_high(w, heading)))
         && matches!(gap.trim(), "" | ".");
     if part
         && lang == "en"
@@ -1634,9 +1653,6 @@ fn read_numeral(
             .all(|c| c.is_whitespace() || FRAME.contains(&c))
     };
     let first = k == 0 && frame(&gap);
-    // "L. Smith", "C. Brown", "D. Alonso", "M. Dupont": one of these letters before a
-    // full stop and more text is an initial.
-    let initial = matches!(letters, "L" | "C" | "D" | "M");
     // A heading whose title is in capitals: "II OÙ PASSEPARTOUT EST CONVAINCU". "I" and
     // one letter can start a sentence in capitals ("I AM"), and "I" and "V" are words of
     // Italian, Polish, Czech, and Swedish. In French, "I", "V", and "X" are no words ("V

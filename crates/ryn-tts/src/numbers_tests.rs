@@ -428,3 +428,28 @@ fn the_word_i_after_a_word_of_a_part_stays_a_word() {
         assert_eq!(roman_numerals(text, "en-US"), spoken);
     }
 }
+
+#[test]
+fn a_part_with_a_letter_as_its_name_keeps_the_letter() {
+    for (text, tag) in [
+        ("Medicare Part D pays for it.", "en-US"),
+        ("See Section C.", "en-US"),
+        ("Part D", "en-US"),
+        ("It starts with the letter C.", "en-US"),
+        ("Siehe Teil C.", "de-DE"),
+        ("la partie D du livre", "fr-FR"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), text);
+    }
+    for (text, tag, spoken) in [
+        ("CHAPTER L.", "en-US", "CHAPTER 50."),
+        ("Psalm C", "en-US", "Psalm 100"),
+        ("LETTER L.", "en-GB", "LETTER 50."),
+        ("CHAPITRE L", "fr-FR", "CHAPITRE 50"),
+        ("Kapitel C", "de-DE", "Kapitel 100"),
+        ("Part V and Section X", "en-US", "Part 5 and Section 10"),
+        ("Part CD", "en-US", "Part 400"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), spoken);
+    }
+}
