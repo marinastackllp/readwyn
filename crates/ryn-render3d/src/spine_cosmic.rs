@@ -1,22 +1,5 @@
-//! Draws the spine titles, the plain covers, the title pages, and the engraved text on the
-//! systems other than macOS. cosmic-text shapes the text and gives the outlines of the
-//! glyphs, and tiny-skia fills the outlines and the rules and marks, as
-//! `crates/ryn-ui/src/reader/snapshot/linux.rs` paints the pages.
-//!
-//! The module gives the same items as `src/spine.rs`, which draws with Core Text on macOS,
-//! with the same output. `src/spine_layout.rs` gives the sizes, the layout rules, and the
-//! random choices of both. The tests on macOS draw with both and compare the images.
-//!
-
-//! The glyphs are filled as outlines through the full transform of the line (the scale of
-//! millimetres to pixels and the quarter turn of the spine), as Core Graphics fills them.
-//! A bitmap of an upright glyph does not do: the pixels of a slot are not square in
+//! The glyphs are filled as outlines, not drawn as bitmaps: the pixels of a slot are not square in
 //! millimetres.
-//!
-//! The covers, the title pages, and the engraved text also copy what Core Graphics does to
-//! upright text in a bitmap context: it snaps the origin of each glyph to a few positions
-//! in each pixel ([`SNAP_SIZE`]), and on the covers and the title pages its font smoothing
-//! makes the glyphs heavier ([`smoothing_outset`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -67,12 +50,6 @@ const fn condensed(family: &'static str, weight: u16) -> FaceSpec {
     }
 }
 
-/// The free faces of Linux that the spines take besides the fonts of the app, by kind:
-/// serif semibold, serif bold, sans, and serif regular (as [`Typeface`]). They stand for
-/// the faces of the Mac of `src/spine.rs`: P052 for Palatino, C059 for Century Schoolbook,
-/// URW Bookman for Bookman, Nimbus Roman for Times, URW Gothic for Avant Garde, and the
-/// faces of DejaVu, Liberation, Noto, and Ubuntu. A face that the system does not have is
-/// left out.
 const SYSTEM_FACES: [&[FaceSpec]; 4] = [
     &[
         face("P052", 700),
@@ -111,8 +88,6 @@ const SYSTEM_FACES: [&[FaceSpec]; 4] = [
     ],
 ];
 
-/// The families that stand in for a face of the app without data, as `src/spine.rs` takes
-/// Georgia and Helvetica Neue: the first that the system has.
 const SERIF_FALLBACKS: [&str; 6] = [
     "Georgia",
     "DejaVu Serif",
@@ -131,15 +106,12 @@ const SANS_FALLBACKS: [&str; 7] = [
     "Arial",
 ];
 
-/// The fonts of the system, read once. Each [`FontSet`] takes a copy.
 static SYSTEM_FONTS: LazyLock<fontdb::Database> = LazyLock::new(|| {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
     db
 });
 
-/// The size in font units of the outlines in the cache: the outlines of one glyph serve
-/// every size.
 const OUTLINE_SIZE: f32 = 1000.0;
 
 #[derive(Clone, Debug)]
@@ -148,9 +120,7 @@ pub(crate) struct Face {
     weight: Weight,
     style: Style,
     stretch: Stretch,
-    /// The cap height as a share of the size.
     cap: f64,
-    /// The PostScript name, for the tests.
     #[cfg_attr(not(test), allow(dead_code))]
     name: String,
 }
@@ -176,8 +146,6 @@ impl Face {
         })
     }
 
-    /// The face of the first family of `families` that the system has, at the weight
-    /// nearest to `weight`.
     fn first_of(db: &fontdb::Database, families: &[&str], weight: u16) -> Option<Face> {
         families.iter().find_map(|name| {
             let id = db.query(&fontdb::Query {
@@ -190,8 +158,6 @@ impl Face {
         })
     }
 
-    /// The face of `spec`, if the system has it: the family, a weight within 100 of the
-    /// weight, the style, and a narrow width for a condensed face.
     fn find(db: &fontdb::Database, spec: &FaceSpec) -> Option<(fontdb::ID, Face)> {
         let style = if spec.italic {
             Style::Italic
@@ -230,7 +196,7 @@ struct Context {
     system: FontSystem,
     swash: SwashCache,
     scratch: ShapeBuffer,
-    /// The outline of each glyph at [`OUTLINE_SIZE`], y up; `None` for a glyph without one.
+    /// At [`OUTLINE_SIZE`], y up.
     outlines: HashMap<(fontdb::ID, u16), Option<Path>>,
 }
 
@@ -269,8 +235,6 @@ impl Context {
     }
 }
 
-/// The fonts of one thread: the faces of the app, the faces of the system, and the text
-/// system that shapes and outlines them. The atlas worker makes its own.
 pub(crate) struct FontSet {
     faces: FaceTable<Face>,
     context: Mutex<Context>,
@@ -293,8 +257,8 @@ impl std::ops::DerefMut for FontSet {
 impl FontSet {
     pub(crate) fn new(fonts: &SpineFonts) -> FontSet {
         let mut db = SYSTEM_FONTS.clone();
-        // The faces of the app. A system copy of one of their families goes, so that a
-        // family name finds the face of the app.
+        // A system copy of a family of the app goes, so that a family name finds the face of the
+        // app.
         let mut app = |data: &Option<Arc<[u8]>>| {
             let data = data.as_ref()?;
             let ids = db.load_font_source(fontdb::Source::Binary(Arc::new(data.clone())));
@@ -371,8 +335,7 @@ impl FontSet {
     }
 }
 
-/// One glyph of a [`Line`]: its font, its index, and its origin in the units of the size,
-/// y down from the baseline.
+/// The origin is in the units of the size, y down from the baseline.
 struct Glyph {
     font: fontdb::ID,
     id: u16,
@@ -380,8 +343,6 @@ struct Glyph {
     y: f32,
 }
 
-/// A line of text in one face and size, shaped once. The units are those of the size:
-/// millimetres on a spine, pixels on a cover.
 struct Line {
     glyphs: Vec<Glyph>,
     size: f64,
@@ -390,9 +351,8 @@ struct Line {
 }
 
 impl Line {
-    /// `text` in `face` at `size`, with `tracking` × `size` of space after each glyph, as
-    /// the kern attribute of Core Text adds it: after every glyph, the last one too, and
-    /// after a ligature once. The pair kerning of the font stays, as in Core Text.
+    /// `tracking` × `size` of space comes as the kern attribute of Core Text adds it: after every
+    /// glyph, the last one too, and after a ligature once.
     fn new(cx: &mut Context, face: &Face, size: f64, text: &str, tracking: f64) -> Line {
         let attrs = face.attrs();
         let shaped = ShapeLine::new(
@@ -402,7 +362,6 @@ impl Line {
             Shaping::Advanced,
             4,
         );
-        // Shaped at a size of 1: the positions scale with the size.
         let mut lines = Vec::with_capacity(1);
         shaped.layout_to_buffer(
             &mut cx.scratch,
@@ -455,39 +414,28 @@ impl Surface for Mask {
 struct Painted {
     pixmap: Pixmap,
     paint: Paint<'static>,
-    /// The ink in sRGB.
     ink: [f64; 3],
 }
 
-/// The font smoothing of Core Graphics, which a bitmap context of `src/spine.rs` applies to
-/// the covers and the title pages: it moves each edge of a glyph out by `size` ×
-/// (`SMOOTHING_BASE` + `SMOOTHING_PER_LUMINANCE` × the linear luminance of the ink) pixels,
-/// at most `SMOOTHING_MAX` pixels. The outset is the same in x and in y. Measured on macOS 26
-/// with Literata at 10 to 200 px: black ink 0.0057 per pixel of size, white ink about 0.0153,
-/// 0.3 px from about 52 px (black) and 20 px (white). The spines and the engraved text draw
-/// without it, as `src/spine.rs` turns it off there.
+/// The font smoothing of Core Graphics on the covers and the title pages moves each edge of a glyph
+/// out by a share of the size, in pixels, more for a lighter ink. Measured on macOS 26 with
+/// Literata at 10 to 200 px.
 const SMOOTHING_BASE: f64 = 0.0057;
 const SMOOTHING_PER_LUMINANCE: f64 = 0.0097;
 const SMOOTHING_MAX: f64 = 0.3;
 
-/// The outset of the edges of the glyphs of a line of `size` pixels in the ink `ink`
-/// (sRGB) that the font smoothing of Core Graphics gives, in pixels.
 fn smoothing_outset(size: f64, ink: [f64; 3]) -> f32 {
     let [r, g, b] = ink.map(|v| srgb_decode(v.clamp(0.0, 1.0) as f32) as f64);
     let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     (size * (SMOOTHING_BASE + SMOOTHING_PER_LUMINANCE * luminance)).min(SMOOTHING_MAX) as f32
 }
 
-/// The glyph cache of Core Graphics puts the origin of a glyph of an upright line on one of
-/// `n` positions in each pixel in x and on a whole pixel in y. `n` is ⌈33.3 / size⌉, at most
-/// 5: 1 from 33.3 px, 2 from 16.7 px, 3 from 11.1 px, 4 from 8.3 px. Each position rounds
-/// down, in the y-up space of Core Graphics: a baseline at row 40.6 from the top draws at
-/// row 41. Measured on macOS 26 with Literata.
+/// Core Graphics puts a glyph of an upright line on one of ⌈33.3 / size⌉ positions (at most 5) in
+/// each pixel in x and on a whole pixel in y. It rounds down in its y-up space. Measured on macOS
+/// 26 with Literata.
 const SNAP_SIZE: f64 = 100.0 / 3.0;
 const SNAP_POSITIONS_MAX: f64 = 5.0;
 
-/// `line` with its baseline starting at (x, y) pixels from the top left and each glyph at
-/// the position that Core Graphics gives it (see [`SNAP_SIZE`]), in pixels from the top left.
 fn snapped(line: &Line, x: f64, y: f64) -> Line {
     let n = (SNAP_SIZE / line.size)
         .ceil()
@@ -521,9 +469,6 @@ impl Painted {
         })
     }
 
-    /// Draws `line` with its baseline starting at (x, y) pixels from the top left, with the
-    /// glyph positions and the font smoothing of Core Graphics (see [`snapped`] and
-    /// [`smoothing_outset`]).
     fn text(&mut self, cx: &mut Context, line: &Line, x: f64, y: f64) {
         let Some(mut mask) = Mask::new(self.pixmap.width(), self.pixmap.height()) else {
             return;
@@ -565,10 +510,6 @@ impl Surface for Painted {
     }
 }
 
-/// Fills the glyphs of `line`. `base` maps the space of the line (x along the baseline from
-/// its start, y down from the baseline, in the units of the size) to pixels. If `outset` is
-/// more than 0, each edge of a glyph moves out by `outset` pixels: a stroke of the outline
-/// in pixels fills the band around it.
 fn draw_line(
     cx: &mut Context,
     target: &mut impl Surface,
@@ -587,12 +528,11 @@ fn draw_line(
         let Some(path) = cx.outline(g.font, g.id) else {
             continue;
         };
-        // The outlines are y up.
         let transform = base.pre_translate(g.x, g.y).pre_scale(k, -k);
         target.fill(path, transform);
         if outset > 0.0 {
-            // The band is a fill of its own: in one path with the outline, the winding of
-            // the inner half of the band can cancel the winding of the glyph.
+            // A fill of its own: in one path with the outline, the winding of the inner half of the
+            // band can cancel the winding of the glyph.
             let band = path
                 .clone()
                 .transform(transform)
@@ -604,8 +544,7 @@ fn draw_line(
     }
 }
 
-/// Strokes `path` with a line `width` pixels wide, butt caps, and mitre joins, as Core
-/// Graphics strokes by default.
+/// As Core Graphics strokes by default.
 fn stroke(target: &mut impl Surface, path: &Path, width: f64) {
     let stroke = Stroke {
         width: width as f32,
@@ -645,7 +584,6 @@ struct SpineMask<'a> {
     h_mm: f64,
     sx: f64,
     sy: f64,
-    /// The text runs from the tail to the head.
     up: bool,
 }
 
@@ -735,9 +673,6 @@ impl PageSurface for Canvas<'_, Painted> {
     }
 }
 
-/// Draws the coverage of the spine text of a book: 255 where the ink is. `out` has `height`
-/// rows of `stride` bytes; the drawing fills `width` × `height` pixels. `size` is the size
-/// of the book in metres (thickness, height, depth).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_spine(
     fonts: &FontSet,
@@ -790,8 +725,6 @@ fn draw_spine_mask(
     spine_text(&mut canvas, fonts, text, style, (w_mm, h_mm), (sx, sy));
 }
 
-/// The mark of the imprint: a small circle, diamond, square, or triangle around (x, y) in
-/// pixels from the top left, of `w` × `h` pixels, in the ink of `target`.
 fn draw_mark(target: &mut impl Surface, shape: MarkShape, x: f64, y: f64) {
     let polygon = |points: &[(f64, f64)]| {
         let mut path = PathBuilder::new();
@@ -816,7 +749,6 @@ fn draw_mark(target: &mut impl Surface, shape: MarkShape, x: f64, y: f64) {
                 stroke(target, &path, shape.line_width());
             }
         }
-        // The apex of a triangle toward the head (up).
         MarkKind::Diamond | MarkKind::Triangle => {
             if let Some(path) = polygon(&shape.corners(x, y, -1.0)) {
                 target.fill(&path, Transform::identity());
@@ -825,8 +757,6 @@ fn draw_mark(target: &mut impl Surface, shape: MarkShape, x: f64, y: f64) {
     }
 }
 
-/// Draws a plain cover for a book without a cover image (`cover_text`). RGBA8 in sRGB,
-/// `width` × `height`, rows from the top.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_cover(
     fonts: &FontSet,
@@ -854,9 +784,6 @@ pub(crate) fn draw_cover(
     canvas.target.pixmap.take()
 }
 
-/// Draws the first printed page of an open book (`title_page_text`): white paper (the shader
-/// tints it with the tone of the pages). RGBA8 in sRGB, `width` × `height`, rows from the top
-/// (the head). Without a title: blank.
 pub(crate) fn draw_title_page(
     fonts: &FontSet,
     text: &SpineText,
@@ -883,8 +810,6 @@ pub(crate) fn draw_title_page(
     canvas.target.pixmap.take()
 }
 
-/// Draws `runs` into a grey image of `width` × `height` pixels (rows from the top) and gives
-/// the coverage of the text, 0 to 255 for each pixel.
 pub fn draw_text(fonts: &SpineFonts, runs: &[TextRun], width: usize, height: usize) -> Vec<u8> {
     let Some(mut mask) = Mask::new(width as u32, height as u32) else {
         return vec![0u8; width * height];
@@ -902,7 +827,6 @@ pub fn draw_text(fonts: &SpineFonts, runs: &[TextRun], width: usize, height: usi
             continue;
         }
         let (line, x) = run_line(&mut canvas, set.run_face(run), text, run);
-        // The baseline: the bottom of the rectangle minus a little.
         let baseline = run.rect[3] as f64 - (run.rect[3] - run.rect[1]) as f64 * 0.18;
         // Core Graphics snaps the glyphs here too; the font smoothing is off.
         draw_line(
@@ -921,10 +845,6 @@ pub fn draw_text(fonts: &SpineFonts, runs: &[TextRun], width: usize, height: usi
 #[path = "spine_cosmic_tests.rs"]
 mod tests;
 
-/// The drawing of this module beside the drawing of Core Text (`src/spine.rs`), with the
-/// same font files: the seeds of the spines and title pages take the faces of the app on
-/// both sides (`rand(seed, 21) < 0.45`). `RYN_SPINE_COMPARE=1` writes both images of each
-/// case as PNG files into `target/spine-compare/`.
 #[cfg(all(test, target_os = "macos"))]
 #[path = "spine_cosmic_compare_tests.rs"]
 mod compare;

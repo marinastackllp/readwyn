@@ -1,9 +1,5 @@
-// The metering of the view: the centre-weighted mean of the
-// log luminance of the picture, over a grid of 32 × 18 samples, without the exposure of the
-// frame. The translation of `meter_kernel` in shaders/post.metal. One workgroup of 64
-// invocations takes 9 samples each (the limits of WebGPU allow 256 invocations, fewer than
-// the 576 of the Metal threadgroup); the sum is the same up to the rounding of its order.
-// p.x: the exposure of the frame, p.yz: the area of the picture (0 to 1).
+// 64 invocations take 9 samples each: WebGPU allows 256 invocations in a workgroup, and the Metal
+// threadgroup has 576.
 
 @group(0) @binding(0) var picture: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> meter_out: array<f32>;

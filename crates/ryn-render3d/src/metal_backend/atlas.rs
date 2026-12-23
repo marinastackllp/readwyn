@@ -1,6 +1,3 @@
-//! The GPU work of the spine atlases and the covers on Metal: shared upload buffers, and
-//! blits on the timeline of the frames. The CPU work is `src/atlas.rs`.
-
 use std::ffi::c_void;
 
 use metal::{
@@ -11,10 +8,8 @@ use metal::{
 use super::commands::FrameCommands;
 use crate::{BookInstance, Error};
 
-/// What the worker thread holds to make upload buffers and cover textures.
 pub(crate) type WorkerDevice = Device;
 
-/// The bytes of an image of the worker: a shared buffer.
 pub(crate) type UploadBuffer = Buffer;
 
 pub(crate) fn worker_device(device: &Device) -> WorkerDevice {
@@ -36,7 +31,6 @@ pub(crate) fn upload_buffer<R>(
     (buffer, r)
 }
 
-/// A cover texture with room for its mipmaps: level 0 is the image.
 pub(crate) fn cover_texture(
     device: &WorkerDevice,
     w: usize,
@@ -92,7 +86,6 @@ fn atlas_texture(
     (texture, bytes)
 }
 
-/// The R8 texture of the spine-title atlas and the bytes that it takes.
 pub(crate) fn title_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Texture, u64) {
     atlas_texture(
         device,
@@ -103,7 +96,6 @@ pub(crate) fn title_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Te
     )
 }
 
-/// The sRGB texture of the spine image atlas and the bytes that it takes.
 pub(crate) fn image_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Texture, u64) {
     atlas_texture(
         device,
@@ -125,7 +117,6 @@ pub(crate) fn cover_mips(
     Ok(())
 }
 
-/// The copies of one frame: one blit pass.
 pub(crate) struct Uploads<'a> {
     device: &'a Device,
     blit: BlitCommandEncoder,
@@ -138,8 +129,6 @@ impl<'a> Uploads<'a> {
         Uploads { device, blit }
     }
 
-    /// Encodes the copies of the mip levels of one slot image (`bytes` bytes per pixel) from
-    /// `buffer` into `texture`, with level 0 at `origin` in pixels.
     pub(crate) fn levels(
         &self,
         buffer: &UploadBuffer,
@@ -172,7 +161,6 @@ impl<'a> Uploads<'a> {
         }
     }
 
-    /// Encodes the new `atlas_rect` of each book of `rects` into the book buffer.
     pub(crate) fn rects(&self, book_buffer: &Buffer, rects: &[(u32, [f32; 4])]) {
         let stride = size_of::<BookInstance>() as u64;
         let data: Vec<[f32; 4]> = rects.iter().map(|r| r.1).collect();
@@ -193,8 +181,6 @@ impl<'a> Uploads<'a> {
         }
     }
 
-    /// Encodes `LOOK_BYTES` of each book of `dirty` from `books` (as the GPU has them, in the
-    /// same order) into the book buffer: one copy each.
     pub(crate) fn looks(&self, book_buffer: &Buffer, dirty: &[u32], books: &[BookInstance]) {
         let stride = size_of::<BookInstance>() as u64;
         let staging = self.device.new_buffer_with_data(

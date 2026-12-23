@@ -18,7 +18,6 @@ fn spine_styles_and_markers_round_trip_through_their_bits() {
     };
     assert_eq!(SpineStyle::from_bits(style.bits()), style);
     assert_eq!(SpineStyle::default().bits(), 0);
-    // The kind of the spine image takes bits 3 and 15, beside the bands (0 to 5).
     for kind in [
         None,
         Some(SpineImageKind::Ground),

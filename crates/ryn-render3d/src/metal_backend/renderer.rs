@@ -1,6 +1,3 @@
-//! The GPU work of the Metal renderer: the pipelines, the encoders, and the resources. The
-//! CPU work of a frame is `src/renderer/`.
-
 use std::{collections::VecDeque, ffi::c_void, mem::size_of, sync::Arc, time::Duration};
 
 use core_foundation::base::TCFType;
@@ -38,53 +35,36 @@ use crate::{
 };
 
 pub(crate) const HDR_FORMAT: MTLPixelFormat = MTLPixelFormat::RGBA16Float;
-/// The screen-space occlusion and the distance of each pixel of the occlusion passes.
 const AO_FORMAT: MTLPixelFormat = MTLPixelFormat::RGBA16Float;
-/// The distance along the view axis of each pixel of the occlusion depth pass.
 const AO_DEPTH_FORMAT: MTLPixelFormat = MTLPixelFormat::R16Float;
 const DEPTH_FORMAT: MTLPixelFormat = MTLPixelFormat::Depth32Float;
 pub(crate) const OUTPUT_FORMAT: MTLPixelFormat = MTLPixelFormat::BGRA8Unorm;
 const BLOOM_FORMAT: MTLPixelFormat = MTLPixelFormat::RG11B10Float;
 
-/// A descriptor of Metal makes the attachment of a slot when the slot is first read.
 const ATTACHMENT: &str = "Metal makes the attachment of a slot on the first read";
-/// `Renderer::encode_culling` returns before the occluder pass without meshes.
 const CULLING_HAS_MESHES: &str = "the culling returned early without vertex and index buffers";
 
 struct Pipelines {
-    /// Index 0: one sample; index 1: 4× MSAA (if the GPU has it); index 2: 4× MSAA with a
-    /// second colour attachment, for the tone map in tile memory (an Apple GPU).
     mesh: [Option<RenderPipelineState>; 3],
-    /// The meshes of materials with an alpha cutoff: their discard costs the hidden-surface
-    /// removal, so they have their own pipeline and draw after the opaque meshes.
+    /// A discard costs the hidden-surface removal, so the meshes with an alpha cutoff have their
+    /// own pipeline.
     mesh_cutout: [Option<RenderPipelineState>; 3],
-    /// The faces of the books other than the spine.
     book: [Option<RenderPipelineState>; 3],
-    /// The spine faces: the first 6 vertices of each book.
     spine: [Option<RenderPipelineState>; 3],
     marker: [Option<RenderPipelineState>; 3],
-    /// The contact shadows of the books: they multiply the colour of the scene.
     contact: [Option<RenderPipelineState>; 3],
-    /// The decal meshes: they multiply the colour of the scene.
     decal: [Option<RenderPipelineState>; 3],
-    /// The tone map of the samples in tile memory, at the end of the scene pass.
     tone_map_tile: Option<RenderPipelineState>,
-    /// The depth of the screen-space occlusion: meshes, books, and markers, at half the
-    /// resolution, with no colour.
     ao_depth_mesh: RenderPipelineState,
     ao_depth_book: RenderPipelineState,
     ao_depth_marker: RenderPipelineState,
-    /// The occlusion of each pixel, and its blur.
     ao: RenderPipelineState,
     ao_blur: RenderPipelineState,
     mesh_shadow: RenderPipelineState,
     book_shadow: RenderPipelineState,
     marker_shadow: RenderPipelineState,
     tone_map: RenderPipelineState,
-    /// The upscale of the tone-mapped picture at a render scale below 1.
     upscale: RenderPipelineState,
-    /// The lens: the bright parts, the steps down and up of the bloom, and the
-    /// pass that draws the lens over the picture into the output.
     bloom_bright: RenderPipelineState,
     bloom_down: RenderPipelineState,
     bloom_up: RenderPipelineState,
@@ -94,36 +74,27 @@ struct Pipelines {
 }
 
 pub(crate) struct GpuState {
-    /// The GPU time of each pass, for the benchmarks ([`Renderer::set_pass_timing`]).
     pass_timer: Option<Arc<super::pass_timer::PassTimer>>,
-    /// See [`Renderer::set_split_long_passes`].
     split_long_passes: bool,
     frame_span: Option<FrameSpan>,
-    /// The metering of the view: the kernel, and a ring of small shared buffers for its
-    /// result.
     meter: ComputePipelineState,
     meter_buffers: Vec<Buffer>,
     cull_kernel: ComputePipelineState,
     pipelines: Pipelines,
     depth_greater: DepthStencilState,
     depth_less: DepthStencilState,
-    /// No depth test and no depth write: the tone map in tile memory.
     depth_always: DepthStencilState,
-    /// The depth test of the scene without a depth write: the contact shadows.
     depth_test_only: DepthStencilState,
-    /// The blur of the occlusion updates it; the scene pass waits for it before its
-    /// fragments. The blurred occlusion is untracked, so that the vertices of the scene pass
-    /// do not wait for the occlusion passes.
+    /// The blurred occlusion is untracked, so that only the fragments of the scene pass wait for
+    /// the occlusion passes.
     ao_ready: metal::Fence,
-    /// The scene pass updates it after its fragments; the next blur waits for it before it
-    /// writes the blurred occlusion again.
     ao_read: metal::Fence,
     output_textures: VecDeque<(CVPixelBuffer, Texture)>,
     offscreen_queue: Option<CommandQueue>,
 }
 
 impl GpuState {
-    /// Creates every pipeline state, so that no frame stalls later.
+    /// Creates every pipeline state here, so that no frame stalls later.
     pub(crate) fn new(
         device: &Device,
         _settings: &Settings,
@@ -184,11 +155,10 @@ impl GpuState {
         Ok((state, caps))
     }
 
-    /// A new bake gives a new light map: the Metal passes bind it at each draw.
+    /// The Metal passes bind the light map at each draw.
     pub(crate) fn light_map_changed(&mut self) {}
 }
 
-/// The largest wait of `Renderer::render_image_settled` for the spine atlas.
 pub(crate) const SETTLE_TIME: Duration = Duration::from_secs(20);
 
 pub(crate) fn default_device() -> Result<Device, Error> {
@@ -199,8 +169,6 @@ pub(crate) fn mip_levels(t: &Texture) -> u32 {
     t.mipmap_level_count() as u32
 }
 
-/// The four textures of an environment of faces of `size`: the cube, its depth, the
-/// prefiltered cube, and the irradiance cube.
 pub(crate) fn environment_textures(device: &Device, size: u64) -> [Texture; 4] {
     let cube = |size: u64, mips: u64| {
         let d = TextureDescriptor::new();
@@ -228,8 +196,6 @@ pub(crate) fn environment_textures(device: &Device, size: u64) -> [Texture; 4] {
     ]
 }
 
-/// The cube maps of `count` reflection probes, and the scratch cube map and its depth that
-/// each probe draws into.
 pub(crate) fn reflection_textures(device: &Device, count: usize) -> (Texture, Texture, Texture) {
     let d = TextureDescriptor::new();
     d.set_texture_type(MTLTextureType::CubeArray);
@@ -261,7 +227,6 @@ pub(crate) fn reflection_textures(device: &Device, count: usize) -> (Texture, Te
     (cubes, scratch, scratch_depth)
 }
 
-/// The depth texture that a pass binds in the place of the shadow map.
 pub(crate) fn dummy_depth(device: &Device) -> Texture {
     new_texture(
         device,
@@ -345,7 +310,6 @@ pub(crate) fn new_ao_targets(device: &Device, caps: &Capabilities, w: u64, h: u6
         linear: target(AO_DEPTH_FORMAT),
         raw: target(AO_FORMAT),
         blurred: {
-            // Untracked: the fences of the renderer order its writes and reads.
             let d = TextureDescriptor::new();
             d.set_pixel_format(AO_FORMAT);
             d.set_width(w);
@@ -396,7 +360,6 @@ pub(crate) fn write_cull_slot(
     }
 }
 
-/// The books and the meshes that the culling kernel of a completed frame let through.
 pub(crate) fn read_culling(_device: &Device, s: &CullSlot) -> Option<(u32, u32)> {
     // SAFETY: shared buffers that the completed frame wrote.
     unsafe {
@@ -410,7 +373,6 @@ pub(crate) fn read_culling(_device: &Device, s: &CullSlot) -> Option<(u32, u32)>
     }
 }
 
-/// Encodes the copy of `changes` into the book buffer: all fields but the atlas rectangle.
 pub(crate) fn copy_books(
     device: &Device,
     commands: &mut FrameCommands<'_>,
@@ -453,7 +415,6 @@ pub(crate) fn clear_rects(
     commands.cut();
 }
 
-/// Encodes the mipmaps of `textures`. A compressed texture brings its own.
 pub(crate) fn texture_mips<'a>(
     _device: &Device,
     commands: &mut FrameCommands<'_>,
@@ -487,31 +448,20 @@ pub(crate) fn cube_mips(
 }
 
 impl Renderer {
-    /// Writes the passes of a frame whose commands grow with the scene to command buffers of
-    /// their own. On by default on the paravirtual driver of a VM, and off elsewhere: these
-    /// are the passes up to the scene pass. The reason is a defect of that driver
-    /// (`docs/information/3d-library.md`, "Check the Metal backend"). No public call shows how
-    /// full a chunk is, but a new command buffer starts with a clean state.
+    /// Works around a defect of the paravirtual driver of a VM: `docs/information/3d-library.md`,
+    /// "Check the Metal backend".
     pub fn set_split_long_passes(&mut self, on: bool) {
         self.gpu.split_long_passes = on;
     }
 
-    /// The command buffers of their own of the last frame, for its whole GPU time. `None` if
-    /// the frame has only the command buffer of the caller. The GPU time of a split frame runs
-    /// from its first command buffer to its last: the adaptive quality and the recorded runs
-    /// read this span. A reader of the command buffer of the caller alone sees only the passes
-    /// after the scene.
+    /// `None` if the frame is not split. In a split frame, the command buffer of the caller has
+    /// only the passes after the scene.
     pub fn frame_span(&self) -> Option<FrameSpan> {
         self.gpu.frame_span.clone()
     }
 
-    /// Measures the GPU time of each render pass of the next frames (Metal counter samples at
-    /// the stage boundaries), for the benchmarks. Off by default. Gives false if the GPU
-    /// cannot sample them. [`Renderer::pass_times`] gives the time of the vertex stage, of
-    /// the fragment stage, and of the whole pass of each render pass. On an Apple GPU the
-    /// vertex stage of a pass starts while the passes before it still run: the whole pass
-    /// overlaps them, and the stages are the measure. `runbench ... passes` prints them over
-    /// the frames of a recorded run.
+    /// On an Apple GPU the vertex stage of a pass overlaps the passes before it: compare the
+    /// stages, not the whole pass.
     pub fn set_pass_timing(&mut self, on: bool) -> bool {
         self.gpu.pass_timer = if on {
             super::pass_timer::PassTimer::new(&self.device).map(Arc::new)
@@ -521,7 +471,6 @@ impl Renderer {
         self.gpu.pass_timer.is_some()
     }
 
-    /// The GPU time of each render pass of the last frame, with [`Renderer::set_pass_timing`].
     /// Call it after the GPU completed the frame.
     pub fn pass_times(&self) -> Vec<crate::PassTime> {
         self.gpu
@@ -536,8 +485,6 @@ impl Renderer {
         }
     }
 
-    /// Gives the GPU time of this frame to the adaptive quality when `command_buffer`, the
-    /// last of the frame, is complete.
     fn time_frame(&self, command_buffer: &CommandBufferRef) {
         let sink = self.gpu_times.clone();
         let span = self.gpu.frame_span.clone();
@@ -551,9 +498,6 @@ impl Renderer {
         command_buffer.add_completed_handler(&handler);
     }
 
-    /// Encodes the render of `frame` into `command_buffer`, with the BGRA8 IOSurface pixel
-    /// buffer `target` as the output (see [`crate::PixelBufferRing`]). The first frame also
-    /// encodes the mipmaps of the textures, the shadow map, and the environment.
     pub fn encode_frame(
         &mut self,
         command_buffer: &CommandBufferRef,
@@ -586,8 +530,6 @@ impl Renderer {
         } = self.prepare_frame(&mut commands, (out_w, out_h), frame)?;
         let full = width == out_w && height == out_h;
         let tile = self.targets().msaa_output.is_some();
-        // Where the picture of the scene pass goes: the output itself, the scaled picture
-        // for the upscale, or the HDR picture for the tone-map pass.
         let picture = match (tile, full && !lens) {
             (true, true) => output.clone(),
             (true, false) => self.target_texture(OUTPUT_FORMAT),
@@ -614,7 +556,6 @@ impl Renderer {
         color.set_load_action(MTLLoadAction::Clear);
         match (&msaa_color, &msaa_output) {
             (Some(msaa), Some(out_samples)) => {
-                // The tone map in tile memory: the HDR samples are never stored.
                 color.set_texture(Some(msaa));
                 color.set_store_action(MTLStoreAction::DontCare);
                 let out = pass.color_attachments().object_at(1).expect(ATTACHMENT);
@@ -690,8 +631,6 @@ impl Renderer {
             return Ok(self.stats);
         }
         if lens {
-            // The tone-mapped picture: from the scene pass in tile mode, else from the
-            // tone-map pass into a picture of the size of the output.
             let (ldr, area) = if tile {
                 (picture.clone(), [post.params[2], post.params[3]])
             } else {
@@ -716,8 +655,6 @@ impl Renderer {
             self.encode_meter(command_buffer, &output, exposure);
             return Ok(self.stats);
         }
-        // The tone map of the HDR picture, or the upscale of the tone-mapped picture, into
-        // the output.
         let pass = RenderPassDescriptor::new();
         let color = pass.color_attachments().object_at(0).expect(ATTACHMENT);
         color.set_texture(Some(&output));
@@ -745,9 +682,6 @@ impl Renderer {
         Ok(self.stats)
     }
 
-    /// The metering of the view: one thread reads a grid of the output and writes the
-    /// centre-weighted log luminance of the scene into a shared buffer; the completion
-    /// handler keeps it for the next frames.
     fn encode_meter(&mut self, command_buffer: &CommandBufferRef, output: &Texture, exposure: f32) {
         let Some(at) = self.next_meter(self.gpu.meter_buffers.len()) else {
             return;
@@ -770,7 +704,6 @@ impl Renderer {
         command_buffer.add_completed_handler(&handler);
     }
 
-    /// One pass of the bloom into `target`, whose area `size` it draws.
     pub(crate) fn bloom_pass(
         &mut self,
         commands: &mut FrameCommands<'_>,
@@ -818,8 +751,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The pass that draws the lens over `ldr`, with the last level of the bloom, into
-    /// `output`.
     pub(crate) fn lens_pass(
         &mut self,
         commands: &mut FrameCommands<'_>,
@@ -846,8 +777,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// Renders `frame` offscreen and reads the result back: an sRGB image of `width` ×
-    /// `height`. It waits for the GPU; the app uses [`Renderer::encode_frame`] instead.
     pub fn render_image(&mut self, frame: &Frame, width: u32, height: u32) -> Result<Image, Error> {
         let buffer = new_pixel_buffer(width, height)?;
         let queue = self
@@ -859,7 +788,7 @@ impl Renderer {
         let result = self.encode_offscreen(command_buffer, &buffer, frame);
         command_buffer.commit();
         command_buffer.wait_until_completed();
-        // The metering of this frame, at once: the completion handler may come later.
+        // The completion handler may come later than this.
         if self.active.view_metering > 0.0 {
             let n = self.gpu.meter_buffers.len();
             let last = &self.gpu.meter_buffers[(self.meter_next + n - 1) % n];
@@ -879,8 +808,7 @@ impl Renderer {
         read_pixel_buffer(&buffer)
     }
 
-    /// The meshes, the books, and the decals. `focal`: the pixels of the render that one
-    /// radian of the view covers (the far detail of the models; infinite: the full detail).
+    /// `focal`: the pixels of one radian of the view. Infinite: the full detail.
     fn draw_scene(
         &mut self,
         encoder: &RenderCommandEncoderRef,
@@ -1076,9 +1004,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The screen-space occlusion of the frame: the depth pass of [`Renderer::ao_plan`],
-    /// the occlusion of each pixel, and the blur over its 4 × 4 pattern. Gives the blurred
-    /// occlusion and the size of its area.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn encode_ao(
         &mut self,
@@ -1212,7 +1137,6 @@ impl Renderer {
         Ok((blurred, area))
     }
 
-    /// The books in their places, their markers, their contact shadows, and the moved books.
     fn draw_books(
         &self,
         encoder: &RenderCommandEncoderRef,
@@ -1225,8 +1149,6 @@ impl Renderer {
             chosen(&pipelines.book, sample_index),
             chosen(&pipelines.spine, sample_index),
         );
-        // The books in their places read no light map and no page: the moved books set
-        // their own.
         encoder.set_fragment_texture(index::TEX_LIGHT_MAP, Some(&self.white));
         encoder.set_fragment_texture(index::TEX_PAGE, Some(&self.white));
         encoder.set_render_pipeline_state(book);
@@ -1346,8 +1268,6 @@ impl Renderer {
         }
     }
 
-    /// Draws one face of the cube map `cube` with the depth `depth_tex`: the scene with the
-    /// values of `uniforms`.
     pub(crate) fn draw_cube_face(
         &mut self,
         commands: &mut FrameCommands<'_>,
@@ -1385,8 +1305,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The filter of the cube map `source` into `level` of the six faces of `target` from
-    /// `first_layer`.
     pub(crate) fn filter_cube(
         &mut self,
         commands: &mut FrameCommands<'_>,
@@ -1528,8 +1446,6 @@ impl Renderer {
         }
     }
 
-    /// The Metal texture of the IOSurface of a pixel buffer. The renderer keeps the last
-    /// few, so that a ring of pixel buffers costs no new texture per frame.
     fn output_texture(&mut self, buffer: &CVPixelBuffer) -> Result<Texture, Error> {
         let key = buffer.as_concrete_TypeRef() as usize;
         if let Some((_, t)) = self
@@ -1573,7 +1489,6 @@ impl Renderer {
     }
 }
 
-/// The pipeline of the sample mode of the pass.
 fn chosen(
     pipelines: &[Option<RenderPipelineState>; 3],
     sample_index: usize,
@@ -1882,8 +1797,6 @@ fn pipeline(
             .set_pixel_format(format);
     }
     if tile_output {
-        // The scene pass with the tone map in tile memory has the output as a second
-        // attachment; only the tone map writes it.
         let out = d.color_attachments().object_at(1).expect(ATTACHMENT);
         out.set_pixel_format(OUTPUT_FORMAT);
         out.set_write_mask(metal::MTLColorWriteMask::empty());
@@ -1897,7 +1810,6 @@ fn pipeline(
         .map_err(|e| Error(format!("pipeline {label}: {e}")))
 }
 
-/// The step up of the bloom: the colour of the fragment added to the target.
 fn add_pipeline(device: &Device, library: &Library) -> Result<RenderPipelineState, Error> {
     let function = |name: &str| {
         library
@@ -1924,8 +1836,6 @@ fn add_pipeline(device: &Device, library: &Library) -> Result<RenderPipelineStat
         .map_err(|e| Error(format!("pipeline bloom up: {e}")))
 }
 
-/// The contact shadows of the books and the decals: the colour of the scene times the colour
-/// of the fragment.
 fn multiply_pipeline(
     device: &Device,
     library: &Library,
@@ -1962,8 +1872,6 @@ fn multiply_pipeline(
         .map_err(|e| Error(format!("pipeline {label}: {e}")))
 }
 
-/// The tone map at the end of the scene pass: it reads the HDR samples in tile memory and
-/// writes the output samples, which the pass resolves into the output texture.
 fn tone_map_tile_pipeline(
     device: &Device,
     library: &Library,
@@ -2012,7 +1920,6 @@ fn new_texture(
     device.new_texture(&d)
 }
 
-/// A 1 × 1 texture (or cube) of one RGBA8 colour, for the slots of absent maps.
 pub(crate) fn solid_texture(device: &Device, rgba: [u8; 4], kind: SolidKind) -> Texture {
     let d = TextureDescriptor::new();
     d.set_texture_type(match kind {
@@ -2048,7 +1955,6 @@ fn is_grey(t: &crate::Texture) -> bool {
         .all(|p| p[0] == p[1] && p[1] == p[2] && p[3] == 255)
 }
 
-/// The channels of a texture: (red, green, blue, alpha) from `MTLTextureSwizzle`.
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Swizzle([u8; 4]);
@@ -2060,7 +1966,6 @@ unsafe impl objc::Encode for Swizzle {
     }
 }
 
-/// A texture of the scene. On an Apple GPU, a grey image keeps one channel.
 pub(crate) fn scene_texture(device: &Device, t: &crate::Texture) -> Result<Texture, Error> {
     upload_texture(device, t, device.supports_family(MTLGPUFamily::Apple7))
 }
@@ -2069,10 +1974,6 @@ pub(crate) fn noise_texture(device: &Device, t: &crate::Texture) -> Result<Textu
     upload_texture(device, t, false)
 }
 
-/// Uploads an image with its mipmaps (made in the first frame). On an Apple GPU (`grey`), a
-/// grey image keeps one channel, which the texture repeats in red, green, and blue: a
-/// quarter of the memory (the brass plates of the 3D library are an atlas of 4096 × 4096
-/// greys).
 fn upload_texture(device: &Device, t: &crate::Texture, grey: bool) -> Result<Texture, Error> {
     if let Some(c) = &t.compressed {
         return upload_astc(device, t, c);
@@ -2084,13 +1985,13 @@ fn upload_texture(device: &Device, t: &crate::Texture, grey: bool) -> Result<Tex
             ColorSpace::Srgb => MTLPixelFormat::R8Unorm_sRGB,
             ColorSpace::Linear => MTLPixelFormat::R8Unorm,
         });
-        // MTLTextureSwizzleRed (2) for red, green, and blue; MTLTextureSwizzleOne (1).
+        // `MTLTextureSwizzleRed` is 2, `MTLTextureSwizzleOne` is 1.
         let swizzle = Swizzle([2, 2, 2, 1]);
         let _: () = unsafe { msg_send![&*d, setSwizzle: swizzle] };
         d.set_width(t.width as u64);
         d.set_height(t.height as u64);
         d.set_mipmap_level_count(mip_count(t.width.max(t.height) as u64));
-        // A swizzled texture cannot be a render target; the blit of the mipmaps needs none.
+        // A swizzled texture cannot be a render target.
         d.set_usage(MTLTextureUsage::ShaderRead);
         d.set_storage_mode(MTLStorageMode::Managed);
         let texture = device.new_texture(&d);
@@ -2206,7 +2107,6 @@ fn set_fragment_value<T>(encoder: &RenderCommandEncoderRef, index: u64, value: &
     );
 }
 
-/// The pixels of a BGRA8 pixel buffer, as RGBA: a frame of a window, read back by a tool.
 pub fn read_pixel_buffer(buffer: &CVPixelBuffer) -> Result<Image, Error> {
     if buffer.lock_base_address(kCVPixelBufferLock_ReadOnly) != 0 {
         return Err(Error("the pixel buffer does not lock".into()));
@@ -2224,7 +2124,6 @@ pub fn read_pixel_buffer(buffer: &CVPixelBuffer) -> Result<Image, Error> {
     Ok(Image::from_bgra(width as u32, height as u32, bgra))
 }
 
-/// A 3D texture of R16Uint values, x fastest.
 pub(crate) fn grid_texture(device: &Device, dims: [u32; 3], values: &[u16]) -> Texture {
     let d = TextureDescriptor::new();
     d.set_texture_type(MTLTextureType::D3);

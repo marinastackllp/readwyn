@@ -1,8 +1,3 @@
-//! The reflection probes of the rooms. Offscreen renders open no window, so these
-//! tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     Camera, Environment, Frame, Image, Lamp, LampKind, LightBake, LightStatus, Material, Mesh,
     PixelBufferRing, ReflectionProbe, Renderer, Scene, Settings,
@@ -11,9 +6,7 @@ use ryn_render3d::{
 const W: u32 = 320;
 const H: u32 = 240;
 
-/// A closed room of 6 × 3 × 8 m (x from -3 to 3, z from 0 to -8) with a dark glossy floor,
-/// and a white panel on the far wall, on the right (x from 1 to 2.6), lit by a spot lamp.
-/// (A reflection probe leaves out emissive meshes other than windows.)
+/// A lamp lights the panel: a reflection probe leaves out emissive meshes other than windows.
 fn room(probes: bool) -> Scene {
     let wall = 0;
     let floor = 1;
@@ -59,8 +52,6 @@ fn room(probes: bool) -> Scene {
                 outer_angle: 0.8,
             },
         }],
-        // The one probe of the scene stands in the near left corner: from there the
-        // panel is far to the right.
         environment: Environment {
             probe: Some([-2.5, 1.5, -0.6]),
             ..Environment::default()
@@ -152,9 +143,6 @@ fn a_glossy_floor_reflects_the_bright_panel_of_its_room_below_the_panel() {
 
 #[test]
 fn the_frames_of_a_window_that_draw_the_probes_feed_the_adaptive_quality() {
-    // A window fades the baked light in: the environment and the probes draw over the frames
-    // after the bake. The user sees these frames: they feed the adaptive quality too, so
-    // that the detail is right when the fade is over.
     let mut renderer = Renderer::with_default_device(
         &room(true),
         Settings {
@@ -196,8 +184,6 @@ fn the_frames_of_a_window_that_draw_the_probes_feed_the_adaptive_quality() {
         );
         frame(&mut renderer);
     }
-    // A budget that no frame keeps: the first frames after the bake, which draw the six
-    // faces of the environment and then the probe, already lower the detail.
     renderer.set_adaptive_quality(Some(ryn_render3d::AdaptiveQuality {
         frame_budget_ms: 0.0001,
         ..Default::default()

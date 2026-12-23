@@ -1,23 +1,3 @@
-//! The GPU light bake: it runs on a background thread, in chunks of a few milliseconds
-//! of GPU time, so that the frames of the window go on while it bakes. The passes:
-//!
-//! 1. The direct light: the visibility of the sun, the light of every lamp with soft
-//!    shadows, and the light of the emissive surfaces.
-//! 2. The bounces: cosine-distributed rays from each point. A ray that hits a surface brings
-//!    its albedo times the light at the hit from the pass before, plus the direct sun at the
-//!    hit. A texel whose rays see the back of a surface more than a quarter of the time lies
-//!    inside a solid, and a texel whose rays nearly all end within a few centimetres lies in
-//!    a gap that no eye sees: both are empty, and the dilation fills them.
-//! 3. After the last pass, an edge-aware filter runs over the atlas inside each chart and
-//!    stops at large changes of the light ([`crate::LightBake::denoise_steps`]).
-//!
-//! The CPU work (the unwrap, the hash, the hierarchy, the cache) runs on the bake thread
-//! too: `Renderer::new` only copies the scene.
-//!
-//! Both renderers use this code: the scene of the rays, the points, the values of the
-//! kernels, the sizes of the chunks, and the reading of the results. `BakeGpu` of each
-//! backend gives the buffers, the kernels, and the dispatches.
-
 use std::{
     sync::atomic::{AtomicU32, Ordering},
     time::Instant,
@@ -38,19 +18,17 @@ use crate::{
     math::{Aabb, Vec3},
     renderer::{MeshDraw, upload_meshes},
 };
-/// The GPU time of one chunk of the bake: short, so that a frame never waits long.
+/// Short, so that a frame never waits long.
 const CHUNK_MS: f64 = 1.0;
 pub(crate) const GROUP: u32 = 64;
-/// The rays of each point in one dispatch of a bounce: short threads, so that a dispatch of
-/// a few milliseconds has enough threads to fill the GPU.
+/// Few rays for each point, so that a dispatch of a few milliseconds has enough threads to fill the
+/// GPU.
 const BATCH: u32 = 32;
 const MIN_CHUNK: usize = 4096;
 const PAGE_ALBEDO: f32 = 0.62;
-/// How far the rays start from their surface.
 const RAY_OFFSET: f32 = 0.0005;
 
 pub(crate) struct BakeResult {
-    /// One half float for each book: the reach of its contact shadow in metres.
     pub contacts: Buffer,
     pub level: f32,
     pub room_levels: Vec<f32>,
@@ -103,13 +81,11 @@ pub(crate) struct BakeParams {
     pub(crate) probes: ProbeGridGpu,
     /// rgb: the sky straight up; w: 1 if the sky has a gradient (`sky` is its horizon).
     pub(crate) sky_zenith: [f32; 4],
-    /// rgb: the light from below the horizon.
     pub(crate) sky_ground: [f32; 4],
 }
 
 pub(crate) struct BakeTables<'a> {
     pub(crate) scene: &'a RayScene,
-    /// The texels, the samples of the books, and the directions of the probes.
     pub(crate) points: &'a [GpuPoint],
     pub(crate) lamps: &'a [GpuLamp],
     pub(crate) materials: &'a [GpuMaterial],
@@ -118,10 +94,8 @@ pub(crate) struct BakeTables<'a> {
 
 pub(crate) struct ChunkBuffers<'a> {
     pub(crate) out: &'a Buffer,
-    /// The results of the pass before.
     pub(crate) prev: &'a Buffer,
     pub(crate) direct: &'a Buffer,
-    /// The sum of the batches of rays of a bounce.
     pub(crate) acc: &'a Buffer,
 }
 
@@ -130,7 +104,6 @@ const TRI_DOUBLE_SIDED: u32 = 2;
 const TRI_PROBES: u32 = 4;
 const BOX_BIT: u32 = 0x8000_0000;
 
-/// Bakes the light of `input` (or loads it from the cache) and makes the GPU objects.
 pub(crate) fn run(
     device: &Device,
     input: &BakeInput,
@@ -247,15 +220,11 @@ fn unwrap_meshes(input: &BakeInput, lighting: &[u32]) -> Unwrapped {
     unwrap::unwrap(&list, input.config.max_texels as u64)
 }
 
-/// The scene for the rays: the primitives in the order of the hierarchy, and the light-map
-/// coordinates and materials of the triangles.
 pub(crate) struct RayScene {
     pub(crate) nodes: Vec<bvh::SkipNode>,
     pub(crate) prims: Vec<[f32; 12]>,
     pub(crate) tris: Vec<GpuTri>,
-    /// The emissive triangles: the triangle, the cumulative weight, the area.
     pub(crate) emitters: Vec<[f32; 4]>,
-    /// The triangles in the order of `tris`: v0, e1, e2.
     pub(crate) tri_geometry: Vec<[f32; 12]>,
 }
 
@@ -280,7 +249,6 @@ fn ray_scene(
         if material.double_sided {
             flags |= TRI_DOUBLE_SIDED;
         }
-        // A light-mapped mesh: its unwrapped triangles, with the coordinates of each corner.
         let indices: &[u32] = if mapped { &u.indices } else { &m.indices };
         let position_of = |i: u32| -> Vec3 {
             if mapped {
@@ -296,8 +264,8 @@ fn ray_scene(
                 (position_of(t[1]), uv_of(t[1])),
                 (position_of(t[2]), uv_of(t[2])),
             ];
-            // Large triangles (a floor, a wall) make boxes that overlap everything: split
-            // them, so that the hierarchy can separate the space.
+            // Large triangles (a floor, a wall) make boxes that overlap everything: the split lets
+            // the hierarchy separate the space.
             let mut pieces = Vec::new();
             split_triangle(corners, MAX_EDGE, &mut pieces);
             for [(p0, u0), (p1, u1), (p2, u2)] in pieces {
@@ -354,8 +322,7 @@ fn ray_scene(
         ]);
     }
     if tris.is_empty() {
-        // No triangle: one tiny triangle far away keeps the kernels and the acceleration
-        // structure simple.
+        // One tiny triangle far away keeps the kernels and the acceleration structure simple.
         let far = 1e7;
         let id = tris.len() as u32;
         tris.push(GpuTri::default());
@@ -382,7 +349,6 @@ fn ray_scene(
     for p in prims.iter().filter(|p| p[3].to_bits() & BOX_BIT == 0) {
         tri_geometry[p[3].to_bits() as usize] = *p;
     }
-    // The emissive triangles, chosen by area times luminance.
     let mut emitters = Vec::new();
     let mut cdf = 0.0f64;
     for (i, (t, g)) in tris.iter().zip(&tri_geometry).enumerate() {
@@ -422,7 +388,6 @@ fn ray_scene(
     }
 }
 
-/// Bakes on the GPU: the direct light, then the bounces, then the filters of the atlas.
 fn bake(
     device: &Device,
     input: &BakeInput,
@@ -434,7 +399,6 @@ fn bake(
     let kernels = Kernels::new(device, input.config.hardware_ray_tracing)?;
     let scene = ray_scene(input, lighting, unwrapped, kernels.software());
 
-    // The points: the texels, the samples of the books, the directions of the probes.
     let mut points: Vec<GpuPoint> = Vec::new();
     let kind = |k: u32| f32::from_bits(k);
     for t in &unwrapped.texels {
@@ -568,7 +532,6 @@ fn bake(
     }
     let mut gpu_total = vec![0.0f64; passes];
     let mut chunks = vec![0usize; passes];
-    // The rays of each pass, and its batches of at most BATCH rays.
     let samples_of = |pass: usize| -> u32 {
         (config.samples >> pass.saturating_sub(1))
             .max(32.min(config.samples))
@@ -597,7 +560,6 @@ fn bake(
             while first < count {
                 let n = chunk.min(count - first);
                 params.counts[2] = pass as u32;
-                // Later bounces are smoother: fewer rays.
                 params.counts[1] = samples_of(pass);
                 params.bases[2] = batch * BATCH;
                 params.bases[3] = BATCH;
@@ -632,15 +594,14 @@ fn bake(
         Ok(())
     };
 
-    // The atlas of a result buffer: the texels, then the dilation into the empty texels.
     let atlas_of = |results: &Buffer, denoise: bool| -> Result<Texture, Error> {
         let mut steps = gpu.atlas_steps(results)?;
         for _ in 0..4 {
             steps.dilate()?;
         }
         if denoise {
-            // Two small steps: at 16 texels a metre, wider steps blur the light of the lamps
-            // over a wall and band it where the kernel meets the edge of the chart.
+            // Few small steps: at 16 texels a metre, wider steps blur the light of the lamps over a
+            // wall and band it where the kernel meets the edge of the chart.
             for k in 0..config.denoise_steps.max(1) {
                 steps.denoise(1u32 << k)?;
             }
@@ -687,22 +648,18 @@ fn bake(
             probe_data.push(f32_to_f16(valid));
         }
     }
-    // The median light of the texels, the sun included.
     let sun = |n: [f32; 4]| -> f32 {
         let d = &params.sun_direction;
         let c = &params.sun_color;
         let cos = (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]).max(0.0) * d[3];
         lum3([c[0], c[1], c[2]]) * cos / std::f32::consts::PI
     };
-    // The median by area: a mesh with a finer light map does not count more. Only the
-    // surfaces inside the rooms count, if the scene gives them.
     fn inside(rooms: &[([f32; 3], [f32; 3])], p: [f32; 4]) -> bool {
         rooms.is_empty()
             || rooms
                 .iter()
                 .any(|(a, b)| (0..3).all(|i| p[i] >= a[i] - 0.01 && p[i] <= b[i] + 0.01))
     }
-    // The texels that count: (light, area, position).
     let counted: Vec<(f32, f32, [f32; 4])> = all[..texel_count]
         .iter()
         .zip(&points[..texel_count])
@@ -737,7 +694,6 @@ fn bake(
             .map_or(0.0, |l| l.0)
     }
     let level = median(counted.iter().map(|c| (c.0, c.1)).collect());
-    // The level of each room, for the metering of the room of the camera.
     let room_levels = input
         .interior
         .iter()
@@ -769,8 +725,6 @@ fn bake(
     })
 }
 
-/// A texture of RGBA half floats for the shaders, of `w` × `h` texels if `data` has that size;
-/// else one black texel.
 fn half_texture(device: &Device, w: u32, h: u32, data: &[u16]) -> Texture {
     let zero = [0u16; 4];
     let (src, w, h) = if data.len() == (w * h * 4) as usize {
@@ -781,7 +735,6 @@ fn half_texture(device: &Device, w: u32, h: u32, data: &[u16]) -> Texture {
     upload_half_texture(device, w, h, src)
 }
 
-/// A buffer of half floats for the shaders. A buffer of no values has eight zeros.
 fn half_buffer(device: &Device, data: &[u16]) -> Buffer {
     let zero = [0u16; 8];
     let src: &[u16] = if data.is_empty() { &zero } else { data };

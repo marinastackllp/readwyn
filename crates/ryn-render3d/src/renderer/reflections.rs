@@ -1,6 +1,3 @@
-//! The reflection probes of the rooms: the grid of the probes, their buffer for the shaders,
-//! and the faces of a cube map.
-
 use crate::{
     backend::{self, Buffer, Device, buffer_with},
     gpu::ReflProbeGpu,
@@ -9,9 +6,6 @@ use crate::{
 
 use super::{PROBE_FAR, REFL_MAX_CELLS, Reflections};
 
-/// The grid of the reflection probes: the cells of the boxes of influence, each with the
-/// index + 1 of the smallest box that holds its centre (0: none). The cells are 0.5 m, or
-/// larger if the grid would have more than [`REFL_MAX_CELLS`].
 pub(crate) fn reflection_grid(
     probes: &[crate::ReflectionProbe],
 ) -> (Vec3, f32, [u32; 3], Vec<u16>) {
@@ -39,7 +33,6 @@ pub(crate) fn reflection_grid(
     for (i, p) in probes.iter().enumerate().take(u16::MAX as usize - 1) {
         let (a, b) = (Vec3::from(p.influence.0), Vec3::from(p.influence.1));
         let v = (b - a).x * (b - a).y * (b - a).z;
-        // The cells whose centres lie inside the box, on each axis.
         let range = |a: f32, b: f32, o: f32, n: u32| {
             let first = ((a - o) / cell - 0.5).ceil().max(0.0) as i64;
             let last = (((b - o) / cell - 0.5).floor() as i64).min(n as i64 - 1);
@@ -58,14 +51,12 @@ pub(crate) fn reflection_grid(
             }
         }
     }
-    // A cell whose centre lies in no box, but that overlaps a box (at the walls of a room
-    // whose size is not a whole number of cells), takes the smallest box that it overlaps:
-    // else the floor at the foot of the wall took the one probe of the scene.
+    // A cell at a wall can overlap a room with its centre outside of it. Without this, the floor at
+    // the foot of the wall takes the probe of the scene.
     let mut edge = vec![f32::MAX; values.len()];
     for (i, p) in probes.iter().enumerate().take(u16::MAX as usize - 1) {
         let (a, b) = (Vec3::from(p.influence.0), Vec3::from(p.influence.1));
         let v = (b - a).x * (b - a).y * (b - a).z;
-        // The cells that overlap the box, on each axis.
         let range = |a: f32, b: f32, o: f32, n: u32| {
             let first = ((a - o) / cell).floor().max(0.0) as i64;
             let last = (((b - o) / cell).ceil() as i64 - 1).min(n as i64 - 1);
@@ -87,9 +78,8 @@ pub(crate) fn reflection_grid(
     (lo, cell, dims, values)
 }
 
-/// The faces of a cube map in Metal's order (+x, -x, +y, -y, +z, -z): the axes whose dot
-/// products with a direction give its x, y, and w in clip space. They mirror the scene, so
-/// the front faces turn clockwise.
+/// In the order of Metal (+x, -x, +y, -y, +z, -z). The axes mirror the scene, so the front faces
+/// turn clockwise.
 pub(crate) fn cube_faces() -> [(Vec3, Vec3, Vec3); 6] {
     [
         (
@@ -168,9 +158,6 @@ pub(crate) fn new_reflections(
     })
 }
 
-/// The borders of the probe `i` with the probes before and after it, along the longer side of
-/// their room, if they are parts of one room: there the shaders blend the two probes. A side
-/// without such a probe has a border far away.
 pub(crate) fn blend_borders(probes: &[crate::ReflectionProbe], i: usize) -> [f32; 2] {
     const NONE: f32 = 1.0e6;
     let p = &probes[i];

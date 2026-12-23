@@ -1,53 +1,10 @@
-//! The adaptive quality: the renderer measures the GPU time of each frame and lowers the
-//! detail before the frames miss the display refresh: first the shadows, then the
-//! screen-space occlusion, then the render scale to 0.5, then the lamps, then the render
-//! scale below 0.5. It raises the detail again only after a long run of fast frames, so that
-//! the quality does not swing.
-//!
-//! - The order of the levels, from the highest detail to the lowest: the `Settings` of the
-//!   caller; the lens and the fine detail off; the shadows `Hard`; the shadows `Off`; the
-//!   screen-space occlusion off; the render scale in steps down to 0.5
-//!   ([`FEW_LAMPS_SCALE`]); the highlights of fewer lamps; and two more steps of the render
-//!   scale below 0.5. Below the render scale 0.5 the upscale takes one bilinear sample.
-//! - The levels below the render scale 0.5 are for a GPU that other work keeps busy. The GPU
-//!   time of a frame includes the work of other processes, and the CPU and the GPU of the M5
-//!   share their power.
-//! - The lens does not come back below the full render scale. Its bloom costs little GPU
-//!   time there, but it is seven small passes, and the view metering is a pass of compute at
-//!   the end of a frame. On a GPU that another process keeps busy (a video player), each
-//!   pass gives the other process a place to come in. The metering of the view runs in every
-//!   fourth frame of a window (`METER_EVERY`).
-//! - The detail falls one level after two frames in a row over the target. A frame over 90 %
-//!   of the refresh time lowers it at once, by as many levels as the expected cost needs, but
-//!   by at most two steps of the render scale: one slow frame (another process on the GPU)
-//!   does not throw the picture far down.
-//! - The first frame, the frames after `Renderer::relight`, and a frame that draws the
-//!   shadow map again after `Renderer::update_books` do not feed the controller. The frames
-//!   after the bake that draw one face of the environment or one reflection probe do feed
-//!   it: the user sees them, while the baked light fades in. Without them, the recorded runs
-//!   of the grand hall began at a level that no frame had measured, and the first frames
-//!   missed the refresh.
-//! - The detail rises one level after a long run of frames whose expected cost at the
-//!   higher level stays well under the target.
-//! - A cut lowers the detail before the frame. A cut is a large turn or move of the camera
-//!   since the frame before (a turn in one frame, a fade; `is_cut`). The next frame shows a
-//!   view that the controller has not measured. The level goes to the lowest detail of the
-//!   last 20 s, and at least 2 levels lower. After a cut, a short run of fast frames raises
-//!   the detail one level at a time, up to the level before the cut. Without the cut, a
-//!   turn of 180° in one frame after a walk up the stair missed the refresh at the level of
-//!   the stair.
-
 use crate::{Settings, ShadowQuality};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AdaptiveQuality {
-    /// The time of one display refresh in milliseconds: 8.33 at 120 Hz, 16.7 at 60 Hz.
     pub frame_budget_ms: f32,
-    /// The part of the budget that the 3D frame may take: GPUI draws its own frame after
-    /// it, and the GPU time of a frame varies.
+    /// GPUI draws its own frame after the 3D frame, and the GPU time of a frame varies.
     pub share: f32,
-    /// The lowest render scale. The frame takes the highlights of 4 lamps at
-    /// [`FEW_LAMPS_SCALE`] (0.5), before the render scale goes lower.
     pub min_render_scale: f32,
 }
 
@@ -72,12 +29,10 @@ impl Default for AdaptiveQuality {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QualityState {
-    /// 0: the full quality of [`Settings`]; each step lowers the detail.
     pub level: u32,
     pub render_scale: f32,
     pub shadows: ShadowQuality,
     pub ambient_occlusion: bool,
-    /// The mean GPU time of the last frames in milliseconds.
     pub gpu_ms: f32,
 }
 
@@ -86,41 +41,25 @@ struct Level {
     shadows: ShadowQuality,
     ao: bool,
     scale: f32,
-    /// The lens of the grade: the bloom, the colour fringes, the distortion, and the softness.
-    /// Only the full detail has it.
     lens: bool,
     detail: bool,
     lamps: u32,
 }
 
-/// The share of the GPU time of a frame that the screen-space occlusion takes.
 const AO_COST: f32 = 0.12;
-/// The share of the GPU time of a frame at the full render scale that the pass of the lens
-/// takes.
 const LENS_COST: f32 = 0.15;
-/// The share of the GPU time of a frame that the fine detail takes.
 const DETAIL_COST: f32 = 0.08;
-/// The share of the GPU time of a frame that the highlights of 8 lamps take (at dusk; by
-/// day there are no lamps).
 const LAMP_COST: f32 = 0.12;
 const FEW_LAMPS: u32 = 4;
-/// The render scale at which a frame takes the highlights of `FEW_LAMPS` lamps, before
-/// the render scale goes lower.
 pub const FEW_LAMPS_SCALE: f32 = 0.5;
 
-/// The frames after a change before the next decision: the GPU times of the frames in
-/// flight still show the old level.
+/// The GPU times of the frames in flight still show the old level.
 const SETTLE: u32 = 6;
-/// The fast frames in a row before the detail rises.
 const RAISE_AFTER: u32 = 120;
-/// The frames for which a cut remembers the lowest detail of the views before it (20 s at
-/// 120 Hz).
+/// In frames: 20 s at 120 Hz.
 const RECALL: u32 = 2400;
-/// The levels that a cut lowers the detail at least.
 const CUT_STEPS: usize = 2;
-/// The fast frames in a row before the detail rises again to its level before a cut.
 const RAISE_AFTER_CUT: u32 = 12;
-/// A step of the render scale: about 0.76 × the pixels.
 const SCALE_STEP: f32 = 0.87;
 
 pub(crate) struct Controller {
@@ -131,10 +70,8 @@ pub(crate) struct Controller {
     fast: u32,
     over: u32,
     mean: f32,
-    /// The highest level of the last [`RECALL`] frames, and the frames since it.
     recent: usize,
     since_recent: u32,
-    /// The levels that the last cut lowered and that fast frames have not raised yet.
     cut_levels: usize,
 }
 
@@ -156,10 +93,9 @@ impl Controller {
             detail: settings.fine_detail,
             lamps,
         }];
-        // First the lens and the fine detail, then the shadows, then the occlusion, then the
-        // render scale. The lens does not come back below the full render scale: its bloom
-        // costs little GPU time there, but its seven small passes give the work of other
-        // processes on a busy GPU seven places to come in.
+        // The lens does not come back below the full render scale: its bloom costs little GPU time
+        // there, but its seven small passes give the work of other processes on a busy GPU seven
+        // places to come in.
         if lens || settings.fine_detail {
             levels.push(Level {
                 lens: false,
@@ -177,10 +113,8 @@ impl Controller {
             let last = last_level(&levels);
             levels.push(Level { ao: false, ..last });
         }
-        // The render scale down to FEW_LAMPS_SCALE, then the highlights of fewer lamps (at
-        // dusk the lamps of the grand hall cost a seventh of a frame at the render scale
-        // 0.5), then the render scale down to the minimum: a GPU that other processes keep
-        // busy needs the steps below 0.5.
+        // At dusk the lamps of the grand hall cost a seventh of a frame at the render scale 0.5. A
+        // GPU that other processes keep busy needs the steps below 0.5.
         let min = config.min_render_scale.clamp(0.25, 1.0);
         let steps_to = |levels: &mut Vec<Level>, floor: f32| loop {
             let last = last_level(levels);
@@ -215,7 +149,6 @@ impl Controller {
         }
     }
 
-    /// The same controller for new settings or a new budget: it keeps its level.
     pub fn reconfigure(&self, config: AdaptiveQuality, settings: Settings) -> Controller {
         let mut c = Controller::new(config, settings);
         c.level = self.level.min(c.levels.len() - 1);
@@ -274,19 +207,16 @@ impl Controller {
             self.since_recent = 0;
         }
         let target = self.config.frame_budget_ms * self.config.share;
-        // Lower at once when a frame comes near the whole budget, or when two frames in a
-        // row pass the share: before a frame misses the refresh.
         self.over = if gpu_ms > target { self.over + 1 } else { 0 };
         let urgent = gpu_ms > self.config.frame_budget_ms * 0.9;
         if (urgent || self.over >= 2)
             && self.since_change >= SETTLE
             && self.level + 1 < self.levels.len()
         {
-            // A frame far over the target skips levels: the cost falls with the pixels.
             let mut next = self.level + 1;
             let mut predicted = gpu_ms * self.cost_ratio(self.level, next);
-            // At most two steps of the render scale at once: a single slow frame (another
-            // process on the GPU) must not throw the picture far down.
+            // At most two steps of the render scale: a single slow frame (another process on the
+            // GPU) must not throw the picture far down.
             let scale_steps = |to: usize| {
                 (self.level..to)
                     .filter(|&l| self.levels[l + 1].scale < self.levels[l].scale)
@@ -303,8 +233,6 @@ impl Controller {
             self.set_level(next);
             return;
         }
-        // Raise after a long run of frames that the higher level would also keep under
-        // the target, with a margin.
         if self.level > 0 {
             let up = self.level - 1;
             let predicted = gpu_ms * self.cost_ratio(self.level, up);
@@ -326,10 +254,8 @@ impl Controller {
         }
     }
 
-    /// The view changed at once (a turn or a move in one frame, a fade): the next frame
-    /// shows a view that the controller has not measured. It takes the lowest detail of
-    /// the recent frames, so that the first frame of an expensive view does not miss the
-    /// refresh; the detail then rises again after fast frames.
+    /// The next frame shows a view that the controller has not measured: lower the detail first, so
+    /// that an expensive view does not miss the refresh.
     pub fn cut(&mut self) {
         let to = self
             .recent
@@ -357,9 +283,6 @@ impl Controller {
         self.over = 0;
     }
 
-    /// The expected GPU time at level `to` relative to level `from`: the pixels for the
-    /// render scale, a tenth for each step of the shadows, and [`AO_COST`] for the
-    /// occlusion.
     fn cost_ratio(&self, from: usize, to: usize) -> f32 {
         let (a, b) = (self.levels[from], self.levels[to]);
         let pixels = (b.scale / a.scale).powi(2);
@@ -371,7 +294,6 @@ impl Controller {
         };
         let lamps = |l: Level| 1.0 + LAMP_COST * l.lamps as f32 / crate::MAX_LAMPS as f32;
         let ao = ao * lens_pass(b) / lens_pass(a) * lamps(b) / lamps(a);
-        // The fixed cost of a frame does not scale with the pixels.
         (0.15 + 0.85 * pixels) * shadows * ao
     }
 }

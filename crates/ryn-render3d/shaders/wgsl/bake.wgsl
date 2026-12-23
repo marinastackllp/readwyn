@@ -1,48 +1,30 @@
-// The light bake: compute kernels that trace rays through
-// the bounding-volume hierarchy of the scene and gather the light of each light-map texel,
-// each book sample, and each probe direction. The translation of shaders/bake.metal with
-// the software tracer only: wgpu has no ray queries on every GPU of Linux.
-//
-// Every invocation bakes one point with a fixed sequence of samples: the result does not
-// depend on the dispatch, so that a bake is deterministic.
-//
-// The tables of the scene (the triangles with their light-map coordinates, the materials,
-// the emitters, the books, the lamps, and the geometry of the triangles) are one table of
-// vec4 (`scene`), at the bases of `params.scene_a` and `params.scene_b`: the limits of
-// WebGPU allow 8 storage buffers in one stage. The hierarchy and the tables are textures of
-// RGBA32Float, 8192 values a row (`table_xy`): they grow with the triangles, and a storage
-// binding of lavapipe holds 128 MiB.
+// `scene` is one table: WebGPU allows 8 storage buffers in one stage.
+// The tables are RGBA32Float textures, because a storage binding of lavapipe holds 128 MiB.
 
-// position.w: the kind (0 texel, 1 book sample, 2 probe direction); normal.w: for a texel,
-// x | y << 16.
 struct BakePoint {
   position: vec4<f32>,
   normal: vec4<f32>,
 }
 
 struct BakeParams {
-  sun_direction: vec4<f32>, // w: 1 if there is a sun
-  sun_color: vec4<f32>,     // rgb: irradiance; w: the cosine of the half angle of the sun
-  sky: vec4<f32>,           // rgb: the radiance of the sky
-  misc: vec4<f32>,          // x: lamp radius, y: ray offset, z: page albedo, w: the share of the indirect light
-  counts: vec4<u32>,        // x: lamps, y: gather samples, z: pass, w: first point
-  sizes: vec4<u32>,         // x: points, y: shadow samples, z: atlas width, w: atlas height
-  bases: vec4<u32>,         // x: the first book point, y: the first probe point, z: the first ray of this batch, w: the rays of a batch
-  emitters: vec4<u32>,      // x: emissive triangles, y: their samples for each point
+  sun_direction: vec4<f32>,
+  sun_color: vec4<f32>,
+  sky: vec4<f32>,
+  misc: vec4<f32>,
+  counts: vec4<u32>,
+  sizes: vec4<u32>,
+  bases: vec4<u32>,
+  emitters: vec4<u32>,
   probes: ProbeGrid,
-  sky_zenith: vec4<f32>,    // rgb: the sky straight up; w: 1 if the sky has a gradient
-  sky_ground: vec4<f32>,    // rgb: the light from below the horizon
-  scene_a: vec4<u32>,       // the bases in `scene` (in vec4): the triangles, the materials, the emitters, the books
-  scene_b: vec4<u32>,       // the lamps, the geometry of the triangles
+  sky_zenith: vec4<f32>,
+  sky_ground: vec4<f32>,
+  scene_a: vec4<u32>,
+  scene_b: vec4<u32>,
 }
 
 @group(0) @binding(0) var<storage, read> points: array<BakePoint>;
 @group(0) @binding(1) var<uniform> params: BakeParams;
-// A node of the stackless hierarchy (src/light/bvh.rs, SkipNode): (min, leaf bits),
-// (max, skip).
 @group(0) @binding(2) var nodes_table: texture_2d<f32>;
-// A primitive: a = (v0, id), b = (e1, -), c = (e2, -) of a triangle; a = (centre, id with
-// bit 31), b = (half size, -), c = rotation of a book box.
 @group(0) @binding(3) var prims_table: texture_2d<f32>;
 @group(0) @binding(4) var scene_table: texture_2d<f32>;
 @group(0) @binding(5) var<storage, read> previous: array<vec4<f32>>;
@@ -50,7 +32,6 @@ struct BakeParams {
 @group(0) @binding(7) var<storage, read_write> out: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read_write> acc: array<vec4<f32>>;
 @group(0) @binding(9) var atlas_in: texture_2d<f32>;
-// filter::linear, address::clamp_to_edge.
 @group(0) @binding(10) var s_linear: sampler;
 @group(0) @binding(11) var<storage, read_write> contact_out: array<f32>;
 // The count of the contact and the scatter kernels, or the step of the denoise.
@@ -67,20 +48,18 @@ const T_MIN: f32 = 1e-4;
 
 fn point_kind(pt: BakePoint) -> u32 { return bitcast<u32>(pt.position.w); }
 
-// The value i of a table is at (i mod 8192, i / 8192): `TABLE_WIDTH` of
-// src/wgpu_backend/baker.rs.
+// 8192 is `TABLE_WIDTH` of src/wgpu_backend/baker.rs.
 fn table_xy(i: u32) -> vec2<u32> { return vec2<u32>(i & 8191u, i >> 13u); }
 fn node_value(i: u32) -> vec4<f32> { return textureLoad(nodes_table, table_xy(i), 0); }
 fn prim_value(i: u32) -> vec4<f32> { return textureLoad(prims_table, table_xy(i), 0); }
 fn scene_value(i: u32) -> vec4<f32> { return textureLoad(scene_table, table_xy(i), 0); }
 
-// The tables of `scene`.
 struct BakeTri {
   uv0: vec2<f32>,
   uv1: vec2<f32>,
   uv2: vec2<f32>,
   material: u32,
-  flags: u32, // 1: light map, 2: double sided, 4: probes
+  flags: u32,
 }
 
 fn tri_at(i: u32) -> BakeTri {
@@ -98,7 +77,6 @@ fn tri_at(i: u32) -> BakeTri {
 fn material_albedo(m: u32) -> vec3<f32> { return scene_value(params.scene_a.y + m * 2u).rgb; }
 fn material_emissive(m: u32) -> vec3<f32> { return scene_value(params.scene_a.y + m * 2u + 1u).rgb; }
 
-// An emissive triangle: its triangle, the sum of the weights up to and with it, its area.
 struct Emitter {
   tri: u32,
   cdf: f32,
@@ -141,7 +119,6 @@ fn lamp_at(i: u32) -> Lamp {
   return l;
 }
 
-// The geometry of a triangle in the order of the triangles: v0, e1, e2.
 struct Prim {
   a: vec4<f32>,
   b: vec4<f32>,
@@ -165,7 +142,6 @@ fn prim_at(i: u32) -> Prim {
   return p;
 }
 
-// The radiance of the sky in the direction `d`.
 fn sky_radiance(d: vec3<f32>) -> vec3<f32> {
   if (params.sky_zenith.w < 0.5) {
     return params.sky.rgb;
@@ -176,7 +152,6 @@ fn sky_radiance(d: vec3<f32>) -> vec3<f32> {
   return mix(params.sky.rgb, params.sky_ground.rgb, saturate(-d.y * 6.0));
 }
 
-// What a ray hit (see `Hit` in shaders/bake.metal).
 struct Hit {
   t: f32,
   id: u32,
@@ -205,9 +180,8 @@ fn hit_box(o: vec3<f32>, inv: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>, t_max: f3
 
 fn quat_conjugate(q: vec4<f32>) -> vec4<f32> { return vec4<f32>(-q.xyz, q.w); }
 
-// Tests one primitive of the hierarchy: a hit with `found` if it is nearer than `t_best`.
-// The functions of the tracer take and give a `Hit` by value: lavapipe crashed on a pointer
-// to a function variable that two calls of `trace` passed.
+// The functions of the tracer take and give a `Hit` by value: lavapipe crashes on a pointer to a
+// function variable that two calls of `trace` pass.
 fn hit_prim(p: Prim, o: vec3<f32>, d: vec3<f32>, t_best: f32) -> Hit {
   var hit: Hit;
   hit.found = false;
@@ -242,7 +216,6 @@ fn hit_prim(p: Prim, o: vec3<f32>, d: vec3<f32>, t_best: f32) -> Hit {
     hit.found = true;
     return hit;
   }
-  // An oriented box, in its own frame.
   let qc = quat_conjugate(p.c);
   let lo = quat_rotate(qc, o - p.a.xyz);
   let ld = quat_rotate(qc, d);
@@ -269,8 +242,6 @@ fn hit_prim(p: Prim, o: vec3<f32>, d: vec3<f32>, t_best: f32) -> Hit {
   return hit;
 }
 
-// The software tracer: a stackless walk of the hierarchy. A node that the ray misses, and a
-// leaf, continue at `skip`.
 fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
   var best: Hit;
   best.t = t_max;
@@ -310,7 +281,6 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
   return best;
 }
 
-// The normal of the hit, and for a book its face and the position in its box.
 fn complete_hit(found: Hit, o: vec3<f32>, d: vec3<f32>) -> Hit {
   var hit = found;
   if ((hit.id & BOX_BIT) == 0u) {
@@ -338,9 +308,6 @@ fn complete_hit(found: Hit, o: vec3<f32>, d: vec3<f32>) -> Hit {
     hit.face = select(5u, 4u, sgn > 0.0);
   }
   hit.local = clamp(rel, vec3<f32>(-0.5), vec3<f32>(0.5));
-  // No write to a component by a dynamic index: FXC of DirectX 12 refuses it ("array
-  // reference cannot be used as an l-value"). `docs/information/3d-library.md`,
-  // "Change a shader", gives the check that finds such an error.
   let nl = select(vec3<f32>(0.0), vec3<f32>(sgn), vec3<u32>(0u, 1u, 2u) == vec3<u32>(axis));
   hit.normal = quat_rotate(b.rotation, nl);
   return hit;
@@ -356,7 +323,6 @@ fn hash_bake(x0: u32) -> u32 {
   return x;
 }
 
-// Point i of n of a 2D low-discrepancy set, rotated by a random offset for each point.
 fn sample2(i: u32, n: u32, rot: vec2<f32>) -> vec2<f32> {
   let u = vec2<f32>((f32(i) + 0.5) / f32(n), f32(reverseBits(i)) * 2.3283064365386963e-10);
   return fract(u + rot);
@@ -388,9 +354,6 @@ fn cone_direction(u: vec2<f32>, axis: vec3<f32>, cos_max: f32) -> vec3<f32> {
   return basis_to_world(vec3<f32>(s * cos(phi), s * sin(phi), c), axis);
 }
 
-// ---------------------------------------------------------------------------------------
-// The direct light: the visibility of the sun, and the lamps with their shadows.
-
 fn sun_visible(o: vec3<f32>, n: vec3<f32>, point: u32) -> f32 {
   let l = params.sun_direction.xyz;
   if (params.sun_direction.w < 0.5 || dot(n, l) <= 0.0) {
@@ -408,7 +371,6 @@ fn sun_visible(o: vec3<f32>, n: vec3<f32>, point: u32) -> f32 {
   return f32(seen) / f32(count);
 }
 
-// The irradiance of the lamps at `o` with the normal `n`, with soft shadows.
 fn lamp_light(o: vec3<f32>, n: vec3<f32>, point: u32) -> vec3<f32> {
   var sum = vec3<f32>(0.0);
   let count = max(params.sizes.y / 2u, 4u);
@@ -446,7 +408,6 @@ fn lamp_light(o: vec3<f32>, n: vec3<f32>, point: u32) -> vec3<f32> {
   return sum;
 }
 
-// The irradiance of the emissive surfaces at `o` (see `emitter_light` in shaders/bake.metal).
 fn emitter_light(o: vec3<f32>, n: vec3<f32>, point: u32) -> vec3<f32> {
   let count = params.emitters.x;
   let samples = params.emitters.y;
@@ -507,7 +468,6 @@ fn emitter_light(o: vec3<f32>, n: vec3<f32>, point: u32) -> vec3<f32> {
   return sum / f32(samples);
 }
 
-// The origin of the rays of a point (`o`, off the surface) and its normal (`n`).
 struct PointFrame {
   o: vec3<f32>,
   n: vec3<f32>,
@@ -535,12 +495,6 @@ fn bake_direct(@builtin(global_invocation_id) gid: vec3<u32>) {
   out[index] = vec4<f32>(e / PI, vis);
 }
 
-// ---------------------------------------------------------------------------------------
-// The gather: the light that reaches a point from the sky and from the surfaces around it,
-// with the light of the surfaces from the pass before.
-
-// The baked light of a book face from the results of the pass before (see `book_light` in
-// shaders/common.h).
 fn book_light_prev(book: u32, face: u32, local: vec3<f32>) -> vec4<f32> {
   let base = params.bases.x + book * BOOK_LIGHT_SAMPLES;
   switch (face) {
@@ -556,8 +510,6 @@ fn book_light_prev(book: u32, face: u32, local: vec3<f32>) -> vec4<f32> {
   }
 }
 
-// The light of the probes from the results of the pass before (see `probe_light` in
-// shaders/common.h).
 fn probe_light_prev(g: ProbeGrid, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   if (g.dims.x == 0u) {
     return vec3<f32>(0.0);
@@ -588,9 +540,8 @@ fn probe_light_prev(g: ProbeGrid, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   return sum / max(weight, 1e-6);
 }
 
-// `shadow`: the hit needs a shadow ray toward the sun from `shadow_origin`; if the ray sees
-// the sky, `sun` adds to `light`. The gather traces that ray, not `radiance_at`: lavapipe
-// crashed on a second `trace` in the loop of the gather.
+// The gather traces the shadow ray, not `radiance_at`: lavapipe crashes on a second `trace` in the
+// loop of the gather.
 struct Radiance {
   light: vec3<f32>,
   backface: bool,
@@ -599,7 +550,6 @@ struct Radiance {
   sun: vec3<f32>,
 }
 
-// The light that leaves the surface of a hit toward the ray (radiance).
 fn radiance_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Radiance {
   var r: Radiance;
   r.backface = false;
@@ -636,7 +586,6 @@ fn radiance_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Radiance {
     let e = textureSampleLevel(atlas_in, s_linear, uv, 0.0);
     light = max(e.rgb, vec3<f32>(0.0)) + params.sun_color.rgb * max(e.a, 0.0) * saturate(dot(hit.normal, l)) * sun_on / PI;
   } else {
-    // A mesh of the probes: their light, and the sun with one shadow ray.
     light = probe_light_prev(params.probes, pos, hit.normal);
     let cosine = dot(hit.normal, l);
     if (sun_on > 0.5 && cosine > 0.0) {
@@ -649,8 +598,6 @@ fn radiance_at(hit: Hit, o: vec3<f32>, d: vec3<f32>) -> Radiance {
   return r;
 }
 
-// A bounce runs in batches of rays: `acc` holds the sum of the batches before (rgb) and the
-// rays that saw a back face, plus `NEAR_COUNT` times the rays that ended within `NEAR_REACH`.
 const NEAR_REACH: f32 = 0.06;
 const NEAR_COUNT: f32 = 4096.0;
 
@@ -679,8 +626,6 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
   var sum = partial.rgb;
   var near = u32(partial.w / NEAR_COUNT);
   var back = u32(partial.w - f32(near) * NEAR_COUNT);
-  // One call of `trace` for the rays of the gather and for their shadow rays: a shadow ray
-  // runs in the step after the ray of its hit.
   var i = first_ray;
   var shadow = false;
   var shadow_origin = vec3<f32>(0.0);
@@ -736,10 +681,6 @@ fn bake_gather(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 }
 
-// ---------------------------------------------------------------------------------------
-// The contact of each book: how far the surface under the book reaches in front of its
-// spine, in steps of 4 mm up to 32 mm.
-
 @compute @workgroup_size(64)
 fn bake_contact(@builtin(global_invocation_id) gid: vec3<u32>) {
   let b = gid.x;
@@ -762,10 +703,6 @@ fn bake_contact(@builtin(global_invocation_id) gid: vec3<u32>) {
   contact_out[b] = reach;
 }
 
-// ---------------------------------------------------------------------------------------
-// The atlas: the texel results into the light map, the dilation of the empty texels, and
-// the filter of the noise.
-
 @compute @workgroup_size(8, 8)
 fn atlas_clear(@builtin(global_invocation_id) gid: vec3<u32>) {
   let size = textureDimensions(atlas_w);
@@ -774,7 +711,6 @@ fn atlas_clear(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 }
 
-// The results (`previous`) of the texels into the atlas.
 @compute @workgroup_size(64)
 fn atlas_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tid = gid.x;
@@ -785,8 +721,6 @@ fn atlas_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
   textureStore(atlas_w, vec2<u32>(target_ & 0xffffu, target_ >> 16u), previous[tid]);
 }
 
-// An empty texel (alpha < 0) of a chart takes the mean of the full texels of the same chart
-// around it.
 @compute @workgroup_size(8, 8)
 fn atlas_dilate(@builtin(global_invocation_id) gid: vec3<u32>) {
   let size = textureDimensions(src, 0);
@@ -826,8 +760,6 @@ fn atlas_dilate(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 const B3 = array<f32, 5>(1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
 
-// One step of an edge-aware à-trous filter inside each chart: the B3 spline at `small.x`
-// texels apart.
 @compute @workgroup_size(8, 8)
 fn atlas_denoise(@builtin(global_invocation_id) gid: vec3<u32>) {
   let size = textureDimensions(src, 0);

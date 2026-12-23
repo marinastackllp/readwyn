@@ -1,30 +1,21 @@
-// The screen-space ambient occlusion: a depth pass at half the resolution, the
-// horizon-based occlusion of each pixel (GTAO, Jimenez et al., "Practical Realtime
-// Strategies for Accurate Indirect Occlusion", 2016), and a blur over the 4 × 4 pattern of
-// its directions. The scene pass reads the result (`ssao_apply` in common.h).
-
 #include "common.h"
 
 struct AoUniforms {
-  float4 proj;   // x: 1 / proj[0][0], y: 1 / proj[1][1], z, w: a and b of the depth (t = b / (d + a))
-  float4 area;   // xy: the size of the occlusion area in pixels, zw: 1 / that size
-  float4 params; // x: radius (m), y: the largest radius in pixels, z: pixels per metre at 1 m, w: falloff
-  float4 fade;   // x, y: the distances over which the occlusion fades out
-  float4 sun;    // xyz: toward the sun in view space, w: 1 if the frame has a sun
+  float4 proj;
+  float4 area;
+  float4 params;
+  float4 fade;
+  float4 sun;
 };
 
-// The distance along the view axis where nothing is drawn.
 #define AO_FAR 1.0e4
 
-// The depth pass writes the distance along the view axis of each pixel.
 fragment float ao_depth_fragment(float4 pos [[position]], constant FrameUniforms &f [[buffer(FRAG_FRAME)]]) {
   return f.ao.w / (pos.z + f.ao.z);
 }
 
-// The view-space point of the pixel centre `p` (pixels of the occlusion area) at distance t.
 inline float3 ao_view(float2 p, float t, constant AoUniforms &u) {
   float2 ndc = float2(p.x * u.area.z * 2.0 - 1.0, 1.0 - p.y * u.area.w * 2.0);
-  // fade.z: the vertical shift of the lens (Camera::shift).
   return float3(ndc.x * u.proj.x * t, (ndc.y + u.fade.z) * u.proj.y * t, -t);
 }
 
@@ -33,9 +24,8 @@ inline float3 ao_point(texture2d<float> depth, int2 p, constant AoUniforms &u) {
   return ao_view(float2(q) + 0.5, depth.read(uint2(q)).r, u);
 }
 
-// A 4 × 4 ordered dither: the direction and the step offset of each pixel. Fixed on the
-// screen, so that a still camera shows a still picture, and the blur averages one whole
-// pattern.
+// Fixed on the screen, so that a still camera shows a still picture. The blur averages one whole 4
+// × 4 pattern.
 constant float bayer4[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
                              3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
 
@@ -49,10 +39,9 @@ inline float fast_acos(float x) {
 #define AO_STEPS 4
 
 struct AoOut {
-  float4 value [[color(0)]]; // the visibility, the distance, the visibility of the sun
+  float4 value [[color(0)]]; // x: the visibility, y: the distance, z: the visibility of the sun
 };
 
-// The pixel of the occlusion area where the view-space point q shows.
 inline float2 ao_pixel(float3 q, constant AoUniforms &u) {
   float t = -q.z;
   float2 ndc = float2(q.x / (u.proj.x * t), q.y / (u.proj.y * t) - u.fade.z);
@@ -63,10 +52,6 @@ inline float2 ao_pixel(float3 q, constant AoUniforms &u) {
 #define SUN_REACH 1.2
 #define SUN_THICKNESS 0.12
 
-// The screen-space shadow of the sun: the ray from the point toward the sun, over SUN_REACH
-// metres, meets a surface of the depth in front of it, at most SUN_THICKNESS thick. The
-// baked visibility of the sun misses the casters narrower than a texel of the light map (a
-// chair leg, a book, a lamp post).
 inline float sun_contact(float3 p, float3 n, float t, uint k, texture2d<float> depth,
                          constant AoUniforms &u) {
   float3 l = u.sun.xyz;
@@ -77,7 +62,6 @@ inline float sun_contact(float3 p, float3 n, float t, uint k, texture2d<float> d
   float3 start = p + n * (0.004 + 0.002 * t);
   float shadow = 0.0;
   for (int i = 0; i < SUN_STEPS; i++) {
-    // Steps that grow: fine near the point, longer farther along the ray.
     float f = (float(i) + jitter) / float(SUN_STEPS);
     float d = SUN_REACH * f * f + 0.01;
     float3 q = start + l * d;
@@ -91,7 +75,6 @@ inline float sun_contact(float3 p, float3 n, float t, uint k, texture2d<float> d
     float ts = depth.read(uint2(px)).r;
     float behind = -q.z - ts;
     if (behind > 0.01 && behind < SUN_THICKNESS + 0.02 * d) {
-      // A casting surface farther along the ray gives a softer shadow (the sun is a disc).
       shadow = max(shadow, 1.0 - f * 0.5);
     }
   }
@@ -103,14 +86,11 @@ fragment AoOut ao_fragment(FullscreenOut in [[stage_in]], texture2d<float> depth
   int2 pix = int2(in.position.xy);
   float t = depth.read(uint2(pix)).r;
   AoOut out;
-  // Nothing drawn here (the sky behind a window): no occlusion.
   if (t >= AO_FAR * 0.5) {
     out.value = float4(1.0, AO_FAR, 1.0, 0.0);
     return out;
   }
   float3 p = ao_view(float2(pix) + 0.5, t, u);
-  // The normal from the depth: on each axis the neighbour with the smaller step, so that
-  // an edge does not bend the normal.
   float3 l = ao_point(depth, pix - int2(1, 0), u), r = ao_point(depth, pix + int2(1, 0), u);
   float3 tp = ao_point(depth, pix - int2(0, 1), u), bt = ao_point(depth, pix + int2(0, 1), u);
   float3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
@@ -140,7 +120,6 @@ fragment AoOut ao_fragment(FullscreenOut in [[stage_in]], texture2d<float> depth
   for (int s = 0; s < AO_SLICES; s++) {
     float phi = (float(s) + noise_dir) * M_PI_F / float(AO_SLICES);
     float2 dir = float2(cos(phi), sin(phi));
-    // The direction of the slice in view space: the screen's y points down.
     float3 dir3 = float3(dir.x, -dir.y, 0.0);
     float3 ortho = dir3 - dot(dir3, v) * v;
     float3 axis = normalize(cross(dir3, v));
@@ -152,14 +131,12 @@ fragment AoOut ao_fragment(FullscreenOut in [[stage_in]], texture2d<float> depth
     }
     float cos_n = clamp(dot(pn, v) / pn_len, -1.0, 1.0);
     float ang_n = (dot(ortho, pn) < 0.0 ? -1.0 : 1.0) * fast_acos(cos_n);
-    // The lowest horizons that the hemisphere around the normal allows.
     float low0 = cos(ang_n + M_PI_2_F);
     float low1 = cos(ang_n - M_PI_2_F);
     float h0 = low0, h1 = low1;
     for (int j = 0; j < AO_STEPS; j++) {
       float o = (float(j) + noise_step) * step_px + 1.0;
       float2 off = dir * o;
-      // Side 0 along +dir, side 1 along -dir.
       float3 s0 = ao_point(depth, int2(float2(pix) + 0.5 + off), u) - p;
       float3 s1 = ao_point(depth, int2(float2(pix) + 0.5 - off), u) - p;
       float l0 = length(s0), l1 = length(s1);
@@ -180,14 +157,10 @@ fragment AoOut ao_fragment(FullscreenOut in [[stage_in]], texture2d<float> depth
     float arc1 = (cos_n + 2.0 * a1 * sin_n - cos(2.0 * a1 - ang_n)) * 0.25;
     visibility += pn_len * (arc0 + arc1);
   }
-  // Far away the light map holds the occlusion, and the depth pass leaves things out.
   out.value = float4(mix(saturate(visibility / float(AO_SLICES)), 1.0, far), t, sun, 0.0);
   return out;
 }
 
-// The blur over the 4 × 4 pattern: the mean of the neighbours at a similar distance. It
-// takes the whole pattern where the surface is smooth, so that the result has no noise and
-// does not crawl.
 fragment AoOut ao_blur_fragment(FullscreenOut in [[stage_in]], texture2d<float> raw [[texture(TEX_SOURCE)]],
                                 constant AoUniforms &u [[buffer(FRAG_POST)]]) {
   int2 pix = int2(in.position.xy);

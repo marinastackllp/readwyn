@@ -9,15 +9,9 @@ fn font_dir() -> std::path::PathBuf {
 
 #[derive(Debug)]
 struct Diff {
-    /// The ink boxes (x0, y0, x1, y1) of Core Text and of this module.
     boxes: [Option<(usize, usize, usize, usize)>; 2],
-    /// The largest difference of an edge of the ink boxes, in pixels.
     edge: usize,
-    /// The total ink of this module over the total ink of Core Text, minus 1.
     ink: f64,
-    /// The sum of the differences of the mean ink of blocks of 8 × 8 pixels, over the
-    /// sum of the mean ink of Core Text: 0 for the same picture; a line in another
-    /// place or of another size gives a large share.
     blocks: f64,
 }
 
@@ -89,9 +83,6 @@ fn save(path: &std::path::Path, data: &[u8], w: usize, h: usize, color: png::Col
         .unwrap();
 }
 
-/// Writes the two images and, for a look, one image with Core Text at the left, this
-/// module in the middle, and both over each other at the right (Core Text in red, this
-/// module in green).
 #[allow(clippy::too_many_arguments)]
 fn write(
     name: &str,
@@ -152,7 +143,7 @@ fn write(
     );
 }
 
-/// A seed whose spine takes the faces of the app and that passes `test`.
+/// The first condition gives a spine with a face of the app.
 fn seed(test: impl Fn(u8) -> bool) -> u8 {
     (0..=255u8)
         .find(|&s| rand(s, 21) < 0.45 && test(s))
@@ -181,8 +172,6 @@ fn text(title: &str, surname: &str) -> SpineText {
     }
 }
 
-/// The largest differences that the cases may have: the edges of the ink box in
-/// pixels, the total ink, and the blocks (see [`Diff`]).
 const MAX_EDGE: usize = 3;
 const MAX_INK: f64 = 0.06;
 const MAX_BLOCKS: f64 = 0.12;

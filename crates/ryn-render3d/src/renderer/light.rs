@@ -1,5 +1,3 @@
-//! The light of a frame: the bake, the metering, the lamps, and the uniforms of the frame.
-
 use std::{
     sync::{
         Arc,
@@ -22,9 +20,8 @@ use super::{
 };
 
 impl Renderer {
-    /// Sets the configuration of the light bake. Call it before the first frame: the bake
-    /// starts with the first frame. A later call starts a new bake; the light of the old bake
-    /// stays until the new one is done.
+    /// Call it before the first frame. After a finished bake, a changed configuration starts no new
+    /// bake.
     pub fn set_light_bake(&mut self, config: LightBake) {
         if config == self.light.config && (self.light.job.is_some() || self.light.baked.is_some()) {
             return;
@@ -51,11 +48,7 @@ impl Renderer {
         }
     }
 
-    /// The median light of the light-mapped surfaces after the bake, by area (a mesh with a
-    /// finer light map does not count more): the radiance of a white diffuse surface at the
-    /// median place, the sun included. A photograph of a room is exposed for the room, not
-    /// for the sun outside: an exposure of about 0.5 / level shows the room as a photograph
-    /// exposed for its walls in daylight (`ryn_scene3d::exposure`).
+    /// The radiance of a white diffuse surface at the median place by area, the sun included.
     pub fn light_level(&self) -> Option<f32> {
         self.light
             .baked
@@ -64,8 +57,6 @@ impl Renderer {
             .filter(|l| *l > 0.0)
     }
 
-    /// Waits until the light bake is done (or failed), for tools and tests. The app never
-    /// waits: it asks [`Renderer::light_status`].
     pub fn wait_for_light(&mut self) -> LightStatus {
         self.start_bake();
         self.poll_bake(true);
@@ -126,10 +117,7 @@ impl Renderer {
                     tops: r.tops,
                 });
                 self.gpu.light_map_changed();
-                // An offscreen render shows the full light at once; a window fades it in.
                 self.light.fade_from = (!wait).then(Instant::now);
-                // The reflections of the probe now see the baked light: at once offscreen,
-                // over the next frames in a window.
                 if let Some(r) = self.reflections.as_mut() {
                     r.ready.iter_mut().for_each(|x| *x = false);
                     r.all_pending = wait;
@@ -145,7 +133,6 @@ impl Renderer {
         }
     }
 
-    /// The weight of the baked light: 0 without it, rising to 1 while it fades in.
     pub(crate) fn light_weight(&mut self) -> f32 {
         if self.light.baked.is_none() {
             return 0.0;
@@ -164,18 +151,11 @@ impl Renderer {
         }
     }
 
-    /// The factor of the exposure from the room metering: a camera meters what it
-    /// looks at. The light level of the rooms at the camera and at 1.5, 3, and 5 m along the
-    /// view give the level of the view (their geometric mean); the factor is (the
-    /// light level of the scene / the level of the view) to the power
-    /// `Settings::room_metering`. It follows the view into another room over about
-    /// [`METERING_TIME`].
     pub(crate) fn metering_factor(&mut self, camera: &Camera) -> f32 {
         let k = self.active.room_metering;
         let target = match (&self.light.baked, k > 0.0) {
             (Some(b), true) if b.level > 0.0 => {
                 let rooms = &self.light.input.interior;
-                // The level of the smallest box that holds `p`.
                 let level_at = |p: Vec3| {
                     rooms
                         .iter()
@@ -228,10 +208,6 @@ impl Renderer {
         factor
     }
 
-    /// The factor of the exposure from the metering of the view: the exposure that brings
-    /// the centre-weighted mean of the last metered view to `Settings::view_key`, to the
-    /// power `Settings::view_metering`, from 1/4 to 2.5, over [`METERING_TIME`] (at once
-    /// after a pause).
     pub(crate) fn view_metering_factor(&mut self, room_exposure: f32) -> f32 {
         let k = self.active.view_metering;
         let measured = *self.view_log.lock();
@@ -257,24 +233,9 @@ impl Renderer {
         factor
     }
 
-    /// The light map of the surface under a moved book that lies on it: the light-map
-    /// coordinates of the highest chart that faces up within 12 cm under the middle of the
-    /// book, and its share of the light (`MovedBook::lying`). Zeros: none (a book in
-    /// the air, or no light map under it).
-    ///
-    /// A book that lies on a surface takes the light of that surface. The unwrap keeps each
-    /// chart of the light map that faces up (the tops of the tables, the shelves, the
-    /// floors), and the shader (`book_baked_light` in `shaders/scene.metal`) reads the light
-    /// map at the point under each fragment:
-    /// - A face that looks up takes the light of the top. A side of the book takes a part of
-    ///   it, and the light that the top in front of it reflects. The visibility of the sun is
-    ///   the visibility of the top.
-    /// - The light mixes from the irradiance probes to the light of the top with `lying`,
-    ///   while the book goes down.
-    /// - Reason: the irradiance probes are 0.3 to 0.5 m apart. With them alone, a cover under
-    ///   a reading lamp at dusk had twice the light of the table and read washed out, another
-    ///   book between two lamps came out darker than the table, and with the shadow filter
-    ///   off the book took a hard shadow while the table under it took the soft baked one.
+    /// The irradiance probes are 0.3 to 0.5 m apart: with them alone, a book that lies on a table
+    /// is brighter or darker than the table.
+    /// Zeros: no surface with a light map under the book.
     pub(crate) fn surface_under(&self, m: &MovedBook) -> ([f32; 4], [f32; 4]) {
         let none = ([0.0; 4], [0.0; 4]);
         if m.lying <= 0.0 {
@@ -292,11 +253,6 @@ impl Renderer {
         }
     }
 
-    /// Chooses the lamps of a pass: of the lamps whose range reaches into the view, the
-    /// [`MAX_LAMPS`] nearest to `point` (by the distance to the edge of their range). A frame
-    /// takes at most `Settings::max_lamps` of them, nearest to the camera. The environment
-    /// probe and the reflection probes (`frustum` `None`) take the [`MAX_LAMPS`] nearest to
-    /// them, of all lamps.
     pub(crate) fn choose_lamps(&mut self, point: Vec3, frustum: Option<&Frustum>) {
         let mut chosen: Vec<(f32, usize)> = self
             .all_lamps
@@ -309,8 +265,6 @@ impl Renderer {
                 (d, i)
             })
             .collect();
-        // A frame lights the lamps of its settings (the adaptive quality lowers them); the
-        // environment and the probes all lamps.
         let max = match frustum {
             Some(_) => (self.active.max_lamps as usize).min(MAX_LAMPS),
             None => MAX_LAMPS,

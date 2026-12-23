@@ -1,8 +1,3 @@
-//! The lens of the picture: the bloom, the chromatic aberration, and the barrel distortion.
-//! Offscreen renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{Camera, Frame, Grade, Image, Material, Mesh, Renderer, Scene, Settings};
 
 const W: u32 = 320;
@@ -83,8 +78,6 @@ fn bloom_spreads_a_bright_panel_into_the_dark_around_it() {
         }),
         "bloom",
     );
-    // The panel spans about 24 pixels around the middle; 10 pixels beside it the wall is
-    // dark without the bloom and lit by the glow with it.
     let (x, y) = (W / 2 + 22, H / 2);
     assert!(lum(plain.pixel(x, y)) < 10.0, "{:?}", plain.pixel(x, y));
     assert!(
@@ -125,7 +118,6 @@ fn barrel_distortion_bends_a_straight_edge_near_the_side_of_the_frame() {
     );
     let bow = |image: &Image| edge_column(image, H / 2, 1) - edge_column(image, 6, 1);
     assert!(bow(&straight).abs() < 0.6, "{}", bow(&straight));
-    // Barrel: the middle of the edge bows outward (to the right), away from the centre.
     assert!(bow(&bent) > 1.5, "{}", bow(&bent));
 }
 
@@ -145,8 +137,6 @@ fn chromatic_aberration_shifts_red_outward_and_blue_inward_at_the_sides() {
         edge_column(&image, H / 2, 1),
         edge_column(&image, H / 2, 2),
     );
-    // Red is larger: its edge lies farther from the centre (to the right) than green, and
-    // blue nearer.
     assert!(r > g + 0.4 && g > b + 0.4, "r {r} g {g} b {b}");
     let middle = panel_scene(0.0, 1.0, 1.0, 6.0, 1.0);
     let image = render(

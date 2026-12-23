@@ -1,7 +1,3 @@
-//! The GPU work of the wgpu renderer (Linux), with the shaders of `shaders/wgsl`:
-//! the pipelines, the passes, and the resources. The CPU work of a frame is
-//! `src/renderer/`.
-
 use std::{collections::HashMap, mem::size_of, time::Duration};
 
 use wgpu::{Buffer, Texture};
@@ -133,37 +129,27 @@ fn part(buffer: &Buffer, offset: u64, size: u64) -> wgpu::BindingResource<'_> {
     })
 }
 
-/// The places in the frame values of one scene pass: the bytes of a few draws and of the
-/// moved books.
 const PASS_VALUES: usize = 64 * 256;
 
-/// The values of one scene pass: its frame values and the bind groups of the pass and of
-/// the geometry of the books in their places.
 struct ScenePass {
     arena: Arena,
     pass_group: wgpu::BindGroup,
     geometry: wgpu::BindGroup,
-    /// The bind group of the geometry of a moved book: its values come from the arena.
     moved_geometry: wgpu::BindGroup,
-    /// The offset of a plain `BookDraw` in the arena.
     plain_draw: u32,
 }
 
 pub(crate) struct GpuState {
-    /// The metering of the view: the result of the kernel, and a ring of buffers to read it.
     meter_out: Buffer,
     meter_reads: Vec<Buffer>,
-    /// The uniforms of each material, three times (the baked light: none, the light map,
-    /// the probes), each at its own dynamic offset.
     material_buffer: Buffer,
     material_stride: u32,
-    /// The bind group of the textures of a material, with the baked light map or not.
     material_groups: HashMap<(usize, bool), wgpu::BindGroup>,
 }
 
 impl GpuState {
-    /// Compiles the pipelines of the frames, so that a later frame never meets one for the
-    /// first time (a software GPU compiles a large shader for seconds).
+    /// Compiles the scene pipelines now. Else the first frame that shows a kind of object compiles
+    /// its pipeline: seconds on a software GPU.
     pub(crate) fn new(
         device: &Device,
         settings: &Settings,
@@ -239,15 +225,12 @@ impl GpuState {
         Ok((state, caps))
     }
 
-    /// A new bake gives a new light map: the bind groups of the materials name the old one.
     pub(crate) fn light_map_changed(&mut self) {
         self.material_groups.clear();
     }
 }
 
-/// The largest wait of `Renderer::render_image_settled` for the spine atlas. Lavapipe draws a
-/// frame on the CPU, and the spine worker shares the CPUs with it: the wait is longer than
-/// the 20 s of Metal.
+/// Longer than the 20 s of Metal: lavapipe draws on the CPUs that the spine worker needs too.
 pub(crate) const SETTLE_TIME: Duration = Duration::from_secs(180);
 
 pub(crate) fn default_device() -> Result<Device, Error> {
@@ -258,7 +241,6 @@ pub(crate) fn mip_levels(t: &Texture) -> u32 {
     t.mip_level_count()
 }
 
-/// The depth texture that a pass binds in the place of the shadow map.
 pub(crate) fn dummy_depth(device: &Device) -> Texture {
     texture(
         &device.0,
@@ -324,8 +306,6 @@ pub(crate) fn picture_texture(
     )
 }
 
-/// The cube maps of `count` reflection probes, and the scratch cube map and its depth that
-/// each probe draws into.
 pub(crate) fn reflection_textures(device: &Device, count: usize) -> (Texture, Texture, Texture) {
     let gpu = &device.0;
     let cubes = texture(
@@ -451,8 +431,6 @@ pub(crate) fn write_cull_slot(
     queue.write_buffer(&s.book_args, 0, bytes_of(book_args));
 }
 
-/// The books and the meshes that the culling kernel of a completed frame let through. It
-/// waits for the GPU.
 pub(crate) fn read_culling(device: &Device, s: &CullSlot) -> Option<(u32, u32)> {
     let gpu = &device.0;
     let bytes = s.tested_meshes as u64 * crate::renderer::CULL_ARGS;
@@ -484,7 +462,6 @@ pub(crate) fn read_culling(device: &Device, s: &CullSlot) -> Option<(u32, u32)> 
     Some((word(1), drawn_meshes))
 }
 
-/// Writes `changes` into the book buffer: all fields but the atlas rectangle.
 pub(crate) fn copy_books(
     device: &Device,
     _commands: &mut Commands<'_>,
@@ -518,7 +495,6 @@ pub(crate) fn clear_rects(
     }
 }
 
-/// Encodes the mipmaps of `textures`. A compressed texture brings its own.
 pub(crate) fn texture_mips<'a>(
     device: &Device,
     commands: &mut Commands<'_>,
@@ -541,18 +517,14 @@ pub(crate) fn cube_mips(
 }
 
 impl Renderer {
-    /// The GPU time of each render pass: wgpu gives no counter samples at the stage
-    /// boundaries on every GPU, so the renderer of Linux has none (false).
     pub fn set_pass_timing(&mut self, _on: bool) -> bool {
         false
     }
 
-    /// The GPU time of each render pass of the last frame: none on Linux.
     pub fn pass_times(&self) -> Vec<crate::PassTime> {
         Vec::new()
     }
 
-    /// Measures this frame: the time from its submission to its completion.
     fn time_frame(&self, command_buffer: &CommandBufferRef) {
         let sink = self.gpu_times.clone();
         command_buffer.after_submit(Box::new(move |gpu| {
@@ -560,9 +532,6 @@ impl Renderer {
         }));
     }
 
-    /// Encodes the render of `frame` into `command_buffer`, with the BGRA8 target `target`
-    /// as the output (see [`crate::PixelBufferRing`]). The first frame also encodes
-    /// the mipmaps of the textures, the shadow map, and the environment.
     pub fn encode_frame(
         &mut self,
         command_buffer: &CommandBufferRef,
@@ -611,8 +580,6 @@ impl Renderer {
         if measured {
             self.time_frame(command_buffer);
         }
-        // The scene pass draws the HDR picture; the tone-map pass maps it into the output.
-        // The tone map in tile memory of an Apple GPU has no counterpart in wgpu.
         let picture = self.target_texture(HDR_FORMAT);
         let targets = self.targets();
         let (msaa_color, depth_target) = (targets.msaa_color.clone(), targets.depth.clone());
@@ -623,7 +590,6 @@ impl Renderer {
             let depth_view = view(&depth_target);
             let bg = self.background;
             let clear = Some([bg[0] as f64, bg[1] as f64, bg[2] as f64, 1.0]);
-            // The multisampled picture stays unresolved: the tone map reads its samples.
             let color = match &msaa_view {
                 Some(m) => attachment(m, None, clear),
                 None => attachment(&picture_view, None, clear),
@@ -652,10 +618,6 @@ impl Renderer {
             drawn?;
         }
 
-        // The tone map. Below the full render scale it maps the render area pixel for pixel
-        // into a picture, and the upscale (or the lens) scales the tone-mapped values into
-        // the output, as the tone map in tile memory and the upscale of Metal do. A
-        // multisampled picture is tone-mapped sample by sample.
         let scaled = width < out_w || height < out_h;
         let picture_view = view(&picture);
         let samples_view = msaa_color.as_ref().map(view);
@@ -705,8 +667,6 @@ impl Renderer {
         Ok(self.stats)
     }
 
-    /// The tone map of the HDR picture (`picture`, or the samples of `samples`) into
-    /// `target`: the render area `size` pixel for pixel, or all of `target`.
     fn tone_map(
         &mut self,
         commands: &mut Commands<'_>,
@@ -770,7 +730,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// One full-screen pass of post.wgsl into `target` (its viewport `size`, or all of it).
     #[allow(clippy::too_many_arguments)]
     fn post_pass(
         &mut self,
@@ -832,9 +791,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The metering of the view: one workgroup reads a grid
-    /// of the output and writes the centre-weighted log luminance of the scene; the read
-    /// after the submission keeps it for the next frames.
     fn encode_meter(
         &mut self,
         commands: &mut Commands<'_>,
@@ -904,7 +860,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// One pass of the bloom into `target`, whose area `size` it draws.
     pub(crate) fn bloom_pass(
         &mut self,
         commands: &mut Commands<'_>,
@@ -932,8 +887,6 @@ impl Renderer {
         )
     }
 
-    /// The pass that draws the lens over `ldr`, with the last level of the bloom, into
-    /// `output`.
     pub(crate) fn lens_pass(
         &mut self,
         commands: &mut Commands<'_>,
@@ -955,8 +908,6 @@ impl Renderer {
         )
     }
 
-    /// Renders `frame` offscreen and reads the result back: an sRGB image of `width` ×
-    /// `height`. It waits for the GPU; the app uses [`Renderer::encode_frame`] instead.
     pub fn render_image(&mut self, frame: &Frame, width: u32, height: u32) -> Result<Image, Error> {
         let gpu = self.device.0.clone();
         let buffer = new_pixel_buffer_on(&gpu, width, height)?;
@@ -964,7 +915,7 @@ impl Renderer {
         let result = self.encode_offscreen(&command_buffer, &buffer, frame);
         command_buffer.commit();
         command_buffer.wait_until_completed();
-        // The read of the metering of this frame runs in the poll.
+        // The read of the metering of this frame runs in this poll.
         let _ = gpu.device.poll(wgpu::PollType::Wait);
         result?;
         if let Some(e) = gpu.errors.lock().pop() {
@@ -973,14 +924,10 @@ impl Renderer {
         read_pixel_buffer(&buffer)
     }
 
-    /// Lets the device run the callbacks of the completed work (the reads of the metering
-    /// and of the GPU times). The app calls it once a frame.
     pub fn poll(&self) {
         let _ = self.device.0.device.poll(wgpu::PollType::Poll);
     }
 
-    /// The values and the bind groups of a scene pass with `uniforms`. `shadow_pass`: the
-    /// pass draws the shadow map, so the group binds a dummy in its place.
     fn scene_pass(&self, uniforms: &FrameUniforms, shadow_pass: bool) -> ScenePass {
         let gpu = &self.device.0;
         let mut arena = Arena::new(gpu, PASS_VALUES);
@@ -1055,8 +1002,6 @@ impl Renderer {
             layout: &gpu.scene.pass,
             entries: &entries,
         });
-        // The meshes read their vertices as vertex attributes (`set_vertex_buffer`): a
-        // storage binding of all vertices can be larger than a GPU binds.
         let vertices = &self.dummy_buffer;
         let books = self.book_buffer.as_ref().unwrap_or(&self.dummy_buffer);
         let markers = self.marker_buffer.as_ref().unwrap_or(&self.dummy_buffer);
@@ -1129,7 +1074,6 @@ impl Renderer {
         }
     }
 
-    /// The bind group of the textures of material `m`; `atlas`: with the baked light map.
     fn material_group(&mut self, m: usize, atlas: bool) -> wgpu::BindGroup {
         if let Some(g) = self.gpu.material_groups.get(&(m, atlas)) {
             return g.clone();
@@ -1153,8 +1097,6 @@ impl Renderer {
         group
     }
 
-    /// A bind group of group 1: the material values and the textures base, normal,
-    /// emissive, light map, ORM, cover, and page.
     fn textures_group(&self, textures: [&Texture; 7]) -> wgpu::BindGroup {
         let views: Vec<wgpu::TextureView> = textures.iter().map(|t| view(t)).collect();
         let mut entries = vec![wgpu::BindGroupEntry {
@@ -1198,8 +1140,6 @@ impl Renderer {
         })
     }
 
-    /// The meshes, the books, and the decals. `focal`: the pixels of the render that one
-    /// radian of the view covers (the far detail of the models; infinite: the full detail).
     #[allow(clippy::too_many_arguments)]
     fn draw_scene(
         &mut self,
@@ -1388,7 +1328,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The bind group of group 1 for the passes without a material: white textures.
     fn plain_group(&mut self) -> wgpu::BindGroup {
         if let Some(g) = self.gpu.material_groups.get(&(usize::MAX, false)) {
             return g.clone();
@@ -1401,8 +1340,6 @@ impl Renderer {
         g
     }
 
-    /// The screen-space occlusion of the frame. Gives the blurred occlusion and the size
-    /// of its area.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn encode_ao(
         &mut self,
@@ -1518,7 +1455,6 @@ impl Renderer {
         Ok((blurred, area))
     }
 
-    /// The books in their places, their markers, their contact shadows, and the moved books.
     fn draw_books(
         &mut self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -1528,8 +1464,6 @@ impl Renderer {
         clockwise: bool,
         moved: &[MovedDraw],
     ) -> Result<(), Error> {
-        // The books in their places read no light map and no page: the moved books set
-        // their own.
         let plain = self.plain_group();
         pass.set_bind_group(1, &plain, &[0]);
         let spine_pipeline = self.pipeline(SceneKind::Spine, samples, clockwise, true)?;
@@ -1618,8 +1552,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The filter of the cube map `source` into `level` of the six faces of `target` from
-    /// `first_layer`.
     pub(crate) fn filter_cube(
         &mut self,
         commands: &mut Commands<'_>,
@@ -1677,8 +1609,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// Draws one face of the cube map `cube` with the depth `depth`: the scene with the
-    /// values of `uniforms`.
     pub(crate) fn draw_cube_face(
         &mut self,
         commands: &mut Commands<'_>,
@@ -1803,8 +1733,6 @@ impl Renderer {
     }
 }
 
-/// The four textures of an environment of faces of `size`: the cube, its depth, the
-/// prefiltered cube, and the irradiance cube.
 pub(crate) fn environment_textures(device: &Device, size: u64) -> [Texture; 4] {
     let gpu = &device.0;
     let cube = |size: u64, mips: u64| {
@@ -1834,7 +1762,6 @@ pub(crate) fn environment_textures(device: &Device, size: u64) -> [Texture; 4] {
     ]
 }
 
-/// A 1 × 1 texture of one RGBA8 colour, for the slots of absent maps.
 pub(crate) fn solid_texture(device: &Device, rgba: [u8; 4], kind: SolidKind) -> Texture {
     let gpu = &device.0;
     let layers = if kind == SolidKind::Plain { 1 } else { 6 };
@@ -1883,8 +1810,6 @@ pub(crate) fn noise_texture(device: &Device, t: &crate::Texture) -> Result<Textu
     upload_texture(&device.0, t)
 }
 
-/// Uploads an image with room for its mipmaps (made in the first frame). The grey images
-/// keep their four channels: wgpu has no swizzle of the channels of a texture.
 fn upload_texture(gpu: &Gpu, t: &crate::Texture) -> Result<Texture, Error> {
     if let Some(c) = &t.compressed {
         return upload_astc(gpu, t, c);
@@ -1925,9 +1850,8 @@ fn upload_texture(gpu: &Gpu, t: &crate::Texture) -> Result<Texture, Error> {
     Ok(texture)
 }
 
-/// An ASTC 4 × 4 texture with the mip levels of `c`. A GPU without ASTC (most GPUs of
-/// Linux) gets a texture of the mean colour of the image: the scene of Linux reads the
-/// source images instead of the packed ones (crates/ryn-scene3d/src/assets.rs).
+/// One mean colour is enough without ASTC: the scene of Linux reads the source images, not the
+/// packed ones.
 fn upload_astc(gpu: &Gpu, t: &crate::Texture, c: &crate::Compressed) -> Result<Texture, Error> {
     check_astc(t, c)?;
     let srgb = t.color_space == ColorSpace::Srgb;
@@ -1996,7 +1920,6 @@ pub(crate) fn buffer_with<T: Copy>(device: &Device, data: &[T]) -> Buffer {
     )
 }
 
-/// A 3D texture of R16Uint values, x fastest.
 pub(crate) fn grid_texture(device: &Device, dims: [u32; 3], values: &[u16]) -> Texture {
     let gpu = &device.0;
     let t = gpu.device.create_texture(&wgpu::TextureDescriptor {

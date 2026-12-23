@@ -71,8 +71,6 @@ fn a_face_that_the_system_does_not_have_is_left_out() {
 #[test]
 fn the_spines_take_faces_of_the_system_and_several_arrangements() {
     let mut fonts = fonts();
-    // Faces of the system as the Linux lists give them. The Mac of the tests has none
-    // of them: stand-ins of the app take their place.
     let stand_ins = vec![
         fonts.serif_bold.clone(),
         fonts.serif_regular.clone(),
@@ -127,7 +125,6 @@ fn a_spine_title_runs_down_the_spine_between_the_bands() {
     );
     let (x0, y0, x1, y1) = ink_box(&img, w, h).expect("ink");
     assert!(y1 - y0 > 6 * (x1 - x0), "{x0} {y0} {x1} {y1}");
-    // Not on the bands: 22 + 4 mm of 200 mm at each end.
     let band = (26.0 / 200.0 * h as f64) as usize;
     assert!(
         y0 >= band - 2 && y1 <= h - band + 2,
@@ -137,8 +134,6 @@ fn a_spine_title_runs_down_the_spine_between_the_bands() {
 
 #[test]
 fn the_tops_of_the_letters_point_to_the_front_cover() {
-    // "T" has its bar at the top: on the spine the bar is at the side of +x, the right
-    // of the image, and the stem reaches toward the left.
     let (w, h) = (128, 1024);
     let mut img = vec![0u8; w * h];
     let seed = (0..=255u8)
@@ -156,7 +151,6 @@ fn the_tops_of_the_letters_point_to_the_front_cover() {
         title: "T".into(),
         ..SpineText::default()
     };
-    // Geist: a "T" without serifs at the foot.
     let style = SpineStyle {
         seed,
         typeface: Typeface::Sans,
@@ -207,8 +201,6 @@ fn a_stacked_title_runs_across_the_spine_near_the_head() {
     assert!(y1 < h / 2 && y0 < h / 8, "near the head: {y0} {y1}");
 }
 
-/// The rows and the columns of a title page (RGBA, white paper) with ink, as a coverage
-/// image: 255 where a pixel is dark.
 fn page_ink(rgba: &[u8], w: usize, h: usize) -> Vec<u8> {
     (0..w * h)
         .map(|i| if rgba[i * 4] < 128 { 255 } else { 0 })
@@ -392,8 +384,6 @@ fn spine(fonts: &FontSet, text: &SpineText, seed: u8, w_mm: f32) -> Vec<u8> {
 fn a_bottom_to_top_spine_is_the_half_turn_of_a_top_to_bottom_one() {
     let (w, h) = (128usize, 1024usize);
     let fonts = fonts();
-    // A seed without the mark of the imprint, and no number in the series: the whole
-    // spine turns.
     let seed = (0..=255u8).find(|&s| rand(s, 9) >= 0.35).unwrap();
     for w_mm in [10.0, 20.0] {
         let text = SpineText {
@@ -441,7 +431,6 @@ fn an_upright_spine_stacks_upright_letters_from_the_head() {
     let img = spine(&fonts(), &text, 0, 20.0);
     let (x0, y0, x1, y1) = ink_box(&img, w, h).expect("ink");
     assert!(y1 - y0 > 3 * (x1 - x0), "{x0} {y0} {x1} {y1}");
-    // The first letter stands upright: its bar at the top is wider than its stem.
     let run = |y: usize| img[y * w..][..w].iter().filter(|&&v| v > 128).count();
     let end = (y0..h).find(|&y| run(y) == 0).unwrap();
     let bar = (y0..y0 + 3).map(run).max().unwrap();

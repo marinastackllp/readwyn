@@ -1,9 +1,3 @@
-//! Offscreen renders of the spine image atlas and of the cover image of a moved
-//! book. Offscreen rendering opens no window, so these tests run on the host (Metal) and in
-//! the Linux VM (wgpu).
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use std::{
     collections::HashMap,
     f32::consts::FRAC_PI_2,
@@ -202,7 +196,6 @@ fn a_printed_spine_shows_its_image_and_no_title() {
     }
     let c = at(&image, &camera, [-0.008, 1.45, z + 0.075]);
     assert!(c[1] > c[0] + 15 && c[1] > c[2] + 15, "tail: {c:?}");
-    // No title: the image has its own.
     let dark = dark_pixels(&image, &camera, z, 160.0);
     assert!(dark < 5, "{dark} dark pixels");
     assert_eq!(r.spine_status().images_uploaded, 1);
@@ -297,7 +290,6 @@ fn the_spine_at_five_and_a_half_metres_mixes_the_image_and_the_far_colour() {
         "at 5.5 m: {mid} of {near}"
     );
     assert!(far.abs() < 0.1 * near, "far: {far}");
-    // The far colour is the mean of the image: purple, not the grey of the scene.
     for c in [top, bottom] {
         assert!(c[0] > c[1] + 20 && c[2] > c[1] + 20, "far colour: {c:?}");
     }
@@ -366,8 +358,6 @@ fn is_green(c: [u8; 3]) -> bool {
 
 #[test]
 fn a_moved_book_shows_its_cover_cropped_at_the_centre_and_not_stretched() {
-    // A wide cover (2:1) on a board of 3:4: red, green, and blue thirds; the board shows
-    // only the green middle.
     let wide = texture(400, 200, |x, _| match x {
         0..100 => [220, 30, 30],
         100..300 => [30, 200, 30],
@@ -449,9 +439,6 @@ fn the_worker_asks_the_source_in_batches_beside_the_frames() {
     assert!(status.uploaded >= 10, "{status:?}");
 }
 
-/// The jobs of a source that goes away are stale when they come back. An upload pass with
-/// only stale jobs must encode no blit pass: the paravirtual Metal driver of a VM aborts on
-/// an encoder without a command (a recorded run of 60,000 books in the VM, 2026-11-06).
 #[test]
 fn a_pass_of_only_stale_spines_encodes_no_upload() {
     let camera = camera();
@@ -474,7 +461,6 @@ fn a_pass_of_only_stale_spines_encodes_no_upload() {
     };
     r.render_image(&frame, W, H).unwrap();
     assert!(r.spine_status().in_flight > 0, "{:?}", r.spine_status());
-    // Every job in flight is stale now, and no job of the new state is done yet.
     r.set_spine_images(None);
     std::thread::sleep(Duration::from_millis(600));
     r.render_image(&frame, W, H).unwrap();
@@ -483,8 +469,6 @@ fn a_pass_of_only_stale_spines_encodes_no_upload() {
     assert_eq!(status.empty_upload_passes, 0, "{status:?}");
 }
 
-/// A spine with an image copies into both atlases, so it counts twice against the uploads
-/// of a frame: in a long glide, the frames keep the cost of the uploads of titles alone.
 #[test]
 fn a_spine_with_an_image_counts_twice_against_the_uploads_of_a_frame() {
     let camera = camera();

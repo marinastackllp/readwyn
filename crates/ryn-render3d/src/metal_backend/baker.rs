@@ -1,6 +1,3 @@
-//! The GPU work of the light bake on Metal: its own command queue, the kernels of
-//! `shaders/`, and Metal ray tracing if the GPU has it. The CPU work is `src/light/baker.rs`.
-
 use std::{ffi::c_void, mem::size_of};
 
 use metal::{
@@ -20,15 +17,13 @@ use crate::{
     math::Vec3,
 };
 
-/// The scene for Metal ray tracing: the triangles in one primitive acceleration structure,
-/// a unit box in another, and an instance of the box for each book.
 struct HardScene {
     instances: AccelerationStructure,
     parts: Vec<AccelerationStructure>,
 }
 
-/// The unit box of a book: 12 triangles in the order of the book faces (+z, -z, +x, -x,
-/// +y, -y), counter-clockwise seen from outside (as `book_local` in `shaders/scene.metal`).
+/// In the order of the book faces (+z, -z, +x, -x, +y, -y), counter-clockwise from outside, as
+/// `book_local` in `shaders/scene.metal`.
 fn unit_box() -> Vec<[f32; 3]> {
     let corner = [
         [-0.5, -0.5, 0.5],
@@ -182,7 +177,6 @@ pub(crate) struct Kernels {
     direct: ComputePipelineState,
     gather: ComputePipelineState,
     contact: ComputePipelineState,
-    /// The kernels of Metal ray tracing, if the GPU has it: direct, gather, contact.
     hard: Option<(
         ComputePipelineState,
         ComputePipelineState,
@@ -253,8 +247,6 @@ fn read_texture(device: &Device, queue: &CommandQueue, t: &Texture, w: u64, h: u
 }
 
 impl Kernels {
-    /// The bake uses the software tracer: the GPU has no Metal ray tracing, or the bake does
-    /// not want it.
     pub(crate) fn software(&self) -> bool {
         self.hard.is_none()
     }
@@ -403,13 +395,10 @@ impl BakeGpu {
         )
     }
 
-    /// The atlas that the first pass names: it reads no atlas.
     pub(crate) fn first_atlas(&self) -> &Texture {
         &self.atlas_b
     }
 
-    /// Runs `n` points of `pass` with `params` and waits for them. Gives the GPU time in
-    /// milliseconds.
     pub(crate) fn dispatch_chunk(
         &self,
         params: &BakeParams,
@@ -473,8 +462,6 @@ impl BakeGpu {
         Ok(gpu_time_ms(cb))
     }
 
-    /// Starts the atlas of a result buffer: the texels. The caller adds the dilation into the
-    /// empty texels and the filters.
     pub(crate) fn atlas_steps(&self, results: &Buffer) -> Result<AtlasSteps<'_>, Error> {
         let (w, h) = self.size;
         let cb = self.queue.new_command_buffer().to_owned();
@@ -564,8 +551,6 @@ impl BakeGpu {
     }
 }
 
-/// The steps of the atlas of one result buffer: one compute encoder, between textures that
-/// change places.
 pub(crate) struct AtlasSteps<'a> {
     gpu: &'a BakeGpu,
     cb: CommandBuffer,
@@ -594,7 +579,6 @@ impl AtlasSteps<'_> {
         Ok(())
     }
 
-    /// One step of the filter, over a distance of `step` texels.
     pub(crate) fn denoise(&mut self, step: u32) -> Result<(), Error> {
         self.step(&self.gpu.kernels.denoise, Some(step));
         Ok(())

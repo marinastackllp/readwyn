@@ -29,7 +29,6 @@ fn a_point_ahead_projects_to_the_middle_of_the_image() {
     };
     let p = c.project([0.0, 0.0, -5.0], 200, 100).unwrap();
     assert!(close(p[0], 100.0) && close(p[1], 50.0));
-    // Up in the world is up in the image (a smaller row).
     assert!(c.project([0.0, 1.0, -5.0], 200, 100).unwrap()[1] < 50.0);
     assert!(c.project([1.0, 0.0, -5.0], 200, 100).unwrap()[0] > 100.0);
     assert!(c.project([0.0, 0.0, 5.0], 200, 100).is_none());

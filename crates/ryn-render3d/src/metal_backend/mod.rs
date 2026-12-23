@@ -1,6 +1,3 @@
-//! The GPU work of the renderer of macOS: Metal, with the shaders of `shaders/`.
-//! The CPU work is `src/renderer/`, `src/atlas.rs`, and `src/light/`.
-
 pub(crate) mod atlas;
 pub(crate) mod baker;
 pub(crate) mod commands;
@@ -22,7 +19,6 @@ pub(crate) use renderer::{
 };
 pub(crate) use surface::new_pixel_buffer;
 
-/// The target of the last pass of a frame.
 pub(crate) type Output = Texture;
 pub(crate) type PixelBuffer = core_video::pixel_buffer::CVPixelBuffer;
 

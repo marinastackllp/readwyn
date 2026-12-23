@@ -14,7 +14,6 @@ fn compressed(levels: Vec<usize>) -> (Texture, Compressed) {
 
 #[test]
 fn the_levels_of_a_compressed_texture_halve_and_end_with_its_size() {
-    // 8 × 4 has 4 levels: 2 blocks, 1, 1, 1. The fifth level has no place.
     let (t, c) = compressed(vec![32, 16, 16, 16, 16]);
     let levels = astc_levels(&t, &c).unwrap();
     let sizes: Vec<_> = levels.iter().map(|l| (l.width, l.height)).collect();

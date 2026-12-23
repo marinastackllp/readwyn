@@ -1,11 +1,3 @@
-//! The GPU of the wgpu renderer: one device for the process,
-//! its shader modules, layouts, samplers, and pipelines, and the small types that give
-//! the Metal shape of the API to the tests and the tools (`Device`, `CommandQueue`,
-//! `CommandBufferRef`, `PixelBuffer`, `PixelBufferRing`).
-//!
-//! All renderers of a process share the device: a pipeline compiles once for all of them.
-//! A software GPU (lavapipe in the VM) compiles a large shader for seconds.
-
 use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
@@ -18,15 +10,11 @@ use crate::{Error, Image};
 
 pub(crate) const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// The output: BGRA8, as the IOSurface pixel buffers of macOS. The tone map writes sRGB
-/// values into it.
+/// The tone map writes sRGB values itself.
 pub(crate) const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
-/// The distance along the view axis of each pixel of the occlusion depth pass.
 pub(crate) const AO_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
-/// The screen-space occlusion and the distance of each pixel of the occlusion passes.
 pub(crate) const AO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// The levels of the bloom. Metal uses RG11B10Float; WebGPU renders into it only with a
-/// feature, so the levels are RGBA16Float.
+/// Not the RG11B10Float of Metal: WebGPU renders into it only with a feature.
 pub(crate) const BLOOM_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 const COMMON: &str = include_str!("../../shaders/wgsl/common.wgsl");
@@ -45,17 +33,14 @@ fn shader_source(name: &str) -> Option<&'static str> {
     })
 }
 
-/// The full WGSL source of a shader file: `common.wgsl`, then the file.
 pub(crate) fn wgsl(name: &str) -> Option<String> {
     shader_source(name).map(|s| format!("{COMMON}\n{s}"))
 }
 
-/// The samplers of the shaders: each `constexpr sampler` of the Metal shaders.
 pub(crate) struct Samplers {
     pub aniso8: wgpu::Sampler,
     pub aniso2: wgpu::Sampler,
     pub repeat: wgpu::Sampler,
-    /// Linear, clamp to edge, level 0 (a Metal sampler without a mip filter).
     pub clamp: wgpu::Sampler,
     pub nearest: wgpu::Sampler,
     pub shadow: wgpu::Sampler,
@@ -77,7 +62,6 @@ impl Samplers {
                 min_filter: filter,
                 mipmap_filter: mip.unwrap_or(F::Nearest),
                 lod_min_clamp: 0.0,
-                // A Metal sampler without a mip filter reads level 0.
                 lod_max_clamp: if mip.is_some() { 32.0 } else { 0.0 },
                 compare,
                 anisotropy_clamp: aniso,
@@ -111,9 +95,7 @@ pub(crate) enum Slot {
     Storage,
     StorageDynamic,
     StorageRw,
-    /// A filterable float texture of this dimension.
     Texture(wgpu::TextureViewDimension),
-    /// A float texture that the shader only loads (`textureLoad`).
     TextureLoad,
     Depth,
     UintTexture(wgpu::TextureViewDimension),
@@ -172,7 +154,6 @@ pub(crate) fn layout(
     })
 }
 
-/// The layouts of scene.wgsl: group 0 the pass, group 1 the material, group 2 the geometry.
 pub(crate) struct SceneLayouts {
     pub pass: wgpu::BindGroupLayout,
     pub material: wgpu::BindGroupLayout,
@@ -207,9 +188,7 @@ pub(crate) enum SceneKind {
     Book,
     Spine,
     Marker,
-    /// The contact shadows of the books: they multiply the colour of the scene.
     Contact,
-    /// The decal meshes: they multiply the colour of the scene.
     Decal,
     MeshShadow,
     BookShadow,
@@ -220,25 +199,18 @@ pub(crate) enum SceneKind {
     AoDepthMarker,
 }
 
-/// A render pipeline of the scene layout. Metal sets the cull mode, the winding, and the
-/// depth state on the encoder; wgpu has them in the pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct SceneKey {
     pub kind: SceneKind,
     pub samples: u32,
-    /// The front faces turn clockwise: the faces of a cube map, which mirror the scene.
     pub clockwise: bool,
     pub cull: bool,
 }
 
-/// The fragment passes of their own layouts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PostKind {
     ToneMap,
-    /// The tone map of the render area of a render scale below 1, pixel for pixel.
     ToneMapArea,
-    /// The tone map of each sample of a multisampled picture, pixel for pixel, then the mean
-    /// of the tone-mapped samples (the layout `post_msaa`).
     ToneMapSamples,
     Upscale,
     BloomBright,
@@ -251,9 +223,8 @@ pub(crate) enum PostKind {
     Irradiance,
 }
 
-/// The vertex buffer of the meshes: `MeshVertex` of src/gpu.rs (64 bytes). The meshes read
-/// their vertices as attributes, not from a storage buffer: the vertices of the grand hall of
-/// 60,000 books take about 210 MB, more than a storage binding of lavapipe (128 MiB).
+/// Attributes, not a storage buffer: the grand hall of 60,000 books has about 210 MB of vertices,
+/// and lavapipe binds at most 128 MiB.
 const MESH_VERTEX_LAYOUT: [wgpu::VertexBufferLayout<'static>; 1] = [wgpu::VertexBufferLayout {
     array_stride: 64,
     step_mode: wgpu::VertexStepMode::Vertex,
@@ -272,15 +243,11 @@ pub(crate) struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub name: String,
-    /// 4× MSAA on RGBA16Float with Depth32Float.
     pub msaa4: bool,
-    /// The GPU samples ASTC 4 × 4 textures.
     pub astc: bool,
     pub samplers: Samplers,
     pub scene: SceneLayouts,
     pub post: OneLayout,
-    /// The tone map of the samples of a multisampled picture: the values (binding 0) and the
-    /// picture (binding 4) of post.wgsl.
     pub post_msaa: OneLayout,
     pub ao: OneLayout,
     pub filter: OneLayout,
@@ -292,20 +259,14 @@ pub(crate) struct Gpu {
     post_pipelines: Mutex<HashMap<(PostKind, wgpu::TextureFormat), wgpu::RenderPipeline>>,
     mip_pipelines: Mutex<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
     compute_pipelines: Mutex<HashMap<(&'static str, &'static str), wgpu::ComputePipeline>>,
-    /// The validation errors that no error scope caught.
     pub errors: Arc<Mutex<Vec<String>>>,
-    /// The first buffer or texture of the bake that the GPU could not make, since the last
-    /// [`Gpu::bake_check`].
     bake_failure: Mutex<Option<String>>,
 }
 
 static SHARED: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
-/// The GPU of the process, made at the first call: the best adapter (a discrete GPU before an
-/// integrated one, before a software one) of the first backend that has one: Vulkan on
-/// Linux; DirectX 12, then Vulkan on Windows. Snapdragon PCs have no
-/// Vulkan driver, and WARP, the software adapter of DirectX 12, takes the place of a GPU in
-/// a VM.
+/// Snapdragon PCs have no Vulkan driver, and a VM has only WARP, the software adapter of DirectX
+/// 12.
 pub(crate) fn shared() -> Result<Arc<Gpu>, Error> {
     SHARED
         .get_or_init(|| Gpu::new().map(Arc::new).map_err(|e| e.0))
@@ -349,8 +310,7 @@ impl Gpu {
         let info = adapter.get_info();
         let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC;
         let features = adapter.features() & wanted;
-        // The limits of the adapter: the bake binds more than the defaults of WebGPU allow
-        // on some GPUs, and the large scenes need large storage buffers.
+        // The bake and the large scenes need more than the default limits of WebGPU.
         let limits = adapter.limits();
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("render3d"),
@@ -558,8 +518,6 @@ impl Gpu {
         })
     }
 
-    /// An error if a storage buffer of `bytes` is larger than one binding of this device can
-    /// hold: wgpu would fail every pass that binds it.
     pub fn check_binding(&self, what: &str, bytes: usize) -> Result<(), Error> {
         let max = self.device.limits().max_storage_buffer_binding_size as usize;
         if bytes > max {
@@ -573,9 +531,6 @@ impl Gpu {
         Ok(())
     }
 
-    /// Makes a buffer or a texture of the bake in a scope of the errors of memory and of
-    /// validation. A failure is kept for [`Gpu::bake_check`]: the next step of the bake ends
-    /// with it, so the bake fails and reads no buffer that does not exist.
     pub fn bake_made<T>(&self, what: &str, make: impl FnOnce() -> T) -> T {
         self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
@@ -590,7 +545,6 @@ impl Gpu {
         value
     }
 
-    /// The first failure of [`Gpu::bake_made`] since the last check, as an error.
     pub fn bake_check(&self) -> Result<(), Error> {
         match self.bake_failure.lock().take() {
             Some(e) => Err(Error(e)),
@@ -598,7 +552,6 @@ impl Gpu {
         }
     }
 
-    /// Runs `make` in a validation scope: the error of the GPU, if any.
     pub fn checked<T>(&self, what: &str, make: impl FnOnce() -> T) -> Result<T, Error> {
         self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let value = make();
@@ -608,7 +561,6 @@ impl Gpu {
         }
     }
 
-    /// The shader module of a file of shaders/wgsl, compiled once.
     pub fn module(&self, name: &'static str) -> Result<wgpu::ShaderModule, Error> {
         if let Some(m) = self.modules.lock().get(name) {
             return Ok(m.clone());
@@ -671,7 +623,7 @@ impl Gpu {
             write_mask: wgpu::ColorWrites::ALL,
         })];
         let depth = if shadow {
-            // The shadow map: the nearest depth (no reverse Z), with a slope bias.
+            // The shadow map has no reverse Z.
             wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: true,
@@ -684,7 +636,6 @@ impl Gpu {
                 },
             }
         } else if multiply {
-            // The depth test of the scene without a depth write.
             wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: false,
@@ -774,7 +725,6 @@ impl Gpu {
             K::Irradiance => ("environment", "irradiance_fragment", &self.filter),
         };
         let module = self.module(file)?;
-        // The step up of the bloom adds to the larger level.
         let blend = (kind == K::BloomUp).then_some(wgpu::BlendState {
             color: wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
@@ -855,8 +805,6 @@ impl Gpu {
         Ok(pipeline)
     }
 
-    /// A compute pipeline. `layout` None: the layout that wgpu derives from the shader
-    /// (the kernels of the bake); the bind group then has the bindings that the kernel uses.
     pub fn compute_pipeline(
         &self,
         file: &'static str,
@@ -892,7 +840,6 @@ impl Gpu {
             .map_err(|e| Error(format!("the GPU did not complete the work: {e}")))
     }
 
-    /// Reads a buffer that can be mapped: waits for the GPU.
     pub fn read_buffer(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>, Error> {
         let slice = buffer.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -911,7 +858,6 @@ impl Gpu {
     }
 }
 
-/// The bytes of a plain value of `#[repr(C)]` without padding.
 pub(crate) fn bytes_of<T: Copy>(value: &T) -> &[u8] {
     // SAFETY: the GPU structs are `#[repr(C)]` of 4-byte fields without padding.
     unsafe { std::slice::from_raw_parts(value as *const T as *const u8, std::mem::size_of::<T>()) }
@@ -924,7 +870,6 @@ pub(crate) fn bytes_of_slice<T: Copy>(values: &[T]) -> &[u8] {
     }
 }
 
-/// A buffer with `data` (at least 16 bytes, so that an empty table still binds).
 pub(crate) fn buffer_with(gpu: &Gpu, data: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
     let mut padded;
     let contents = if data.len() < 16 || !data.len().is_multiple_of(4) {
@@ -934,8 +879,8 @@ pub(crate) fn buffer_with(gpu: &Gpu, data: &[u8], usage: wgpu::BufferUsages) -> 
     } else {
         data
     };
-    // Not `create_buffer_init`: it maps the new buffer, and the map of a buffer that the GPU
-    // could not make (no memory left) panics in wgpu. A write of the queue reports the error.
+    // Not `create_buffer_init`: it maps the new buffer, and wgpu panics in the map of a buffer that
+    // the GPU could not make (no memory left). A write of the queue reports the error.
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("render3d"),
         size: contents.len() as u64,
@@ -946,9 +891,6 @@ pub(crate) fn buffer_with(gpu: &Gpu, data: &[u8], usage: wgpu::BufferUsages) -> 
     buffer
 }
 
-/// The values that a frame gives the shaders, as Metal's `setVertexBytes`: one buffer for
-/// each frame, written before the frame is submitted. Each value has its own place, aligned
-/// for a dynamic offset.
 pub(crate) struct Arena {
     pub buffer: wgpu::Buffer,
     data: Vec<u8>,
@@ -977,7 +919,6 @@ impl Arena {
         }
     }
 
-    /// Places `bytes` (at most 256) and gives their offset.
     pub fn push_bytes(&mut self, bytes: &[u8]) -> u32 {
         let offset = self.data.len();
         let size = bytes.len().max(16).div_ceil(self.align) * self.align;
@@ -991,7 +932,6 @@ impl Arena {
         self.push_bytes(bytes_of(value))
     }
 
-    /// Writes the values into the buffer, before the submission of the frame.
     pub fn finish(&self, gpu: &Gpu) {
         if !self.data.is_empty() {
             gpu.queue.write_buffer(&self.buffer, 0, &self.data);
@@ -1003,7 +943,6 @@ impl Arena {
 pub struct Device(pub(crate) Arc<Gpu>);
 
 impl Device {
-    /// The device of the process, if a Vulkan GPU exists.
     pub fn system_default() -> Option<Device> {
         shared().ok().map(Device)
     }
@@ -1019,7 +958,6 @@ impl Device {
         }
     }
 
-    /// The memory that the device allocated, in bytes, if the backend tells it (else 0).
     pub fn current_allocated_size(&self) -> u64 {
         self.0
             .device
@@ -1028,30 +966,24 @@ impl Device {
     }
 }
 
-/// A queue of command buffers, as Metal's: `new_command_buffer`, then `commit`.
 pub struct CommandQueue {
     gpu: Arc<Gpu>,
-    // Boxed: `new_command_buffer` gives out references that must stay where they are when
-    // the vector grows.
     #[allow(clippy::vec_box)]
     buffers: Mutex<Vec<Box<CommandBufferRef>>>,
 }
 
 impl CommandQueue {
-    /// A new command buffer. The queue keeps it until the queue goes.
     pub fn new_command_buffer(&self) -> &CommandBufferRef {
         let mut buffers = self.buffers.lock();
-        // The command buffers that completed go, except the last few that a caller may
-        // still hold.
         while buffers.len() > 64 && buffers[0].is_completed() {
             buffers.remove(0);
         }
         buffers.push(Box::new(CommandBufferRef::new(self.gpu.clone())));
         let last: *const CommandBufferRef =
             &**buffers.last().expect("the line above pushed a buffer");
-        // SAFETY: the box lives in the queue and does not move; the caller uses the
-        // reference while the queue lives. Only completed buffers older than the last 64
-        // go, and a caller does not keep a reference to them.
+        // SAFETY: the box lives in the queue and does not move, and the caller uses the reference
+        // while the queue lives. Only completed buffers older than the last 64 go, and no caller
+        // keeps a reference to them.
         unsafe { &*last }
     }
 }
@@ -1059,17 +991,13 @@ impl CommandQueue {
 type AfterSubmit = Box<dyn FnOnce(&Gpu) + Send>;
 type Completed = Box<dyn FnOnce(f64) + Send>;
 
-/// The work of a frame for the queue: the commands that a renderer encoded, and what runs
-/// after the submission (the reads of the metering and of the GPU time).
 pub struct CommandBufferRef {
     gpu: Arc<Gpu>,
     commands: Mutex<Vec<wgpu::CommandBuffer>>,
     after: Mutex<Vec<AfterSubmit>>,
     submitted: Mutex<Option<wgpu::SubmissionIndex>>,
     done: Arc<std::sync::atomic::AtomicBool>,
-    /// The time from the submission to the completion, in milliseconds.
     millis: Arc<Mutex<Option<f64>>>,
-    /// What runs when the GPU completed the commands, with their time.
     completed: Mutex<Vec<Completed>>,
 }
 
@@ -1086,10 +1014,7 @@ impl CommandBufferRef {
         }
     }
 
-    /// Runs `f` with the time from the submission to the completion (milliseconds, see
-    /// [`CommandBufferRef::gpu_ms`]) when the GPU completed the commands: the counterpart
-    /// of `addCompletedHandler` of Metal. It runs in a poll of the device. Add it before
-    /// [`CommandBufferRef::commit`].
+    /// `f` gets milliseconds. Add it before [`CommandBufferRef::commit`].
     pub fn add_completed_handler(&self, f: impl FnOnce(f64) + Send + 'static) {
         self.completed.lock().push(Box::new(f));
     }
@@ -1102,7 +1027,6 @@ impl CommandBufferRef {
         self.after.lock().push(f);
     }
 
-    /// Submits the commands to the GPU. A second call does nothing.
     pub fn commit(&self) {
         let mut submitted = self.submitted.lock();
         if submitted.is_some() {
@@ -1137,9 +1061,6 @@ impl CommandBufferRef {
         }
     }
 
-    /// The time from the submission to the completion of the commands, in milliseconds
-    /// (0 before the completion): the GPU time of the frame on Linux, with the waits of the
-    /// queue.
     pub fn gpu_ms(&self) -> f64 {
         self.millis.lock().unwrap_or(0.0)
     }
@@ -1149,9 +1070,6 @@ impl CommandBufferRef {
     }
 }
 
-/// The target of a frame: a BGRA8 texture of the GPU, as the IOSurface pixel buffer of
-/// macOS. `read_pixel_buffer` reads it back; `PixelBuffer::read_async` reads it back
-/// without a wait (the app on Linux).
 #[derive(Clone)]
 pub struct PixelBuffer(pub(crate) Arc<PixelInner>);
 
@@ -1162,8 +1080,6 @@ pub(crate) struct PixelInner {
     pub width: u32,
     pub height: u32,
     readback: wgpu::Buffer,
-    /// The bytes of the last read that completed (BGRA, rows without padding), and whether
-    /// a read waits for the GPU.
     state: Arc<Mutex<ReadState>>,
 }
 
@@ -1265,9 +1181,6 @@ impl PixelBuffer {
         out
     }
 
-    /// Starts a read of the target after the work that the queue has: the bytes come with
-    /// [`PixelBuffer::take_bgra`] after a later poll of the device. A read in work makes
-    /// this call do nothing.
     pub fn read_async(&self) {
         let p = self.0.clone();
         {
@@ -1290,8 +1203,8 @@ impl PixelBuffer {
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 let inner = &this.0;
-                // After a map that failed (no memory left for the buffer), the unmap ends it
-                // too: wgpu refuses the next map of a buffer whose map did not end.
+                // A map that failed also needs the unmap: wgpu refuses the next map of a buffer
+                // whose map did not end.
                 let bytes = match result {
                     Ok(()) => {
                         let data = inner.readback.slice(..).get_mapped_range().to_vec();
@@ -1311,7 +1224,6 @@ impl PixelBuffer {
             });
     }
 
-    /// The BGRA bytes (rows from the top, no padding) of the last read that completed.
     pub fn take_bgra(&self) -> Option<Vec<u8>> {
         let _ = self.0.gpu.device.poll(wgpu::PollType::Poll);
         self.0.state.lock().bgra.take()
@@ -1321,7 +1233,6 @@ impl PixelBuffer {
         self.0.state.lock().pending
     }
 
-    /// Reads the target: waits for the work of the queue.
     pub fn read_bgra(&self) -> Result<Vec<u8>, Error> {
         let p = &self.0;
         while self.reading() {
@@ -1340,7 +1251,6 @@ impl PixelBuffer {
     }
 }
 
-/// The pixels of a target, as RGBA: a frame of a window, read back by a tool.
 pub fn read_pixel_buffer(buffer: &PixelBuffer) -> Result<Image, Error> {
     Ok(Image::from_bgra(
         buffer.0.width,
@@ -1349,8 +1259,6 @@ pub fn read_pixel_buffer(buffer: &PixelBuffer) -> Result<Image, Error> {
     ))
 }
 
-/// The time that a submission took from its submit to its completion, in milliseconds: the
-/// GPU time of a frame on Linux, for the adaptive quality.
 pub(crate) fn time_submission(gpu: &Gpu, sink: impl FnOnce(f64) + Send + 'static) {
     let start = Instant::now();
     gpu.queue.on_submitted_work_done(move || {

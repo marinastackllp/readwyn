@@ -1,9 +1,3 @@
-//! The screen-space occlusion: the darker contact at the foot of an object and in an inner
-//! corner, no change on open surfaces, and a picture that does not crawl while the camera
-//! moves. Offscreen renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     Camera, Environment, Frame, Image, LightBake, Material, Mesh, Renderer, Scene, Settings,
     tone_map::srgb_decode,
@@ -12,8 +6,6 @@ use ryn_render3d::{
 const W: u32 = 480;
 const H: u32 = 300;
 
-/// A floor and a wall behind it, with a 0.6 m box on the floor in front of the wall, lit
-/// only by a flat ambient light: everything that the occlusion changes shows.
 fn scene() -> Scene {
     Scene {
         materials: vec![Material {
@@ -109,8 +101,6 @@ fn the_occlusion_does_not_crawl_while_the_camera_moves() {
     let a = render(true, camera(), "still-a");
     let b = render(true, camera(), "still-b");
     assert_eq!(a.rgba, b.rgba, "a still camera gives the same picture");
-    // A camera that moves by a few millimetres: a point of the floor near the box keeps
-    // its light, so the occlusion does not shimmer while the user walks.
     let p = [-0.8, 0.0, -2.62];
     let base = lum(&a, &camera(), p);
     for k in 1..=4 {
@@ -127,9 +117,6 @@ fn the_occlusion_does_not_crawl_while_the_camera_moves() {
     }
 }
 
-/// A row of books with gaps on a shelf against a wall, and a book in the hand in front of
-/// them: the occlusion pass leaves the book in the hand out, so its occlusion must not
-/// darken it with the crevices of the shelf behind it.
 #[test]
 fn the_occlusion_of_the_shelf_does_not_darken_the_book_in_the_hand() {
     use ryn_render3d::{BookInstance, MovedBook, math::quat_from_yaw};
@@ -202,8 +189,6 @@ fn the_occlusion_of_the_shelf_does_not_darken_the_book_in_the_hand() {
 
 #[test]
 fn a_thin_post_casts_a_screen_space_shadow_of_the_sun() {
-    // A post of 6 cm on the floor, the sun low from +x, and no shadow map: only the
-    // screen-space shadow can darken the floor beside the post.
     let scene = Scene {
         materials: vec![Material {
             base_color: [0.6; 3],
@@ -293,15 +278,11 @@ fn render_scene(scene: &Scene, ao: bool, camera: Camera, name: &str) -> Image {
     image
 }
 
-/// The occlusion of a far surface does not take the light of a near object in front of it:
-/// a thin post 1 m in front of the dark corner of the floor and the wall leaves no bright rim
-/// on the corner beside its silhouette (the upsampling of the occlusion follows the depth).
 #[test]
 fn a_near_object_leaves_no_bright_rim_on_the_occlusion_behind_it() {
     let post = |with: bool| {
         let mut s = scene();
         s.meshes.truncate(2);
-        // A white post: its silhouette shows without the occlusion.
         s.materials.push(Material {
             base_color: [0.95; 3],
             roughness: 1.0,

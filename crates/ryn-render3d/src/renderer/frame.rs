@@ -1,6 +1,3 @@
-//! The flow of a frame of both backends: the work of the frame up to the scene pass, the
-//! passes that the renderer draws once, the culling, the lens, and the render targets.
-
 use std::mem::size_of;
 
 use crate::{
@@ -24,45 +21,35 @@ const TARGETS_MADE: &str = "prepare_frame made the targets before the first pass
 const ONE_CALLER_REFLECTIONS: &str = "only encode_reflections calls this, and it has reflections";
 const ENVIRONMENT_KEPT: &str = "a caller tests that the environment exists, and it stays";
 
-/// What a frame needs after [`Renderer::prepare_frame`], for its scene pass and the passes
-/// after it.
 pub(crate) struct FramePlan {
-    /// The render area in pixels: the output at the render scale.
     pub(crate) width: u64,
     pub(crate) height: u64,
     pub(crate) samples: u64,
     pub(crate) lens: bool,
-    /// The GPU time of this frame goes to the adaptive quality.
     pub(crate) measured: bool,
     pub(crate) uniforms: FrameUniforms,
     pub(crate) frustum: Frustum,
     pub(crate) moved: Vec<MovedDraw>,
-    /// One radian of the view in pixels of the render area.
     pub(crate) focal: f32,
     pub(crate) exposure: f32,
     pub(crate) post: PostUniforms,
     pub(crate) cull_slot: Option<usize>,
 }
 
-/// A pass of the bloom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BloomStep {
-    /// The bright parts of the picture.
     Bright,
     Down,
-    /// One level up: it adds to the level.
     Up,
 }
 
-/// A filter of a cube map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CubeFilter {
     Prefilter,
     Irradiance,
 }
 
-/// The two draws of the boxes that the culling kernel counts: the spines and the other
-/// faces (two `MTLDrawPrimitivesIndirectArguments`).
+/// Two `MTLDrawPrimitivesIndirectArguments`: the spines, then the other faces.
 const BOOK_ARGS: [u32; 8] = [
     SPINE_VERTICES as u32,
     0,
@@ -74,12 +61,9 @@ const BOOK_ARGS: [u32; 8] = [
     0,
 ];
 
-/// The largest radiance of a white surface in the sun, at the exposure of the frame.
 const SUN_PULL: f32 = 9.0;
 
-/// The light of the sun (rgb; colour × intensity) at `exposure`, scaled so that a white
-/// surface in the sun has at most the radiance [`SUN_PULL`]. The view meters a dark room up;
-/// its sun patches then burnt out to flat white, without the grain of the floor.
+/// The view meters a dark room up, and without this limit its sun patches burn out to flat white.
 fn pull_sun(sun: [f32; 4], exposure: f32) -> [f32; 4] {
     let [r, g, b, w] = sun;
     let white = (0.2126 * r + 0.7152 * g + 0.0722 * b) * exposure / std::f32::consts::PI;
@@ -88,7 +72,6 @@ fn pull_sun(sun: [f32; 4], exposure: f32) -> [f32; 4] {
 }
 
 impl Renderer {
-    /// Encodes `frame` as the final picture: it waits for the baked light.
     pub(crate) fn encode_offscreen(
         &mut self,
         command_buffer: &CommandBufferRef,
@@ -120,10 +103,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// The work of a frame of `out_w` × `out_h` pixels up to its scene pass: the bake, the
-    /// adaptive quality, the updates of the books, the work of the first frame, the lamps,
-    /// the spines, the moved books, the exposure, the culling, and the screen-space
-    /// occlusion.
     pub(crate) fn prepare_frame(
         &mut self,
         commands: &mut Commands<'_>,
@@ -253,18 +232,14 @@ impl Renderer {
             tone: [
                 self.active.grade.shadow_saturation,
                 self.active.grade.softness,
-                // Below the render scale 0.5 (the lowest levels of the adaptive quality):
-                // a bilinear upscale.
                 (self.active.render_scale < crate::quality::FEW_LAMPS_SCALE - 1e-3) as u32 as f32,
                 0.0,
             ],
         }
     }
 
-    /// The place in a ring of `ring` buffers for the result of the metering of the view,
-    /// or `None` if this frame does not meter. A pass of compute at the end of a frame gives
-    /// the work of other processes on a busy GPU a place to come in: a window meters
-    /// one frame of [`super::METER_EVERY`].
+    /// A compute pass at the end of a frame lets the work of other processes in on a busy GPU, so a
+    /// window does not meter each frame.
     pub(crate) fn next_meter(&mut self, ring: usize) -> Option<usize> {
         if self.active.view_metering <= 0.0
             || (!self.offscreen && !self.frame_number.is_multiple_of(super::METER_EVERY))
@@ -277,7 +252,6 @@ impl Renderer {
         Some(at)
     }
 
-    /// Copies the changed books into the book buffer: all fields but the atlas rectangle.
     fn encode_book_updates(&mut self, commands: &mut Commands<'_>) {
         if self.pending_books.is_empty() {
             return;
@@ -288,8 +262,6 @@ impl Renderer {
         self.pending_books.clear();
     }
 
-    /// The work of the first frame: the mipmaps of the textures, then (again after
-    /// [`Renderer::relight`]) the shadow map and the environment.
     fn encode_pending(&mut self, commands: &mut Commands<'_>) -> Result<(), Error> {
         if self.textures_need_mips {
             backend::texture_mips(
@@ -302,8 +274,6 @@ impl Renderer {
         if let Some((textures, step)) = self.env_update.take()
             && !self.lighting_pending
         {
-            // One step a frame, so that no frame stalls; the frames meanwhile use the old
-            // environment.
             self.encode_environment_steps(commands, &textures, step..step + 1)?;
             if step < 6 {
                 self.env_update = Some((textures, step + 1));
@@ -320,7 +290,6 @@ impl Renderer {
             self.encode_shadow_map(commands)?;
         }
         if !self.lighting_pending {
-            // A window: the probes draw over the frames after the bake and its environment.
             return self.encode_reflections(commands);
         }
         self.lighting_pending = false;
@@ -332,9 +301,6 @@ impl Renderer {
         self.encode_reflections(commands)
     }
 
-    /// Draws the cube maps of the reflection probes that are not drawn yet: all of them in
-    /// an offscreen render, else [`REFL_PER_FRAME`] a frame, the nearest to the camera
-    /// first, after the environment of the bake.
     fn encode_reflections(&mut self, commands: &mut Commands<'_>) -> Result<(), Error> {
         let Some(r) = &self.reflections else {
             return Ok(());
@@ -375,8 +341,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// Draws the room from probe `i` into the scratch cube map with the baked light, and
-    /// filters it into the slice of the probe: one mip for each roughness.
     fn encode_reflection_probe(
         &mut self,
         commands: &mut Commands<'_>,
@@ -431,8 +395,6 @@ impl Renderer {
         Ok(())
     }
 
-    /// Draws the cube map from the probe, then filters it into the prefiltered and the
-    /// irradiance cube maps.
     fn encode_environment(&mut self, commands: &mut Commands<'_>) -> Result<(), Error> {
         let env = self.environment.as_ref().expect(ENVIRONMENT_KEPT);
         let textures = [
@@ -444,8 +406,6 @@ impl Renderer {
         self.encode_environment_steps(commands, &textures, 0..7)
     }
 
-    /// Steps of the environment into `textures` (cube, depth, prefiltered, irradiance):
-    /// steps 0 to 5 draw one face each, step 6 makes the mipmaps and the filters.
     fn encode_environment_steps(
         &mut self,
         commands: &mut Commands<'_>,
@@ -503,7 +463,6 @@ impl Renderer {
         )
     }
 
-    /// The work of the spine-title atlas in this frame (see [`crate::atlas::Atlas::update`]).
     fn encode_spines(&mut self, commands: &mut Commands<'_>, camera: &Camera, frustum: &Frustum) {
         if !self.stale_rects.is_empty()
             && let Some(books) = &self.book_buffer
@@ -532,14 +491,11 @@ impl Renderer {
         }
     }
 
-    /// The moved books of this frame, with the rectangles of their titles and their covers.
-    /// A moved book without a cover gets the plain cover.
     fn moved_books(
         &mut self,
         commands: &mut Commands<'_>,
         moved: &[MovedBook],
     ) -> Result<Vec<MovedDraw>, Error> {
-        // The pages of a book that no frame moves go: the book is back on its shelf.
         self.covers
             .keep_pages(|book| moved.iter().any(|m| m.index == book));
         let mut draws = Vec::with_capacity(moved.len());
@@ -560,8 +516,6 @@ impl Renderer {
                 );
             }
             if m.pages && !self.covers.has(m.index, true) && !self.covers.has_spread(m.index) {
-                // The first printed page, drawn once on the worker: the read asks for it
-                // from its first frame, a second or more before the cover opens.
                 let source = CoverSource::Page {
                     text: self.atlas.as_ref().and_then(|a| a.text(m.index)),
                     style: m.instance.style,
@@ -584,8 +538,6 @@ impl Renderer {
             } else {
                 None
             };
-            // The pages of the reader where the user has read; else the first printed page
-            // at the start of the book.
             let spread = page.as_ref().and(self.covers.spread(m.index));
             let (pages, share) = match spread {
                 Some(left) => (PAGE_SPREAD | if left { PAGE_LEFT } else { 0 }, m.share),
@@ -609,9 +561,6 @@ impl Renderer {
         Ok(draws)
     }
 
-    /// The occlusion culling of the frame: the boxes of the meshes and of the far chunks of
-    /// books in the view go to the culling kernel, which tests them against the depth of the
-    /// occluders. Gives the slot of the frame.
     fn encode_culling(
         &mut self,
         commands: &mut Commands<'_>,
@@ -669,7 +618,6 @@ impl Renderer {
             }
         }
 
-        // The buffers of this frame: a frame in flight keeps its own.
         let slot = self.culling.next;
         self.culling.next = (slot + 1) % CULL_SLOTS;
         let need = (
@@ -683,7 +631,6 @@ impl Renderer {
                 && s.capacity.2 >= need.2.max(1)
         };
         if self.culling.slots.len() <= slot || !fits(&self.culling.slots[slot]) {
-            // Room for all meshes and chunks of books: a new size comes only with a new bake.
             let capacity = (
                 ((self.meshes.len() + self.lod_chunks.len()).max(objects.len())
                     * size_of::<CullObject>())
@@ -704,7 +651,6 @@ impl Renderer {
         backend::write_cull_slot(&self.device, s, &objects, &args, &BOOK_ARGS);
         self.culling.args_of = args_of;
 
-        // The depth of the occluders: the opaque meshes of the light map in the view.
         let (w, h) = (out_w.div_ceil(CULL_SCALE), out_h.div_ceil(CULL_SCALE));
         if self
             .culling
@@ -737,7 +683,6 @@ impl Renderer {
         Ok(Some(slot))
     }
 
-    /// What the occlusion culling of the last frame tested and drew, or `None` if it was off.
     /// Call it after the GPU completed the frame.
     pub fn last_occlusion(&self) -> Option<Occlusion> {
         let s = &self.culling.slots[self.culling.last?];
@@ -750,9 +695,6 @@ impl Renderer {
         })
     }
 
-    /// The lens over the tone-mapped picture `ldr`, whose render area is `area`, into the
-    /// output: the bloom chain at a quarter of the output and below, then one pass that
-    /// samples the picture through the lens and adds the glow.
     pub(crate) fn encode_lens(
         &mut self,
         commands: &mut Commands<'_>,
@@ -780,7 +722,6 @@ impl Renderer {
             self.targets.as_mut().expect(TARGETS_MADE).bloom = levels;
         }
         let levels = self.targets().bloom.clone();
-        // The content of each level: the render area, a quarter of it, then halves.
         let content = |i: usize| -> (u64, u64) {
             let d = 4u64 << i;
             (
@@ -844,7 +785,6 @@ impl Renderer {
         self.targets = Some(self.new_targets(width, height, samples));
     }
 
-    /// The render targets of the frame being encoded.
     pub(crate) fn targets(&self) -> &Targets {
         self.targets.as_ref().expect(TARGETS_MADE)
     }
@@ -857,7 +797,6 @@ impl Renderer {
             .clone()
     }
 
-    /// A colour texture of the size of the targets, made when a frame first needs it.
     pub(crate) fn target_texture(&mut self, format: PixelFormat) -> Texture {
         let device = &self.device;
         let t: &mut Targets = self.targets.as_mut().expect(TARGETS_MADE);
