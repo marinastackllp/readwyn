@@ -468,9 +468,14 @@ fn read_cover(cover: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-pub fn decode_cover(cover: &Path, width: u32, height: u32) -> Option<DynamicImage> {
-    let bytes = read_cover(cover).ok()??;
-    raster::decode_scaled(&bytes, width, height)
+/// Decodes `cover` for an image of at least `width` x `height`
+/// (`ryn_formats::raster::decode_scaled`): a JPEG at a scale, also a JPEG of CMYK, any
+/// other image in full. A PNG decodes without its colour profile and its text chunks.
+/// `Ok(None)` if the cover does not decode, if it has more than [`MAX_COVER_PIXELS`] or
+/// another limit of a cover, or if its decoder panics. An error if the file does not read.
+pub fn decode_cover(cover: &Path, width: u32, height: u32) -> io::Result<Option<DynamicImage>> {
+    let bytes = read_cover(cover)?;
+    Ok(bytes.and_then(|bytes| raster::decode_scaled(&bytes, width, height)))
 }
 
 #[cfg(test)]

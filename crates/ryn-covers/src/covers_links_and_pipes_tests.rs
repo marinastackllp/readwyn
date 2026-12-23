@@ -16,7 +16,7 @@ fn a_small_regular_cover_is_its_own_thumbnail() {
         checked_thumbnail(&thumbs, &cover, GRID),
         Some(cover.clone())
     );
-    assert!(decode_cover(&cover, 20, 30).is_some());
+    assert!(decode_cover(&cover, 20, 30).unwrap().is_some());
 }
 
 #[cfg(unix)]
@@ -30,7 +30,7 @@ fn a_cover_that_links_to_a_picture_outside_the_library_has_no_thumbnail() {
     let thumbs = dir.path().join("thumbs");
     assert_eq!(checked_thumbnail(&thumbs, &cover, GRID), None);
     assert_eq!(checked_thumbnail(&thumbs, &cover, BOOK), None);
-    assert!(decode_cover(&cover, 20, 30).is_none());
+    assert!(decode_cover(&cover, 20, 30).unwrap().is_none());
 }
 
 #[cfg(unix)]
@@ -41,7 +41,11 @@ fn a_cover_that_links_to_an_endless_device_has_no_thumbnail() {
     std::os::unix::fs::symlink("/dev/zero", &cover).unwrap();
     let thumbs = dir.path().join("thumbs");
     assert_eq!(checked_thumbnail(&thumbs, &cover, GRID), None);
-    assert!(decode_cover(&cover, GRID.width, GRID.height).is_none());
+    assert!(
+        decode_cover(&cover, GRID.width, GRID.height)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[cfg(unix)]
@@ -56,5 +60,9 @@ fn a_cover_that_is_a_named_pipe_has_no_thumbnail_and_does_not_wait() {
     assert!(status.success());
     let thumbs = dir.path().join("thumbs");
     assert_eq!(checked_thumbnail(&thumbs, &cover, GRID), None);
-    assert!(decode_cover(&cover, GRID.width, GRID.height).is_none());
+    assert!(
+        decode_cover(&cover, GRID.width, GRID.height)
+            .unwrap()
+            .is_none()
+    );
 }

@@ -342,7 +342,7 @@ fn keep(file: &Path, bytes: &[u8]) {
 }
 
 pub fn printed_image(spine: &Path) -> Option<Vec<u8>> {
-    let image = covers::decode_cover(spine, SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT)?;
+    let image = covers::decode_cover(spine, SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT).ok()??;
     let image = image.resize_exact(SPINE_IMAGE_WIDTH, SPINE_IMAGE_HEIGHT, FilterType::Lanczos3);
     let rgb = on_white(image);
     let mut out = Cursor::new(Vec::new());
@@ -365,7 +365,7 @@ fn on_white(image: DynamicImage) -> image::RgbImage {
 }
 
 pub fn ground_image(cover: &Path) -> Option<(Vec<u8>, Rgb, Option<Rgb>)> {
-    let image = covers::decode_cover(cover, covers::GRID.width, covers::GRID.height)?;
+    let image = covers::decode_cover(cover, covers::GRID.width, covers::GRID.height).ok()??;
     let rgb = image.into_rgb8();
     let ground = std::panic::catch_unwind(|| {
         ryn_library3d::ground::ground(rgb.width(), rgb.height(), rgb.as_raw())
