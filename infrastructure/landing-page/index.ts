@@ -1,23 +1,12 @@
-// The Cloudflare resources of readwyn.com. docs/information/website.md,
-// "Hosting and downloads", gives the permissions of the API token.
-//
-// - A Cloudflare Pages project with the GitHub repository as its source: Cloudflare's own
-//   builder runs tools/site build on each push and deploys site/public.
-// - The domain and www as custom domains of the project, with their DNS records, and a
-//   redirect from www to the domain.
-// - An R2 bucket for the Linux packages, served on downloads.<domain>.
 import * as cloudflare from "@pulumi/cloudflare";
 import * as pulumi from "@pulumi/pulumi";
 
 const config = new pulumi.Config();
 const accountId = config.require("accountId");
 const domain = config.get("domain") ?? "readwyn.com";
-// The prefix of the names of the resources.
 const projectName = config.get("projectName") ?? "readwyn";
-// The Pages project. Cloudflare binds it to the ID of its GitHub repository, not to the name,
-// and cannot change the ID: another repository, also one with the same name, needs a new
-// project with another name (docs/information/website.md,
-// "Move readwyn.com to another GitHub repository").
+// Cloudflare binds the project to the ID of its GitHub repository and cannot change it: another
+// repository, also one with the same name, needs a new project with another name.
 const pagesProject = config.get("pagesProject") ?? "readwyn";
 const downloadsHost = `${config.get("downloadsHost") ?? "downloads"}.${domain}`;
 const repositoryOwner = config.get("repositoryOwner") ?? "marinastackllp";
@@ -27,13 +16,6 @@ const zolaVersion = config.get("zolaVersion") ?? "0.23.6";
 const zone = cloudflare.getZoneOutput({ filter: { name: domain, account: { id: accountId } } });
 const zoneId = zone.id;
 
-// The site. Cloudflare builds it from the repository with the v3 build image, which
-// installs the Zola of ZOLA_VERSION (the stack config zolaVersion): keep it at the Zola that
-// the site is written for. A push to main makes a production deployment; a push to another
-// branch makes a preview, and a pull request gets a comment with its address. tools/site
-// passes the version of Cargo.toml to the templates, and gives a preview the address of its
-// deployment as base_url. The Cloudflare Pages GitHub app must have access to the repository:
-// docs/information/website.md, "Hosting and downloads", gives the steps.
 const buildEnv = { ZOLA_VERSION: { type: "plain_text", value: zolaVersion } };
 const project = new cloudflare.PagesProject("site", {
     accountId,
@@ -48,7 +30,6 @@ const project = new cloudflare.PagesProject("site", {
             productionDeploymentsEnabled: true,
             previewDeploymentSetting: "all",
             prCommentsEnabled: true,
-            // A commit that changes nothing of the site starts no build.
             pathIncludes: ["site/*", "tools/site", "Cargo.toml"],
         },
     },
@@ -64,7 +45,7 @@ const project = new cloudflare.PagesProject("site", {
     },
 });
 
-// The domain and www. A proxied CNAME at the apex works through CNAME flattening.
+// A proxied CNAME at the apex works through CNAME flattening.
 for (const [key, name] of [["apex", domain], ["www", `www.${domain}`]] as const) {
     new cloudflare.PagesDomain(`site-${key}`, { accountId, projectName: project.name, name });
     new cloudflare.DnsRecord(`site-${key}`, {
@@ -78,10 +59,7 @@ for (const [key, name] of [["apex", domain], ["www", `www.${domain}`]] as const)
     });
 }
 
-// www.<domain>/path goes to <domain>/path: the canonical host is https://<domain>, and http://
-// and www redirect permanently to it (Cloudflare redirects http to https). A zone has one
-// ruleset for each phase: if the zone already has dynamic redirects, add this rule to that
-// ruleset instead.
+// A zone has one ruleset for each phase: add a new rule of a phase to the ruleset that has it.
 new cloudflare.Ruleset("www-redirect", {
     zoneId,
     name: "Redirects of readwyn.com",
@@ -101,12 +79,7 @@ new cloudflare.Ruleset("www-redirect", {
     }],
 });
 
-// The Linux packages: tools/make-linux-packages makes them, a release uploads them. The
-// download page links to <files_url>/<file> (site/config.toml). The bucket also holds the
-// materials of the 3D library, the accent icons, and the fonts of the scripts (below).
-// Cloudflare Pages serves no file larger than 25 MiB, and a panorama is 43 MB. A GET of a
-// cached file shows cf-cache-status: HIT; a HEAD shows DYNAMIC. R2 egress is free, and the
-// first 10 million reads of a month are free.
+// Cloudflare Pages serves no file larger than 25 MiB, and a panorama is 43 MB.
 const downloads = new cloudflare.R2Bucket("downloads", { accountId, name: `${projectName}-downloads` });
 new cloudflare.R2CustomDomain("downloads", {
     accountId,
@@ -117,12 +90,7 @@ new cloudflare.R2CustomDomain("downloads", {
     minTls: "1.2",
 });
 
-// The materials of the 3D library, downloads.<domain>/library3d/<sha256>, the accent icons,
-// downloads.<domain>/icons/<sha256>, and the fonts of the scripts,
-// downloads.<domain>/fonts/<sha256>. A file never changes at its address, so the cache keeps
-// it for a year: a request that the cache answers does not reach R2, and R2 bills only the
-// reads that reach it. A zone has one ruleset for each phase: if the zone already has cache
-// rules or rate limiting rules, add these rules to those rulesets instead.
+// A file never changes at its address, so the cache keeps it for a year.
 const hashedPaths = `starts_with(http.request.uri.path, "/library3d/") or starts_with(http.request.uri.path, "/icons/") or starts_with(http.request.uri.path, "/fonts/")`;
 const year = 365 * 24 * 60 * 60;
 new cloudflare.Ruleset("downloads-cache", {
@@ -142,12 +110,10 @@ new cloudflare.Ruleset("downloads-cache", {
     }],
 });
 
-// At most 600 requests a minute from one address (the owner, 2026-11-16): 100 in 10 s, as the
-// Free plan counts only in periods of 10 s, matches only on the path, and counts by IP. The Free
-// plan has one rate limiting rule, so all the paths share this rule and one count. The rule
-// blocks an address for 10 s (429). A download of the largest tier is about 300 files; the
-// app waits 10 s after a 429 and asks again, at most 3 times for a file (BUSY_TRIES,
-// crates/ryn-host/src/downloads.rs).
+// The Free plan counts only in periods of 10 s, matches only on the path, and has one rate limiting
+// rule.
+// The largest tier is about 300 files: the app waits 10 s after a 429 and asks again, at most 3
+// times for a file (`BUSY_TRIES`).
 new cloudflare.Ruleset("downloads-rate-limit", {
     zoneId,
     name: "Rate limiting rules of readwyn.com",
