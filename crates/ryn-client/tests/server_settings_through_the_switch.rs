@@ -1,8 +1,8 @@
-//! A change of the settings of the server during the switch "Readwyn server" (`docs/engine/server.md`,
-//! "Which process holds the libraries"): the process that takes the libraries reads
-//! `reader-apps.json`, `macs.json`, and the settings once, when it takes them, and keeps
-//! them in memory. A change that the window makes while the switch runs must reach that
-//! process: a reader app that the owner removes must lose its access to the catalogue.
+//! A change of the settings of the server during the switch "Readwyn server": the process
+//! that takes the libraries reads `reader-apps.json`, `macs.json`, and the settings once,
+//! when it takes them, and keeps them in memory. A change that the window makes while the
+//! switch runs must reach that process: a reader app that the owner removes must lose its
+//! access to the catalogue.
 //!
 //! The background server runs in this process, as in `tests/switch_calls_of_the_window.rs`.
 //! The agent waits in `register` (switch on) or in `unregister` (switch off) until the

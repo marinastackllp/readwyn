@@ -1,5 +1,5 @@
 // A malicious server M that claims the server ID of a paired server Y cannot replace the
-// key of Y (`docs/engine/server.md`, protocol version 3): a pairing with a server ID that has a
+// key of Y: a pairing with a server ID that has a
 // pinned key must prove that key.
 
 use std::net::{TcpListener, TcpStream};

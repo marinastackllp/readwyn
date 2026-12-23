@@ -1,5 +1,5 @@
 //! The table of contents that another server sends gets the levels of the reader of a
-//! book (`docs/security.md`, `MAX_TOC_DEPTH`): an entry deeper than the deepest level goes
+//! book (`MAX_TOC_DEPTH`): an entry deeper than the deepest level goes
 //! on it. A hostile server sends the depths 0, `u32::MAX`, 100,000, and 1.
 
 use std::net::{TcpListener, TcpStream};

@@ -1,6 +1,5 @@
 //! The review of a sync on a copy names each library book whose file the copy leaves out
-//! once (`DeviceCopy::name_left_out`, `docs/engine/server.md`, "A Kobo or a Kindle on a Mac that
-//! is connected to another server"): by the device key of the rows of the review, without
+//! once (`DeviceCopy::name_left_out`): by the device key of the rows of the review, without
 //! a call for each book.
 
 use super::*;

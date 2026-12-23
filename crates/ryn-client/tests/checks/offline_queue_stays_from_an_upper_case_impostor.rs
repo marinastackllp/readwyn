@@ -1,8 +1,7 @@
 // A server ID is lower case. A server whose ID is the ID of the paired Mac in upper case
 // has no pin on this Mac, but on a volume that ignores letter case (the default of APFS)
 // its folders in `Offline/` and `Remote/` are those of the paired Mac. This Mac does not
-// pair with it, so the offline queue of the paired Mac never flushes to it
-// (`docs/security.md`).
+// pair with it, so the offline queue of the paired Mac never flushes to it.
 
 use std::sync::Arc;
 use std::time::Duration;

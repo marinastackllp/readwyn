@@ -1,6 +1,6 @@
 //! The write-back of a Kobo database through another Mac when a `-journal` file of a stopped
 //! write is beside the database of the Kobo: SQLite would put the old pages of that file over
-//! the new database at the next open (`docs/devices/kobo.md`, "The restore of a backup").
+//! the new database at the next open.
 
 use super::device_write_back_bounds_its_downloads_tests::{kobo_copy, wired_naming};
 use super::*;

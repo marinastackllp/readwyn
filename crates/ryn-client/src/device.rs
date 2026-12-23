@@ -15,7 +15,7 @@
 //! A Kindle has no database. Its copy holds the files of `system/` that the sync reads,
 //! the identity file, the calibre lists, every `.mbp` file, the `.sdr` folder of each
 //! book, the text of each book with annotations, and the Palm header and record 0 of every
-//! other MOBI book: the sync reads the title and the text length there (`docs/devices/kindle.md`).
+//! other MOBI book: the sync reads the title and the text length there.
 //! A book that is no Palm database is an empty file of the upload only. The write-back
 //! never takes a file of `vocab.db` (`ryn_kindle::vocab::is_vocab_file`): Readwyn never
 //! writes the words of a Kindle.
@@ -23,18 +23,18 @@
 //! Each copied file keeps the modification time of the device file, and the upload gives
 //! it to the server: a Kindle takes the time of a reading from the time of a file.
 //!
-//! The copy reads the device as the sync of this Mac reads it (`docs/security.md`,
-//! "Outbound connections"): it refuses a device whose database files fail the check of
-//! the local sync, and it copies only regular files of the device, at plain paths without
-//! a symbolic link. So the server never gets a file from behind a link, or a file of this
-//! Mac that a path of the device names.
+//! The copy reads the device as the sync of this Mac reads it: it refuses a device whose
+//! database files fail the check of the local sync, and it copies only regular files of the
+//! device, at plain paths without a symbolic link (`docs/information/security.md`,
+//! "Files and folders of an e-reader or another program"). So the server never gets a file
+//! from behind a link, or a file of this Mac that a path of the device names.
 //!
 //! The copy finds each annotated book file as the sync finds it, in any Unicode form and in
 //! any letter case (the database names a book file in NFC, and macOS writes a name to a FAT
 //! volume in NFD), and copies it under its name on the device
 //! (`ryn_device::files::FileFinder::stored`). One finder reads each folder of the device
 //! once for all the books of the copy: a read of the folder for each book would make the
-//! copy of a large Kobo quadratic in the number of books (`docs/security.md`).
+//! copy of a large Kobo quadratic in the number of books.
 //!
 //! For "Send to device", the copy also holds the file of each book of the send in full
 //! ([`BookFiles::Named`]).
@@ -42,7 +42,7 @@
 //! Long names. FAT allows a name of 255 UTF-16 units: 100 CJK characters are 300 bytes of
 //! UTF-8. APFS, ext4, and the other file systems of the computers allow 255 bytes for one
 //! name (`ryn_device::files::MAX_NAME_BYTES`), and the server refuses a longer part of an
-//! upload name (`MAX_UPLOAD_NAME_PART`, `docs/security.md`). So the copy leaves out each
+//! upload name (`MAX_UPLOAD_NAME_PART`). So the copy leaves out each
 //! file of the device whose path has a longer name (`DeviceCopy::holds`): else the write
 //! of the placeholder fails with `ENAMETOOLONG`, and with it every sync and every send
 //! through another computer of that device.
@@ -73,7 +73,7 @@
 //!   hold (`DeviceCopy::accepts`).
 //! - The checks read no folder of the device: the copy notes each left-out file and each
 //!   folder of a long name as it walks the device, in `ryn_device::files::fat_form`, so the
-//!   check of a path is one lookup in a set (`docs/security.md`). The review makes no call
+//!   check of a path is one lookup in a set. The review makes no call
 //!   for each book (for example `BookDevicePaths`): the number of calls of a review does not
 //!   grow with the number of books of its rows, and no lookup of a book can fail the review.
 //!
@@ -132,12 +132,11 @@ pub enum BookFiles {
     Epubs,
     /// The file at each of these device paths in full (a path on the card starts with
     /// `card:`), an empty file for each other book: "Send to device" updates the row of a
-    /// book that the Kobo has added only if it reads the file on the device
-    /// (`docs/devices/kobo.md`, "The details of a sent book"). The paths are the paths that
-    /// the library records for the books of the send on the device. The send writes over no
-    /// other file (`docs/devices/kobo.md`, "KEPUB conversion"). Against an empty placeholder,
-    /// the send would write the new file without the new size in the row, and the Kobo would
-    /// add the book again as a new book.
+    /// book that the Kobo has added only if it reads the file on the device. The paths are
+    /// the paths that the library records for the books of the send on the device. The send
+    /// writes over no other file. Against an empty placeholder, the send would write the new
+    /// file without the new size in the row, and the Kobo would add the book again as a new
+    /// book.
     Named(Vec<String>),
     /// As [`BookFiles::Placeholders`], for the list of the books on the device,
     /// which changes nothing on the device: a book file of a Kindle that the copy leaves out
@@ -379,8 +378,7 @@ const MAX_COPIED_FILE: u64 = u32::MAX as u64;
 /// absolute, and without an empty, `.`, or `..` part, a backslash, or a colon, on every
 /// system. The server of another Mac names the changed files; any other path could leave
 /// the device (on Windows, `C:/x` and `\\host\share\x` are absolute), or name a file of
-/// the device under a second spelling that skips the checks of the write-back
-/// (`docs/security.md`).
+/// the device under a second spelling that skips the checks of the write-back.
 fn plain(relative: &str) -> bool {
     !relative.is_empty()
         && !ryn_device::files::has_backslash_or_colon(relative)
@@ -393,7 +391,7 @@ fn plain(relative: &str) -> bool {
 
 /// The path of `relative` on the e-reader at `mount`, if `relative` is a plain path
 /// ([`plain`]) and no part of it on the e-reader is a symbolic link: a link on the
-/// e-reader can point at any file of this Mac (`docs/security.md`).
+/// e-reader can point at any file of this Mac.
 fn on_device(mount: &Path, relative: &str) -> Option<PathBuf> {
     if !plain(relative) {
         return None;
@@ -449,8 +447,7 @@ fn regular_file(path: &Path) -> bool {
 }
 
 /// True if `relative` is a real folder of the device at `mount`: a plain path, no part of
-/// it a symbolic link. A link on a prepared volume can lead to a folder of this Mac
-/// (`docs/security.md`).
+/// it a symbolic link. A link on a prepared volume can lead to a folder of this Mac.
 fn real_folder(mount: &Path, relative: &str) -> bool {
     plain(relative)
         && ryn_device::files::no_links_below(mount, relative)
@@ -461,9 +458,8 @@ fn real_folder(mount: &Path, relative: &str) -> bool {
 /// SQLite opens the database (`KoboDevice::checked_database`), with its message. The copy
 /// opens the database itself to find the books with highlights, and SQLite follows a
 /// link and writes into the `-shm` file: a device that the local sync refuses is refused
-/// before the copy reads a file of it, else the server would sync a clean copy of it
-/// (`docs/security.md`). A device without a `.kobo` entry and without a database has
-/// nothing to check.
+/// before the copy reads a file of it, else the server would sync a clean copy of it. A
+/// device without a `.kobo` entry and without a database has nothing to check.
 fn check_kobo_database(mount: &Path) -> ApiResult<()> {
     let odd_folder =
         fs::symlink_metadata(mount.join(ryn_kobo::files::FOLDER)).is_ok_and(|m| !m.is_dir());
@@ -556,7 +552,7 @@ impl DeviceCopy {
         copy.copy_folder(ID_FOLDER)?;
         // The sync lists the dictionaries by name only: the copy holds an empty file of each
         // name that the sync takes as a dictionary, and no other name of the folder
-        // (`ryn_kobo::words::dictionary_files`, `docs/security.md`). A folder that is a
+        // (`ryn_kobo::words::dictionary_files`). A folder that is a
         // link gives no name, and a link in it is no dictionary.
         let dict = mount.join(ryn_kobo::files::DICTIONARIES);
         let dictionaries: Vec<String> = if real_folder(mount, ryn_kobo::files::DICTIONARIES) {
@@ -730,11 +726,10 @@ impl DeviceCopy {
     /// stores (`ryn_device::files::stored_file`): the server finds it in the copy at the
     /// path, and the placeholder walk and the write-back name the same file. One finder
     /// reads each folder of the device once for all the paths: a read of the folder for
-    /// each book made the copy of a large Kobo quadratic in the number of books
-    /// (`docs/security.md`). A folder of the device that does not read stops the copy with
-    /// the fault of the e-reader: the copy never leaves out a book whose folder did not read,
-    /// or the server would write the book again as a new book (`docs/storage.md`, "Faults of
-    /// the computer").
+    /// each book made the copy of a large Kobo quadratic in the number of books.
+    /// A folder of the device that does not read stops the copy with the fault of the
+    /// e-reader: the copy never leaves out a book whose folder did not read, or the server
+    /// would write the book again as a new book.
     fn copy_books(&mut self, paths: &[String]) -> ApiResult<()> {
         let mut finder = ryn_device::files::FileFinder::new();
         for path in paths {
@@ -836,8 +831,7 @@ impl DeviceCopy {
         // link, and it has the limits of depth and of folders of that walk. The copy walks
         // the device once: a Kindle of 200,000 folders took seconds for each walk. A folder
         // or a book that does not read stops the copy with the fault: without them, the
-        // server would take the books or their highlights as gone (`docs/devices/kindle.md`,
-        // "A sync that stops").
+        // server would take the books or their highlights as gone.
         let (folders, files) = ryn_kindle::walk_checked(&self.mount.join(ryn_kindle::DOCUMENTS))
             .map_err(|e| kindle_error(&self.mount, e))?;
         let device = ryn_kindle::KindleDevice::at(&self.mount);
@@ -860,7 +854,7 @@ impl DeviceCopy {
             .collect();
         // The `.sdr` folder of each book file (`Dune.sdr` beside `Dune.mobi`,
         // `ryn_kindle::krds::sdr_folder`): the sync reads no other one, and a Kindle of
-        // 199,990 empty `.sdr` folders took more than 10 s to copy (`docs/security.md`).
+        // 199,990 empty `.sdr` folders took more than 10 s to copy.
         let of_books: std::collections::HashSet<PathBuf> = files
             .iter()
             .map(|file| file.with_extension("sdr"))
@@ -925,8 +919,7 @@ impl DeviceCopy {
     /// symbolic link ([`on_device`]), and the file is a regular file
     /// (`ryn_device::files::open_device_file`). A path of the device database that leaves
     /// the device, a file behind a link, a pipe, and a missing file give `None`: the copy
-    /// leaves them out (`docs/security.md`). A fault is an error
-    /// ([`DeviceCopy::no_file`]).
+    /// leaves them out. A fault is an error ([`DeviceCopy::no_file`]).
     fn device_file(&self, relative: &str) -> ApiResult<Option<(fs::File, fs::Metadata)>> {
         let Some(path) = on_device(&self.mount, relative) else {
             return Ok(None);
@@ -943,8 +936,7 @@ impl DeviceCopy {
 
     /// The meaning of the error of a read of a file of the device: no file in the copy, or
     /// the fault. The device left while this Mac read it, or its disk could not read the
-    /// file: the server must not sync a copy without the file (`docs/storage.md`, "Faults
-    /// of the computer").
+    /// file: the server must not sync a copy without the file.
     fn no_file(&self, error: &std::io::Error) -> ApiResult<()> {
         // A file that the device does not have: the copy has none either.
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -966,8 +958,7 @@ impl DeviceCopy {
         }
         // A book of another format gets its empty file without a read of the device, and
         // as a file of the upload only: a Kindle of 100,000 text books took seconds to open
-        // each of them, and the inodes of 100,000 files on this Mac took hundreds of MiB
-        // (`docs/security.md`).
+        // each of them, and the inodes of 100,000 files on this Mac took hundreds of MiB.
         if !palm_extension(relative) {
             if !plain(relative) {
                 return Ok(());
@@ -1025,7 +1016,7 @@ impl DeviceCopy {
     /// (`ryn_kindle::capture::text_part`): the record 0, the text records, and the tables of
     /// their compression, never the images. The server reads a book with highlights only for
     /// its text, and a whole copy of a sparse book of a gigabyte took a gigabyte of memory
-    /// and of disk (`docs/security.md`). A file that is not a MOBI book gets an empty file. A
+    /// and of disk. A file that is not a MOBI book gets an empty file. A
     /// path that [`DeviceCopy::device_file`] refuses gets no file in the copy. A fault at
     /// the read is an error: the server would drop the highlights of a book without text.
     fn copy_text(&mut self, relative: &str) -> ApiResult<()> {
@@ -1053,7 +1044,7 @@ impl DeviceCopy {
     /// [`MAX_COPIED_FILE`]. A path that [`DeviceCopy::device_file`] refuses gets no file in
     /// the copy: a path that leaves the device, a symbolic link in any part of the path, a
     /// pipe, or a device file. A link on a prepared volume can lead to any file of this
-    /// Mac, and the copy goes to the server of another Mac (`docs/security.md`).
+    /// Mac, and the copy goes to the server of another Mac.
     fn copy_file(&mut self, relative: &str) -> ApiResult<()> {
         use std::io::Read;
         if self.leaves_out(relative) {
@@ -1124,8 +1115,7 @@ impl DeviceCopy {
     /// which books are there; with [`BookFiles::Epubs`], each EPUB and KEPUB in full.
     /// The walk skips each symbolic link: a link on a prepared volume can lead to a folder
     /// of this Mac, and the names of its files would go to the server of another Mac, and
-    /// a folder that is a link (for example to its parent) would make the walk loop
-    /// (`docs/security.md`).
+    /// a folder that is a link (for example to its parent) would make the walk loop.
     fn placeholders(&mut self, relative: &Path, books: &BookFiles) -> ApiResult<()> {
         let Ok(entries) = fs::read_dir(self.mount.join(relative)) else {
             return Ok(());
@@ -1207,7 +1197,7 @@ impl DeviceCopy {
     /// Fails with `fault-folder-gone` if the app folder is gone: the folder of the backups
     /// and of the staged files of the write-back. The server must not change its copy and
     /// its library for a write-back that cannot run. The app folder is never made again
-    /// (`docs/storage.md`, "A folder that is gone").
+    /// (`docs/information/storage.md`, "Handle a fault").
     pub fn check_app_folder(&self) -> ApiResult<()> {
         match self.backups.parent() {
             Some(app) if !app.as_os_str().is_empty() && !app.is_dir() => {
@@ -1316,12 +1306,12 @@ impl DeviceCopy {
             .clone()
             .ok_or_else(|| ApiError::invalid(text!("client-copy-not-uploaded")))?;
         // Only the files that the sync of the copy can change go back to the device; the
-        // server names the others, and they stay as they are (`docs/security.md`).
+        // server names the others, and they stay as they are.
         // The server names the paths first: a path that the write-back refuses in any
         // case is not downloaded at all.
         // The new contents wait in files of the app folder until each is downloaded, so a
         // failed download writes nothing to the device. Together they have at most the
-        // size of the device: the write-back cannot need more (`docs/security.md`).
+        // size of the device: the write-back cannot need more.
         let staging = Staging::new(&self.backups);
         let budget = ryn_device::facts::space(&self.mount).map_or(0, |space| space.total);
         let files: Vec<Change> = wired
@@ -1331,8 +1321,8 @@ impl DeviceCopy {
             .into_iter()
             .filter(|(relative, file)| self.accepts(relative, file.is_some()))
             .collect();
-        // A change whose path goes through a folder link on the e-reader is never written
-        // (`docs/security.md`), and the write-back writes nothing. The message names the
+        // A change whose path goes through a folder link on the e-reader is never
+        // written, and the write-back writes nothing. The message names the
         // link: it is true whether the link was there when this Mac copied the e-reader or
         // came later, and a new sync gives it again until the link goes.
         refuse_links(&self.mount, &files)?;
@@ -1349,7 +1339,7 @@ impl DeviceCopy {
             self.check_and_back_up_kindle(changes)?;
         } else if changes.iter().any(|(path, _)| path.starts_with(DATABASE)) {
             // The database must still be a regular file of the device, read through no
-            // symbolic link (`docs/security.md`). A database through a link is never read or
+            // symbolic link. A database through a link is never read or
             // written: the message names the link, as the check of a Kindle does. The
             // changes can name only a journal file of the database, so the check above does
             // not cover it. A database larger than [`MAX_COPIED_FILE`] is not the one that
@@ -1429,10 +1419,9 @@ fn stand_in_name(name: &str, file: bool, limit: usize) -> String {
 /// through a folder of the device that is a symbolic link: the copy holds a real folder
 /// where the device has the link, so the server writes there, and no safe form of the
 /// write exists on the device. The refusal comes before a backup or a write, so the
-/// write-back changes nothing, and the user reads why (`docs/security.md`, "Outbound
-/// connections"). A file that is itself a link is no such case: [`place_files`] leaves
-/// it out, and the device keeps the link (for example a link at
-/// `.readwyn/device-id`).
+/// write-back changes nothing, and the user reads why. A file that is itself a link is no
+/// such case: [`place_files`] leaves it out, and the device keeps the link (for example a
+/// link at `.readwyn/device-id`).
 fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<()> {
     for (relative, _) in changes {
         let Some((folder, _)) = relative.rsplit_once('/') else {
@@ -1448,8 +1437,8 @@ fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<(
 /// Puts the staged files `changes` onto the device at `mount`, and removes each `None`. It
 /// gives the paths whose content was there already. A path that is not plain, or that goes
 /// through a symbolic link of the device in any part ([`on_device`]), is never written or
-/// removed: it is left out, as a link on a prepared volume can lead to a folder of this Mac
-/// (`docs/security.md`). Each new content goes through a new temporary file beside its
+/// removed: it is left out, as a link on a prepared volume can lead to a folder of this Mac.
+/// Each new content goes through a new temporary file beside its
 /// target (`ryn_device::files::write_through`, `create_new`), so no write follows a link
 /// that an earlier write or a crafted volume left at the temporary name.
 ///
@@ -1580,7 +1569,7 @@ fn same_content(target: &Path, staged: &Path) -> bool {
         (Some((true, a)), Some((true, b))) if a == b => {}
         _ => return false,
     }
-    // An open of a regular file (`ryn_device::files::open_device_file`, `docs/security.md`).
+    // An open of a regular file (`ryn_device::files::open_device_file`).
     let digest = |path: &Path| -> Option<Vec<u8>> {
         let mut file = ryn_device::files::open_device_file(path).ok()?;
         let mut hasher = Sha256::new();
@@ -1594,7 +1583,7 @@ impl DeviceCopy {
     /// True if the write-back takes the change of the server to the device file
     /// `relative`: a new content if `write`, else a removal. The server of another Mac
     /// names the changed files of its copy, so a change goes to the device only if the
-    /// sync of the copy can make it (`docs/security.md`):
+    /// sync of the copy can make it:
     ///
     /// - a write of a file that the copy holds in full, of the device database and its
     ///   `-wal` and `-shm` files (a Kobo; never of its `-journal` file: a write that ended
@@ -1629,7 +1618,7 @@ impl DeviceCopy {
         }
         // Readwyn never writes `vocab.db` of a Kindle: a change of the copy of its files is a
         // change of a read of SQLite on the server, never of the sync, and it never goes to
-        // the Kindle (`docs/devices/kindle.md`, "My Words").
+        // the Kindle.
         if self.kindle && ryn_kindle::vocab::is_vocab_file(relative) {
             return false;
         }
@@ -1732,14 +1721,13 @@ impl DeviceCopy {
     /// added yet (its file without a row in the database) gets an empty file under a
     /// stand-in name ([`DeviceCopy::stand_in`]): the server then sees that the Kobo is
     /// still adding books, and writes nothing to the database, as the sync on this
-    /// computer does (`docs/devices/kobo.md`, "Safe writes", rule 4). Without the book list, each
-    /// such file counts as not added. For the list of the device books
-    /// ([`BookFiles::Listing`]), a book file of a Kindle gets a stand-in too, with the head
-    /// of the book.
+    /// computer does. Without the book list, each such file counts as not added. For the
+    /// list of the device books ([`BookFiles::Listing`]), a book file of a Kindle gets a
+    /// stand-in too, with the head of the book.
     ///
     /// The books of the list are in a map by their path in NFC, made in one pass: a pass
     /// over the whole list for each left-out book made a device of many long names
-    /// quadratic in the number of books (`docs/security.md`).
+    /// quadratic in the number of books.
     fn settle_left_out(&mut self, books: Option<&[ryn_device::DeviceBook]>) -> ApiResult<()> {
         let left_out: Vec<String> = self
             .left
@@ -1968,8 +1956,7 @@ impl DeviceCopy {
     /// name ([`DeviceCopy::holds`]). A removal on the copy would not find that file, so the
     /// client refuses it. A path that the copy cannot hold, with no file there, is no
     /// left-out file: the removal on the copy finds no file and removes the record. The check
-    /// reads no folder of the device: the copy noted the left-out files as it walked them
-    /// (`docs/security.md`).
+    /// reads no folder of the device: the copy noted the left-out files as it walked them.
     pub fn notes_left_out(&self, key: &str) -> bool {
         let (copy, path) = match key.strip_prefix("card:") {
             Some(path) => match self.card.as_deref() {
@@ -2019,7 +2006,7 @@ impl DeviceCopy {
                 .and_then(|&i| copy.left.books.get(i));
             if let Some(left_out) = stand_in {
                 // The title and the author under the clean text rule, as the server gives
-                // them (`docs/security.md`, "Clean text").
+                // them.
                 let path = left_out.key.strip_prefix("card:").unwrap_or(&left_out.key);
                 book.path = path.to_owned();
                 book.title = ryn_parse::clean::clean_value(&left_out.title)
@@ -2050,7 +2037,7 @@ impl DeviceCopy {
         let mut checked = Vec::new();
         for (relative, change) in changes {
             // A path that leaves the device, or names a file of it by a second spelling,
-            // is never read or backed up (`docs/security.md`).
+            // is never read or backed up.
             if !plain(relative) {
                 continue;
             }
@@ -2064,8 +2051,8 @@ impl DeviceCopy {
             }
             let recorded = self.hashes.get(relative);
             let changed = || ApiError::invalid(text!("client-device-changed"));
-            // A path through a link on the e-reader is never read or backed up
-            // (`docs/security.md`). `refuse_links` refuses a folder link before the check; a
+            // A path through a link on the e-reader is never read or backed up.
+            // `refuse_links` refuses a folder link before the check; a
             // file that is a link refuses here, before the first write, with the same
             // message.
             let Some(target) = on_device(&self.mount, relative) else {

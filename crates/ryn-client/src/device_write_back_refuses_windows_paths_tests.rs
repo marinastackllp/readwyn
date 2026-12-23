@@ -2,9 +2,6 @@
 //! (`C:/…`), a backslash, or a UNC prefix, on every system. On Windows, `Path::join` makes
 //! such a path absolute, so the server of another Mac could write or delete a file of the
 //! PC outside the device, or send it to a network share.
-//!
-//! `docs/security.md`, "Outbound connections": "Each path of `DeviceChanges` must be
-//! plain: no empty, absolute, `.`, or `..` part, and no NUL."
 
 use super::*;
 

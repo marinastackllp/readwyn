@@ -1,8 +1,7 @@
 //! A Kobo or a Kindle on Mac B, which shows the libraries of Mac A: the sync, "Send to
 //! device", and "Remove from device" work on the copy of the device that Mac B uploads
 //! (`DeviceCopy`, `crates/ryn-client/src/device.rs`), and give the result of the same
-//! call on the Mac of the library (`docs/engine/server.md`, "A Kobo or a Kindle on a Mac that is
-//! connected to another server").
+//! call on the Mac of the library.
 //!
 //! Two Macs in one process, as in `tests/two_macs.rs`: each Mac has its own library, and
 //! Mac B pairs with Mac A over TCP on 127.0.0.1.
@@ -397,8 +396,8 @@ fn piranesi_on_the_card(mount_root: &Path) -> String {
     highlight.end = Some((span, text.chars().count() as u32));
     book.highlights = vec![highlight];
     write_device(&mount_root.join("KOBOeReader"), std::slice::from_ref(&book));
-    // The card: calibre marks it with the location code `A` (`docs/devices/kobo.md`, "Device
-    // files from calibre"), and the book file is on it.
+    // The card: calibre marks it with the location code `A`, and the book file is
+    // on it.
     let card = mount_root.join("KOBO SD");
     write_calibre_device_files(&card, "A", &[]);
     let file = card.join(BOOK_PATH);
@@ -840,7 +839,7 @@ fn a_second_send_through_another_computer_keeps_the_row_of_a_book_with_a_decompo
 
     // The Kobo adds the book (its database names the file in NFC), and the reader reads
     // 40 % of it. The file name on the FAT volume is in decomposed form, as macOS writes a
-    // name to a FAT volume (`docs/engine/server.md`): the book went to the Kobo from a Mac.
+    // name to a FAT volume: the book went to the Kobo from a Mac.
     std::fs::remove_dir_all(mount.join(".kobo")).unwrap();
     let mut on_kobo = KoboBook::new(&path, TITLE, "Susanna Clarke");
     on_kobo.read_status = 1;
@@ -1555,9 +1554,9 @@ fn your_devices_through_another_computer_lists_a_new_kobo_book_under_its_name_on
 }
 
 /// A send through another Mac to the Kobo looks up only the recorded paths of the Kobo: a
-/// folder of a Kindle on the same Mac that does not read does not stop it
-/// (`docs/storage.md`, "Faults of the computer"). The folder fault comes from
-/// `ryn_device::files::test_faults`: root reads a folder without permission.
+/// folder of a Kindle on the same Mac that does not read does not stop it.
+/// The folder fault comes from `ryn_device::files::test_faults`: root reads a folder
+/// without permission.
 #[test]
 fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac() {
     let a = Mac::new("Mac A");
@@ -1591,8 +1590,7 @@ fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac()
 
 /// "Remove from device" through another Mac refuses a book only for a file that the copy
 /// noted as left out. A recorded path that the copy cannot hold, with no file there (the
-/// user removed the file on the e-reader), is no such file: the removal removes the record
-/// (`docs/engine/server.md`, "Files of another server").
+/// user removed the file on the e-reader), is no such file: the removal removes the record.
 #[test]
 fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file() {
     let a = Mac::new("Mac A");

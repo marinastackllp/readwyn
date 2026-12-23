@@ -430,8 +430,7 @@ fn refusing_server(error: ApiError) -> (String, std::sync::Arc<std::sync::atomic
 
 /// On a connection that the pool kept, a call that the server refused before it ran goes
 /// again on a new connection. A call that ran until the server gave up the libraries goes
-/// no second time: it may have done a part of its work (`docs/engine/server.md`, "The
-/// drain").
+/// no second time: it may have done a part of its work.
 #[test]
 fn only_a_call_that_did_not_run_goes_again_on_a_new_connection() {
     let marked = |mark| ApiError::new(ErrorKind::Network, "moving").marked(mark);

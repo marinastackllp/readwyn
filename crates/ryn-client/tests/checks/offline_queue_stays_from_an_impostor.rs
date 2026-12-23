@@ -1,5 +1,5 @@
 // An impostor that claims the server ID of the paired Mac does not receive the offline
-// queue (`docs/engine/server.md`, protocol version 3): without the pinned key it gets no Hello,
+// queue: without the pinned key it gets no Hello,
 // so the queue never flushes to it.
 
 use std::net::{TcpListener, TcpStream};

@@ -159,8 +159,8 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
         "the iMac stored progress: {before:?}"
     );
 
-    // On the MacBook, the reader makes the book "Available offline" for a trip
-    // (`docs/engine/server.md`: the kept book has "its EPUB, its details, and its last position").
+    // On the MacBook, the reader makes the book "Available offline" for a trip.
+    // The kept book has its EPUB, its details, and its last position.
     b.client
         .list_books(&library, &BookQuery::default())
         .unwrap();

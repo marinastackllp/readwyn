@@ -1,8 +1,7 @@
 //! A book file or a folder of a Kindle that does not read stops the copy for the server of
-//! another Mac with the fault (`docs/devices/kindle.md`, "A sync that stops"). A copy
-//! without the text of a book with highlights shows the server a book without highlights, and
-//! a sync that replaces removes them from the library. The fault comes from
-//! `ryn_device::files::test_faults`: root reads a file without permission.
+//! another Mac with the fault. A copy without the text of a book with highlights shows the
+//! server a book without highlights, and a sync that replaces removes them from the library.
+//! The fault comes from `ryn_device::files::test_faults`: root reads a file without permission.
 
 use super::*;
 

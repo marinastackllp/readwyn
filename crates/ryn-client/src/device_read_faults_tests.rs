@@ -1,7 +1,6 @@
 //! A folder of the e-reader that does not read stops the step of another Mac with the
-//! fault: a book is never left out of a copy because its folder did not read
-//! (`docs/storage.md`, "Faults of the computer"). A folder fault comes from `ryn_device::files::test_faults`:
-//! root reads a folder without permission.
+//! fault: a book is never left out of a copy because its folder did not read. A folder
+//! fault comes from `ryn_device::files::test_faults`: root reads a folder without permission.
 
 use super::*;
 

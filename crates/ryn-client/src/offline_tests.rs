@@ -481,8 +481,8 @@ fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
 }
 
 /// A queued page turn and a queued progress hold the time of the change, so the server
-/// keeps a newer place (`docs/engine/server.md`, "When the server cannot be reached"). A
-/// line of a newer version with a field that this version does not know still reads.
+/// keeps a newer place. A line of a newer version with a field that this version does not
+/// know still reads.
 #[test]
 fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
     let dir = tempfile::tempdir().unwrap();

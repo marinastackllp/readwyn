@@ -1,7 +1,6 @@
 //! A new choice of the server goes to `connection.json` first. If the file cannot keep it
 //! (another program holds it, a read-only folder), the call gives the message of the fault
-//! and changes nothing: the app goes on with the server that the file names
-//! (`docs/storage.md`, "The client and the server").
+//! and changes nothing: the app goes on with the server that the file names.
 //!
 //! The tests make the app folder read-only, so the new file cannot replace
 //! `connection.json`. The superuser writes into a read-only folder: the tests then do

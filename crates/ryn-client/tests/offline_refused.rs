@@ -1,7 +1,7 @@
 //! A queued change that the server refuses for good leaves the queue, and the flush gives
-//! it back: the app loads its book again from the server and names the book in one toast
-//! (`docs/features.md`, "Optimistic changes"). A refused change of a flush that stops
-//! with a network error is not lost: the next flush gives it.
+//! it back: the app loads its book again from the server and names the book in one toast.
+//! A refused change of a flush that stops with a network error is not lost: the next flush
+//! gives it.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

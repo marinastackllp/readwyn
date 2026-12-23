@@ -150,8 +150,7 @@ fn a_kindle_write_back_takes_only_the_files_of_the_sync() {
         ("system/version.txt", false),
         ("system/vocabulary/vocab.db", false),
         // Readwyn never writes `vocab.db`: a change of the server's copy of its files is
-        // a change of a read of SQLite, never of the sync (`docs/devices/kindle.md`, "My
-        // Words").
+        // a change of a read of SQLite, never of the sync.
         ("system/vocabulary/vocab.db", true),
         ("system/vocabulary/vocab.db-wal", true),
         ("system/vocabulary/vocab.db-wal", false),

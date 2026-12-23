@@ -1,5 +1,5 @@
-//! Reading time on the server of another Mac while that Mac goes away and comes back:
-//! `docs/reading/time.md`. Mac A's clock moves only when a test moves it.
+//! Reading time on the server of another Mac while that Mac goes away and comes back.
+//! Mac A's clock moves only when a test moves it.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

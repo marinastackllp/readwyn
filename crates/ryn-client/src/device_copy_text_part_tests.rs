@@ -1,7 +1,6 @@
 //! The copy of a Kindle book with highlights holds the parts of the book that its text
-//! needs, not the whole file (`docs/security.md`, "A connected Kobo or Kindle"). A sparse
-//! MOBI book of 1 GiB with a highlight took 1 GiB of memory and of disk in the copy for the
-//! server of another Mac.
+//! needs, not the whole file. A sparse MOBI book of 1 GiB with a highlight took 1 GiB of
+//! memory and of disk in the copy for the server of another Mac.
 
 use super::*;
 

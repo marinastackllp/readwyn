@@ -137,7 +137,7 @@ fn wired_with(answers: Answers) -> (Wired, std::sync::mpsc::Receiver<PathBuf>) {
 }
 
 /// The server names the changed paths, so it can name one path many times. The
-/// write-back downloads each path once (`docs/security.md`).
+/// write-back downloads each path once.
 #[test]
 fn sec_the_write_back_downloads_each_named_path_once() {
     let base = tempfile::tempdir().unwrap();
@@ -153,7 +153,7 @@ fn sec_the_write_back_downloads_each_named_path_once() {
 
 /// The downloads of one write-back stop at their budget: the server names the count of
 /// the files and their sizes, so without the budget it could make this Mac hold any
-/// number of bytes (`docs/security.md`).
+/// number of bytes.
 #[test]
 fn sec_the_downloads_of_a_write_back_stop_at_their_budget() {
     let base = tempfile::tempdir().unwrap();

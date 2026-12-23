@@ -180,7 +180,7 @@ pub struct Client {
 }
 
 /// Finds the process that holds the libraries, through its socket: `readwyn-cli` connects
-/// to the app, or starts the command host (`docs/engine/cli.md`, "The command host").
+/// to the app, or starts the command host.
 pub type HostFinder = Box<dyn Fn() -> ApiResult<Arc<Wired>> + Send + Sync>;
 
 fn secret_name(server_id: &str) -> String {
@@ -192,10 +192,9 @@ fn secret_name(server_id: &str) -> String {
 /// its type and the seed of each part, in the form of `server-identity`) and the pinned key
 /// of the server (`server`: `key`, the type and both public parts, and `name`, the name of
 /// the server), in one item. The pin lives and goes with the key of this Mac: a Mac without
-/// its key pairs again, and the new pairing writes a new item (`docs/storage.md`, "Keychain
-/// items"). The client deletes the item only when the user forgets that server: "Forget
-/// <name>…" on a connection that the pin of that server refused (`docs/engine/server.md`,
-/// "The pinned server key"). Disconnect keeps the item.
+/// its key pairs again, and the new pairing writes a new item. The client deletes the
+/// item only when the user forgets that server: "Forget <name>…" on a connection that the
+/// pin of that server refused. Disconnect keeps the item.
 #[derive(Serialize, Deserialize)]
 struct KeyItem {
     mac: serde_json::Value,
@@ -282,7 +281,7 @@ fn pending_secret_name(address: &str) -> String {
 /// The message of the state "Unreachable" of the other Mac `name` after a network error
 /// with the message `error`: the message of a fault of the network if the error has one (a
 /// portal of a hotel network, a network without a name service, a connection that was
-/// lost), else "Can't reach <name>." (`docs/storage.md`, "Faults of the computer").
+/// lost), else "Can't reach <name>."
 fn unreachable_message(error: &str, name: &str) -> String {
     let faults = [
         ryn_api::fault::Fault::NetworkLost,
@@ -302,7 +301,7 @@ fn unreachable_message(error: &str, name: &str) -> String {
 /// error kind `Io`: the server refuses no change with an error of the flush) is the
 /// message, so the user reads why the changes still wait. A flush that works removes the
 /// message of such a fault. A network error and every other message stay as
-/// [`Client::note`] gives them (`docs/storage.md`, "The client and the server").
+/// [`Client::note`] gives them.
 fn flush_message(message: Option<String>, result: &ApiResult<()>) -> Option<String> {
     // A change of a newer version of the app stops the flush too: it waits in the queue
     // (`Offline::flush`), and its message shows until a flush works.
@@ -369,8 +368,7 @@ impl Client {
         // Not UI text: the name of a folder.
         let offline = Arc::new(Offline::new(local.paths().app_support.join("Offline")));
         // The temporary files that a stopped process left in the offline files and in the
-        // file caches of every server go, also of a server that the app does not show
-        // (`docs/storage.md`, "Temporary files").
+        // file caches of every server go, also of a server that the app does not show.
         offline.sweep_all();
         // Not UI text: the name of a folder.
         crate::files::sweep_caches(&local.paths().cache_root.join("Remote"));
@@ -591,7 +589,7 @@ impl Client {
     /// The file cache of the server `server_id`: always one folder inside
     /// `<cache_root>/Remote`. The server ID comes from the other Mac (and from
     /// `connection.json`), so it goes through [`cache_folder`] first: an absolute ID or
-    /// an ID with `..` must not move the cache out of `Remote` (`docs/security.md`).
+    /// an ID with `..` must not move the cache out of `Remote`.
     fn remote_cache(&self, server_id: &str) -> PathBuf {
         self.local
             .paths()
@@ -926,8 +924,7 @@ impl Client {
     /// key of `key`; only then does the queue of changes that waited go.
     /// `connection.json` keeps the choice first. If the file cannot keep it, the call gives
     /// the message of the fault and changes nothing: the app shows the server that the file
-    /// names, and no change that waits goes (`docs/storage.md`, "The client and the
-    /// server").
+    /// names, and no change that waits goes.
     fn connected(
         &self,
         address: &str,
@@ -1283,9 +1280,9 @@ impl Client {
     /// the lock does not come within 20 s, the call fails with `client-server-did-not-stop`.
     fn take_back_in_process(&self) -> ApiResult<()> {
         // The background server wrote the libraries meanwhile: a store that the app's core
-        // kept from before would give its next record a number that the log has already
-        // (`docs/storage.md`, "Log"), and the cache would skip the record. Each library opens
-        // again from the log as it is now.
+        // kept from before would give its next record a number that the log has already,
+        // and the cache would skip the record. Each library opens again from the log as it is
+        // now.
         self.local.close_all();
         let app_support = self.local.paths().app_support.clone();
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -1341,9 +1338,9 @@ impl Client {
 
     /// Starts the background server of this Mac again if it runs another build than this
     /// app, for example the build before an update of the app: it stops, and the agent
-    /// starts the binary of this build (`docs/engine/server.md`, "Versions"). The command host
-    /// and the headless server stay. True if the server started again. If the new server
-    /// does not start, the app holds the libraries, and the error tells why.
+    /// starts the binary of this build. The command host and the headless server
+    /// stay. True if the server started again. If the new server does not start, the app
+    /// holds the libraries, and the error tells why.
     pub fn restart_server_of_another_build(&self) -> ApiResult<bool> {
         let wired = match &*self.host.read() {
             Host::Socket(wired) => wired.clone(),
@@ -1415,8 +1412,7 @@ impl Client {
     /// A device call that the background server of this Mac runs on the device at `mount`.
     /// For the mirror of an MTP device, this process holds the session: it refreshes the
     /// mirror before the call if `refresh`, and writes the mirror back to the device after
-    /// it if `writes` (`docs/devices/kindle.md`, "Kindles that connect over MTP"). Nothing for a
-    /// volume.
+    /// it if `writes`. Nothing for a volume.
     fn through_mirror<T>(
         &self,
         mount: &Path,
@@ -1468,12 +1464,10 @@ impl Client {
             });
         };
         // The copy holds the file of each book of the send that is on the device in full:
-        // the send updates the row of a book that the Kobo has added only if it reads the
-        // file (`docs/devices/kobo.md`, "The details of a sent book").
+        // the send updates the row of a book that the Kobo has added only if it reads the file.
         // One lookup for the paths of all the books: it reads each folder of the device once
-        // (`Core::device_files_of`, `docs/security.md`). The recorded paths of each book on
-        // this device stay apart: a book with a path that the copy cannot hold is left out of
-        // the send.
+        // (`Core::device_files_of`). The recorded paths of each book on this device stay apart: a
+        // book with a path that the copy cannot hold is left out of the send.
         let mut paths = Vec::new();
         let mut recorded: Vec<(BookId, Vec<String>)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -1497,8 +1491,7 @@ impl Client {
             );
         }
         // A folder of the device that does not read stops the send: a file that the lookup
-        // cannot see is never a book that is not on the device, or the send would write it
-        // again (`docs/storage.md`, "Faults of the computer").
+        // cannot see is never a book that is not on the device, or the send would write it again.
         let sent = self
             .local
             .device_files_of_checked(&paths)?
@@ -2455,9 +2448,8 @@ impl ReaderCalls for Client {
         self.lib(|b| b.comic_page(library, book, index))
     }
 
-    // A file from the desktop belongs to this Mac, also while the app shows another Mac
-    // (`docs/reading/reader.md`, "A book file from the desktop"). Only the question which library
-    // has the file goes to the Mac in the window.
+    // A file from the desktop belongs to this Mac, also while the app shows another Mac.
+    // Only the question which library has the file goes to the Mac in the window.
     fn open_file(
         &self,
         path: &Path,
@@ -2838,9 +2830,9 @@ impl DictionaryCalls for Client {
 
 impl Client {
     /// The EPUB file of a book that the reader reads, if it is on this computer: the narration of
-    /// the book plays from it (`docs/reading/listening.md`, "Listening in the reader"). The server
-    /// of this Mac gives its path. For a book of another Mac, only a copy that reads offline is on
-    /// this computer: the app does not download a book to listen.
+    /// the book plays from it. The server of this Mac gives its path. For a book of another
+    /// Mac, only a copy that reads offline is on this computer: the app does not download a book
+    /// to listen.
     fn narration_file(&self, library: &LibraryId, book: BookId) -> Option<PathBuf> {
         if self.remote_wired().is_some() {
             return self.offline.book_file(library, book);
@@ -3144,8 +3136,7 @@ impl ServerCalls for Client {
         match state.state {
             LinkState::Waiting => {
                 let pending = self.pending()?;
-                // The server that took the request must show the key that it showed then
-                // (`docs/engine/server.md`, "Pairing").
+                // The server that took the request must show the key that it showed then.
                 let pins = |id: &str| self.pinned_of(id);
                 let check: ProofCheck<'_> = match &pending.asked {
                     Some(asked) => Box::new(only(
@@ -3268,7 +3259,7 @@ impl OfflineCalls for Client {
         if !on {
             return self.offline.forget_book(library, book);
         }
-        // A Guest Mac keeps nothing (`docs/engine/server.md`, "Levels").
+        // A Guest Mac keeps nothing.
         let connection = self.connection()?;
         if !connection.effective_level().can_save() {
             return Err(ApiError::new(

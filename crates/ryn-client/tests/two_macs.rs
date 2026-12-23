@@ -1,6 +1,6 @@
 //! Two Macs in one process: Mac A with its libraries, and Mac B that pairs with it over
-//! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules of
-//! `docs/engine/server.md` through the Backend that the UI calls.
+//! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules
+//! through the Backend that the UI calls.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -666,8 +666,9 @@ fn a_guest_mac_reads_and_changes_nothing() {
     assert_eq!(after.reads, before.reads);
 }
 
-/// The 3D library of another Mac (`docs/library/3d.md`): at the Guest level, the books
-/// have no status and no progress, as the book screen of a Guest Mac shows none.
+/// The 3D library of another Mac: at the Guest level, the books have no status and no
+/// progress, as the book screen of a Guest Mac shows none
+/// (`docs/information/server.md`, "What a level can see and do").
 #[test]
 fn a_guest_mac_gets_the_3d_library_without_reading_values() {
     let a = Mac::new("Mac A");
@@ -735,9 +736,9 @@ fn png(width: u32, height: u32) -> Vec<u8> {
     bytes
 }
 
-/// The real covers and spines of the 3D library over the wire (`docs/engine/server.md`, "Levels"):
-/// a Guest Mac gets the cover of a book that it takes out and the spine images, as Mac A
-/// does, and cannot choose a spine.
+/// The real covers and spines of the 3D library over the wire: a Guest Mac gets the cover
+/// of a book that it takes out and the spine images, as Mac A does, and cannot choose a
+/// spine.
 #[test]
 fn a_guest_mac_gets_the_cover_and_the_spines_and_cannot_choose_a_spine() {
     let a = Mac::new("Mac A");
@@ -2268,7 +2269,7 @@ fn queued_kinds(b: &Mac) -> Vec<String> {
 /// A book that was open while Mac A went away reads on without Mac A. Its reading
 /// session on Mac A ends before the first page that waits, and the close of the book
 /// waits too: on the flush, Mac A writes the time up to the drop only, and the pages
-/// that waited add no time (`docs/reading/time.md`).
+/// that waited add no time (`docs/information/reader.md`, "Reading time").
 #[test]
 fn a_reading_that_goes_on_offline_ends_its_session_on_the_other_mac_first() {
     for from_copy in [false, true] {
@@ -2573,7 +2574,7 @@ fn the_dictionaries_belong_to_the_mac_that_shows_the_window() {
     );
 }
 
-/// Reading stats are reading data (`docs/reading/stats.md`): a Reading Mac gets the
+/// Reading stats are reading data: a Reading Mac gets the
 /// figures and a year in review of the other Mac's library, with the finished books and
 /// their covers; a Guest Mac gets none.
 #[test]
@@ -2676,7 +2677,7 @@ fn an_admin_mac_merges_and_splits_books_and_a_reading_mac_cannot() {
     assert!(a.client.book(&library, merged).is_err());
 }
 
-// Library health (`docs/library/health.md`).
+// Library health.
 
 #[test]
 fn ignore_for_this_book_on_one_mac_hides_the_finding_on_the_other_mac() {

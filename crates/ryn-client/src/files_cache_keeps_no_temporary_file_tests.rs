@@ -1,7 +1,6 @@
 //! The file cache of the server of another Mac under a fault of the computer: a copy that
 //! does not go in place leaves no temporary file, the error gives the message of the fault,
-//! and the start removes what a stopped process left (`docs/storage.md`, "Temporary
-//! files").
+//! and the start removes what a stopped process left.
 
 use super::*;
 

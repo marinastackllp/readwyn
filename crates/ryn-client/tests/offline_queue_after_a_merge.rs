@@ -80,8 +80,7 @@ fn a_note_made_offline_reaches_the_kept_book_of_a_merge() {
     assert_eq!(offline.pending().highlights, 1);
 
     // Meanwhile on the iMac, the owner merges the two copies in Library health and keeps
-    // `kept`. The merge moves every highlight of `copy` to `kept`
-    // (`docs/library/health.md`, "Merge").
+    // `kept`. The merge moves every highlight of `copy` to `kept`.
     core.merge_duplicates(
         &library,
         &BookMerge {

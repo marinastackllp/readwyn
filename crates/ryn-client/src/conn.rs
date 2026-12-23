@@ -212,7 +212,7 @@ struct Watched {
     address: String,
     /// The server ID and the key that the server proved at the start of this connection.
     /// Once they are set, a check passes only if the server proves them again, so another
-    /// device at the address cannot hold the call open (`docs/security.md`).
+    /// device at the address cannot hold the call open.
     proven: Arc<OnceLock<(String, PublicKey)>>,
 }
 
@@ -305,7 +305,7 @@ fn not_the_paired_server(name: &str) -> String {
 }
 
 /// The failure of a connection to a server that is not the pinned server: the state of a
-/// refused connection (`docs/engine/server.md`, "The pinned server key").
+/// refused connection.
 fn wrong_server(proof: &ServerProof, pinned_id: &str, name: &str) -> Failure {
     Failure::Refused {
         status: MacStatus::Denied,
@@ -324,8 +324,7 @@ fn unreachable(address: &str) -> Failure {
 }
 
 /// A name of an address that does not resolve: the network has no name service, which
-/// is the fault of a computer without its network (`docs/storage.md`, "Faults of the
-/// computer").
+/// is the fault of a computer without its network.
 fn no_name() -> Failure {
     Failure::Unreachable(Fault::NetworkOffline.message())
 }
@@ -384,7 +383,7 @@ fn streams(
                 .map_err(|e| Failure::Unreachable(format!("{}: {e}", path.display())))?;
             // The server of this Mac runs as this user. A process of another user that
             // listens at the path of the socket first is not the server: this Mac sends
-            // it nothing (`docs/security.md`).
+            // it nothing.
             if !ryn_protocol::local::peer_is_this_user(&stream) {
                 return Err(Failure::Unreachable(text!(
                     "client-socket-of-another-user",
@@ -454,8 +453,7 @@ fn not_tls(error: &io::Error) -> bool {
 }
 
 /// A connection that ended in the handshake: the network lost it. The words of the system
-/// ("Connection reset by peer") do not tell the user more (`docs/storage.md`, "Faults of the
-/// computer").
+/// ("Connection reset by peer") do not tell the user more.
 fn io_failure(_: io::Error) -> Failure {
     Failure::Unreachable(Fault::NetworkLost.message())
 }
@@ -541,7 +539,7 @@ fn greet(
     // The greeting comes before any pairing: a frame of the handshake, with no body.
     let (mut greeting, _) = read_handshake_frame::<Greeting>(&mut read).map_err(io_failure)?;
     // The name of the server is a text that the user sees: the clean text rule
-    // (`docs/security.md`, "Clean text"). A name of only such characters gives the ID.
+    // applies. A name of only the characters that the rule removes gives the ID.
     greeting.server_name = ryn_parse::clean::clean_value(&greeting.server_name)
         .unwrap_or_else(|| greeting.server_id.clone());
     let same_id = key
@@ -549,7 +547,7 @@ fn greet(
         .is_none_or(|key| key.proof.server_id == greeting.server_id);
     // `local` lets a Mac in without a key: the server of this Mac sends it only on its
     // Unix socket, to the same user. A device that sends it over TCP is not Readwyn
-    // server, and gets no opening (`docs/engine/server.md`).
+    // server, and gets no opening.
     let local_over_tcp = greeting.local && matches!(endpoint, Endpoint::Tcp(_));
     if !plain_server_id(&greeting.server_id) || !same_id || local_over_tcp {
         return Err(not_readwyn(&endpoint.address()));
@@ -560,7 +558,7 @@ fn greet(
 /// The longest server ID that this Mac accepts in a greeting. A server ID is the device
 /// ID of the server's Mac: 32 hex digits (`ryn_core::config::device_id`). The limit
 /// leaves room for an ID of another form, and keeps the ID short in the Keychain names,
-/// `connection.json`, and the folders of `Offline/` and `Remote/` (`docs/security.md`).
+/// `connection.json`, and the folders of `Offline/` and `Remote/`.
 /// The rule has one home, `ryn_protocol::wire::plain_id`, which the server also applies
 /// to the ID of a Mac that pairs.
 #[cfg(test)]
@@ -571,7 +569,7 @@ const MAX_SERVER_ID: usize = ryn_protocol::wire::MAX_ID;
 /// into paths of this Mac, so an ID with '/', '.', or another character is refused before
 /// this Mac uses it. An upper-case letter is refused too: on a volume that ignores letter
 /// case, the ID of a paired server in upper case would name the folders of that server in
-/// `Offline/` and `Remote/`, without its pin (`docs/security.md`).
+/// `Offline/` and `Remote/`, without its pin.
 fn plain_server_id(id: &str) -> bool {
     ryn_protocol::wire::plain_id(id)
 }
@@ -585,7 +583,7 @@ fn admission_failure(admission: Admission, greeting: &Greeting, address: &str) -
         Admission::Refused { status, message } => Failure::Refused {
             status,
             // The message of the other server is a text that the user sees, on one line:
-            // the clean text rule (`docs/security.md`, "Clean text").
+            // the clean text rule.
             message: ryn_api::system::of_this_device(ryn_parse::clean::clean_text(&message)),
             server_id: greeting.server_id.clone(),
             server_name: greeting.server_name.clone(),
@@ -711,9 +709,9 @@ impl Link {
     }
 
     /// Pairs with the code that the server shows, with the new key `key`: CPace keyed by
-    /// the code, with the TLS exporter as its session identifier (`docs/engine/server.md`,
-    /// "Pairing"). `pins` gives the pinned key of a server ID: a server whose ID has a
-    /// pinned key must show that key. Gives the link and the key of the server to pin.
+    /// the code, with the TLS exporter as its session identifier. `pins` gives the pinned
+    /// key of a server ID: a server whose ID has a pinned key must show that key. Gives the
+    /// link and the key of the server to pin.
     pub fn pair_with_code(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -807,8 +805,8 @@ impl Link {
 
     /// Asks the owner of the server to allow this Mac with the new key `key`. The answer
     /// is [`Failure::Waiting`] with the pairing number if the request was made: the commit
-    /// and reveal of `docs/engine/server.md` ("Pairing") gives the number. `pins` gives the
-    /// pinned key of a server ID, as for [`Link::pair_with_code`].
+    /// and reveal of the pairing gives the number. `pins` gives the pinned key of a server
+    /// ID, as for [`Link::pair_with_code`].
     pub fn ask_to_pair(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -924,7 +922,7 @@ impl Link {
 /// handshakes that a server lets one address have waiting (32,
 /// `MAX_HANDSHAKES_PER_ADDRESS` of `ryn-server`). A call over the limit waits for a free
 /// connection. A check of a stalled call and the check of the connection open one short
-/// connection each outside that count (`docs/security.md`).
+/// connection each outside that count.
 const MAX_CONNECTIONS: usize = 16;
 
 /// Open connections to one server, for calls from several threads at once.
@@ -1020,7 +1018,7 @@ impl Pool {
 
     /// Sends a call as [`Pool::call_raw`], but an answer whose body is announced longer
     /// than `max_body` bytes fails before this Mac reads the body, and its connection
-    /// closes (`docs/security.md`).
+    /// closes.
     pub fn call_raw_within(
         &self,
         call: &Call,
@@ -1060,7 +1058,7 @@ impl Pool {
             match answer {
                 // The server stopped since this connection opened: it may run again. A call
                 // that ran until the server gave up the libraries may have done a part of
-                // its work: it goes no second time (`docs/engine/server.md`, "The drain").
+                // its work: it goes no second time.
                 Ok((RawReply::Err(error), _))
                     if error.kind == ErrorKind::Network
                         && error.mark != Some(ryn_api::ErrorMark::LibrariesClosed)
@@ -1099,10 +1097,9 @@ impl Pool {
                         self.close();
                     }
                     // The server closes the connections of a Mac that it removed, or when
-                    // Readwyn server turns off (`docs/engine/server.md`, "Pairing"). A reused
-                    // connection that it closed just before the call ends without an
-                    // answer. The call does not go again, but a new handshake tells this
-                    // Mac whether the server still lets it in.
+                    // Readwyn server turns off. A reused connection that it closed just
+                    // before the call ends without an answer. The call does not go again, but
+                    // a new handshake tells this Mac whether the server still lets it in.
                     let closed = matches!(
                         error.kind(),
                         io::ErrorKind::UnexpectedEof
@@ -1118,7 +1115,7 @@ impl Pool {
                         }
                     }
                     // The words of the system ("Connection reset by peer") do not tell the
-                    // user more than the message of the fault (`docs/storage.md`).
+                    // user more than the message of the fault.
                     return Err(Fault::NetworkLost.error());
                 }
             }
@@ -1126,7 +1123,7 @@ impl Pool {
     }
 
     /// Sends a call whose answer is a value without a body: an answer that announces a
-    /// body fails before this Mac reads it (`docs/security.md`).
+    /// body fails before this Mac reads it.
     pub fn call<T: DeserializeOwned>(&self, call: Call) -> ApiResult<T> {
         let (value, _) = self.call_raw_within(&call, &[], 0)?;
         self.read_answer(value.get())
@@ -1140,8 +1137,7 @@ impl Pool {
 
     /// The error of an answer of the server that this version cannot read, for example an
     /// answer of a newer version. The user reads the name of the server; the words of the
-    /// parser (`error`) go to the log of the app (`docs/build-and-test.md`, "The log of the
-    /// app").
+    /// parser (`error`) go to the log of the app.
     pub fn bad_answer(&self, error: &dyn std::fmt::Display) -> ApiError {
         let name = self
             .welcome()

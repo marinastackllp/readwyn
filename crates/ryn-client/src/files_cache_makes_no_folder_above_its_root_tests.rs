@@ -1,6 +1,5 @@
 //! The file cache of the server of another Mac makes its missing folders up to the cache
-//! root, but never a folder above the cache root: the home of the user (`docs/storage.md`,
-//! "A folder that is gone").
+//! root, but never a folder above the cache root: the home of the user.
 
 use super::*;
 

@@ -1,7 +1,6 @@
 //! A change that this Mac queued offline, whose answer was lost, goes again at the next
 //! flush. It must not write the old change over what the user changed on the other Mac
-//! after the server stored the first send: the server applies each queued change once
-//! (`docs/engine/server.md`, "When the server cannot be reached").
+//! after the server stored the first send: the server applies each queued change once.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

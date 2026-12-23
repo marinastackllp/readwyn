@@ -54,8 +54,8 @@ pub fn host_of_this_mac(
     loop {
         if let Some(host) = background(&socket, identity) {
             // The command host of `readwyn-cli` gives the app the libraries at once, with
-            // its running jobs (`docs/engine/cli.md`, "The command host"): the loop takes the
-            // lock when the command host has released it.
+            // its running jobs: the loop takes the lock when the command host has released
+            // it.
             match &host {
                 Host::Socket(wired) if stop_command_host_of(wired) => {
                     let first = *asked.get_or_insert_with(Instant::now);
@@ -92,9 +92,9 @@ pub fn running_server(core: &Arc<Core>, identity: &Identity) -> Option<Arc<Wired
     }
 }
 
-/// Asks the command host of `readwyn-cli` to give up the libraries, if it holds them
-/// (`docs/engine/cli.md`, "The command host"). The background server asks it while it waits
-/// for the libraries. True if a command host held them and was asked.
+/// Asks the command host of `readwyn-cli` to give up the libraries, if it holds them.
+/// The background server asks it while it waits for the libraries. True if a command host
+/// held them and was asked.
 pub fn stop_command_host(core: &Arc<Core>, identity: &Identity) -> bool {
     running_server(core, identity).is_some_and(|wired| stop_command_host_of(&wired))
 }
@@ -127,7 +127,7 @@ pub(crate) fn stop_command_host_of(wired: &Wired) -> bool {
 }
 
 /// The process with the libraries, through its Unix socket, if it runs. A socket of
-/// another user is never the server of this Mac (`docs/security.md`).
+/// another user is never the server of this Mac.
 fn background(socket: &Path, identity: &Identity) -> Option<Host> {
     if !socket_of_this_user(socket) {
         return None;
@@ -139,11 +139,11 @@ fn background(socket: &Path, identity: &Identity) -> Option<Host> {
 }
 
 /// True if `socket` is a Unix socket that this user made. The socket of a long app folder
-/// is in a folder of this user that no other user can write (`docs/engine/server.md`, "The Unix
-/// socket"). The check stays for the case that the folder is not private after all: if
-/// another user made a socket at the path first, the app must not take the process of
-/// the other user as its server, because it would send the reading data of this user
-/// there. The owner of a socket file is the user of the process that bound it.
+/// is in a folder of this user that no other user can write. The check stays for the case
+/// that the folder is not private after all: if another user made a socket at the path
+/// first, the app must not take the process of the other user as its server, because it
+/// would send the reading data of this user there. The owner of a socket file is the user
+/// of the process that bound it.
 fn socket_of_this_user(socket: &Path) -> bool {
     ryn_protocol::local::socket_of_this_user(socket)
 }

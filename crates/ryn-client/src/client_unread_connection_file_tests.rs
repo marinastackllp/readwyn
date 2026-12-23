@@ -1,7 +1,6 @@
 //! A `connection.json` that does not read at the start of the app (another program holds
 //! it, no permission) is no choice of this Mac: each call that needs the libraries that
-//! the app shows fails with the fault and changes nothing, until the file reads again
-//! (`docs/storage.md`, "The client and the server").
+//! the app shows fails with the fault and changes nothing, until the file reads again.
 
 use super::*;
 

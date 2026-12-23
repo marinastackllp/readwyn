@@ -1,5 +1,5 @@
 // A machine that answers at the stored address and only says `Paired` and `Welcome` does
-// not get an open link (`docs/engine/server.md`, protocol version 3): the server proves its key
+// not get an open link: the server proves its key
 // in `ServerProof`, and the client compares it with the pinned key before Hello.
 
 use std::net::TcpListener;

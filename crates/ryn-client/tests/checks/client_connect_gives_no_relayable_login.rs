@@ -1,5 +1,5 @@
 // A server M that the user connects to cannot relay the login of this Mac to its paired
-// server Y (`docs/engine/server.md`, protocol version 3): the login signs the TLS exporter, and
+// server Y: the login signs the TLS exporter, and
 // M cannot prove the pinned key of Y, so this Mac sends M no Hello.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};

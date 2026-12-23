@@ -1,6 +1,5 @@
 //! A call whose answer was lost when the process that holds the libraries stopped may have
-//! run there: the app does not run it again on the libraries that it takes back
-//! (`docs/storage.md`, "Faults of the computer").
+//! run there: the app does not run it again on the libraries that it takes back.
 
 use super::*;
 
@@ -22,7 +21,7 @@ fn a_call_that_did_not_reach_the_stopped_process_runs_again() {
 
 /// A call that the draining server refused before it ran changed nothing: it runs again.
 /// A call that ran in the other process until the release closed its libraries may have
-/// done a part of its work: it does not run again (`docs/engine/server.md`, "The drain").
+/// done a part of its work: it does not run again.
 #[test]
 fn only_a_call_that_did_not_run_in_the_other_process_runs_again() {
     let refused: ApiResult<()> = Err(ryn_core::call_not_run());

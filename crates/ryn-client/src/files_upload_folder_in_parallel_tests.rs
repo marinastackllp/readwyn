@@ -1,7 +1,7 @@
 //! The upload of a folder (`upload_folder`) sends its small files on several connections
-//! at once, and each file once with its bytes (`docs/security.md`). The copy of a Kindle
-//! with 100,000 books holds 100,000 placeholders, and one call after another for each of
-//! them took most of the 30 s of the step.
+//! at once, and each file once with its bytes. The copy of a Kindle with 100,000 books
+//! holds 100,000 placeholders, and one call after another for each of them took most of the
+//! 30 s of the step.
 
 use super::*;
 

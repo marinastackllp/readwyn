@@ -1,10 +1,9 @@
 //! The switch "Readwyn server" on: the app releases the lock of the libraries, and the
-//! background server takes it (`docs/engine/server.md`, "Which process holds the libraries").
-//! From then on the background server is the one writer of the log of each library. While
-//! the app waits for the socket of the background server (up to 20 s), the window goes on
-//! with its calls. They must not write the log of a library from the app: the two writers
-//! would give the same sequence number to different records, and the cache skips the
-//! record of one of them.
+//! background server takes it. From then on the background server is the one writer of
+//! the log of each library. While the app waits for the socket of the background server
+//! (up to 20 s), the window goes on with its calls. They must not write the log of a
+//! library from the app: the two writers would give the same sequence number to different
+//! records, and the cache skips the record of one of them.
 //!
 //! The background server runs in this process, as in `tests/switch.rs`. The agent waits in
 //! `register` until the test made a call of the window, as the real app does while the

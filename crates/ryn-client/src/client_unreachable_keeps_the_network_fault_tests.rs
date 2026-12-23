@@ -1,5 +1,5 @@
 //! The state "Unreachable" of the other Mac says the fault of the network that stopped
-//! the call (`docs/storage.md`, "Faults of the computer").
+//! the call.
 
 use super::*;
 use ryn_api::fault::Fault;

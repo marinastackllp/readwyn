@@ -1,6 +1,6 @@
 // The check of a stalled connection to a paired server asks the server to prove the
 // pinned key again: another device at the address that proves another key does not hold
-// the call open (`docs/security.md`).
+// the call open.
 
 use super::*;
 

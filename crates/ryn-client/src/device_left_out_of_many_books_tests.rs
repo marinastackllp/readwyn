@@ -1,7 +1,6 @@
 // Tests of the files that a device copy leaves out, for many books
-// (`crates/ryn-client/src/device.rs`, `docs/security.md`, "A lookup in a list of the data
-// uses a map or an index"): the check of the books of a send reads no folder of the device,
-// and the titles of many left-out books come from one pass over the book list.
+// (`crates/ryn-client/src/device.rs`): the check of the books of a send reads no folder of
+// the device, and the titles of many left-out books come from one pass over the book list.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;

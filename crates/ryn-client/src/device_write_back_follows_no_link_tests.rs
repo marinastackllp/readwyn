@@ -2,10 +2,6 @@
 //! writes through no symbolic link of the device. A folder of the device that is a link to
 //! a folder of this Mac must not make the write-back replace a file of this Mac with the
 //! bytes that the server sends.
-//!
-//! `docs/security.md`, "A connected Kobo or Kindle": "A device path that the app writes,
-//! copies, or removes must stay on the device … No part of it on the device is a symbolic
-//! link, because a link can point at a file of the Mac."
 
 use super::*;
 

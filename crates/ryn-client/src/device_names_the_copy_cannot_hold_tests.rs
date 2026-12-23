@@ -1,6 +1,5 @@
 //! A file of the device whose name the copy cannot hold: the copy leaves it out, names it,
-//! and keeps the rule that the Kobo is still adding books (`docs/engine/server.md`, "A Kobo or a
-//! Kindle on a Mac that is connected to another server").
+//! and keeps the rule that the Kobo is still adding books.
 
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
