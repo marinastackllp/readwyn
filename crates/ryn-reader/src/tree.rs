@@ -14,7 +14,7 @@ use ryn_formats::{WalkEvent, walk};
 use ryn_parse::escape;
 
 use crate::css::{
-    Declarations, Display, ListStyle, ParsedSheets, Styles, Stylesheet, WhiteSpace,
+    Declarations, Display, ListStyle, ParsedSheets, Styles, Stylesheet, WhiteSpace, media_holds,
     parse_declarations,
 };
 use crate::selector::Ancestry;
@@ -360,6 +360,7 @@ impl TableBuild {
 struct Builder<'a> {
     resolver: &'a Resolver<'a>,
     sheet: Stylesheet,
+    style_applies: bool,
     pending_css: Option<Vec<String>>,
     parsed: Option<&'a ParsedSheets>,
     stack: Vec<Frame>,
@@ -634,6 +635,10 @@ impl<'a> Builder<'a> {
 
     fn open(&mut self, name: &str, attrs: &[(&str, String)], position: usize, in_head: bool) {
         self.position = position;
+        let of_screen = || attribute(attrs, "media").is_none_or(media_holds);
+        if name == "style" {
+            self.style_applies = of_screen();
+        }
         if in_head {
             if name == "link"
                 && attribute(attrs, "rel").is_some_and(|r| {
@@ -641,6 +646,7 @@ impl<'a> Builder<'a> {
                     let mut tokens = r.split_ascii_whitespace();
                     tokens.clone().any(|t| t == "stylesheet") && !tokens.any(|t| t == "alternate")
                 })
+                && of_screen()
                 && !self.css_full()
                 && let Some(href) = attribute(attrs, "href")
                 && self.sheets.insert(href.to_owned())
@@ -2375,6 +2381,7 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
     let mut builder = Builder {
         resolver,
         sheet: Stylesheet::default(),
+        style_applies: true,
         pending_css: Some(Vec::new()),
         parsed,
         stack: vec![root],
@@ -2432,7 +2439,11 @@ pub fn build_chapter_with(html: &str, resolver: &Resolver, parsed: Option<&Parse
         WalkEvent::Char { c, position } => builder.char(c, position),
         // The CSS of an XHTML chapter can have references, for example `&gt;` for the `>` of a
         // child selector.
-        WalkEvent::Style(css) => builder.add_css(ryn_parse::entities::decode_sheet(css)),
+        WalkEvent::Style(css) => {
+            if builder.style_applies {
+                builder.add_css(ryn_parse::entities::decode_sheet(css));
+            }
+        }
     });
     builder.finish()
 }

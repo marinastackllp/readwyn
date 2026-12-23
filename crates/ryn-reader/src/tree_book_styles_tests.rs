@@ -2211,3 +2211,35 @@ fn a_direction_that_a_paragraph_inherits_is_the_direction_around_it() {
         assert_eq!(texts(&blocks)[0].align, TextAlignment::End, "{value}");
     }
 }
+
+#[test]
+fn a_style_sheet_for_another_medium_does_not_apply() {
+    let sheet = |_: &str| Some("p { display: none }".to_owned());
+    let resolver = Resolver {
+        style_sheet: &sheet,
+        link: &no_link,
+        footnote: &no_footnote,
+        image: &image,
+    };
+    let shown = |head: &str| {
+        let html = format!("<html><head>{head}</head><body><p>Text</p></body></html>");
+        texts(&build_chapter(&html, &resolver).blocks)
+            .iter()
+            .map(|b| text(b))
+            .collect::<Vec<_>>()
+    };
+    let link = |media: &str| format!("<link rel=\"stylesheet\" media=\"{media}\" href=\"p.css\"/>");
+    let style = |media: &str| format!("<style media=\"{media}\">p {{ display: none }}</style>");
+    for media in ["print", "amzn-mobi", "Print, speech"] {
+        assert_eq!(shown(&link(media)), ["Text"], "{media}");
+        assert_eq!(shown(&style(media)), ["Text"], "{media}");
+    }
+    for media in ["screen", "all", "", "print, screen"] {
+        assert!(shown(&link(media)).is_empty(), "{media}");
+        assert!(shown(&style(media)).is_empty(), "{media}");
+    }
+    let both = format!("{}{}", link("print"), link("screen"));
+    assert!(shown(&both).is_empty());
+    let both = format!("{}<style>p {{ display: none }}</style>", style("print"));
+    assert!(shown(&both).is_empty());
+}
