@@ -303,6 +303,16 @@ impl Download {
 pub trait HttpClient: Send + Sync {
     fn send(&self, request: &Request) -> Result<Response, HttpError>;
 
+    /// A client that follows redirects must override it: the default knows only the first address.
+    fn send_hops(
+        &self,
+        request: &Request,
+        before_hop: &dyn Fn(&str),
+    ) -> Result<Response, HttpError> {
+        before_hop(&request.url);
+        self.send(request)
+    }
+
     /// The body has no size limit.
     fn download(&self, request: &Request) -> Result<Download, HttpError> {
         let response = self.send(request)?;
@@ -503,6 +513,7 @@ impl UreqClient {
     fn follow(
         &self,
         request: &Request,
+        before_hop: &dyn Fn(&str),
         call: impl Fn(&Request) -> Result<ureq::http::Response<ureq::Body>, ureq::Error>,
     ) -> Result<ureq::http::Response<ureq::Body>, HttpError> {
         let mut hop_request = request.clone();
@@ -517,6 +528,7 @@ impl UreqClient {
                     hop_request.url
                 )));
             }
+            before_hop(&hop_request.url);
             let response = call(&hop_request).map_err(|e| HttpError::of_ureq(&e))?;
             let status = response.status().as_u16();
             let location = response
@@ -615,7 +627,15 @@ impl Transport for Stalls {
 
 impl HttpClient for UreqClient {
     fn send(&self, request: &Request) -> Result<Response, HttpError> {
-        let mut response = self.follow(request, |request| match request.method {
+        self.send_hops(request, &|_| ())
+    }
+
+    fn send_hops(
+        &self,
+        request: &Request,
+        before_hop: &dyn Fn(&str),
+    ) -> Result<Response, HttpError> {
+        let mut response = self.follow(request, before_hop, |request| match request.method {
             Method::Get | Method::Delete => {
                 let mut builder = if request.method == Method::Get {
                     self.agent.get(&request.url)
@@ -662,7 +682,7 @@ impl HttpClient for UreqClient {
     }
 
     fn download(&self, request: &Request) -> Result<Download, HttpError> {
-        let response = self.follow(request, |request| {
+        let response = self.follow(request, &|_| (), |request| {
             let mut builder = self.downloads.get(&request.url);
             for (name, value) in &request.headers {
                 builder = builder.header(name, value);

@@ -491,11 +491,11 @@ fn is_open_library(url: &str) -> bool {
 
 impl HttpClient for Paced {
     fn send(&self, request: &Request) -> Result<Response, HttpError> {
-        if !is_open_library(&request.url) {
-            return self.inner.send(request);
-        }
-        self.pace.wait();
-        self.inner.send(request)
+        self.inner.send_hops(request, &|url| {
+            if is_open_library(url) {
+                self.pace.wait();
+            }
+        })
     }
 }
 

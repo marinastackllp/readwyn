@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ryn_http::{FakeHttp, HttpClient, Method, Request, Response};
+use ryn_http::{FakeHttp, HttpClient, HttpError, Method, Request, Response};
 use ryn_metadata::{
     Cover, GoogleBooksSource, LookupQuery, MAX_COVER_SIDE, MetadataSource, OpenLibrarySource,
     Paced, cap_cover, download_cover, fetch_all,
@@ -289,6 +289,46 @@ fn paced_requests_to_open_library_wait_for_the_interval() {
     }
     assert_eq!(clock.waits().len(), 2);
     assert_eq!(http.requests().len(), 6);
+}
+
+struct RedirectsTo(&'static str);
+
+impl HttpClient for RedirectsTo {
+    fn send(&self, request: &Request) -> Result<Response, HttpError> {
+        self.send_hops(request, &|_| ())
+    }
+
+    fn send_hops(
+        &self,
+        request: &Request,
+        before_hop: &dyn Fn(&str),
+    ) -> Result<Response, HttpError> {
+        before_hop(&request.url);
+        before_hop(self.0);
+        Ok(Response::ok("{}"))
+    }
+}
+
+#[test]
+fn a_redirect_inside_open_library_waits_for_the_interval() {
+    let interval = Duration::from_millis(150);
+    for (url, target, waits) in [
+        (
+            "https://openlibrary.org/isbn/1.json",
+            "https://openlibrary.org/books/OL1M.json",
+            vec![interval],
+        ),
+        (
+            "https://covers.openlibrary.org/b/id/1.jpg",
+            "https://archive.org/download/1.jpg",
+            vec![],
+        ),
+    ] {
+        let clock = Arc::new(ryn_http::FakePaceClock::default());
+        let paced = Paced::with_clock(Arc::new(RedirectsTo(target)), interval, clock.clone());
+        paced.send(&Request::get(url)).unwrap();
+        assert_eq!(clock.waits(), waits, "{url}");
+    }
 }
 
 #[test]

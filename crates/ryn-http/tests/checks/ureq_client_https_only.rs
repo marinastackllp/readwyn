@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -55,4 +55,27 @@ fn sec_a_chain_of_redirects_stops_after_the_limit() {
     let url = format!("http://127.0.0.1:{port}/");
     assert!(client.send(&Request::get(url)).is_err());
     assert_eq!(count.load(Ordering::SeqCst), MAX_REDIRECTS as usize + 1);
+}
+
+#[test]
+fn a_client_tells_of_each_redirect_before_it_sends_the_request() {
+    let (port, count) = redirect_loop();
+    let hops = Mutex::new(Vec::new());
+    let before_hop = |url: &str| {
+        let sent = count.load(Ordering::SeqCst);
+        hops.lock().unwrap().push((sent, url.to_owned()));
+    };
+    let first = format!("http://127.0.0.1:{port}/first");
+    let client = UreqClient::allowing_plain_http();
+    assert!(
+        client
+            .send_hops(&Request::get(&first), &before_hop)
+            .is_err()
+    );
+
+    let mut expected = vec![(0, first)];
+    for n in 0..MAX_REDIRECTS as usize {
+        expected.push((n + 1, format!("http://127.0.0.1:{port}/{n}")));
+    }
+    assert_eq!(*hops.lock().unwrap(), expected);
 }
