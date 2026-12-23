@@ -901,6 +901,33 @@ fn install_keeps_a_hook_of_someone_else() {
     );
 }
 
+#[test]
+fn install_keeps_a_compiled_hook() {
+    let f = Fixture::new();
+    let hook = hook_file(&f.work());
+    std::fs::write(&hook, b"\x7fELF\xff\xfe").unwrap();
+    let r = f.run(&f.work(), &["install"], &[]);
+    assert_eq!(std::fs::read(&hook).unwrap(), b"\x7fELF\xff\xfe", "{r:?}");
+    assert!(!r.passed(), "{r:?}");
+    assert!(r.text.contains("is another pre-push hook"), "{}", r.text);
+}
+
+#[test]
+fn install_keeps_a_hook_that_it_cannot_read() {
+    let f = Fixture::new();
+    let hook = hook_file(&f.work());
+    // A link to itself: root reads a file without read permission, but not this.
+    std::os::unix::fs::symlink("pre-push", &hook).unwrap();
+    let r = f.run(&f.work(), &["install"], &[]);
+    assert_eq!(
+        std::fs::read_link(&hook).ok(),
+        Some("pre-push".into()),
+        "{r:?}"
+    );
+    assert!(!r.passed(), "{r:?}");
+    assert!(r.text.contains("hooks/pre-push"), "{}", r.text);
+}
+
 /// The record of a landing whose checks ran, as tools/land writes it.
 /// A record of a landing of code whose macOS check did not run.
 const RECORD: &str = "Landed-by: tools/land\nLand-check: fmt pass 3 s\n\
