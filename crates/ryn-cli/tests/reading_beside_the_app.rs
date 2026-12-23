@@ -1,9 +1,3 @@
-//! A command of `readwyn-cli` that reads a book which the user has open in the app: the
-//! reading session of the app goes on, and each minute before and after the command counts.
-//!
-//! The core of the home is the core of the app. The server runs each call of a command, which
-//! comes through the socket of this computer, on that core as here.
-
 mod common;
 
 use std::sync::Arc;
@@ -13,13 +7,11 @@ use ryn_api::calls::*;
 use ryn_api::{BookId, LibraryId, ReadingPosition};
 use ryn_store::StepClock;
 
-/// The app, with one book open in its reader. The clock moves only when the test moves it.
 struct App {
     home: Home,
     clock: Arc<StepClock>,
     library: LibraryId,
     book: BookId,
-    /// The chapters of the book, or the pages of the comic.
     places: Vec<String>,
 }
 
@@ -60,7 +52,6 @@ impl App {
         }
     }
 
-    /// The user reads a minute, then turns the page to `offset` of the place `index`.
     fn read_a_minute(&self, index: usize, offset: u32) {
         self.clock.advance(60);
         let position = ReadingPosition {
@@ -73,7 +64,6 @@ impl App {
             .unwrap();
     }
 
-    /// The user reads a minute, and closes the book: the time read of the book.
     fn close(&self) -> Option<u64> {
         self.clock.advance(60);
         self.home
@@ -85,8 +75,6 @@ impl App {
     }
 }
 
-/// The time read of the open book, with the command `args` between two minutes of the
-/// reading. "ID" in `args` is the book.
 fn time_read_around(app: &App, args: &[&str]) -> Option<u64> {
     let id = app.book.0.to_string();
     let args: Vec<&str> = args

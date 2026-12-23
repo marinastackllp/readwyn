@@ -1,37 +1,3 @@
-//! The completion of the shell: `completions SHELL` prints a short script, and the script
-//! runs the hidden command `__complete WORDS` on each Tab. The program answers from
-//! [`COMMANDS`], so the completion always matches the version of the program.
-//!
-//! - `completions bash|zsh|fish|powershell` prints a short script. The user adds one line
-//!   to the configuration of the shell, and no package installs a file:
-//!   - bash: `source <(readwyn-cli completions bash)`
-//!   - zsh: `eval "$(readwyn-cli completions zsh)"`
-//!   - fish: `readwyn-cli completions fish | source`
-//!   - PowerShell: `readwyn-cli completions powershell | Out-String | Invoke-Expression`
-//! - On each Tab, the script runs `readwyn-cli __complete WORDS`: the words after the
-//!   program, the last one the word under the cursor (empty after a space). `__complete`
-//!   is in no help and in no table: it is no command of [`COMMANDS`].
-//! - The answer has one candidate on each line: the value, a tab, and a description, if
-//!   any ([`Candidate`]).
-//! - The program completes the first word, the second word of a group, the options of the
-//!   command and of every command, and these values: the library names, the shelves, the
-//!   smart shelves, the statuses, the kinds of `facets`, the device folders and the known
-//!   e-readers, the services, the job IDs, the checks of Library health, the levels, the
-//!   dictionaries, the fixed values of the options (`--sort`, `--kind`, `--format`, and
-//!   others), and the book IDs with their titles. A book matches by the start of its ID or
-//!   by a part of its title: `book show moby<Tab>` gives `1234`, a tab, and `Moby-Dick`.
-//!   At most [`MAX_BOOKS`] books come.
-//! - The books, the shelves, and the smart shelves come from the library that the command
-//!   works on ([`Wanted`]): each library has its own book IDs, so an ID of another library
-//!   names another book.
-//! - A completion of a command, an option, or a fixed value opens no library. A
-//!   completion that needs the libraries ([`needs_libraries`]) connects in a thread and
-//!   waits at most 1 s (`COMPLETE_WAIT` of the crate root). After 1 s, it gives no values
-//!   of the libraries. The connection can start the command host, as any command does, so
-//!   the next Tab gets the values.
-//! - bash shows the values only; zsh and PowerShell show each value with its description;
-//!   fish shows the descriptions, and filters the values by the start of the word.
-
 use std::collections::BTreeSet;
 
 use ryn_api::calls::Backend;
@@ -43,18 +9,15 @@ use crate::books::find_library;
 use crate::commands::{COMMANDS, Command, Ctx, Opt};
 use crate::{CliError, CliResult, Output, PROGRAM};
 
-/// The hidden command of the scripts.
 pub const COMPLETE: &str = "__complete";
 
 /// The most book IDs that a completion gives.
 const MAX_BOOKS: usize = 50;
 
-/// True if the command line is `__complete WORDS`.
 pub fn wanted(args: &[String]) -> bool {
     args.first().is_some_and(|a| a == COMPLETE)
 }
 
-/// One answer of a completion: the value, and a description that a shell can show.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub value: String,
@@ -76,7 +39,6 @@ impl Candidate {
         }
     }
 
-    /// The line of the answer: the value, a tab, and the description.
     pub fn line(&self) -> String {
         match &self.description {
             Some(description) => format!("{}\t{}", self.value, one_line(description)),
@@ -89,7 +51,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// What a word of the command line is: the values that complete it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Book,
@@ -110,7 +71,6 @@ enum Kind {
 }
 
 impl Kind {
-    /// True if the values come from the libraries.
     fn needs_libraries(self) -> bool {
         !matches!(
             self,
@@ -124,7 +84,6 @@ impl Kind {
     }
 }
 
-/// The kind of the value of option `option` of `command`.
 fn option_kind(command: Option<&Command>, option: &Opt) -> Kind {
     let group = command.map_or("", |c| c.path[0]);
     match (option.name, option.value.unwrap_or_default()) {
@@ -165,7 +124,6 @@ fn option_kind(command: Option<&Command>, option: &Opt) -> Kind {
     }
 }
 
-/// The kind of argument `name` (of the usage, without `[`, `]`, and `...`) of `command`.
 fn argument_kind(command: &Command, name: &str) -> Kind {
     match (command.path, name) {
         (_, "ID" | "KEEP" | "GROUP") => Kind::Book,
@@ -184,19 +142,13 @@ fn argument_kind(command: &Command, name: &str) -> Kind {
     }
 }
 
-/// What completes the last word of a command line: the fixed candidates (commands and
-/// options), the kind of the values, and the library that the line names.
 struct Plan {
     fixed: Vec<Candidate>,
     kinds: Vec<Kind>,
     current: String,
-    /// The value of the last `--library` or `-l` before the last word, as the shell gives it.
     library: Option<String>,
 }
 
-/// The library of a completion, as `Ctx::library` finds the library of a command:
-/// `--library` of the line, else `READWYN_LIBRARY`, else the first library. A name of no
-/// library gives no values, never the values of another library.
 #[derive(Clone, Copy)]
 struct Wanted<'a> {
     line: Option<&'a str>,
@@ -219,8 +171,6 @@ impl Wanted<'_> {
     }
 }
 
-/// The value of `word` of a command line: without the quotes and the backslashes of the
-/// shell. A variable of the shell stays as it is.
 fn unquoted(word: &str) -> String {
     let mut value = String::new();
     let mut quote = None;
@@ -239,8 +189,6 @@ fn unquoted(word: &str) -> String {
     value
 }
 
-/// The plan of the last word of `words`: the word that the user completes. The words before
-/// it choose the command and the place.
 fn plan(words: &[String]) -> Plan {
     let mut plan = Plan {
         fixed: Vec::new(),
@@ -253,7 +201,6 @@ fn plan(words: &[String]) -> Plan {
         return plan;
     };
     plan.current = current.clone();
-    // The positional words, and the option whose value the current word is.
     let mut positional: Vec<&str> = Vec::new();
     let mut value_of: Option<&str> = None;
     for word in before {
@@ -306,7 +253,6 @@ fn plan(words: &[String]) -> Plan {
         plan.fixed = first_words(current);
         return plan;
     }
-    // The second word of a group: `book sh<Tab>`.
     if positional.len() == 1 {
         plan.fixed.extend(
             COMMANDS
@@ -326,13 +272,10 @@ fn plan(words: &[String]) -> Plan {
     plan
 }
 
-/// True if the completion of `words` needs the libraries: a book, a shelf, a library.
 pub(crate) fn needs_libraries(words: &[String]) -> bool {
     plan(words).kinds.iter().any(|kind| kind.needs_libraries())
 }
 
-/// The candidates of the last word of `words`. `variable` is the library of
-/// `READWYN_LIBRARY`. Without `backend`, the values of the libraries are left out.
 pub(crate) fn candidates(
     words: &[String],
     variable: Option<&str>,
@@ -350,7 +293,6 @@ pub(crate) fn candidates(
     found
 }
 
-/// The command of the longest match of `positional`.
 fn find(positional: &[&str]) -> Option<&'static Command> {
     COMMANDS
         .iter()
@@ -360,7 +302,6 @@ fn find(positional: &[&str]) -> Option<&'static Command> {
         .max_by_key(|c| c.path.len())
 }
 
-/// True if option `name` takes a value in some command or in every command.
 fn takes_value(name: &str) -> bool {
     COMMANDS
         .iter()
@@ -369,9 +310,6 @@ fn takes_value(name: &str) -> bool {
         .any(|o| o.name == name && o.value.is_some())
 }
 
-/// The names that argument `index` of the usage of `command` can have. An argument with
-/// `...` repeats, so after it a word is either another one of it or one of the arguments
-/// that follow it: in `ID... [STATUS]`, the third word is an ID or the status.
 fn arguments(command: &Command, index: usize) -> Vec<&'static str> {
     let parts: Vec<&'static str> = command
         .args
@@ -433,7 +371,6 @@ fn options(command: Option<&Command>, current: &str) -> Vec<Candidate> {
         .collect()
 }
 
-/// The values of `kind` that complete `current`.
 fn values(
     kind: Kind,
     current: &str,
@@ -496,7 +433,6 @@ fn values(
     library_values(api, kind, current, library).unwrap_or_default()
 }
 
-/// The values of `kind` that come from the libraries.
 fn library_values(
     api: &dyn Backend,
     kind: Kind,
@@ -581,12 +517,8 @@ fn library_values(
     })
 }
 
-/// The shells of `completions`.
 const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 
-/// The script of `shell`. Each script runs `readwyn-cli __complete` with the words before
-/// the cursor and the word under it, and reads one candidate on each line: the value, a tab,
-/// and a description.
 fn script(shell: &str) -> Option<String> {
     let text = match shell {
         "bash" => {
@@ -641,7 +573,6 @@ Register-ArgumentCompleter -Native -CommandName PROGRAM -ScriptBlock {
     Some(text.replace("PROGRAM", PROGRAM))
 }
 
-/// `completions SHELL` (the module doc). It runs without the libraries.
 pub(crate) fn completions(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let shell = ctx.arg(0);
     script(shell)

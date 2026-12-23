@@ -1,7 +1,5 @@
 use super::*;
 
-/// Outside the App Sandbox (Linux, Windows, and the tests), no file is refused: a missing
-/// file goes on to the add, which reports it.
 #[test]
 fn outside_the_sandbox_every_file_goes_to_the_add() {
     let dir = tempfile::tempdir().unwrap();

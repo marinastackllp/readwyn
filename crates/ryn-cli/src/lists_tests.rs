@@ -31,7 +31,6 @@ fn an_unknown_key_is_a_usage_error_that_names_the_keys() {
     assert_eq!(error.kind, "usage");
     assert!(error.message.contains("colour"), "{}", error.message);
     assert!(error.message.contains("id, title"), "{}", error.message);
-    // An empty list takes any key.
     let mut empty = json!([]);
     narrow(&mut empty, &[""], &["colour".to_owned()]).unwrap();
 }

@@ -1,11 +1,3 @@
-//! The commands of another computer: the server that the app shows, the pairing, the
-//! computers that connect to this one, and the books that this computer keeps offline.
-//!
-//! - `computers` and `computer allow|deny|level|remove` work on the server of this
-//!   computer: the computers that connect to it.
-//! - `offline` and its commands apply while the app shows the libraries of another
-//!   computer. With the libraries of this computer, a book is always on this computer.
-
 use ryn_api::{AccessRequest, Connection, Level, PairRequest, PairedMac};
 use serde_json::json;
 
@@ -56,8 +48,6 @@ pub(crate) fn computers(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// A request of the computers that connect to this one: a request to pair, or a paired
-/// computer that asks for another level.
 enum Request {
     Pair(PairRequest),
     Access(AccessRequest),
@@ -110,7 +100,6 @@ pub(crate) fn computer_deny(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     answer(ctx, false)
 }
 
-/// The paired computer named `wanted`: its ID, else its name without regard to case.
 fn paired(ctx: &Ctx<'_>, wanted: &str) -> CliResult<PairedMac> {
     let macs = ctx.api()?.connected_macs()?.macs;
     macs.iter()
@@ -127,8 +116,6 @@ fn paired(ctx: &Ctx<'_>, wanted: &str) -> CliResult<PairedMac> {
         })
 }
 
-/// `computer level`. COMPUTER is the ID of a paired computer, or its name in any letter
-/// case.
 pub(crate) fn computer_level(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let found = paired(ctx, ctx.arg(0))?;
     let level = level(ctx.arg(1))?;

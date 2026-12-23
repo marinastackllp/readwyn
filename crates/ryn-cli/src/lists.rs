@@ -1,15 +1,3 @@
-//! The options of the commands that print a list: `--fields` keeps some keys of each item,
-//! and `--jsonl` prints each item on its own line. Every command that prints a list takes
-//! both.
-//!
-//! - `--fields id,title,status` keeps only these keys in each item of the list. The other
-//!   keys of the answer stay, for example `total` of `books` ([`narrow`]).
-//! - `--jsonl` prints each item of the list on its own line, compact, and nothing else. An
-//!   empty list prints nothing.
-//! - A command names the lists of its answer by JSON pointers (`Output::List`). An answer
-//!   with two lists prints the items of the first, then of the second. The run of each
-//!   command gives its pointers.
-
 use std::collections::BTreeSet;
 
 use serde_json::Value;
@@ -28,7 +16,6 @@ pub(crate) const JSONL: Opt = Opt::flag(
     "Prints each item of the list on its own line, and nothing else.",
 );
 
-/// Applies `--fields` and `--jsonl` of `call` to `output`.
 pub(crate) fn shape(output: Output, call: &Call) -> CliResult<Output> {
     let Output::List(mut value, pointers) = output else {
         return Ok(output);
@@ -54,13 +41,10 @@ pub(crate) fn shape(output: Output, call: &Call) -> CliResult<Output> {
     Ok(Output::Text(text))
 }
 
-/// The error that [`shape`] gives for `--fields` of `call` and the answer `value`. A command that
-/// changes a library calls it before the change.
 pub(crate) fn check(value: &Value, pointers: &[&str], call: &Call) -> CliResult<()> {
     fields(call)?.map_or(Ok(()), |fields| known(value, pointers, &fields))
 }
 
-/// The keys of `--fields` of `call`, if it is given.
 fn fields(call: &Call) -> CliResult<Option<Vec<String>>> {
     call.values
         .iter()
@@ -70,7 +54,6 @@ fn fields(call: &Call) -> CliResult<Option<Vec<String>>> {
         .transpose()
 }
 
-/// The keys of `--fields KEYS`: separated by commas, without spaces around them.
 fn keys(text: &str) -> CliResult<Vec<String>> {
     let keys: Vec<String> = text
         .split(',')
@@ -86,8 +69,6 @@ fn keys(text: &str) -> CliResult<Vec<String>> {
     Ok(keys)
 }
 
-/// A key of `fields` that no item of the lists of `value` has is a usage error that names the
-/// keys of the items. An empty list takes any key.
 fn known(value: &Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
     let mut known = BTreeSet::new();
     for pointer in pointers {
@@ -114,8 +95,6 @@ fn known(value: &Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
     Ok(())
 }
 
-/// Keeps only `fields` in each item of the lists of `value`, if the items have them
-/// ([`known`]).
 fn narrow(value: &mut Value, pointers: &[&str], fields: &[String]) -> CliResult<()> {
     known(value, pointers, fields)?;
     for pointer in pointers {

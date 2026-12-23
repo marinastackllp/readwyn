@@ -1,26 +1,11 @@
-//! The text of a chapter for `book text`: Markdown or plain text, from the render tree that
-//! the reader lays out (`reader_chapter`).
-//!
-//! - A heading is `#` to `######`. A list item keeps its marker; a bullet `•` becomes `-`.
-//!   Bold and italic runs get `**` and `*`, inside the spaces of the run. A preformatted
-//!   block is fenced. A caption is italic. A table is a Markdown table; its first row is
-//!   the head if its cells are `th`, else the head is empty. A rule is `---`. An image with
-//!   alternative text is `![TEXT]()`. An image without it gives nothing.
-//! - `--format plain` gives the text without the marks: list markers stay, table cells are
-//!   separated by a tab.
-//! - An empty line separates the blocks and the chapters.
-
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Style {
-    /// Headings with `#`, emphasis with `*`, lists with their markers, tables with `|`.
     Markdown,
-    /// The text only: one paragraph to a block, the list markers kept.
     Plain,
 }
 
-/// The text of `chapter`, blocks separated by an empty line.
 pub(crate) fn chapter(chapter: &RenderChapter, style: Style) -> String {
     let mut blocks: Vec<String> = Vec::new();
     for block in &chapter.blocks {
@@ -82,7 +67,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The runs of a block. Markdown marks bold and italic runs; a line break stays a line break.
 fn inlines(inlines: &[Inline], style: Style) -> String {
     let mut out = String::new();
     for inline in inlines {
@@ -104,8 +88,7 @@ fn inlines(inlines: &[Inline], style: Style) -> String {
                     out.push_str(text);
                     continue;
                 }
-                // The marks go around the text without its outer spaces: `* word*` is no
-                // emphasis in Markdown.
+                // `* word*` is no emphasis in Markdown.
                 let start = text.len() - text.trim_start().len();
                 let end = text.trim_end().len();
                 out.push_str(&text[..start]);
@@ -148,7 +131,7 @@ fn table(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>], style: Style) -> S
         padded.resize(columns, String::new());
         format!("| {} |", padded.join(" | "))
     };
-    // Markdown needs a head row: the first row, which is the head if its cells are `th`.
+    // Markdown needs a head row.
     let has_head = headers
         .first()
         .is_some_and(|row| !row.is_empty() && row.iter().all(|h| *h));

@@ -1,6 +1,3 @@
-//! `book split --remove-book`: the source book goes with its reading data only with `--yes`,
-//! and the answer names the words that go into no new book.
-
 mod common;
 
 use common::{Home, moby};
@@ -22,7 +19,6 @@ fn a_split_that_removes_the_book_needs_yes() {
         "--remove-book",
     ];
 
-    // The preview changes nothing, so it needs no `--yes`.
     let preview = home.run(&split).json();
     assert_eq!(preview["applied"], false);
     assert_eq!(preview["remove_book"], true);

@@ -1,11 +1,3 @@
-//! The commands of the comics: the pages, and the image of a page as a file.
-//!
-//! - A comic has no text. `book text` and `book search` on a comic are a usage error that
-//!   names `comic page`.
-//! - An agent with vision reads a page as an image, and a script uses a file. So `comic
-//!   page` gives a file: `--out FILE` copies the image that the server extracted, and
-//!   `--out -` writes its bytes to the standard output.
-
 use ryn_api::calls::Backend;
 use ryn_api::{BookId, ComicBook, LibraryId};
 use serde_json::json;
@@ -13,8 +5,6 @@ use serde_json::json;
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
 
-/// The comic `book` for its pages (`ReaderCalls::comic_book`). It is no reading session: a
-/// command records no reading time, and the reading of the same comic in the app goes on.
 fn comic_of(api: &dyn Backend, library: &LibraryId, book: BookId) -> CliResult<ComicBook> {
     if !api.book(library, book)?.is_comic() {
         return Err(CliError::usage(format!(
@@ -25,7 +15,6 @@ fn comic_of(api: &dyn Backend, library: &LibraryId, book: BookId) -> CliResult<C
     Ok(api.comic_book(library, book)?)
 }
 
-/// `comic pages`. A book that is no comic is a usage error.
 pub(crate) fn pages(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let comic = comic_of(ctx.api()?, &library.id, ctx.book(0)?)?;
@@ -55,7 +44,6 @@ pub(crate) fn pages(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// `comic page`. A book that is no comic is a usage error.
 pub(crate) fn page(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;

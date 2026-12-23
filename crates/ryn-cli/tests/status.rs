@@ -1,14 +1,9 @@
-//! The exit status of each kind of error (`status_of` in `crates/ryn-cli/src/lib.rs`). A fake
-//! backend gives each error of Readwyn; the JSON of the error on the standard error keeps its
-//! form.
-
 use ryn_api::calls::PartialBackend;
 use ryn_api::{
     ApiError, ApiResult, ErrorKind, Job, JobId, JobKind, JobState, LibraryId, LibraryInfo,
 };
 use serde_json::Value;
 
-/// A backend whose libraries fail with an error of `kind`, and whose job 7 always runs.
 struct Fake(Option<ErrorKind>);
 
 impl PartialBackend for Fake {
@@ -39,7 +34,6 @@ impl PartialBackend for Fake {
     }
 }
 
-/// Runs `args` on `backend`: the exit status and the JSON of the error, if any.
 fn run(backend: &Fake, args: &[&str]) -> (i32, Option<Value>) {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let mut out = Vec::new();
