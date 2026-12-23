@@ -48,7 +48,7 @@ fn a_missing_service_has_no_voices_and_says_nothing() {
     speaker.start("forlorn", None);
     assert!(!speaker.is_speaking());
     let speech = Speech::new(Arc::new(speaker));
-    speech.speak("forlorn", Some("en"));
+    speech.begin(|| ()).speak("forlorn", Some("en"));
     assert!(
         start.elapsed() < Duration::from_secs(1),
         "{:?}",
@@ -95,7 +95,7 @@ fn the_linux_speech_ends_after_the_text_and_speak_returns() {
     }
     let speech = Speech::new(Arc::new(SpeechDispatcher::muted()));
     let start = Instant::now();
-    speech.speak("perfunctory", Some("en"));
+    speech.begin(|| ()).speak("perfunctory", Some("en"));
     let took = start.elapsed();
     assert!(took < Duration::from_secs(10), "speak returns: {took:?}");
     assert!(

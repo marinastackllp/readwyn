@@ -114,7 +114,7 @@ fn a_link_that_is_not_closed_ends_at_the_next_link() {
     );
     assert_eq!(
         body(&out),
-        "<p><a href=\"#a\">One<br/>\n</a><a href=\"#b\">Two</a><br/>\n<a href=\"#c\">Three</a></p>"
+        "<p><a href=\"#a\">One<br/></a><a href=\"#b\">Two</a><br/><a href=\"#c\">Three</a></p>"
     );
 }
 
@@ -424,4 +424,27 @@ fn a_column_group_keeps_its_columns() {
         ),
         "{out}"
     );
+}
+
+#[test]
+fn a_line_break_of_text_that_keeps_its_line_ends_stays_one_line_break() {
+    for attr in ["class=\"verse\"", "style=\"white-space: pre-line\""] {
+        let html = format!("<p {attr}>one<br/>two<br/>three</p>");
+        assert_eq!(body(&assert_same_text(&html)), html);
+    }
+}
+
+#[test]
+fn a_document_whose_head_has_no_end_tag_keeps_its_body() {
+    for head in [
+        "<head><title>T</title>",
+        "<head><title>T",
+        "<head><head><title>T</title><meta name=\"a\">",
+    ] {
+        let html = format!("<html>{head}<body class=\"c\"><p>Text</p></body></html>");
+        let out = assert_same_text(&html);
+        assert_eq!(body(&out), "<p>Text</p>", "{html}");
+        assert!(out.contains("<title>T</title>"), "{out}");
+        assert!(out.contains("<body class=\"c\">"), "{out}");
+    }
 }

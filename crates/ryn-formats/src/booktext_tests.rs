@@ -608,3 +608,13 @@ fn a_footnote_in_another_file_comes_with_the_context() {
         }]
     );
 }
+
+#[test]
+fn a_body_ends_a_head_without_its_end_tag() {
+    for head in ["<head><title>T</title>", "<head><title>T", "<head><head>"] {
+        let html = format!("<html>{head}<body><p id=\"p\">Text</p></body></html>");
+        let chapter = ChapterText::parse(&html);
+        assert_eq!(chapter.text(), "Text", "{html}");
+        assert_eq!(chapter.element("p"), Some(0..4), "{html}");
+    }
+}

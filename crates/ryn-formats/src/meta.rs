@@ -2,17 +2,38 @@ use std::ops::Range;
 
 use ryn_api::Timestamp;
 
+use crate::markup::instruction_end;
 use crate::{Cover, Token, Tokenizer, local_name};
 
 /// calibre writes the year 101 for an undefined date, and a published date as local midnight of its
-/// computer in UTC.
+/// computer in UTC. A date with another offset comes from another program, which wrote its own day.
 pub fn normalize_date(text: &str) -> Option<String> {
     normalize_date_at(text, ryn_api::local_offset)
+}
+
+pub fn publication_date<'e, T>(
+    events_and_dates: impl IntoIterator<Item = (Option<&'e str>, T)>,
+) -> Option<T> {
+    let mut other = None;
+    for (event, date) in events_and_dates {
+        let event = event.map(str::to_ascii_lowercase);
+        if event.as_deref().is_none_or(|e| e.contains("publication")) {
+            return Some(date);
+        }
+        if other.is_none() && event.is_some_and(|e| !e.contains("modification")) {
+            other = Some(date);
+        }
+    }
+    other
 }
 
 fn normalize_date_at(text: &str, offset_at: impl Fn(i64) -> i64) -> Option<String> {
     let text = text.trim();
     if let Some(instant) = Timestamp::parse_rfc3339(text) {
+        let in_utc = ["Z", "z", "+00:00", "-00:00"];
+        if !in_utc.iter().any(|offset| text.ends_with(offset)) {
+            return text.get(..10).and_then(date_part);
+        }
         return date_part(&instant.entered_date(offset_at));
     }
     date_part(text)
@@ -405,9 +426,8 @@ pub fn encode_text_file(text: String) -> Vec<u8> {
         labels.extend(rest.find('"').map(|end| CHARSET.len()..CHARSET.len() + end));
     } else {
         let start = text.len() - text.trim_ascii_start().len();
-        if text[start..].starts_with("<?xml")
-            && let Some(end) = text[start..].find("?>")
-        {
+        if text[start..].starts_with("<?xml") {
+            let end = instruction_end(&text[start..]);
             labels.extend(label(start..start + end, "encoding"));
         }
         let mut tokens = Tokenizer::new(&text);

@@ -62,6 +62,7 @@ fn refined<'a>(attrs: &'a [(&str, String)]) -> Option<&'a str> {
 struct Found {
     ids: HashSet<String>,
     prefix: Option<String>,
+    dc_bound: bool,
     epub3: bool,
     has_metadata: bool,
 }
@@ -78,6 +79,13 @@ fn find(opf: &str, details: &PackageDetails) -> Found {
             } => {
                 let local = local_name(name);
                 if depth == 0 {
+                    let scope = local == "package" || (local == "metadata" && !self_closing);
+                    if scope
+                        && !found.has_metadata
+                        && let Some((_, uri)) = attrs.iter().find(|(k, _)| *k == "xmlns:dc")
+                    {
+                        found.dc_bound = uri == DC;
+                    }
                     if local == "package" {
                         found.epub3 = attrs.iter().any(|(k, v)| {
                             k.eq_ignore_ascii_case("version") && v.trim().starts_with('3')
@@ -112,8 +120,8 @@ fn find(opf: &str, details: &PackageDetails) -> Found {
     found
 }
 
-fn new_elements(details: &PackageDetails, found: &Found, dc_bound: bool, indent: &str) -> String {
-    let dc = if dc_bound {
+fn new_elements(details: &PackageDetails, found: &Found, indent: &str) -> String {
+    let dc = if found.dc_bound {
         String::new()
     } else {
         format!(" xmlns:dc=\"{DC}\"")
@@ -179,11 +187,21 @@ fn new_elements(details: &PackageDetails, found: &Found, dc_bound: bool, indent:
         .collect()
 }
 
-fn trim_line(out: &mut String) {
-    let kept = out.trim_end_matches([' ', '\t', '\r', '\n']).len();
-    if out[..kept].ends_with('>') {
-        out.truncate(kept);
+#[derive(Default)]
+struct Trimmed {
+    checked: usize,
+    text_end: usize,
+}
+
+fn trim_line(out: &mut String, trimmed: &mut Trimmed) {
+    let text = out[trimmed.checked..].trim_end_matches([' ', '\t', '\r', '\n']);
+    if !text.is_empty() {
+        trimmed.text_end = trimmed.checked + text.len();
     }
+    if out[..trimmed.text_end].ends_with('>') {
+        out.truncate(trimmed.text_end);
+    }
+    trimmed.checked = out.len();
 }
 
 pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String> {
@@ -191,8 +209,6 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
     if !found.has_metadata {
         return None;
     }
-    let dc_bound =
-        opf.contains(&format!("xmlns:dc=\"{DC}\"")) || opf.contains(&format!("xmlns:dc='{DC}'"));
     let mut out = String::with_capacity(opf.len() + 1024);
     let mut tokens = Tokenizer::new(opf);
     // The end of the source that `out` holds. Comments and declarations give no token, so the text
@@ -201,6 +217,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
     let mut depth = 0usize;
     let mut skip_to: Option<usize> = None;
     let mut inserted = false;
+    let mut trimmed = Trimmed::default();
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
         let between = &opf[copied..range.start];
@@ -228,7 +245,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                         || (local == "meta"
                             && refined(&attrs).is_some_and(|id| found.ids.contains(id))))
                 {
-                    trim_line(&mut out);
+                    trim_line(&mut out, &mut trimmed);
                     if !self_closing {
                         skip_to = Some(depth);
                         depth += 1;
@@ -253,7 +270,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                 }
                 if depth == 0 && !inserted {
                     inserted = true;
-                    trim_line(&mut out);
+                    trim_line(&mut out, &mut trimmed);
                     let line_start = between.rfind('\n').map_or(between.len(), |i| i + 1);
                     let outer = &between[line_start..];
                     let indent = if outer.trim().is_empty() {
@@ -262,7 +279,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                         "  ".to_owned()
                     };
                     out.push('\n');
-                    out.push_str(&new_elements(details, &found, dc_bound, &indent));
+                    out.push_str(&new_elements(details, &found, &indent));
                     out.push_str(if outer.trim().is_empty() { outer } else { "" });
                 }
                 out.push_str(&opf[range]);

@@ -18,3 +18,17 @@ fn manifest_ids_become_valid_and_unique() {
     assert_eq!(item_id("a b", &mut used), "a_b");
     assert_eq!(item_id("a_b", &mut used), "a_b-1");
 }
+
+#[test]
+fn the_converted_book_has_no_date_of_a_modification() {
+    let dates = |dates: &str| -> Vec<String> {
+        let opf = format!(r#"<package version="2.0"><metadata>{dates}</metadata></package>"#);
+        let (metadata, _) = metadata(&xml::parse(&opf), b"");
+        let dates = metadata.dc.into_iter().filter(|d| d.name == "date");
+        dates.map(|d| d.value).collect()
+    };
+    let modified = r#"<dc:date opf:event="modification">2021-07-04</dc:date>"#;
+    let published = r#"<dc:date opf:event="publication">1935-01-01</dc:date>"#;
+    assert!(dates(modified).is_empty(), "{:?}", dates(modified));
+    assert_eq!(dates(&format!("{modified}{published}")), ["1935-01-01"]);
+}

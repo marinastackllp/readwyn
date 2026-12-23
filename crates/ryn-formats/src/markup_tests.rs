@@ -105,3 +105,29 @@ fn a_document_keeps_at_most_the_node_limit() {
     assert_eq!(doc.children.len(), MAX_NODES);
     assert!(doc.find("b").is_none());
 }
+
+#[test]
+fn an_instruction_without_its_question_mark_ends_at_its_first_bracket() {
+    let texts = |src: &str| -> Vec<String> {
+        Tokenizer::new(src)
+            .filter_map(|token| match token {
+                Token::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    let word = "<?xml:namespace prefix = o ns = \"urn:schemas-microsoft-com:office:office\" />";
+    let html = format!("<p>One{word}<o:p></o:p></p><p>Two</p>");
+    assert_eq!(texts(&html), ["One", "Two"]);
+    assert_eq!(
+        texts(&format!("{html}<?pi x?><p>Three</p>")),
+        ["One", "Two", "Three"]
+    );
+    assert_eq!(
+        texts("<?xml version=\"1.0\" encoding=\"utf-8\"><p>One</p>"),
+        ["One"]
+    );
+    assert_eq!(texts("<?x title=\"a>b\"?><p>One</p>"), ["One"]);
+    assert_eq!(texts("<?x <b>no</b> ?><p>One</p>"), ["One"]);
+    assert_eq!(texts("<p>One</p><?x"), ["One"]);
+}

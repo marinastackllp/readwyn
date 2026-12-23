@@ -66,7 +66,7 @@ impl Core {
                         let languages = new_languages(&detail.row.languages, language.as_deref());
                         (languages != detail.row.languages).then(|| {
                             detail.row.languages = languages;
-                            (detail.row.id, speech::detect(&detail))
+                            (detail.row.id, speech::detect_again(&detail))
                         })
                     })
                     .collect::<HashMap<_, _>>()
@@ -93,7 +93,7 @@ impl Core {
                             &current.row.languages,
                             edit.language.clone().flatten().as_deref(),
                         );
-                        speech::detect(&current)
+                        speech::detect_again(&current)
                     });
                     events.push(voice);
                 }

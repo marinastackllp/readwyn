@@ -171,3 +171,17 @@ fn a_chapter_in_utf8_keeps_its_byte_order_mark() {
         .unwrap();
     assert!(text.starts_with("\u{FEFF}<html>") && text.contains("kobo.1.1"));
 }
+
+#[test]
+fn a_chapter_whose_head_has_no_end_tag_gets_its_spans() {
+    let html = "<html><head><title>T<body><p>One.</p></body></html>";
+    let kepub = convert_chapter(html);
+    assert!(
+        kepub.contains("<p><span class=\"koboSpan\" id=\"kobo.1.1\">One.</span></p>"),
+        "{kepub}"
+    );
+    assert_eq!(
+        ChapterText::parse(&kepub).text(),
+        ChapterText::parse(html).text()
+    );
+}

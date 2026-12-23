@@ -122,6 +122,10 @@ pub fn convert_chapter(html: &str) -> String {
             } => {
                 let name = local_name(name);
                 out.push_str(raw);
+                if name == "body" && !in_body {
+                    // The `body` ends a head without its end tag.
+                    skip = 0;
+                }
                 if NO_SPANS.contains(&name.as_str()) && !self_closing {
                     skip += 1;
                 }

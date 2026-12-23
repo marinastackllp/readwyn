@@ -45,3 +45,13 @@ fn nests_entries_by_parent_or_by_depth() {
     assert_eq!(by_depth.len(), 2);
     assert_eq!(by_depth[0].children[0].label, "1.1");
 }
+
+#[test]
+fn an_anchor_in_a_head_without_its_end_tag_goes_into_the_body() {
+    let text = b"<html><head><title>T</title><body><p>ab</p></body></html>";
+    let out = insert_anchors(text, &[8].into_iter().collect());
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "<html><head><title>T</title><body><a id=\"ryn-fp8\"></a><p>ab</p></body></html>"
+    );
+}

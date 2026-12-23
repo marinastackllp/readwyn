@@ -239,7 +239,7 @@ fn head_ranges(text: &[u8], tags: &[(usize, usize)]) -> Vec<(usize, usize)> {
             .unwrap_or_default();
         if name.eq_ignore_ascii_case(b"head") {
             open = open.or(Some(start));
-        } else if name.eq_ignore_ascii_case(b"/head")
+        } else if (name.eq_ignore_ascii_case(b"/head") || name.eq_ignore_ascii_case(b"body"))
             && let Some(from) = open.take()
         {
             out.push((from, end));

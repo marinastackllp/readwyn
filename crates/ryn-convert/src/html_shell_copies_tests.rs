@@ -67,7 +67,10 @@ fn a_short_document_keeps_the_formatting_of_each_block() {
 
 #[test]
 fn the_id_of_a_split_element_stays_after_the_copies_run_out() {
-    let mut copies = Copies { left: 0 };
+    let mut copies = Copies {
+        left: 0,
+        ..Copies::for_nodes(&[])
+    };
     let mut b = Element::new("b");
     b.set_attr("id", "start");
     let mut p = Element::new("p");
@@ -82,4 +85,76 @@ fn the_id_of_a_split_element_stays_after_the_copies_run_out() {
         })
         .collect();
     assert_eq!(names, vec![("span", Some("start")), ("p", None)]);
+}
+
+fn markup_bytes(nodes: &[Node]) -> usize {
+    let mut bytes = 0;
+    let mut work: Vec<&Node> = nodes.iter().collect();
+    while let Some(node) = work.pop() {
+        if let Node::Element(e) = node {
+            bytes += e.name.len() + e.raw_name.len();
+            bytes += e
+                .attrs
+                .iter()
+                .map(|(n, v)| n.len() + v.len())
+                .sum::<usize>();
+            work.extend(e.children.iter());
+        }
+    }
+    bytes
+}
+
+const LARGE_TITLE: usize = 64 * 1024;
+
+#[test]
+fn sec_the_copies_of_a_large_attribute_stay_within_a_limit() {
+    const PARAGRAPHS: usize = 4_096;
+    let html = format!(
+        "<body><b hidden title=\"{}\">{}</b></body>",
+        "A".repeat(LARGE_TITLE),
+        "<p>Zoo text.</p>".repeat(PARAGRAPHS)
+    );
+    let (nodes, _) = take_head(parse(&html));
+    let cleaned = Cleaner::new().clean(nodes);
+    let bytes = markup_bytes(&cleaned.nodes);
+    assert!(bytes <= 16 << 20, "the elements take {bytes} bytes");
+    assert_eq!(count_named(&cleaned.nodes, "b"), PARAGRAPHS);
+    let document = Document {
+        nodes: cleaned.nodes,
+        ..Document::default()
+    };
+    assert_eq!(
+        ChapterText::parse(&document.to_xhtml()).text(),
+        ChapterText::parse(&html).text()
+    );
+}
+
+fn chapters_copy_within_a_limit(tag: &str) {
+    const PARTS: usize = 4_096;
+    let html = format!("{tag}{}", "<p>Zoo text.</p><hr/>".repeat(PARTS));
+    let parts = split(parse(&html), &|e| match e.name.as_str() {
+        "hr" => Split::Marker,
+        _ => Split::No,
+    });
+    assert_eq!(parts.len(), PARTS + 1);
+    let bytes: usize = parts.iter().map(|part| markup_bytes(part)).sum();
+    assert!(bytes <= 16 << 20, "the elements take {bytes} bytes");
+    for part in &parts {
+        assert!(
+            matches!(&part[..], [Node::Element(e)] if hides_text(e)),
+            "each part stays hidden"
+        );
+    }
+}
+
+#[test]
+fn sec_the_chapters_of_an_element_copy_a_large_attribute_within_a_limit() {
+    let title = "A".repeat(LARGE_TITLE);
+    chapters_copy_within_a_limit(&format!("<div hidden title=\"{title}\">"));
+}
+
+#[test]
+fn sec_the_chapters_of_an_element_copy_a_long_name_within_a_limit() {
+    let name = "a".repeat(LARGE_TITLE);
+    chapters_copy_within_a_limit(&format!("<{name} hidden>"));
 }

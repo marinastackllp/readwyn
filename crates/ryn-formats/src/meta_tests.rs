@@ -43,6 +43,31 @@ fn a_calibre_instant_gives_the_date_that_the_user_entered() {
 }
 
 #[test]
+fn a_date_with_its_own_offset_keeps_its_written_day() {
+    let new_york = |_: i64| -18_000;
+    for (text, day) in [
+        ("2020-01-01T00:00:00+05:30", "2020-01-01"),
+        ("2015-01-01T00:00:00+01:00", "2015-01-01"),
+        ("2015-06-01T09:00:00+10:00", "2015-06-01"),
+        ("2015-06-01t00:00:00+02:00", "2015-06-01"),
+        ("2020-01-01T05:00:00Z", "2020-01-01"),
+        ("2020-01-01T05:00:00-00:00", "2020-01-01"),
+        ("2020-01-01T02:00:00+00:00", "2019-12-31"),
+    ] {
+        assert_eq!(
+            normalize_date_at(text, new_york).as_deref(),
+            Some(day),
+            "{text}"
+        );
+    }
+    let kolkata = |_: i64| 19_800;
+    assert_eq!(
+        normalize_date_at("2019-12-31T22:00:00-05:00", kolkata).as_deref(),
+        Some("2019-12-31")
+    );
+}
+
+#[test]
 fn rejects_invalid_dates() {
     assert_eq!(normalize_date(""), None);
     assert_eq!(normalize_date("soon"), None);

@@ -356,13 +356,10 @@ impl Package {
             .iter()
             .find(|item| item.id == content)
             .or_else(|| {
-                let content = content.replace('\\', "/");
-                let after_slash = format!("/{content}");
-                self.items.iter().find(|item| {
-                    !content.is_empty()
-                        && item.media_type.starts_with("image/")
-                        && (item.href == content || item.href.ends_with(&after_slash))
-                })
+                let is_named = ryn_formats::names_cover_path(&content, directory(&self.opf_path));
+                self.items
+                    .iter()
+                    .find(|item| item.media_type.starts_with("image/") && is_named(&item.href))
             })
             .map(|item| item.href.clone())
     }
@@ -482,32 +479,33 @@ impl Package {
                 .filter(|t| !t.is_empty())
                 .collect()
         };
-        let role_of = |e: &XmlElement| -> Option<String> {
-            e.attr("role").map(str::to_owned).or_else(|| {
-                let id = e.attr("id")?;
-                elements
-                    .iter()
-                    .find(|m| {
-                        m.local() == "meta"
-                            && m.attr("property") == Some("role")
-                            && m.attr("refines").map(|r| r.trim_start_matches('#')) == Some(id)
-                    })
-                    .map(|m| m.text())
-            })
+        let names_author = |role: &str| role.trim().eq_ignore_ascii_case("aut");
+        let mut author_roles: HashMap<&str, bool> = HashMap::new();
+        for meta in elements.iter().filter(|e| e.local() == "meta") {
+            if meta.attr("property") == Some("role")
+                && let Some(target) = meta.attr("refines")
+            {
+                *author_roles
+                    .entry(target.trim_start_matches('#'))
+                    .or_default() |= names_author(&meta.text());
+            }
+        }
+        let is_author = |e: &XmlElement| match e.attr("role") {
+            Some(role) => names_author(role),
+            None => e
+                .attr("id")
+                .and_then(|id| author_roles.get(id).copied())
+                .unwrap_or(true),
         };
-        let creators: Vec<(String, Option<String>)> = elements
+        let creators: Vec<(String, bool)> = elements
             .iter()
             .filter(|e| e.local() == "creator")
-            .map(|e| (e.text(), role_of(e)))
+            .map(|e| (e.text(), is_author(e)))
             .filter(|(name, _)| !name.is_empty())
             .collect();
         let mut authors: Vec<String> = Vec::new();
-        for (name, role) in &creators {
-            if role
-                .as_deref()
-                .is_none_or(|r| r.trim().eq_ignore_ascii_case("aut"))
-                && !authors.contains(name)
-            {
+        for (name, is_author) in &creators {
+            if *is_author && !authors.contains(name) {
                 authors.push(name.clone());
             }
         }
@@ -858,6 +856,35 @@ struct Open {
     skips: bool,
 }
 
+fn close_named(
+    name: &str,
+    stack: &mut Vec<Open>,
+    open: &mut HashMap<String, usize>,
+    out: &mut String,
+) -> usize {
+    if !open.contains_key(name) {
+        return 0;
+    }
+    let mut skipped = 0;
+    if let Some(at) = stack.iter().rposition(|o| o.name == name) {
+        for element in stack.drain(at..).rev() {
+            let left = open.get_mut(&element.name).map(|count| {
+                *count -= 1;
+                *count
+            });
+            if left == Some(0) {
+                open.remove(&element.name);
+            }
+            if element.skips {
+                skipped += 1;
+            } else {
+                out.push_str(&element.close);
+            }
+        }
+    }
+    skipped
+}
+
 #[derive(Default)]
 struct Images {
     records: Vec<Vec<u8>>,
@@ -1088,6 +1115,9 @@ impl<'p> Writer<'p> {
                     self_closing,
                 } => {
                     let name = local_name(name);
+                    while name == "body" && open.contains_key("head") {
+                        skip -= close_named("head", &mut stack, &mut open, &mut self.out);
+                    }
                     let void = self_closing || VOID.contains(&name.as_str());
                     if !void && stack.len() >= MAX_OPEN_ELEMENTS {
                         return Err(too_long());
@@ -1132,25 +1162,7 @@ impl<'p> Writer<'p> {
                 }
                 Token::End { name } => {
                     let name = local_name(name);
-                    if !open.contains_key(&name) {
-                        continue;
-                    }
-                    if let Some(at) = stack.iter().rposition(|o| o.name == name) {
-                        for element in stack.drain(at..).rev() {
-                            let left = open.get_mut(&element.name).map(|count| {
-                                *count -= 1;
-                                *count
-                            });
-                            if left == Some(0) {
-                                open.remove(&element.name);
-                            }
-                            if element.skips {
-                                skip -= 1;
-                            } else {
-                                self.out.push_str(&element.close);
-                            }
-                        }
-                    }
+                    skip -= close_named(&name, &mut stack, &mut open, &mut self.out);
                 }
                 Token::Text(text) => {
                     if skip == 0 {

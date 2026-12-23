@@ -12,6 +12,7 @@ ryn-text.workspace = true
 ryn-host.workspace = true
 ryn-http.workspace = true
 ryn-parse.workspace = true
+ryn-speech.workspace = true
 ryn-tts.workspace = true
 ryn-formats.workspace = true
 parking_lot.workspace = true

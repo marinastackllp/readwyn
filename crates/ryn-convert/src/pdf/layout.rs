@@ -376,7 +376,7 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
             break;
         }
         let (top, bottom, right, left) = (cap.top(), cap.baseline + 0.3 * body, cap.x1, cap.x0);
-        let mut beside: Vec<usize> = (0..fragments.len())
+        let beside: Vec<usize> = (0..fragments.len())
             .filter(|&j| {
                 let f = &fragments[j];
                 j != i
@@ -386,11 +386,27 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
                     && f.baseline <= bottom + f.size
             })
             .collect();
-        beside.sort_by(|&a, &b| fragments[a].baseline.total_cmp(&fragments[b].baseline));
-        let Some(&first) = beside.first() else {
+        let highest = beside
+            .iter()
+            .map(|&j| fragments[j].baseline)
+            .fold(f64::MAX, f64::min);
+        let Some(&first) = beside
+            .iter()
+            .filter(|&&j| fragments[j].baseline <= highest + 0.3 * body)
+            .min_by(|&&a, &&b| fragments[a].x0.total_cmp(&fragments[b].x0))
+        else {
             i += 1;
             continue;
         };
+        // A quotation mark can hang to the left of the edge of the lines.
+        let edge = beside
+            .iter()
+            .map(|&j| &fragments[j])
+            .filter(|f| f.baseline <= bottom)
+            .filter(|f| f.pieces[0].text.starts_with(char::is_alphanumeric))
+            .map(|f| f.x0)
+            .fold(fragments[first].x0, f64::min);
+        let is_word = fragments[first].x0 - edge > ryn_formats::pdf::WORD_GAP * body;
         let mut cap = fragments.remove(i);
         let adjust = |j: usize| if j > i { j - 1 } else { j };
         for piece in &mut cap.pieces {
@@ -400,12 +416,12 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
         let target = &mut fragments[adjust(first)];
         let mut pieces = cap.pieces;
         if let Some(p) = target.pieces.first_mut() {
-            p.space_before = false;
+            p.space_before = is_word;
         }
         pieces.append(&mut target.pieces);
         target.pieces = pieces;
         target.x0 = left;
-        for &j in &beside[1..] {
+        for &j in &beside {
             let f = &mut fragments[adjust(j)];
             if f.baseline <= bottom {
                 f.x0 = left;
@@ -534,42 +550,47 @@ fn into_lines(
             .total_cmp(&b.baseline)
             .then(a.x0.total_cmp(&b.x0))
     });
-    let mut lines: Vec<Line> = Vec::new();
+    let mut rows: Vec<(Vec<Fragment>, f64)> = Vec::new();
     for f in fragments {
-        if let Some(line) = lines.last_mut()
-            && (f.baseline - line.baseline).abs() <= 0.3 * f.size.min(line.size)
+        if let Some((row, size)) = rows.last_mut()
+            && (f.baseline - row[0].baseline).abs() <= 0.3 * f.size.min(*size)
         {
-            let size = f.size.min(line.size);
-            let (left, right) = if f.x0 < line.x0 {
-                (f.pieces, std::mem::take(&mut line.pieces))
-            } else {
-                (std::mem::take(&mut line.pieces), f.pieces)
-            };
-            let left_end = left.iter().map(|p| p.x1).fold(f64::MIN, f64::max);
-            let mut right = right;
-            if let Some(first) = right.first_mut() {
-                first.space_before = first.x0 - left_end > ryn_formats::pdf::WORD_GAP * size;
-            }
-            line.pieces = left;
-            line.pieces.extend(right);
-            line.x0 = line.x0.min(f.x0);
-            line.x1 = line.x1.max(f.x1);
-            line.size = line.size.max(f.size);
-            continue;
+            *size = size.max(f.size);
+            row.push(f);
+        } else {
+            let size = f.size;
+            rows.push((vec![f], size));
         }
-        lines.push(Line {
-            page,
-            x0: f.x0,
-            x1: f.x1,
-            baseline: f.baseline,
-            size: f.size,
-            pieces: f.pieces,
-            column,
-            column_x0: x0,
-            column_x1: x1,
-        });
     }
-    lines
+    rows.into_iter()
+        .map(|(mut row, _)| {
+            let baseline = row[0].baseline;
+            // `Fragment::x0` is the edge of the drop cap for each fragment beside it.
+            row.sort_by(|a, b| a.pieces[0].x0.total_cmp(&b.pieces[0].x0));
+            let mut row = row.into_iter();
+            let mut line = row.next().expect("a row starts with a fragment");
+            for mut f in row {
+                let size = f.size.min(line.size);
+                f.pieces[0].space_before =
+                    f.pieces[0].x0 - line.x1 > ryn_formats::pdf::WORD_GAP * size;
+                line.pieces.append(&mut f.pieces);
+                line.x0 = line.x0.min(f.x0);
+                line.x1 = line.x1.max(f.x1);
+                line.size = line.size.max(f.size);
+            }
+            Line {
+                page,
+                x0: line.x0,
+                x1: line.x1,
+                baseline,
+                size: line.size,
+                pieces: line.pieces,
+                column,
+                column_x0: x0,
+                column_x1: x1,
+            }
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]

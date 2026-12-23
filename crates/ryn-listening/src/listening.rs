@@ -11,6 +11,7 @@ use ryn_api::{
     LibraryId, ListenControl, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
     RenderChapter, SpeakLanguage, SpeakSettings, VoiceCredit, VoiceOption, VoicePack, VoiceQuality,
 };
+use ryn_speech::Turn;
 use ryn_tts::audio::Mark;
 use ryn_tts::audiobook::{self, Job, Outcome, Progress};
 use ryn_tts::cache::{AudioCache, CACHE_LIMIT, Folder, Store};
@@ -41,7 +42,6 @@ pub struct Listening {
     speech_output: Mutex<Option<Arc<dyn Output>>>,
     audiobooks: Arc<Mutex<HashMap<(LibraryId, BookId), BookJob>>>,
     maker: Mutex<Option<VoiceMaker>>,
-    speech_turn: Mutex<u64>,
     term_voice: Mutex<TermVoice>,
     narration: LastNarration,
     known_narrations: KnownNarrations,
@@ -997,6 +997,15 @@ fn store_speed(voices: &Path, engine: Engine, rtf: f32) {
     }
 }
 
+pub fn speech_tag(voice: Option<&str>, language: Option<&str>) -> Option<String> {
+    let speaks = |tag: &str| {
+        let tag = catalog::voice(tag).map_or(tag, |v| v.tag);
+        language.is_none_or(|l| ryn_speech::same_language(tag, l))
+    };
+    let tag = voice.filter(|tag| speaks(tag));
+    tag.or(language).map(str::to_owned)
+}
+
 type TermVoice = Option<(&'static str, Box<dyn Synth>)>;
 
 impl Listening {
@@ -1007,43 +1016,22 @@ impl Listening {
             .clone()
     }
 
-    fn next_speech_turn(&self) -> u64 {
-        let mut turn = self.speech_turn.lock();
-        *turn += 1;
-        let out = self.speech_sound();
+    /// Call it only from `Speech::begin` and `Speech::stop`, which hold the turn: without it, the
+    /// clip of a newer speech could go.
+    pub fn end_term_clip(&self) {
         // With one output for both (tests), the clips of listening stay.
-        if out.queued().iter().any(|id| *id > u64::MAX / 2) {
+        if let Some(out) = self.speech_output.lock().as_ref()
+            && out.queued().iter().any(|id| *id > u64::MAX / 2)
+        {
             out.clear();
         }
-        *turn
     }
 
-    fn play_and_wait(&self, turn: u64, pcm: Vec<f32>) {
+    fn play_and_wait(&self, turn: &Turn<'_>, pcm: Vec<f32>) {
         let out = self.speech_sound();
-        let id = u64::MAX - turn;
+        let id = u64::MAX - turn.number();
         let clip = ryn_tts::audio::resample(&pcm, ryn_tts::audio::RATE, out.rate());
-        {
-            // Hold the turn during the check and the push: a stop that comes after the check then
-            // finds the clip in the output.
-            let current = self.speech_turn.lock();
-            if *current != turn {
-                return;
-            }
-            out.push(id, clip);
-        }
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(30));
-            if *self.speech_turn.lock() != turn {
-                return;
-            }
-            if !out.queued().contains(&id) {
-                return;
-            }
-        }
-    }
-
-    pub fn stop_voice_speech(&self) {
-        self.next_speech_turn();
+        turn.play(|| out.push(id, clip), || out.queued().contains(&id));
     }
 
     fn term_audio(
@@ -1066,10 +1054,12 @@ impl Listening {
             .map_err(|e| ApiError::other(e.to_string()))
     }
 
-    pub fn play_sample(&self, host: &dyn Host, id: &str) -> ApiResult<()> {
+    pub fn play_sample(&self, host: &dyn Host, turn: &Turn<'_>, id: &str) -> ApiResult<()> {
         let spec = catalog::voice(id).ok_or_else(|| not_found(id))?;
         let ready = catalog::pack(spec.pack).is_some_and(|p| self.pack_ready(host, p));
-        let turn = self.next_speech_turn();
+        if !turn.end_system_speech() {
+            return Ok(());
+        }
         let pcm = if ready {
             self.term_audio(
                 host,
@@ -1090,6 +1080,7 @@ impl Listening {
     pub fn speak_term_with_voice(
         &self,
         host: &dyn Host,
+        turn: &Turn<'_>,
         text: &str,
         language: Option<&str>,
         book_voice: Option<&BookVoice>,
@@ -1098,7 +1089,9 @@ impl Listening {
         let Some(spec) = self.listening_voice(host, language, book_voice) else {
             return Ok(false);
         };
-        let turn = self.next_speech_turn();
+        if !turn.end_system_speech() {
+            return Ok(true);
+        }
         let pcm = self.term_audio(host, spec, text)?;
         self.play_and_wait(turn, pcm);
         Ok(true)

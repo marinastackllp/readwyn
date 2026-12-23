@@ -240,3 +240,13 @@ fn a_phantom_with_attributes_or_of_another_element_keeps_its_element() {
         assert_eq!(names, ["div", "h2"], "{:?}", deepest.children);
     });
 }
+
+#[test]
+fn a_body_ends_a_phantom_head_without_its_end_tag() {
+    on_large_stack(|| {
+        let mut html = "<i>".repeat(MAX_DEPTH);
+        html.push_str("<head><title>T<body><p>Text</p>");
+        assert_eq!(canonical(&html), "Text");
+        assert_eq!(canonical(&clean_html(&html)), "Text");
+    });
+}

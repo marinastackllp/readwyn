@@ -27,12 +27,20 @@ struct Mac {
 }
 
 fn core(paths: &Paths, http: &Arc<ryn_http::FakeHttp>) -> Arc<Core> {
+    core_with_clock(paths, http, StepClock::at(1_800_000_000_000, 1000))
+}
+
+fn core_with_clock(
+    paths: &Paths,
+    http: &Arc<ryn_http::FakeHttp>,
+    clock: Arc<dyn ryn_store::Clock>,
+) -> Arc<Core> {
     let http = http.clone();
     Arc::new(
         Core::new(
             paths.clone(),
             Services {
-                clock: StepClock::at(1_800_000_000_000, 1000),
+                clock,
                 secrets: Arc::new(MemorySecrets::default()),
                 http: http.clone(),
                 metadata_sources: Vec::new(),
@@ -57,6 +65,14 @@ impl Mac {
     }
 
     fn with_mount_root(name: &str, mount_root: Option<PathBuf>) -> Mac {
+        Mac::with_core(name, mount_root, core)
+    }
+
+    fn with_core(
+        name: &str,
+        mount_root: Option<PathBuf>,
+        core: impl FnOnce(&Paths, &Arc<ryn_http::FakeHttp>) -> Arc<Core>,
+    ) -> Mac {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(&dir.path().join("home"));
         paths.mount_roots = vec![mount_root.unwrap_or_else(|| dir.path().join("Volumes"))];
@@ -2647,6 +2663,56 @@ fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
     };
     let speech = connections(&|| b.client.speak("colour", Some(&words)).unwrap());
     assert_eq!(speech, one);
+}
+
+#[test]
+fn a_stop_while_another_mac_looks_for_the_voice_of_the_book_stops_the_speech() {
+    use ryn_tts::output::Output;
+
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 4800])
+        }
+    }
+    let clock = StepClock::at(1_800_000_000_000, 1000);
+    let a = Mac::with_core("Mac A", None, |paths, http| {
+        core_with_clock(paths, http, clock.clone())
+    });
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let folder = b.paths.voices_folder().join("natural");
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+    let output = Arc::new(ryn_tts::output::Manual::new(24_000));
+    b.client.local().set_listening_parts(
+        output.clone(),
+        Arc::new(|_, _| Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)),
+    );
+
+    let words = ryn_api::WordBook { library, book };
+    // The first speech of an imported book stores its voice, and the store asks the clock.
+    clock.hold();
+    let queued = std::thread::scope(|scope| {
+        let speech = scope.spawn(|| b.client.speak("colour", Some(&words)));
+        let start = std::time::Instant::now();
+        while !clock.a_read_waited() && start.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        b.client.stop_speaking().unwrap();
+        clock.release();
+        while !speech.is_finished() && output.queued().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let queued = output.queued();
+        b.client.stop_speaking().unwrap();
+        speech.join().unwrap().unwrap();
+        queued
+    });
+    assert!(clock.a_read_waited(), "no voice was looked up");
+    assert!(queued.is_empty(), "{queued:?}");
 }
 
 #[test]

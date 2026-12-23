@@ -13,6 +13,7 @@ use ryn_api::{ComicPage, Format, ReadingDirection, SeriesRef};
 use ryn_parse::clean::clean_value;
 
 pub use archive::ZipPages;
+pub(crate) use archive::read_failed;
 pub use image::{DecodeCost, decode_cost, image_size, is_animated, still_frame};
 pub(crate) use image::{png_bytes_per_pixel, read_size};
 pub use info::{ComicInfo, ComicInfoPage, Manga, parse_comic_info};

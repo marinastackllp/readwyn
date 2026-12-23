@@ -8,12 +8,13 @@ use ryn_parse::percent;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use crate::comic::read_failed;
 use crate::first_entries::{FirstEntries, is_link_entry, open_zip};
 use crate::html::html_to_text;
 use crate::markup::{Element, parse_document};
 use crate::meta::{
     checked_cover, classify_identifier, decode_text_file, image_extension, image_too_large,
-    is_binary_document, normalize_date,
+    is_binary_document, normalize_date, publication_date,
 };
 use crate::{EmbeddedMetadata, FormatError, MAX_COVER_PIXELS};
 
@@ -53,12 +54,12 @@ const MIN_SPINE_ASPECT: u32 = 3;
 pub fn read_metadata(path: &Path) -> Result<EmbeddedMetadata, FormatError> {
     let mut book = Book::open(path)?;
     let mut meta = book.package_metadata();
-    meta.cover = book.cover();
+    meta.cover = book.cover()?;
     Ok(meta)
 }
 
 pub fn read_spine(path: &Path) -> Result<Option<crate::SpineImage>, FormatError> {
-    Ok(Book::open(path)?.spine_image())
+    Book::open(path)?.spine_image()
 }
 
 pub fn extract_text(path: &Path) -> Result<String, FormatError> {
@@ -66,7 +67,10 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
 }
 
 fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
-    let mut book = Book::open(path)?;
+    text_of(Book::open(path)?, limit)
+}
+
+fn text_of(mut book: Book, limit: u64) -> Result<String, FormatError> {
     let mut parts = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     let mut budget = ReadBudget::new(limit);
@@ -82,20 +86,21 @@ fn extract_text_within(path: &Path, limit: u64) -> Result<String, FormatError> {
                 "the spine documents are larger than {limit} bytes"
             )));
         }
-        if let Ok(Some(bytes)) = read
-            && !is_binary_document(&bytes)
-        {
-            let text = html_to_text(&decode_text_file(&bytes));
-            if !text.is_empty() {
-                text_size = text_size.saturating_add(text.len() + 1);
-                if text_size > MAX_TEXT_SIZE + 1 {
-                    return Err(FormatError::Unsupported(format!(
-                        // Not UI text: an error of the reader of the file format, for developers.
-                        "the text of the book is longer than {MAX_TEXT_SIZE} bytes"
-                    )));
-                }
-                parts.push(text);
+        let bytes = match read {
+            Ok(Some(bytes)) if !is_binary_document(&bytes) => bytes,
+            Err(FormatError::Io(e)) => return Err(FormatError::Io(e)),
+            _ => continue,
+        };
+        let text = html_to_text(&decode_text_file(&bytes));
+        if !text.is_empty() {
+            text_size = text_size.saturating_add(text.len() + 1);
+            if text_size > MAX_TEXT_SIZE + 1 {
+                return Err(FormatError::Unsupported(format!(
+                    // Not UI text: an error of the reader of the file format, for developers.
+                    "the text of the book is longer than {MAX_TEXT_SIZE} bytes"
+                )));
             }
+            parts.push(text);
         }
     }
     Ok(parts.join("\n"))
@@ -176,7 +181,7 @@ fn zip_error(error: ZipError) -> FormatError {
         }
         // Not UI text: an error of the reader of the file format, for developers.
         ZipError::InvalidPassword => FormatError::Unsupported("encrypted ZIP entry".into()),
-        ZipError::Io(e) => FormatError::Io(e),
+        ZipError::Io(e) => read_failed("ZIP", e),
         // Not UI text: an error of the reader of the file format, for developers.
         other => FormatError::Malformed(format!("ZIP: {other}")),
     }
@@ -306,7 +311,7 @@ impl Book {
             )));
         }
         // Not UI text: an error of the reader of the file format, for developers.
-        read.map_err(|e| FormatError::Malformed(format!("ZIP entry {name}: {e}")))?;
+        read.map_err(|e| read_failed(&format!("ZIP entry {name}"), e))?;
         if bytes.len() as u64 > limit {
             return Err(FormatError::Unsupported(format!(
                 // Not UI text: an error of the reader of the file format, for developers.
@@ -447,15 +452,19 @@ impl Book {
         let empty = Element::default();
         let metadata = self.opf.find("metadata").unwrap_or(&empty);
         let elements = metadata.descendants();
+        let names_author = |role: &str| role.trim().eq_ignore_ascii_case("aut");
         let mut refines: HashMap<(String, String), String> = HashMap::new();
+        let mut author_roles: HashMap<String, bool> = HashMap::new();
         for e in &elements {
             if e.name == "meta"
                 && let (Some(target), Some(property)) = (e.attr("refines"), e.attr("property"))
             {
                 let id = target.trim().trim_start_matches('#').to_owned();
-                refines
-                    .entry((id, property.trim().to_ascii_lowercase()))
-                    .or_insert_with(|| e.text());
+                let property = property.trim().to_ascii_lowercase();
+                if property == "role" {
+                    *author_roles.entry(id.clone()).or_default() |= names_author(&e.text());
+                }
+                refines.entry((id, property)).or_insert_with(|| e.text());
             }
         }
         let refined = |e: &Element, property: &str| -> Option<String> {
@@ -485,25 +494,25 @@ impl Book {
             .or(titles.first())
             .map(|e| e.text());
 
-        let creators: Vec<(String, Option<String>)> = named("creator")
+        let creators: Vec<(String, bool)> = named("creator")
             .map(|e| {
-                let role = e
-                    .attr("role")
-                    .map(str::to_owned)
-                    .or_else(|| refined(e, "role"));
-                (e.text(), role)
+                let is_author = match e.attr("role") {
+                    Some(role) => names_author(role),
+                    None => e
+                        .attr("id")
+                        .and_then(|id| author_roles.get(id).copied())
+                        .unwrap_or(true),
+                };
+                (e.text(), is_author)
             })
             .filter(|(name, _)| !name.is_empty())
             .collect();
         let mut authors: HashSet<String> = HashSet::new();
-        for (name, role) in &creators {
+        for (name, is_author) in &creators {
             if meta.authors.len() >= MAX_METADATA_LIST {
                 break;
             }
-            let is_author = role
-                .as_deref()
-                .is_none_or(|r| r.trim().eq_ignore_ascii_case("aut"));
-            if is_author && authors.insert(name.clone()) {
+            if *is_author && authors.insert(name.clone()) {
                 meta.authors.push(name.clone());
             }
         }
@@ -530,14 +539,7 @@ impl Book {
         }
         meta.description = texts("description").into_iter().next();
         meta.publisher = texts("publisher").into_iter().next();
-        let dates: Vec<&Element> = named("date").collect();
-        meta.pubdate = dates
-            .iter()
-            .find(|e| {
-                e.attr("event")
-                    .is_none_or(|ev| ev.to_ascii_lowercase().contains("publication"))
-            })
-            .or(dates.first())
+        meta.pubdate = publication_date(named("date").map(|e| (e.attr("event"), e)))
             .and_then(|e| normalize_date(&e.text()));
         meta.subjects = texts("subject");
         meta.series = self.series(&elements, &refined);
@@ -583,7 +585,7 @@ impl Book {
             })
     }
 
-    fn cover(&mut self) -> Option<crate::Cover> {
+    fn cover(&mut self) -> Result<Option<crate::Cover>, FormatError> {
         let candidates = self.cover_candidates();
         let mut seen: HashSet<usize> = HashSet::new();
         let mut budget = MAX_COVER_READ;
@@ -594,20 +596,20 @@ impl Book {
             if !seen.insert(index) {
                 continue;
             }
-            match self.read_image_entry(index, &mut budget) {
+            match self.read_image_entry(index, &mut budget)? {
                 ImageEntry::Skipped => {}
-                ImageEntry::OverBudget => return None,
+                ImageEntry::OverBudget => return Ok(None),
                 ImageEntry::Read(bytes) if image_too_large(&bytes) => {}
                 // A GIF header can stand before any bytes, for example a script, so a cover must
                 // decode.
                 ImageEntry::Read(bytes) => {
                     if let Some(cover) = checked_cover(bytes) {
-                        return Some(cover);
+                        return Ok(Some(cover));
                     }
                 }
             }
         }
-        None
+        Ok(None)
     }
 
     fn cover_candidates(&self) -> Vec<String> {
@@ -623,11 +625,13 @@ impl Book {
             .map(|c| c.trim().to_owned());
         if let Some(content) = cover_meta {
             let by_id = self.items.iter().find(|item| item.id == content);
-            let by_href = self
-                .items
-                .iter()
-                .find(|item| !content.is_empty() && item.href.ends_with(content.as_str()));
-            candidates.extend(by_id.or(by_href).map(|item| item.href.clone()));
+            let is_named = names_cover_path(&content, crate::refs::directory(&self.opf_path));
+            let by_href = || {
+                self.items
+                    .iter()
+                    .find(|item| item.media_type.starts_with("image/") && is_named(&item.href))
+            };
+            candidates.extend(by_id.or_else(by_href).map(|item| item.href.clone()));
         }
         for item in &self.items {
             if item
@@ -648,35 +652,43 @@ impl Book {
         candidates
     }
 
-    fn read_image_entry(&mut self, index: usize, budget: &mut u64) -> ImageEntry {
-        let Ok(file) = self.archive.by_index(index) else {
-            return ImageEntry::Skipped;
-        };
-        if is_link_entry(&file) {
-            return ImageEntry::Skipped;
-        }
-        let mut head = Vec::new();
-        if file.take(IMAGE_HEAD_SIZE).read_to_end(&mut head).is_err()
-            || image_extension(&head).is_none()
-        {
-            return ImageEntry::Skipped;
-        }
-        let Ok(file) = self.archive.by_index(index) else {
-            return ImageEntry::Skipped;
-        };
-        let mut bytes = Vec::new();
-        let read = file.take(*budget + 1).read_to_end(&mut bytes);
-        if bytes.len() as u64 > *budget {
-            return ImageEntry::OverBudget;
-        }
-        *budget -= bytes.len() as u64;
-        match read {
-            Ok(_) => ImageEntry::Read(bytes),
-            Err(_) => ImageEntry::Skipped,
+    fn read_image_entry(
+        &mut self,
+        index: usize,
+        budget: &mut u64,
+    ) -> Result<ImageEntry, FormatError> {
+        match self.image_entry(index, budget) {
+            Err(FormatError::Io(e)) => Err(FormatError::Io(e)),
+            read => Ok(read.unwrap_or(ImageEntry::Skipped)),
         }
     }
 
-    fn spine_image(&mut self) -> Option<crate::SpineImage> {
+    fn image_entry(&mut self, index: usize, budget: &mut u64) -> Result<ImageEntry, FormatError> {
+        let file = self.archive.by_index(index).map_err(zip_error)?;
+        if is_link_entry(&file) {
+            return Ok(ImageEntry::Skipped);
+        }
+        // Not UI text: an error of the reader of the file format, for developers.
+        let failed = |e| read_failed("ZIP entry of an image", e);
+        let mut head = Vec::new();
+        file.take(IMAGE_HEAD_SIZE)
+            .read_to_end(&mut head)
+            .map_err(failed)?;
+        if image_extension(&head).is_none() {
+            return Ok(ImageEntry::Skipped);
+        }
+        let file = self.archive.by_index(index).map_err(zip_error)?;
+        let mut bytes = Vec::new();
+        let read = file.take(*budget + 1).read_to_end(&mut bytes);
+        if bytes.len() as u64 > *budget {
+            return Ok(ImageEntry::OverBudget);
+        }
+        *budget -= bytes.len() as u64;
+        read.map_err(failed)?;
+        Ok(ImageEntry::Read(bytes))
+    }
+
+    fn spine_image(&mut self) -> Result<Option<crate::SpineImage>, FormatError> {
         let covers: HashSet<String> = self
             .cover_candidates()
             .iter()
@@ -702,17 +714,17 @@ impl Book {
             if !seen.insert(index) {
                 continue;
             }
-            match self.read_image_entry(index, &mut budget) {
+            match self.read_image_entry(index, &mut budget)? {
                 ImageEntry::Skipped => {}
-                ImageEntry::OverBudget => return None,
+                ImageEntry::OverBudget => return Ok(None),
                 ImageEntry::Read(bytes) => {
                     if let Some(spine) = spine_from_bytes(bytes) {
-                        return Some(spine);
+                        return Ok(Some(spine));
                     }
                 }
             }
         }
-        None
+        Ok(None)
     }
 }
 
@@ -770,6 +782,16 @@ pub fn is_html_document(media_type: &str, path: &str) -> bool {
     [".xhtml", ".html", ".htm"]
         .iter()
         .any(|ext| href.ends_with(ext))
+}
+
+/// `<meta name="cover">` gives the ID of an item, but some books give a file name or a path there.
+pub fn names_cover_path(content: &str, package_folder: &str) -> impl Fn(&str) -> bool + use<> {
+    let content = content.trim().replace('\\', "/");
+    let resolved = archive_path(&resolve_href(package_folder, &content));
+    let after_slash = format!("/{content}");
+    move |path| {
+        !content.is_empty() && (path == content || path == resolved || path.ends_with(&after_slash))
+    }
 }
 
 /// The path never climbs out of the book. Escapes and fragments stay, because an entry name is not
@@ -977,3 +999,7 @@ mod epub_false_covers_and_repeated_names_tests;
 #[cfg(test)]
 #[path = "epub_link_entries_tests.rs"]
 mod epub_link_entries_tests;
+
+#[cfg(test)]
+#[path = "epub_read_faults_tests.rs"]
+mod epub_read_faults_tests;

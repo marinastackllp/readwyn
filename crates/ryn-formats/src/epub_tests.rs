@@ -296,3 +296,83 @@ fn a_package_file_larger_than_the_limit_is_unsupported() {
         Err(FormatError::Unsupported(_))
     ));
 }
+
+#[test]
+fn a_creator_with_several_roles_is_an_author_if_one_of_them_is_author() {
+    let opf = r##"<package version="3.0"><metadata>
+<dc:creator id="c1">Ann Artist</dc:creator>
+<meta refines="#c1" property="role" scheme="marc:relators">ill</meta>
+<meta refines="#c1" property="role" scheme="marc:relators">aut</meta>
+<dc:creator id="c2">Bob Writer</dc:creator>
+<meta refines="#c2" property="role" scheme="marc:relators">aut</meta>
+<dc:creator id="c3">Cid Editor</dc:creator>
+<meta refines="#c3" property="role" scheme="marc:relators">edt</meta>
+<meta refines="#c3" property="role" scheme="marc:relators">trl</meta>
+</metadata><manifest/><spine/></package>"##;
+    let (_dir, path) = write_epub(opf, &[]);
+    assert_eq!(
+        read_metadata(&path).unwrap().authors,
+        ["Ann Artist", "Bob Writer"]
+    );
+}
+
+#[test]
+fn a_date_of_modification_is_not_the_published_date() {
+    let pubdate = |dates: &str| {
+        let opf = format!(
+            r#"<package version="2.0"><metadata>{dates}</metadata><manifest/><spine/></package>"#
+        );
+        let (_dir, path) = write_epub(&opf, &[]);
+        read_metadata(&path).unwrap().pubdate
+    };
+    let modified = r#"<dc:date opf:event="modification">2021-07-04</dc:date>"#;
+    let created = r#"<dc:date opf:event="creation">2019-02-03</dc:date>"#;
+    let published = r#"<dc:date opf:event="original-publication">1935-01-01</dc:date>"#;
+    assert_eq!(pubdate(modified), None);
+    assert_eq!(
+        pubdate(&format!("{modified}{created}")).as_deref(),
+        Some("2019-02-03")
+    );
+    assert_eq!(
+        pubdate(&format!("{modified}{created}{published}")).as_deref(),
+        Some("1935-01-01")
+    );
+    assert_eq!(
+        pubdate("<dc:date>1935</dc:date>").as_deref(),
+        Some("1935-01-01")
+    );
+}
+
+#[test]
+fn a_cover_meta_with_a_file_name_does_not_name_a_file_whose_name_only_ends_with_it() {
+    let png = |side: u32| {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(side, side)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        bytes.into_inner()
+    };
+    let (back, front) = (png(2), png(3));
+    let cover = |content: &str| {
+        let opf = format!(
+            r#"<package version="2.0"><metadata><meta name="cover" content="{content}"/></metadata><manifest>
+<item id="img1" href="Images/backcover.png" media-type="image/png"/>
+<item id="img2" href="Images/cover.png" media-type="image/png"/></manifest><spine/></package>"#
+        );
+        let images = [
+            ("OPS/Images/backcover.png", back.as_slice()),
+            ("OPS/Images/cover.png", front.as_slice()),
+        ];
+        let (_dir, path) = write_epub(&opf, &images);
+        read_metadata(&path).unwrap().cover.unwrap().bytes
+    };
+    for content in [
+        "cover.png",
+        "Images/cover.png",
+        "./Images/cover.png",
+        "OPS/Images/cover.png",
+    ] {
+        assert!(cover(content) == front, "{content}");
+    }
+    assert!(cover("Images/backcover.png") == back);
+}

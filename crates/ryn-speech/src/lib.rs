@@ -112,6 +112,48 @@ pub struct Speech {
     changed: Condvar,
 }
 
+pub struct Turn<'a> {
+    speech: &'a Speech,
+    number: u64,
+}
+
+impl Turn<'_> {
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
+    pub fn end_system_speech(&self) -> bool {
+        let now = self.speech.turn.lock();
+        let current = *now == self.number;
+        if current {
+            self.speech.speaker.stop();
+        }
+        current
+    }
+
+    pub fn play(&self, start: impl FnOnce(), sounds: impl Fn() -> bool) {
+        // Hold the turn during the check and the start: a stop that comes after the check then
+        // finds the sound.
+        let mut now = self.speech.turn.lock();
+        if *now != self.number {
+            return;
+        }
+        start();
+        while *now == self.number && sounds() {
+            self.speech.changed.wait_for(&mut now, POLL);
+        }
+    }
+
+    pub fn speak(&self, text: &str, language: Option<&str>) {
+        let voice = self.speech.voice_for(language);
+        let speaker = &self.speech.speaker;
+        self.play(
+            || speaker.start(text, voice.as_ref().map(|v| v.id.as_str())),
+            || speaker.is_speaking(),
+        );
+    }
+}
+
 impl Speech {
     pub fn new(speaker: Arc<dyn Speaker>) -> Speech {
         Speech {
@@ -142,16 +184,18 @@ impl Speech {
         self.speaker.voice_for(language)
     }
 
-    pub fn speak(&self, text: &str, language: Option<&str>) {
-        let voice = self.voice_for(language);
+    /// Begin before you look up a voice: a stop ends only a speech that began before it.
+    ///
+    /// A word of the system goes on until the new one starts: on macOS, a stop directly before a
+    /// start can report the new word as ended.
+    pub fn begin(&self, end_clip: impl FnOnce()) -> Turn<'_> {
         let mut turn = self.turn.lock();
         *turn += 1;
-        let mine = *turn;
+        end_clip();
         self.changed.notify_all();
-        self.speaker
-            .start(text, voice.as_ref().map(|v| v.id.as_str()));
-        while *turn == mine && self.speaker.is_speaking() {
-            self.changed.wait_for(&mut turn, POLL);
+        Turn {
+            speech: self,
+            number: *turn,
         }
     }
 
@@ -176,11 +220,11 @@ impl Speech {
         tags
     }
 
-    pub fn stop(&self) {
-        let mut turn = self.turn.lock();
-        *turn += 1;
-        self.speaker.stop();
-        self.changed.notify_all();
+    pub fn stop(&self, end_clip: impl FnOnce()) {
+        self.begin(|| {
+            end_clip();
+            self.speaker.stop();
+        });
     }
 }
 

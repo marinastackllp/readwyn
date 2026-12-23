@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::test_zip::FailingRange;
+
 fn corpus(name: &str) -> Option<std::path::PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/comics/{name}"))
 }
@@ -165,28 +167,6 @@ fn an_error_of_the_system_stays_an_io_error_and_another_error_is_a_malformed_fil
         zip_failed("the CBZ does not write", zip_bad),
         FormatError::Malformed(_)
     ));
-}
-
-struct FailingRange {
-    bytes: std::io::Cursor<Vec<u8>>,
-    range: std::ops::Range<u64>,
-    faults: usize,
-}
-
-impl Read for FailingRange {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.faults > 0 && self.range.contains(&self.bytes.position()) {
-            self.faults -= 1;
-            return Err(std::io::Error::from_raw_os_error(5));
-        }
-        self.bytes.read(buf)
-    }
-}
-
-impl Seek for FailingRange {
-    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
-        self.bytes.seek(to)
-    }
 }
 
 #[test]

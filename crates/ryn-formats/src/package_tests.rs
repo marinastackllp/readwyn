@@ -150,6 +150,49 @@ fn a_package_that_does_not_bind_the_dc_prefix_gets_the_declaration_on_each_eleme
 }
 
 #[test]
+fn a_dc_prefix_that_is_not_in_scope_in_metadata_gets_the_declaration_on_each_element() {
+    const DECLARED: &str = r#"xmlns:dc="http://purl.org/dc/elements/1.1/""#;
+    let new_title = |package: &str, metadata: &str, children: &str| {
+        let opf = format!(
+            r#"<package version="3.0"{package}><metadata{metadata}>{children}</metadata></package>"#
+        );
+        let out = set_package_details(&opf, &details()).unwrap();
+        let start = out.find("<dc:title").unwrap();
+        out[start..].split_inclusive('>').next().unwrap().to_owned()
+    };
+    let bound = format!(" {DECLARED}");
+    let other = r#" xmlns:dc="http://purl.org/dc/terms/""#;
+    let on_each = format!(
+        r#"<dc:identifier id="uid" {DECLARED}>urn:uuid:1</dc:identifier><dc:title {DECLARED}>Old</dc:title>"#
+    );
+    let in_a_comment = format!("<!-- {DECLARED} -->");
+    let declared = format!("<dc:title {DECLARED}>");
+    assert_eq!(new_title("", "", &on_each), declared);
+    assert_eq!(new_title("", "", &in_a_comment), declared);
+    assert_eq!(new_title(&bound, other, ""), declared);
+    assert_eq!(new_title(other, &bound, ""), "<dc:title>");
+    assert_eq!(new_title(&bound, "", ""), "<dc:title>");
+}
+
+#[test]
+fn many_replaced_elements_after_a_long_blank_text_take_linear_time() {
+    for removed in ["<title/>", "<title/> "] {
+        let kept = format!("<metadata>x{}", " ".repeat(1_000_000));
+        let opf = format!(
+            r#"<package version="3.0">{kept}{}</metadata></package>"#,
+            removed.repeat(100_000)
+        );
+        let out = ryn_test_rules::cpu::within(
+            std::time::Duration::from_secs(10),
+            "set_package_details",
+            move || set_package_details(&opf, &details()).unwrap(),
+        );
+        assert!(out.contains(&kept), "{removed:?}");
+        assert!(!out.contains("<title/>"), "{removed:?}");
+    }
+}
+
+#[test]
 fn a_package_without_metadata_stays() {
     assert_eq!(
         set_package_details(
