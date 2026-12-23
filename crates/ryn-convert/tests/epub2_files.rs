@@ -247,6 +247,44 @@ fn an_image_that_the_manifest_does_not_list_stays_in_the_converted_epub() {
     );
 }
 
+#[test]
+fn an_svg_image_that_the_manifest_does_not_list_stays_in_the_converted_epub() {
+    let chapter = CHAPTER.replace("map.png", "map.svg");
+    let convert = |svg: &str| {
+        let original = zip(&[
+            ("mimetype", &b"application/epub+zip"[..]),
+            ("META-INF/container.xml", CONTAINER.as_bytes()),
+            ("OEBPS/content.opf", OPF.as_bytes()),
+            ("OEBPS/toc.ncx", NCX.as_bytes()),
+            ("OEBPS/Text/ch1.xhtml", chapter.as_bytes()),
+            ("OEBPS/Images/map.svg", svg.as_bytes()),
+        ]);
+        let out = files(&ryn_convert::convert(&original).unwrap().epub);
+        let text = |name: &str| {
+            out.get(name)
+                .map(|data| String::from_utf8(data.clone()).unwrap())
+        };
+        (
+            text("OEBPS/Images/map.svg"),
+            text("OEBPS/content.opf").unwrap(),
+            text("OEBPS/Text/ch1.xhtml").unwrap(),
+        )
+    };
+
+    let (map, opf, page) = convert(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><script>run()</script><rect width="4" height="4"/></svg>"#,
+    );
+    let map = map.expect("the converted EPUB 3 holds the image that the chapter shows");
+    assert!(map.contains("<rect"), "{map}");
+    assert!(!map.contains("script"), "{map}");
+    assert!(opf.contains("image/svg+xml"), "{opf}");
+    assert!(page.contains("src=\"../Images/map.svg\""), "{page}");
+
+    let (map, opf, _) = convert("These words are no picture.");
+    assert_eq!(map, None);
+    assert!(!opf.contains("map.svg"), "{opf}");
+}
+
 /// An EPUB 2 with a front and a rear cover image, with the IDs that Sigil writes (the
 /// file names): the converted EPUB 3 marks the image that `<meta name="cover">` names,
 /// not another image whose path ends with that ID (`rear-cover.jpg` after `cover.jpg`).

@@ -34,28 +34,11 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-/// The bytes at the start of an image that [`is_image`] reads to find an SVG document: the
-/// XML declaration, a document type, and comments can come before the `svg` element.
-const SVG_HEAD: usize = 64 * 1024;
-
 /// True if `bytes` are an image that the reader can show: a JPEG, PNG, GIF, WebP, BMP,
-/// or TIFF by its signature, or an SVG document (an `svg` element in its first
-/// [`SVG_HEAD`] bytes, after optional whitespace and a byte order mark). Bytes of any
-/// other kind, for example zeros, are no image and do not go into the image folder.
+/// or TIFF by its signature, or an SVG document ([`ryn_formats::svg::is_svg`]). Bytes of
+/// any other kind, for example zeros, are no image and do not go into the image folder.
 pub fn is_image(bytes: &[u8]) -> bool {
-    if is_picture(bytes) {
-        return true;
-    }
-    let text = ryn_parse::bytes::without_utf8_bom(bytes);
-    let start = text
-        .iter()
-        .position(|b| !b.is_ascii_whitespace())
-        .unwrap_or(text.len());
-    let head = &text[start..text.len().min(start.saturating_add(SVG_HEAD))];
-    let svg = head
-        .windows(4)
-        .any(|window| window == b"<svg" || window == b":svg");
-    head.starts_with(b"<") && svg
+    is_picture(bytes) || ryn_formats::svg::is_svg(bytes)
 }
 
 /// True if `bytes` are a JPEG, PNG, GIF, WebP, BMP, or TIFF image by its signature.

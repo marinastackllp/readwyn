@@ -490,6 +490,25 @@ fn doctype_end(text: &[u8], from: usize) -> (usize, usize) {
     (text.len(), values)
 }
 
+/// The bytes at the start of a file that [`is_svg`] reads: the XML declaration, a document
+/// type, and comments can come before the `svg` element.
+const SVG_HEAD: usize = 64 * 1024;
+
+/// True if `bytes` are an SVG document: an `svg` element in the first [`SVG_HEAD`] bytes,
+/// after optional whitespace and a byte order mark.
+pub fn is_svg(bytes: &[u8]) -> bool {
+    let text = ryn_parse::bytes::without_utf8_bom(bytes);
+    let start = text
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(text.len());
+    let head = &text[start..text.len().min(start.saturating_add(SVG_HEAD))];
+    let svg = head
+        .windows(4)
+        .any(|window| window == b"<svg" || window == b":svg");
+    head.starts_with(b"<") && svg
+}
+
 /// The text of an SVG or SVGZ document, at most [`MAX_SVG_BYTES`].
 fn svg_text(bytes: &[u8]) -> Result<Vec<u8>, SvgRefusal> {
     let limit = MAX_SVG_BYTES as usize;

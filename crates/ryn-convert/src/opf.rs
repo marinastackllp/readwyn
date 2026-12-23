@@ -476,8 +476,8 @@ fn read_entry(zip: &mut Archive<'_>, index: usize) -> Option<Vec<u8>> {
 
 /// The extensions of the files that [`read_listed`] reads although the manifest does not
 /// list them: images and fonts ([`unlisted_resources`]).
-const UNLISTED_EXTENSIONS: [&str; 9] = [
-    "jpg", "jpeg", "png", "gif", "webp", "ttf", "otf", "woff", "woff2",
+const UNLISTED_EXTENSIONS: [&str; 10] = [
+    "jpg", "jpeg", "png", "gif", "webp", "svg", "ttf", "otf", "woff", "woff2",
 ];
 
 /// Whether the file at `path` can be an image or a font that the manifest forgot: a file
@@ -506,7 +506,10 @@ pub(crate) fn unlisted_resources<'a>(
         .filter(|(path, data)| {
             may_be_unlisted_resource(path)
                 && !listed.contains(&path.to_ascii_lowercase())
-                && (ryn_formats::image_extension(data).is_some() || font_media_type(data).is_some())
+                && (ryn_formats::image_extension(data).is_some()
+                    || font_media_type(data).is_some()
+                    || (path.to_ascii_lowercase().ends_with(".svg")
+                        && ryn_formats::svg::is_svg(data)))
         })
         .collect()
 }
