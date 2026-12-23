@@ -51,7 +51,8 @@ pub fn fold(text: &str) -> String {
         }
         return out;
     }
-    for c in text.nfkd() {
+    let mut chars = text.nfkd().peekable();
+    while let Some(c) = chars.next() {
         if is_combining_mark(c) {
             let base = out.chars().next_back().filter(|_| !space);
             if base.is_some_and(|base| !is_optional_mark(c, base)) {
@@ -59,7 +60,10 @@ pub fn fold(text: &str) -> String {
             }
             continue;
         }
-        if is_apostrophe(c) {
+        // Persian text often has a space in the place of U+200C, but a script with viramas has none.
+        let beside_a_mark = out.ends_with(is_combining_mark)
+            || chars.peek().is_some_and(|&next| is_combining_mark(next));
+        if is_apostrophe(c) || c == '\u{200D}' || (c == '\u{200C}' && beside_a_mark) {
             continue;
         }
         if c.is_alphanumeric() {

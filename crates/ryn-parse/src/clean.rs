@@ -62,7 +62,7 @@ pub fn clean_text(text: &str) -> String {
     }
     kept.iter()
         .enumerate()
-        .filter(|&(i, &c)| !joiner(c) || between_letters(&kept, i))
+        .filter(|&(i, &c)| !joiner(c) || shapes_a_word(&kept, i))
         .map(|(_, &c)| c)
         .collect()
 }
@@ -100,13 +100,34 @@ pub fn is_clean(text: &str) -> bool {
     chars
         .iter()
         .enumerate()
-        .all(|(i, &c)| !removed(c) && (!joiner(c) || between_letters(&chars, i)))
+        .all(|(i, &c)| !removed(c) && (!joiner(c) || shapes_a_word(&chars, i)))
 }
 
-fn between_letters(chars: &[char], i: usize) -> bool {
-    let before = i.checked_sub(1).and_then(|j| chars.get(j));
+fn virama(c: char) -> bool {
+    matches!(
+        c,
+        '\u{94D}'
+            | '\u{9CD}'
+            | '\u{A4D}'
+            | '\u{ACD}'
+            | '\u{B4D}'
+            | '\u{BCD}'
+            | '\u{C4D}'
+            | '\u{CCD}'
+            | '\u{D4D}'
+            | '\u{DCA}'
+    )
+}
+
+/// The scripts of India and Sinhala also have a joiner after a virama, at the end of a word too, and
+/// Bengali has one before a virama. A virama is not alphabetic.
+fn shapes_a_word(chars: &[char], i: usize) -> bool {
+    let Some(&before) = i.checked_sub(1).and_then(|j| chars.get(j)) else {
+        return false;
+    };
     let after = chars.get(i + 1);
-    before.is_some_and(|c| c.is_alphabetic()) && after.is_some_and(|c| c.is_alphabetic())
+    virama(before)
+        || before.is_alphabetic() && after.is_some_and(|&c| c.is_alphabetic() || virama(c))
 }
 
 #[cfg(test)]

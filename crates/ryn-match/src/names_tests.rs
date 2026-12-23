@@ -172,6 +172,15 @@ fn an_accent_a_vowel_point_and_a_variation_selector_do_not_count_in_a_name() {
 }
 
 #[test]
+fn a_joiner_beside_a_virama_does_not_count_in_a_name() {
+    assert_eq!(fold("ශ්\u{200D}රී ලංකා"), fold("ශ්රී ලංකා"));
+    assert_eq!(fold("क्\u{200C}ष"), fold("क्ष"));
+    assert_eq!(fold("র\u{200D}্যাম"), fold("র্যাম"));
+    assert_eq!(fold("র\u{200C}্যাম"), fold("র্যাম"));
+    assert_eq!(fold("می\u{200C}خواهم"), fold("می خواهم"));
+}
+
+#[test]
 fn an_acronym_beside_a_script_without_case_is_not_a_text_in_one_case() {
     for text in ["SQL 必知必会", "NHK ラジオ", "DMK வரலாறு"] {
         assert_eq!(one_case(text), None, "{text}");
