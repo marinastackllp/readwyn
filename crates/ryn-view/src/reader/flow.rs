@@ -312,6 +312,15 @@ impl Column<'_> {
         end
     }
 
+    /// The chapter and the offset of the first line or picture that starts at or under the
+    /// top of a view `height` high at `place`, on the pages in the view.
+    pub fn first_start(&self, place: Place, height: f32) -> Option<(u32, u32)> {
+        self.shown(place, height, 0.0).iter().find_map(|strip| {
+            let page = self.layouts.get(&strip.chapter)?.pages.get(strip.page)?;
+            Some((strip.chapter, first_at(page, -strip.text_top())?))
+        })
+    }
+
     /// True if the line of `offset` of `chapter` starts in a view `height` high at `place`.
     pub fn shows_line(&self, place: Place, height: f32, chapter: u32, offset: u32) -> bool {
         let Some(layout) = self.layouts.get(&chapter) else {
@@ -370,12 +379,23 @@ pub fn first_at(page: &Page, y: f32) -> Option<u32> {
 }
 
 /// The top of the item of `page` that holds `offset`: the last one that starts at or
-/// before it.
+/// before it. A picture and the text after it start at one offset: that offset is the
+/// picture, and each offset after it is in the text.
 pub fn top_of(page: &Page, offset: u32) -> f32 {
-    items(page)
-        .filter(|(start, _)| *start <= offset)
-        .max_by_key(|(start, _)| *start)
-        .map_or(0.0, |(_, top)| top)
+    let started = items(page).filter(|(start, _)| *start <= offset);
+    let Some(last) = started.map(|(start, _)| start).max() else {
+        return 0.0;
+    };
+    let mut tops = items(page)
+        .filter(|(start, _)| *start == last)
+        .map(|(_, top)| top);
+    // `items` gives the lines before the pictures.
+    let top = if last == offset {
+        tops.last()
+    } else {
+        tops.next()
+    };
+    top.unwrap_or(0.0)
 }
 
 impl ReaderModel {

@@ -7,7 +7,6 @@ use ryn_view::reader::bookmarks::{
     BookmarkRow, BookmarkToggle, RemoveBookmarks, column_ribbon_right,
 };
 pub use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
-use ryn_view::reader::layout::Page;
 
 use super::*;
 
@@ -83,10 +82,6 @@ pub(crate) fn no_bookmarks(t: &Theme, line: String) -> Div {
 }
 
 impl ReaderView {
-    pub(super) fn ribbon_tops(&self, chapter: u32, number: usize, page: &Page) -> Vec<f32> {
-        self.model.ribbon_tops(chapter, number, page)
-    }
-
     pub(super) fn page_is_marked(&self, chapter: u32, number: usize) -> bool {
         self.model.page_is_marked(chapter, number)
     }

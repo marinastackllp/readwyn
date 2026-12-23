@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ryn_api::{ApiError, FileId, ReaderBook, ReaderSettings, Timestamp};
 
+use super::super::layout::Page;
 use super::super::source::{OutsideFile, Source};
 use super::*;
 
