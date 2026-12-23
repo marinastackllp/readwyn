@@ -111,6 +111,17 @@ pub fn holds(path: &Path, contents: &[u8]) -> bool {
 }
 
 pub fn replace(path: &Path, contents: &[u8]) -> io::Result<()> {
+    put(path, contents, fs::File::sync_all)?;
+    // The rename reaches the disk with the folder: an error of this sync can lose it.
+    path.parent().map_or(Ok(()), sync_folder_checked)
+}
+
+/// A power loss can leave a damaged file at the path: check it with [`holds`] before its next use.
+pub fn replace_without_sync(path: &Path, contents: &[u8]) -> io::Result<()> {
+    put(path, contents, |_| Ok(()))
+}
+
+fn put(path: &Path, contents: &[u8], sync: fn(&fs::File) -> io::Result<()>) -> io::Result<()> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -125,14 +136,13 @@ pub fn replace(path: &Path, contents: &[u8]) -> io::Result<()> {
             .create_new(true)
             .open(&temp)?;
         file.write_all(contents)?;
-        file.sync_all()
+        sync(&file)
     })();
-    if let Err(e) = written.and_then(|()| crate::fs_retry::rename(&temp, path)) {
-        let _ = fs::remove_file(&temp);
-        return Err(e);
-    }
-    // The rename reaches the disk with the folder: an error of this sync can lose it.
-    sync_folder_checked(parent)
+    written
+        .and_then(|()| crate::fs_retry::rename(&temp, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&temp);
+        })
 }
 
 /// A file that several processes change through [`replace`] has its lock in a file of its own: the

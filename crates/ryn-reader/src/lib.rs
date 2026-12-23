@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{
     Annotation, AnnotationAnchor, AnnotationContext, AnnotationLocation, Bookmark, LinkTarget,
-    PlacedHighlight, ReadingPosition, RenderChapter, Timestamp, TocEntry, toc::bounded_depth,
+    PlacedHighlight, ReadingPosition, RenderChapter, Timestamp, TocEntry, fs_temp,
+    toc::bounded_depth,
 };
 use ryn_formats::{
     BookText, ChapterText, Epub, FormatError, ReadBudget, Token, Tokenizer, local_name,
@@ -348,24 +349,29 @@ impl ReaderDoc {
             })
             .collect();
         let file = self.image_dir.join(name);
-        if !file.is_file() {
+        if !fs_temp::holds(&file, &bytes) {
             let room = self.write_room.get().unwrap_or_else(|| {
+                fs_temp::sweep(&self.image_dir);
                 MAX_BOOK_IMAGE_BYTES.saturating_sub(folder_size(&self.image_dir))
             });
             let files_left = self.files_left.get().unwrap_or_else(|| {
                 MAX_BOOK_IMAGE_FILES.saturating_sub(folder_files(&self.image_dir))
             });
+            self.write_room.set(Some(room));
+            self.files_left.set(Some(files_left));
+            let (damaged_size, damaged_files) =
+                fs::metadata(&file).map_or((0, 0), |damaged| (damaged.len(), 1));
+            let room = room + damaged_size;
+            let files_left = files_left + damaged_files;
             let size = bytes.len() as u64;
             if size > room || files_left == 0 {
-                self.write_room.set(Some(room));
-                self.files_left.set(Some(files_left));
                 self.images.borrow_mut().insert(path, None);
                 return None;
             }
+            fs::create_dir_all(&self.image_dir).ok()?;
+            fs_temp::replace_without_sync(&file, &bytes).ok()?;
             self.write_room.set(Some(room - size));
             self.files_left.set(Some(files_left - 1));
-            fs::create_dir_all(&self.image_dir).ok()?;
-            fs::write(&file, &bytes).ok()?;
         }
         let info = ImageInfo {
             path: file,
