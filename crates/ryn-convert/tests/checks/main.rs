@@ -12,6 +12,7 @@ mod mobi_out_repeated_spine_entries;
 mod mobi_out_repeated_stylesheet_links;
 mod mobi_out_unmatched_end_tags_time;
 mod omnibus_long_lists_time;
+mod omnibus_narration;
 mod opf_long_spine_time;
 mod opf_zip_bomb;
 mod palmdoc_bookmarks_time;

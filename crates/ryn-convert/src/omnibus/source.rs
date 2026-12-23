@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
 use ryn_formats::{Token, Tokenizer, decode_text_file, local_name, resolve_href};
 use sha1::{Digest, Sha1};
@@ -24,6 +25,8 @@ pub(crate) struct SourceItem {
     pub media_type: String,
     pub properties: Vec<String>,
     pub fallback: Option<String>,
+    /// The ID of the item of the SMIL file with the narration of the document.
+    pub media_overlay: Option<String>,
 }
 
 impl SourceItem {
@@ -37,6 +40,11 @@ impl SourceItem {
 
     pub fn is_css(&self) -> bool {
         self.media_type == "text/css"
+    }
+
+    /// A SMIL file: the narration of documents (EPUB 3 media overlays).
+    pub fn is_smil(&self) -> bool {
+        self.media_type == "application/smil+xml"
     }
 
     /// A font by its media type.
@@ -76,6 +84,12 @@ pub(crate) struct Source {
     pub page_progression: Option<String>,
     /// The ID of the cover image item.
     pub cover: Option<String>,
+    /// The length of the narration of each SMIL file in milliseconds, by its item ID, as the
+    /// package gives it (`media:duration`).
+    overlay_lengths: HashMap<String, u64>,
+    /// The names of the CSS classes of the text that the narration reads
+    /// (`media:active-class` and `media:playback-active-class`), each with its property.
+    pub overlay_classes: Vec<(String, String)>,
     /// The full path of the EPUB 3 navigation document.
     pub nav: Option<String>,
     /// The full path of the NCX.
@@ -104,9 +118,9 @@ pub(crate) use ryn_formats::refs::{directory, full_href};
 /// Gives each file of the manifest whose path is not clean a clean path
 /// (`ryn_formats::clean_archive_path`), or a twin of it if another file has that path
 /// (`ryn_formats::twin_path`). The references of the documents, the SVG files, the style
-/// sheets, and the NCX, the entries of the table of contents, and the paths of the
-/// navigation document and the NCX follow. So a book that the merge or the split writes
-/// has no file name that hides letters, shows them in a false order, or breaks a line
+/// sheets, the SMIL files, and the NCX, the entries of the table of contents, and the paths
+/// of the navigation document and the NCX follow. So a book that the merge or the split
+/// writes has no file name that hides letters, shows them in a false order, or breaks a line
 /// (`docs/security.md`, "Files that the app writes from a book").
 fn clean_names(
     files: &mut BTreeMap<String, Vec<u8>>,
@@ -127,8 +141,10 @@ fn clean_names(
     // A reference in another ASCII case finds the file too, as `Source::item_at` finds it.
     let mut resolve = |path: &str, fragment: Option<&str>| renamed.target(path, fragment);
     for item in items.iter() {
-        let markup =
-            item.is_document() || item.is_svg() || item.media_type == "application/x-dtbncx+xml";
+        let markup = item.is_document()
+            || item.is_svg()
+            || item.is_smil()
+            || item.media_type == "application/x-dtbncx+xml";
         if !markup && !item.is_css() {
             continue;
         }
@@ -233,6 +249,7 @@ impl Source {
                         .map(str::to_owned)
                         .collect(),
                     fallback: e.attr("fallback").map(|f| f.trim().to_owned()),
+                    media_overlay: e.attr("media-overlay").map(|o| o.trim().to_owned()),
                 });
             }
         }
@@ -255,6 +272,7 @@ impl Source {
                 media_type: media_type(path, data),
                 properties: Vec::new(),
                 fallback: None,
+                media_overlay: None,
             });
         }
         let ids: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
@@ -306,6 +324,8 @@ impl Source {
                     .find(|i| i.id == id && i.media_type.starts_with("image/"))
                     .map(|i| i.id.clone())
             });
+
+        let (overlay_lengths, overlay_classes) = narration(metadata);
 
         let mut nav = items
             .iter()
@@ -371,6 +391,8 @@ impl Source {
             languages,
             page_progression,
             cover,
+            overlay_lengths,
+            overlay_classes,
             nav,
             ncx,
             front_pages,
@@ -442,6 +464,25 @@ impl Source {
             .contains(id)
     }
 
+    /// The SMIL file with the narration of the document `item`. An overlay that names no
+    /// item, or an item that is not a SMIL file, is none, as the reader takes it.
+    pub fn overlay(&self, item: &SourceItem) -> Option<&SourceItem> {
+        self.item(item.media_overlay.as_deref()?)
+            .filter(|smil| smil.is_smil())
+    }
+
+    /// The length of the narration of the whole SMIL file `smil` in milliseconds: the length
+    /// that the package gives, else the length of its clips.
+    pub fn overlay_length(&self, smil: &SourceItem) -> u64 {
+        self.overlay_lengths
+            .get(&smil.id)
+            .copied()
+            .unwrap_or_else(|| {
+                let text = self.data(&smil.full).map(|d| decode_text_file(d));
+                super::overlay::length(&text.unwrap_or_default(), &smil.full)
+            })
+    }
+
     pub fn cover_bytes(&self) -> Option<&Vec<u8>> {
         let item = self.item(self.cover.as_deref()?)?;
         self.data(&item.full)
@@ -457,6 +498,29 @@ impl Source {
                     .contains(&(item.to_owned(), Some(f.to_owned())))
             })
     }
+}
+
+/// The lengths and the class names of the narration that `metadata` of a package gives
+/// ([`Source::overlay_classes`]).
+fn narration(metadata: Option<&XmlElement>) -> (HashMap<String, u64>, Vec<(String, String)>) {
+    let mut lengths = HashMap::new();
+    let mut classes = Vec::new();
+    let metas = metadata.map(XmlElement::descendants).unwrap_or_default();
+    for meta in metas.into_iter().filter(|e| e.local() == "meta") {
+        match (meta.attr("property").map(str::trim), meta.attr("refines")) {
+            (Some("media:duration"), Some(smil)) => {
+                if let Some(length) = clock_value(&meta.text()) {
+                    let id = smil.trim().trim_start_matches('#');
+                    lengths.insert(id.to_owned(), length);
+                }
+            }
+            (Some(property @ ("media:active-class" | "media:playback-active-class")), None) => {
+                classes.push((property.to_owned(), meta.text()))
+            }
+            _ => {}
+        }
+    }
+    (lengths, classes)
 }
 
 /// A guide type or a landmark type of a front page: the cover, the title page, or the

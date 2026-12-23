@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_formats::{ChapterText, Token, Tokenizer, count_words, decode_text_file, local_name};
 
-use super::NewBook;
 use super::refs::{Target, references, rewrite_markup, start_tag};
 use super::source::{Source, SourceItem, directory};
+use super::{NewBook, overlay};
 use crate::ConvertError;
-use crate::epub_out::{Item, Package, SpineRef, TocEntry, relative};
+use crate::epub_out::{Item, Overlay, Package, SpineRef, TocEntry, relative};
 
 /// Elements without content. HTML files can write them without a closing slash.
 const VOID: [&str; 13] = [
@@ -405,6 +405,8 @@ fn document_properties(html: &str, original: &[String]) -> Vec<String> {
 /// - Each new book holds its documents and the files that they use: images, CSS, fonts,
 ///   and the files that the CSS and SVG files use, with the fallback of each
 ///   (`write_part`).
+/// - A document keeps its recorded narration (the attribute `media-overlay`): the SMIL file
+///   with the narration of the texts of the new book (`overlay::kept`), and its audio.
 /// - The package document keeps the folder and the name of the source package document.
 ///   The metadata: the title of the part, the authors of the source book, the languages of
 ///   the source book, and the new UUID. The page progression direction is the direction
@@ -552,6 +554,40 @@ fn resolve_in(
     }
 }
 
+/// Takes the files `wanted` into the files of a new book, and the files that those files
+/// use, with the fallback of each. `taken` holds the paths that the book has. A document of
+/// the reading order comes only from its piece.
+fn take_files<'a>(
+    source: &'a Source,
+    spine_docs: &HashSet<&str>,
+    mut wanted: Vec<String>,
+    taken: &mut HashSet<String>,
+    resources: &mut Vec<&'a SourceItem>,
+) {
+    while let Some(path) = wanted.pop() {
+        let Some(item) = source.item_at(&path) else {
+            continue;
+        };
+        if spine_docs.contains(item.full.as_str()) || !taken.insert(item.full.clone()) {
+            continue;
+        }
+        if let Some(data) = source.data(&item.full)
+            && (item.is_css() || item.is_svg())
+        {
+            let text = decode_text_file(data);
+            wanted.extend(
+                references(&text, &item.full, item.is_css())
+                    .into_iter()
+                    .map(|(p, _)| p),
+            );
+        }
+        if let Some(f) = item.fallback.as_ref().and_then(|f| source.item(f)) {
+            wanted.push(f.full.clone());
+        }
+        resources.push(item);
+    }
+}
+
 fn write_part(
     source: &Source,
     docs: &Documents<'_>,
@@ -618,28 +654,54 @@ fn write_part(
     // The files that the documents use, and the files that those files use.
     let mut taken: HashSet<String> = in_book.keys().map(|k| (*k).to_owned()).collect();
     let mut resources: Vec<&SourceItem> = Vec::new();
-    while let Some(path) = wanted.pop() {
-        let Some(item) = source.item_at(&path) else {
+    take_files(source, &spine_docs, wanted, &mut taken, &mut resources);
+    // The narration of the documents, with its audio files.
+    let mut overlays: Vec<Overlay> = Vec::new();
+    // The length of each SMIL file of the book in milliseconds. `None`: it narrates no text
+    // of this book.
+    let mut lengths: HashMap<&str, Option<u64>> = HashMap::new();
+    let mut cut: HashMap<&str, String> = HashMap::new();
+    let mut wanted: Vec<String> = Vec::new();
+    let documents = pieces.iter().map(|p| docs.docs[p.doc].0);
+    for document in documents.chain(resources.iter().copied()) {
+        // The first item of the file: a manifest can list one file twice.
+        let Some(smil) = source
+            .overlay(document)
+            .and_then(|smil| source.item_at(&smil.full))
+        else {
             continue;
         };
-        if spine_docs.contains(item.full.as_str()) || !taken.insert(item.full.clone()) {
-            continue;
-        }
-        if let Some(data) = source.data(&item.full)
-            && (item.is_css() || item.is_svg())
-        {
-            let text = decode_text_file(data);
+        let length = *lengths.entry(&smil.full).or_insert_with(|| {
+            let text = decode_text_file(source.data(&smil.full)?);
+            let mut keep = |path: &str, fragment: Option<&str>| {
+                source
+                    .item_at(path)
+                    .is_some_and(|item| taken.contains(&item.full))
+                    && resolve(path, fragment) == Target::Keep
+            };
+            let kept = overlay::kept(&text, &smil.full, &mut keep)?;
+            wanted.push(smil.full.clone());
             wanted.extend(
-                references(&text, &item.full, item.is_css())
+                references(&kept, &smil.full, false)
                     .into_iter()
-                    .map(|(p, _)| p),
+                    .map(|(path, _)| path),
             );
+            if kept == text {
+                return Some(source.overlay_length(smil));
+            }
+            let length = overlay::length(&kept, &smil.full);
+            cut.insert(&smil.full, kept);
+            Some(length)
+        });
+        if let Some(milliseconds) = length {
+            overlays.push(Overlay {
+                document: document.id.clone(),
+                smil: smil.id.clone(),
+                milliseconds,
+            });
         }
-        if let Some(f) = item.fallback.as_ref().and_then(|f| source.item(f)) {
-            wanted.push(f.full.clone());
-        }
-        resources.push(item);
     }
+    take_files(source, &spine_docs, wanted, &mut taken, &mut resources);
     resources.sort_by_key(|i| source.position(&i.id));
     for item in resources {
         let Some(data) = source.data(&item.full) else {
@@ -659,10 +721,17 @@ fn write_part(
                 .fallback
                 .clone()
                 .filter(|f| source.item(f).is_some_and(|i| taken.contains(&i.full))),
-            data: data.clone(),
+            data: match cut.remove(item.full.as_str()) {
+                Some(kept) => kept.into_bytes(),
+                None => data.clone(),
+            },
         });
     }
     let toc = part_toc(&source.toc, &mut resolve, source, &dir, &spine_docs);
+    let mut metadata = super::metadata(book, &source.languages);
+    if !overlays.is_empty() {
+        overlay::add_classes(&mut metadata, source);
+    }
     let package = Package {
         dir: dir.clone(),
         opf_name: source
@@ -671,8 +740,9 @@ fn write_part(
             .next()
             .unwrap_or("content.opf")
             .to_owned(),
-        metadata: super::metadata(book, &source.languages),
+        metadata,
         items,
+        overlays,
         spine,
         toc,
         page_progression: source.page_progression.clone(),

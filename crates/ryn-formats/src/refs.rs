@@ -1,6 +1,6 @@
 //! Finds and changes the references of the files of a book that the app writes again: the
-//! attributes `href`, `src`, and `poster`, and `data` of `object`, of content documents,
-//! SVG files, package files, NCX files, and SMIL files, and `url(...)` and `@import` in CSS
+//! attributes `href`, `src`, `poster`, and `epub:textref`, and `data` of `object`, of content
+//! documents, SVG files, package files, NCX files, and SMIL files, and `url(...)` and `@import` in CSS
 //! files, in `style` elements, and in `style` attributes. Only the start
 //! tags with a changed reference are written again; the text of the document keeps its
 //! bytes.
@@ -226,7 +226,7 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
                 let mut new_attrs: Vec<(String, String)> = Vec::with_capacity(attrs.len());
                 for (n, v) in attrs {
                     let attr = local_name(n);
-                    let is_ref = matches!(attr.as_str(), "href" | "src" | "poster")
+                    let is_ref = matches!(attr.as_str(), "href" | "src" | "poster" | "textref")
                         || (attr == "data" && local == "object");
                     if is_ref {
                         match change(v, old, new, resolve) {

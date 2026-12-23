@@ -12,6 +12,7 @@
 //! change.
 
 mod merge;
+mod overlay;
 mod refs;
 mod source;
 mod split;
