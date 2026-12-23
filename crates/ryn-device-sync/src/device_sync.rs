@@ -533,6 +533,10 @@ struct DeviceState {
     /// does not read): no highlight of the library is missing on the device
     /// (`ryn_device::plan::Side::unread_highlights`).
     unread_highlights: bool,
+    /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
+    /// beside each book, `ryn_kindle::Annotations::unread`), as `unread_highlights` for one
+    /// book.
+    unread_books: HashSet<String>,
     /// The IDs of the highlights that stay out of the sync for their length
     /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
     /// takes none of them as deleted there.
@@ -603,6 +607,7 @@ impl DeviceState {
             notes,
             write_notes,
             unread_highlights,
+            unread_books: HashSet::new(),
             too_long: device
                 .highlights_over_limit()
                 .map_err(device_error)?
@@ -643,10 +648,11 @@ impl DeviceState {
                 None
             }
         };
+        let annotations = device.read_annotations_checked().map_err(device_error)?;
         Ok(DeviceState {
             books: device.list_books_checked().map_err(device_error)?,
             calibre: device.calibre_books_checked().map_err(device_error)?,
-            annotations: device.read_annotations_checked().map_err(device_error)?,
+            annotations: annotations.found,
             words,
             dict_languages: Vec::new(),
             collections,
@@ -655,6 +661,7 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            unread_books: annotations.unread,
             too_long: HashSet::new(),
         })
     }
@@ -684,6 +691,7 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            unread_books: HashSet::new(),
             too_long: HashSet::new(),
         })
     }
@@ -829,6 +837,8 @@ struct BookPlanner<'a> {
     lacks: HashSet<DeviceFeature>,
     /// True if the highlights of the device did not read (`DeviceState::unread_highlights`).
     unread_highlights: bool,
+    /// The books whose own highlights did not read (`DeviceState::unread_books`).
+    unread_books: &'a HashSet<String>,
     /// The highlights of the device that stay out for their length (`DeviceState::too_long`).
     too_long: &'a HashSet<String>,
     /// The files of the books, and the files beside them on a Kindle, found through one
@@ -914,9 +924,10 @@ impl BookPlanner<'_> {
             unread_highlights: false,
             reading: library_reading(state),
         };
+        let unread_book = self.unread_books.contains(&device_key);
         let device = Side {
             highlights: device_highlights(on_device),
-            unread_highlights: self.unread_highlights,
+            unread_highlights: self.unread_highlights || unread_book,
             reading: device_reading(device_book, self.direction == SyncDirection::ToDevice),
         };
         let mut changes = match self.direction {
@@ -957,6 +968,17 @@ impl BookPlanner<'_> {
             }
             _ => true,
         });
+        // The highlights of the other books of the device read, so the review names the book.
+        if unread_book && !to_device {
+            self.left_out.push(LeftOutRow {
+                kind: LeftOutKind::Book,
+                book: Some(book),
+                book_title: detail.row.title.clone(),
+                text: None,
+                reason: text!("core-sync-highlights-left-out").to_owned(),
+                device_path: Some(device_key.clone()),
+            });
+        }
         // A Kindle takes progress only for a book with a file of the Kindle's own form.
         if to_device
             && let Ereader::Kindle(kindle) = self.device
@@ -2793,6 +2815,7 @@ fn build(
             .collect(),
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
+        unread_books: &state.unread_books,
         too_long: &state.too_long,
         finder: FileFinder::new(),
         folders: FatFolders::default(),

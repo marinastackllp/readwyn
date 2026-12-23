@@ -239,6 +239,13 @@ pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, K
     ryn_device::files::read_device_file_checked(path, limit).map_err(io_error(path))
 }
 
+/// True if a regular file is at `path`, not a symbolic link or a folder. A state file that
+/// [`read_checked`] gives no bytes of, or whose bytes do not parse, is then damaged or too
+/// large, not missing.
+pub(crate) fn is_regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
 /// The answer to the error `error` of a read of the e-reader where a file that is not there
 /// or not of the right kind counts as no data: a fault of the disk
 /// (`ryn_api::fault::Fault::of_device_io`) is the error; a missing file, a file that ends
@@ -664,6 +671,19 @@ pub struct BookState {
     /// When the Kindle wrote the state.
     pub at: Option<Timestamp>,
     pub annotations: Vec<DeviceAnnotation>,
+    /// True if the file of the highlights and notes is there but does not read: it is
+    /// damaged, or larger than [`MAX_STATE_FILE`]. `annotations` is then empty, which does not
+    /// say that the Kindle has none.
+    pub unread_highlights: bool,
+}
+
+/// The highlights and notes of every book of a Kindle.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Annotations {
+    pub found: Vec<DeviceAnnotation>,
+    /// The paths of the books whose highlights are on the Kindle but do not read
+    /// ([`BookState::unread_highlights`]).
+    pub unread: HashSet<String>,
 }
 
 impl KindleDevice {
@@ -962,7 +982,10 @@ impl KindleDevice {
         };
         let read = read_checked(&mbp_file, MAX_STATE_FILE)?;
         let Some(mbp) = read.and_then(|d| mbp::read(&d)) else {
-            return Ok(BookState::default());
+            return Ok(BookState {
+                unread_highlights: is_regular_file(&mbp_file),
+                ..BookState::default()
+            });
         };
         let uid = header::read_header_checked(&file)
             .map_err(io_error(&file))?
@@ -971,11 +994,18 @@ impl KindleDevice {
             .modified
             .map(|s| Timestamp(i64::from(s) * 1000))
             .or_else(|| modified(&mbp_file));
-        let annotations = merge(path, uid, &mbp.annotations);
+        // The annotations before the damage can lack their note or their range, so a sync
+        // takes none of them.
+        let annotations = if mbp.damaged {
+            Vec::new()
+        } else {
+            merge(path, uid, &mbp.annotations)
+        };
         Ok(BookState {
             last_read: mbp.last_read.map(u64::from),
             at,
             annotations,
+            unread_highlights: mbp.damaged,
         })
     }
 
@@ -1151,32 +1181,43 @@ impl KindleDevice {
     /// book that Readwyn cannot read, from its clippings. A file that the disk cannot read
     /// counts as no data: [`KindleDevice::read_annotations_checked`] tells it apart.
     pub fn read_annotations(&self) -> Vec<DeviceAnnotation> {
-        self.read_annotations_checked().unwrap_or_default()
+        self.read_annotations_checked().unwrap_or_default().found
     }
 
     /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
     /// of the Kindle is an error: a sync would take the highlights of the file as removed
-    /// (`docs/devices/kindle.md`, "A sync that stops"). The step walks the device and reads
-    /// calibre's list once, and finds the files of the books through one [`FileFinder`] and
-    /// the files beside them through one [`FatFolders`].
-    pub fn read_annotations_checked(&self) -> Result<Vec<DeviceAnnotation>, KindleError> {
+    /// (`docs/devices/kindle.md`, "A sync that stops"). [`Annotations::unread`] names the books
+    /// whose file reads from the disk but is damaged or too large. The step walks the device
+    /// and reads calibre's list once, and finds the files of the books through one
+    /// [`FileFinder`] and the files beside them through one [`FatFolders`].
+    pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
         let clipped = self.clippings_of(&paths, &CalibreIndex::new(&entries), true)?;
         let mut finder = FileFinder::new();
         let folders = FatFolders::default();
-        let mut found = Vec::new();
+        let clippings_file = self.mount.join(clippings::CLIPPINGS);
+        let clippings_too_large = fs::symlink_metadata(clippings_file)
+            .is_ok_and(|m| m.is_file() && m.len() > MAX_CLIPPINGS_FILE);
+        let mut all = Annotations::default();
         for path in &paths {
-            found.extend(
-                self.book_state_checked_with(path, &mut finder, &folders)?
-                    .annotations,
-            );
+            let state = self.book_state_checked_with(path, &mut finder, &folders)?;
+            all.found.extend(state.annotations);
+            let mut unread = state.unread_highlights;
+            if clippings_too_large {
+                let file = self.mount.join(path);
+                let header = header::read_header_checked(&file).map_err(io_error(&file))?;
+                unread |= header.is_none();
+            }
+            if unread {
+                all.unread.insert(path.clone());
+            }
             if let Some(clips) = clipped.get(path) {
                 let clips: Vec<&clippings::Clipping> = clips.iter().collect();
-                found.extend(clippings::annotations(path, &clips));
+                all.found.extend(clippings::annotations(path, &clips));
             }
         }
-        Ok(found)
+        Ok(all)
     }
 
     /// The annotations of the files of the books (`.mbp`, a `.sdr` folder), without the list
@@ -1621,3 +1662,7 @@ mod folder_read_faults_tests;
 #[cfg(test)]
 #[path = "lib_database_link_fault_tests.rs"]
 mod database_link_fault_tests;
+
+#[cfg(test)]
+#[path = "lib_unread_highlights_tests.rs"]
+mod unread_highlights_tests;

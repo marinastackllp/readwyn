@@ -553,7 +553,7 @@ fn a_large_book_with_a_highlight_is_held_as_its_text_and_its_highlight_comes_in(
     );
     assert!(s.mirror.partial(dune));
     let device = ryn_kindle::KindleDevice::at(s.mirror.volume()).unwrap();
-    let annotations = device.read_annotations_checked().unwrap();
+    let annotations = device.read_annotations_checked().unwrap().found;
     assert!(
         annotations
             .iter()

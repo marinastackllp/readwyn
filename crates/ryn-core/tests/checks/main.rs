@@ -68,6 +68,7 @@ mod jobs;
 mod jobs_through_the_switch;
 mod kindle;
 mod kindle_highlight_chapter;
+mod kindle_highlights_that_do_not_read;
 mod kindle_image;
 mod kindle_stops;
 mod kobo;
