@@ -1,6 +1,6 @@
 //! The fixes of Library health with their previews: "Fix case", "Use one name", and
-//! "Move to series" (`docs/library/health.md`, "Fixes"). A fix never applies without a
-//! preview: the preview gives each change, and the save writes only the ticked ones.
+//! "Move to series". A fix never applies without a preview: the preview gives each change,
+//! and the save writes only the ticked ones.
 
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};

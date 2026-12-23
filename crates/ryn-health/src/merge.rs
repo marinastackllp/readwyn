@@ -77,8 +77,7 @@ fn read_key(read: &ReadRecord) -> (Option<Timestamp>, Option<Timestamp>, ReadOut
 }
 
 /// The reads of the other books that the kept book does not have. The reads are looked up
-/// by their keys in a set, so the time grows with their count, not with its square
-/// (`docs/security.md`).
+/// by their keys in a set, so the time grows with their count, not with its square.
 fn new_reads<'a>(kept: &Part, others: &'a [Part]) -> Vec<&'a ReadRecord> {
     let mut seen: HashSet<_> = kept.state.reads.iter().map(read_key).collect();
     let mut reads: Vec<&ReadRecord> = Vec::new();
@@ -650,9 +649,8 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
         }
     }
     // Highlights and notes: all of them move, with their anchors and their device
-    // positions. The placement rules place them in the kept book when it opens
-    // (`docs/storage.md`, "Highlight anchors"). A highlight that does not place shows under
-    // "Not found in this copy".
+    // positions. The placement rules place them in the kept book when it opens.
+    // A highlight that does not place shows under "Not found in this copy".
     for (from, a) in new_annotations(&kept, &others) {
         let position = store
             .cache()
@@ -679,7 +677,7 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
         });
     }
     // Bookmarks move too. A place in a chapter that the kept book has not stays in the
-    // list, without a page (`docs/reading/reader.md`, "Bookmarks").
+    // list, without a page.
     for b in new_bookmarks(&kept, &others) {
         events.push(Event::BookmarkSet {
             book: keep,
