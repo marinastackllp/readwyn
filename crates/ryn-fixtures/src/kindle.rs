@@ -59,6 +59,17 @@ fn be32(value: u32) -> [u8; 4] {
 }
 
 pub fn kindle_mobi(spec: &BookSpec, uid: u32) -> Vec<u8> {
+    book_file(spec, &book_records(spec, uid, 6, false))
+}
+
+pub fn kindle_combo(mobi6: &BookSpec, kf8: &BookSpec, uid: u32) -> Vec<u8> {
+    let mut records = book_records(mobi6, uid, 6, true);
+    records.push(b"BOUNDARY".to_vec());
+    records.extend(book_records(kf8, uid, 8, false));
+    book_file(mobi6, &records)
+}
+
+fn book_records(spec: &BookSpec, uid: u32, version: u32, combo: bool) -> Vec<Vec<u8>> {
     let html = kindle_html(spec);
     let text = html.as_bytes();
     let records: Vec<&[u8]> = text.chunks(4096).collect();
@@ -74,6 +85,12 @@ pub fn kindle_mobi(spec: &BookSpec, uid: u32) -> Vec<u8> {
     exth.extend(be32(spec.title.len() as u32 + 8));
     exth.extend(spec.title.as_bytes());
     count += 1;
+    if combo {
+        exth.extend(be32(121));
+        exth.extend(be32(12));
+        exth.extend(be32(records.len() as u32 + 2));
+        count += 1;
+    }
     let mut record0 = vec![0u8; 16 + 232];
     record0[0..2].copy_from_slice(&1u16.to_be_bytes());
     record0[4..8].copy_from_slice(&be32(text.len() as u32));
@@ -84,13 +101,13 @@ pub fn kindle_mobi(spec: &BookSpec, uid: u32) -> Vec<u8> {
     record0[24..28].copy_from_slice(&be32(2));
     record0[28..32].copy_from_slice(&be32(65001));
     record0[32..36].copy_from_slice(&be32(uid));
-    record0[36..40].copy_from_slice(&be32(6));
+    record0[36..40].copy_from_slice(&be32(version));
     for at in (40..80).step_by(4) {
         record0[at..at + 4].copy_from_slice(&be32(0xFFFF_FFFF));
     }
     record0[80..84].copy_from_slice(&be32(records.len() as u32 + 1));
     record0[92..96].copy_from_slice(&be32(9));
-    record0[104..108].copy_from_slice(&be32(6));
+    record0[104..108].copy_from_slice(&be32(version));
     record0[108..112].copy_from_slice(&be32(0xFFFF_FFFF));
     record0[128..132].copy_from_slice(&be32(0x40));
     record0[192..196].copy_from_slice(&be32(0xFFFF_FFFF));
@@ -106,13 +123,17 @@ pub fn kindle_mobi(spec: &BookSpec, uid: u32) -> Vec<u8> {
     record0[88..92].copy_from_slice(&be32(spec.title.len() as u32));
     let mut all: Vec<Vec<u8>> = vec![record0];
     all.extend(records.iter().map(|r| r.to_vec()));
+    all
+}
+
+fn book_file(spec: &BookSpec, records: &[Vec<u8>]) -> Vec<u8> {
     let name: String = spec
         .title
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .take(31)
         .collect();
-    palm_database(&name, b"BOOKMOBI", &all, 0)
+    palm_database(&name, b"BOOKMOBI", records, 0)
 }
 
 fn palm_database(name: &str, kind: &[u8; 8], records: &[Vec<u8>], date: u32) -> Vec<u8> {

@@ -522,8 +522,8 @@ pub struct BookState {
     pub last_read: Option<u64>,
     pub at: Option<Timestamp>,
     pub annotations: Vec<DeviceAnnotation>,
-    /// The file is there but is damaged or too large: an empty `annotations` then does not say that
-    /// the Kindle has none.
+    /// The file is there but is damaged, too large, or of a text that Readwyn does not read: an
+    /// empty `annotations` then does not say that the Kindle has none.
     pub unread_highlights: bool,
 }
 

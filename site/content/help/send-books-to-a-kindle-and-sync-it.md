@@ -22,6 +22,7 @@ A Kindle keeps less in files that a computer can reach over USB than a Kobo does
 
 - Progress comes from every Kindle that Readwyn finds, for MOBI books, and on firmware 5 also for AZW3 books. Progress goes to a classic Kindle only for a book that the Kindle has opened: open the book once on the Kindle first.
 - Highlights and notes come from the Kindle. They never go to a Kindle.
+- Some MOBI files hold the book twice, as MOBI and as AZW3. If a Kindle with firmware 5 opens such a file as AZW3, its progress and highlights do not come in. The review of the sync names the book if it leaves out highlights.
 - Highlights come in as yellow. From Kindle firmware 5.18.1, yellow, pink, blue, and green highlights come in with their colour. A colour that you set in Readwyn stays.
 - A Kindle keeps no reading status, rating, or time read that Readwyn can reach. These do not sync.
 - For some books, the highlights come from the Kindle's file `My Clippings.txt`. A highlight that you delete on the Kindle stays in that file, so it stays in Readwyn.
