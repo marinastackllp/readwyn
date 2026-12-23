@@ -2,7 +2,8 @@
 mod support;
 
 use ryn_api::calls::*;
-use ryn_api::{BookId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
+use ryn_api::{BookId, LibraryId, ReadOutcome, ReaderBook, ReadingPosition, ReadingStatus};
+use ryn_fixtures::books::{BookSpec, cover_jpeg, epub};
 use support::Env;
 
 const PIRANESI: BookId = BookId(7);
@@ -265,4 +266,31 @@ fn reading_again_from_the_status_menu_starts_at_zero() {
             "the new read starts at the start of the book, not at {position:?}"
         );
     }
+}
+
+fn picture_book(env: &Env) -> (LibraryId, BookId) {
+    let mut spec = BookSpec::new("The Lantern Parade", "Wren Aldous");
+    spec.chapters = vec![Vec::new(); 5];
+    spec.blocks = (0..5)
+        .map(|chapter| (chapter, 0, "<img src=\"../images/page.jpg\"/>".to_owned()))
+        .collect();
+    spec.images = vec![(
+        "page.jpg".to_owned(),
+        cover_jpeg([200, 30, 30], [30, 30, 200]),
+    )];
+    let lib = env.core.create_library("Library").unwrap().id;
+    let file = env.file("parade.epub", &epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    (lib, book)
+}
+
+#[test]
+fn a_book_of_pictures_opens_near_its_progress() {
+    let env = Env::new();
+    let (lib, book) = picture_book(&env);
+    env.core.record_progress(&lib, book, 20.0).unwrap();
+    let reader = env.core.open_reader(&lib, book).unwrap();
+    assert_eq!(reader.chapter_lengths, [0; 5]);
+    let place = reader.position.expect("the book has a place to open at");
+    assert_eq!(place.chapter, reader.chapters[1]);
 }

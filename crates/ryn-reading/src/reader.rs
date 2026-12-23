@@ -273,7 +273,7 @@ impl dyn ReadingHost + '_ {
             })?;
         let doc = doc.lock();
         // A book that only a device read has a percent and no place (a Kobo gives
-        // `___PercentRead`): it opens at that share of its text.
+        // `___PercentRead`): it opens at that share of the book.
         let lengths = doc.chapter_lengths();
         let (mut position, place_at) = stored_at.unzip();
         let stored = position.as_ref().and_then(|p| {
