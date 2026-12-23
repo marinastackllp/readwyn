@@ -189,6 +189,10 @@ impl Store {
     ///   make only their own folder (`log::make_folder`), never the library folder above it.
     ///   So a library whose folder goes away while the app runs never gets a new folder under
     ///   its old name: a change gives `fault-folder-gone`.
+    /// - If another folder takes the place of the folder while the app runs (a restore from a
+    ///   backup), the next change, new book ID, or compaction rebuilds the cache from the new
+    ///   log first, and the next change goes into a new segment
+    ///   ([`Store::catch_up_if_behind`]).
     pub fn open(
         data_dir: &Path,
         cache_path: &Path,
@@ -479,8 +483,27 @@ impl Store {
     }
 
     /// Makes the cache hold what the log holds, if an earlier step left it without a part of
-    /// the log or did not finish its rebuild.
+    /// the log or did not finish its rebuild, or if another log took the place of the log. An
+    /// error if the folder of the library or of its log is gone.
+    ///
+    /// The open segment of the writer shows that the log is the same
+    /// ([`SegmentWriter::reopen`]). Without one, the store compares the log with the cache
+    /// ([`Store::cache_knows`]): before the first change of a launch, and after a compaction.
+    /// A new library has no log folder before its first change.
     fn catch_up_if_behind(&mut self) -> Result<(), StoreError> {
+        if !self.writer.reopen()? {
+            let listing = log::list(&self.log_root())?;
+            let same = self.writer.begins_after(&listing)
+                && self.cache_knows(&listing.paths)?
+                && self.data_dir.is_dir();
+            if !same {
+                // If the log is gone, the step fails here and the store stays as it is: when the
+                // folder is back, the next step works.
+                self.segments()?;
+                self.writer.start_again(&listing)?;
+                self.rebuild_due = true;
+            }
+        }
         if self.rebuild_due {
             self.rebuild_cache()?;
         } else if self.cache_behind {
@@ -488,6 +511,25 @@ impl Store {
         }
         self.cache_behind = false;
         Ok(())
+    }
+
+    /// True if `paths`, the segments of the log, are the segments that the cache applied, each
+    /// with the length that the cache applied. A segment that only grew counts as another one:
+    /// a backup from before a compaction holds a longer segment with the same name.
+    fn cache_knows(&self, paths: &[PathBuf]) -> Result<bool, StoreError> {
+        let marked = self.cache.applied_segments()?;
+        if paths.len() != marked.len() {
+            return Ok(false);
+        }
+        for path in paths {
+            let len = fs::symlink_metadata(path)
+                .map_err(|e| StoreError::io(path, e))?
+                .len();
+            if marked.get(&file_name(path)) != Some(&len) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Applies every record that the cache has not applied, in the order of `seq`. The
@@ -1041,6 +1083,11 @@ pub(crate) mod during_open {
 #[cfg(test)]
 #[path = "store_folder_gone_while_open_tests.rs"]
 mod folder_gone_while_open_tests;
+
+/// The folder of an open library goes away or is replaced, before or after a change.
+#[cfg(test)]
+#[path = "store_folder_replaced_while_open_tests.rs"]
+mod folder_replaced_while_open_tests;
 
 #[cfg(test)]
 #[path = "store_many_segments_tests.rs"]

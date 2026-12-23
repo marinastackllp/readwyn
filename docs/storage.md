@@ -47,7 +47,7 @@ The library grid, the lists, and the book screen draw a cover thumbnail, not the
 - Each record has a sequence number (`seq`), a timestamp (`ts`), and a checksum (`sum`). The checksum is the CRC-32 of the exact bytes of `rec`.
 - Each record has the field `by`: the owner ID of the server that wrote it (`owner_id`, `crates/ryn-core/src/config.rs`). A record without `by` does not read. Compaction keeps `by`.
 - The writer creates one new segment at the first append after a launch. A launch without a change writes no file. The app appends to that segment only.
-- The writer also starts a new segment after it starts a compaction that has removed books to delete, and after a failed append that could not remove its bytes (see "Write order").
+- The writer also starts a new segment for a compaction that deletes removed books, after a failed append whose bytes stay ("Write order"), and if another log took the place of the log (`Store::catch_up_if_behind`).
 - After the app quits, the segment does not change. Only compaction rewrites a closed segment (see "Deletion").
 - The log of a library has one writer: the server of the Mac that holds the library (`docs/engine/server.md`). A paired Mac never writes the files. So the log has no folder for each device: all segments are in `log/`.
 - `seq` increases by one for each record of the library, across segments. The order of the log is the order of `seq`. The cache applies the records in this order, and a rebuild applies them in this order. If two records have the same `seq`, the first in the order of the segments applies, and the cache skips the other.
@@ -246,7 +246,7 @@ If step 4 fails, or if an apply from the log fails, the next append first applie
 
 If the cache applied a higher sequence number than the newest segment holds (a log restored under a newer cache, or an older segment with a higher number), the app rebuilds the cache when it opens the library. The next record takes a number above the highest of the log.
 
-If the log changed under the cache in another way, the app rebuilds the cache too. This is the case if a record after the applied length of a segment has a number that the cache applied, or if a segment is shorter than its applied length.
+If the log changed under the cache in another way, the app rebuilds the cache too. This is the case if a record after the applied length of a segment has a number that the cache applied, or if a segment is shorter than its applied length. A log that is replaced while the library is open rebuilds the cache before the next change (`Store::catch_up_if_behind`).
 
 A rebuild replaces the cache in one transaction (`Cache::replace`). If it fails, the cache stays as it was, and the next append, new book ID, or compaction rebuilds it first.
 

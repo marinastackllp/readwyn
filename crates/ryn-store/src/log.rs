@@ -1175,6 +1175,45 @@ impl SegmentWriter {
         Ok(())
     }
 
+    /// Opens the segment again by its path, so that the next append never writes into a file
+    /// that is no longer in the log. False if the file at the path is gone, or if it does not
+    /// end where the records of this writer end: the folder of the library went away, or
+    /// another folder took its place (`docs/storage.md`, "A folder that is gone"). The writer
+    /// then stays as it was. Also false without an open segment (before the first append, and
+    /// after [`Self::rotate`]): the writer then has no file that shows the log.
+    pub(crate) fn reopen(&mut self) -> Result<bool, StoreError> {
+        if self.file.is_none() {
+            return Ok(false);
+        }
+        let failed = |e| StoreError::io(&self.segment_path, e);
+        match fs::symlink_metadata(&self.segment_path) {
+            Ok(m) if m.is_file() && m.len() == self.segment_len => {}
+            Ok(_) => return Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(failed(e)),
+        }
+        let mut options = ryn_api::fs_open::no_follow();
+        options.write(true);
+        self.file = Some(ryn_api::fs_open::open(&options, &self.segment_path).map_err(failed)?);
+        Ok(true)
+    }
+
+    /// True if the next append creates a new segment after every segment of `listing`, the
+    /// list of the log folder. Else the writer must start again ([`Self::start_again`]).
+    pub(crate) fn begins_after(&self, listing: &Listing) -> bool {
+        self.file.is_none()
+            && segment_number(&self.segment_path).is_some_and(|n| n > listing.highest)
+    }
+
+    /// Starts again after the log of `listing`, the list of the log folder, as
+    /// [`Self::open_listed`] does: the next append creates a new segment. Its records take
+    /// numbers above every record that this writer wrote.
+    pub(crate) fn start_again(&mut self, listing: &Listing) -> Result<(), StoreError> {
+        let written = self.last_seq();
+        *self = SegmentWriter::open_listed(&self.dir, &self.person, listing)?;
+        self.continue_after(written)
+    }
+
     /// Appends the events and flushes them to disk before it returns. It refuses all of them
     /// before a write if the line of one is longer than [`MAX_RECORD_BYTES`]: the reader
     /// would leave the line out.
