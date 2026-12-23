@@ -405,13 +405,13 @@ pub(crate) fn contexts_in_doc(
     Ok(matches
         .iter()
         .map(|m| {
-            let end = m.end.min(m.start.saturating_add(MAX_MATCH_CHARS));
+            let canonical_end = m.end.min(m.start.saturating_add(MAX_MATCH_CHARS));
             let snippet = match texts.get_mut(m.chapter as usize) {
                 Some(slot) => {
                     let text = slot.get_or_insert_with(|| SpokenText::of(doc, m.chapter as usize));
-                    let (start, end) = (text.text.shown(m.start), text.text.shown(end));
+                    let (start, end) = (text.text.shown(m.start), text.text.shown(canonical_end));
                     let (floor, ceiling) =
-                        text.blocks_of(m.start as usize..end as usize, start..end);
+                        text.blocks_of(m.start as usize..canonical_end as usize, start..end);
                     text.snippet(start, end, floor, ceiling)
                 }
                 None => ryn_search::Snippet::default(),
@@ -438,3 +438,7 @@ pub(crate) fn contexts_in_doc(
 #[cfg(test)]
 #[path = "search_formulas_tests.rs"]
 mod search_formulas_tests;
+
+#[cfg(test)]
+#[path = "search_blocks_tests.rs"]
+mod search_blocks_tests;
