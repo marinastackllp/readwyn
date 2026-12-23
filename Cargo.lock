@@ -7582,6 +7582,7 @@ dependencies = [
  "ryn-server",
  "ryn-store",
  "ryn-text",
+ "tempfile",
 ]
 
 [[package]]
