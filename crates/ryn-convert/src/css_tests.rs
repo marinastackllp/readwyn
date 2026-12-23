@@ -119,3 +119,20 @@ fn a_string_without_its_last_quote_takes_only_its_declaration() {
         );
     }
 }
+
+#[test]
+fn a_url_with_escapes_or_a_quoted_bracket_keeps_its_declaration() {
+    let css = r#"p { background: url(Old\ Map.png); } q { background: url("King (1).png"); }"#;
+    let out = clean_with(css, &|u| ["Old Map.png", "King (1).png"].contains(&u));
+    assert_eq!(
+        out,
+        "p { background: url(Old\\ Map.png); }\nq { background: url(\"King (1).png\"); }\n"
+    );
+}
+
+#[test]
+fn a_url_with_folders_after_backslashes_keeps_its_declaration() {
+    let css = r"p { background: #fff url(..\images\a.png); }";
+    let out = clean_with(css, &|u| u.replace('\\', "/") == "../images/a.png");
+    assert_eq!(out, format!("{css}\n"));
+}

@@ -131,6 +131,9 @@ fn clean_names(
             return renamed.target(path, fragment);
         }
         let full = archive_path(path);
+        if !taken.contains(&full.to_ascii_lowercase()) {
+            return Target::Keep;
+        }
         match renamed.target(&full, fragment) {
             Target::Keep => Target::Moved(full, fragment.map(str::to_owned)),
             target => target,

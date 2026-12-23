@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use ryn_parse::{bytes, entities, escape, percent};
 
@@ -434,9 +435,8 @@ fn css_token(css: &str, at: usize) -> (CssToken, usize) {
         // One token: its `--` starts no name.
         b'<' if rest.starts_with("<!--") => (CssToken::Other(b'<'), at + 4),
         b'"' | b'\'' => {
-            let (end, closed) = string_end(css, at);
-            let text = css.get(at + 1..end - usize::from(closed));
-            (CssToken::Text(unescaped(text.unwrap_or_default())), end)
+            let string = css_string(css, at);
+            (CssToken::Text(string.text), string.end)
         }
         b'@' => match ident(css, at + 1) {
             (name, end) if name.eq_ignore_ascii_case("import") => (CssToken::Import, end),
@@ -458,16 +458,32 @@ fn css_token(css: &str, at: usize) -> (CssToken, usize) {
                 .trim_start_matches(|c: char| c.is_ascii_whitespace())
                 .starts_with(['"', '\'']);
             if name == "url" && !quoted {
-                let (url, end) = bare_url(css, end + 1);
-                return (CssToken::Url(url), end);
+                let url = bare_url(css, end + 1);
+                return (CssToken::Url(url.text), url.end);
             }
             (CssToken::Function(name), end + 1)
         }
     }
 }
 
+pub struct CssValue {
+    pub text: String,
+    pub source: Range<usize>,
+    pub end: usize,
+}
+
+pub fn css_string(css: &str, open: usize) -> CssValue {
+    let (end, closed) = string_end(css, open);
+    let source = open + 1..end - usize::from(closed);
+    CssValue {
+        text: unescaped(css.get(source.clone()).unwrap_or_default()),
+        source,
+        end,
+    }
+}
+
 /// The first `)` without a `\` ends the URL, also after a quote, a `(`, or a comment.
-fn bare_url(css: &str, start: usize) -> (String, usize) {
+fn bare_url(css: &str, start: usize) -> CssValue {
     let mut end = start;
     while let Some(&b) = css.as_bytes().get(end) {
         match b {
@@ -476,8 +492,24 @@ fn bare_url(css: &str, start: usize) -> (String, usize) {
             _ => end += 1,
         }
     }
-    let url = css.get(start..end).unwrap_or_default().trim();
-    (unescaped(url), (end + 1).min(css.len()))
+    let inner = css.get(start..end).unwrap_or_default();
+    let url = inner.trim();
+    let from = start + inner.len() - inner.trim_start().len();
+    CssValue {
+        text: unescaped(url),
+        source: from..from + url.len(),
+        end: (end + 1).min(css.len()),
+    }
+}
+
+pub fn css_url(css: &str, after_bracket: usize) -> CssValue {
+    let inner = css.get(after_bracket..).unwrap_or_default();
+    let value = inner.trim_start_matches(|c: char| c.is_ascii_whitespace());
+    if value.starts_with(['"', '\'']) {
+        css_string(css, css.len() - value.len())
+    } else {
+        bare_url(css, after_bracket)
+    }
 }
 
 fn holds_urls(name: &str) -> bool {

@@ -1,4 +1,6 @@
-use ryn_formats::safe_markup::{has_open_string, split_declarations, string_end, without_comments};
+use ryn_formats::safe_markup::{
+    CssValue, css_url, has_open_string, split_declarations, string_end, without_comments,
+};
 
 pub fn clean(css: &str) -> String {
     clean_with(css, &|_| true)
@@ -140,7 +142,7 @@ fn clean_block(
             if d.is_empty() || d.starts_with("//") || has_open_string(d) {
                 continue;
             }
-            if d.contains(':') && !d.contains('<') && urls(d).iter().all(|u| keep_url(u)) {
+            if d.contains(':') && !d.contains('<') && keeps_urls(d, keep_url) {
                 out.push(' ');
                 out.push_str(d);
                 out.push(';');
@@ -150,21 +152,33 @@ fn clean_block(
     }
 }
 
+fn keeps_urls(declaration: &str, keep_url: &dyn Fn(&str) -> bool) -> bool {
+    // Some Windows tools write `\` between the folders of a path.
+    url_values(declaration)
+        .iter()
+        .all(|url| keep_url(url.text.trim()) || keep_url(&declaration[url.source.clone()]))
+}
+
 pub fn urls(declaration: &str) -> Vec<String> {
+    let values = url_values(declaration);
+    values
+        .iter()
+        .map(|url| url.text.trim().to_owned())
+        .collect()
+}
+
+fn url_values(declaration: &str) -> Vec<CssValue> {
     let mut out = Vec::new();
     let lower = declaration.to_ascii_lowercase();
     let mut from = 0;
     while let Some(i) = lower[from..].find("url(") {
         let start = from + i + 4;
-        let Some(end) = declaration[start..].find(')') else {
+        if start == declaration.len() {
             break;
-        };
-        let url = declaration[start..start + end]
-            .trim()
-            .trim_matches(['"', '\''])
-            .trim();
-        out.push(url.to_owned());
-        from = start + end;
+        }
+        let url = css_url(declaration, start);
+        from = url.end;
+        out.push(url);
     }
     out
 }
