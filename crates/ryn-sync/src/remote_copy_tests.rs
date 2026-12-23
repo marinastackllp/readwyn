@@ -9,6 +9,7 @@ struct Shelves {
     account: Mutex<String>,
     books: Mutex<Vec<RemoteBook>>,
     empty: Vec<String>,
+    empty_exclusive: Vec<String>,
     reads: Mutex<Vec<String>>,
 }
 
@@ -18,6 +19,7 @@ impl Shelves {
             account: Mutex::new("1".to_owned()),
             books: Mutex::new(books),
             empty: Vec::new(),
+            empty_exclusive: Vec::new(),
             reads: Mutex::new(Vec::new()),
         }
     }
@@ -95,11 +97,17 @@ impl SyncService for Shelves {
         for name in &self.empty {
             counts.insert((name.clone(), false), 0);
         }
+        for name in &self.empty_exclusive {
+            counts.insert((name.clone(), true), 0);
+        }
         for book in books.iter() {
             if let Some(status) = book.state.status {
                 *counts
                     .entry((status.as_str().to_owned(), true))
                     .or_default() += 1;
+            }
+            if let Some(shelf) = &book.exclusive_shelf {
+                *counts.entry((shelf.clone(), true)).or_default() += 1;
             }
             for shelf in &book.state.shelves {
                 *counts.entry((shelf.clone(), false)).or_default() += 1;
@@ -138,6 +146,7 @@ impl SyncService for Shelves {
             .iter()
             .filter(|b| {
                 b.state.status.is_some_and(|s| s.as_str() == shelf)
+                    || b.exclusive_shelf.as_deref() == Some(shelf)
                     || b.state.shelves.iter().any(|s| s == shelf)
             })
             .cloned()
@@ -177,9 +186,17 @@ fn book(id: &str, status: ReadingStatus, shelves: &[&str], at: i64) -> RemoteBoo
             shelves: shelves.iter().map(|s| (*s).to_owned()).collect(),
             ..BookState::default()
         },
+        exclusive_shelf: None,
         review_cut: false,
         updated_at: Some(Timestamp(at)),
     }
+}
+
+fn abandoned(id: &str, shelves: &[&str], at: i64) -> RemoteBook {
+    let mut book = book(id, ReadingStatus::Read, shelves, at);
+    book.state.status = None;
+    book.exclusive_shelf = Some("abandoned".to_owned());
+    book
 }
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -283,6 +300,95 @@ fn a_book_that_left_the_account_leaves_the_copy() {
     assert!(reread.contains(&"to-read".to_owned()), "{reread:?}");
     assert!(on(&next, "2").is_none());
     assert_eq!(next.books.len(), 602);
+}
+
+#[test]
+fn a_book_that_left_the_account_from_a_custom_exclusive_shelf_leaves_the_copy() {
+    for shelves in [&["sci-fi"][..], &[]] {
+        let mut service = three();
+        service.empty_exclusive = vec!["abandoned".to_owned()];
+        service.books.lock().unwrap().extend(
+            (100..700)
+                .map(|i| book(&i.to_string(), ReadingStatus::Read, &[], DAY))
+                .chain([abandoned("4", shelves, DAY), abandoned("5", &[], DAY)]),
+        );
+        let copy = first(&service);
+        service.books.lock().unwrap().retain(|b| b.remote_id != "4");
+        let (next, read) = again(&service, copy, NOW + DAY);
+        assert!(matches!(read, LibraryRead::Changes { .. }), "{read:?}");
+        assert!(on(&next, "4").is_none(), "{shelves:?}");
+        assert!(on(&next, "5").is_some(), "{shelves:?}");
+        assert_eq!(next.books.len(), 604);
+    }
+}
+
+#[test]
+fn the_books_of_a_deleted_custom_exclusive_shelf_are_read_again() {
+    let service = three();
+    service.books.lock().unwrap().extend(
+        (100..700)
+            .map(|i| book(&i.to_string(), ReadingStatus::Read, &[], DAY))
+            .chain([abandoned("4", &[], DAY), abandoned("5", &["sci-fi"], DAY)]),
+    );
+    let copy = first(&service);
+    service.books.lock().unwrap().retain_mut(|b| {
+        if b.remote_id == "5" {
+            b.exclusive_shelf = None;
+            b.state.status = Some(ReadingStatus::Read);
+        }
+        b.remote_id != "4"
+    });
+    let (next, _) = again(&service, copy, NOW + DAY);
+    assert!(on(&next, "4").is_none());
+    let five = on(&next, "5").unwrap();
+    assert_eq!(five.status, Some(ReadingStatus::Read));
+    assert_eq!(five.shelves, ["sci-fi"]);
+}
+
+#[test]
+fn the_books_of_a_shelf_that_becomes_exclusive_are_read_again() {
+    let service = three();
+    let copy = first(&service);
+    {
+        let mut books = service.books.lock().unwrap();
+        let two = books.iter_mut().find(|b| b.remote_id == "2").unwrap();
+        two.exclusive_shelf = Some("sci-fi".to_owned());
+        two.state.status = None;
+        two.state.shelves = vec!["owned".to_owned()];
+    }
+    let (next, _) = again(&service, copy, NOW + DAY);
+    let two = on(&next, "2").unwrap();
+    assert_eq!(two.status, None);
+    assert_eq!(two.shelves, ["owned"]);
+}
+
+#[test]
+fn a_status_that_is_pushed_takes_the_book_off_its_custom_exclusive_shelf() {
+    let mut service = three();
+    service.empty_exclusive = vec!["abandoned".to_owned()];
+    service
+        .books
+        .lock()
+        .unwrap()
+        .push(abandoned("4", &["sci-fi"], DAY));
+    let mut copy = first(&service);
+    {
+        let mut books = service.books.lock().unwrap();
+        let four = books.iter_mut().find(|b| b.remote_id == "4").unwrap();
+        four.exclusive_shelf = None;
+        four.state.status = Some(ReadingStatus::Read);
+    }
+    copy.pushed(
+        "4",
+        "Book 4",
+        &ServiceBookState {
+            status: Some(ReadingStatus::Read),
+            shelves: vec!["sci-fi".to_owned()],
+            ..ServiceBookState::default()
+        },
+    );
+    let (_, read) = again(&service, copy, NOW + DAY);
+    assert_eq!(read, LibraryRead::Changes { reread: vec![] });
 }
 
 #[test]

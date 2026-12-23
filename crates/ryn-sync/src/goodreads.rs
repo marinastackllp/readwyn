@@ -478,11 +478,18 @@ pub(crate) fn precise_rating(text: &str) -> Option<u8> {
         .filter(|quarters| *quarters > 0)
 }
 
-/// A push never removes the book from a shelf that this function leaves out.
+pub(crate) struct Shelves {
+    pub status: Option<ReadingStatus>,
+    pub custom_exclusive: Option<String>,
+    pub normal: Vec<String>,
+}
+
+/// A push never removes the book from a shelf that this function leaves out of `normal`.
 pub(crate) fn shelf_state<'a>(
     shelves_of_book: impl Iterator<Item = (&'a str, Option<&'a str>)>,
-) -> (Option<ReadingStatus>, Vec<String>) {
+) -> Shelves {
     let mut status = None;
+    let mut custom_exclusive = None;
     let mut shelves = Vec::new();
     for (name, exclusive) in shelves_of_book {
         let Some(name) = ryn_parse::clean::clean_value(name)
@@ -497,7 +504,7 @@ pub(crate) fn shelf_state<'a>(
                 status = status.or(Some(shelf_status));
             }
         } else if exclusive == Some("true") {
-            // A custom exclusive shelf has no `ReadingStatus`.
+            custom_exclusive = custom_exclusive.or(Some(name.to_owned()));
         } else {
             shelves.push(name.to_owned());
         }
@@ -505,7 +512,11 @@ pub(crate) fn shelf_state<'a>(
     shelves.sort();
     shelves.dedup();
     shelves.truncate(MAX_BOOK_SHELVES);
-    (status, shelves)
+    Shelves {
+        status,
+        custom_exclusive: custom_exclusive.filter(|_| status.is_none()),
+        normal: shelves,
+    }
 }
 
 fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
@@ -525,7 +536,7 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
         })
         .filter(|quarters| *quarters > 0);
 
-    let (status, shelves) = shelf_state(review.at("shelves").into_iter().flat_map(|list| {
+    let shelves = shelf_state(review.at("shelves").into_iter().flat_map(|list| {
         list.children("shelf").filter_map(|shelf| {
             shelf
                 .attr("name")
@@ -556,8 +567,8 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
         title: review.text_at("book/title").unwrap_or_default(),
         authors,
         state: BookState {
-            status,
-            shelves,
+            status: shelves.status,
+            shelves: shelves.normal,
             rating,
             review: review.text_at("body").map(|text| review_text(&text)),
             review_spoilers: review
@@ -567,6 +578,7 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
             started_at: day("started_at"),
             read_at: day("read_at"),
         },
+        exclusive_shelf: shelves.custom_exclusive,
         // Not the text of `review_text`, which drops white space. The API does not count line
         // breaks.
         review_cut: review.at("body").is_some_and(|body| {
@@ -585,6 +597,7 @@ fn text_bytes(book: &RemoteBook) -> usize {
         + some(&book.review_id)
         + some(&book.work_id)
         + some(&book.isbn13)
+        + some(&book.exclusive_shelf)
         + book.title.len()
         + book.authors.iter().map(String::len).sum::<usize>()
         + book.state.shelves.iter().map(String::len).sum::<usize>()

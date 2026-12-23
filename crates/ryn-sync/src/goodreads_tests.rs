@@ -43,6 +43,16 @@ fn only_an_exclusive_shelf_sets_the_status() {
 }
 
 #[test]
+fn a_custom_exclusive_shelf_is_no_status_and_no_shelf_of_the_library() {
+    let book = review_with_shelves(
+        r#"<shelf name="abandoned" exclusive="true"/><shelf name="sci-fi" exclusive="false"/>"#,
+    );
+    assert_eq!(book.state.status, None);
+    assert_eq!(book.state.shelves, ["sci-fi"]);
+    assert_eq!(book.exclusive_shelf.as_deref(), Some("abandoned"));
+}
+
+#[test]
 fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
     let text = "<review><id>1</id><book><id>50</id><title>T</title></book><rating>0</rating>\
          <started_at>Mon Jan 01 23:30:00 -0800 2024</started_at>\

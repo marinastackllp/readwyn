@@ -58,6 +58,7 @@ fn export_row(id: &str, title: &str, author: &str, state: BookState) -> ExportBo
         title: title.into(),
         authors: vec![author.into()],
         state,
+        exclusive_shelf: None,
         review_cut: false,
         updated_at: None,
     };

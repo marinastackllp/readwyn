@@ -36,20 +36,21 @@ pub enum LibraryRead {
     Changes { reread: Vec<String> },
 }
 
-fn counted_shelves(book: &BookState) -> BTreeSet<String> {
-    book.status
+fn counted_shelves(book: &RemoteBook) -> BTreeSet<String> {
+    book.state
+        .status
         .map(|s| s.as_str().to_owned())
         .into_iter()
-        .chain(book.shelves.iter().cloned())
+        .chain(book.exclusive_shelf.clone())
+        .chain(book.state.shelves.iter().cloned())
         .collect()
 }
 
-/// `GoodreadsService::fetch_library` drops an exclusive shelf that is no status, and a shelf with
-/// the name of a status that is not exclusive.
+/// `GoodreadsService::fetch_library` drops a shelf with the name of a status that is not exclusive.
 fn counted(counts: &[ShelfCount]) -> BTreeMap<String, u64> {
     counts
         .iter()
-        .filter(|c| c.exclusive == c.name.parse::<ryn_api::ReadingStatus>().is_ok())
+        .filter(|c| c.exclusive || c.name.parse::<ryn_api::ReadingStatus>().is_err())
         .map(|c| (c.name.clone(), c.books))
         .collect()
 }
@@ -78,7 +79,7 @@ impl RemoteCopy {
         self.shelf_counts.is_empty() || self.shelf_counts.contains_key(status.as_str())
     }
 
-    fn count_move(&mut self, before: Option<&BookState>, after: Option<&BookState>) {
+    fn count_move(&mut self, before: Option<&RemoteBook>, after: Option<&RemoteBook>) {
         let before = before.map(counted_shelves).unwrap_or_default();
         let after = after.map(counted_shelves).unwrap_or_default();
         for left in before.difference(&after) {
@@ -98,11 +99,11 @@ impl RemoteCopy {
         {
             Some(i) => {
                 let before = std::mem::replace(&mut self.books[i], book);
-                let after = self.books[i].state.clone();
-                self.count_move(Some(&before.state), Some(&after));
+                let after = self.books[i].clone();
+                self.count_move(Some(&before), Some(&after));
             }
             None => {
-                self.count_move(None, Some(&book.state));
+                self.count_move(None, Some(&book));
                 self.books.push(book);
             }
         }
@@ -120,6 +121,7 @@ impl RemoteCopy {
                 title: title.to_owned(),
                 authors: Vec::new(),
                 state: BookState::default(),
+                exclusive_shelf: None,
                 review_cut: false,
                 updated_at: None,
             },
@@ -131,7 +133,11 @@ impl RemoteCopy {
         state.review = pushed.review.clone();
         state.review_spoilers = pushed.review_spoilers;
         state.read_at = pushed.read_at;
-        self.put(RemoteBook { state, ..book });
+        self.put(RemoteBook {
+            state,
+            exclusive_shelf: book.exclusive_shelf.filter(|_| pushed.status.is_none()),
+            ..book
+        });
     }
 }
 
@@ -185,6 +191,24 @@ pub fn read_library(
         copy.put(book.without_future_times(now));
     }
 
+    // The books of an exclusive shelf that the user deleted or made normal can be on any other
+    // shelf now, and the count of a shelf that only changed its kind is the same.
+    let exclusive: BTreeSet<&str> = fresh
+        .iter()
+        .filter(|c| c.exclusive)
+        .map(|c| c.name.as_str())
+        .collect();
+    let on_a_changed_shelf = |book: &RemoteBook| {
+        let is_exclusive = |shelf: &String| exclusive.contains(shelf.as_str());
+        book.exclusive_shelf
+            .as_ref()
+            .is_some_and(|s| !is_exclusive(s))
+            || book.state.shelves.iter().any(is_exclusive)
+    };
+    if copy.books.iter().any(on_a_changed_shelf) {
+        return whole(Some(fresh));
+    }
+
     let fresh_counted = counted(&fresh);
     let names: BTreeSet<String> = copy
         .shelf_counts
@@ -206,11 +230,7 @@ pub fn read_library(
             None => reread.push(name),
         }
     }
-    let total: u64 = fresh_counted
-        .iter()
-        .filter(|(name, _)| name.parse::<ryn_api::ReadingStatus>().is_ok())
-        .map(|(_, count)| count)
-        .sum();
+    let total: u64 = fresh.iter().filter(|c| c.exclusive).map(|c| c.books).sum();
     let reread_pages: u64 = reread
         .iter()
         .map(|name| pages(fresh_counted.get(name).copied().unwrap_or(0)))
@@ -229,8 +249,10 @@ pub fn read_library(
                 *book = read.clone();
                 return true;
             }
-            if book.state.status.is_some_and(|s| s.as_str() == name) {
-                // Off the shelf of its status without a change: the book left the account.
+            if book.state.status.is_some_and(|s| s.as_str() == name)
+                || book.exclusive_shelf.as_ref() == Some(name)
+            {
+                // Off its exclusive shelf without a change: the book left the account.
                 return false;
             }
             book.state.shelves.retain(|s| s != name);
