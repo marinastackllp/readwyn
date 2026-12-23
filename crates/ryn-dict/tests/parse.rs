@@ -652,6 +652,32 @@ fn made_up(text: &str, known: &[&str]) -> Entry {
 }
 
 #[test]
+fn a_number_stays_in_the_headword_if_it_is_part_of_the_term() {
+    let headword = |text: &str| made_up(text, &["lead", "record", "Chapter 11"]).headword;
+    assert_eq!(
+        headword("911 | ˌnʌɪnwʌnˈwʌn | noun the telephone number for emergencies."),
+        "911"
+    );
+    assert_eq!(
+        headword("Chapter 11 | ˌtʃaptər ɪˈlɛv(ə)n | noun protection from creditors."),
+        "Chapter 11"
+    );
+    assert_eq!(
+        headword("Chapter 11 Chap·ter 11 | ˌCHaptər əˈlevən | noun protection from creditors."),
+        "Chapter 11"
+    );
+    assert_eq!(headword("lead 1 | lɛd | noun a heavy metal."), "lead");
+    assert_eq!(
+        headword("record 1 rec·ord 1 | ˈrekərd | noun a thing in writing."),
+        "record"
+    );
+    assert_eq!(
+        headword("record rec·ord 1 | ˈrekərd | noun a thing in writing."),
+        "record"
+    );
+}
+
+#[test]
 fn a_headword_of_one_word_said_twice_stays_whole() {
     let headword = |text: &str| made_up(text, &[]).headword;
     assert_eq!(

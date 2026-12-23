@@ -192,7 +192,7 @@ fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) 
             let pronunciation = after[..second].trim();
             let rest = &after[second + 2..];
             return (
-                clean_headword(head),
+                clean_headword(head, terms),
                 (!pronunciation.is_empty()).then(|| pronunciation.to_owned()),
                 rest.trim_start(),
             );
@@ -200,29 +200,36 @@ fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) 
     }
     let length = term_length(body, terms).unwrap_or_else(|| first_word(body));
     (
-        clean_headword(&body[..length]),
+        clean_headword(&body[..length], terms),
         None,
         body[length..].trim_start(),
     )
 }
 
 /// Drops a homograph number ("lead 1") and the headword in syllables ("for·lorn").
-fn clean_headword(head: &str) -> String {
-    let mut words: Vec<&str> = head
-        .split_whitespace()
+fn clean_headword(head: &str, terms: Terms) -> String {
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let whole = without_syllables(&words);
+    let unnumbered: Vec<&str> = words
+        .iter()
+        .copied()
         .filter(|w| !w.chars().all(|c| c.is_ascii_digit()))
         .collect();
-    let half = words.len() / 2;
-    if words.len() >= 2
-        && words.len().is_multiple_of(2)
-        && words[half..].iter().any(|w| w.contains('·'))
-        && words[half..]
-            .iter()
-            .zip(&words[..half])
-            .all(|(syllables, word)| syllables.replace('·', "") == *word)
-    {
-        words.truncate(half);
+    let numbered = unnumbered.len() < words.len();
+    if unnumbered.is_empty() || numbered && term_length(&whole, terms) == Some(whole.len()) {
+        return whole;
     }
+    without_syllables(&unnumbered)
+}
+
+fn without_syllables(words: &[&str]) -> String {
+    let (word, syllables) = words.split_at(words.len() / 2);
+    let repeated = syllables.iter().any(|s| s.contains('·'))
+        && syllables
+            .iter()
+            .map(|s| s.replace('·', ""))
+            .eq(word.iter().copied());
+    let words = if repeated { word } else { words };
     words.join(" ").trim_end_matches(',').replace('·', "")
 }
 

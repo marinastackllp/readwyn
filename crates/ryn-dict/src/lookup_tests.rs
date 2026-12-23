@@ -9,6 +9,9 @@ const A_PRIORI: &str =
 const DEUS: &str =
     "deus ex machina | ˌdeɪʊs ɛks ˈmakɪnə | noun an unexpected power saving a situation.";
 const EX: &str = "ex | ɛks | noun a former partner: my ex.";
+const CHAPTER: &str = "chapter | ˈtʃaptə | noun a main division of a book.";
+const CHAPTER_11: &str = "Chapter 11 | ˌtʃaptər ɪˈlɛv(ə)n | noun protection from creditors.";
+const EMERGENCY: &str = "911 | ˌnʌɪnwʌnˈwʌn | noun the telephone number for emergencies.";
 const PAGO_PAGO: &str = "Pago Pago | ˌpɑːɡəʊ ˈpɑːɡəʊ | the chief port of American Samoa.";
 const CAFE: &str = "cafe | ˈkafeɪ | noun a small restaurant.";
 const CAFE_NOIR: &str = "café noir | ˌkafeɪ ˈnwɑː | noun black coffee.";
@@ -33,6 +36,9 @@ impl Fake {
             ("ex", EX),
             ("café", CAFE),
             ("cafe\u{301} noir", CAFE_NOIR),
+            ("chapter", CHAPTER),
+            ("chapter 11", CHAPTER_11),
+            ("911", EMERGENCY),
             ("pago pago", PAGO_PAGO),
         ]);
         Fake { definitions }
@@ -215,6 +221,21 @@ fn a_phrase_with_a_combining_accent_gives_the_entry_of_the_composed_phrase() {
     assert_eq!(
         readings("a cafe\u{301} noir please", "noir"),
         [reading("cafe\u{301} noir", 2, Some("café noir"))]
+    );
+}
+
+#[test]
+fn a_term_with_a_number_gives_its_own_entry() {
+    assert_eq!(
+        readings("the firm filed for Chapter 11 in May", "Chapter"),
+        [
+            reading("Chapter 11", 19, Some("Chapter 11")),
+            reading("Chapter", 19, Some("chapter")),
+        ]
+    );
+    assert_eq!(
+        readings("she called 911 at once", "911"),
+        [reading("911", 11, Some("911"))]
     );
 }
 
