@@ -1,19 +1,7 @@
 //! Makes `docs/engine/performance.md` from the results of `tools/readwyn-vm perf`.
-//!
-//! `cargo run --release -p ryn-perf-table -- RESULTS [OUT]`
-//!
-//! RESULTS holds `<size>.json` for each test library (10, 100, 1000, 10000). OUT is
-//! `docs/engine/performance.md` if it is not given. The table has one row for each measurement,
-//! with the target of the row and whether every library meets it. The values of each library
-//! stay in RESULTS, and `compare` shows them. See `docs/information/performance.md`.
-//!
-//! A dash in the column Target means that the row has no target. A row passes if no value
-//! of a library misses its target. A library without a value for the row does not count
-//! (for example, a library does not switch to itself). So a row with a target and without
-//! a value shows "pass".
-//!
-//! `cargo run --release -p ryn-perf-table -- compare RESULTS_A RESULTS_B` prints the rows
-//! of two runs side by side, with the change of each value from A to B in percent.
+//! A row passes if no value of a library misses its target. A library without a value does not
+//! count, so a row with a target and no value shows "pass". A dash in the column Target means that
+//! the row has no target.
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -26,7 +14,6 @@ const IDLE_CPU: f64 = 1.0;
 const MEMORY_RATIO: f64 = 1.5;
 const VISIT_GROWTH: f64 = 0.05;
 
-/// The order of the screen switches in the table.
 const SWITCHES: [&str; 20] = [
     "Library: grid to list",
     "Library: list to grid",
@@ -67,7 +54,6 @@ const SCREENS: [&str; 12] = [
 
 const PAGE_TURNS: [&str; 5] = ["Slide", "Cover", "Fade", "Curl", "Flip"];
 
-/// "1,000 books".
 fn name(size: u32) -> String {
     let digits = size.to_string();
     let mut out = String::new();
@@ -80,7 +66,6 @@ fn name(size: u32) -> String {
     format!("{out} books")
 }
 
-/// A time in milliseconds: no decimals from 10 ms, one decimal under it.
 fn ms(value: &Value) -> String {
     let v = value.as_f64().unwrap_or(f64::NAN);
     if v >= 10.0 {
@@ -90,7 +75,6 @@ fn ms(value: &Value) -> String {
     }
 }
 
-/// A value as JSON writes it: `3` for an integer, `3.5` for a number with decimals.
 fn plain(value: &Value) -> String {
     value.to_string()
 }
@@ -99,8 +83,6 @@ type Show = fn(&Value) -> String;
 
 type Ok<'a> = Option<&'a dyn Fn(f64) -> bool>;
 
-/// One row of a group: the label after the group name, the target, the values, the test,
-/// and the format.
 type Row<'a> = (&'a str, &'a str, Vec<Option<Value>>, Ok<'a>, Show);
 
 struct Table {
@@ -126,8 +108,6 @@ impl Table {
         self.rows.push(format!("| **{title}** | | | | | | |"));
     }
 
-    /// One row: one value (or none) for each size. `ok` tests one value; a row without
-    /// it has no target and no result.
     fn row(&mut self, label: &str, target: &str, values: &[Option<Value>], ok: Ok, show: Show) {
         self.raw.push(Raw::Row {
             label: label.to_owned(),
@@ -176,7 +156,6 @@ impl Table {
         SIZES.iter().map(|&s| self.get(s, path)).collect()
     }
 
-    /// The largest of the list at `path` for each size; none for an empty list.
     fn slowest(&self, path: &[&str]) -> Vec<Option<Value>> {
         SIZES
             .iter()
@@ -191,7 +170,6 @@ impl Table {
             .collect()
     }
 
-    /// The keys of the object at `key` over every size, in the order of first sight.
     fn keys(&self, key: &str) -> Vec<String> {
         let mut keys: Vec<String> = Vec::new();
         for &s in &SIZES {
@@ -346,8 +324,6 @@ fn make(results: BTreeMap<u32, Value>) -> Table {
 
     t.section("Idle: 5 s on each screen after it settles");
     let idle_ok = |v: f64| v < IDLE_CPU;
-    // The reader counts the pages of the book in slices after it opens; its idle starts
-    // when the count ends.
     let values = t.each(&["reader_count_ms"]);
     t.row(
         "Reader: count of the pages before the idle (ms)",
@@ -435,8 +411,6 @@ fn make(results: BTreeMap<u32, Value>) -> Table {
     t
 }
 
-/// A row of the table with only its first two cells and its last cell: the measurement, the
-/// target, and the result. The values of each library stay in the results.
 fn three_cells(row: &str) -> String {
     let cells: Vec<&str> = row.trim_matches('|').split('|').collect();
     let kept = match cells.as_slice() {
@@ -497,8 +471,6 @@ The results are of the code of {date}. {verdict}
     )
 }
 
-/// The rows of two runs side by side: "A → B (change)" for each library. A row without a
-/// value in either run is left out.
 fn compare(a: &Table, b: &Table) -> String {
     let mut lines = vec![
         format!(
@@ -606,7 +578,7 @@ fn main() {
         .unwrap_or_else(|| repo.join("docs/engine/performance.md"));
     let results = load(&results_dir);
     let table = make(results);
-    // The date of the commit, not its hash: the document must not depend on the history.
+    // Not the hash of the commit: the document must not depend on the history.
     let date = std::process::Command::new("git")
         .args(["log", "-1", "--format=%cs"])
         .output()
