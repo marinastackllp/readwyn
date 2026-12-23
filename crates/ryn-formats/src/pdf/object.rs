@@ -2,6 +2,11 @@
 
 /// The maximum nesting depth of arrays and dictionaries.
 const MAX_DEPTH: usize = 64;
+/// The operands of one operator of a content stream. A longer list is dropped.
+pub const MAX_OPERANDS: usize = 4096;
+/// The items of all arrays and dictionaries in the operands of one operator. The items
+/// after it are left out. A real `TJ` array has at most some thousand.
+const MAX_OPERAND_ITEMS: usize = 1 << 18;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Object {
@@ -117,11 +122,47 @@ pub fn is_regular(b: u8) -> bool {
 pub struct Lexer<'a> {
     pub data: &'a [u8],
     pub pos: usize,
+    /// The items of arrays and dictionaries that the lexer still keeps.
+    items_left: usize,
 }
 
 impl<'a> Lexer<'a> {
     pub fn new(data: &'a [u8], pos: usize) -> Lexer<'a> {
-        Lexer { data, pos }
+        Lexer {
+            data,
+            pos,
+            items_left: usize::MAX,
+        }
+    }
+
+    /// Reads the operands before the next operator into `operands`, and returns the
+    /// operator: `None` at the end or at an unterminated string. More than `max` operands
+    /// are dropped.
+    pub fn next_operator(&mut self, operands: &mut Vec<Object>, max: usize) -> Option<&'a [u8]> {
+        operands.clear();
+        self.items_left = MAX_OPERAND_ITEMS;
+        loop {
+            let operand = match self.next_token()?.ok()? {
+                Token::Keyword(operator) => return Some(operator),
+                Token::Int(i) => Ok(Object::Int(i)),
+                token => self.object_from(token, 1),
+            };
+            match operand {
+                Ok(object) if operands.len() < max => operands.push(object),
+                _ => {
+                    operands.clear();
+                    self.items_left = MAX_OPERAND_ITEMS;
+                }
+            }
+        }
+    }
+
+    /// Adds an item of an array or a dictionary to `items`, if the lexer still keeps one.
+    pub fn keep_item<T>(&mut self, items: &mut Vec<T>, item: T) {
+        if self.items_left > 0 {
+            self.items_left -= 1;
+            items.push(item);
+        }
     }
 
     /// Skips whitespace and comments.
@@ -314,7 +355,10 @@ impl<'a> Lexer<'a> {
                     match self.next_token().ok_or(ParseError)?? {
                         Token::ArrayClose => break,
                         Token::DictClose => return Err(ParseError),
-                        token => items.push(self.object_from(token, depth + 1)?),
+                        token => {
+                            let item = self.object_from(token, depth + 1)?;
+                            self.keep_item(&mut items, item);
+                        }
                     }
                 }
                 Object::Array(items)
@@ -327,11 +371,11 @@ impl<'a> Lexer<'a> {
                         Token::Name(key) => {
                             let value_token = self.next_token().ok_or(ParseError)??;
                             if value_token == Token::DictClose {
-                                entries.push((key, Object::Null));
+                                self.keep_item(&mut entries, (key, Object::Null));
                                 break;
                             }
                             let value = self.object_from(value_token, depth + 1)?;
-                            entries.push((key, value));
+                            self.keep_item(&mut entries, (key, value));
                         }
                         Token::ArrayClose => return Err(ParseError),
                         // A key that is not a name is skipped.

@@ -8,19 +8,26 @@
 //! of a file or of an answer of a metadata source (`ryn_formats::EmbeddedMetadata::cleaned`).
 //! So the library stores, shows, and says "Mark Twain" for an EPUB that gives "Twain,
 //! Mark". `ryn_store::author_sort_key` and this module share the list of the suffixes
-//! ([`is_name_suffix`]).
+//! ([`is_name_suffix`]) and the test of the comma ([`is_whole_name`]).
 //!
 //! A name is in the sort form only if nothing else can explain its comma:
 //!
 //! - exactly one comma, with a part before it and a part after it;
 //! - one to three words before the comma ("Twain", "Le Guin", "de la Mare");
 //! - after the comma, no suffix of a name ("Martin Luther King, Jr." stays);
+//! - not a full name on each side of the comma ("Terry Pratchett, Neil Gaiman" stays);
 //! - no digit (the dates of a life), no bracket (a note), and no `&`, `;`, or word "and"
 //!   (more than one author).
 
 /// A word at the end of a name that is not a part of the first or the last name, without
 /// its full stop and in lower case.
 const NAME_SUFFIXES: [&str; 8] = ["jr", "sr", "ii", "iii", "iv", "esq", "phd", "md"];
+
+/// The words before a last name that can belong to it, in lower case.
+const PARTICLES: [&str; 25] = [
+    "al", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "do", "dos", "du", "el",
+    "ibn", "la", "le", "les", "lo", "ten", "ter", "van", "vom", "von", "zu",
+];
 
 /// The most words of a last name before the comma: "de la Mare".
 const MAX_LAST_NAME_WORDS: usize = 3;
@@ -32,10 +39,49 @@ pub fn is_name_suffix(word: &str) -> bool {
     NAME_SUFFIXES.contains(&word.as_str())
 }
 
+/// True if `word` can belong to the last name after it ("de", "Van"), in any case.
+pub fn is_name_particle(word: &str) -> bool {
+    PARTICLES.contains(&word.to_lowercase().as_str())
+}
+
+/// True if `before`, the text before a comma, is the whole name of an author and not only
+/// the last name: `after` is a suffix ("Martin Luther King, Jr."), or each of the two is a
+/// full name ("Terry Pratchett, Neil Gaiman").
+pub fn is_whole_name(before: &str, after: &str) -> bool {
+    is_name_ending(after) || (!can_be_last_name(before) && !can_be_first_names(after))
+}
+
+fn is_name_ending(after: &str) -> bool {
+    let mut words = after.split_whitespace().peekable();
+    words.peek().is_some() && words.all(is_name_suffix)
+}
+
+/// One word, or a particle first: "Austen", "Le Guin", "St. John".
+fn can_be_last_name(text: &str) -> bool {
+    let mut words = text.split_whitespace().filter(|word| !is_name_suffix(word));
+    let first = words.next().unwrap_or_default();
+    words.next().is_none()
+        || is_name_particle(first)
+        || first.trim_end_matches('.').eq_ignore_ascii_case("st")
+}
+
+/// One word, or an initial or a particle in lower case last: "Jane", "Arthur C.",
+/// "Antoine de".
+fn can_be_first_names(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    let last = words.next_back().unwrap_or_default();
+    words.next().is_none()
+        || last.trim_end_matches('.').chars().count() < 2
+        || (last.starts_with(char::is_lowercase) && is_name_particle(last))
+}
+
 /// "First Last" of `name` if `name` is in the sort form "Last, First" (the rules of the
 /// module). `None` if the name has another form: the app shows it as it is.
 pub fn first_last(name: &str) -> Option<String> {
     let (last, first) = name.split_once(',')?;
+    if is_whole_name(last, first) {
+        return None;
+    }
     let last: Vec<&str> = last.split_whitespace().collect();
     let first: Vec<&str> = first.split_whitespace().collect();
     if last.is_empty() || first.is_empty() || last.len() > MAX_LAST_NAME_WORDS {

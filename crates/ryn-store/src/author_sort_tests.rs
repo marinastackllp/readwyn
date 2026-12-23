@@ -126,3 +126,8 @@ fn the_name_of_a_book_without_an_author_has_no_key() {
 fn a_key_sorts_a_short_last_name_before_a_longer_one_that_starts_alike() {
     assert!(author_sort_key("Ann Le") < author_sort_key("Ursula K. Le Guin"));
 }
+
+#[test]
+fn two_full_names_with_a_comma_between_them_sort_by_the_first_name_of_the_two() {
+    assert_eq!(last("Terry Pratchett, Neil Gaiman"), "pratchett");
+}

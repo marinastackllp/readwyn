@@ -87,12 +87,12 @@ mod shown;
 mod smart;
 pub use health::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, UncheckedFile};
 pub use reading_stats::{StatsBook, StatsHighlight, StatsRead, StatsSession};
-pub use shown::MAX_NAME_CHARS;
+pub use shown::{MAX_NAME_CHARS, name as shown_name};
 pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes. The app then
 /// rebuilds the cache from the log.
-pub const SCHEMA_VERSION: i64 = 45;
+pub const SCHEMA_VERSION: i64 = 46;
 
 /// The largest book ID: 2^40, far above any ID of calibre or of Readwyn. The cache skips a
 /// record of a larger book ID, and [`crate::Store::append`] refuses one. So a hostile record

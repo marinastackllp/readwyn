@@ -19,7 +19,7 @@ fn bare(word: &str) -> String {
 /// gives the part before the comma. Otherwise the surname is the last word, with the
 /// particles before it ("Le Guin", "du Maurier"), and without a suffix ("Jr."). A name
 /// of one word, for example a name in Japanese script, is its own surname. If the text
-/// names two authors ("A & B", "A and B"), the first counts.
+/// names two authors ("A & B", "A and B", or two full names "A, B"), the first counts.
 pub fn surname(author: &str) -> String {
     let first = author
         .split(" & ")
@@ -34,7 +34,7 @@ pub fn surname(author: &str) -> String {
         let after_words: Vec<String> = after.split_whitespace().map(bare).collect();
         let only_suffix =
             !after_words.is_empty() && after_words.iter().all(|w| SUFFIXES.contains(&w.as_str()));
-        if only_suffix {
+        if only_suffix || ryn_api::author_name::is_whole_name(before, after) {
             name = before.trim();
         } else {
             return before.trim().to_owned();

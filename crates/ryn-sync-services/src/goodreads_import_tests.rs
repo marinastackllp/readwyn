@@ -99,6 +99,10 @@ fn a_title_loses_its_series_and_keeps_other_brackets() {
         "Emma (Penguin Classics)"
     );
     assert_eq!(title_without_series("(Series, #2)"), "(Series, #2)");
+    assert_eq!(
+        title_without_series("The Killing Joke (Batman (1940-2011), #1)"),
+        "The Killing Joke"
+    );
 }
 
 #[test]
@@ -192,6 +196,120 @@ fn an_additional_author_does_not_stop_a_match() {
     assert_eq!(
         found_by(&plan),
         vec![(BookId(1), "1381".into(), ImportFoundBy::TitleAndAuthor)]
+    );
+}
+
+/// What the one row `title` of the export finds in a library with `books`, all by one author.
+fn found_titles(books: &[&str], title: &str) -> Match {
+    let author = "Brandon Sanderson";
+    let rows: Vec<HealthRow> = (1..)
+        .zip(books)
+        .map(|(id, title)| row(id, title, author))
+        .collect();
+    let candidates = rows
+        .iter()
+        .map(|r| candidate(r.id.0, &ReadingState::default()))
+        .collect();
+    let export = vec![export_row("1", title, author, read_with(12, "Short."))];
+    let plan = plan(&rows, candidates, export, SCHEME);
+    match plan.found.first() {
+        Some(found) => Ok((found.candidate.book, found.found_by)),
+        None => Err(plan.not_imported[0].reason),
+    }
+}
+
+#[test]
+fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
+    let title = |book| Ok((BookId(book), ImportFoundBy::TitleAndAuthor));
+    let secret_history = "Mistborn: Secret History (Mistborn, #3.5)";
+    assert_eq!(
+        found_titles(&["Mistborn: The Final Empire"], secret_history),
+        Err(ImportLeftReason::NotInLibrary)
+    );
+    assert_eq!(
+        found_titles(
+            &["Mistborn: The Final Empire", "Mistborn: Secret History"],
+            secret_history
+        ),
+        title(2)
+    );
+    // The series in the title of the library is no part of the subtitle.
+    assert_eq!(
+        found_titles(
+            &["Mistborn: Secret history (Mistborn Book 3.5)"],
+            secret_history
+        ),
+        title(1)
+    );
+    // Nor is an edition in brackets.
+    let sapiens = "Sapiens: A Brief History of Humankind";
+    for library in [
+        format!("{sapiens} (English Edition)"),
+        format!("{sapiens} (Sapiens, #1) [Illustrated]"),
+    ] {
+        assert_eq!(found_titles(&[&library], sapiens), title(1), "{library}");
+        assert_eq!(found_titles(&[sapiens], &library), title(1), "{library}");
+    }
+    // The brackets of a series can hold other brackets.
+    let year_one = "Batman: Year One";
+    let nested = "Batman: Year One (Batman (1940-2011), #404)";
+    assert_eq!(found_titles(&[year_one], nested), title(1));
+    assert_eq!(found_titles(&[nested], year_one), title(1));
+    // Only one side has a subtitle.
+    assert_eq!(found_titles(&["Dune: Deluxe Edition"], "Dune"), title(1));
+    assert_eq!(
+        found_titles(&["Dune"], "Dune: Deluxe Edition (Dune, #1)"),
+        title(1)
+    );
+}
+
+#[test]
+fn a_title_with_an_article_of_its_language_is_found() {
+    for (title, author, language) in [
+        ("Le Petit Prince", "Antoine de Saint-Exupéry", "fra"),
+        ("L'Étranger", "Albert Camus", "fra"),
+        ("Der Prozess", "Franz Kafka", "deu"),
+    ] {
+        let rows = vec![HealthRow {
+            languages: vec![language.into()],
+            ..row(1, title, author)
+        }];
+        let candidates = vec![candidate(1, &ReadingState::default())];
+        let export = vec![export_row("1", title, author, read_with(16, "Fine."))];
+        let plan = plan(&rows, candidates, export, SCHEME);
+        assert_eq!(
+            found_by(&plan),
+            [(BookId(1), "1".into(), ImportFoundBy::TitleAndAuthor)],
+            "{title}"
+        );
+    }
+}
+
+#[test]
+fn a_comic_is_found_by_its_isbn_and_by_its_title_and_author() {
+    let comic = |id, title: &str| HealthRow {
+        formats: vec![Format::Cbz],
+        ..row(id, title, "Brian K. Vaughan")
+    };
+    let mut by_isbn = comic(1, "Saga #1");
+    by_isbn
+        .identifiers
+        .insert("isbn".into(), "9781607066019".into());
+    let rows = vec![by_isbn, comic(2, "Pride of Baghdad")];
+    let candidates = (1..=2)
+        .map(|b| candidate(b, &ReadingState::default()))
+        .collect();
+    let export_row = |id, title| export_row(id, title, "Brian K. Vaughan", read_with(16, "Fine."));
+    let mut saga = export_row("15704307", "Saga, Volume 1 (Saga, #1)");
+    saga.isbn13 = Some("9781607066019".into());
+    let export = vec![saga, export_row("105712", "Pride of Baghdad")];
+    let plan = plan(&rows, candidates, export, SCHEME);
+    assert_eq!(
+        found_by(&plan),
+        [
+            (BookId(1), "15704307".into(), ImportFoundBy::Isbn),
+            (BookId(2), "105712".into(), ImportFoundBy::TitleAndAuthor),
+        ]
     );
 }
 
@@ -338,6 +456,36 @@ fn a_read_book_without_a_date_read_gets_a_finish_without_a_day() {
         Event::IdentifierSet { scheme, value: Some(v), .. } if scheme == SCHEME && v == "234225"
     )));
     assert!(events.iter().any(|e| matches!(e, Event::ReviewSet { .. })));
+}
+
+#[test]
+fn a_read_without_a_day_leaves_the_day_of_the_progress() {
+    let progress = |state: &ReadingState| -> Vec<(f32, Timestamp)> {
+        let found = found(state, read_with(16, "Fine."));
+        import_events(
+            &found,
+            &[ServiceField::Status],
+            state,
+            SCHEME,
+            SCHEME,
+            NOW,
+            &Fixed(0),
+        )
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            Event::ProgressRecorded { percent, at, .. } => Some((*percent, *at)),
+            _ => None,
+        })
+        .collect()
+    };
+    assert_eq!(progress(&ReadingState::default()), []);
+    let begun = ReadingState {
+        percent_read: Some(42.0),
+        progress_at: Some(MARCH_7),
+        ..ReadingState::default()
+    };
+    assert_eq!(progress(&begun), [(100.0, MARCH_7)]);
 }
 
 #[test]

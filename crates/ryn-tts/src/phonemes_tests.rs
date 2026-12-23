@@ -853,3 +853,12 @@ fn a_latin_word_with_cyrillic_letters_that_look_latin_stays_latin() {
     // A Russian word without a Latin letter keeps its Cyrillic letters.
     assert_eq!(book_text("Путешествіе", "ru"), "Путешествие");
 }
+
+#[test]
+fn kokoro_speaks_the_currency_of_an_amount_that_looks_like_a_year() {
+    let p = for_kokoro("en-US").expect("phonemizer");
+    for text in ["It cost $1500.", "It cost US$ 1500."] {
+        let s = p.phonemes(&book_text(text, "en-US")).expect("phonemes");
+        assert!(s.contains("dˈɑləɹz"), "{text}: {s}");
+    }
+}

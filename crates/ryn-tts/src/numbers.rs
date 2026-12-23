@@ -57,13 +57,30 @@ fn each_year(text: &str, words: impl Fn(u64) -> String) -> String {
         let part = joined(before, before_beyond) || joined(chars.get(i), chars.get(i + 1));
         let run: String = chars[start..i].iter().collect();
         match run.parse::<u64>() {
-            Ok(n) if run.len() == 4 && !part && (1100..2000).contains(&n) => {
+            Ok(n)
+                if run.len() == 4
+                    && !part
+                    && !is_amount(&chars, start, i)
+                    && (1100..2000).contains(&n) =>
+            {
                 out.push_str(&words(n));
             }
             _ => out.push_str(&run),
         }
     }
     out
+}
+
+/// True if the digits from `start` to `end` have a currency sign beside them ("$1500",
+/// "£ 1200", "1500€"). misaki speaks the currency only if the number after the sign is in
+/// digits.
+fn is_amount(chars: &[char], start: usize, end: usize) -> bool {
+    let sign = |c: Option<&char>| c.is_some_and(|c| matches!(c, '$' | '£' | '€'));
+    let before = match &chars[..start] {
+        [before @ .., space] if space.is_whitespace() => before,
+        before => before,
+    };
+    sign(before.last()) || sign(chars.get(end))
 }
 
 /// `text` with each number as words of the language of `tag` ("es-ES"). A digit after a
@@ -93,7 +110,14 @@ pub fn spell(text: &str, tag: &str) -> String {
         }
         let (number, grouped, end) = read_whole(&chars, i, lang);
         let mut spoken = match number {
-            Some(n) if !grouped && lang.reads_years() && (1100..2000).contains(&n) => year(n, lang),
+            Some(n)
+                if !grouped
+                    && lang.reads_years()
+                    && (1100..2000).contains(&n)
+                    && !is_amount(&chars, i, end) =>
+            {
+                year(n, lang)
+            }
             Some(n) => words_of(n, lang),
             // Too long for a number: each digit.
             None => digits(&chars[i..end], lang),
@@ -1177,6 +1201,20 @@ fn part_words(lang: &str) -> &'static [&'static str] {
     }
 }
 
+/// True if a book can count to 50 and more after `word`, a word of [`part_words`]:
+/// "Chapter L" is a number, and "Part C" a letter. A novel in letters has "LETTER L." as
+/// a `heading`; in a sentence, "the letter C" is a letter.
+fn counts_high(word: &str, heading: bool) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    match word {
+        "chapter" | "chap" | "psalm" | "lecture" | "canto" | "chapitre" | "chant" | "capítulo"
+        | "capitulo" | "capitolo" | "kapitel" | "gesang" | "hoofdstuk" | "zang" | "luku"
+        | "глава" | "kapitola" | "rozdział" => true,
+        "letter" | "lettre" | "carta" | "lettera" | "brief" => heading,
+        _ => false,
+    }
+}
+
 /// The words before a Roman numeral that make it a century, read as a number: "siglo
 /// XIX" reads "siglo 19". In lower case.
 fn century_words(lang: &str) -> &'static [&'static str] {
@@ -1467,6 +1505,67 @@ pub fn roman_numerals(text: &str, tag: &str) -> String {
     out
 }
 
+/// The letters at the start of `text`.
+fn first_word(text: &str) -> &str {
+    text.split(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or_default()
+}
+
+/// True if the English "I" before `after` is "I'm", "I'd", "I'll", or "I've".
+fn is_contraction(after: &str) -> bool {
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    after.strip_prefix(['\'', '’']).is_some_and(|rest| {
+        matches!(
+            first_word(rest).to_lowercase().as_str(),
+            "m" | "d" | "ll" | "ve"
+        )
+    })
+}
+
+/// True if the English "I" between `word`, a word of a part of a book, and `after` is the
+/// pronoun: "No. I don't", "the book I read". "Book I was", with a capital, and "part I
+/// of" are numbers.
+fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
+    if is_contraction(after) {
+        return true;
+    }
+    let no = word.eq_ignore_ascii_case("no");
+    let abbreviation = matches!(word, "vol" | "chap") && gap.starts_with('.');
+    let rest = if no {
+        after.trim_start_matches([' ', ',', '—', '–'])
+    } else if word.starts_with(char::is_lowercase) && !abbreviation {
+        after.strip_prefix(' ').unwrap_or_default()
+    } else {
+        return false;
+    };
+    let next = first_word(rest);
+    if no && (trails_off(after) || (rest.is_empty() && after.starts_with(['—', '–']))) {
+        return true;
+    }
+    let shouted =
+        next.chars().count() >= 2 && next.chars().all(char::is_uppercase) && roman(next).is_none();
+    let goes_on = next.starts_with(char::is_lowercase) || next == "I" || (no && shouted);
+    // Not UI text: the words of a book in its language, which the voice reads: data of that language.
+    let after_number = match next.to_lowercase().as_str() {
+        "of" | "is" | "has" | "the" => true,
+        "a" | "an" | "and" | "or" | "but" | "to" | "in" | "on" | "at" | "by" | "for" | "from"
+        | "with" | "as" | "that" | "which" | "where" | "when" | "are" | "we" | "he" | "she"
+        | "it" | "they" | "you" | "this" | "there" | "above" | "below" | "scene" | "chapter"
+        | "section" | "canto" => !no,
+        _ => false,
+    };
+    goes_on && !after_number
+}
+
+/// True if an ellipsis follows: "...", ". . .", or " .", which is the start of a spaced
+/// ellipsis that the split of the sentences cut.
+fn trails_off(after: &str) -> bool {
+    let mut marks = after.chars().filter(|c| !c.is_whitespace());
+    marks.next() == Some('.')
+        && (after.starts_with(char::is_whitespace) || marks.next() == Some('.'))
+}
+
 /// What the word `k` reads as if it is a Roman numeral in its place, and the index of
 /// the character after the text that it replaces.
 /// The marks around the numeral of a heading: "-IV-", "[IV]", "(IV)", "— IV —".
@@ -1529,10 +1628,24 @@ fn read_numeral(
     };
     let after: String = chars[word.end..].iter().collect();
     let lower = before.as_deref().map(str::to_lowercase);
+    // "L. Smith", "C. Brown", "D. Alonso", "M. Dupont": one of these letters before a
+    // full stop and more text is an initial.
+    let initial = matches!(letters, "L" | "C" | "D" | "M");
+    // "Part D" and "Section C" have a letter as their name.
+    let heading = k == 1 && matches!(after.trim(), "" | ".");
     let part = lower
         .as_deref()
-        .is_some_and(|w| part_words(lang).contains(&w))
+        .is_some_and(|w| part_words(lang).contains(&w) && (!initial || counts_high(w, heading)))
         && matches!(gap.trim(), "" | ".");
+    if part
+        && lang == "en"
+        && letters == "I"
+        && before
+            .as_deref()
+            .is_some_and(|w| pronoun_after_part(w, &gap, &after))
+    {
+        return None;
+    }
     let century = lower
         .as_deref()
         .is_some_and(|w| century_words(lang).contains(&w))
@@ -1544,9 +1657,6 @@ fn read_numeral(
             .all(|c| c.is_whitespace() || FRAME.contains(&c))
     };
     let first = k == 0 && frame(&gap);
-    // "L. Smith", "C. Brown", "D. Alonso", "M. Dupont": one of these letters before a
-    // full stop and more text is an initial.
-    let initial = matches!(letters, "L" | "C" | "D" | "M");
     // A heading whose title is in capitals: "II OÙ PASSEPARTOUT EST CONVAINCU". "I" and
     // one letter can start a sentence in capitals ("I AM"), and "I" and "V" are words of
     // Italian, Polish, Czech, and Swedish. In French, "I", "V", and "X" are no words ("V
@@ -1570,8 +1680,14 @@ fn read_numeral(
     // "DI", "MI", and "CI" alone are words of Italian, Spanish, and Portuguese ("DI" on
     // its own line of a title page), not 501, 1001, and 101.
     let common_word = matches!(letters, "DI" | "MI" | "CI") && matches!(lang, "it" | "es" | "pt");
+    // A letter that trails off or breaks off ("I...", "I . . .", "I—") is no heading.
+    let one = letters.chars().count() == 1;
+    let trails_off = one && trails_off(&after);
+    let breaks_off = one && !marked && after.starts_with(['—', '–', '-']);
     let alone = first
         && !common_word
+        && !trails_off
+        && !breaks_off
         && (frame(after.trim().trim_end_matches(['.', ':']))
             || (after.starts_with(". ") && !initial)
             || after.starts_with(") ")
@@ -1588,7 +1704,14 @@ fn read_numeral(
                 .chars()
                 .all(|c| c.is_whitespace() || FRAME.contains(&c) || matches!(c, ',' | ';'))
     };
-    let list = k.checked_sub(1).is_some_and(|j| listed(j, &gap))
+    // "In Chapter II, I argue": the English "I" before a word that is no numeral.
+    let pronoun = lang == "en" && letters == "I" && {
+        let next = first_word(after.trim_start_matches([' ', ',', '—', '–']));
+        is_contraction(&after) || next == "I" || (!next.is_empty() && roman(next).is_none())
+    };
+    let list = k
+        .checked_sub(1)
+        .is_some_and(|j| !pronoun && listed(j, &gap))
         || words
             .get(k + 1)
             .is_some_and(|w| listed(k + 1, &chars[word.end..w.start].iter().collect::<String>()));

@@ -293,8 +293,8 @@ pub(crate) struct Outcome {
 pub(crate) struct Compared {
     /// The library when the sync read it.
     local: ServiceBookState,
-    /// The service with each field that the sync sent, and with the whole review of the
-    /// library if the service gives its start.
+    /// The service with each field that the sync sent, and with the whole review if the
+    /// service gives its start.
     on_service: ServiceBookState,
     /// The time of the last change on the service before the push. The push moves it.
     remote_updated: Option<Timestamp>,
@@ -965,13 +965,19 @@ pub(crate) fn exchange(
         if remote_book.is_none() && on_service.status.is_none() {
             on_service.status = ryn_sync::status_of_new_book(sent);
         }
-        // The service gives only the start of a long review. If the review is no change, the
-        // service has the whole review of the library. With the start in the base, the next
-        // sync would take the rest as a change of the library, and send the review again.
-        if !p.plan.to_service.contains(&ServiceField::Review)
-            && shown.same_on_service(&on_service, &ServiceField::Review)
+        // The service gives only the start of a long review. With the start in the base, the next
+        // sync would send an unchanged review again. The library has the whole review, or, if a
+        // change of the review stays out, the last base has it.
+        let whole = if !p.plan.to_service.contains(&ServiceField::Review) {
+            Some(&shown)
+        } else if sent.contains(&ServiceField::Review) || from.contains(&ServiceField::Review) {
+            None
+        } else {
+            p.candidate.base.as_ref().map(|b| &b.state)
+        };
+        if let Some(whole) = whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review))
         {
-            on_service.take(&ServiceField::Review, &shown);
+            on_service.take(&ServiceField::Review, whole);
         }
         let mut to_library = p.plan.from_service;
         // A date read that the library cannot take is on its way too: it comes when the book

@@ -229,6 +229,34 @@ impl dyn LibraryListHost + '_ {
     }
 }
 
+/// The records that change `shelf` to `name` in each rule that names this shelf by hand.
+/// None if the shelf has no book: a rename then changes nothing.
+pub fn rename_in_rules(store: &Store, shelf: &str, name: &str) -> ApiResult<Vec<Event>> {
+    let cache = store.cache();
+    let by_hand = cache.names("shelves").map_err(store_error)?;
+    if !by_hand.iter().any(|other| other.value == shelf) {
+        return Ok(Vec::new());
+    }
+    let mut events = Vec::new();
+    for mut smart in cache.smart_shelves().map_err(store_error)? {
+        let mut renamed = false;
+        for rule in &mut smart.rules.rules {
+            if rule.field == SmartField::Shelf && rule.value == shelf {
+                rule.value = name.to_owned();
+                renamed = true;
+            }
+        }
+        if renamed {
+            events.push(Event::SmartShelfSet {
+                id: smart.id,
+                name: smart.name,
+                rules: smart.rules,
+            });
+        }
+    }
+    Ok(events)
+}
+
 /// Refuses a new shelf by hand with the name of a smart shelf: a book joins a smart
 /// shelf by its rules, and the reader could not tell the two apart. `set_shelf`,
 /// `set_books_shelf`, and a rename of a shelf call it.

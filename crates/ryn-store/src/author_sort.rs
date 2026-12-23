@@ -8,13 +8,6 @@ use unicode_normalization::UnicodeNormalization;
 /// letter and before a space, so "Le" comes before "Le Guin".
 const SEPARATOR: char = '\u{1}';
 
-/// A word before the last name that can belong to it. With a capital letter, it belongs
-/// to the last name ("Ursula K. Le Guin"). In lower case it does not ("Honoré de Balzac").
-const PARTICLES: [&str; 25] = [
-    "al", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "do", "dos", "du", "el",
-    "ibn", "la", "le", "les", "lo", "ten", "ter", "van", "vom", "von", "zu",
-];
-
 /// A word that makes a name the name of an organization, in any position.
 const ORGANIZATION_WORDS: [&str; 34] = [
     "academy",
@@ -66,7 +59,9 @@ pub fn is_unknown_author(name: &str) -> bool {
 /// - The last word is the last name: "Emily St. John Mandel" sorts under Mandel.
 /// - A suffix does not count (`ryn_parse::names::is_name_suffix`: Jr, Sr, II, III, IV, Esq,
 ///   PhD, MD), with or without a comma and a full stop: "Henry Ford III" sorts under Ford.
-/// - The part before the comma is the last name: "Austen, Jane" sorts under Austen.
+/// - The part before the comma is the last name: "Austen, Jane" sorts under Austen. If it
+///   is a whole name (`ryn_parse::names::is_whole_name`), the part after the comma does not
+///   count: "Terry Pratchett, Neil Gaiman" sorts under Pratchett.
 /// - A name of one word sorts as it is: "Plato".
 /// - A particle with a capital letter belongs to the last name ("Vincent Van Gogh" sorts
 ///   under Van Gogh). A particle in lower case does not ("Daphne du Maurier" sorts under
@@ -115,10 +110,8 @@ fn split_name(name: &str) -> (String, String) {
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
-    while parts.len() > 1
-        && parts
-            .last()
-            .is_some_and(|p| ryn_parse::names::is_name_suffix(p))
+    while let [.., before, after] = parts.as_slice()
+        && ryn_parse::names::is_whole_name(before, after)
     {
         parts.pop();
     }
@@ -153,8 +146,7 @@ fn without_suffixes(name: &str) -> Vec<&str> {
 }
 
 fn is_capital_particle(word: &str) -> bool {
-    word.chars().next().is_some_and(char::is_uppercase)
-        && PARTICLES.contains(&word.to_lowercase().as_str())
+    word.chars().next().is_some_and(char::is_uppercase) && ryn_parse::names::is_name_particle(word)
 }
 
 fn is_organization(name: &str) -> bool {

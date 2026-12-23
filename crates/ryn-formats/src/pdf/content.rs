@@ -9,10 +9,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use parking_lot::Mutex;
+use ryn_text::line_break::breaks_between_characters;
 
 use super::document::{Document, Page};
 use super::font::{Font, FontFace, FontStreams};
-use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
+use super::object::{Dict, Lexer, MAX_OPERANDS, Object, Stream, Token, is_regular, is_whitespace};
 
 /// The deepest nesting of form XObjects that the page interpreter runs: a form that a
 /// form draws, and so on. A form below this depth does not run. The interpreter runs a
@@ -79,6 +80,9 @@ pub(super) const MAX_DOCUMENT_FORM_RUNS: usize = 200_000;
 const RULE_THICKNESS: f64 = 3.0;
 /// A gap between two glyphs of at least this share of the font size is a word space.
 pub const WORD_GAP: f64 = 0.15;
+/// The widest gap between two letters of one letter-spaced word, as a share of the median
+/// word space of the text around it.
+const MAX_LETTER_SPACING: f64 = 0.9;
 
 /// An affine matrix `[a b c d e f]` as PDF writes it (row vectors).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -328,8 +332,9 @@ struct PendingAccent {
 /// Joins letter-spaced words (for example German emphasis, "d e m" for "dem"): a run of
 /// three or more single letters that word gaps separate. Inside a run, the gaps close
 /// to the smallest gap of the run are letter spacing; a clearly larger gap stays a
-/// word space. `gaps` holds the byte position of each space that a gap gave, and the
-/// gap in ems.
+/// word space, and so does a gap that is not clearly smaller than the word spaces of the
+/// text. Punctuation after a letter ends a run ("J. R. R."). `gaps` holds the byte
+/// position of each space that a gap gave, and the gap in ems.
 fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
     let mut tokens: Vec<&str> = Vec::with_capacity(gaps.len() + 1);
     let mut start = 0;
@@ -347,6 +352,17 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
         matches!((chars.next(), chars.next()), (Some(c), None) if c.is_alphabetic())
             && !t.contains(' ')
     };
+    let word = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).nth(1).is_some();
+    let mut word_spaces: Vec<f64> = gaps
+        .iter()
+        .zip(tokens.windows(2))
+        .filter(|(_, pair)| pair.iter().any(|t| word(t)))
+        .map(|(gap, _)| gap.1)
+        .collect();
+    word_spaces.sort_by(f64::total_cmp);
+    let widest = word_spaces
+        .get(word_spaces.len() / 2)
+        .map_or(f64::MAX, |median| median * MAX_LETTER_SPACING);
     // Whether the space after token i goes.
     let mut join = vec![false; gaps.len()];
     let mut i = 0;
@@ -356,14 +372,31 @@ fn join_letter_spacing(text: &str, gaps: &[(usize, f64)]) -> String {
             continue;
         }
         let mut j = i;
-        while j + 1 < tokens.len() && letter(tokens[j + 1]) {
+        while j + 1 < tokens.len()
+            && !tokens[j].ends_with(['.', ',', ';', ':', '!', '?', ')'])
+            && letter(tokens[j + 1])
+        {
             j += 1;
         }
         if j - i + 1 >= 3 {
             let run = &gaps[i..j];
             let smallest = run.iter().map(|g| g.1).fold(f64::MAX, f64::min);
+            let writes_word_spaces = !tokens[i..=j]
+                .iter()
+                .any(|t| t.chars().any(breaks_between_characters));
+            // Loose letter spacing can be as wide as the word spaces of a tight line
+            // ("i h r e s"), and four lowercase words of one letter do not follow each other.
+            let one_word = j - i + 1 >= 4
+                && tokens[i + 1..=j]
+                    .iter()
+                    .all(|t| t.chars().any(char::is_lowercase));
+            let widest = if writes_word_spaces && !one_word {
+                widest
+            } else {
+                f64::MAX
+            };
             for (k, g) in run.iter().enumerate() {
-                join[i + k] = g.1 <= (smallest * 1.6).max(smallest + 0.12);
+                join[i + k] = g.1 <= (smallest * 1.6).max(smallest + 0.12).min(widest);
             }
         }
         i = j + 1;
@@ -854,31 +887,7 @@ impl<'d> Interpreter<'d> {
         let mut rects: Vec<Vec<(f64, f64)>> = Vec::new();
         // The points of `path` and `rects`, also counted in `self.path_points`.
         let mut points = 0usize;
-        while let Some(token) = lexer.next_token() {
-            let Ok(token) = token else {
-                break;
-            };
-            let operator = match token {
-                Token::Keyword(op) => op,
-                Token::Int(i) => {
-                    operands.push(Object::Int(i));
-                    continue;
-                }
-                Token::Real(r) => {
-                    operands.push(Object::Real(r));
-                    continue;
-                }
-                other => {
-                    match lexer.object_from(other, 1) {
-                        Ok(object) => operands.push(object),
-                        Err(_) => operands.clear(),
-                    }
-                    if operands.len() > 4096 {
-                        operands.clear();
-                    }
-                    continue;
-                }
-            };
+        while let Some(operator) = lexer.next_operator(&mut operands, MAX_OPERANDS) {
             let number = |i: usize| operands.get(i).and_then(Object::as_f64);
             match operator {
                 b"q" => {
@@ -982,7 +991,6 @@ impl<'d> Interpreter<'d> {
                 }
                 b"Do" => {
                     let Some(name) = operands.first().and_then(Object::as_name) else {
-                        operands.clear();
                         continue;
                     };
                     let reference = self.resource(resources, b"XObject", name);
@@ -992,7 +1000,6 @@ impl<'d> Interpreter<'d> {
                     };
                     let Some(Object::Stream(stream)) = reference.map(|r| self.doc.resolve(r))
                     else {
-                        operands.clear();
                         continue;
                     };
                     match stream.dict.get(b"Subtype").and_then(Object::as_name) {
@@ -1010,7 +1017,6 @@ impl<'d> Interpreter<'d> {
                                 || self.cache.content_spent()
                                 || !self.cache.take_form_run()
                             {
-                                operands.clear();
                                 continue;
                             }
                             match self.doc.decode_stream(stream) {
@@ -1134,7 +1140,6 @@ impl<'d> Interpreter<'d> {
                 }
                 _ => {}
             }
-            operands.clear();
         }
         self.path_points = self.path_points.saturating_sub(points);
     }
@@ -1184,9 +1189,22 @@ fn dict_size(dict: &Dict) -> usize {
         .sum()
 }
 
+/// The end mark of the data of an inline image whose first filter is an ASCII filter.
+fn ascii_end_mark(dict: &Dict) -> Option<&'static [u8]> {
+    let filter = match dict.get(b"F").or_else(|| dict.get(b"Filter"))? {
+        Object::Array(filters) => filters.first()?,
+        filter => filter,
+    };
+    match filter.as_name()? {
+        b"AHx" | b"ASCIIHexDecode" => Some(b">"),
+        b"A85" | b"ASCII85Decode" => Some(b"~>"),
+        _ => None,
+    }
+}
+
 /// Reads an inline image after its `BI` operator: the dictionary up to `ID`, then the
-/// data up to `EI`.
-fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
+/// data up to `EI`. White space comes before `EI`, or the end mark of an ASCII filter.
+pub(super) fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
     let mut dict = Dict::default();
     loop {
         let token = lexer.next_token()?.ok()?;
@@ -1195,22 +1213,28 @@ fn inline_image<'a>(lexer: &mut Lexer<'a>) -> Option<(Dict, &'a [u8])> {
             Token::Name(key) => {
                 let value_token = lexer.next_token()?.ok()?;
                 let value = lexer.object_from(value_token, 1).ok()?;
-                dict.0.push((key, value));
+                lexer.keep_item(&mut dict.0, (key, value));
             }
             _ => return None,
         }
     }
+    let end_mark = ascii_end_mark(&dict);
     let data = lexer.data;
     let start = lexer.pos + 1;
     let mut i = start;
     while i + 2 <= data.len() {
-        if &data[i..i + 2] == b"EI"
-            && i > start
-            && is_whitespace(data[i - 1])
-            && data.get(i + 2).is_none_or(|&b| !is_regular(b))
-        {
-            lexer.pos = i + 2;
-            return Some((dict, &data[start..i - 1]));
+        if &data[i..i + 2] == b"EI" && data.get(i + 2).is_none_or(|&b| !is_regular(b)) {
+            let end = if is_whitespace(data[i - 1]) {
+                Some(start.max(i - 1))
+            } else {
+                end_mark
+                    .is_some_and(|mark| data[start..i].ends_with(mark))
+                    .then_some(i)
+            };
+            if let Some(end) = end {
+                lexer.pos = i + 2;
+                return Some((dict, &data[start..end]));
+            }
         }
         i += 1;
     }

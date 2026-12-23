@@ -37,7 +37,7 @@ fn plain(text: &str) -> bool {
 }
 
 /// `text` in its shown form, or `None` if nothing is left of it.
-fn name(text: &str) -> Option<String> {
+pub fn name(text: &str) -> Option<String> {
     if plain(text) {
         return Some(text.to_owned());
     }

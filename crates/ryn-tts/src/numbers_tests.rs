@@ -361,3 +361,118 @@ fn a_finnish_ordinal_in_digits_reads_as_an_ordinal() {
         "Hän tuli vuonna 1769. Sitten 4. Hän"
     );
 }
+
+#[test]
+fn an_amount_of_money_is_no_year() {
+    for (text, tag) in [
+        ("It cost $1500.", "en-US"),
+        ("He earned £1200 a year.", "en-GB"),
+        ("It cost €1800 or US$ 1450.", "en-GB"),
+        ("Es kostet 1500€.", "de-DE"),
+    ] {
+        assert_eq!(years(text, tag), text);
+    }
+    assert_eq!(
+        spell("It cost $1500.", "en-US"),
+        "It cost $one thousand five hundred."
+    );
+    assert_eq!(
+        years("In 1842 £500 was a fortune.", "en-GB"),
+        "In eighteen forty-two £500 was a fortune."
+    );
+}
+
+#[test]
+fn a_letter_that_breaks_off_is_no_heading() {
+    for text in ["I...", "I . . .", "I. . . .", "I .", "I—", "I-", "M..."] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    assert_eq!(roman_numerals("I.", "en-US"), "1.");
+    assert_eq!(roman_numerals("— I —", "en-US"), "— 1 —");
+    assert_eq!(roman_numerals("II...", "en-US"), "2...");
+}
+
+#[test]
+fn the_word_i_after_a_word_of_a_part_stays_a_word() {
+    for text in [
+        "No. I don't know him.",
+        "No. I, too, saw it.",
+        "No. I—I can't.",
+        "No. I...",
+        "NO. I WILL NOT!",
+        "No. I'm sure.",
+        "The book I read was long.",
+        "That is the part I liked.",
+        "He has the letter I wrote and the number I gave him.",
+        "The Book I’d read was long.",
+        "He read the book. I slept.",
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), text);
+    }
+    for (text, spoken) in [
+        ("Book I", "Book 1"),
+        ("Exhibit No. I.", "Exhibit No. 1."),
+        ("No. I of the series", "No. 1 of the series"),
+        ("Act I, Scene II", "Act 1, Scene 2"),
+        ("Act I scene II", "Act 1 scene 2"),
+        ("Chapter I The Beginning", "Chapter 1 The Beginning"),
+        (
+            "Book I was printed in Paris.",
+            "Book 1 was printed in Paris.",
+        ),
+        ("Part I's end", "Part 1's end"),
+        ("in part I of this book", "in part 1 of this book"),
+        ("in chapter I the king dies", "in chapter 1 the king dies"),
+        ("see vol. I passim", "see vol. 1 passim"),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}
+
+#[test]
+fn a_part_with_a_letter_as_its_name_keeps_the_letter() {
+    for (text, tag) in [
+        ("Medicare Part D pays for it.", "en-US"),
+        ("See Section C.", "en-US"),
+        ("Part D", "en-US"),
+        ("It starts with the letter C.", "en-US"),
+        ("Siehe Teil C.", "de-DE"),
+        ("la partie D du livre", "fr-FR"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), text);
+    }
+    for (text, tag, spoken) in [
+        ("CHAPTER L.", "en-US", "CHAPTER 50."),
+        ("Psalm C", "en-US", "Psalm 100"),
+        ("LETTER L.", "en-GB", "LETTER 50."),
+        ("CHAPITRE L", "fr-FR", "CHAPITRE 50"),
+        ("Kapitel C", "de-DE", "Kapitel 100"),
+        ("Part V and Section X", "en-US", "Part 5 and Section 10"),
+        ("Part CD", "en-US", "Part 400"),
+    ] {
+        assert_eq!(roman_numerals(text, tag), spoken);
+    }
+}
+
+#[test]
+fn the_word_i_after_a_numeral_and_a_comma_stays_a_word() {
+    for (text, spoken) in [
+        (
+            "In Chapter II, I argue that.",
+            "In Chapter 2, I argue that.",
+        ),
+        ("In Chapter II, I've argued.", "In Chapter 2, I've argued."),
+        ("In Chapter II, I'm arguing.", "In Chapter 2, I'm arguing."),
+        ("In Chapter II, I’d argue.", "In Chapter 2, I’d argue."),
+        ("In Chapter II, I mix them.", "In Chapter 2, I mix them."),
+        (
+            "In Chapter II, I, too, argue.",
+            "In Chapter 2, I, too, argue.",
+        ),
+        ("In Chapter II, I—I argue.", "In Chapter 2, I—I argue."),
+        ("Volumes III, I, II", "Volumes 3, 1, 2"),
+        ("Volumes II, I.", "Volumes 2, 1."),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}

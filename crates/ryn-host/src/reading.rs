@@ -136,7 +136,11 @@ fn status_events_finished(
                     rating: state.rating.filter(|_| outcome == ReadOutcome::Finished),
                 });
             }
-            if outcome == ReadOutcome::Finished && state.percent_read != Some(100.0) {
+            // The progress sets "Last read": a finish without a day leaves the day that it has.
+            if outcome == ReadOutcome::Finished
+                && state.percent_read != Some(100.0)
+                && let Some(at) = finished.or(state.progress_at)
+            {
                 events.push(Event::ProgressRecorded {
                     book,
                     percent: 100.0,
