@@ -75,7 +75,7 @@ fn a_word_that_the_reader_looked_up_in_the_book_names_it() {
              title TEXT, authors TEXT);
          INSERT INTO WORDS VALUES ('pt:cego', 'cego', 'cego', 'pt', 0, 100, '');
          INSERT INTO LOOKUPS VALUES ('l1', 'pt:cego', 'b1', 'd', '', 'x', 100);
-         INSERT INTO BOOK_INFO VALUES ('b1', 'none', 'Ensaio:0000ABCD', 'pt', 'x', 'y');",
+         INSERT INTO BOOK_INFO VALUES ('b1', 'none', 'Ensaio:0000ABCD', 'pt', 'Ensaio', 'Saramago, José');",
     )
     .unwrap();
     drop(conn);
