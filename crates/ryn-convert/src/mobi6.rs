@@ -275,21 +275,48 @@ pub(crate) fn tag_ranges(text: &[u8]) -> Vec<(usize, usize)> {
     out
 }
 
+fn head_ranges(text: &[u8], tags: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut open = None;
+    for &(start, end) in tags {
+        let name = text[start + 1..end]
+            .split(|b| b.is_ascii_whitespace() || *b == b'>')
+            .next()
+            .unwrap_or_default();
+        if name.eq_ignore_ascii_case(b"head") {
+            open = open.or(Some(start));
+        } else if name.eq_ignore_ascii_case(b"/head")
+            && let Some(from) = open.take()
+        {
+            out.push((from, end));
+        }
+    }
+    out
+}
+
 /// The place of each offset of `offsets` ([`anchor_place`]): each place with its offsets
-/// in order.
+/// in order. An offset in a `head`, which `html::take_head` drops, goes after it.
 ///
-/// `anchor_place` moves an offset forward only over a run of page breaks or over the rest
-/// of a character, and every offset from that offset up to its place has the same place.
+/// An offset moves forward only over a run of page breaks, the rest of a character, or a
+/// `head`, and every offset from that offset up to its place has the same place.
 /// The offsets come in order, so an offset before the last place shares it. A place for
 /// each offset of a run of 65,000 page breaks would take quadratic time.
 pub(crate) fn anchor_places(text: &[u8], offsets: &BTreeSet<usize>) -> BTreeMap<usize, Vec<usize>> {
     let tags = tag_ranges(text);
+    let heads = head_ranges(text, &tags);
     let mut places: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut last_place: Option<usize> = None;
     for &o in offsets {
         let place = match last_place {
             Some(p) if o < p => p,
-            _ => anchor_place(text, &tags, o),
+            _ => {
+                let place = anchor_place(text, &tags, o);
+                let i = heads.partition_point(|&(from, _)| from <= place);
+                match heads[..i].last() {
+                    Some(&(_, end)) if place < end => anchor_place(text, &tags, end),
+                    _ => place,
+                }
+            }
         };
         last_place = Some(place);
         places.entry(place).or_default().push(o);
@@ -673,8 +700,8 @@ pub const MAX_TOC_DEPTH: usize = 64;
 
 /// Nests flat entries by their parent index, or else by their depth. The time is linear
 /// in the count of entries. At most [`MAX_TOC_ENTRIES`] entries and [`MAX_TOC_DEPTH`]
-/// levels.
-pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
+/// levels. The children of a `None`, an entry without a place, go to its parent.
+pub fn nest(entries: Vec<(Option<TocEntry>, u64, Option<usize>)>) -> Vec<TocEntry> {
     let mut entries = entries;
     entries.truncate(MAX_TOC_ENTRIES);
     let by_parent = entries.iter().any(|(_, _, p)| p.is_some());
@@ -712,6 +739,13 @@ pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
             path.push((i, *depth));
         }
     }
+    for i in 0..count {
+        if let Some(p) = parents[i]
+            && entries[p].0.is_none()
+        {
+            parents[i] = parents[p];
+        }
+    }
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); count];
     for (i, parent) in parents.iter().enumerate() {
         if let Some(p) = *parent {
@@ -719,7 +753,7 @@ pub fn nest(entries: Vec<(TocEntry, u64, Option<usize>)>) -> Vec<TocEntry> {
         }
     }
     // Built from the end: each child comes after its parent, so it is complete first.
-    let mut nodes: Vec<Option<TocEntry>> = entries.into_iter().map(|(e, _, _)| Some(e)).collect();
+    let mut nodes: Vec<Option<TocEntry>> = entries.into_iter().map(|(e, _, _)| e).collect();
     for i in (0..count).rev() {
         if children[i].is_empty() {
             continue;
@@ -816,19 +850,16 @@ pub(crate) fn convert_html(
 
     let mut toc = Vec::new();
     if !ncx.is_empty() {
-        let entries: Vec<(TocEntry, u64, Option<usize>)> = ncx
+        let entries = ncx
             .iter()
-            .filter_map(|e| {
-                let href = href_of(&parts, &format!("{ANCHOR}{}", e.offset))?;
-                Some((
-                    TocEntry {
+            .map(|e| {
+                let entry =
+                    href_of(&parts, &format!("{ANCHOR}{}", e.offset)).map(|href| TocEntry {
                         label: e.label.clone(),
                         href,
                         children: Vec::new(),
-                    },
-                    e.depth,
-                    e.parent,
-                ))
+                    });
+                (entry, e.depth, e.parent)
             })
             .collect();
         toc = nest(entries);
@@ -1014,3 +1045,7 @@ mod mobi6_part_count_limit_tests;
 #[cfg(test)]
 #[path = "mobi6_images_of_the_chapters_tests.rs"]
 mod mobi6_images_of_the_chapters_tests;
+
+#[cfg(test)]
+#[path = "mobi6_toc_entries_without_a_place_tests.rs"]
+mod mobi6_toc_entries_without_a_place_tests;

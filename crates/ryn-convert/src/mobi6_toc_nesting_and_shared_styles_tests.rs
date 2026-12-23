@@ -27,8 +27,8 @@ fn within_10_s<T: Send + 'static>(what: &str, f: impl FnOnce() -> T + Send + 'st
 
 #[test]
 fn fuzz_many_toc_entries_under_one_parent_nest_in_linear_time() {
-    let entries: Vec<(TocEntry, u64, Option<usize>)> = (0..ENTRIES)
-        .map(|i| (entry(), 1, (i > 0).then_some(0)))
+    let entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = (0..ENTRIES)
+        .map(|i| (Some(entry()), 1, (i > 0).then_some(0)))
         .collect();
     let shape = within_10_s("nest of many entries under one parent", move || {
         let toc = nest(entries);
@@ -39,8 +39,9 @@ fn fuzz_many_toc_entries_under_one_parent_nest_in_linear_time() {
 
 #[test]
 fn fuzz_ever_deeper_toc_entries_nest_in_linear_time() {
-    let entries: Vec<(TocEntry, u64, Option<usize>)> =
-        (0..ENTRIES).map(|i| (entry(), i as u64, None)).collect();
+    let entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = (0..ENTRIES)
+        .map(|i| (Some(entry()), i as u64, None))
+        .collect();
     let shape = within_10_s("nest of entries of rising depth", move || {
         let toc = nest(entries);
         let count = toc.len();
@@ -87,11 +88,11 @@ fn fuzz_page_breaks_do_not_copy_a_large_style_into_every_chapter() {
 #[test]
 fn fuzz_a_chain_of_parents_nests_at_most_max_toc_depth_levels() {
     const COUNT: usize = 1000;
-    let entries: Vec<(TocEntry, u64, Option<usize>)> = (0..COUNT)
+    let entries: Vec<(Option<TocEntry>, u64, Option<usize>)> = (0..COUNT)
         .map(|i| {
             let mut e = entry();
             e.label = i.to_string();
-            (e, 0, i.checked_sub(1))
+            (Some(e), 0, i.checked_sub(1))
         })
         .collect();
     let toc = nest(entries);
