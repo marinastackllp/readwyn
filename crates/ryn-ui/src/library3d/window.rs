@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{AppContext, Context, Entity, Task, Window};
 use ryn_api::{BookId, LibraryId};
+use ryn_view::book::BookTarget;
 use ryn_view::library3d::{PrepareReply, PrepareStart, ReadEnd, actions, state};
 use ryn_view::state::Screen;
 
@@ -240,6 +241,11 @@ impl LibraryWindow {
             PrepareStart::Open(request) => request,
         };
         let private = request.private;
+        let target = BookTarget {
+            library: request.library.clone(),
+            book,
+        };
+        let seq = self.state.book.opens.ask(target.clone());
         let reader_library = request.library.clone();
         let asked = request.clone();
         let task = background::run(
@@ -247,6 +253,9 @@ impl LibraryWindow {
             cx,
             move |backend| actions::prepare_reader(backend, &asked),
             move |view, opened, cx| {
+                if !view.state.book.opens.answer(seq) {
+                    view.library3d_host.prepared = None;
+                }
                 let waiting = view
                     .library3d_host
                     .prepared
@@ -272,11 +281,7 @@ impl LibraryWindow {
                             view.show_prepared(private, cx);
                         }
                     }
-                    (PrepareReply::Release, _) => {
-                        background::send(&view.backend, cx, move |backend| {
-                            actions::close_reader(backend, &request)
-                        });
-                    }
+                    (PrepareReply::Release, _) => view.release_open(&target, cx),
                     (PrepareReply::Failed { open }, _) => {
                         view.library3d_host.prepared = None;
                         view.no_read_pages(cx);
@@ -325,6 +330,15 @@ impl LibraryWindow {
         reader.update(cx, |reader, _| reader.model.doc.private = private);
         self.stop_word_speech(cx);
         self.show_reader(reader, cx);
+    }
+
+    pub(crate) fn prepares_book(&self, target: &BookTarget) -> bool {
+        self.library().as_ref() == Some(&target.library)
+            && self
+                .library3d_host
+                .prepared
+                .as_ref()
+                .is_some_and(|prepared| prepared.book == target.book)
     }
 
     fn discard_prepared(&mut self, cx: &mut Context<Self>) {

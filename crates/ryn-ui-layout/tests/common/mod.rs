@@ -192,6 +192,8 @@ pub struct Fake {
     pub stops: Arc<Mutex<usize>>,
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
+    /// The book of each `close_reader`.
+    pub closed_books: Shared<BookId>,
     pub device_files: Vec<DeviceFile>,
     /// The book and the mount point of each `remove_from_device`.
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
@@ -222,6 +224,9 @@ pub struct Fake {
     pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
     pub counts: Option<SyncCounts>,
     pub opening: Arc<Mutex<Option<ApiResult<FileOpening>>>>,
+    /// The answers of `open_file` by path, before `opening`. The second answer of a file is
+    /// `AlreadyOpen`, as in the core.
+    pub files: Arc<Mutex<HashMap<PathBuf, FileOpening>>>,
     pub add_answer: Arc<Mutex<Option<ApiResult<AddReport>>>>,
     pub added: Arc<Mutex<Vec<Added>>>,
     pub files_closed: Arc<Mutex<Vec<FileId>>>,
@@ -380,6 +385,7 @@ impl Fake {
             stops: Arc::new(Mutex::new(0)),
             opens: Arc::new(Mutex::new(0)),
             closes: Arc::new(Mutex::new(0)),
+            closed_books: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -480,6 +486,7 @@ impl Fake {
             calibre: None,
             sandboxed: false,
             opening: Arc::default(),
+            files: Arc::default(),
             add_answer: Arc::default(),
             added: Arc::default(),
             files_closed: Arc::default(),
@@ -878,7 +885,14 @@ impl ryn_api::PartialBackend for Fake {
             .clone()
             .unwrap_or_else(unsupported)
     }
-    fn open_file(&self, _: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
+    fn open_file(&self, path: &std::path::Path, _: Option<&LibraryId>) -> ApiResult<FileOpening> {
+        if let Some(answer) = self.files.lock().unwrap().get_mut(path) {
+            let next = match &*answer {
+                FileOpening::Outside(file) => FileOpening::AlreadyOpen(file.id),
+                other => other.clone(),
+            };
+            return Ok(std::mem::replace(answer, next));
+        }
         self.opening
             .lock()
             .unwrap()
@@ -1078,8 +1092,9 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(PathBuf::from(format!("/nonexistent/page-{index}.jpg")))
     }
-    fn close_reader(&self, _: &LibraryId, _: BookId) -> ApiResult<()> {
+    fn close_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
         *self.closes.lock().unwrap() += 1;
+        self.closed_books.lock().unwrap().push(book);
         Ok(())
     }
     fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {

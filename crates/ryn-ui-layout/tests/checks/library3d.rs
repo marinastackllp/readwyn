@@ -849,6 +849,29 @@ fn a_stopped_read_closes_the_prepared_reader() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
+/// The read of the 3D library ends before its book is open, and the user leaves for another
+/// book: the reader of that book stays.
+#[gpui::test(iterations = 4)]
+fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
+    let fake = fake();
+    let next = detail(row(2, "Gardens of the North", &["Ann Lee"]));
+    fake.details.lock().unwrap().push(next);
+    let closed = fake.closed_books.clone();
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    l3d.update(vcx, |l, cx| l.read(cx));
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    update(&view, vcx, |v, _, cx| {
+        v.leave_library_3d(cx);
+        v.select_book(BookId(2), cx);
+        v.open_reader_as(false, cx);
+    });
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.book.book),
+        BookId(2)
+    );
+    assert_eq!(*closed.lock().unwrap(), [BookId(1)]);
+}
+
 #[test]
 fn a_guest_mac_prepares_a_private_reader() {
     let mut fake = fake();

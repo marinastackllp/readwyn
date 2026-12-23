@@ -85,8 +85,8 @@ pub enum PrepareReply {
     /// The front end makes the reader of the book. If `show`, it shows it: the read ended
     /// before the book was open.
     Make { show: bool },
-    /// The read stopped while the book opened: the front end releases the book
-    /// ([`super::actions::close_reader`]).
+    /// The read stopped while the book opened, or a later open replaced it: the front end
+    /// releases the book ([`crate::reader::place::discard`]).
     Release,
     /// The book did not open: the front end forgets the prepared reader, and the open book
     /// shows its made-up first page. If `open`, the read ended: the front end opens the

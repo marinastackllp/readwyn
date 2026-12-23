@@ -1,7 +1,10 @@
 //! The action that opens the selected book in the reader or the page reader.
 
+use std::path::{Path, PathBuf};
+
 use ryn_api::{ApiResult, Backend, BookId, ComicBook, ReaderBook, ReaderSettings, RenderChapter};
 
+use crate::asks::Asks;
 use crate::book::BookTarget;
 use crate::state::{Screen, ViewState};
 
@@ -30,6 +33,51 @@ pub enum OpenReaderStart {
     /// private reading saves nothing: the reader takes `private` when it shows
     /// ([`ViewState::apply_prepared_reader`]), not the choice of a later open.
     Open { target: BookTarget, private: bool },
+}
+
+/// The opens of books and files for the reader: an answer can come after a later open.
+#[derive(Debug, Clone, Default)]
+pub struct ReaderOpens {
+    asks: Asks,
+    /// What the last open waits for.
+    waiting: Option<Opening>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Opening {
+    Book(BookTarget),
+    File(PathBuf),
+}
+
+impl ReaderOpens {
+    pub fn ask(&mut self, target: BookTarget) -> u64 {
+        self.waiting = Some(Opening::Book(target));
+        self.asks.ask()
+    }
+
+    /// A second double click on the file that opens has the number of the first one: the
+    /// backend gives the content of the file only once.
+    pub fn ask_file(&mut self, path: &Path) -> u64 {
+        let file = Opening::File(path.to_owned());
+        if self.waiting.as_ref() == Some(&file) {
+            return self.asks.last();
+        }
+        self.waiting = Some(file);
+        self.asks.ask()
+    }
+
+    /// False if the answer of the open `seq` came too late.
+    pub fn answer(&mut self, seq: u64) -> bool {
+        let latest = self.asks.is_latest(seq);
+        if latest {
+            self.waiting = None;
+        }
+        latest
+    }
+
+    pub fn waits_for(&self, target: &BookTarget) -> bool {
+        matches!(&self.waiting, Some(Opening::Book(book)) if book == target)
+    }
 }
 
 // These methods span the library, book, server, health, and notices components.

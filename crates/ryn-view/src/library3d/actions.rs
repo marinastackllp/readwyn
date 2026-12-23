@@ -101,11 +101,6 @@ pub fn stop_materials(backend: &dyn Backend) -> ApiResult<()> {
     backend.stop_library_3d_materials_download()
 }
 
-/// Releases the book of a read that stopped while the book opened.
-pub fn close_reader(backend: &dyn Backend, request: &PrepareRequest) -> ApiResult<()> {
-    backend.close_reader(&request.library, request.book)
-}
-
 #[cfg(test)]
 #[path = "actions_materials_yes_tests.rs"]
 mod materials_yes_tests;

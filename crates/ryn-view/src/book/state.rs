@@ -33,6 +33,7 @@ pub struct BookState {
     /// alert shows (`super::sync_first`).
     pub confirm_send_again: Option<super::sync_first::DeviceCopy>,
     pub private_reading: bool,
+    pub opens: crate::reader::open::ReaderOpens,
     /// The files of a book on the devices, and the book that they belong to.
     pub device_files: (Option<BookId>, Vec<DeviceFile>),
     /// The accessibility metadata of a book file, and the book that it belongs to
